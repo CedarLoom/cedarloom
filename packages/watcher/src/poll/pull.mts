@@ -131,7 +131,7 @@ function stopMoved({ r: { repo, poll }, pr, at }: PullPoll) {
 }
 function pullHold(p: PullPoll): PullHold {
   const { r, pr, at, approved, careHeld } = p;
-  const { repo, poll, cfg, names, writes, repoBot, mergers, providers, defaultHead, seenAt, leadAt } = r;
+  const { repo, poll, cfg, names, writes, repoBot, mergers, providers, defaultHead, seenAt, leadAt, watchOnly } = r;
   // A job set aside past the wait limit holds the pull request as a worker would, one set aside while it waited for an answer as a
   // waiting one: only the follow-up a reply starts goes on, in its worktree (cappedRun), and that one needs a slot.
   const aside = poll.aside.get(key(repo, pr.number)) ?? poll.aside.get(branchKey(repo, pr.headRefName));
@@ -172,7 +172,7 @@ function pullHold(p: PullPoll): PullHold {
   const heldBy = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? (lead ? `a session works on its branch in ${lead}; no follow-up or merge until no process has worked there for ${WORKTREE_MINUTES} minutes` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names, release);
   // An approval, and the unresolved review threads of an approved head, change nothing GitHub shows on the pull request, so both are
   // part of the state a cached skip holds for. A head without an approval reads no threads for it.
-  const state = JSON.stringify([capRaised, redo, approvedHead, ...(approvedHead && !heldBy ? [openThreads().map((t) => t.id).sort()] : []), pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.branchRules, cfg.flow.followUps, careHeld?.why, cfg.flow.triggers[CARE_TRIGGER]?.flow, running, waits, repoBot, release && [release.provider.name, release.passes]]);
+  const state = JSON.stringify([capRaised, redo, approvedHead, ...(approvedHead && !heldBy ? [openThreads().map((t) => t.id).sort()] : []), pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.branchRules, cfg.flow.followUps, careHeld?.why, cfg.flow.triggers[CARE_TRIGGER]?.flow, running, waits, repoBot, release && [release.provider.name, release.passes], watchOnly, pr.headRefOid, levelFor(cfg.answers, 'questions')]);
   const skipped = heldBy ?? (quiet?.state === state ? quiet.reason : null);
   return { running, waiting, waits, releaseFor, release, newest, stage, capRaised, redo, openThreads, state, skipped };
 }
@@ -221,11 +221,19 @@ function actOn(a: PullAct, decided: Decision, wait: ReturnType<typeof greenWait>
 export function pollPull(r: RepoPoll, pr: Pr) {
   const { repo, poll, cfg, names, codeowners, watchOnly } = r;
   const at = `${repo}#${pr.number}`;
+  poll.beat?.();
   try {
     const p = pullOf(r, pr);
     stopMoved(p);
     postFindings(repo, pr, cfg, poll);
     const h = pullHold(p);
+    // A real conflict that waits for CARE_TRIGGER, with nothing changed and its line still the last one: no read and no merge in code again.
+    // The list, and so the state, holds the first 100 checks only.
+    const kept = h.skipped === null && pr.checks.length < 100 ? poll.conflicts?.get(at) : undefined;
+    if (kept && kept.state === h.state && kept.line === poll.seen.get(at)) {
+      poll.handled.push({ repo, number: pr.number });
+      return;
+    }
     let queue: QueueState | undefined;
     const queueOf = () => (queue ??= queueState(r, pr));
     const { d, runHeld, all, waiting } = decidePull(p, h, queueOf);
@@ -249,6 +257,7 @@ export function pollPull(r: RepoPoll, pr: Pr) {
     note(poll, at, message(e), 'error');
     // A rate limit pauses the budget, which the next poll waits out.
     if (!(e instanceof NextPoll) && !budget.paused()) ownerStep('step failed', repo, pr.number, 'pull request');
+  } finally {
+    if (!watchOnly) try { requestReviews(repo, pr, codeowners, poll); } catch (e) { note(poll, `${at} reviews`, message(e), 'warn'); }
   }
-  if (!watchOnly) try { requestReviews(repo, pr, codeowners, poll); } catch (e) { note(poll, `${at} reviews`, message(e), 'warn'); }
 }

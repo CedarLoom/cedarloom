@@ -2,6 +2,7 @@ import { basename, isAbsolute } from 'node:path';
 import { FileRefused, readFile } from '@cedarloom/config/files';
 import { type Refusal, SettingValues } from '@cedarloom/core';
 import type { Opened } from './opened.ts';
+import { errorCode } from './project-files.ts';
 
 /** How a config file is opened: `link` false refuses a link, as cedarloom does for a repository's own file. */
 export interface ConfigFileRead {
@@ -36,7 +37,9 @@ export const readConfigFile = async (path: string, { link }: ConfigFileRead): Pr
     text = readFile(path, { link });
   } catch (error) {
     if (error instanceof FileRefused) return refused(path, error.reason);
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return { ok: true, value: null };
+    const code = errorCode(error);
+    if (code === 'ENOENT') return { ok: true, value: null };
+    if (code === 'EACCES' || code === 'EPERM') return refused(path, 'access');
     throw error;
   }
   const settings = settingsOf(text);

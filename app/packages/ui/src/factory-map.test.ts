@@ -27,6 +27,7 @@ const overview: Schemas['WatcherOverview'] = {
     pid: 42,
     polled: hoursAgo(0.05),
     began: null,
+    beat: null,
     ended: null,
     sessionProvider: 'plain',
     maxWorkers: 4,

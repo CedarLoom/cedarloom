@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -411,9 +411,16 @@ function footprints(count: number, fixed: (i: number) => boolean) {
   const state = join(root, 'state');
   mkdirSync(join(state, 'cedarloom', 'watcher'), { recursive: true });
   writeFileSync(join(state, 'cedarloom', 'watcher', 'tasks.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n');
-  const r = spawnSync(process.execPath, [SCRIPT, '--since', '30d'], { env: { ...process.env, XDG_STATE_HOME: state, XDG_DATA_HOME: join(root, 'data') }, encoding: 'utf8' });
-  assert.equal(r.status, 0, r.stderr);
-  return JSON.parse(r.stdout).footprintThreshold;
+  const threshold = () => {
+    const r = spawnSync(process.execPath, [SCRIPT, '--since', '30d'], { env: { ...process.env, XDG_STATE_HOME: state, XDG_DATA_HOME: join(root, 'data') }, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout).footprintThreshold;
+  };
+  const first = threshold();
+  // Each merge is counted once: the next read needs no clone.
+  rmSync(clone, { recursive: true });
+  assert.equal(threshold(), first);
+  return first;
 }
 
 test('kaizen footprintThreshold: the lowest percentile of a merged task\'s changed lines, lockfiles left out, above which a later fix is twice as likely', () => {

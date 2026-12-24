@@ -85,7 +85,8 @@ function sharesOf(measure: Measure, tries: Tried[]): Shares | null {
     if (measure.join === 'solved') {
       parts.set(task, { y: sum(read), x: own.filter((t) => t.r.solved).length });
     } else if (measure.join === 'spread') {
-      if (read.length > 1) parts.set(task, { y: Math.sqrt(sum(read.map((v) => (v - mean(read)) ** 2)) / (read.length - 1)), x: 1 });
+      const middle = mean(read);
+      if (read.length > 1) parts.set(task, { y: Math.sqrt(sum(read.map((v) => (v - middle) ** 2)) / (read.length - 1)), x: 1 });
     } else if (read.length) parts.set(task, { y: measure.join === 'every' ? Math.min(...read) : mean(read), x: 1 });
   }
   return sum([...parts.values()].map((p) => p.x)) > 0 ? parts : null;
@@ -160,7 +161,7 @@ function rowFor(measure: Measure, tries: Map<string, Tried[]>): Row {
 // One part of runs: all of them, or those of a risk class, size or language. setups: each configuration's tasks, counted tries, those
 // solved, and the tries that count for nothing (counts).
 export type Part = { by: 'all' | 'risk' | 'size' | 'language'; name: string; setups: { setup: string; tasks: number; tries: number; solved: number; uncounted: number }[]; measures: Row[] };
-function partOf(by: Part['by'], name: string, runs: Run[], owner: Owner, row: (r: Run) => string): Part {
+export function partOf(by: Part['by'], name: string, runs: Run[], owner: Owner, row: (r: Run) => string): Part {
   const all = Map.groupBy(runs, row);
   const tries = new Map([...all].map(([setup, own]) => [setup, own.filter(counts).map((r) => ({ r, score: scoreOf(r, owner) }))]));
   return {

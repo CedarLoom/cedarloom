@@ -113,7 +113,7 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
   const cfg = resolveConfig({ project: process.cwd(), ...(repo !== null ? { repo } : {}), env });
   const providers = { issues: cfg.providers.issues, repository: cfg.providers.repository };
   const names = new Map<string, string | null>();
-  // A builtin or user template, as a run loads it; a project template is the repository's and is not read here. A flow that does not
+  // A builtin, extension or user template, as a run loads it; a project template is the repository's and is not read here. A flow that does not
   // load leaves its trigger listed by id: the list shows the config as it is, a broken flow included.
   const flowName = (id: string) => {
     if (!names.has(id)) { try { names.set(id, loadChainById(id, { project: null, env })?.chain.name ?? loadFlowById(id, { project: null, owner: true, env }).template.name); } catch { names.set(id, null); } }
@@ -317,7 +317,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
     started = startTriggered(
       { repo, trigger: name, event: spec.trigger, dedupKey, runId },
       (id) => {
-        startFlowRun({ repo, clone, base, branch: `cedarloom/${id}`, issue: null, body: '', risk: 'elevated', labels: [], taskKeys: [], template: spec.flow, ...(spec.models === undefined ? {} : { models: { build: { candidates: spec.models as Candidate[], from: 'trigger' as const, by: name, asked: [] } } }), ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: cfg.sandbox, files: [], config: cfg, runId: id, trigger: { name, dedupKey } }, flowHooks);
+        startFlowRun({ repo, clone, base, branch: `cedarloom/${id}`, issue: null, body: '', risk: 'elevated', labels: [], taskKeys: [], template: spec.flow, ...(spec.models === undefined ? {} : { models: { build: { candidates: spec.models as Candidate[], from: 'trigger' as const, by: name, asked: [] } } }), ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: cfg.sandbox, files: [], config: cfg, runId: id, trigger: { name, event: spec.trigger, dedupKey } }, flowHooks);
       },
       { env, at },
     );

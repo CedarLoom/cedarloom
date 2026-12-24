@@ -1042,7 +1042,7 @@
                   },
                   "template": {
                     "type": "string",
-                    "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                    "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
                     "description": "The flow template the run follows."
                   }
                 }
@@ -6089,7 +6089,7 @@
                       },
                       "template": {
                         "type": "string",
-                        "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                        "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
                         "description": "The flow template the run follows."
                       },
                       "step": {
@@ -6101,7 +6101,7 @@
                     "description": "One rule.",
                     "required": ["when", "template"]
                   },
-                  "description": "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step."
+                  "description": "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step and no extension's flow."
                 },
                 "triggers": {
                   "type": "object",
@@ -6306,7 +6306,7 @@
                         },
                         "flow": {
                           "type": "string",
-                          "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                          "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
                           "description": "The id of the flow to run, as builtin/implement-review."
                         },
                         "step": {
@@ -6411,7 +6411,7 @@
                       "oneOf": [
                         {
                           "type": "string",
-                          "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                          "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
                           "description": "The flow template or chain id every batch follows, as builtin/implement-review."
                         },
                         {
@@ -6423,12 +6423,12 @@
                           "properties": {
                             "routine": {
                               "type": "string",
-                              "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                              "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
                               "description": "The flow template or chain id a batch of routine issues follows."
                             },
                             "elevated": {
                               "type": "string",
-                              "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                              "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
                               "description": "The flow template or chain id a batch of elevated issues follows."
                             }
                           },
@@ -9213,7 +9213,7 @@
                       },
                       "template": {
                         "type": "string",
-                        "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                        "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
                         "description": "The flow template the run follows."
                       },
                       "step": {
@@ -9225,7 +9225,7 @@
                     "description": "One rule.",
                     "required": ["when", "template"]
                   },
-                  "description": "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step."
+                  "description": "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step and no extension's flow."
                 },
                 "triggers": {
                   "type": "object",
@@ -9430,7 +9430,7 @@
                         },
                         "flow": {
                           "type": "string",
-                          "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                          "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
                           "description": "The id of the flow to run, as builtin/implement-review."
                         },
                         "step": {
@@ -9535,7 +9535,7 @@
                       "oneOf": [
                         {
                           "type": "string",
-                          "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                          "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
                           "description": "The flow template or chain id every batch follows, as builtin/implement-review."
                         },
                         {
@@ -9547,12 +9547,12 @@
                           "properties": {
                             "routine": {
                               "type": "string",
-                              "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                              "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
                               "description": "The flow template or chain id a batch of routine issues follows."
                             },
                             "elevated": {
                               "type": "string",
-                              "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                              "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
                               "description": "The flow template or chain id a batch of elevated issues follows."
                             }
                           },
@@ -12415,7 +12415,7 @@
               },
               "template": {
                 "type": "string",
-                "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
                 "description": "The flow template the run follows."
               },
               "step": {
@@ -12427,7 +12427,7 @@
             "description": "One rule.",
             "required": ["when", "template"]
           },
-          "description": "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step."
+          "description": "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step and no extension's flow."
         },
         "triggers": {
           "type": "object",
@@ -12632,7 +12632,7 @@
                 },
                 "flow": {
                   "type": "string",
-                  "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                  "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
                   "description": "The id of the flow to run, as builtin/implement-review."
                 },
                 "step": {
@@ -12737,7 +12737,7 @@
               "oneOf": [
                 {
                   "type": "string",
-                  "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                  "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
                   "description": "The flow template or chain id every batch follows, as builtin/implement-review."
                 },
                 {
@@ -12749,12 +12749,12 @@
                   "properties": {
                     "routine": {
                       "type": "string",
-                      "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                      "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
                       "description": "The flow template or chain id a batch of routine issues follows."
                     },
                     "elevated": {
                       "type": "string",
-                      "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                      "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
                       "description": "The flow template or chain id a batch of elevated issues follows."
                     }
                   },
