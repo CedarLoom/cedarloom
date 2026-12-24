@@ -39,7 +39,7 @@ export function cliCategory(args: string[], _command: string, allow: boolean) {
   if ((args[0] === 'merge' && args[1] === 'on') || (args[0] === 'watch' && args[1] === 'add') || args[0] === 'resume' || args[0] === 'cap') return 'cedarloom-owner-settings';
   // A command or a subcommand the shell fills in may be any of them, a config set of the guard's own settings too.
   if ((args[0] ?? '').includes(FILLED) || (args[0] === 'config' && (args[1] ?? '').includes(FILLED))) return 'guard-settings';
-  if (['merge', 'watch'].includes(args[0] ?? '') && (args[1] ?? '').includes(FILLED)) return 'cedarloom-owner-settings';
+  if (['merge', 'watch', 'triggers'].includes(args[0] ?? '') && (args[1] ?? '').includes(FILLED)) return 'cedarloom-owner-settings';
   const edit = (args[0] === 'config' && args[1] === 'set') || (args[0] === 'triggers' && ['enable', 'disable', 'remove'].includes(args[1] ?? ''));
   if (edit && !['--help', '-h'].includes(args.slice(2).join(' '))) {
     const [scope, key = ''] = scoped(args.slice(2));
@@ -74,12 +74,12 @@ export function cliCategory(args: string[], _command: string, allow: boolean) {
 // Whether config set of key changes the guard's own settings, or may: a part the shell fills in stands for any, below a section too.
 const mayGuard = (key: string) => (key.includes(FILLED) && /^(?:$|[^.]*[$`\0]|(?:guard|features|repos|owners)(?:\.|$))/.test(key)) || guardSetting(key.split('.'));
 // The scope of a config write's words (--scope <s> or --scope=<s>, else user), the first other than project where several are given
-// (node's parseArgs takes the last), and its first word besides.
+// (node's parseArgs takes the last), and its first word besides that is no flag.
 function scoped(rest: string[]): [string | undefined, string | undefined] {
   const at = rest.flatMap((a, i) => (a === '--scope' || a.startsWith('--scope=') ? [i] : []));
   const scopes = at.map((i) => (rest[i] === '--scope' ? rest[i + 1] : rest[i]?.slice('--scope='.length)));
   const scope = scopes.length ? scopes.find((s) => s !== 'project') ?? 'project' : 'user';
-  return [scope, rest.filter((_, i) => !at.some((j) => i === j || (rest[j] === '--scope' && i === j + 1)))[0]];
+  return [scope, rest.filter((a, i) => !a.startsWith('-') && !at.some((j) => i === j || (rest[j] === '--scope' && i === j + 1)))[0]];
 }
 // The rule of a call.mts call, or null: its writes merge, label and file from stdin; its reads change nothing.
 export const callCategory = ([capability = '', operation = '']: string[]) =>
