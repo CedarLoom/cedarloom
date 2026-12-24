@@ -211,8 +211,9 @@ const IO: TriggerIo = {
 // maxRunsPerWindow or under a ready.before hold, the last two leaving its cursor at the event they held. A trigger seen the first time
 // fires on no event before it, unless its event is a state, which it fires on as it holds now. A run of an issue's event starts on
 // cedarloom/<trigger>-<n> from the default branch; one of a pull request's event continues its head branch, only for an open pull
-// request the watcher's login opened into base. A subject with cl:session or cl:needs-human, an issue whose text does not count
-// (issue-trust.mts), a subject an open flow run or a worker holds, and a start the flow refuses start nothing, and the cursor moves
+// request the watcher's login opened into base, and one of a merged or closed pull request starts as an issue's does (pastPullStart).
+// An issue or open pull request with cl:session or cl:needs-human, an issue whose text does not count
+// (issue-trust.mts), an issue or open pull request an open flow run or a worker holds, and a start the flow refuses start nothing, and the cursor moves
 // past their event, though an event of the cursor's own second is judged again on the next read; another failed start leaves it to the
 // next poll. An event that started its run passes first, read again or replayed. A run.ended event starts its run after the run that
 // ended, one deeper in its chain: on that run's issue of repo, checked as an issue's event is, closed too after a merged run, else on
@@ -333,9 +334,10 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
     const found: Found = depth !== null && depth > MAX_CHAIN_DEPTH ? { skip: `flow run ${parent!.runId} is ${parent!.chainDepth} deep in its chain, and a chain goes ${MAX_CHAIN_DEPTH} deep at most` }
       : triaging ? { skip: `flow run ${triaging.runId} triages the open tickets` }
       : triage ? { body: subjectless(name, spec, m), title: `trigger ${name}`, labels: [], branch: `cedarloom/${runId}` }
+      : subject === 'pull-request' && PAST_PULLS.includes(spec.trigger) ? pastPullStart(io.pull(repo, n!), repo, n!, runs(), writes, poll)
       : subject === 'pull-request' ? pullStart(io.pull(repo, n!), repo, n!, base, poll)
       : n !== null ? issueStart(io.issue(home, n), repo, home, n, spec.trigger === 'issue.closed' || parent?.outcome === 'merged', cfg, writes, poll)
-      : parent !== null ? { body: '', title: `flow run ${parent.runId}`, labels: [], branch: `cedarloom/${name}-${parent.runId}` }
+      : parent !== null ? { body: `Flow trigger ${name} fired on ${spec.trigger}: flow run ${parent.runId} of ${parent.template ?? ''} ended ${parent.outcome ?? ''}\n`, title: `flow run ${parent.runId}`, labels: [], branch: `cedarloom/${name}-${parent.runId}` }
       : { body: subjectless(name, spec, m), title: `trigger ${name}`, labels: [], branch: `cedarloom/${runId}` };
     if ('hold' in found) { held = said(`held: ${found.hold}`); break; }
     if ('skip' in found) { pass(m, where, found.skip, depth !== null && depth > MAX_CHAIN_DEPTH ? 'warn' : 'info'); continue; }
@@ -369,7 +371,7 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
     let run: { started: boolean; runId: string };
     try {
       run = startTriggered({ repo: home, trigger: name, event: spec.trigger, dedupKey: m.key, cursor: waits ? null : m.cursor ?? m.at, runId, ...(pair === null || tip === null ? {} : { head: tip.oid }) }, (id) => {
-        io.start({ ...start, runId: id, trigger: { name, dedupKey: m.key } });
+        io.start({ ...start, runId: id, trigger: { name, event: spec.trigger, dedupKey: m.key } });
       });
     } catch (e) {
       // A start the flow refuses (its template, branch or worktree) passes its event; any other failure leaves it to the next poll.
@@ -423,6 +425,43 @@ function pullStart(pr: PullRequest, repo: string, n: number, base: string, poll:
   if (claimed) return { skip: `it has ${claimed.name}` };
   if (held(repo, n, pr.headRefName, poll)) return { skip: 'an open flow run or a worker holds it' };
   return { body: pr.body, title: `pull request #${n}`, labels: pr.labels.map((l) => l.name), branch: pr.headRefName };
+}
+
+// The events of a pull request that is over, whose run works on nothing of it.
+const PAST_PULLS: readonly string[] = ['pr.merged', 'pr.closed'];
+// The branches the runs of triggers push: cedarloom/<trigger>-<n>, cedarloom/<trigger>-<run ID> and cedarloom/<run ID>.
+const RUN_BRANCH = /^cedarloom\/(?:[^/]+-\d+|(?:[^/]+-)?flow-\d+-[0-9a-f]+)$/;
+// Why pull request pr of repo is one that a run of a pr.merged or pr.closed trigger opened, itself or through a run that followed it (a
+// run.ended trigger's, a flow chain's); null where it is not. The runs on it tell; where the record of its run, or of one before it, is
+// gone, its branch does, as a run of any trigger pushes one.
+function pastEventPull(pr: PullRequest, repo: string, runs: RunState[]): string | null {
+  const own = !pr.isCrossRepository, on = runs.filter((r) => r.repo !== null && sameRepo(r.repo, repo) && (r.pr === pr.number || (own && r.branch === pr.headRefName)));
+  let gone = on.length === 0;
+  for (const run of on) {
+    let at: RunState | undefined = run;
+    for (let depth = 0; at !== undefined && depth <= MAX_CHAIN_DEPTH; depth++) {
+      if (at.triggerEvent !== null && PAST_PULLS.includes(at.triggerEvent)) return `flow run ${run.runId} opened it, which ${at === run ? '' : `follows flow run ${at.runId}, which `}trigger ${at.trigger ?? ''} started on ${at.triggerEvent}: such triggers would start each other without end`;
+      const before: string | null = at.parentRunId;
+      if (before === null) break;
+      at = runs.find((r) => r.runId === before);
+      gone ||= at === undefined;
+    }
+  }
+  return gone && own && RUN_BRANCH.test(pr.headRefName) ? `its branch ${pr.headRefName} is named as a trigger's run names one, and no readable record here says what started that run` : null;
+}
+
+// Pull request n of repo, merged or closed: its run starts on a branch of its own from the default branch, so it takes a pull request of any
+// branch and one another run holds, as the run that waits for its merge does. One closed without a merge counts only by an author with
+// write access, as anyone opens and closes one, and only such an author's description goes along. Its labels hold nothing, as it is over.
+// One such an event's run opened starts nothing (pastEventPull), else triggers whose runs open pull requests start each other without end.
+function pastPullStart(pr: PullRequest, repo: string, n: number, runs: RunState[], writes: (login: string | undefined) => boolean, poll: Pick<Poll, 'self'>): Found {
+  if (pr.number !== n) return { skip: `#${n} is no pull request of ${repo}` };
+  if (pr.state === 'OPEN') return { skip: `#${n} is open again` };
+  const own = pastEventPull(pr, repo, runs);
+  if (own !== null) return { skip: own };
+  const login = pr.author?.login ?? undefined, trusted = isOwnAuthor(login, poll.self ?? '', null) || writes(login);
+  if (pr.state !== 'MERGED' && !trusted) return { skip: `${login ?? 'an unknown account'} opened it, who has no write access, and it was not merged` };
+  return { body: trusted ? pr.body : '', title: `pull request #${n}`, labels: pr.labels.map((l) => l.name) };
 }
 
 // Whether an open flow run, or a worker of jobs.json that has not ended, holds issue or pull request n of repo, or branch, the pull
