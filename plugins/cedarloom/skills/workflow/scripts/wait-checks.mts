@@ -5,8 +5,8 @@
 // Exit 0 once every check has ended, none failed and each check the base branch requires passed, or, where it requires none, at least one
 // passed. A required check that ended skipped or neutral passed, as the host counts it, but only where it is no draft and no workflow run of
 // the head is left to end, at two reads of it in a row; any other skipped check is none that passed. 1 when one failed or was cancelled. 2 on a usage
-// error, a failed gh or git call, or when the checks gave neither for 4 minutes after the last check and workflow run of the head ended, as before
-// the first one is reported, naming what is missing.
+// error, a failed gh or git call, or when the checks gave neither for 4 minutes after the last check and workflow run of the head ended, or, with
+// none, after the start, naming what is missing.
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -22,7 +22,7 @@ import { help } from '@cedarloom/shared/help';
 
 const USAGE = 'usage: node wait-checks.mts <pr> [-R <owner/repo>]';
 const INTERVAL = 30_000;
-// Reads of ended checks without a success (succeeded) or a failure before the call gives up: a push's checks appear within seconds, a repository without CI never. Under the 5 minutes a flow step gives its script (SCRIPT_MS, packages/watcher/src/runs/scripts.mts).
+// Reads of ended checks without a success (succeeded) or a failure before the call gives up: a push's checks appear within seconds, a repository without CI never. Under the 5 minutes a flow step gives its script (SCRIPT_MS, packages/watcher/src/runs/scripts.mts), which end the step first where a check or a run goes on for long, as the count then starts again.
 const MAX_READS = 8;
 const NUMBER = /^[1-9]\d*$/;
 // Conclusions of a check that did not fail.
@@ -103,7 +103,7 @@ export async function waited(pr: string, host: { checks: () => Check[]; required
       quiet = host.quietHead();
       if (quiet !== null && quiet === before) return 0;
     }
-    if (quiet === null && checks.length && host.running()) { reads = 0; continue; }
+    if (quiet === null && host.running()) { reads = 0; continue; }
     // A head that is quiet at the last read gets the one that confirms it.
     if (++reads < MAX_READS || (quiet !== null && reads === MAX_READS)) continue;
     const missing = (required ?? []).filter((name) => !ended(checks, name));
