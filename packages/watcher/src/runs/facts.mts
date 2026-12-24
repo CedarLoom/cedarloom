@@ -27,7 +27,7 @@ export const ISSUE_BODY = 'issue-body';
 export const DRAFTS = 'drafts';
 // The other issues of a batch run, each with its title and body as the start read them.
 export const BATCH_ISSUES = 'batch-issues';
-// The kind of the record of a head the run's gates judged to stand by its verdicts (restand), named after that head.
+// The kind of the record of a head the run's merged gate judged to stand by its verdicts (restand), named after that head.
 export const HEAD_JUDGED = 'head-judged';
 // The longest text.mts runs on a step's end, which blocks the poll.
 export const TEXT_MS = 60_000;
@@ -120,6 +120,8 @@ export function alertsOf(state: RunState): { alerts: string[]; retries: number |
 // shortcut: the listing is held whole, up to sh's 64 MiB of output (about 700,000 files); stream it for larger trees.
 export const treeOf = (project: string, commit: string) => createHash('sha256').update(hookFreeGit(project)('-c', 'core.quotePath=true', 'ls-tree', '-r', '-t', '--full-tree', commit)).digest('hex');
 export const runSandbox = (state: RunState) => runStart(state).sandbox;
+// The first entry of a run's journal, which no later one changes; undefined without one.
+export const startedOf = (runId: string) => readJournal(runId).events.find((e) => e.event === 'run.started');
 // The drafts the run's newest step with drafts left; none without one.
 export function runDrafts(state: RunState): unknown[] {
   const art = state.artifacts.filter((a) => a.kind === DRAFTS).at(-1);
@@ -248,7 +250,7 @@ export class Unread extends Error {}
 export type Pushed = Extract<JournalEvent, { event: 'pr.pushed' }>;
 export const lastPush = (runId: string) => readJournal(runId).events.findLast((e): e is Pushed => e.event === 'pr.pushed');
 export const read = <T,>(what: string, f: () => T): T => { try { return f(); } catch (e) { throw new Unread(`${what} not read: ${message(e)}`); } };
-// The head the run's gates last judged to stand (restand), which the poll merges the run's pull request at; null before one did. A head
+// The head the run's merged gate last judged to stand (restand), which the poll merges the run's pull request at; null before one did. A head
 // the run's pull request holds in its place, as a follow-up left it, the poll leaves to the run, which judges it or reviews it again.
 export const mergeHead = (state: Pick<RunState, 'artifacts'>): string | null => state.artifacts.findLast((a) => a.kind === HEAD_JUDGED)?.name.slice(HEAD_JUDGED.length + 1) ?? null;
 
