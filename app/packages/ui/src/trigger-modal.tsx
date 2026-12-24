@@ -272,6 +272,7 @@ const WritesField = ({ draft, busy, patch }: FieldProps): ReactNode => (
 // What a step that may change files works on, which decides where its change goes.
 const workOf = (trigger: string): string => {
   if (trigger.startsWith('issue.')) return 'issue';
+  if (trigger === 'run.ended') return 'run';
   return trigger.startsWith('pr.') && trigger !== 'pr.merged' && trigger !== 'pr.closed' ? 'pull' : 'other';
 };
 

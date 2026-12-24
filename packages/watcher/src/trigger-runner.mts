@@ -211,7 +211,7 @@ const IO: TriggerIo = {
 // cedarloom/<trigger>-<n> from the default branch; one of a pull request's event continues its head branch, only for an open pull
 // request the watcher's login opened into base, and one of a merged or closed pull request starts as an issue's does (pastPullStart).
 // An issue or open pull request with cl:session or cl:needs-human, an issue whose text does not count
-// (issue-trust.mts), a subject an open flow run or a worker holds, and a start the flow refuses start nothing, and the cursor moves
+// (issue-trust.mts), an issue or open pull request an open flow run or a worker holds, and a start the flow refuses start nothing, and the cursor moves
 // past their event, though an event of the cursor's own second is judged again on the next read; another failed start leaves it to the
 // next poll. An event that started its run passes first, read again or replayed. A run.ended event starts its run after the run that
 // ended, one deeper in its chain: on that run's issue of repo, checked as an issue's event is, closed too after a merged run, else on

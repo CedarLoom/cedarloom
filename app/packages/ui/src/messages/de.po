@@ -4142,7 +4142,7 @@ msgstr "{writes, select, yes {Ja, in einem Pull Request} other {Nein, nur berich
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.writes-hint"
-msgstr "{target, select, none {Läuft einmal und endet dann. Das Ergebnis steht beim Lauf.} pull {Läuft einmal und pusht die Änderung in den Pull Request, der den Lauf gestartet hat. Kein Reviewer liest sie: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen.} issue {Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest und dessen Merge das Issue schließt: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen.} other {Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen.}}"
+msgstr "{target, select, none {Läuft einmal und endet dann. Das Ergebnis steht beim Lauf.} pull {Läuft einmal und pusht die Änderung in den Pull Request, der den Lauf gestartet hat. Den Rest entscheiden dessen eigenes Review und Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen.} issue {Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest und dessen Merge das Issue schließt: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen.} run {Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest und dessen Merge das Issue des beendeten Laufs schließt, falls es eines gab: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen.} other {Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.chain-hint"
@@ -4178,7 +4178,7 @@ msgstr "Wenn Sie ändern, was der Trigger ausführt, endet ein noch offener Lauf
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.step-unsaved"
-msgstr "Der Trigger ist gespeichert, führt aber noch aus, was er vorher ausgeführt hat: {error}"
+msgstr "Der Trigger ist gespeichert, führt aber noch aus, was er vorher ausgeführt hat. Schließen Sie das Formular und öffnen Sie es für einen neuen Versuch erneut: {error}"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.flow-edited"

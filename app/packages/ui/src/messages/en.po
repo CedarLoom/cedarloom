@@ -4142,7 +4142,7 @@ msgstr "{writes, select, yes {Yes, in a pull request} other {No, only report}}"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.writes-hint"
-msgstr "{target, select, none {Runs once, then ends. Its result is on the run.} pull {Runs once and pushes its change to the pull request that started it, which no reviewer reads: your merge rules decide the rest. A run that changes nothing ends failed.} issue {Runs once and puts its change in a pull request, which no reviewer reads and whose merge closes the issue: your merge rules decide the rest. A run that changes nothing ends failed.} other {Runs once and puts its change in a pull request, which no reviewer reads: your merge rules decide the rest. A run that changes nothing ends failed.}}"
+msgstr "{target, select, none {Runs once, then ends. Its result is on the run.} pull {Runs once and pushes its change to the pull request that started it, whose own review and your merge rules decide the rest. A run that changes nothing ends failed.} issue {Runs once and puts its change in a pull request, which no reviewer reads and whose merge closes the issue: your merge rules decide the rest. A run that changes nothing ends failed.} run {Runs once and puts its change in a pull request, which no reviewer reads and whose merge closes the ended run's issue, if it had one: your merge rules decide the rest. A run that changes nothing ends failed.} other {Runs once and puts its change in a pull request, which no reviewer reads: your merge rules decide the rest. A run that changes nothing ends failed.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.chain-hint"
@@ -4178,7 +4178,7 @@ msgstr "If you change what it runs, a run that is still open ends failed."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.step-unsaved"
-msgstr "The trigger is saved, but it still runs what it ran before: {error}"
+msgstr "The trigger is saved, but it still runs what it ran before. Close the form and open it again to retry: {error}"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.flow-edited"

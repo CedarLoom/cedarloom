@@ -545,7 +545,8 @@ const useTriggerEditor = (client: Api, clone: string | undefined, onNotice: (not
       // The form is gone once the trigger is saved, so its run's start or refusal shows above the list.
       if (tried !== null) onNotice(feedbackOf(tried, startedFeedback));
     }
-    if (res.ok) refresh();
+    // Also after a refusal, as the trigger can be saved while its changed step is not.
+    refresh();
   };
   const openWith = (initial: TriggerDraft, source: TriggerSource | null, failed: string | null = null) => {
     reset();

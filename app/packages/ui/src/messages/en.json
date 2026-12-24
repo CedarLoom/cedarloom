@@ -3656,7 +3656,10 @@
     "ui.triggers.set-time": ["Set another time than ", ["at"]],
     "ui.triggers.starts-at": ["Starts at the step ", ["step"], " of the flow."],
     "ui.triggers.state": [["state", "select", { "on": ["On"], "other": ["Off"] }]],
-    "ui.triggers.step-unsaved": ["The trigger is saved, but it still runs what it ran before: ", ["error"]],
+    "ui.triggers.step-unsaved": [
+      "The trigger is saved, but it still runs what it ran before. Close the form and open it again to retry: ",
+      ["error"]
+    ],
     "ui.triggers.test-blocked": ["Would not run: ", ["reasons"]],
     "ui.triggers.test-ok": ["Would run (", ["checks"], " ready checks)."],
     "ui.triggers.toggle-aria": ["Toggle trigger ", ["name"]],
@@ -3706,10 +3709,13 @@
         {
           "none": ["Runs once, then ends. Its result is on the run."],
           "pull": [
-            "Runs once and pushes its change to the pull request that started it, which no reviewer reads: your merge rules decide the rest. A run that changes nothing ends failed."
+            "Runs once and pushes its change to the pull request that started it, whose own review and your merge rules decide the rest. A run that changes nothing ends failed."
           ],
           "issue": [
             "Runs once and puts its change in a pull request, which no reviewer reads and whose merge closes the issue: your merge rules decide the rest. A run that changes nothing ends failed."
+          ],
+          "run": [
+            "Runs once and puts its change in a pull request, which no reviewer reads and whose merge closes the ended run's issue, if it had one: your merge rules decide the rest. A run that changes nothing ends failed."
           ],
           "other": [
             "Runs once and puts its change in a pull request, which no reviewer reads: your merge rules decide the rest. A run that changes nothing ends failed."
