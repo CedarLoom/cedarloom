@@ -55,6 +55,7 @@ const BUILTIN: FlowShowResult = {
       { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
     ],
   },
+  usedBy: { chains: [], triggers: [], defaults: [], unread: [] },
   extensionChecks: [],
   resolvedSteps: [],
   resolvedInstructions: [],

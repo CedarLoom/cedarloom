@@ -123,16 +123,19 @@
 .flows-workspace:focus {
   outline: none;
 }
+.flows-inspector,
+.flows-chain-box {
+  padding: var(--mantine-spacing-md);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-body);
+}
 .flows-inspector {
   /* Beside a tall diagram it stays in view: one height, so selecting a step moves nothing on the page. */
   position: sticky;
   top: 3.5rem;
   height: clamp(440px, calc(100dvh - 5rem), 760px);
   overflow: auto;
-  padding: var(--mantine-spacing-md);
-  border: 1px solid var(--mantine-color-default-border);
-  border-radius: var(--mantine-radius-md);
-  background: var(--mantine-color-body);
 }
 
 @media (max-width: 1180px) {
@@ -720,4 +723,61 @@
 }
 .flows-fields-item > .flows-fields {
   justify-self: stretch;
+}
+
+/* The toolbar's save label of a template and of a chain, the one that does not hold kept for its width. */
+.flows-either {
+  display: grid;
+}
+.flows-either > * {
+  grid-area: 1 / 1;
+  place-self: center;
+}
+/* Not hidden: the button keeps its name while its save runs. */
+.flows-either[data-busy] > span:not(.mantine-Loader-root) {
+  opacity: 0;
+}
+.flows-either > [data-off] {
+  visibility: hidden;
+}
+
+.flows-chain,
+.flows-chain-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.flows-chain-box {
+  display: grid;
+  gap: var(--cl-space-sm);
+}
+.flows-chain-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cl-space-xs);
+}
+.flows-chain-steps li {
+  display: flex;
+  gap: var(--cl-space-xs);
+  padding: var(--cl-space-2xs) var(--cl-space-xs);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-sm);
+  font-size: var(--cl-type-ui-small-font-size);
+}
+/* One width whatever the options, so a pick or an empty list moves nothing beside it. */
+.flows-chain-add > :first-child {
+  flex: 0 1 20rem;
+}
+.flows-chain-kind {
+  color: var(--cl-ink-2);
+}
+.flows-chain-next {
+  margin-left: var(--mantine-spacing-md);
+  padding: var(--cl-space-sm) var(--mantine-spacing-md);
+  border-left: 2px solid var(--cl-line);
+}
+
+/* As tall as a few uses, so their answer moves the buttons of the delete question little or not. */
+.flows-uses {
+  min-height: 6.5rem;
 }
