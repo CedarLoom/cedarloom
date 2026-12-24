@@ -134,8 +134,8 @@ With `containerEngine` set in the user config, the watcher runs its machine chec
 
 A failed check opens a machine incident; the first poll on which no check fails ends it, also one that no longer reads the failed check, as once no Podman machine runs. The log notes each failed check on every poll.
 
-- **Notifications.** An incident sends one notification at its start and one at its recovery. Each names the check, the measured value and the command to look further, and no hostname or path. It goes to the log and to each [notify provider](../decisions/0009-providers-by-capability.md): a desktop notification, `osascript` on macOS, `notify-send` on Linux where it is installed. With `notify.ntfy` in the user config, the watcher also posts it to that ntfy topic, one HTTP POST per notification that follows no redirect ([ntfy publish](https://docs.ntfy.sh/publish/)). ntfy.sh needs no account: the topic name is the secret, so pick a long random one and subscribe to it in the ntfy app. A self-hosted ntfy server works the same way.
-  - **Command.** With `notify.command` in the user config, the watcher also runs that program, by its absolute path and with no shell, and writes each notification on its stdin as one JSON line, `{"title": "CedarLoom", "body": "<the notification>"}`. One command reaches Telegram, Discord, Slack, Pushover or Teams through a tool such as [Apprise](https://github.com/caronc/apprise) or curl. A command that exits non-zero or runs past 30 seconds (then killed) is logged once per notification, by its exit or signal alone, and the poll goes on.
+- **Notifications.** An incident sends one notification at its start and one at its recovery. Each names the check, the measured value and the command to look further, and no hostname or path. It goes to the log and to each [notify provider](../decisions/0009-providers-by-capability.md): a desktop notification, `osascript` on macOS, `notify-send` on Linux where it is installed. With `notify.ntfy` in the user config, the watcher also posts it to that ntfy topic, one HTTP POST per notification that follows no redirect, with the notice's link, where it has one, as the `Click` header, so a tap opens the issue or pull request ([ntfy publish](https://docs.ntfy.sh/publish/)). ntfy.sh needs no account: the topic name is the secret, so pick a long random one and subscribe to it in the ntfy app. A self-hosted ntfy server works the same way.
+  - **Command.** With `notify.command` in the user config, the watcher also runs that program, by its absolute path and with no shell, and writes each notification on its stdin as one JSON line, the [notice](#the-notice). One command reaches many services through a [relay](#relay-to-chat-and-mail). A command that exits non-zero or runs past 30 seconds (then killed) is logged once per notification, by its exit or signal alone, and the poll goes on.
   - **Extensions.** With `notify.providers` in the user config, the watcher also sends each notification to those notify providers of approved extensions ([Config](config.md#keys)); one that fails is logged and the poll goes on.
 - **Restart.** When Podman does not answer, the watcher runs `podman machine start` once per incident, and the poll goes on without waiting for it. It never prunes and removes nothing.
 - **Held starts.** While an incident is open, the watcher starts no worker or weekly run, and the log says `held: machine incident`. Merges, labels, comments and reruns go on.
@@ -151,6 +151,60 @@ A machine incident is reported by the machine itself, so a crashed watcher, a sl
 - The watcher keeps the last ping's time and whether it was sent in `heartbeat.json` in its state folder; why a ping failed is in `watcher.log` only. `cedarloom doctor` shows them in its heartbeat row, a failed ping as a failure, and notes a missing `notify.heartbeat`.
 - Route the service's alerts where you look: healthchecks.io sends them to an ntfy topic or a Slack channel through an integration of the check ([Slack integration](https://healthchecks.io/integrations/add_slack/)), so a dead watcher reaches the same place as its notices.
 
+## The notice
+
+A notice goes out only: answers are given on the ticket ([0024](../decisions/0024-answers-on-the-ticket.md)). A command and an extension's notify provider get each notice as one JSON object:
+
+| Field | Holds |
+|---|---|
+| `title` | `CedarLoom` |
+| `body` | the text every place shows |
+| `kind` | `needs-human`, `owner merge`, `red default branch` or `step failed` for an [owner step](#owner-steps), else `machine incident`, `machine recovery`, `guard failure`, `new action kind` or `test` |
+| `repo`, `number` | the issue or pull request, for an owner step |
+| `url` | its link; absent for an issue of an [outside tracker](start-order.md#outside-trackers-experimental) |
+
+`cedarloom notify test` sends one notice of kind `test` to every place that is set up (the desktop notifier where installed, `notify.ntfy`, `notify.command` and each of `notify.providers`), prints `<place>: sent` or `<place>: not sent: <why>` for each, and exits 1 when one failed or none is set up.
+
+### Relay to chat and mail
+
+[Apprise](https://github.com/caronc/apprise) reaches Teams, Slack, Discord, Telegram, Matrix and email, and more, from one command. Install it in a folder of its own, say `~/relay` (`python3 -m venv ~/relay/venv && ~/relay/venv/bin/pip install apprise`), and save as `~/relay/relay.py`:
+
+```python
+import json, sys, apprise
+
+notice = json.load(sys.stdin)
+config = apprise.AppriseConfig()
+config.add(sys.argv[1])
+relay = apprise.Apprise()
+relay.add(config)
+sys.exit(0 if relay.notify(title=notice['title'], body=notice['body'], body_format=apprise.NotifyFormat.TEXT) else 1)
+```
+
+In `~/relay/apprise.txt`, one URL per place, with your own secrets ([URL formats](https://github.com/caronc/apprise#supported-notifications)); keep the file readable by you alone (`chmod 600`):
+
+```text
+workflows://<host>:443/<workflow>/<signature>
+slack://<token A>/<token B>/<token C>/<channel>
+discord://<webhook id>/<webhook token>
+tgram://<bot token>/<chat id>
+matrixs://<user>:<password>@<homeserver>/<room>
+mailtos://<user>:<password>@<domain>?to=<address>
+```
+
+Then set `notify.command` in your user config, with absolute paths, and check it with `cedarloom notify test`:
+
+```json
+{ "notify": { "command": ["/home/you/relay/venv/bin/python", "/home/you/relay/relay.py", "/home/you/relay/apprise.txt"] } }
+```
+
+## Start work from an alert
+
+None of these needs a server of yours; each runs through the watcher's own reads.
+
+1. **Your alerting tool files an issue.** Use its GitHub integration to file an issue with a label such as `alert`, and add a trigger of your own on `issue.labeled` with that label ([`flow.triggers`](config.md#flowtriggers)). The integration's login must be in `trustedAuthors`, as a trigger starts nothing on [untrusted text](follow-ups.md#trusted-text).
+2. **A scheduled check in GitHub Actions fails.** A workflow with a `schedule` trigger probes your service, and a trigger of your own on `workflow.completed`, with `filter.workflows` that workflow and `filter.conclusions` `failure`, starts a flow run. Without one, a failed run still gets an [issue for you](#security-alerts).
+3. **GitHub reports a security alert.** Switch the default trigger `alerts` on: a Dependabot alert with a patched version starts a fix run ([Security alerts](#security-alerts)).
+
 ## Owner steps
 
 The watcher sends one notice, after the poll, through the same notifications as a machine incident (the log, the desktop, `notify.ntfy`, `notify.command` and `notify.providers`) when it takes an owner step:
@@ -160,7 +214,7 @@ The watcher sends one notice, after the poll, through the same notifications as 
 - **red default branch**: it holds a fix of a red default branch for your merge.
 - **step failed**: its step on a pull request fails with an error, other than one the next poll handles: a default branch that moved during the poll, or GitHub calls paused after a rate limit.
 
-A notice holds the step's kind, `owner/repo#n` and its GitHub link, and no other repository text. Each step notifies once per pull request or issue: `notices.json` in the state folder remembers it for 90 days. The notice of a new unclassified kind in the [action log](../monitor.md#action-log) also holds up to three command shapes: its subcommand words and option names, with no value or operand.
+A notice holds the step's kind, `owner/repo#n` and its GitHub link ([The notice](#the-notice)), and no other repository text. Each step notifies once per pull request or issue: `notices.json` in the state folder remembers it for 90 days. The notice of a new unclassified kind in the [action log](../monitor.md#action-log) also holds up to three command shapes: its subcommand words and option names, with no value or operand.
 
 ### cl:needs-human in Slack
 

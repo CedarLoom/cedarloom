@@ -3148,6 +3148,32 @@
         },
         "required": ["periods", "rows", "tasks", "repos"]
       },
+      "CostGroupsInput": {
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": ["string", "null"] },
+                "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "cacheReads": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "wallMs": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "costUsd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                "unpricedTokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "estimated": { "type": "boolean" }
+              },
+              "required": ["name", "tokens", "cacheReads", "wallMs", "costUsd", "unpricedTokens", "estimated"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["groups"],
+        "additionalProperties": false
+      },
       "FlowInput": {
         "type": "object",
         "properties": {
@@ -7513,6 +7539,7 @@
             "properties": {
               "scope": { "type": "string", "enum": ["user", "owner", "local"] },
               "enabled": { "type": "boolean" },
+              "flow": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               "activeHours": {
                 "type": "string",
                 "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$"
@@ -7553,7 +7580,7 @@
                 "items": { "type": "string", "maxLength": 1000, "pattern": "^[^\\0]*$" }
               }
             },
-            "required": ["scope", "enabled"],
+            "required": ["scope"],
             "additionalProperties": false
           },
           {
@@ -11402,6 +11429,32 @@
           }
         },
         "required": ["periods", "rows", "tasks", "repos"],
+        "additionalProperties": false
+      },
+      "CostGroups": {
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": ["string", "null"] },
+                "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "cacheReads": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "wallMs": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "costUsd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                "unpricedTokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "estimated": { "type": "boolean" }
+              },
+              "required": ["name", "tokens", "cacheReads", "wallMs", "costUsd", "unpricedTokens", "estimated"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["groups"],
         "additionalProperties": false
       },
       "Flow": {
@@ -15920,6 +15973,7 @@
             "properties": {
               "scope": { "type": "string", "enum": ["user", "owner", "local"] },
               "enabled": { "type": "boolean" },
+              "flow": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               "activeHours": {
                 "type": "string",
                 "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$"
@@ -15960,7 +16014,7 @@
                 "items": { "type": "string", "maxLength": 1000, "pattern": "^[^\\0]*$" }
               }
             },
-            "required": ["scope", "enabled"],
+            "required": ["scope"],
             "additionalProperties": false
           },
           {
@@ -18059,6 +18113,38 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Report" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/cost/groups": {
+      "get": {
+        "parameters": [
+          {
+            "schema": { "type": "string", "enum": ["7d", "30d", "90d"] },
+            "in": "query",
+            "name": "since",
+            "required": true
+          },
+          {
+            "schema": { "type": "string", "enum": ["plugin", "skill", "subagent", "mcp", "model", "account"] },
+            "in": "query",
+            "name": "by",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CostGroups" } } }
           },
           "4XX": {
             "description": "Default Response",

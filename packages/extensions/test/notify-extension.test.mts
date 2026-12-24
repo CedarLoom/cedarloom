@@ -23,9 +23,11 @@ test('notify.providers: each approved extension notify provider gets the notice;
   const { extensionNotify } = await import('../src/notify.mts');
 
   const logged: [string | undefined, string][] = [];
-  await extensionNotify.send('acme/widget#7 needs you', user, (line, level) => logged.push([level, line]));
+  const given = { title: 'CedarLoom', body: 'acme/widget#7 needs you', kind: 'needs-human', repo: 'acme/widget', number: 7, url: 'https://github.com/acme/widget/issues/7' };
+  const sent = await extensionNotify.send(given, user, (line, level) => logged.push([level, line]));
 
-  assert.deepEqual(JSON.parse(readFileSync(got, 'utf8')), ['send', JSON.stringify({ title: 'CedarLoom', body: 'acme/widget#7 needs you' })]);
+  assert.deepEqual(JSON.parse(readFileSync(got, 'utf8')), ['send', JSON.stringify(given)]);
+  assert.deepEqual(sent.map((s) => [s.to, s.failed === null]), [['fails/p', false], ['unapproved/p', false], ['chat/post', true]]);
   assert.throws(() => readFileSync(unapprovedRan), { code: 'ENOENT' });
   assert.deepEqual(logged.map(([level, line]) => [level, line.split(':')[0]]), [['warn', 'fails/p notification not sent'], ['warn', 'unapproved/p notification not sent']]);
   assert.match(logged[0]![1], /no channel$/);
