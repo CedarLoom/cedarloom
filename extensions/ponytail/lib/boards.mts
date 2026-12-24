@@ -95,13 +95,13 @@ const itemOf = (entry: DebtEntry, commit: string, github: string | null) => ({
   ...(github === null ? {} : { url: `${github}/blob/${commit}/${entry.file.split('/').map(encodeURIComponent).join('/')}#L${entry.line}` }),
 });
 
-// Why a read failed: that git did not start, the first line git wrote to standard error, else the error's first line.
+// Why a read failed: that git did not start, the first line git wrote to standard error that is no warning, else the error's first line.
 function whyOf(error: unknown): string {
   const { code, syscall, stderr: written } = error !== null && typeof error === 'object' ? error as { code?: unknown; syscall?: unknown; stderr?: unknown } : {};
   if (syscall === 'spawnSync git') return code === 'ENOENT' ? 'git was not found on the PATH CedarLoom runs with.' : `git could not start (${String(code)}).`;
   const stderr = typeof written === 'string' ? written : '';
   const message = error instanceof Error ? error.message : String(error);
-  return [...stderr.split('\n'), ...message.split('\n')].map((line) => line.trim()).find((line) => line.length > 0) ?? '';
+  return [...stderr.split('\n'), ...message.split('\n')].map((line) => line.trim()).find((line) => line.length > 0 && !line.startsWith('warning:')) ?? '';
 }
 
 const LATE = 'Not read in time: the page stops reading clones before CedarLoom ends it at 30 seconds.';

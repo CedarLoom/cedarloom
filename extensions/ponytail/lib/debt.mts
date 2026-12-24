@@ -40,7 +40,8 @@ function git(clone: string, args: readonly string[], left: () => number = () => 
 /** True for the error of a git call ended because its time ran out. */
 export const isLate = (error: unknown) => error !== null && typeof error === 'object' && 'code' in error && error.code === 'ETIMEDOUT';
 
-const exitsOne = (error: unknown) => error !== null && typeof error === 'object' && 'status' in error && error.status === 1;
+// The status a failed git call exited with.
+const statusOf = (error: unknown) => (error !== null && typeof error === 'object' && 'status' in error ? error.status : undefined);
 
 // git in one clone, given its arguments.
 type Git = (args: readonly string[]) => string;
@@ -52,7 +53,7 @@ function commitOf(run: Git): string {
       return run(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).trim();
     } catch (error) {
       // rev-parse --verify --quiet exits 1 for a ref the clone lacks.
-      if (!exitsOne(error)) throw error;
+      if (statusOf(error) !== 1) throw error;
     }
   }
   throw new Error('no commit to read: neither the default branch nor HEAD');
@@ -64,37 +65,56 @@ function textOf(comment: string): string {
   return text.length > TEXT_LIMIT ? `${text.slice(0, TEXT_LIMIT - 3)}...` : text;
 }
 
-// The files at commit whose content the clone lacks, as a partial one does; git grep passes over them.
-function missing(run: Git, commit: string): string[] {
-  const lacking = new Set([...run(['rev-list', '--objects', '--missing=print', `${commit}^{tree}`]).matchAll(/^\?([0-9a-f]+)/gm)].map(([, oid]) => oid));
-  if (lacking.size === 0) return [];
-  let tree: string;
+// The files at commit whose content the clone lacks, as a partial one does (unread), and the others by the blob that holds their content
+// (held); null for a clone that lacks none.
+function partial(run: Git, commit: string): { unread: string[]; held: Map<string, string[]> } | null {
+  let rows: string[];
+  let lacking: Set<string | undefined>;
   try {
-    tree = run(['ls-tree', '-r', '-z', commit]);
+    lacking = new Set([...run(['rev-list', '--objects', '--missing=print', `${commit}^{tree}`]).matchAll(/^\?([0-9a-f]+)/gm)].map(([, oid]) => oid));
+    if (lacking.size === 0) return null;
+    rows = run(['ls-tree', '-r', '-z', commit]).split('\0');
   } catch (error) {
-    if (isLate(error)) throw error;
-    throw new Error('this partial clone lacks folders of the commit, and the page fetches nothing', { cause: error });
+    // git dies at a folder it lacks, with 128.
+    if (statusOf(error) !== 128) throw error;
+    throw new Error('the clone lacks folders of the commit, as a partial one can, and the page fetches nothing', { cause: error });
   }
-  // Each record is <mode> <type> <object> TAB <file>, ended by NUL.
-  return tree.split('\0').flatMap((row) => (lacking.has(row.split(/[ \t]/, 3)[2]) ? [row.slice(row.indexOf('\t') + 1)] : []));
+  const unread: string[] = [];
+  const held = new Map<string, string[]>();
+  // Each record is <mode> <type> <object> TAB <file>.
+  for (const [, type, oid = '', file = ''] of rows.flatMap((row) => [/^\d+ (\w+) ([0-9a-f]+)\t([^]*)$/.exec(row) ?? []])) {
+    if (lacking.has(oid)) unread.push(file);
+    else if (type === 'blob') held.set(oid, [...(held.get(oid) ?? []), file]);
+  }
+  return { unread, held };
 }
 
-// Each file's marker lines at commit, by file.
-function markers(run: Git, commit: string): Map<string, { line: number; text: string }[]> {
-  let out: string;
+// The records git grep prints for a marker in objects, each <object>:<file> NUL <line> NUL <text>, without the file for a blob.
+function grep(run: Git, objects: readonly string[]): string {
   try {
-    out = run(['grep', '--no-color', '-z', '-n', '-I', '-E', MARKER, commit]);
+    return run(['grep', '--no-color', '-z', '-n', '-I', '-E', MARKER, ...objects]);
   } catch (error) {
     // git grep exits 1 when nothing matches.
-    if (exitsOne(error)) return new Map();
+    if (statusOf(error) === 1) return '';
     throw error;
   }
+}
+
+// The blobs one git grep takes, so its arguments stay below the system's limit.
+const BLOBS = 2000;
+
+// Each file's marker lines at commit, by file. In a partial clone it reads the blobs held alone: git grep of a commit fetches those the
+// clone lacks first, and since 2.56 dies where it may not.
+function markers(run: Git, commit: string, held: ReadonlyMap<string, readonly string[]> | undefined): Map<string, { line: number; text: string }[]> {
   const byFile = new Map<string, { line: number; text: string }[]>();
-  // Each record is <commit>:<file> NUL <line> NUL <text>, and a file name may hold a line break.
-  for (const [, file = '', line, comment = ''] of out.matchAll(new RegExp(`^${commit}:([^\\0]*)\\0(\\d+)\\0(.*)$`, 'gm'))) {
-    const hits = byFile.get(file) ?? [];
-    if (hits.length === 0) byFile.set(file, hits);
-    hits.push({ line: Number(line), text: textOf(comment) });
+  const objects = held === undefined ? [commit] : [...held.keys()];
+  // A file name may hold a line break.
+  const record = new RegExp(`^(?:${commit}:)?([^\\0]*)\\0(\\d+)\\0(.*)$`, 'gm');
+  for (let at = 0; at < objects.length; at += BLOBS) {
+    for (const [, name = '', line, comment = ''] of grep(run, objects.slice(at, at + BLOBS)).matchAll(record)) {
+      const hit = { line: Number(line), text: textOf(comment) };
+      for (const file of held === undefined ? [name] : held.get(name) ?? []) byFile.set(file, [...(byFile.get(file) ?? []), hit]);
+    }
   }
   return byFile;
 }
@@ -132,14 +152,14 @@ function blameTimes(run: Git, commit: string, file: string, lines: readonly numb
 export function debtOf(clone: string, left: () => number = () => Infinity): Debt {
   const run: Git = (args) => git(clone, args, left);
   const commit = commitOf(run);
-  const unread = missing(run, commit);
+  const lacks = partial(run, commit);
   const entries: DebtEntry[] = [];
-  for (const [file, hits] of markers(run, commit)) {
+  for (const [file, hits] of markers(run, commit, lacks?.held)) {
     const times = blameTimes(run, commit, file, hits.map(({ line }) => line));
     for (const { line, text } of hits) entries.push({ file, line, text, time: times.get(line) ?? null });
   }
   const age = ({ time }: DebtEntry) => time ?? Number.MAX_SAFE_INTEGER;
-  return { commit, unread, entries: entries.toSorted((a, b) => age(a) - age(b) || a.file.localeCompare(b.file) || a.line - b.line) };
+  return { commit, unread: lacks?.unread ?? [], entries: entries.toSorted((a, b) => age(a) - age(b) || a.file.localeCompare(b.file) || a.line - b.line) };
 }
 
 /** The https address of the GitHub repository clone's origin names, or null for an origin elsewhere or none. */
@@ -149,7 +169,7 @@ export function githubOf(clone: string, left: () => number = () => Infinity): st
     origin = git(clone, ['config', '--get', 'remote.origin.url'], left).trim();
   } catch (error) {
     // git config --get exits 1 for a key the config lacks.
-    if (exitsOne(error)) return null;
+    if (statusOf(error) === 1) return null;
     throw error;
   }
   const slug = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(origin)?.[1];

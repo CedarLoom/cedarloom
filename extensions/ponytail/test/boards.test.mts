@@ -213,8 +213,12 @@ await test('a partial clone is read without its remote: the card names the files
     ];
     // With its remote there, a read that fetched would list lacking.ts.
     assert.deepEqual(read(), expected);
+    const folders = join(home, 'folders');
+    git(home, ['clone', '-q', '--filter=tree:0', '--no-checkout', pathToFileURL(source).href, folders]);
     rmSync(source, { recursive: true });
     assert.deepEqual(read(), expected);
+    const [none] = buildBoardsView(reading(home), DEFAULT_BOARD_FOLDER, [{ repo: 'acme/app', clone: folders }]).cards.slice(2);
+    assert.equal(none?.detail, 'Not read: the clone lacks folders of the commit, as a partial one can, and the page fetches nothing');
   });
 });
 
