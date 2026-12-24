@@ -27,7 +27,7 @@ const start = (overrides: Partial<QueueStart> = {}): QueueStart => ({
 });
 
 const SAMPLE_STARTS: readonly QueueStart[] = [
-  start({ repo: 'acme/site', number: 20, title: 'Add export', priority: 'low', risk: 'routine', held: null }),
+  start({ repo: 'acme/site', number: 20, title: 'Add export', priority: 'low', risk: 'medium', held: null }),
   start({
     repo: 'acme/app',
     number: 14,
@@ -41,7 +41,7 @@ const SAMPLE_STARTS: readonly QueueStart[] = [
     number: 7,
     title: 'Update guide',
     priority: 'normal',
-    risk: 'elevated',
+    risk: 'high',
     held: 'not picked: it waits for room under the worker cap',
   }),
   start({
@@ -115,9 +115,9 @@ describe('queue table', () => {
         ageMs,
       })),
     ).toEqual([
-      { repo: 'acme/site', number: 20, priority: 'low', risk: 'routine', state: 'started', ageMs: 15 * 60_000 },
+      { repo: 'acme/site', number: 20, priority: 'low', risk: 'medium', state: 'started', ageMs: 15 * 60_000 },
       { repo: 'acme/app', number: 14, priority: 'high', risk: 'critical', state: 'blocked', ageMs: 45 * 60_000 },
-      { repo: 'acme/docs', number: 7, priority: 'normal', risk: 'elevated', state: 'waiting', ageMs: null },
+      { repo: 'acme/docs', number: 7, priority: 'normal', risk: 'high', state: 'waiting', ageMs: null },
       { repo: 'acme/app', number: 30, priority: 'high', risk: null, state: 'needs-owner', ageMs: 180 * 60_000 },
       { repo: 'acme/site', number: null, priority: 'normal', risk: null, state: 'held', ageMs: null },
     ]);

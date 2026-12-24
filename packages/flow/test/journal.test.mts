@@ -69,8 +69,8 @@ test('journal: appends schema-checked events with monotonic seq, rejects invalid
   assert.equal(isValidIsoTimestamp('not-a-date'), false);
 
   // Path traversal in runId is refused.
-  assert.throws(() => appendEvent('../escape', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'routine' }, { env }));
-  assert.throws(() => appendEvent('a/b', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'routine' }, { env }));
+  assert.throws(() => appendEvent('../escape', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'medium' }, { env }));
+  assert.throws(() => appendEvent('a/b', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'medium' }, { env }));
 
   // Must start with run.started and a rejected non-start append must not leave an empty run dir behind.
   assert.throws(() => appendEvent(runId, { event: 'step.started', step: 'build', kind: 'skill' }, { env }));
@@ -80,7 +80,7 @@ test('journal: appends schema-checked events with monotonic seq, rejects invalid
     event: 'run.started',
     repo: 'acme/app',
     template: 'builtin/implement-review',
-    risk: 'routine',
+    risk: 'medium',
     issue: 42,
     pr: 99,
     branch: 'feat/42',
@@ -113,7 +113,7 @@ test('journal: appends schema-checked events with monotonic seq, rejects invalid
   }, { env }));
 
   // Duplicate run.started refused.
-  assert.throws(() => appendEvent(runId, { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'routine' }, { env }));
+  assert.throws(() => appendEvent(runId, { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'medium' }, { env }));
 
   // Invalid timestamp or schema rejected.
   assert.throws(() => appendEvent(runId, { event: 'step.started', step: 'build', kind: 'skill' }, { env, at: '2026-02-30T00:00:00Z' }));
@@ -135,7 +135,7 @@ test('journal: appends schema-checked events with monotonic seq, rejects invalid
   const outside = join(root, 'outside');
   mkdirSync(outside, { recursive: true });
   symlinkSync(outside, join(runsRoot(env), 'linked-run'));
-  assert.throws(() => appendEvent('linked-run', { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'routine' }, { env }));
+  assert.throws(() => appendEvent('linked-run', { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'medium' }, { env }));
   assert.throws(() => readJournal('linked-run', { env }));
 
   // Symlinked journal.jsonl inside real run dir is rejected via O_NOFOLLOW.
@@ -145,7 +145,7 @@ test('journal: appends schema-checked events with monotonic seq, rejects invalid
   writeFileSync(targetFile, '');
   symlinkSync(targetFile, journalPath('sym-journal', env));
   assert.throws(() => readJournal('sym-journal', { env }));
-  assert.throws(() => appendEvent('sym-journal', { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'routine' }, { env }));
+  assert.throws(() => appendEvent('sym-journal', { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'medium' }, { env }));
 
   // listRuns reports both symlinked run dir and symlinked journal as unreadable.
   const listed = listRuns({ env });
@@ -155,7 +155,7 @@ test('journal: appends schema-checked events with monotonic seq, rejects invalid
 
 test('journal trigger fields: run.started records and reduces trigger, dedupKey, parentRunId and chainDepth, refusing a chainDepth above 3', (t) => {
   const { env } = makeEnv(t);
-  const start = { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'routine' } as const;
+  const start = { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'medium' } as const;
   appendEvent('plain', start, { env });
   const plain = reduceRun('plain', readJournal('plain', { env }).events);
   assert.deepEqual([plain.trigger, plain.dedupKey, plain.parentRunId, plain.chainDepth], [null, null, null, 0]);
@@ -189,7 +189,7 @@ test('journal trigger fields: run.started records and reduces trigger, dedupKey,
 test('journal flow resume fields: step.ended records its transition, run.started its planHash, and run.escalated the template and planHash it goes on with', (t) => {
   const { env } = makeEnv(t);
   const hash = 'a'.repeat(64), next = 'b'.repeat(64);
-  const start = { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'routine' } as const;
+  const start = { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'medium' } as const;
   appendEvent('resumed', { ...start, planHash: hash }, { env });
   appendEvent('resumed', { event: 'step.started', step: 'review', kind: 'skill' }, { env });
   appendEvent('resumed', { event: 'step.ended', step: 'review', outcome: 'ok', transition: 'findings' }, { env });
@@ -198,8 +198,8 @@ test('journal flow resume fields: step.ended records its transition, run.started
   let run = reduceRun('resumed', readJournal('resumed', { env }).events);
   assert.deepEqual([run.planHash, run.steps.map((s) => s.transition)], [hash, ['findings', undefined]]);
   // An escalation that keeps the template keeps its hash; one that plans anew names both.
-  appendEvent('resumed', { event: 'run.escalated', fromRisk: 'routine', toRisk: 'elevated', reason: 'paths' }, { env });
-  appendEvent('resumed', { event: 'run.escalated', fromRisk: 'elevated', toRisk: 'critical', reason: 'auth', template: 'builtin/implement-review', planHash: next }, { env });
+  appendEvent('resumed', { event: 'run.escalated', fromRisk: 'medium', toRisk: 'high', reason: 'paths' }, { env });
+  appendEvent('resumed', { event: 'run.escalated', fromRisk: 'high', toRisk: 'critical', reason: 'auth', template: 'builtin/implement-review', planHash: next }, { env });
   run = reduceRun('resumed', readJournal('resumed', { env }).events);
   assert.deepEqual([run.template, run.planHash, run.risk, run.escalations.map((e) => e.template ?? null)], ['builtin/implement-review', next, 'critical', [null, 'builtin/implement-review']]);
   appendEvent('plain', start, { env });
@@ -219,7 +219,7 @@ test('journal flow resume fields: step.ended records its transition, run.started
     assert.throws(() => appendEvent('steps', { event: 'step.ended', step: 'build', ...ended } as JournalEventPayload, { env }), why, JSON.stringify(ended));
     appendEvent('steps', { event: 'step.ended', step: 'build', outcome: 'stopped' }, { env });
   }
-  const escalated = { event: 'run.escalated', fromRisk: 'routine', toRisk: 'critical', reason: 'auth' } as const;
+  const escalated = { event: 'run.escalated', fromRisk: 'medium', toRisk: 'critical', reason: 'auth' } as const;
   for (const [extra, why] of [[{ template: 'builtin/implement-review' }, /template goes with its planHash/], [{ template: '', planHash: next }, /template must be non-empty/], [{ planHash: 'x' }, /planHash must be 64/]] as [object, RegExp][]) {
     assert.throws(() => appendEvent('plain', { ...escalated, ...extra }, { env }), why, JSON.stringify(extra));
   }
@@ -231,11 +231,11 @@ test('journal: a run that starts without a class gets one once, and only an esca
   appendEvent('unclassed', { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: null }, { env });
   const run = () => reduceRun('unclassed', readJournal('unclassed', { env }).events);
   assert.equal(run().risk, null);
-  assert.throws(() => appendEvent('unclassed', { event: 'run.escalated', fromRisk: 'routine', toRisk: 'critical', reason: 'auth' }, { env }));
-  appendEvent('unclassed', { event: 'run.classified', risk: 'elevated' }, { env });
-  assert.throws(() => appendEvent('unclassed', { event: 'run.classified', risk: 'routine' }, { env }), /its class is elevated already/);
+  assert.throws(() => appendEvent('unclassed', { event: 'run.escalated', fromRisk: 'medium', toRisk: 'critical', reason: 'auth' }, { env }));
+  appendEvent('unclassed', { event: 'run.classified', risk: 'high' }, { env });
+  assert.throws(() => appendEvent('unclassed', { event: 'run.classified', risk: 'medium' }, { env }), /its class is high already/);
   appendEvent('unclassed', { event: 'run.returned', reason: 'another flow builds it' }, { env });
-  assert.deepEqual([run().risk, run().returned], ['elevated', 'another flow builds it']);
+  assert.deepEqual([run().risk, run().returned], ['high', 'another flow builds it']);
 });
 
 test('journal: recovers UTF-8 truncated tails, heals missing newline on valid tail, and fails closed on corrupt interior or tampered tails', (t) => {
@@ -246,7 +246,7 @@ test('journal: recovers UTF-8 truncated tails, heals missing newline on valid ta
     event: 'run.started',
     repo: 'acme/app',
     template: 'builtin/implement-review',
-    risk: 'routine',
+    risk: 'medium',
     branch: 'feat/utf8-日本語-é',
   }, { env, at: '2026-12-16T10:00:00.000Z' });
   appendEvent(runId, {
@@ -293,7 +293,7 @@ test('journal: recovers UTF-8 truncated tails, heals missing newline on valid ta
 
   // Non-newline-terminated trailing line with valid schema but non-monotonic seq MUST fail closed (not be truncated).
   const badSeqTail = 'run-bad-seq-tail';
-  appendEvent(badSeqTail, { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'routine' }, { env, at: '2026-12-16T10:00:00.000Z' });
+  appendEvent(badSeqTail, { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'medium' }, { env, at: '2026-12-16T10:00:00.000Z' });
   appendFileSync(
     journalPath(badSeqTail, env),
     JSON.stringify({ seq: 9, at: '2026-12-16T10:01:00.000Z', event: 'step.started', step: 'build', kind: 'skill' }),
@@ -301,7 +301,7 @@ test('journal: recovers UTF-8 truncated tails, heals missing newline on valid ta
   assert.throws(() => readJournal(badSeqTail, { env }));
 
   // Direct replay-tampering checks via reduceRun() and readJournal() (wrong seq, headSha mismatch, stale claim generation, downgrade, post-end).
-  const baseStart: JournalEvent = { seq: 1, at: '2026-12-16T10:00:00.000Z', event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'elevated' };
+  const baseStart: JournalEvent = { seq: 1, at: '2026-12-16T10:00:00.000Z', event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'high' };
   assert.throws(() => reduceRun('r', [baseStart, { seq: 3, at: '2026-12-16T10:01:00.000Z', event: 'step.started', step: 's', kind: 'skill' }]));
   assert.throws(() => reduceRun('r', [
     baseStart,
@@ -315,7 +315,7 @@ test('journal: recovers UTF-8 truncated tails, heals missing newline on valid ta
   ]));
   assert.throws(() => reduceRun('r', [
     baseStart,
-    { seq: 2, at: '2026-12-16T10:01:00.000Z', event: 'run.escalated', fromRisk: 'elevated', toRisk: 'routine', reason: 'down' },
+    { seq: 2, at: '2026-12-16T10:01:00.000Z', event: 'run.escalated', fromRisk: 'high', toRisk: 'medium', reason: 'down' },
   ]));
   assert.throws(() => reduceRun('r', [
     baseStart,
@@ -323,14 +323,14 @@ test('journal: recovers UTF-8 truncated tails, heals missing newline on valid ta
     { seq: 3, at: '2026-12-16T10:02:00.000Z', event: 'step.started', step: 'after', kind: 'skill' },
   ]));
   const replayPostEnd = 'run-replay-post-end';
-  appendEvent(replayPostEnd, { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'routine' }, { env, at: '2026-12-16T10:00:00.000Z' });
+  appendEvent(replayPostEnd, { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'medium' }, { env, at: '2026-12-16T10:00:00.000Z' });
   appendEvent(replayPostEnd, { event: 'run.ended', outcome: 'done' }, { env, at: '2026-12-16T10:01:00.000Z' });
   appendFileSync(journalPath(replayPostEnd, env), `${JSON.stringify({ seq: 3, at: '2026-12-16T10:02:00.000Z', event: 'step.started', step: 'after', kind: 'skill' })}\n`);
   assert.throws(() => readJournal(replayPostEnd, { env }));
 
   // Corrupt newline-terminated line (interior or final) MUST fail closed.
   const corruptRun = 'run-corrupt-interior';
-  appendEvent(corruptRun, { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'routine' }, { env, at: '2026-12-16T10:00:00.000Z' });
+  appendEvent(corruptRun, { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'medium' }, { env, at: '2026-12-16T10:00:00.000Z' });
   appendFileSync(journalPath(corruptRun, env), '{"seq":2,"broken\n');
   appendFileSync(journalPath(corruptRun, env), `${JSON.stringify({ seq: 3, at: '2026-12-16T10:02:00.000Z', event: 'run.ended', outcome: 'done' })}\n`);
   assert.throws(() => readJournal(corruptRun, { env }));
@@ -346,7 +346,7 @@ test('journal: pure reduceRun enforces all 19 ADR 0013 event types, generation f
   const fp = fingerprintOf('backlog', 'acme/app', 'cleanup-dead-flag');
   const pid = proposalIdOf(fp);
 
-  appendEvent(runId, { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'routine', issue: 7, pr: 11, branch: 'feat/7', taskKeys: ['acme/app#7'] }, { env, at: '2026-12-16T10:00:00.000Z' });
+  appendEvent(runId, { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'medium', issue: 7, pr: 11, branch: 'feat/7', taskKeys: ['acme/app#7'] }, { env, at: '2026-12-16T10:00:00.000Z' });
   appendEvent(runId, { event: 'step.started', step: 'review', kind: 'skill', agent: 'claude', model: 'opus', effort: 'high' }, { env, at: '2026-12-16T10:01:00.000Z' });
 
   const art = recordArtifact(runId, { sourcePath: artifactSrc, name: 'review.txt', kind: 'review-report', step: 'review', id: 'art-rev-1' }, { env, at: '2026-12-16T10:01:30.000Z' });
@@ -366,9 +366,9 @@ test('journal: pure reduceRun enforces all 19 ADR 0013 event types, generation f
   }, { env, at: '2026-12-16T10:02:00.000Z' });
   appendEvent(runId, { event: 'step.ended', step: 'review', outcome: 'ok', durationMs: 60_000 }, { env, at: '2026-12-16T10:02:01.000Z' });
 
-  // Escalation routine -> critical works; downgrade critical -> elevated is refused.
-  appendEvent(runId, { event: 'run.escalated', fromRisk: 'routine', toRisk: 'critical', reason: 'touched sensitive path', changedPaths: ['auth.mts'] }, { env, at: '2026-12-16T10:02:30.000Z' });
-  assert.throws(() => appendEvent(runId, { event: 'run.escalated', fromRisk: 'critical', toRisk: 'elevated', reason: 'downgrade' }, { env }));
+  // Escalation medium -> critical works; downgrade critical -> high is refused.
+  appendEvent(runId, { event: 'run.escalated', fromRisk: 'medium', toRisk: 'critical', reason: 'touched sensitive path', changedPaths: ['auth.mts'] }, { env, at: '2026-12-16T10:02:30.000Z' });
+  assert.throws(() => appendEvent(runId, { event: 'run.escalated', fromRisk: 'critical', toRisk: 'high', reason: 'downgrade' }, { env }));
 
   // Gate opened bound to SHA_A: wrong headSha or authenticated !== true is refused.
   appendEvent(runId, { event: 'gate.opened', gateId: 'merge-gate', kind: 'owner-merge', headSha: SHA_A, summary: 'Ready for merge' }, { env, at: '2026-12-16T10:03:00.000Z' });
@@ -470,7 +470,7 @@ test('journal: recordArtifact enforces O_NOFOLLOW, regular-file check, 5 MiB cap
   assert.throws(() => recordArtifact('missing-run', { sourcePath: regular, name: 'note.txt', kind: 'log' }, { env }));
   assert.throws(() => readdirSync(runsRoot(env)), { code: 'ENOENT' });
 
-  appendEvent(runId, { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'routine' }, { env });
+  appendEvent(runId, { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'medium' }, { env });
 
   // Symlink source rejected via O_NOFOLLOW.
   const symSrc = join(root, 'link.txt');
@@ -546,7 +546,7 @@ test('journal: foldRunToIndexes idempotently folds tasks.jsonl, scores.jsonl (in
   const idKeep = proposalIdOf(fpKeep);
   const idDismiss = proposalIdOf(fpDismiss);
 
-  appendEvent(runId, { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'routine', issue: 5, pr: 8 }, { env, at: '2026-12-16T10:00:00.000Z' });
+  appendEvent(runId, { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'medium', issue: 5, pr: 8 }, { env, at: '2026-12-16T10:00:00.000Z' });
   // Two local-session scores (job: null) with distinct session lists must NOT collide.
   appendEvent(runId, {
     event: 'score.recorded',
@@ -809,7 +809,7 @@ test('journal: activeClaims and effectiveClaimKeys handle non-task claims and un
 test('journal: withLock enforces mutual exclusion under cross-process lock contention', async (t) => {
   const { env } = makeEnv(t);
   const runId = 'run-lock-1';
-  appendEvent(runId, { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'routine' }, { env, at: '2026-12-16T10:00:00.000Z' });
+  appendEvent(runId, { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'medium' }, { env, at: '2026-12-16T10:00:00.000Z' });
   const lockFile = join(runDir(runId, env), 'journal.jsonl.lock');
 
   // 1. Live child process holds journal.jsonl.lock -> appendEvent with short lockWaitMs must refuse while locked.
@@ -876,7 +876,7 @@ test('journal: stale generation step: a step.started fenced on the claim generat
   const { env } = makeEnv(t);
   const fence = (generation: number) => ({ keys: ['o/r#7'], generation, only: (id: string) => id.endsWith('.take'), unreadable: [] });
   const step = (name: string, generation: number) => appendEvent('job', { event: 'step.started', step: name, kind: 'skill' }, { env, fence: fence(generation) });
-  appendEvent('job', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'routine', pr: 7, taskKeys: ['o/r#7'] }, { env });
+  appendEvent('job', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'medium', pr: 7, taskKeys: ['o/r#7'] }, { env });
   // The poll read no take of o/r#7 (generation 0); a take lands before the step starts.
   acquireClaim('other.take', { holder: 'owner', taskKeys: ['o/r#7'], repo: 'o/r' }, { env });
   assert.throws(() => step('follow-up', 0), /stale claim generation 0 of o\/r#7, now 1/);
@@ -922,7 +922,7 @@ test('journal: proposal recurrence: a fingerprint dismissed as fixed or wrong op
   const fp = fingerprintOf('kaizen', 'acme/app', 'journal');
   const id = proposalIdOf(fp);
   const created: JournalEventPayload = { event: 'proposal.created', id, fingerprint: fp, origin: 'kaizen', repo: 'acme/app', key: 'journal', title: 't', why: 'w', impact: 'i', evidence: 'e', removal: false, body: 'b' };
-  appendEvent('run-recur', { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'routine' }, { env, at: '2026-12-16T10:00:00.000Z' });
+  appendEvent('run-recur', { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'medium' }, { env, at: '2026-12-16T10:00:00.000Z' });
   appendEvent('run-recur', created, { env, at: '2026-12-16T10:01:00.000Z' });
   appendEvent('run-recur', { event: 'proposal.dismissed', id, fingerprint: fp }, { env, at: '2026-12-16T10:02:00.000Z' });
   appendEvent('run-recur', { ...created, id: 'aaaaaaaaaaaa', recurrenceOf: id }, { env, at: '2026-12-16T10:03:00.000Z' });

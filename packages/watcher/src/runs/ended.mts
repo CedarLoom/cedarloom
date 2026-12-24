@@ -87,7 +87,7 @@ export function flowEnded(state: RunState, again = false) {
     const failed = ended.filter((x) => x.transition === 'fail'), last = failed.at(-1);
     const siblings = last !== undefined && ended.slice(ended.indexOf(last) + 1).every((x) => (x.branchPath?.length ?? 0) > 0 || x.target !== undefined);
     const failure = state.outcome === 'failed' && state.pr === null && label === ready && state.batch === null && siblings && failed.every((x) => x.failure !== undefined) ? last.failure : undefined;
-    const ask = failure ? levelAt(askOf(repo, 'questions'), state.risk ?? 'routine') : 'always';
+    const ask = failure ? levelAt(askOf(repo, 'questions'), state.risk ?? 'medium') : 'always';
     let retried = false;
     if (failure && ask !== 'always' && !again) {
       try { retried = retryOnce({ repo, branch: state.branch ?? '', issue, ready, ...(state.risk ? { risk: state.risk } : {}), ...(state.tracker === null ? {} : { tracker: state.tracker }), ...(state.queued ? { queued: true } : {}) }, failure, ask, ownRepository().login()); } catch (e) { log(`${home}#${issue}: flow run ${state.runId} not retried, so it goes to you: ${message(e)}`, 'warn'); }

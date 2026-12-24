@@ -4,17 +4,17 @@ import { FLOW, FlowValidationError } from '../src/flow.mts';
 import { type LayeredRule, mergeSelectRules, normalizeLabels, type SelectFloor, type SelectInput, type SelectLayer, selectTemplate } from '../src/flow-select.mts';
 
 // Templates by id, as loadFlowById gives them: what selectTemplate reads is the id, the steps, the gates and followUps.
-const routine = { recheck: 'always', spec: true };
+const medium = { recheck: 'always', spec: true };
 const TEMPLATES: Record<string, object> = {
   'builtin/implement-review': { id: 'builtin/implement-review', steps: [{ id: 'build' }, { id: 'review' }] },
-  strict: { id: 'strict', steps: [{ id: 'build' }], gates: { routine, critical: { fixRounds: 3 } }, followUps: 1 },
+  strict: { id: 'strict', steps: [{ id: 'build' }], gates: { medium, critical: { fixRounds: 3 } }, followUps: 1 },
   docs: { id: 'docs', steps: [{ id: 'write' }] },
-  chatty: { id: 'chatty', steps: [{ id: 'build' }], gates: { routine, critical: { fixRounds: 3 } }, followUps: 2 },
-  // As strict for routine work, but at the config's critical fix rounds.
-  'routine-only': { id: 'routine-only', steps: [{ id: 'build' }], gates: { routine }, followUps: 1 },
+  chatty: { id: 'chatty', steps: [{ id: 'build' }], gates: { medium, critical: { fixRounds: 3 } }, followUps: 2 },
+  // As strict for medium work, but at the config's critical fix rounds.
+  'medium-only': { id: 'medium-only', steps: [{ id: 'build' }], gates: { medium }, followUps: 1 },
 };
 const floor: SelectFloor = { flow: FLOW, load: (id) => { const t = TEMPLATES[id]; if (!t) throw new Error(`flow template ${id}: not found`); return t as ReturnType<SelectFloor['load']>; } };
-const run = (over: Partial<SelectInput> = {}): SelectInput => ({ risk: 'routine', repo: 'acme/app', paths: ['src/a.ts'], labels: [], ...over });
+const run = (over: Partial<SelectInput> = {}): SelectInput => ({ risk: 'medium', repo: 'acme/app', paths: ['src/a.ts'], labels: [], ...over });
 const layers = (...pairs: [SelectLayer, unknown][]) => pairs.reduce<LayeredRule[]>((rules, [layer, select]) => {
   const merged = mergeSelectRules(rules, select, layer);
   assert.deepEqual(merged.errors, []);
@@ -25,7 +25,7 @@ void test('flow select: labels compare normalized, the first matching rule picks
   assert.deepEqual(normalizeLabels([' Ready ', 'READY', 'ｒｅａｄｙ', ' ', 'Docs']), ['ready', 'docs']);
 
   const owner = layers(
-    ['user', [{ when: { labels: ['Docs'] }, template: 'docs', step: 'write' }, { when: { risk: ['routine'], paths: ['src/**'] }, template: 'strict' }]],
+    ['user', [{ when: { labels: ['Docs'] }, template: 'docs', step: 'write' }, { when: { risk: ['medium'], paths: ['src/**'] }, template: 'strict' }]],
     ['local', [{ when: { repo: ['ACME/web'] }, template: 'docs' }]],
   );
   assert.deepEqual(selectTemplate([], 'builtin/implement-review', run(), floor), { template: 'builtin/implement-review', layer: 'default' });
@@ -33,7 +33,7 @@ void test('flow select: labels compare normalized, the first matching rule picks
   assert.deepEqual(selectTemplate(owner, 'builtin/implement-review', run(), floor), { template: 'strict', layer: 'user' });
   assert.deepEqual(selectTemplate(owner, 'builtin/implement-review', run({ paths: ['docs/a.md'] }), floor), { template: 'builtin/implement-review', layer: 'default' });
   assert.deepEqual(selectTemplate(owner, 'builtin/implement-review', run({ repo: 'acme/web' }), floor), { template: 'docs', layer: 'local' });
-  assert.deepEqual(selectTemplate(owner, 'builtin/implement-review', run({ risk: 'elevated' }), floor), { template: 'builtin/implement-review', layer: 'default' });
+  assert.deepEqual(selectTemplate(owner, 'builtin/implement-review', run({ risk: 'high' }), floor), { template: 'builtin/implement-review', layer: 'default' });
 
   // A project rule picks a template as tight as the owner's pick or tighter.
   const tighter = layers(['user', []], ['project', [{ when: {}, template: 'strict' }]]);
@@ -45,7 +45,7 @@ void test('flow select: labels compare normalized, the first matching rule picks
   const chatty = layers(['user', [{ when: {}, template: 'strict' }]], ['project', [{ when: {}, template: 'chatty' }]]);
   assert.throws(() => selectTemplate(chatty, 'builtin/implement-review', run(), floor), FlowValidationError);
   // A run's class can rise after the pick, so a project pick looser for another class is refused too.
-  const later = layers(['user', [{ when: {}, template: 'strict' }]], ['project', [{ when: {}, template: 'routine-only' }]]);
+  const later = layers(['user', [{ when: {}, template: 'strict' }]], ['project', [{ when: {}, template: 'medium-only' }]]);
   assert.throws(() => selectTemplate(later, 'builtin/implement-review', run(), floor), /gates\.critical\.fixRounds/);
   // A step the template lacks, or a template that does not load, is refused.
   assert.throws(() => selectTemplate(layers(['user', [{ when: {}, template: 'docs', step: 'build' }]]), 'builtin/implement-review', run(), floor), FlowValidationError);

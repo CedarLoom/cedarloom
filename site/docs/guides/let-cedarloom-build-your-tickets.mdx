@@ -52,7 +52,7 @@ user config /home/you/.config/cedarloom/cedarloom.json:
   mode you/trail-notes build
 labels to create in you/trail-notes:
   cl:needs-human    Waits for the owner
-  cl:risk:routine   The task is routine. Of two risk labels the higher counts.
+  cl:risk:medium   The task is medium. Of two risk labels the higher counts.
 ...
 your steps:
 ...
@@ -80,7 +80,7 @@ cat > ../ticket.md <<'END'
 - The count is in the last line. Check: `node index.mjs | grep "in 3 trails"`
 - A test covers the count and passes. Check: `grep -q "in 2 trails" trails.test.mjs && npm test`
 
-**Risk:** routine (one line of output, easy to undo)
+**Risk:** medium (one line of output, easy to undo)
 
 **Size:** S
 END
@@ -128,7 +128,7 @@ You can also add the label `cl:ready-for-agent` on GitHub, from your phone for e
 Open the issue on GitHub and watch its labels:
 
 1. `cl:ready-for-agent` goes away and `cl:session` appears: CedarLoom has taken the ticket.
-2. A risk label appears, such as `cl:risk:routine`. A short model call reads the ticket and sets it.
+2. A risk label appears, such as `cl:risk:medium`. A short model call reads the ticket and sets it.
 3. A pull request opens and links the issue.
 
 The terminal shows the same work:

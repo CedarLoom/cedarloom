@@ -40,7 +40,7 @@ export function triageNote(state: RunState): string | null {
   if (found === null) return null;
   const { risk } = labelsOf(issueHome(state));
   if ('problem' in found && found.problem === UNTRUSTED) return `Its triage did not read it: ${UNTRUSTED}. No worker builds from such a text, whatever label the ticket has.`;
-  if ('problem' in found) return `Its triage gave no risk class: ${found.problem}. Set one of the labels \`${risk}:routine\`, \`${risk}:elevated\` and \`${risk}:critical\` on it: with one, the build starts without a triage.`;
+  if ('problem' in found) return `Its triage gave no risk class: ${found.problem}. Set one of the labels \`${risk}:medium\`, \`${risk}:high\` and \`${risk}:critical\` on it: with one, the build starts without a triage.`;
   if (state.questions[TRIAGE_QUESTION]?.answer === DROP) return 'You chose to drop it, so nothing builds it. CedarLoom closes no ticket: close it yourself.';
   if (state.tracker === null || (found.enough && !found.low)) return null;
   return `${[...(found.low ? [lowPoint(found)] : []), ...(found.enough ? [] : [openPoints(found)])].join('\n\n')}\n\nChange its text first: the next start builds it as it is.`;

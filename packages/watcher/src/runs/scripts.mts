@@ -261,7 +261,7 @@ const SAFE_VALUES: Record<string, RegExp> = {
   issue: /^[1-9][0-9]{0,9}$/,
   branch: REF,
   base: REF,
-  risk: /^(?:routine|elevated|critical)$/,
+  risk: /^(?:low|medium|high|critical)$/,
   run: /^flow-[0-9]+-[0-9a-f]{8}$/,
   outcome: /^[a-z]+$/,
   output: /^\/[^\0]*\.txt$/,

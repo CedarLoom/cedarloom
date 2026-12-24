@@ -232,7 +232,7 @@ const journal: Schemas['RunList'] = {
       issue: null,
       pr: 20,
       template: 'review',
-      risk: 'elevated',
+      risk: 'high',
       step: 'review',
       gates: {},
     },
@@ -244,7 +244,7 @@ const journal: Schemas['RunList'] = {
       issue: 25,
       pr: null,
       template: 'build',
-      risk: 'routine',
+      risk: 'medium',
       step: 'build',
       gates: {},
     },
@@ -279,7 +279,7 @@ it("board matrix task: a ready task carries its rank, size and place among the h
   const pull = matrixTaskOf(data, 'acme/app', 20);
   expect([pull?.pull, pull?.run, pull?.position]).toEqual([
     { checks: 'pending', mergeState: 'blocked', review: null },
-    { template: 'review', step: 'review', risk: 'elevated', chainOf: null, next: [], parentRunId: null },
+    { template: 'review', step: 'review', risk: 'high', chainOf: null, next: [], parentRunId: null },
     null,
   ]);
   expect(matrixTaskOf(data, 'acme/app', 25)?.run).toBeNull();

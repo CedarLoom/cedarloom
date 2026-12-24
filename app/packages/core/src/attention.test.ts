@@ -453,7 +453,7 @@ describe('attention entries', () => {
 
 describe('the choices rows', () => {
   it('counts only the new choices made for the owner in the choices rows', () => {
-    const choice = (ref: string, risk: 'routine' | 'critical') =>
+    const choice = (ref: string, risk: 'medium' | 'critical') =>
       ({
         at: ago(60),
         task: ref,
@@ -466,7 +466,7 @@ describe('the choices rows', () => {
       }) as const;
     const reads = {
       ...calm,
-      choices: [choice('acme/app#1', 'critical'), choice('acme/app#2', 'critical'), choice('acme/app#3', 'routine')],
+      choices: [choice('acme/app#1', 'critical'), choice('acme/app#2', 'critical'), choice('acme/app#3', 'medium')],
     };
     const seen = [
       mark(`choice:acme/app#1@${ago(60)}`, 'seen', 30),

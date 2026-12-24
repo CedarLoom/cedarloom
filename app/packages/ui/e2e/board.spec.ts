@@ -337,7 +337,7 @@ const overrideGrades = {
 };
 
 const overrideChoicesDoc = {
-  risk: 'elevated',
+  risk: 'high',
   steps: OVERRIDE_STEPS,
   grades: overrideGrades,
   choices: overrideChoices,

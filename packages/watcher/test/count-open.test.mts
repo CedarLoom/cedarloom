@@ -10,7 +10,7 @@ const HEAD = 'a'.repeat(40);
 const pull = (number: number, headRefName: string, labels: string[] = []) => ({ number, headRefName, isCrossRepository: false, labels: labels.map((name) => ({ name })) }) as Pr;
 // A flow run of o/r on branch whose build step ended, so no job of jobs.json holds it, and which opened pull request pr.
 const built = (runId: string, branch: string, pr: number) => {
-  appendEvent(runId, { event: 'run.started', repo: 'o/r', template: 'builtin/implement', risk: 'routine', issue: null, pr: null, branch, taskKeys: [] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/r', template: 'builtin/implement', risk: 'medium', issue: null, pr: null, branch, taskKeys: [] });
   appendEvent(runId, { event: 'pr.pushed', pr, headSha: HEAD });
 };
 

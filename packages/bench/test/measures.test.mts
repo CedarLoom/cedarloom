@@ -79,8 +79,8 @@ test('bench measures: a crash that named no model counts for the model its setup
 });
 
 test('bench measures: the report splits by risk class, size and language', () => {
-  const parts = partsOf([run('t1', A, true, { risk: 'critical', size: 'M', language: 'typescript' }), run('t2', A, false, { risk: 'routine', size: 'S' }), run('t3', B, true, { risk: 'routine', size: 'S', language: 'go' })], nobody);
-  assert.deepEqual(parts.map((p) => [p.by, p.name, p.setups.map((s) => `${s.solved}/${s.tries}`).join(' ')]), [['all', 'all', '1/2 1/1'], ['risk', 'routine', '0/1 1/1'], ['risk', 'critical', '1/1'], ['size', 'S', '0/1 1/1'], ['size', 'M', '1/1'], ['language', 'go', '1/1'], ['language', 'typescript', '1/1'], ['language', 'unknown', '0/1']]);
+  const parts = partsOf([run('t1', A, true, { risk: 'critical', size: 'M', language: 'typescript' }), run('t2', A, false, { risk: 'medium', size: 'S' }), run('t3', B, true, { risk: 'medium', size: 'S', language: 'go' })], nobody);
+  assert.deepEqual(parts.map((p) => [p.by, p.name, p.setups.map((s) => `${s.solved}/${s.tries}`).join(' ')]), [['all', 'all', '1/2 1/1'], ['risk', 'medium', '0/1 1/1'], ['risk', 'critical', '1/1'], ['size', 'S', '0/1 1/1'], ['size', 'M', '1/1'], ['language', 'go', '1/1'], ['language', 'typescript', '1/1'], ['language', 'unknown', '0/1']]);
 });
 
 test('bench measures: from 20 tries both scored, how often the judge agrees with the owner, not reliable below 80 percent', () => {

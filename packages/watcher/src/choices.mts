@@ -14,16 +14,16 @@ import { rows, since, tasksFile } from './tasks.mts';
 export type Choice = { at: string; task: string; reason: string; ask: Exclude<NeedsHuman, 'always'>; asks: Level; choice: string; url: string | null; risk: Risk };
 
 // Each default the watcher takes, by kind: the loosest level that still asks, its risk class and the choice taken. The defaults of
-// elevated (usage cap, retry) are routine; a safety stop at never elevated; outside text, sensitive paths, weakened tests
+// high (usage cap, retry) are medium; a safety stop at never high; outside text, sensitive paths, weakened tests
 // and an issue closed in place of the owner critical. A sensitive merge is a merge taken past sensitive paths alone, an owner-path merge one past built-in owner-only paths alone, a dependency merge
 // one past new dependencies alone.
 const KINDS = {
-  'usage cap': ['always', 'routine', 'go on by the usual rules without the needs-human label'],
-  retry: ['always', 'routine', 'one more build worker'],
-  'out of time': ['critical', 'elevated', 'go on by the usual rules without the needs-human label'],
-  'safety stop': ['critical', 'elevated', 'one more follow-up'],
-  'left open': ['critical', 'elevated', 'leave the pull request open without the needs-human label'],
-  'issue open': ['critical', 'elevated', 'leave the issue open without the needs-human label'],
+  'usage cap': ['always', 'medium', 'go on by the usual rules without the needs-human label'],
+  retry: ['always', 'medium', 'one more build worker'],
+  'out of time': ['critical', 'high', 'go on by the usual rules without the needs-human label'],
+  'safety stop': ['critical', 'high', 'one more follow-up'],
+  'left open': ['critical', 'high', 'leave the pull request open without the needs-human label'],
+  'issue open': ['critical', 'high', 'leave the issue open without the needs-human label'],
   'outside threads': ['critical', 'critical', 'leave the pull request open without the needs-human label'],
   'edited texts': ['critical', 'critical', 'leave the pull request open without the needs-human label'],
   merge: ['critical', 'critical', 'merge'],
@@ -32,21 +32,21 @@ const KINDS = {
   'dependency merge': ['critical', 'critical', 'merge'],
   'release merge': ['critical', 'critical', 'merge'],
   close: ['critical', 'critical', 'close the issue as completed'],
-  'thin ticket': ['critical', 'elevated', 'refine the ticket before its build'],
-  'large ticket': ['critical', 'elevated', 'make the ticket smaller before its build'],
-  'plan accepted': ['elevated', 'elevated', 'file each item of the plan as its own issue and close the plan'],
+  'thin ticket': ['critical', 'high', 'refine the ticket before its build'],
+  'large ticket': ['critical', 'high', 'make the ticket smaller before its build'],
+  'plan accepted': ['elevated', 'high', 'file each item of the plan as its own issue and close the plan'],
 } as const satisfies Record<string, readonly [Level, Risk, string]>;
-// A worker's default counts by the most its level lets it decide: at elevated a reading of the issue's text, at critical a product
+// A worker's default counts by the most its level lets it decide: at high a reading of the issue's text, at critical a product
 // choice too, at never anything but work the owner alone can do, a critical task among it. The loosest level that still asks is the
 // one before its level (asksOf).
-const WORKER: Record<Choice['ask'], Risk> = { elevated: 'routine', critical: 'elevated', never: 'critical' };
+const WORKER: Record<Choice['ask'], Risk> = { elevated: 'medium', critical: 'high', never: 'critical' };
 const asksOf = (ask: Choice['ask']) => NEEDS_HUMAN[rankOf(ask) - 1] as Level;
 export type Kind = keyof typeof KINDS | 'worker';
 // The action each kind's default is taken under and the risk class its row is read at (packages/config/src/settings-actions.mts ACTIONS), as its check reads it;
 // a worker's default at the class its level lets the worker decide.
 const ROWS: Record<keyof typeof KINDS, readonly [Action, Risk]> = {
-  'usage cap': ['cappedStop', 'routine'],
-  retry: ['questions', 'routine'],
+  'usage cap': ['cappedStop', 'medium'],
+  retry: ['questions', 'medium'],
   'out of time': ['cappedStop', 'critical'],
   'safety stop': ['questions', 'critical'],
   'left open': ['questions', 'critical'],
@@ -60,15 +60,15 @@ const ROWS: Record<keyof typeof KINDS, readonly [Action, Risk]> = {
   'dependency merge': ['dependencies', 'critical'],
   'release merge': ['release', 'critical'],
   close: ['closes', 'critical'],
-  'thin ticket': ['questions', 'routine'],
-  'large ticket': ['questions', 'routine'],
-  'plan accepted': ['plans', 'elevated'],
+  'thin ticket': ['questions', 'medium'],
+  'large ticket': ['questions', 'medium'],
+  'plan accepted': ['plans', 'high'],
 };
 // The row, read at the higher of the kind's class and its task's (risk), where the task's is known.
 export const rowOfTaken = (c: Pick<Taken, 'kind' | 'ask' | 'risk' | 'action'>): readonly [Action, Risk] => {
   const [row, own] = c.kind === 'worker' ? (['questions', WORKER[c.ask]] as const) : ROWS[c.kind];
   const action = c.action ?? row;
-  return [action, RISKS[Math.max(rankOf(own, RISKS), rankOf(c.risk ?? 'routine', RISKS))]!];
+  return [action, RISKS[Math.max(rankOf(own, RISKS), rankOf(c.risk ?? 'medium', RISKS))]!];
 };
 export type Taken = { repo: string; n: number; kind: Kind; ask: Choice['ask']; reason: string; choice?: string; risk?: Risk; action?: Action };
 

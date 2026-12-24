@@ -142,7 +142,7 @@ export function looserThan(a: string, b: string, flow: Flow, at: PickAt): boolea
   const [ta, tb] = [pickable(a, flow, at).template, pickable(b, flow, at).template];
   return (ta.followUps ?? flow.followUps) > (tb.followUps ?? flow.followUps) || RISKS.some((risk) => {
     const [ga, gb] = [effectiveGateFor(ta, risk, flow), effectiveGateFor(tb, risk, flow)];
-    // Fewer fix rounds are looser at any class; looser() holds a routine or elevated count the user's alone.
+    // Fewer fix rounds are looser at any class; looser() holds a low, medium or high count the user's alone.
     if (GATE_FIELDS.some((field) => (field === 'fixRounds' ? ga.fixRounds < gb.fixRounds : looser(risk, field, ga[field], gb[field]) !== null))) return true;
     let had: Set<string>;
     try { had = checks(compileFlow(tb, flow, risk)); } catch { return false; }

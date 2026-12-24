@@ -45,7 +45,7 @@ const ShowRole = z.object({
   layer: ConfigLayer,
 });
 const ShowReviewer = z.union([ShowRole, z.object({ command: z.string(), layer: ConfigLayer })]);
-const perRisk = <T extends z.ZodType>(entry: T) => z.object({ routine: entry, elevated: entry, critical: entry });
+const perRisk = <T extends z.ZodType>(entry: T) => z.object({ low: entry, medium: entry, high: entry, critical: entry });
 const ShowRow = z.object({ model: z.string(), effort: z.string().optional() });
 // An opencode grade lists several open-weight models.
 const ShowGrade = z.union([ShowRow, z.array(ShowRow)]);
@@ -181,8 +181,9 @@ const single = (role: RoleInEffect['role'], entry: z.infer<typeof ShowRole>): Ro
 const inEffectOf = (models: ConfigShow['models']): RoleInEffect[] => {
   const { build, review, verify } = models.levels;
   const listed = (levels: typeof build) => ({
-    routine: [levels.routine],
-    elevated: [levels.elevated],
+    low: [levels.medium],
+    medium: [levels.medium],
+    high: [levels.high],
     critical: [levels.critical],
   });
   return [

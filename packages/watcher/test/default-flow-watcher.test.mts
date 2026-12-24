@@ -35,7 +35,7 @@ writeFileSync(join(bin, 'gh'), `#!/bin/sh
 input=$(cat)
 echo "$*" >> '${calls}'
 [ "$1 $2" = 'issue comment' ] && echo "$input" >> '${calls}'
-risk4=',{"name":"cl:risk:elevated"}'
+risk4=',{"name":"cl:risk:high"}'
 [ -e '${unclassed}' ] && risk4=''
 body4='${JSON.stringify(SPEC)}'
 [ -e '${thin}' ] && body4='"Goal: add it."'
@@ -46,14 +46,14 @@ case "$*" in
   *"files(first: 100)"*) echo '{"data":{"repository":{}}}' ;;
   *'issue(number: $n)'*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
-  "issue list -R o/a --label cl:ready-for-agent "*) printf '%s\\n' '[{"number":2,"title":"Issue 2","labels":[{"name":"cl:batch:x"},{"name":"cl:risk:elevated"}],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}},{"number":4,"title":"Issue 4","labels":[{"name":"cl:batch:x"}'"$risk4"'],"createdAt":"2026-11-02T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":'"$body4"'}]' ;;
+  "issue list -R o/a --label cl:ready-for-agent "*) printf '%s\\n' '[{"number":2,"title":"Issue 2","labels":[{"name":"cl:batch:x"},{"name":"cl:risk:high"}],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}},{"number":4,"title":"Issue 4","labels":[{"name":"cl:batch:x"}'"$risk4"'],"createdAt":"2026-11-02T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":'"$body4"'}]' ;;
   "issue list -R o/a"*) echo '[]' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
   *"/comments --jq"* | *"/comments --paginate"* | */dependencies/*) ;;
-  "api repos/o/a/issues/2 "*) echo '{"number":2,"title":"Issue 2","state":"OPEN","labels":[{"name":"cl:ready-for-agent"},{"name":"cl:risk:elevated"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 2","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/2"}' ;;
+  "api repos/o/a/issues/2 "*) echo '{"number":2,"title":"Issue 2","state":"OPEN","labels":[{"name":"cl:ready-for-agent"},{"name":"cl:risk:high"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 2","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/2"}' ;;
   "api repos/o/a/issues/4 "*) echo '{"number":4,"title":"Issue 4","state":"OPEN","labels":[{"name":"cl:ready-for-agent"}'"$risk4"'],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 4","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/4"}' ;;
   "api repos/o/a/issues/9 "*) echo '{"number":9,"title":"Part 9","state":"OPEN","labels":[{"name":"cl:deferred"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 9","at":"2099-01-01T00:00:00Z","url":"https://github.com/o/a/issues/9"}' ;;
   "api repos/o/a/issues/8 "*) echo 'HTTP 404: Not Found' >&2; exit 1 ;;
@@ -112,7 +112,7 @@ test('ready issue starts plain: a ready issue that flow.select leaves to flow.de
   writeFileSync(calls, '');
   assert.deepEqual(run().started, [2]);
   const runs = openFlowRuns().filter((r) => r.issue === 2);
-  assert.deepEqual(runs.map((r) => [r.repo, r.issue, r.template, r.risk, r.branch, r.taskKeys]), [['o/a', 2, 'builtin/implement', 'elevated', 'feat/2-issue-2', ['o/a#2']]]);
+  assert.deepEqual(runs.map((r) => [r.repo, r.issue, r.template, r.risk, r.branch, r.taskKeys]), [['o/a', 2, 'builtin/implement', 'high', 'feat/2-issue-2', ['o/a#2']]]);
   assert.ok(readFileSync(calls, 'utf8').split('\n').includes('api -X POST repos/o/a/issues/2/labels -f labels[]=cl:session'));
   // The run keeps the review config the default branch's config gave at its start, which its review steps judge freshness by.
   const start = runs[0]!.artifacts.find((a) => a.name === 'start.json');
@@ -134,7 +134,7 @@ test('batch run: with flow.batch on, ready issues of one cl:batch label start on
   writeFileSync(calls, '');
   assert.deepEqual(run().started, [2]);
   const batch = openFlowRuns()[0]!;
-  assert.deepEqual([openFlowRuns().length, batch.issue, batch.template, batch.batch, batch.taskKeys, batch.risk], [1, 2, 'builtin/implement-review', { issues: [4], hardFiles: 100 }, ['o/a#2', 'o/a#4'], 'elevated']);
+  assert.deepEqual([openFlowRuns().length, batch.issue, batch.template, batch.batch, batch.taskKeys, batch.risk], [1, 2, 'builtin/implement-review', { issues: [4], hardFiles: 100 }, ['o/a#2', 'o/a#4'], 'high']);
   const sent = readFileSync(calls, 'utf8').split('\n');
   assert.ok(sent.includes('api -X POST repos/o/a/issues/2/labels -f labels[]=cl:session') && sent.includes('api -X POST repos/o/a/issues/4/labels -f labels[]=cl:session'));
   assert.deepEqual(JSON.parse(readArtifact(batch.runId, batch.artifacts.find((a) => a.name === 'batch-issues.json')!.id).toString('utf8')).map((i: { number: number }) => i.number), [4]);
@@ -150,7 +150,7 @@ test('batch run: a ready issue without a risk label starts alone first, for its 
   writeFileSync(unclassed, '');
   try {
     assert.deepEqual(run().started, [2, 4]);
-    assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.batch, r.risk]).sort((a, b) => String(a).localeCompare(String(b))), [[2, null, 'elevated'], [4, null, null]]);
+    assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.batch, r.risk]).sort((a, b) => String(a).localeCompare(String(b))), [[2, null, 'high'], [4, null, null]]);
   } finally { rmSync(unclassed); }
   stopAll();
 }));
@@ -194,7 +194,7 @@ test('batch hand: a group started by hand needs flow.batch on, shows with what t
 test('batch end: a batch run that ends failed gives each of its issues to the owner and drops each claim, a done one only the claims', () => {
   const ended = (outcome: 'failed' | 'done') => {
     const runId = `flow-${Date.now()}-${(++shaped).toString(16).padStart(8, '0')}`;
-    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'elevated', issue: 2, pr: null, branch: 'feat/2-issue-2', taskKeys: ['o/a#2', 'o/a#4'], batch: { issues: [4], hardFiles: 100 } });
+    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'high', issue: 2, pr: null, branch: 'feat/2-issue-2', taskKeys: ['o/a#2', 'o/a#4'], batch: { issues: [4], hardFiles: 100 } });
     appendEvent(runId, { event: 'run.ended', outcome });
     writeFileSync(calls, '');
     flowEnded(reduceRun(runId, readJournal(runId).events));
@@ -208,8 +208,8 @@ test('batch end: a batch run that ends failed gives each of its issues to the ow
 
 test('batch end: a batch run whose ready check refused one issue gives that one to the owner with its problems, and the other gets its ready label back', () => {
   const runId = `flow-${Date.now()}-${(++shaped).toString(16).padStart(8, '0')}`;
-  const body = '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n\n**Risk:** routine\n\n**Size:** S\n';
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'elevated', issue: 2, pr: null, branch: 'feat/2-issue-2', taskKeys: ['o/a#2', 'o/a#4'], batch: { issues: [4], hardFiles: 100 } });
+  const body = '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n\n**Risk:** medium\n\n**Size:** S\n';
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'high', issue: 2, pr: null, branch: 'feat/2-issue-2', taskKeys: ['o/a#2', 'o/a#4'], batch: { issues: [4], hardFiles: 100 } });
   for (const [name, kind, text] of [['issue.md', 'issue-body', body], ['batch-issues.json', 'batch-issues', JSON.stringify([{ number: 4, title: 'Issue 4', body: body.replace('**Size:** S\n', '') }])]] as const) {
     writeFileSync(join(root, name), text);
     recordArtifact(runId, { sourcePath: join(root, name), name, kind });
@@ -229,7 +229,7 @@ test('batch end: a batch run whose ready check refused one issue gives that one 
 let shaped = 0;
 const shapeEnded = (n: number, filed?: number[], earlier?: number[], batch?: { issues: number[]; hardFiles: number }) => {
   const runId = `flow-${Date.now()}-${(++shaped).toString(16).padStart(8, '0')}`;
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/shape', risk: 'routine', issue: n, pr: null, branch: `shape/${n}`, taskKeys: [`o/a#${n}`, ...(batch ? batch.issues.map((m) => `o/a#${m}`) : [])], ...(batch ? { batch } : {}), chainOf: 'builtin/full', next: ['builtin/implement-review'] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/shape', risk: 'medium', issue: n, pr: null, branch: `shape/${n}`, taskKeys: [`o/a#${n}`, ...(batch ? batch.issues.map((m) => `o/a#${m}`) : [])], ...(batch ? { batch } : {}), chainOf: 'builtin/full', next: ['builtin/implement-review'] });
   if (batch) {
     const file = join(root, `batch-${shaped}.json`);
     writeFileSync(file, JSON.stringify(batch.issues.map((number) => ({ number, title: `Issue ${number}`, body: `Body ${number}` }))));
@@ -250,11 +250,11 @@ const followers = (parent: string) => openFlowRuns().filter((r) => r.parentRunId
 
 test('chain full runs shape then build: a start of builtin/full starts its Shape run with Implement with review to follow, and a done Shape run starts Implement with review on the same issue', () => withOrigin(() => {
   configure({ host: { maxWorkers: 2 }, repo: {} }, false);
-  const runId = startFlowRun({ repo: 'o/a', clone, base: 'main', branch: 'shape/2', issue: 2, body: 'Body 2', risk: 'routine', labels: [], taskKeys: ['o/a#2'], template: 'builtin/full', sandbox: 'none', files: [], config: resolveConfig({ project: clone, repo: 'o/a' }) }, { approve: () => false });
+  const runId = startFlowRun({ repo: 'o/a', clone, base: 'main', branch: 'shape/2', issue: 2, body: 'Body 2', risk: 'medium', labels: [], taskKeys: ['o/a#2'], template: 'builtin/full', sandbox: 'none', files: [], config: resolveConfig({ project: clone, repo: 'o/a' }) }, { approve: () => false });
   assert.deepEqual(openFlowRuns().filter((r) => r.runId === runId).map((r) => [r.template, r.chainOf, r.next]), [['builtin/shape', 'builtin/full', ['builtin/implement-review']]]);
   stopAll();
   // A chain has no issue to go on with in a start of none.
-  assert.throws(() => startFlowRun({ repo: 'o/a', clone, base: 'main', branch: 'cedarloom/full', issue: null, body: '', risk: 'routine', labels: [], taskKeys: [], template: 'builtin/full', sandbox: 'none', files: [], config: resolveConfig({ project: clone, repo: 'o/a' }) }), /flow chain builtin\/full starts on an issue/);
+  assert.throws(() => startFlowRun({ repo: 'o/a', clone, base: 'main', branch: 'cedarloom/full', issue: null, body: '', risk: 'medium', labels: [], taskKeys: [], template: 'builtin/full', sandbox: 'none', files: [], config: resolveConfig({ project: clone, repo: 'o/a' }) }), /flow chain builtin\/full starts on an issue/);
   writeFileSync(calls, '');
   const parent = shapeEnded(2);
   // The end keeps the issue claimed and leaves the next run to the poll.

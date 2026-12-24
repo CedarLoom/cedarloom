@@ -29,11 +29,11 @@ msgstr "{since, select, 24h {Last 24 hours} 7d {Last 7 days} 30d {Last 30 days} 
 
 #. js-lingui-explicit-id
 msgid "ui.choices.risk"
-msgstr "{risk, select, routine {Routine} elevated {Elevated} critical {Critical} other {Every risk}}"
+msgstr "{risk, select, medium {Medium} high {High} critical {Critical} other {Every risk}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.level"
-msgstr "{level, select, elevated {needsHuman elevated} critical {needsHuman critical} never {needsHuman never} other {Every level}}"
+msgstr "{level, select, high {needsHuman elevated} critical {needsHuman critical} never {needsHuman never} other {Every level}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.none"
@@ -285,7 +285,7 @@ msgstr "{role, select, build {Sessions CedarLoom starts to build, such as worker
 
 #. js-lingui-explicit-id
 msgid "ui.agents.risk"
-msgstr "{risk, select, routine {Routine} elevated {Elevated} critical {Critical} other {{risk}}}"
+msgstr "{risk, select, medium {Medium} high {High} critical {Critical} other {{risk}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.agents.form"
@@ -509,7 +509,7 @@ msgstr "{sort, select, newest {Newest first} oldest {Oldest first} worst {Lowest
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.value"
-msgstr "{key, select, team {Team} outside {Outside} bots {Bots} unknown {Unknown} none {None} cedarloom {CedarLoom} others {Others} build {Build} fix {Fix} follow_up {Follow-up} review {Review} conflict {Conflict} first_checks_red {First checks red} many_fix_rounds {3 or more fix rounds} waited_for_you {Waited for you} reverted {Reverted later} routine {Routine} elevated {Elevated} critical {Critical} other {{value}}}"
+msgstr "{key, select, team {Team} outside {Outside} bots {Bots} unknown {Unknown} none {None} cedarloom {CedarLoom} others {Others} build {Build} fix {Fix} follow_up {Follow-up} review {Review} conflict {Conflict} first_checks_red {First checks red} many_fix_rounds {3 or more fix rounds} waited_for_you {Waited for you} reverted {Reverted later} medium {Medium} high {High} critical {Critical} other {{value}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.option"
@@ -1401,7 +1401,7 @@ msgstr "This suite has no held-out runs to compare yet."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.risk"
-msgstr "{risk, select, routine {Routine} elevated {Elevated} critical {Critical} other {No risk class}}"
+msgstr "{risk, select, medium {Medium} high {High} critical {Critical} other {No risk class}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.column"

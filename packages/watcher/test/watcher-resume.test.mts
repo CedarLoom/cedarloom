@@ -69,9 +69,9 @@ test('watcher resume: a default taken is posted on the pull request without cl:n
     return run([pr(30)]).gh;
   };
   try {
-    const elevated = end('elevated');
-    assert.match(elevated, /pr comment 30 -R o\/a --body-file - << CedarLoom default taken: .*Port 8080\./);
-    assert.doesNotMatch(elevated, /issues\/30\/labels -f labels\[\]=cl:needs-human/);
+    const high = end('high');
+    assert.match(high, /pr comment 30 -R o\/a --body-file - << CedarLoom default taken: .*Port 8080\./);
+    assert.doesNotMatch(high, /issues\/30\/labels -f labels\[\]=cl:needs-human/);
 
     const every = end(null);
     assert.doesNotMatch(every, /CedarLoom default taken:/);

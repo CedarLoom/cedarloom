@@ -308,7 +308,7 @@ test('watch: a cl:needs-human pull request gets a review bot thread follow-up, u
 });
 
 test('watch: needsHuman elevated takes the default for a capped worker\'s pull request; every asks the owner', () => {
-  // A worker stopped at its usage cap: cl:needs-human at always, none at elevated and critical while no check is red.
+  // A worker stopped at its usage cap: cl:needs-human at always, none at high and critical while no check is red.
   const pending = { checks: [run('checks', null)] };
   assert.equal(capDefault('always', pr(), LABELS.needsHuman), false);
   for (const ask of ['elevated', 'critical'] as const) {
@@ -880,13 +880,13 @@ test('watch: a follow-up brief rechecks its own range and runs no review of the 
   assert.ok(!text.includes('the review step of the workflow skill'));
 });
 
-test('follow-up brief no recheck: on an elevated or critical pull request of the watcher, fix and conflict workers leave the recheck to the review follow-up', () => {
+test('follow-up brief no recheck: on a high or critical pull request of the watcher, fix and conflict workers leave the recheck to the review follow-up', () => {
   const fix = toFix(pr(red), ctx());
   const conflict = toFix(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } }));
   const merge = { commit: 'b'.repeat(40), conflicts: [] };
   const briefed: [ReturnType<typeof toFix>, { merge?: typeof merge }][] = [[fix, {}], [conflict, { merge }]];
   for (const [d, over] of briefed) {
-    for (const reviewAfter of ['elevated', 'critical'] as const) {
+    for (const reviewAfter of ['high', 'critical'] as const) {
       const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...d, ...over, reviewAfter });
       assert.ok(!text.includes(RECHECK) && !text.includes('`cedarloom:recheck`'), `${d.action} ${reviewAfter}`);
     }
@@ -897,13 +897,13 @@ test('follow-up brief no recheck: on an elevated or critical pull request of the
   }
   // Trusted text keeps the recheck, the review follow-up's own findings do not: it rechecks those.
   const texts = [say('me', 'MEMBER', 'Rename foo to bar.', '2026-12-01T10:00:00Z')];
-  assert.ok(brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, texts, reviewAfter: 'elevated' }).includes(RECHECK));
-  assert.ok(!brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, review: true, texts, reviewAfter: 'elevated' }).includes(RECHECK));
+  assert.ok(brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, texts, reviewAfter: 'high' }).includes(RECHECK));
+  assert.ok(!brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, review: true, texts, reviewAfter: 'high' }).includes(RECHECK));
 });
 
 test('review after merge off: with merge off no review follow-up runs, so no worker skips its review', () => {
-  const gates = { routine: { review: 1 }, elevated: { review: 1 }, critical: { review: 1 } };
-  assert.deepEqual((['routine', 'elevated', 'critical'] as const).map((r) => reviewAfterOf(r, { merge: true, flow: { gates } })), [null, 'elevated', 'critical']);
+  const gates = { low: { review: 1 }, medium: { review: 1 }, high: { review: 1 }, critical: { review: 1 } };
+  assert.deepEqual((['low', 'medium', 'high', 'critical'] as const).map((r) => reviewAfterOf(r, { merge: true, flow: { gates } })), [null, 'high', 'critical']);
   assert.equal(reviewAfterOf('critical', { merge: false, flow: { gates } }), null);
   assert.equal(reviewAfterOf('critical', { merge: true, flow: { gates: { ...gates, critical: { review: 0 } } } }), null);
 });
@@ -924,8 +924,8 @@ test('watch: the owner\'s change request before a conflict follow-up still count
   assert.deepEqual(followUp.texts, [ask]);
 });
 
-test('watch: at elevated a default taken holds the merge for 2 hours; a reply after the watcher\'s default post starts a follow-up whose brief quotes it', () => {
-  const taken = say('me', 'OWNER', `${defaultComment('Port 8080.', 'elevated')}${AGENT}`, '2026-12-01T10:00:00Z');
+test('watch: at high a default taken holds the merge for 2 hours; a reply after the watcher\'s default post starts a follow-up whose brief quotes it', () => {
+  const taken = say('me', 'OWNER', `${defaultComment('Port 8080.', 'high')}${AGENT}`, '2026-12-01T10:00:00Z');
   const now = (time: string) => Date.parse(`2026-12-01T${time}Z`);
   assert.equal(decide(pr(), ctx({ texts: [taken], needsHuman: 'elevated', now: now('11:59:00') })).action, 'wait');
   assert.equal(decide(pr(), ctx({ texts: [taken], needsHuman: 'elevated', now: now('12:00:01') })).action, 'merge');
@@ -996,7 +996,7 @@ test('watch: a worker that ended loses cl:session, also after its question or st
     [{ status: 'done', result: asked }, false, 'critical', { question: q, taken: null, ended: true }],
     [{ status: 'needs-you', result: null, reason: 'Merge it?' }, false, 'critical', { question: 'Merge it?', taken: null, ended: false }],
     [{ status: 'needs-you', result: null, reason: 'Merge it?' }, true, 'critical', { question: null, taken: null, ended: true }],
-    [{ status: 'done', result: chose }, false, 'elevated', { question: null, taken: { text: 'Port 8080.', ask: 'elevated' }, ended: true }],
+    [{ status: 'done', result: chose }, false, 'high', { question: null, taken: { text: 'Port 8080.', ask: 'elevated' }, ended: true }],
     [{ status: 'done', result: chose }, false, 'never', { question: null, taken: { text: 'Port 8080.', ask: 'never' }, ended: true }],
     [{ status: 'done', result: chose }, false, 'always', { question: 'Port 8080.', taken: null, ended: true }],
     [{ status: 'done', result: { ...chose, question: q } }, false, 'critical', { question: q, taken: null, ended: true }],
@@ -1282,7 +1282,7 @@ ${providerBody}
   mkdirSync(bin);
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
   const listed = issues.map((n: number) => ({ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready-for-agent' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }));
-  const full = (n: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:elevated' }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
+  const full = (n: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:high' }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
@@ -1414,7 +1414,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.i
   mkdirSync(bin);
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
   const listed = (n: number) => [{ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready-for-agent' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }];
-  const full = (repo: string, n: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:elevated' }], repo, pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/${repo}/issues/${n}` });
+  const full = (repo: string, n: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:high' }], repo, pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/${repo}/issues/${n}` });
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
@@ -1603,7 +1603,7 @@ test('app bot counts as the owner: decide, red-main fixes and precheck issue tru
   assert.equal(answeredQ.action, 'follow-up');
   assert.equal(answeredQ.resume?.author, 'me');
   // Forged DEFAULT by appBot does not hold merge; genuine DEFAULT holds merge against botReply and starts follow-up on humanReply.
-  const defaultBody = `${defaultComment('Port 8080.', 'elevated')}${AGENT}`;
+  const defaultBody = `${defaultComment('Port 8080.', 'high')}${AGENT}`;
   const defaultCtx = (texts: Text[]) => ctx({ trust: noTrust, appBot: bot, needsHuman: 'elevated', now: Date.parse('2026-12-01T10:10:00Z'), texts });
   assert.equal(decide(appPr(), defaultCtx([say(bot, 'NONE', defaultBody, '2026-12-01T10:00:00Z')])).action, 'merge');
   assert.equal(decide(appPr(), defaultCtx([say('me', 'OWNER', defaultBody, '2026-12-01T10:00:00Z'), botReply])).action, 'wait');
@@ -1892,7 +1892,7 @@ test('watcher: taking recovered: a take that stopped between taking and taken is
   assert.match(log, /o\/r#7: worker a stopped for its take, taken/);
 });
 
-// The review gate of an elevated or critical pull request of the watcher (decide's review).
+// The review gate of a high or critical pull request of the watcher (decide's review).
 const gate = (standing: Standing, fixRounds = 2) => () => ({ standing, fixRounds });
 const reviewed = { trust: { ...trust, writes: (login: string | undefined) => login === 'me' || login === 'collab' } };
 
@@ -1910,7 +1910,7 @@ test('review follow-up starts on a green head without valid verdicts, its brief 
   assert.deepEqual([recheck.action, recheck.recheck], ['review', { since, files: ['src/a.ts'] }]);
   const text = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'critical', facts, head: HEAD, recheck: null, findings: [] });
   assert.match(text, /\n# Workflow\n[^]*run step 3 of the workflow skill above, no other step, for risk class critical on `origin\/main\.\.\.HEAD`/);
-  const delta = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'elevated', facts, head: HEAD, recheck: recheck.recheck!, findings: [] });
+  const delta = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'high', facts, head: HEAD, recheck: recheck.recheck!, findings: [] });
   assert.match(delta, new RegExp(`git diff ${since} HEAD -- <file>\`, in these files: \`src/a\\.ts\``));
   assert.doesNotMatch(delta, /run step 3/);
   // Valid verdicts: the gate holds nothing.
@@ -1942,7 +1942,7 @@ test('review follow-up head moved: the running review follow-up of a moved head 
 });
 
 test('review brief head check: the review follow-up reads the remote head before each reviewer', () => {
-  const text = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'elevated', facts, head: HEAD, recheck: null, findings: [] });
+  const text = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'high', facts, head: HEAD, recheck: null, findings: [] });
   assert.match(text, new RegExp(`before each reviewer starts[^\\n]*\`git ls-remote origin refs/heads/feat/x\`[^\\n]*${HEAD}`));
 });
 

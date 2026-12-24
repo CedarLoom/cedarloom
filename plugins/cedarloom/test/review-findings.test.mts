@@ -42,9 +42,9 @@ test('review findings: a step raises a finding upward only, and its raise is kep
   assert.equal(git('status', '--porcelain').toString(), '');
 });
 
-test('review findings: a failing step leaves the call passing at routine and fails it at critical', () => {
-  const routine = findings([{ run: ['ctx-step', 'fail'] }], 'routine');
-  assert.equal(routine.status, 0, routine.stderr);
+test('review findings: a failing step leaves the call passing at medium and fails it at critical', () => {
+  const medium = findings([{ run: ['ctx-step', 'fail'] }], 'medium');
+  assert.equal(medium.status, 0, medium.stderr);
   const critical = findings([{ run: ['ctx-step', 'fail'] }], 'critical');
   assert.equal(critical.status, 1, critical.stderr);
 });

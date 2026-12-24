@@ -209,11 +209,11 @@ test('cli flow: a template may not loosen flow.gates: a user template the user c
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data') };
   delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
   mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
-  writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ flow: { gates: { routine: { recheck: 'always' } } } }));
+  writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ flow: { gates: { medium: { recheck: 'always' } } } }));
   const repo = join(home, 'repo');
   mkdirSync(repo);
   execFileSync(GIT, ['-C', repo, 'init', '-q']);
-  writeFileSync(join(repo, 'cedarloom.json'), JSON.stringify({ flow: { gates: { elevated: { securityReview: true } } } }));
+  writeFileSync(join(repo, 'cedarloom.json'), JSON.stringify({ flow: { gates: { high: { securityReview: true } } } }));
   const file = join(home, 't.flow.json');
   const validate = (gates: object, scope: string) => {
     writeFileSync(file, JSON.stringify(template({ gates })));
@@ -221,14 +221,14 @@ test('cli flow: a template may not loosen flow.gates: a user template the user c
     return [out.status, out.stderr] as const;
   };
   for (const scope of ['user', 'project']) {
-    const [status, stderr] = validate({ routine: { recheck: 'blocking' } }, scope);
+    const [status, stderr] = validate({ medium: { recheck: 'blocking' } }, scope);
     assert.equal(status, 1, scope);
-    assert.match(stderr, /gates\.routine\.recheck: blocking is looser than always/, scope);
-    assert.equal(validate({ routine: { recheck: 'always' } }, scope)[0], 0, scope);
+    assert.match(stderr, /gates\.medium\.recheck: blocking is looser than always/, scope);
+    assert.equal(validate({ medium: { recheck: 'always' } }, scope)[0], 0, scope);
   }
   // The project config's own tightening holds a project template, not a user one.
-  assert.equal(validate({ routine: { recheck: 'always' }, elevated: { securityReview: false } }, 'user')[0], 0);
-  assert.match(validate({ routine: { recheck: 'always' }, elevated: { securityReview: false } }, 'project')[1], /gates\.elevated\.securityReview: false is looser than true/);
+  assert.equal(validate({ medium: { recheck: 'always' }, high: { securityReview: false } }, 'user')[0], 0);
+  assert.match(validate({ medium: { recheck: 'always' }, high: { securityReview: false } }, 'project')[1], /gates\.high\.securityReview: false is looser than true/);
 });
 
 test('cli flow: a project template runs no step below the config\'s model of its role; a user template may', () => {

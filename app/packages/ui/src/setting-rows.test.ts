@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { ownerRows, projectRows, type SettingRow } from './setting-rows.ts';
 
 const count: SchemaNode = { type: 'integer' };
-const risk: SchemaNode = { enum: ['critical', 'elevated'] };
+const risk: SchemaNode = { enum: ['critical', 'high'] };
 const whole: SchemaNode = { type: 'object' };
 const entry: SchemaNode = {
   properties: {
@@ -111,7 +111,7 @@ it('needsHuman of the user config decides for every project, so no entry offers 
   const own = { ...read, values: { ...read.values, user: { ...read.values.user, needsHuman: 'elevated' } } };
   expect(projectRows(own, project, 'local').find(({ id }) => id === 'needsHuman')?.field).toBeNull();
   expect(projectRows(own, project, 'project').find(({ id }) => id === 'needsHuman')?.field).toBeNull();
-  expect(shown(ownerRows(own, 'acme'), 'needsHuman')).toEqual(['elevated', 'user', undefined]);
+  expect(shown(ownerRows(own, 'acme'), 'needsHuman')).toEqual(['high', 'user', undefined]);
 });
 
 it('actions show what each layer sets, whole for this machine and by action in the repository', () => {
@@ -120,7 +120,7 @@ it('actions show what each layer sets, whole for this machine and by action in t
   const set = { ...read, values: { ...read.values, user: { watch } } };
   const local = projectRows(set, project, 'local').filter(({ id }) => id.startsWith('actions'));
   expect(local.map(({ id, value, origin }) => [id, value, origin])).toEqual([
-    ['actions', { merge: { routine: 'notify', elevated: 'notify', critical: 'ask' }, release: 'ask' }, 'local'],
+    ['actions', { merge: { low: 'notify', medium: 'notify', high: 'notify', critical: 'ask' }, release: 'ask' }, 'local'],
   ]);
   const inRepository = projectRows(set, project, 'project').filter(({ id }) => id.startsWith('actions'));
   expect(inRepository.map(({ id }) => id)).toEqual(['actions.merge', 'actions.release']);

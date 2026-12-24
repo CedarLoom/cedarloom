@@ -11,13 +11,13 @@ export const askErrors = (value: unknown, path: string, named: string[] = []) =>
   : value === 'every' && !named.includes(value) ? [`${path}: "every" is now "always"`] : oneOf(value, [...REPO_LEVELS, ...named], path));
 
 // The actions a needsHuman level answers for (docs/watcher/config.md#needs-human). Each is judged at the risk class of its check: questions
-// (worker defaults at the class their level lets a worker decide; the retry of a failed build worker at routine; every other stop at
+// (worker defaults at the class their level lets a worker decide; the retry of a failed build worker at medium; every other stop at
 // critical), merge (a high-grade merge and merge.before holds, critical), sensitivePaths (critical), the six kinds of the built-in owner-only list (ciPaths, hookPaths,
 // gatePaths, trustPaths, providerPaths and supplyChainPaths, packages/contracts/src/owner-paths.mts: critical, asked at every built-in level), closes (as completed on passing
-// checks, critical), removals (the guard, critical), cappedStop (routine without a red check, critical with one), release (the guard's
+// checks, critical), removals (the guard, critical), cappedStop (medium without a red check, critical with one), release (the guard's
 // releases and tags and the watcher's merge of a release pull request, critical, asked at every built-in level), dispatch (the guard's workflow and pipeline runs outside dispatchWorkflows, critical), dependencies (a
 // merge that adds a package.json dependency, critical), configEdits (the guard's cedarloom config set of a key that is no owner
-// setting, outside the project scope, critical), ready (the guard's addition of the ready label, at the issue's class) and plans (the watcher's acceptance of a backlog or maintain plan, elevated, asked at every built-in level). Owner labels and owner settings are no action: they stay the owner's at every level.
+// setting, outside the project scope, critical), ready (the guard's addition of the ready label, at the issue's class) and plans (the watcher's acceptance of a backlog or maintain plan, high, asked at every built-in level). Owner labels and owner settings are no action: they stay the owner's at every level.
 export const ACTIONS = ['questions', 'merge', 'sensitivePaths', ...OWNER_KIND_NAMES, 'closes', 'removals', 'cappedStop', 'release', 'dispatch', 'dependencies', 'configEdits', 'ready', 'plans'] as const;
 export type Action = (typeof ACTIONS)[number];
 // The actions the guard decides for a session, which cannot tell the repository a call reaches: each passes only where every context of
@@ -142,7 +142,7 @@ function answersOf(level: string, levels: Record<string, Overrides>, overrides: 
     return [a, Object.fromEntries(RISKS.map((r) => [r, below = stricter(stricter(stricter(row[r], floor[r]), own[r]), below)]))];
   })) as Answers;
 }
-// The built-in level an action's row reaches: always where routine asks, else elevated where elevated asks, else critical where
+// The built-in level an action's row reaches: always where medium asks, else high where high asks, else critical where
 // critical asks, else never. The watcher's checks compare this level as they compare needsHuman.
 export const rowLevel = (row: AnswerRow): NeedsHuman => {
   const from = RISKS.findIndex((r) => row[r] === 'ask');

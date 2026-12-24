@@ -12,7 +12,7 @@ export type QueueColumn = (typeof QUEUE_COLUMNS)[number];
 export const QUEUE_STATES = ['started', 'waiting', 'blocked', 'needs-owner', 'held'] as const;
 type QueueState = (typeof QUEUE_STATES)[number];
 
-type QueueRisk = 'routine' | 'elevated' | 'critical';
+type QueueRisk = 'low' | 'medium' | 'high' | 'critical';
 type SortDirection = 'asc' | 'desc';
 
 /** Active sort column and direction, or null for the watcher's original start order. */
@@ -56,7 +56,7 @@ export interface QueueRow {
 }
 
 const PRIORITY_RANK: Record<string, number> = { high: 0, normal: 1, low: 2 };
-const RISK_RANK: Record<QueueRisk, number> = { critical: 0, elevated: 1, routine: 2 };
+const RISK_RANK: Record<QueueRisk, number> = { critical: 0, high: 1, low: 2, medium: 2 };
 const STATE_RANK: Record<QueueState, number> = {
   started: 0,
   waiting: 1,
@@ -69,7 +69,7 @@ const keyOf = (repo: string, number: number | null): string =>
   (number === null ? repo : `${repo}#${String(number)}`).toLowerCase();
 
 const parseRisk = (value: string | null | undefined): QueueRisk | null => {
-  if (value === 'routine' || value === 'elevated' || value === 'critical') return value;
+  if (value === 'medium' || value === 'high' || value === 'critical') return value;
   return null;
 };
 

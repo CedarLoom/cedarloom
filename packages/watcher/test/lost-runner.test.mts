@@ -117,7 +117,7 @@ case "$*" in
 esac
 `, { mode: 0o755 });
   writeFileSync(join(dir, 'branch-rules.json'), JSON.stringify({ [JSON.stringify(['https://github.com/o/a.git', 'me', 'main'])]: { at: new Date().toISOString(), rules: noRules() } }));
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: `built-${n}`, sessionProvider: session, repo: 'o/a', pr: n, branch, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, ...(stage ? { stage } : {}), role: { build: { candidates: [] }, risk: 'routine' } }]));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: `built-${n}`, sessionProvider: session, repo: 'o/a', pr: n, branch, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, ...(stage ? { stage } : {}), role: { build: { candidates: [] }, risk: 'medium' } }]));
   if (fresh) rmSync(join(dir, 'reruns.json'), { force: true });
   writeFileSync(calls, '');
   writeFileSync(starts, '');

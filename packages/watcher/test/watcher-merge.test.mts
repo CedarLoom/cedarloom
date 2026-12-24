@@ -193,7 +193,7 @@ const recordStart = (runId: string, more: object = {}) => {
 };
 // runId, an open flow run of no issue whose pull request #10 is at head, which its gates judged: it holds #10's owner gate.
 const prRun = (runId: string, head: string) => {
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'routine', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'medium', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [] });
   recordStart(runId);
   appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
   judged(runId, head);
@@ -411,7 +411,7 @@ type Gate = {
 // One watcher cycle with merge on, o/a's open pull requests numbered as in numbers (#10 at feat/7-x, #11 at feat/8-x), each green
 // long enough to merge, GitHub's compare and MAIN's links as given; its log lines and gh calls.
 // m: the watcher's memory across cycles; without it, a fresh one that has seen each head since 0. config: keys added to the user config.
-// Each pull request without a build job gets an ended routine one, which no review gate holds (merge/review-gate.mts reviewGate).
+// Each pull request without a build job gets an ended medium one, which no review gate holds (merge/review-gate.mts reviewGate).
 const gate = (numbers: number[], { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclusion = 'SUCCESS', m, config = {}, grade, author = 'me', labels = [], threads = [], built = true, conflict = false }: Gate = {}) => {
   const head = tip('feat/7-x'), user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
   const heads: Record<number, [string, string]> = { 10: [head, 'feat/7-x'], 11: [tip('feat/8-x'), 'feat/8-x'], 12: [tip('feat/9-x'), 'feat/9-x'] };
@@ -426,8 +426,8 @@ const gate = (numbers: number[], { files = WORKFLOW, tree = NO_LINKS, base = MAI
   writeFileSync(calls, '');
   const jobsFile = join(dir, 'jobs.json');
   const jobs = JSON.parse(readFileSync(jobsFile, 'utf8'));
-  const routine = numbers.filter((n: number) => built && !jobs.some((j: Job) => j.flow && j.branch === heads[n]![1])).map((n: number) => ({ job: `routine-${n}`, sessionProvider: providerScript, repo: 'o/a', branch: heads[n]![1], flow: { run: 'flow-b', step: 'build', occurrence: 1, kind: 'build' }, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'routine' } }));
-  writeFileSync(jobsFile, JSON.stringify([...jobs, ...routine]));
+  const medium = numbers.filter((n: number) => built && !jobs.some((j: Job) => j.flow && j.branch === heads[n]![1])).map((n: number) => ({ job: `medium-${n}`, sessionProvider: providerScript, repo: 'o/a', branch: heads[n]![1], flow: { run: 'flow-b', step: 'build', occurrence: 1, kind: 'build' }, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'medium' } }));
+  writeFileSync(jobsFile, JSON.stringify([...jobs, ...medium]));
   if (!m) {
     m = memory();
     for (const number of numbers) m.green.set(`o/a#${number}`, { head: heads[number]![0], since: 0 });
@@ -435,7 +435,7 @@ const gate = (numbers: number[], { files = WORKFLOW, tree = NO_LINKS, base = MAI
   const lines: string[] = [];
   const log = console.log;
   console.log = (line: unknown) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
-  try { cycle(m); } finally { console.log = log; writeFileSync(jobsFile, JSON.stringify(JSON.parse(readFileSync(jobsFile, 'utf8')).filter((j: Job) => !j.job.startsWith('routine-')))); merging(); writeFileSync(user, before); writeFileSync(compared, WORKFLOW); writeFileSync(treeFile, NO_LINKS); writeFileSync(baseFile, MAIN); writeFileSync(threadsFile, ''); writeFileSync(prs, '[]'); }
+  try { cycle(m); } finally { console.log = log; writeFileSync(jobsFile, JSON.stringify(JSON.parse(readFileSync(jobsFile, 'utf8')).filter((j: Job) => !j.job.startsWith('medium-')))); merging(); writeFileSync(user, before); writeFileSync(compared, WORKFLOW); writeFileSync(treeFile, NO_LINKS); writeFileSync(baseFile, MAIN); writeFileSync(threadsFile, ''); writeFileSync(prs, '[]'); }
   return { lines, gh: readFileSync(calls, 'utf8').split('\n') };
 };
 
@@ -522,7 +522,7 @@ test('watcher merge: kaizen proposal merge hold: a pull request whose issue a ka
   const proposal = (n: number, origin: string, ...events: object[]) => [{ event: 'proposal.created', id: `${n}`.repeat(12), fingerprint: `${n}`.repeat(64), origin, repo: 'o/a', key: 'k', title: 't', why: 'w', impact: 'i', evidence: 'e', removal: true, body: 'b', at }, ...events.map((e) => ({ url: 'https://github.com/o/a/issues/5', ...e, id: `${n}`.repeat(12), fingerprint: `${n}`.repeat(64), repo: 'o/a', at }))];
   const filed = { event: 'proposal.filed', issue: 5 }, linked = { event: 'proposal.linked', issue: 5 };
   const write = (events: object[]) => writeFileSync(file, events.map((e) => JSON.stringify(e)).join('\n') + '\n');
-  const grade = { closing: '[{"repo":"o/a","number":5}]', labels: ['cl:risk:routine'] };
+  const grade = { closing: '[{"repo":"o/a","number":5}]', labels: ['cl:risk:medium'] };
   const HELD = 'o/a#10: not merged, labelled cl:needs-human: merge grade high (o/a#5 is a filed kaizen proposal)';
   const merged = (r: { lines: string[] }) => r.lines.some((l: string) => l.startsWith('o/a#10: merged '));
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
@@ -540,7 +540,7 @@ test('watcher merge: kaizen proposal merge hold: a pull request whose issue a ka
     const head = tip('feat/7-x');
     writeFileSync(jobsFile, JSON.stringify(JSON.parse(before).map((j: Job) => ({ ...j, sandbox: 'srt' }))));
     runId = 'flow-kaizen-10';
-    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: 5, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#5'] });
+    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'medium', issue: 5, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#5'] });
     appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
     judged(runId, head);
     const run = { files: A_TXT, grade: { labels: grade.labels }, built: false };
@@ -617,7 +617,7 @@ test('watcher merge: gate flow run pull request: a pull request a flow run holds
   // built: false, as the flow run gives the pull request its class.
   const held = { files: A_TXT, grade: { body: risk(...ONE_WAY) }, built: false };
   const runId = 'flow-pr-10';
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: 7, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#7'] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'medium', issue: 7, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#7'] });
   appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
   judged(runId, head);
   // Every listed worker ran in the srt sandbox, so none could write the run journal.
@@ -733,10 +733,10 @@ test('watcher merge: flow run merge grade: a pull request a critical flow run ho
 test('watcher merge: flow run closed event: a flow run\'s merged pull request that no job holds gets one closed event in tasks.jsonl, none once it merged before watch.logDays', () => {
   holdsMain();
   const runId = 'flow-pr-21', tasksFile = join(dir, 'tasks.jsonl');
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: 21, pr: null, branch: 'feat/21-x', taskKeys: ['o/a#21'] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'medium', issue: 21, pr: null, branch: 'feat/21-x', taskKeys: ['o/a#21'] });
   appendEvent(runId, { event: 'pr.pushed', pr: 21, headSha: tip('feat/7-x') });
   // One merged before watch.logDays gets none: retention dropped its task's events and would drop a new one again.
-  appendEvent('flow-pr-22', { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: 22, pr: null, branch: 'feat/22-x', taskKeys: ['o/a#22'] });
+  appendEvent('flow-pr-22', { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'medium', issue: 22, pr: null, branch: 'feat/22-x', taskKeys: ['o/a#22'] });
   appendEvent('flow-pr-22', { event: 'pr.pushed', pr: 22, headSha: tip('feat/7-x') });
   const closed = () => readFileSync(tasksFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.event === 'closed').map((e) => [e.repo, e.issue, e.pr, e.state]);
   try {
@@ -754,7 +754,7 @@ test('watcher merge: flow run closed event: a flow run\'s merged pull request th
 test('watcher merge: gate flow run: a task whose flow run waits on a gate gets that gate resolved, while no worker ran without a sandbox', () => {
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
   const runId = 'flow-gate-77', other = 'flow-gate-mr-77', head = 'a'.repeat(40);
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: 77, taskKeys: ['o/a#77'] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'medium', issue: 77, taskKeys: ['o/a#77'] });
   appendEvent(runId, { event: 'gate.opened', gateId: 'approve.1', kind: 'owner', headSha: head, step: 'approve' });
   const listed = (sandbox: string) => JSON.stringify([...JSON.parse(before).map((j: Job) => ({ ...j, sandbox: 'srt' })), { job: 'loose', sessionProvider: providerScript, repo: 'o/a', branch: 'x', started: '2026-12-08T10:00:00Z', sandbox }]);
   try {
@@ -763,7 +763,7 @@ test('watcher merge: gate flow run: a task whose flow run waits on a gate gets t
     writeFileSync(jobsFile, listed('srt'));
     assert.throws(() => gateCommand(['approve', 'o/a#77', '--head', 'b'.repeat(40)]), /is not the head of its gate/);
     // An issue and a merge request that share a number (GitLab) name two runs: --head picks the gate.
-    appendEvent(other, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: 5, pr: 77, taskKeys: ['o/a#5'] });
+    appendEvent(other, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'medium', issue: 5, pr: 77, taskKeys: ['o/a#5'] });
     appendEvent(other, { event: 'gate.opened', gateId: `owner-${'c'.repeat(40)}`, kind: 'owner', headSha: 'c'.repeat(40) });
     assert.throws(() => gateCommand(['reject', 'o/a#77']), /names the flow run .+ pass --head/);
     assert.deepEqual(gateCommand(['reject', 'o/a#77', '--head', head]), { task: 'o/a#77', run: runId, gate: 'approve.1', head, decision: 'rejected' });
@@ -817,7 +817,7 @@ test('watcher merge: gate approval after an unsandboxed job is cleaned: a worker
   const held = { files: A_TXT, grade: { body: risk(...ONE_WAY) }, built: false }, labels = [{ name: 'cl:needs-human' }];
   const listed = JSON.parse(before).map((j: Job) => ({ ...j, sandbox: 'srt' }));
   // A worker of another task ran without a sandbox after #10's flow run started, listed until the cleanup drops its record.
-  const loose = { job: 'loose-11', sessionProvider: providerScript, repo: 'o/a', pr: 11, branch: 'feat/8-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, sandbox: 'none', role: { build: { candidates: [] }, risk: 'routine' } };
+  const loose = { job: 'loose-11', sessionProvider: providerScript, repo: 'o/a', pr: 11, branch: 'feat/8-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, sandbox: 'none', role: { build: { candidates: [] }, risk: 'medium' } };
   writeFileSync(jobsFile, JSON.stringify([...listed, loose]));
   const runId = prRun('flow-gate-10', head);
   const poll = () => {
@@ -881,7 +881,7 @@ test('watcher merge: merge grade takes the highest: low merge risk lines with a 
   ]);
   let reverted;
   try {
-    writeFileSync(jobsFile, JSON.stringify([{ job: 'build', sessionProvider: providerScript, repo: 'o/a', branch: 'feat/7-x', flow: { run: 'flow-b', step: 'build', occurrence: 1, kind: 'build' }, agent: 'codex', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'routine' } }]));
+    writeFileSync(jobsFile, JSON.stringify([{ job: 'build', sessionProvider: providerScript, repo: 'o/a', branch: 'feat/7-x', flow: { run: 'flow-b', step: 'build', occurrence: 1, kind: 'build' }, agent: 'codex', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'medium' } }]));
     writeFileSync(tasksFile, events.map((e) => JSON.stringify(e)).join('\n') + '\n');
     reverted = gate([10], { files: A_TXT });
   } finally { writeFileSync(jobsFile, before); writeFileSync(tasksFile, ''); }
@@ -901,7 +901,7 @@ const onRedMain = (act: () => void) => {
   }
 };
 // The ended red fix run of MAIN on branch, of risk, whose pull request #10 its gates judged at head; none with head null.
-const redFixRun = (runId: string, branch: string, head: string | null, template = 'builtin/implement-review', risk: Risk = 'elevated') => {
+const redFixRun = (runId: string, branch: string, head: string | null, template = 'builtin/implement-review', risk: Risk = 'high') => {
   rmSync(runDir(runId), { recursive: true, force: true });
   appendEvent(runId, { event: 'run.started', repo: 'o/a', template, risk, issue: null, pr: null, branch, taskKeys: [] });
   recordStart(runId, { red: { oid: MAIN } });
@@ -912,7 +912,7 @@ const redFixRun = (runId: string, branch: string, head: string | null, template 
   appendEvent(runId, { event: 'run.ended', outcome: 'succeeded' });
 };
 // Valid verdicts of a review of class risk at #10's head.
-const redVerdict = (head: string, risk: Risk = 'elevated') => {
+const redVerdict = (head: string, risk: Risk = 'high') => {
   rmSync(runDir('vfix'), { recursive: true, force: true });
   appendEvent('vfix', { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk, pr: 10, branch: 'feat/7-x' });
   appendEvent('vfix', { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf(risk, FLOW.gates[risk]) });
@@ -1176,17 +1176,17 @@ test('watcher merge: step env scrubbed: a merge.before step runs without GH_TOKE
   assert.deepEqual(seen().slice(1), ['GH_TOKEN=unset', 'GITHUB_TOKEN=unset', 'GIT_CONFIG_NOSYSTEM=1', `GIT_CONFIG_GLOBAL=${process.platform === 'win32' ? '\\\\.\\nul' : '/dev/null'}`, 'GH_CONFIG_DIR empty=yes']);
 });
 
-// One cycle of #10 built as elevated work, by a build job, else by flow run flow-v10 alone where built is false, with a pass by opus
-// recorded on head's tree and base in that run, of class elevated, when head is given. The flow of the trigger pull-requests reviews.
+// One cycle of #10 built as high work, by a build job, else by flow run flow-v10 alone where built is false, with a pass by opus
+// recorded on head's tree and base in that run, of class high, when head is given. The flow of the trigger pull-requests reviews.
 const care = (fields: object) => ({ triggers: { 'pull-requests': fields } });
 const REVIEWS = care({ flow: 'builtin/implement-review' }), OFF = care({ enabled: false });
 const reviewed = (head: string | null, cycles = 1, built = true, labels: { name: string }[] = [], files = A_TXT) => {
   const runId = built ? 'v10' : 'flow-v10';
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
-  if (built) writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before), { job: 'elevated-10', sessionProvider: providerScript, repo: 'o/a', branch: 'feat/7-x', flow: { run: 'flow-b', step: 'build', occurrence: 1, kind: 'build' }, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'elevated' } }]));
+  if (built) writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before), { job: 'high-10', sessionProvider: providerScript, repo: 'o/a', branch: 'feat/7-x', flow: { run: 'flow-b', step: 'build', occurrence: 1, kind: 'build' }, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'high' } }]));
   if (head) {
-    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'elevated', pr: 10, branch: 'feat/7-x' });
-    appendEvent(runId, { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('elevated', FLOW.gates.elevated) });
+    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'high', pr: 10, branch: 'feat/7-x' });
+    appendEvent(runId, { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('high', FLOW.gates.high) });
     if (!built) judged(runId, head);
   }
   try { return Array.from({ length: cycles }, () => gate([10], { files, built, labels, config: { flow: REVIEWS } })); } finally {
@@ -1195,13 +1195,13 @@ const reviewed = (head: string | null, cycles = 1, built = true, labels: { name:
   }
 };
 
-test('watcher merge: flow run class: a flow run\'s pull request that no build job holds is judged at its run\'s class, so an elevated run\'s valid verdicts merge it', () => {
+test('watcher merge: flow run class: a flow run\'s pull request that no build job holds is judged at its run\'s class, so a high run\'s valid verdicts merge it', () => {
   holdsMain();
   const [valid] = reviewed(tip('feat/7-x'), 1, false);
   assert.ok(valid!.lines.some((l) => l.startsWith('o/a#10: merged ')), valid!.lines.join('\n'));
 });
 
-test('watcher merge: valid verdicts merge an elevated pull request of the watcher; without them it waits for its review follow-up, unlabelled', () => {
+test('watcher merge: valid verdicts merge a high pull request of the watcher; without them it waits for its review follow-up, unlabelled', () => {
   holdsMain();
   const head = tip('feat/7-x');
   // Whether its review follow-up then starts, is held or fails to start depends on this host: the wait it names does not.
@@ -1212,13 +1212,13 @@ test('watcher merge: valid verdicts merge an elevated pull request of the watche
   assert.ok(valid!.lines.some((l) => l.startsWith('o/a#10: merged ')), valid!.lines.join('\n'));
 });
 
-test('watcher merge: a pull request of a run that runs no reviews (builtin/implement) merges with no review verdicts at elevated, where one of builtin/implement-review waits for its review follow-up', () => {
+test('watcher merge: a pull request of a run that runs no reviews (builtin/implement) merges with no review verdicts at high, where one of builtin/implement-review waits for its review follow-up', () => {
   holdsMain();
   const head = tip('feat/7-x');
   const at = (...templates: string[]) => {
     const runs = templates.map((template, i) => {
       const runId = `flow-v1${i}`;
-      appendEvent(runId, { event: 'run.started', repo: 'o/a', template, risk: 'elevated', pr: 10, branch: 'feat/7-x' });
+      appendEvent(runId, { event: 'run.started', repo: 'o/a', template, risk: 'high', pr: 10, branch: 'feat/7-x' });
       judged(runId, head);
       if (i < templates.length - 1) appendEvent(runId, { event: 'run.ended', outcome: 'succeeded' });
       return runId;
@@ -1244,7 +1244,7 @@ test('watcher merge: a default branch whose flat build model only critical work 
   assert.ok(polled.lines.some((l) => l.startsWith('o/a#10: merged ')), polled.lines.join('\n'));
 });
 
-test('watcher merge: a risk label raises the class a pull request is judged at, so its elevated verdicts no longer merge it under cl:risk:critical', () => {
+test('watcher merge: a risk label raises the class a pull request is judged at, so its high verdicts no longer merge it under cl:risk:critical', () => {
   holdsMain();
   const head = tip('feat/7-x');
   const [raised] = reviewed(head, 1, true, [{ name: 'CL:Risk:Critical' }]);
@@ -1271,7 +1271,7 @@ test('watcher merge: at needsHuman never a pull request whose flow run ended esc
   const runId = 'flow-escalated-10';
   t.after(() => rmSync(runDir(runId), { recursive: true, force: true }));
   holdsMain();
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'medium', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [] });
   appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: tip('feat/7-x') });
   appendEvent(runId, { event: 'run.ended', outcome: 'escalated', reason: 'fix rounds spent' });
   const { lines, gh } = gate([10], { files: A_TXT, config: { needsHuman: 'never' }, built: false });
@@ -1284,7 +1284,7 @@ test('watcher merge: a pull request whose flow run was cancelled in its review l
   const runId = 'flow-loop-10';
   t.after(() => rmSync(runDir(runId), { recursive: true, force: true }));
   holdsMain();
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'medium', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [] });
   appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: tip('feat/7-x') });
   appendEvent(runId, { event: 'step.started', step: 'review', kind: 'skill', round: 1 });
   appendEvent(runId, { event: 'run.ended', outcome: 'stopped' });
@@ -1292,14 +1292,14 @@ test('watcher merge: a pull request whose flow run was cancelled in its review l
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), [], lines.join('\n'));
 });
 
-// One cycle of #10, which no flow run built: elevated by its risk label, else critical, as nothing names its class; the last
+// One cycle of #10, which no flow run built: high by its risk label, else critical, as nothing names its class; the last
 // line on it, which the log leaves out where an earlier cycle held it for the same reason. jobs: more jobs of it.
 const unbuilt = (risk: string, flow: object, options: Gate = {}, jobs: Partial<Job>[] = [], m = memory()) => {
   m.green.set('o/a#10', { head: tip('feat/7-x'), since: 0 });
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
   const job = { sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true };
   writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before), ...jobs.map((j) => ({ ...job, followUp: true, ...j }))]));
-  try { gate([10], { files: A_TXT, built: false, labels: risk === 'elevated' ? [{ name: 'cl:risk:elevated' }] : [], config: { flow }, m, ...options }); } finally { writeFileSync(jobsFile, before); }
+  try { gate([10], { files: A_TXT, built: false, labels: risk === 'high' ? [{ name: 'cl:risk:high' }] : [], config: { flow }, m, ...options }); } finally { writeFileSync(jobsFile, before); }
   return m.seen.get('o/a#10');
 };
 const waitsForReview = (line: string | undefined) => assert.ok(line?.startsWith(`wait: no valid verdicts at ${tip('feat/7-x')}: a full review, review follow-up `), line);
@@ -1312,9 +1312,9 @@ const THREAD = { id: 'PRRT_1', comment: '41', bot: true, author: 'coderabbitai[b
 test('watcher merge: with no settings a pull request no flow run built merges with no review, whatever flow.default and flow.select name, and a failed check or a CodeRabbit thread starts a fix follow-up', () => {
   holdsMain();
   const unset = { config: { reviewBots: undefined } };
-  for (const risk of ['elevated', 'critical']) {
+  for (const risk of ['high', 'critical']) {
     merges(unbuilt(risk, {}));
-    merges(unbuilt(risk, { default: 'builtin/implement-review', select: [{ when: { risk: ['elevated', 'critical'] }, template: 'builtin/implement-review' }] }));
+    merges(unbuilt(risk, { default: 'builtin/implement-review', select: [{ when: { risk: ['high', 'critical'] }, template: 'builtin/implement-review' }] }));
     assert.match(unbuilt(risk, {}, { conclusion: 'FAILURE' })!, FIXES);
     assert.match(unbuilt(risk, {}, { threads: [THREAD], ...unset })!, FIXES);
     merges(unbuilt(risk, {}, { threads: [THREAD], config: { reviewBots: { logins: [] } } }));
@@ -1327,7 +1327,7 @@ test('watcher merge: with no settings a pull request no flow run built merges wi
 test('watcher merge: a repository whose trigger pull-requests names a flow with a review step gets a review of the green head, another repository gets none', () => {
   holdsMain();
   const only = (repo: string) => ({ config: { repos: { [repo]: { flow: REVIEWS } } } });
-  for (const risk of ['elevated', 'critical']) {
+  for (const risk of ['high', 'critical']) {
     waitsForReview(unbuilt(risk, {}, only('o/a')));
     merges(unbuilt(risk, {}, only('o/other')));
   }
@@ -1365,14 +1365,14 @@ test('watcher merge: a copy of the fix flow with a review step reviews though it
 // #10 with a run of template, started by trigger and going on on its branch where continued, which adds the verdict given.
 const withRun = (template: string, flow: object, { trigger = null, continued = false, verdict = null }: { trigger?: string | null; continued?: boolean; verdict?: { verdict: 'fail' | 'needs-human'; reason?: string; findings?: { blocking: number; important: number; minor: number } } | null } = {}) => {
   const runId = 'flow-care-10', head = tip('feat/7-x');
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template, risk: 'elevated', issue: null, pr: 10, branch: 'feat/7-x', taskKeys: [], ...(trigger ? { trigger, dedupKey: 'k' } : {}) });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template, risk: 'high', issue: null, pr: 10, branch: 'feat/7-x', taskKeys: [], ...(trigger ? { trigger, dedupKey: 'k' } : {}) });
   const start = join(mkdtempSync(join(tmpdir(), 'start-')), 'start.json');
   writeFileSync(start, JSON.stringify(continued ? { continued: head } : {}));
   recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
-  if (verdict) appendEvent(runId, { event: 'verdict.recorded', step: 'build', reviewer: 'opus', ...verdict, treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('elevated', FLOW.gates.elevated) });
+  if (verdict) appendEvent(runId, { event: 'verdict.recorded', step: 'build', reviewer: 'opus', ...verdict, treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('high', FLOW.gates.high) });
   judged(runId, head);
   appendEvent(runId, { event: 'run.ended', outcome: 'succeeded' });
-  try { return unbuilt('elevated', flow); } finally { rmSync(runDir(runId), { recursive: true, force: true }); }
+  try { return unbuilt('high', flow); } finally { rmSync(runDir(runId), { recursive: true, force: true }); }
 };
 
 test('watcher merge: a pull request a flow run built follows that run\'s flow, one a run of your own trigger only continued the flow of pull-requests', () => {

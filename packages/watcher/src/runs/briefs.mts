@@ -138,7 +138,7 @@ export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thr
   return [
     `# CedarLoom flow run ${state.runId}: step ${step.id}`,
     '',
-    `The watcher started you for step \`${step.id}\`${step.role ? `, role ${step.role},` : ''} of flow run ${state.runId} on ${state.repo}${state.issue === null ? '' : state.tracker === null ? `#${state.issue}` : ` for issue ${refOf(state.tracker, state.issue, state.key)}`}, a ${state.risk ?? 'elevated'} task, ${where}. ${asks ? 'Nobody is watching: a question goes in the result file (last step).' : 'Nobody is watching or answers: work alone and ask nothing.'}`,
+    `The watcher started you for step \`${step.id}\`${step.role ? `, role ${step.role},` : ''} of flow run ${state.runId} on ${state.repo}${state.issue === null ? '' : state.tracker === null ? `#${state.issue}` : ` for issue ${refOf(state.tracker, state.issue, state.key)}`}, a ${state.risk ?? 'high'} task, ${where}. ${asks ? 'Nobody is watching: a question goes in the result file (last step).' : 'Nobody is watching or answers: work alone and ask nothing.'}`,
     ...(facts ? ['', facts] : []),
     ...(skill === null ? [] : ['', formatSkillBrief(skill, runSandbox(state) !== 'none')]),
     ...(state.batch === null || state.issue === null ? [] : ['', `Batch: the run builds ${issuesOf(state).length} related issues, ${issuesOf(state).map((n) => refOf(issueHome(state), n, state.key)).join(', ')}, as one change and one pull request that closes each. Build every issue's Done when items; the Thread below holds each issue's text. A pull request of more than ${state.batch.hardFiles} changed files is not opened and the run fails.`]),

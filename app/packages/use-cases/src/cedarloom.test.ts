@@ -122,8 +122,8 @@ describe('the agent setup of cedarloom config show', () => {
     const read = await agentSetup(exec);
     const build = read.ok ? read.value.inEffect.filter(({ role }) => role === 'build') : [];
     expect(build.map(({ risk, models }) => [risk, models[0]?.grade, models[0]?.effortTo])).toEqual([
-      ['routine', 'standard', 'high'],
-      ['elevated', 'standard', 'high'],
+      ['medium', 'standard', 'high'],
+      ['high', 'standard', 'high'],
       ['critical', null, null],
     ]);
     expect(read.ok && read.value.fableFallback).toBeNull();
@@ -132,7 +132,7 @@ describe('the agent setup of cedarloom config show', () => {
 
 // A user config whose build the editor cannot show in full: a candidate for one issue size, and an effort range.
 const BUILD = {
-  routine: { grade: 'standard', effort: ['medium', 'high'] },
+  medium: { grade: 'standard', effort: ['medium', 'high'] },
   critical: [
     { agent: 'claude', model: 'opus', effort: 'high' },
     { agent: 'claude', model: 'sonnet', effort: 'high', size: 'S', bench: 'run 12' },
@@ -168,20 +168,21 @@ describe('a model role write through the settings', () => {
     const classes = valueOf('verify', {
       form: 'classes',
       classes: {
-        routine: { form: 'grade', grade: 'fast', effort: null },
-        elevated: { form: 'unset' },
+        low: { form: 'grade', grade: 'fast', effort: null },
+        medium: { form: 'grade', grade: 'fast', effort: null },
+        high: { form: 'unset' },
         critical: { form: 'models', candidates: [{ agent: 'antigravity', model: 'gemini-4-neon-high', effort: null }] },
       },
     });
     expect(await write('verify', classes)).toEqual([
-      `${SET} models.verify {"routine":"fast","critical":[{"agent":"antigravity","model":"gemini-4-neon-high"}]}`,
+      `${SET} models.verify {"medium":"fast","critical":[{"agent":"antigravity","model":"gemini-4-neon-high"}]}`,
     ]);
     expect(await write('light', null)).toEqual([`${SET} models.light null`]);
   });
 
   it('offers no form for a value it cannot show, and a save of another role leaves that value alone', async () => {
     expect(choiceOf('build', BUILD)).toBeNull();
-    const classes = { routine: 'fast', critical: { grade: 'frontier', effort: 'max' } };
+    const classes = { medium: 'fast', critical: { grade: 'frontier', effort: 'max' } };
     const shown = choiceOf('verify', classes);
     expect(shown === null ? null : valueOf('verify', shown)).toEqual(classes);
     const review = choiceOf('review', REVIEW);
@@ -1251,8 +1252,8 @@ describe('the choices made for the owner', () => {
       [
         '2026-12-14T14:52:07.311Z',
         'acme/app#45',
-        'elevated',
-        'routine',
+        'high',
+        'medium',
         'https://github.com/acme/app/pull/46#issuecomment-3301',
       ],
       [
@@ -1262,7 +1263,7 @@ describe('the choices made for the owner', () => {
         'critical',
         'https://github.com/acme/site/pull/9#issuecomment-3288',
       ],
-      ['2026-12-14T09:03:55.402Z', 'acme/app#89', 'critical', 'elevated', null],
+      ['2026-12-14T09:03:55.402Z', 'acme/app#89', 'critical', 'high', null],
       [
         '2026-12-12T17:41:12.775Z',
         'beta/api#12',
@@ -1561,7 +1562,7 @@ const OPEN_RUNS = [
     issue: null,
     pr: 71,
     template: 'builtin/implement-review',
-    risk: 'elevated',
+    risk: 'high',
     step: 'follow-up',
     status: 'open',
     outcome: null,
@@ -1583,7 +1584,7 @@ const OPEN_RUNS = [
     issue: 12,
     pr: 14,
     template: 'builtin/implement-review',
-    risk: 'routine',
+    risk: 'medium',
     step: null,
     status: 'open',
     outcome: null,
@@ -1649,7 +1650,7 @@ const listed = (runId: string, numbers: { issue?: number; pr?: number }, tracker
   tracker,
   issue: numbers.issue ?? null,
   pr: numbers.pr ?? null,
-  risk: 'elevated',
+  risk: 'high',
   step: null,
   gates: {},
 });

@@ -775,7 +775,7 @@ const runOf = (runId: string, pr: number) => ({
   tracker: null,
   issue: null,
   pr,
-  risk: 'elevated',
+  risk: 'high',
   step: null,
   gates: {},
 });
@@ -1670,7 +1670,7 @@ describe('the bench run routes', () => {
   });
 });
 
-// bench promote's comparison of the suite nightly: a routine pick with a build and a review change, an elevated class with none.
+// bench promote's comparison of the suite nightly: a medium pick with a build and a review change, a high class with none.
 const opus = { agent: 'claude', model: 'opus', effort: 'high' };
 const sonnet = { agent: 'claude', model: 'sonnet' };
 const row = {
@@ -1689,7 +1689,7 @@ const compared = {
   margin: 0.05,
   classes: [
     {
-      risk: 'routine',
+      risk: 'medium',
       configurations: [{ ...row, configuration: 'claude/sonnet/full', verdict: 'as good', k: null }],
       pick: 'claude/sonnet/full',
       decided: true,
@@ -1697,12 +1697,12 @@ const compared = {
       k: null,
       held: [],
       changes: [
-        { scope: 'user', key: 'models.build.routine', current: [opus], value: [sonnet] },
-        { scope: 'user', key: 'models.review.routine', current: [opus], value: [[sonnet]] },
+        { scope: 'user', key: 'models.build.medium', current: [opus], value: [sonnet] },
+        { scope: 'user', key: 'models.review.medium', current: [opus], value: [[sonnet]] },
       ],
     },
     {
-      risk: 'elevated',
+      risk: 'high',
       configurations: [],
       pick: null,
       decided: false,
@@ -1717,8 +1717,8 @@ const compared = {
 describe('the bench promote routes', () => {
   it('sets the models changes bench promote suggests now where they are the confirmed ones, and refuses other changes', async () => {
     const promote = 'cedarloom bench promote nightly --json';
-    const build = `cedarloom config set --scope user models.build.routine ${JSON.stringify([sonnet])}`;
-    const review = `cedarloom config set --scope user models.review.routine ${JSON.stringify([[sonnet]])}`;
+    const build = `cedarloom config set --scope user models.build.medium ${JSON.stringify([sonnet])}`;
+    const review = `cedarloom config set --scope user models.review.medium ${JSON.stringify([[sonnet]])}`;
     const { send, ran } = await served({
       [promote]: JSON.stringify(compared),
       [build]: 'set\n',
@@ -1726,17 +1726,17 @@ describe('the bench promote routes', () => {
       ...IN_APP,
     });
     const confirmed = [
-      { key: 'models.build.routine', value: [sonnet] },
-      { key: 'models.review.routine', value: [[sonnet]] },
+      { key: 'models.build.medium', value: [sonnet] },
+      { key: 'models.review.medium', value: [[sonnet]] },
     ];
-    const body = { repo: 'acme/app', suite: 'nightly', risk: 'routine', changes: confirmed };
+    const body = { repo: 'acme/app', suite: 'nightly', risk: 'medium', changes: confirmed };
     expect(await send('POST', '/api/bench/promote', body)).toEqual([200, compared]);
-    const changed = [409, { code: 'bench.no-suggestion', params: { suite: 'nightly', risk: 'routine' } }];
+    const changed = [409, { code: 'bench.no-suggestion', params: { suite: 'nightly', risk: 'medium' } }];
     // A change the comparison no longer suggests, and a class it suggests none for, set nothing.
     expect(await send('POST', '/api/bench/promote', { ...body, changes: confirmed.slice(0, 1) })).toEqual(changed);
-    expect(await send('POST', '/api/bench/promote', { ...body, risk: 'elevated' })).toEqual([
+    expect(await send('POST', '/api/bench/promote', { ...body, risk: 'high' })).toEqual([
       409,
-      { code: 'bench.no-suggestion', params: { suite: 'nightly', risk: 'elevated' } },
+      { code: 'bench.no-suggestion', params: { suite: 'nightly', risk: 'high' } },
     ]);
     expect(commands(ran)).toEqual([
       'watch list',
@@ -2215,7 +2215,7 @@ const shownFiles = (files: object) =>
     files,
     repo: 'acme/app',
     sources: { merge: 'user', workers: 'user' },
-    answers: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } },
+    answers: { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } },
     merge: false,
     workers: { githubToken: { file: '/home/sam/token' } },
   });
@@ -2272,7 +2272,7 @@ describe('settings apply', () => {
       },
       hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
       sources: { merge: 'user' },
-      resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
+      resolved: { actions: { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
       repo: 'acme/app',
     });
     // The value in effect of each key a repository's config may set, so none of workers.
