@@ -31,8 +31,8 @@ function linked(env: NodeJS.ProcessEnv, keys: Keys): (path: string) => boolean {
 // file of zsh, bash or fish ends a hook there.
 const startFiles = (env: NodeJS.ProcessEnv) => [home(env), env['ZDOTDIR'] || home(env)].flatMap((folder) => ['.zshenv', '.zshenv.zwc'].map((name) => join(folder, name)));
 const device = (path: string) => { try { return !statSync(path).isFile(); } catch { return false; } };
-// A path and each one its links lead to.
-const chain = (path: string, hops = 40): string[] => (hops && link(path) ? [path, ...chain(resolve(dirname(path), readlinkSync(path)), hops - 1)] : [path]);
+// A path and each one its links lead to, a relative one from the real folder that holds it.
+const chain = (path: string, hops = 40): string[] => (hops && link(path) ? [path, ...chain(resolve(whole(dirname(path)), readlinkSync(path)), hops - 1)] : [path]);
 function startFile(env: NodeJS.ProcessEnv, keys: Keys) {
   // Of one linked to a device, as to /dev/null to switch it off, the links alone.
   const files = startFiles(env), file = identity(files.filter((path) => !device(path)), [], keys);
@@ -260,6 +260,8 @@ function otherNode(command: string, calls: string[][], start: string, env: NodeJ
 
 // An option that starts a command in another folder.
 const ELSEWHERE = /\s(?:-C|-D|--chdir|--cwd|--dir)(?![a-z-])/;
+// Whether env or sudo, which start any command, get one; in two steps, as one pattern would read a long text once per env in it.
+const startsElsewhere = (command: string) => { const at = command.search(/(?<![\w.-])(?:env|sudo)\s/); return at >= 0 && /\s(?:-C|-D|--chdir)(?![a-z-])/.test(command.slice(at)); };
 // Whether a cd leads to a folder the guard cannot tell.
 const strays = (calls: string[][], folders: string[], env: NodeJS.ProcessEnv) => calls.some((call) => { const to = cdTarget(call, env); return to !== null && !folders.some((folder) => isFolder(from(folder, to))); });
 // The texts of the settings file a host reads by path: a relative one in each folder the command's cd calls lead to that holds it, as
@@ -311,6 +313,6 @@ export function switchedByShell(command: string, calls: string[][], written: str
   const zsh = startFile(env, keys);
   if ([...gone, ...made].some((path) => zsh.is(path) || zsh.holds(path))) return 'guard-shell';
   // By its name alone where the shell fills in a folder before it, or where an option or a cd leads a relative path, read below $ here, to one the guard cannot tell.
-  const astray = changes(reads.filter((read) => ELSEWHERE.test(command) || strays(read.calls, read.folders, env)).map((read) => ({ ...read, folders: ['/$'] })));
+  const astray = changes(reads.filter((read) => startsElsewhere(command) || strays(read.calls, read.folders, env)).map((read) => ({ ...read, folders: ['/$'] })));
   return [...gone, ...made, ...astray.gone, ...astray.made].some((path) => /\/\.zshenv(?:\.zwc)?$/.test(diskFold(path)) && /[$`]|\/~/.test(path)) ? 'guard-shell' : null;
 }

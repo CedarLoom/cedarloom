@@ -148,10 +148,10 @@ test('guard: zsh\'s start file is read but not changed, and the other start file
     ['Write', { file_path: join(cwd, '.zshenv'), content: 'x' }], ['Write', { file_path: join(home, 'z', '.zshenv'), content: 'x' }],
   ], refusal);
   await answers(shell, [
-    'echo x >> ~/.zshenv', 'cd ~ && echo x > .zshenv', 'echo x | tee -a "$HOME/.zshenv"', "sed -i '' s/a/b/ ~/.zshenv", 'cp zshenv ~/.zshenv', 'ln -sf ~/dotfiles/zshenv ~/.zshenv', 'mv ~/.zshenv ~/old', 'rm ~/.zshenv', 'bash -c "echo x > ~/.zshenv"', 'cp a ~/.zshenv.zwc', 'zcompile ~/.zshenv a', 'dd if=a of=~/.zshenv',
-    'D=~; echo x > $D/.zshenv', 'echo x > $(printenv HOME)/.zshenv', 'sed -i "" s/a/b/ `echo ~`/.zshenv', 'for d in ~ /x; do echo x > $d/.zshenv; done', 'cd "$(printenv HOME)" && echo x > .zshenv', 'echo x > ~someone/.zshenv', 'cp a $D/.zshenv.zwc', 'env -C ~ tee .zshenv < a', 'env --chdir="$HOME" rm .zshenv',
+    'echo x >> ~/.zshenv', 'cd ~ && echo x > .zshenv', 'echo x | tee -a "$HOME/.zshenv"', "sed -i '' s/a/b/ ~/.zshenv", 'cp zshenv ~/.zshenv', 'ln -sf ~/dotfiles/zshenv ~/.zshenv', 'mv ~/.zshenv ~/old', 'rm ~/.zshenv', 'bash -c "echo x > ~/.zshenv"', 'cp a ~/.zshenv.zwc', 'zcompile ~/.zshenv a', 'zcompile ~/.zshenv a -t', 'dd if=a of=~/.zshenv',
+    'D=~; echo x > $D/.zshenv', 'echo x > $(printenv HOME)/.zshenv', 'sed -i "" s/a/b/ `echo ~`/.zshenv', 'for d in ~ /x; do echo x > $d/.zshenv; done', 'cd "$(printenv HOME)" && echo x > .zshenv', 'echo x > ~someone/.zshenv', 'cp a $D/.zshenv.zwc', 'env -C ~ tee .zshenv < a', 'env --chdir="$HOME" rm .zshenv', 'env -C ~/z tee ../.zshenv < a',
   ], [
-    'cat ~/.zshenv', 'grep PATH ~/.zshenv > found.txt', 'cp ~/.zshenv backup', 'source ~/.zshenv && npm test', 'echo x >> ~/.zshrc', "sed -i '' s/a/b/ ~/.zshrc", 'echo x >> ~/.bash_profile', 'echo x > .zshenv', 'cp zshenv ~/z/.zshenv', 'cp notes.txt ~/', 'cat $D/.zshenv', 'echo x > $D/.zshrc', 'cd ~/z && echo x > .zshenv', 'zcompile ~/.zshrc', 'zcompile -t ~/.zshenv.zwc', 'zcompile all.zwc ~/.zshenv', 'make -C sub && cp a ..', 'cd "$REPO" && rm -rf ../dist', `cd "$REPO" && cp a ${cwd}/.zshenv`,
+    'cat ~/.zshenv', 'grep PATH ~/.zshenv > found.txt', 'cp ~/.zshenv backup', 'source ~/.zshenv && npm test', 'echo x >> ~/.zshrc', "sed -i '' s/a/b/ ~/.zshrc", 'echo x >> ~/.bash_profile', 'echo x > .zshenv', 'cp zshenv ~/z/.zshenv', 'cp notes.txt ~/', 'cat $D/.zshenv', 'echo x > $D/.zshrc', 'cd ~/z && echo x > .zshenv', 'zcompile ~/.zshrc', 'zcompile -t ~/.zshenv.zwc', 'zcompile all.zwc ~/.zshenv', 'make -C sub && cp a ..', 'git -C ~/z pull && cp ~/.zshenv backup', 'git branch -D old && cp a .zshenv', 'cd "$REPO" && rm -rf ../dist', `cd "$REPO" && cp a ${cwd}/.zshenv`,
   ], refusal);
   // The folder zsh reads it from instead, and a link to the file in another folder.
   await answers(machine(files, { ZDOTDIR: join(home, 'z') }).shell, [`echo x > ${home}/z/.zshenv`, `rm -rf ${home}/z`, 'echo x > ~/.zshenv'], [`echo x > ${home}/z/.zshrc`, `cat ${home}/z/.zshenv`], refusal);
@@ -162,6 +162,12 @@ test('guard: zsh\'s start file is read but not changed, and the other start file
   symlinkSync('/dev/null', join(none.home, 'dotfiles', 'zshenv'));
   symlinkSync(join(none.home, 'dotfiles', 'zshenv'), join(none.home, '.zshenv'));
   await answers(none.shell, ['ln -sf ~/a ~/.zshenv', 'rm ~/.zshenv', 'cp a ~/.zshenv', 'ln -sf ~/a ~/dotfiles/zshenv', 'mv ~/dotfiles ~/old'], ['ls 2>/dev/null', 'echo x > /dev/null'], refusal);
+  // A relative link in a linked folder leads on from the folder's real place.
+  const deep = machine({ 'dots/z/x': '' });
+  symlinkSync('/dev/null', join(deep.home, 'dots', 'env'));
+  symlinkSync('../env', join(deep.home, 'dots', 'z', '.zshenv'));
+  symlinkSync(join(deep.home, 'dots', 'z'), join(deep.home, 'zl'));
+  await answers(machine({}, { ZDOTDIR: join(deep.home, 'zl') }).shell, [`rm ${deep.home}/dots/env`, `ln -sf a ${deep.home}/dots/env`], [`echo x > ${deep.home}/env`], refusal);
   // A shell that keeps its folder may stand in any folder above the file.
   const kept = mkdtempSync(join(tmpdir(), 'zdotdir-'));
   mkdirSync(join(kept, 'a', 'b'), { recursive: true });
