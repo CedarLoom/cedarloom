@@ -145,10 +145,12 @@ export function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: P
 // Why a job ended failed, refused, timed out, stalled, stopped or capped, for its ended event; null for any other outcome. The text is
 // the one the watcher logs: for a failed job the worker's reason, else the provider's; for a refusal the provider's; for a stop, what
 // stopped it. A failed job's class is the first of its exit paths that fits: its job folder gone, no result file read, a worker that
-// asked for a rerun, a GitHub 5xx (which a build retries once), a conflict worker or a reason that names a merge conflict, a reason
-// that names red or failing checks; else other.
+// asked for a rerun, a GitHub 5xx (which a build retries once), a reason that says the branch moved on under the run, a conflict worker
+// or a reason that names a merge conflict, a reason that names red or failing checks; else other.
 const CHECKS_RED = /\b(checks|CI)\b[^.;,:]{0,40}\b(red|fail\w*)\b|\b(red|failing) (checks?|CI)\b/i;
 const CONFLICT = /\bmerge conflicts?\b|\bconflicts? with\b/i;
+// The words the briefs ask for (`the branch moved`, `the head moved`), and a worker's own for a refused push. The base branch moving is no case of it.
+const MOVED = /\b(non-|not (as )?(a )?)fast-forward\b|(?<!\b(base|default) )\b(branch|head)( (\S*\/\S*|already|on origin))?( ha[sd])? (moved|advanced)\b/i;
 export const GONE = 'its job folder is gone';
 export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'moved' | 'cancelled' | 'hours' | 'conflict'>, outcome: Outcome | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null): Reason | null {
   if (outcome === 'failed') {
@@ -156,6 +158,7 @@ export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'st
     const by = !s?.result ? (s?.reason === GONE ? 'job folder gone' : 'no result')
       : s.result.rerun ? 'rerun'
       : [s.result.reason, s.reason].some((t) => t && SERVER_ERROR.test(t)) ? 'github 5xx'
+      : MOVED.test(text) ? 'branch moved'
       : job.conflict || CONFLICT.test(text) ? 'conflict'
       : CHECKS_RED.test(text) ? 'checks red' : 'other';
     return { class: by, text: by === 'rerun' && !s?.result?.reason ? `asked for a rerun: ${s?.result?.rerun ?? ''}` : text };

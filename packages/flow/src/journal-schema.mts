@@ -100,7 +100,7 @@ export function normalizeTaskKeys(keys: unknown, label: string): string[] {
   return out;
 }
 
-const REASON_CLASSES = ['no result', 'job folder gone', 'refused', 'rerun', 'github 5xx', 'conflict', 'checks red', 'out of time', 'cap', 'stopped', 'other'] as const;
+const REASON_CLASSES = ['no result', 'job folder gone', 'refused', 'rerun', 'github 5xx', 'branch moved', 'conflict', 'checks red', 'out of time', 'cap', 'stopped', 'other'] as const;
 
 function validateTaskIndexEvent(v: unknown): TaskIndexEvent {
   if (!isObject(v)) throw new Error('taskEvent must be an object');
