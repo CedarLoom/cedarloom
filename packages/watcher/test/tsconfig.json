@@ -5,28 +5,12 @@
   "exclude": [
     // The poll.
     "watch.test.mts",
-    // Flow fan-out, triggers and schedules.
-    "flow-runner-fanout.test.mts",
-    "trigger-runner.test.mts",
     // Queue, tickets and merge checks.
-    "alerts.test.mts",
     "areas.test.mts",
-    "branch-check.test.mts",
-    "branch-rules.test.mts",
-    "claim-release.test.mts",
-    "host-rules.test.mts",
-    "merge-queue.test.mts",
-    "plan.test.mts",
-    "ready.test.mts",
     "ready-before.test.mts",
-    // The watcher's merges and cleanup.
-    "watcher-merge.test.mts",
     // The watcher's other parts.
     "watcher-cycle.test.mts",
-    "watcher-held.test.mts",
     "watcher-order.test.mts",
-    "watcher-override.test.mts",
-    "watcher-red.test.mts",
     "watcher-refused.test.mts"
   ]
 }
