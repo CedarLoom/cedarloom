@@ -144,10 +144,10 @@ test('a pull request names the issue it closes, or none', () => {
 
 const closingPr = { summary: 'The theme changes.', changes: [{ before: 'Light.', after: 'Dark.' }], closes: ['acme/app#7'], risk: 'Low.', merge: MERGE };
 
-test('a pull request lists its done rows as met or not met', () => {
-  const done = [{ status: 'met', item: 'The theme is dark.', evidence: 'The theme test passed.' }, { status: 'not met', item: 'The logo is dark.', evidence: 'The logo waits on the design.' }];
-  assert.ok(fill('pr', { ...closingPr, done }).text!.includes('## Done when\n\n- **Met:** The theme is dark. The theme test passed.\n- **Not met:** The logo is dark. The logo waits on the design.\n\n## Risk'));
-  assert.deepEqual(problems('pr', { ...closingPr, done: [{ ...done[0], status: 'partly' }] }), ['done[0].status: one of met, not met']);
+test('a pull request lists its done rows as met, not met or not checked', () => {
+  const done = [{ status: 'met', item: 'The theme is dark.', evidence: 'The theme test passed.' }, { status: 'not met', item: 'The logo is dark.', evidence: 'The logo waits on the design.' }, { status: 'not checked', item: 'The print view is dark.', evidence: 'No printer here.' }];
+  assert.ok(fill('pr', { ...closingPr, done }).text!.includes('## Done when\n\n- **Met:** The theme is dark. The theme test passed.\n- **Not met:** The logo is dark. The logo waits on the design.\n- **Not checked:** The print view is dark. No printer here.\n\n## Risk'));
+  assert.deepEqual(problems('pr', { ...closingPr, done: [{ ...done[0], status: 'partly' }] }), ['done[0].status: one of met, not met, not checked']);
 });
 
 // The exit status and error output of text.mts with args, the issue body written to issue.md and the other files to their names.

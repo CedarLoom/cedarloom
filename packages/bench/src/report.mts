@@ -5,7 +5,7 @@ import type { Agent } from '@cedarloom/hosts/registry';
 import { escaped } from '@cedarloom/shared/child';
 import { ENTRY } from '@cedarloom/watcher/queue';
 import { stepLines, stepsOf } from '@cedarloom/watcher/breakdown';
-import { median } from '@cedarloom/watcher/tasks';
+import { median } from '@cedarloom/shared/task-record';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { changes, clears, type Configuration, currentModel, labelOf, MARGIN, report, reportByRisk, rowOf, rowsOf, type Run, SIGN_TASKS, spent } from '@cedarloom/watcher/bench-lines';
 import { sameRepo } from '@cedarloom/shared/repository';
@@ -148,8 +148,8 @@ function verdictOf(d: ReturnType<typeof report>['differences'][number] | undefin
 // significantly worse, decided when at least two configurations ran, the best on SIGN_TASKS tasks or more, and no undecided
 // configuration is cheaper (undecided says which of these failed); and, for a decided pick of variant full without a version, the
 // models.build change of that class it suggests against current, and the models.review change where the pick names its reviewer, each
-// in held instead where the pick's variant, version or flow, or current, keeps a user config change from taking. models.verify is never
-// suggested: no configuration varies it.
+// in held instead where the pick's variant, version, flow, settings or tokenCap, or current, keeps a user config change from taking. models.verify is never
+// suggested: only settings vary it.
 // The runs promote judges: the suite's held-out runs in repo.
 export function heldRuns(all: Run[], suite: Suite, repo: string | null): Run[] {
   const heldout = new Set(ofSplit(suite, 'heldout').tasks.map((t) => t.title));
@@ -192,7 +192,7 @@ export function promote(all: Run[], suite: Suite, repo: string | null, current: 
     }
     // Only a full configuration without a version or flow measured the models alone; a candidate on a host that needs an effort takes the one the run had.
     const reasonOf = ({ pick, was }: (typeof differing)[number]): Held | null =>
-      chosen!.variant !== 'full' || chosen!.version !== undefined ? 'variant' : chosen!.flow !== undefined ? 'flow' : BENCH_HOSTS[pick.agent].needsEffort && pick.effort === undefined ? 'effort' : was.sized === true ? 'sized' : was.held;
+      chosen!.variant !== 'full' || chosen!.version !== undefined || chosen!.settings !== undefined || chosen!.tokenCap !== undefined ? 'variant' : chosen!.flow !== undefined ? 'flow' : BENCH_HOSTS[pick.agent].needsEffort && pick.effort === undefined ? 'effort' : was.sized === true ? 'sized' : was.held;
     // The roles were measured together: where one is held, the other is too.
     const reasons = differing.map(reasonOf);
     const withheld = reasons.some((r) => r !== null);
@@ -213,7 +213,7 @@ const UNDECIDED = {
   cheaper: (pick: string, k: number | null) => `a cheaper configuration may be as good as ${pick}; ${k === null ? `more tasks decide it (${SIGN_TASKS} or more that both ran)` : `at least k ${k} runs per task would decide it`}`,
 };
 const HELD = {
-  variant: 'the pick is not a full configuration of the installed plugin, so its models alone were not measured',
+  variant: 'the pick is not a full configuration of the installed plugin on your settings, so its models alone were not measured',
   flow: 'the pick ran a flow, so its models were measured in that flow alone',
   layer: 'an owner, local or project config sets it, which a user config change would not override',
   flat: 'your user config sets it as one list for every risk class: set it per class to take this change',

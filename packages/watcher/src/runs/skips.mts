@@ -10,10 +10,10 @@ export class Skipped {
   constructor(why: string) { this.why = why; }
 }
 
-// The labels of the run's ticket now, none for a run of no ticket. The ready and session labels count as they were at the run's start,
+// The labels of the run's ticket now, those of its start for a run of no ticket. The ready and session labels count as they were at the run's start,
 // as its claim swaps them.
 function ticketLabels(state: RunState): string[] {
-  if (state.issue === null) return [];
+  if (state.issue === null) return runStart(state).labels;
   const home = issueHome(state), names = labelsOf(home);
   const claims = new Set([names.ready, names.session].map((l) => l.toLowerCase()));
   const now = trackerOf(home).read(home, state.issue, false).labels.map((l) => l.name);

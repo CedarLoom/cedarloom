@@ -174,6 +174,83 @@
         }
       ]
     ],
+    "ui.attention.health-detail": [
+      [
+        "key",
+        "select",
+        {
+          "watcher_alive": ["No work starts on its own until it runs again."],
+          "watcher_poll_age": ["Its last look at the repositories is too long ago."],
+          "watcher_poll_duration": ["One look at all repositories takes longer than it should, so new work waits."],
+          "merges_per_day": ["Work started in the last 7 days, but none of it was merged."],
+          "ready_to_merge_hours": [
+            "In the last 7 days, the median time from the start of a task to its merge was too long."
+          ],
+          "follow_up_rounds": ["The merged tasks of the last 7 days needed more follow-ups than expected."],
+          "failed_runs": ["Too many runs of the last 7 days failed."],
+          "oldest_ready_wait": ["It could start, but no worker took it yet."],
+          "stale_claims": ["Work was claimed long ago and never released, so no one else takes it."],
+          "branch_red": ["Its checks have failed for ", ["value"], " hours."],
+          "release_pr": ["Its release pull request stays open, as it is red or behind its base branch."],
+          "cpu_busy": ["Two readings in a row were above the limit, so work on this computer is slow."],
+          "free_memory": ["Little memory is free, so programs may slow down or stop."],
+          "leftover_containers": ["They still run, though no worker uses them."],
+          "orphan_processes": ["They still run, though neither a worker nor the watcher uses them."],
+          "log_errors": ["The same error came up again and again in the last 24 hours."],
+          "repeated_job_failures": ["One reason ended several workers in the last 7 days."],
+          "tokens_per_task": ["It used many times the median of the last 7 days."],
+          "app_startup": ["Its last start took longer than it should."],
+          "app_render_p95": ["The slowest pages of the last 24 hours took too long to show."],
+          "app_route_p95": ["The slowest answers of the last 24 hours took too long."],
+          "app_client_errors": ["The browser reported errors in the last 24 hours."],
+          "short_answers": ["The settings name the style ", ["value"], ", which is gone."],
+          "other": []
+        }
+      ],
+      " ",
+      [
+        "key",
+        "select",
+        {
+          "watcher_alive": [],
+          "branch_red": [],
+          "short_answers": [],
+          "other": ["Measured: ", ["value"], ". Limit: ", ["threshold"], "."]
+        }
+      ]
+    ],
+    "ui.attention.health-title": [
+      [
+        "key",
+        "select",
+        {
+          "watcher_alive": ["The watcher is not running"],
+          "watcher_poll_age": ["The watcher has not polled for a while"],
+          "watcher_poll_duration": ["The polls of the watcher take long"],
+          "merges_per_day": ["No task was merged lately"],
+          "ready_to_merge_hours": ["Tasks take long to merge"],
+          "follow_up_rounds": ["Tasks need many rounds of rework"],
+          "failed_runs": ["Many runs fail"],
+          "oldest_ready_wait": ["A ready issue waits too long"],
+          "stale_claims": ["Old claims are still open"],
+          "branch_red": ["The default branch of ", ["repo"], " is red"],
+          "release_pr": ["The release of ", ["repo"], " is stuck"],
+          "cpu_busy": ["The processor is busy"],
+          "free_memory": ["The memory is almost full"],
+          "leftover_containers": ["Containers are left over"],
+          "orphan_processes": ["Processes of CedarLoom are left over"],
+          "log_errors": ["Many errors in the log"],
+          "repeated_job_failures": ["Workers stop for the same reason again and again"],
+          "tokens_per_task": ["One task used far more tokens than the others"],
+          "app_startup": ["The app starts slowly"],
+          "app_render_p95": ["The pages of the app open slowly"],
+          "app_route_p95": ["The app answers slowly"],
+          "app_client_errors": ["Errors in the pages of the app"],
+          "short_answers": ["The answer style no longer exists"],
+          "other": [["check"]]
+        }
+      ]
+    ],
     "ui.attention.mark-seen": ["Mark seen"],
     "ui.attention.marked": [
       ["state", "select", { "seen": ["Seen"], "approved": ["Approved"], "resolved": ["Dismissed"], "other": ["New"] }]
@@ -287,6 +364,10 @@
       ]
     ],
     "ui.bench.confirm": ["Add"],
+    "ui.bench.contaminated": [
+      ["runs", "plural", { "one": ["#", " contaminated run is"], "other": ["#", " contaminated runs are"] }],
+      " left out: the worker may have read the answer."
+    ],
     "ui.bench.empty": [
       "No bench runs yet. This command runs a suite and records each run in bench.jsonl in the CedarLoom state folder:"
     ],
@@ -354,7 +435,7 @@
         "select",
         {
           "variant": [
-            "the pick is not a full configuration of the installed plugin, so its models alone were not measured."
+            "the pick is not a full configuration of the installed plugin on your settings, so its models alone were not measured."
           ],
           "flow": ["the pick ran a flow, so its models were measured in that flow alone."],
           "layer": ["an owner, local or project config sets it, which a user config change would not override."],
@@ -489,6 +570,9 @@
     ],
     "ui.bench.run.planning": ["Planning the runs…"],
     "ui.bench.run.repo": ["Repository"],
+    "ui.bench.run.review": ["Reviewer"],
+    "ui.bench.run.review-hint": ["agent:model or agent:model:effort; empty keeps each configuration's own"],
+    "ui.bench.run.review-rule": ["Write it as agent:model or agent:model:effort."],
     "ui.bench.run.running": [
       "The suite ",
       ["suite"],
@@ -696,7 +780,11 @@
       ]
     ],
     "ui.choices.since": [
-      ["since", "select", { "24h": ["Last 24 hours"], "7d": ["Last 7 days"], "other": ["Last 30 days"] }]
+      [
+        "since",
+        "select",
+        { "24h": ["Last 24 hours"], "7d": ["Last 7 days"], "30d": ["Last 30 days"], "other": ["Last 90 days"] }
+      ]
     ],
     "ui.cli.report": ["Report this issue"],
     "ui.cli.restart-failed": ["CedarLoom did not come back. Start it in a terminal with: ", ["step"]],
@@ -776,6 +864,7 @@
           "build": ["Build"],
           "follow_up": ["Follow-up"],
           "conflict": ["Conflict"],
+          "configuration": ["Configuration"],
           "variant": ["Variant"],
           "version": ["CedarLoom version"],
           "pass_at_k": ["pass@k"],
@@ -953,41 +1042,84 @@
     ],
     "ui.cost-groups.under-cent": ["under ", ["cent"]],
     "ui.cost-groups.unpriced": [["basis"], ", without ", ["tokens"], " tokens that have no price"],
-    "ui.cost.by": [["by", "select", { "day": ["Day"], "other": ["Week"] }]],
-    "ui.cost.chart": [
-      "Tokens per merged change per agent and ",
-      ["by", "select", { "day": ["day"], "other": ["week"] }]
-    ],
-    "ui.cost.empty": [
-      ["shown", "select", { "yes": ["Hide empty periods"], "other": ["Show empty periods (", ["count"], ")"] }]
-    ],
-    "ui.cost.filter": [["filter", "select", { "since": ["Window"], "other": ["Per"] }]],
-    "ui.cost.legend": ["Agents"],
-    "ui.cost.section": [
+    "ui.cost.basis": [
       [
-        "section",
+        "unit",
         "select",
         {
-          "periods": ["Tokens per merged change"],
-          "jobs": ["Jobs of ", ["period"], ", most tokens first"],
-          "models": ["Tokens per merged change per model"],
-          "kinds": ["Tokens per job kind"],
-          "other": ["The 20 merged changes with the most tokens"]
+          "usd": ["The median of each week, at list prices."],
+          "other": ["The median of each week: input, output and cache writes."]
         }
       ]
     ],
-    "ui.cost.since": [
-      ["since", "select", { "7d": ["Last 7 days"], "30d": ["Last 30 days"], "other": ["Last 90 days"] }]
-    ],
-    "ui.cost.tile": [
+    "ui.cost.changes": [["count", "plural", { "one": ["#", " change"], "other": ["#", " changes"] }]],
+    "ui.cost.chart": [
       [
-        "tile",
+        "unit",
         "select",
         {
-          "tokens": ["Tokens"],
-          "merges": ["Merged changes"],
-          "per_merged": ["Tokens per merged change"],
-          "other": ["First-try rate"]
+          "usd": ["Median cost per merged pull request and week"],
+          "other": ["Median tokens per merged pull request and week"]
+        }
+      ]
+    ],
+    "ui.cost.fact": [
+      [
+        "fact",
+        "select",
+        {
+          "merges": ["Pull requests"],
+          "tenth": ["Most expensive tenth, from"],
+          "unmerged": ["Never merged, in all"],
+          "unknown": ["Left out"],
+          "setting": ["Setting changes"],
+          "other": ["New CedarLoom version"]
+        }
+      ]
+    ],
+    "ui.cost.history": ["See the setting changes in History"],
+    "ui.cost.legend": ["Parts"],
+    "ui.cost.lines": ["Dashed lines are your setting changes and new CedarLoom versions."],
+    "ui.cost.part": [
+      ["part", "select", { "build": ["Build"], "review": ["Review"], "fix": ["Fix"], "other": ["Other"] }]
+    ],
+    "ui.cost.size": [["size", "select", { "all": ["All sizes"], "small": ["S and M"], "other": ["L"] }]],
+    "ui.cost.switch": [["of", "select", { "size": ["Size"], "other": ["Unit"] }]],
+    "ui.cost.title": ["Cost per merged pull request"],
+    "ui.cost.unit": [["unit", "select", { "usd": ["Dollars"], "other": ["Tokens"] }]],
+    "ui.cost.unknown": [
+      [
+        "unit",
+        "select",
+        {
+          "usd": [
+            ["count", "plural", { "one": ["#", " task is"], "other": ["#", " tasks are"] }],
+            " left out: their tokens or a price for their model are not known."
+          ],
+          "other": [
+            ["count", "plural", { "one": ["#", " task is"], "other": ["#", " tasks are"] }],
+            " left out: their tokens are not known."
+          ]
+        }
+      ]
+    ],
+    "ui.cost.unmerged": [
+      [
+        "unit",
+        "select",
+        {
+          "usd": ["Work that never merged cost ", ["cost"], " in these eight weeks."],
+          "other": ["Work that never merged took ", ["cost"], " tokens in these eight weeks."]
+        }
+      ]
+    ],
+    "ui.cost.unsized": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " task names no size and counts in all sizes alone."],
+          "other": ["#", " tasks name no size and count in all sizes alone."]
         }
       ]
     ],
@@ -1462,24 +1594,18 @@
       " on usage limit."
     ],
     "ui.flows.active-runs": ["Active runs"],
-    "ui.flows.canvas.a11y-edge": ["Press Delete to remove this transition."],
-    "ui.flows.canvas.a11y-moved": ["Moved the step to ", ["x"], ", ", ["y"]],
-    "ui.flows.canvas.a11y-node": ["Press Enter or Space to select the step, then the arrow keys to move it."],
+    "ui.flows.canvas.a11y-edge": ["Press Delete to remove this outcome."],
+    "ui.flows.canvas.a11y-node": ["Press Enter or Space to select the step."],
     "ui.flows.canvas.a11y-node-static": ["Press Enter or Space to select the step."],
-    "ui.flows.canvas.add-outcome": ["+ outcome"],
-    "ui.flows.canvas.branch-steps": [["count", "plural", { "one": ["#", " step"], "other": ["#", " steps"] }]],
     "ui.flows.canvas.controls": ["Canvas controls"],
-    "ui.flows.canvas.edge": ["Transition ", ["outcome"], " from ", ["from"], " to ", ["to"]],
+    "ui.flows.canvas.edge": ["Outcome ", ["outcome"], " from ", ["from"], " to ", ["to"]],
     "ui.flows.canvas.exit-full-screen": ["Exit full screen"],
     "ui.flows.canvas.fit": ["Fit to view"],
     "ui.flows.canvas.full-screen": ["Full screen"],
-    "ui.flows.canvas.lane-group": [["id"], " parallel lanes"],
     "ui.flows.canvas.minimap": ["Minimap of the flow"],
-    "ui.flows.canvas.outline": ["Steps in order"],
+    "ui.flows.canvas.move-outcome": [["outcome"], ", now to ", ["target"]],
     "ui.flows.canvas.pick-outcome": ["Outcome from ", ["from"], " to ", ["to"]],
     "ui.flows.canvas.redo": ["Redo"],
-    "ui.flows.canvas.reset-layout": ["Reset layout"],
-    "ui.flows.canvas.side-outcome": [["outcome"], " → ", ["target"]],
     "ui.flows.canvas.undo": ["Undo"],
     "ui.flows.canvas.zoom-in": ["Zoom in"],
     "ui.flows.canvas.zoom-out": ["Zoom out"],
@@ -1518,7 +1644,7 @@
     "ui.flows.edit.add-branch": ["Add branch"],
     "ui.flows.edit.add-exit": ["Add an exit code"],
     "ui.flows.edit.add-target": ["Add target"],
-    "ui.flows.edit.add-transition": ["Add transition"],
+    "ui.flows.edit.add-transition": ["Add outcome"],
     "ui.flows.edit.added": ["Added"],
     "ui.flows.edit.agent": ["Agent"],
     "ui.flows.edit.argument": ["Argument ", ["n"]],
@@ -1593,7 +1719,7 @@
     "ui.flows.edit.remove-exit": ["Remove exit code row ", ["n"]],
     "ui.flows.edit.remove-step": ["Remove step"],
     "ui.flows.edit.remove-target": ["Remove target ", ["n"]],
-    "ui.flows.edit.remove-transition": ["Remove transition ", ["outcome"]],
+    "ui.flows.edit.remove-transition": ["Remove outcome ", ["outcome"]],
     "ui.flows.edit.removed": ["Removed"],
     "ui.flows.edit.save": ["Save"],
     "ui.flows.edit.scope": ["Scope"],
@@ -1602,6 +1728,7 @@
     "ui.flows.edit.script-command": ["Command"],
     "ui.flows.edit.script-mode": ["What the script step runs"],
     "ui.flows.edit.skill": ["Skill"],
+    "ui.flows.edit.stage": ["Stage"],
     "ui.flows.edit.stale-notice": ["This flow changed on disk while you were editing."],
     "ui.flows.edit.step-id": ["Step ID"],
     "ui.flows.edit.strategy": ["Strategy"],
@@ -1612,27 +1739,27 @@
     "ui.flows.edit.unchanged": ["No changes from the saved template."],
     "ui.flows.edit.when-has": ["Runs only with all of these labels"],
     "ui.flows.edit.when-hint": [
-      "The ticket's labels, one per line; @risk stands for a risk label of any class, @refine for the refine label. A step left out goes on by its ok transition."
+      "The ticket's labels, one per line; @risk stands for a risk label of any class, @refine for the refine label. A step left out goes on by its ok outcome."
     ],
     "ui.flows.edit.when-lacks": ["Runs only without any of these labels"],
     "ui.flows.edit.write-access": ["Write access"],
     "ui.flows.empty": ["No flow templates found."],
+    "ui.flows.ends": ["ends: ", ["ends"]],
     "ui.flows.invalid": ["Invalid"],
-    "ui.flows.keys.delete": ["Remove the selected step or transition (also Backspace)"],
+    "ui.flows.keys.delete": ["Remove the selected step or outcome (also Backspace)"],
     "ui.flows.keys.escape": ["Clear the selection and show the flow settings"],
-    "ui.flows.keys.move": ["Move the selected step"],
-    "ui.flows.keys.palette": ["On a palette entry: add that step below the selected one"],
+    "ui.flows.keys.palette": ["On a palette entry: add that step to the stage of the selected one"],
     "ui.flows.keys.redo": ["Redo the undone change"],
     "ui.flows.keys.rename": ["Rename the selected step (also a double-click on it)"],
-    "ui.flows.keys.select": ["Select the focused step or transition"],
-    "ui.flows.keys.tab": ["Move between steps, transitions and controls"],
+    "ui.flows.keys.select": ["Select the focused step or outcome"],
+    "ui.flows.keys.tab": ["Move between steps, outcomes and controls"],
     "ui.flows.keys.title": ["Keyboard shortcuts"],
     "ui.flows.keys.undo": ["Undo the last change"],
     "ui.flows.kind.end": ["End"],
-    "ui.flows.kind.fanOut": ["Fan-out"],
+    "ui.flows.kind.fanOut": ["Several models"],
     "ui.flows.kind.gate": ["Gate"],
     "ui.flows.kind.instruction": ["Instruction"],
-    "ui.flows.kind.merge": ["Merge"],
+    "ui.flows.kind.merge": ["Pick the result"],
     "ui.flows.kind.parallel": ["Parallel"],
     "ui.flows.kind.script": ["Script"],
     "ui.flows.kind.skill": ["Skill"],
@@ -1641,6 +1768,9 @@
     ],
     "ui.flows.list-label": ["Flow templates"],
     "ui.flows.local": ["local"],
+    "ui.flows.mark": [
+      ["mark", "select", { "running": ["running"], "again": ["trying again"], "stuck": ["stuck"], "other": [["mark"]] }]
+    ],
     "ui.flows.needs-you": ["Needs you"],
     "ui.flows.no-valid": ["No valid flow template to display."],
     "ui.flows.node-label": [
@@ -1650,10 +1780,10 @@
       ["kind"],
       "), ",
       ["runs", "plural", { "one": ["#", " active run"], "other": ["#", " active runs"] }],
+      ["stuck", "plural", { "0": [], "other": [" (", "#", " stuck)"] }],
       ", ",
       ["checks", "plural", { "one": ["#", " extension check"], "other": ["#", " extension checks"] }]
     ],
-    "ui.flows.outline.invalid": ["Invalid"],
     "ui.flows.palette.add": ["Add step ", ["kind"], ": drag it onto the canvas or press Enter"],
     "ui.flows.palette.control": ["Control"],
     "ui.flows.palette.label": ["Add a step"],
@@ -1663,8 +1793,41 @@
     "ui.flows.panel.settings": ["Flow settings"],
     "ui.flows.resolved-instruction": ["Instruction file"],
     "ui.flows.resolved-skill": ["Resolved skill"],
+    "ui.flows.running": [["count"], " running"],
+    "ui.flows.stage": [
+      [
+        "stage",
+        "select",
+        { "prepare": ["Prepare"], "build": ["Build"], "review": ["Review"], "merge": ["Merge"], "other": [["stage"]] }
+      ]
+    ],
+    "ui.flows.stage-ends": ["Ends"],
+    "ui.flows.step-line": [
+      [
+        "step",
+        "select",
+        {
+          "script": ["script"],
+          "agent": ["agent"],
+          "writer": ["agent, writes code"],
+          "gate_owner": ["you decide"],
+          "gate_checks": ["waits for the checks"],
+          "gate_merged": ["waits for the merge"],
+          "gate_review": ["waits for the review"],
+          "gate_spec": ["waits for the spec"],
+          "parallel": [["count", "plural", { "one": ["#", " branch"], "other": ["#", " branches at the same time"] }]],
+          "fanOut": [["count", "plural", { "one": ["#", " model"], "other": ["#", " models on one task"] }]],
+          "merge": ["one result from several"],
+          "end": ["ends the run"],
+          "other": [["step"]]
+        }
+      ]
+    ],
+    "ui.flows.step-line-when": [["line"], ", only for some labels"],
+    "ui.flows.stuck": [["count"], " stuck"],
     "ui.flows.tab": [["tab", "select", { "diagram": ["Diagram"], "definition": ["Definition"], "other": [["tab"]] }]],
-    "ui.flows.transitions": ["Transitions"],
+    "ui.flows.tasks": [["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }]],
+    "ui.flows.transitions": ["Outcomes"],
     "ui.flows.triggers-link": ["Triggers"],
     "ui.flows.uses.kind": [
       [
@@ -2760,6 +2923,7 @@
           "memory": ["memory"],
           "cpu": ["processor"],
           "load": ["processor load"],
+          "busy": ["processor busy, one worker may run"],
           "disk": ["disk space"],
           "account": ["agent account"],
           "other": ["agent usage"]

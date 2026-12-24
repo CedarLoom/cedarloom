@@ -1,6 +1,7 @@
 import { BenchRuns } from '@cedarloom/core';
 import { expect, it } from 'vitest';
 import {
+  cleanOf,
   headingsOf,
   matrixOf,
   pointsOf,
@@ -57,6 +58,28 @@ it('bench totals: configurations whose labels read alike stay apart', () => {
   expect(totalsOf(alike).map(({ label, k }) => [label, k])).toEqual([
     ['claude/a/b/full', 1],
     ['claude/a/b/full', 1],
+  ]);
+});
+
+it('bench totals: reviewers, settings and the models an alias ran have rows of their own, a run that failed unread joins the newest, a contaminated one is out', () => {
+  const base = { agent: 'claude', model: 'opus', variant: 'full' };
+  const review = { agent: 'codex', model: 'gpt-5.6', effort: 'high' };
+  const settings = { flow: { reviewCommand: true, maxRounds: 2 } };
+  const mixed = suite.slice(0, 1).flatMap((run) => [
+    { ...run, configuration: base, models: ['claude-opus-5-5'] },
+    { ...run, configuration: base, models: ['claude-opus-5-6'] },
+    { ...run, configuration: base, error: 'claude ended: exit 1' },
+    { ...run, configuration: { ...base, review }, reviewModels: ['gpt-5.6-a'] },
+    { ...run, configuration: { ...base, review }, reviewModels: ['gpt-5.6-b'] },
+    { ...run, configuration: { ...base, flow: 'builtin/implement', tokenCap: 900, settings } },
+    { ...run, configuration: { ...base, model: 'sonnet' }, contaminated: true as const },
+  ]);
+  expect(totalsOf(cleanOf(mixed)).map(({ label, runs: own }) => [label, own.length])).toEqual([
+    ['claude/opus/full [claude-opus-5-5]', 1],
+    ['claude/opus/full [claude-opus-5-6]', 2],
+    ['claude/opus/full+review:codex/gpt-5.6/high review [gpt-5.6-a]', 1],
+    ['claude/opus/full+review:codex/gpt-5.6/high review [gpt-5.6-b]', 1],
+    ['claude/opus/full+flow:builtin/implement+cap:900+{flow.maxRounds=2,flow.reviewCommand=true}', 1],
   ]);
 });
 

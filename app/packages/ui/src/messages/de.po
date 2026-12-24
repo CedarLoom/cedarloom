@@ -25,7 +25,7 @@ msgstr "{filter, select, since {Zeitraum} risk {Risiko} other {Stufe}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.since"
-msgstr "{since, select, 24h {Letzte 24 Stunden} 7d {Letzte 7 Tage} other {Letzte 30 Tage}}"
+msgstr "{since, select, 24h {Letzte 24 Stunden} 7d {Letzte 7 Tage} 30d {Letzte 30 Tage} other {Letzte 90 Tage}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.risk"
@@ -113,7 +113,7 @@ msgstr "CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} variant {Variante} version {CedarLoom-Version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens je gelöster Aufgabe} per_run {Tokens je Lauf} wall {Laufzeit je Lauf} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} solve_rate {Lösungsquote} interval {95-%-Intervall} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} owner_pulls {Für Sie} ready_pulls {Bereit zum Mergen} open_issues {Offene Issues} ready_issues {Bereite Issues} main {Prüfungen auf main} release {Letztes Release} tokens_7d {Tokens, 7 Tage} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} latest_merged {Zuletzt gemergter Pull Request} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} other {{column}}}"
+msgstr "{column, select, check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} configuration {Konfiguration} variant {Variante} version {CedarLoom-Version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens je gelöster Aufgabe} per_run {Tokens je Lauf} wall {Laufzeit je Lauf} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} solve_rate {Lösungsquote} interval {95-%-Intervall} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} owner_pulls {Für Sie} ready_pulls {Bereit zum Mergen} open_issues {Offene Issues} ready_issues {Bereite Issues} main {Prüfungen auf main} release {Letztes Release} tokens_7d {Tokens, 7 Tage} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} latest_merged {Zuletzt gemergter Pull Request} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -1084,36 +1084,64 @@ msgid "ui.cap.lift-confirm"
 msgstr "{confirm, select, true {Limit aufheben} other {Limit behalten}}"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.filter"
-msgstr "{filter, select, since {Zeitfenster} other {Je}}"
+msgid "ui.cost.title"
+msgstr "Kosten pro gemergtem Pull Request"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.since"
-msgstr "{since, select, 7d {Letzte 7 Tage} 30d {Letzte 30 Tage} other {Letzte 90 Tage}}"
+msgid "ui.cost.basis"
+msgstr "{unit, select, usd {Der Median jeder Woche, zu Listenpreisen.} other {Der Median jeder Woche: Eingabe, Ausgabe und Cache-Schreiben.}}"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.by"
-msgstr "{by, select, day {Tag} other {Woche}}"
+msgid "ui.cost.switch"
+msgstr "{of, select, size {Größe} other {Einheit}}"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.section"
-msgstr "{section, select, periods {Tokens je gemergter Änderung} jobs {Jobs vom {period}, die meisten Tokens zuerst} models {Tokens je gemergter Änderung und Modell} kinds {Tokens je Job-Art} other {Die 20 gemergten Änderungen mit den meisten Tokens}}"
+msgid "ui.cost.size"
+msgstr "{size, select, all {Alle Größen} small {S und M} other {L}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.unit"
+msgstr "{unit, select, usd {Dollar} other {Tokens}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.part"
+msgstr "{part, select, build {Bauen} review {Review} fix {Nachbessern} other {Anderes}}"
 
 #. js-lingui-explicit-id
 msgid "ui.cost.chart"
-msgstr "Tokens je gemergter Änderung, Agent und {by, select, day {Tag} other {Woche}}"
+msgstr "{unit, select, usd {Mediankosten pro gemergtem Pull Request und Woche} other {Median der Tokens pro gemergtem Pull Request und Woche}}"
 
 #. js-lingui-explicit-id
 msgid "ui.cost.legend"
-msgstr "Agenten"
+msgstr "Teile"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.empty"
-msgstr "{shown, select, yes {Leere Zeiträume ausblenden} other {Leere Zeiträume zeigen ({count})}}"
+msgid "ui.cost.fact"
+msgstr "{fact, select, merges {Pull Requests} tenth {Teuerstes Zehntel, ab} unmerged {Nie gemergt, zusammen} unknown {Ausgelassen} setting {Geänderte Einstellungen} other {Neue CedarLoom-Version}}"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.tile"
-msgstr "{tile, select, tokens {Tokens} merges {Gemergte Änderungen} per_merged {Tokens je gemergter Änderung} other {Quote beim ersten Versuch}}"
+msgid "ui.cost.changes"
+msgstr "{count, plural, one {# Änderung} other {# Änderungen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.unmerged"
+msgstr "{unit, select, usd {Nie gemergte Arbeit kostete {cost} in diesen acht Wochen.} other {Nie gemergte Arbeit brauchte {cost} Tokens in diesen acht Wochen.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.lines"
+msgstr "Gestrichelte Linien sind Ihre geänderten Einstellungen und neue CedarLoom-Versionen."
+
+#. js-lingui-explicit-id
+msgid "ui.cost.history"
+msgstr "Geänderte Einstellungen im Verlauf ansehen"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.unsized"
+msgstr "{count, plural, one {# Aufgabe nennt keine Größe und zählt nur bei allen Größen mit.} other {# Aufgaben nennen keine Größe und zählen nur bei allen Größen mit.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.unknown"
+msgstr "{unit, select, usd {{count, plural, one {# Aufgabe ist} other {# Aufgaben sind}} ausgelassen: Ihre Tokens oder ein Preis für ihr Modell sind nicht bekannt.} other {{count, plural, one {# Aufgabe ist} other {# Aufgaben sind}} ausgelassen: Ihre Tokens sind nicht bekannt.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.chart.week"
@@ -1166,6 +1194,10 @@ msgstr "{card, select, pass {Lösungsquote {rate}, 95-%-Intervall {interval}} to
 #. js-lingui-explicit-id
 msgid "ui.bench.summary"
 msgstr "{tokens} Tokens in {runs, plural, one {# erledigten Lauf} other {# erledigten Läufen}} dieser Suite."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.contaminated"
+msgstr "{runs, plural, one {# verunreinigter Lauf fehlt} other {# verunreinigte Läufe fehlen}} hier: Der Worker kann die Antwort gelesen haben."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.chart"
@@ -1288,6 +1320,18 @@ msgid "ui.bench.run.mode-about"
 msgstr "{mode, select, suite {Eine Konfiguration, die einen Flow nennt, läuft als Flow-Lauf; die übrigen als Wiederholung.} replay {Jede Konfiguration bearbeitet die Aufgabe in einer Worker-Sitzung.} other {Jede Konfiguration durchläuft die Schritte des Flows (Bau, Review, Korrekturrunden) in ihrem eigenen Klon der Basis der Aufgabe.}}"
 
 #. js-lingui-explicit-id
+msgid "ui.bench.run.review"
+msgstr "Reviewer"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.review-hint"
+msgstr "agent:model oder agent:model:effort; leer behält jede Konfiguration ihren eigenen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.review-rule"
+msgstr "Schreiben Sie ihn als agent:model oder agent:model:effort."
+
+#. js-lingui-explicit-id
 msgid "ui.bench.run.grade"
 msgstr "Stufe"
 
@@ -1393,7 +1437,7 @@ msgstr "{part, select, none {Keine Konfiguration hat eine Aufgabe gelöst.} deci
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.held"
-msgstr "Keine Änderung an {key}: {reason, select, variant {die Wahl ist keine volle Konfiguration des installierten Plugins, ihre Modelle allein wurden also nicht gemessen.} flow {die Wahl lief als Flow, ihre Modelle wurden also nur in diesem Flow gemessen.} layer {eine Owner-, lokale oder Projektkonfiguration setzt es, was eine Änderung der Benutzerkonfiguration nicht überschreibt.} flat {Ihre Benutzerkonfiguration setzt es als eine Liste für jede Risikoklasse. Setzen Sie es je Klasse, um diese Änderung zu übernehmen.} effort {die Wahl lief ohne Aufwandsstufe, die ein Claude- oder Codex-Kandidat braucht. Lassen Sie sie mit einer laufen.} sized {der Build hat Kandidaten für Tickets einer Größe, die eine Änderung verwerfen oder mit dem Prüfer ungemessen paaren würde. Setzen Sie ihn von Hand.} other {Build-Modell und Reviewer wurden zusammen gemessen, und der andere von beiden ist gesperrt.}}"
+msgstr "Keine Änderung an {key}: {reason, select, variant {die Wahl ist keine volle Konfiguration des installierten Plugins mit Ihren Einstellungen, ihre Modelle allein wurden also nicht gemessen.} flow {die Wahl lief als Flow, ihre Modelle wurden also nur in diesem Flow gemessen.} layer {eine Owner-, lokale oder Projektkonfiguration setzt es, was eine Änderung der Benutzerkonfiguration nicht überschreibt.} flat {Ihre Benutzerkonfiguration setzt es als eine Liste für jede Risikoklasse. Setzen Sie es je Klasse, um diese Änderung zu übernehmen.} effort {die Wahl lief ohne Aufwandsstufe, die ein Claude- oder Codex-Kandidat braucht. Lassen Sie sie mit einer laufen.} sized {der Build hat Kandidaten für Tickets einer Größe, die eine Änderung verwerfen oder mit dem Prüfer ungemessen paaren würde. Setzen Sie ihn von Hand.} other {Build-Modell und Reviewer wurden zusammen gemessen, und der andere von beiden ist gesperrt.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.change"
@@ -2765,11 +2809,7 @@ msgstr "Flow-Diagramm für {name}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.node-label"
-msgstr "Schritt {id} ({kind}), {runs, plural, one {# aktiver Lauf} other {# aktive Läufe}}, {checks, plural, one {# Erweiterungsprüfung} other {# Erweiterungsprüfungen}}"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.outline.invalid"
-msgstr "Ungültig"
+msgstr "Schritt {id} ({kind}), {runs, plural, one {# aktiver Lauf} other {# aktive Läufe}}{stuck, plural, =0 {} other { (# hängen)}}, {checks, plural, one {# Erweiterungsprüfung} other {# Erweiterungsprüfungen}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.resolved-skill"
@@ -2780,8 +2820,52 @@ msgid "ui.flows.resolved-instruction"
 msgstr "Anweisungsdatei"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.stage"
+msgstr "{stage, select, prepare {Vorbereiten} build {Bauen} review {Review} merge {Mergen} other {{stage}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.stage-ends"
+msgstr "Enden"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.step-line"
+msgstr "{step, select, script {Skript} agent {Agent} writer {Agent, schreibt Code} gate_owner {du entscheidest} gate_checks {wartet auf die Checks} gate_merged {wartet auf den Merge} gate_review {wartet auf das Review} gate_spec {wartet auf die Spec} parallel {{count, plural, one {# Zweig} other {# Zweige gleichzeitig}}} fanOut {{count, plural, one {# Modell} other {# Modelle an einer Aufgabe}}} merge {ein Ergebnis aus mehreren} end {beendet den Lauf} other {{step}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.step-line-when"
+msgstr "{line}, nur bei bestimmten Labels"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.ends"
+msgstr "endet: {ends}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.stuck"
+msgstr "{count} hängen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.running"
+msgstr "{count} laufen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.tasks"
+msgstr "{count, plural, one {# Aufgabe} other {# Aufgaben}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.mark"
+msgstr "{mark, select, running {läuft} again {neuer Versuch} stuck {hängt} other {{mark}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.move-outcome"
+msgstr "{outcome}, jetzt zu {target}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.stage"
+msgstr "Phase"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.transitions"
-msgstr "Übergänge"
+msgstr "Ergebnisse"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.active-runs"
@@ -2949,7 +3033,7 @@ msgstr "Läuft nur ohne jedes dieser Labels"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.when-hint"
-msgstr "Die Labels des Tickets, eines pro Zeile; @risk steht für ein Risiko-Label jeder Klasse, @refine für das Refine-Label. Ein ausgelassener Schritt geht über seinen ok-Übergang weiter."
+msgstr "Die Labels des Tickets, eines pro Zeile; @risk steht für ein Risiko-Label jeder Klasse, @refine für das Refine-Label. Ein ausgelassener Schritt geht über sein Ergebnis ok weiter."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.text"
@@ -3005,11 +3089,11 @@ msgstr "Ergebnis"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.add-transition"
-msgstr "Übergang hinzufügen"
+msgstr "Ergebnis hinzufügen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.remove-transition"
-msgstr "Übergang {outcome} entfernen"
+msgstr "Ergebnis {outcome} entfernen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.gate-review"
@@ -3037,31 +3121,23 @@ msgstr "Neu laden"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.a11y-node"
-msgstr "Enter oder Leertaste wählt den Schritt, dann verschieben ihn die Pfeiltasten."
+msgstr "Enter oder Leertaste wählt den Schritt."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.a11y-node-static"
 msgstr "Enter oder Leertaste wählt den Schritt."
 
 #. js-lingui-explicit-id
-msgid "ui.flows.canvas.a11y-moved"
-msgstr "Schritt nach {x}, {y} verschoben"
-
-#. js-lingui-explicit-id
 msgid "ui.flows.canvas.a11y-edge"
-msgstr "Entf entfernt diesen Übergang."
+msgstr "Entf entfernt dieses Ergebnis."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.minimap"
 msgstr "Übersichtskarte des Flows"
 
 #. js-lingui-explicit-id
-msgid "ui.flows.canvas.outline"
-msgstr "Schritte in Reihenfolge"
-
-#. js-lingui-explicit-id
 msgid "ui.flows.canvas.edge"
-msgstr "Übergang {outcome} von {from} nach {to}"
+msgstr "Ergebnis {outcome} von {from} nach {to}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.exit-full-screen"
@@ -3088,28 +3164,8 @@ msgid "ui.flows.canvas.full-screen"
 msgstr "Vollbild"
 
 #. js-lingui-explicit-id
-msgid "ui.flows.canvas.reset-layout"
-msgstr "Layout zurücksetzen"
-
-#. js-lingui-explicit-id
 msgid "ui.flows.canvas.pick-outcome"
 msgstr "Ergebnis von {from} nach {to}"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.canvas.side-outcome"
-msgstr "{outcome} → {target}"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.canvas.add-outcome"
-msgstr "+ Ergebnis"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.canvas.branch-steps"
-msgstr "{count, plural, one {# Schritt} other {# Schritte}}"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.canvas.lane-group"
-msgstr "Parallele Spuren von {id}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.keys.title"
@@ -3117,15 +3173,11 @@ msgstr "Tastenkürzel"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.keys.tab"
-msgstr "Zwischen Schritten, Übergängen und Bedienelementen wechseln"
+msgstr "Zwischen Schritten, Ergebnissen und Bedienelementen wechseln"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.keys.select"
-msgstr "Den fokussierten Schritt oder Übergang auswählen"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.keys.move"
-msgstr "Den ausgewählten Schritt verschieben"
+msgstr "Den fokussierten Schritt oder das fokussierte Ergebnis auswählen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.keys.rename"
@@ -3133,7 +3185,7 @@ msgstr "Den ausgewählten Schritt umbenennen (auch per Doppelklick)"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.keys.delete"
-msgstr "Den ausgewählten Schritt oder Übergang entfernen (auch Rücktaste)"
+msgstr "Den ausgewählten Schritt oder das ausgewählte Ergebnis entfernen (auch Rücktaste)"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.keys.escape"
@@ -3149,7 +3201,7 @@ msgstr "Die rückgängig gemachte Änderung wiederholen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.keys.palette"
-msgstr "Auf einem Palette-Eintrag: diesen Schritt unter dem ausgewählten einfügen"
+msgstr "Auf einem Palette-Eintrag: diesen Schritt in die Phase des ausgewählten einfügen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.check.idle"
@@ -3762,11 +3814,11 @@ msgstr "Parallel"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.kind.fanOut"
-msgstr "Auffächern"
+msgstr "Mehrere Modelle"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.kind.merge"
-msgstr "Zusammenführen"
+msgstr "Ergebnis wählen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.kind.end"
@@ -4018,7 +4070,7 @@ msgstr "{basis}, ohne {tokens} Tokens, die keinen Preis haben"
 
 #. js-lingui-explicit-id
 msgid "ui.room"
-msgstr "{working} arbeiten, Platz für {more} weitere. Grenze: {limitedBy, select, ceiling {Worker-Obergrenze} memory {Speicher} cpu {Prozessor} load {Prozessorlast} disk {Plattenplatz} account {Agent-Konto} other {Agent-Nutzung}}"
+msgstr "{working} arbeiten, Platz für {more} weitere. Grenze: {limitedBy, select, ceiling {Worker-Obergrenze} memory {Speicher} cpu {Prozessor} load {Prozessorlast} busy {Prozessor ausgelastet, ein Worker darf laufen} disk {Plattenplatz} account {Agent-Konto} other {Agent-Nutzung}}"
 
 #. js-lingui-explicit-id
 msgid "ui.room.other"
@@ -4111,3 +4163,11 @@ msgstr "Unbekannt"
 #. js-lingui-explicit-id
 msgid "ui.pull.tile"
 msgstr "{tile, select, follow_ups {Nacharbeiten} cost {Kosten bisher (Schätzung)} cost_running {Ohne den laufenden Worker} score {Punktzahl} score_open {Steht nach Merge oder Schließen fest} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.attention.health-title"
+msgstr "{key, select, watcher_alive {Der Watcher läuft nicht} watcher_poll_age {Der Watcher hat lange nicht abgefragt} watcher_poll_duration {Die Abfragen des Watchers dauern lange} merges_per_day {Zuletzt wurde keine Aufgabe gemergt} ready_to_merge_hours {Aufgaben brauchen lange bis zum Merge} follow_up_rounds {Aufgaben brauchen viele Nacharbeiten} failed_runs {Viele Läufe scheitern} oldest_ready_wait {Ein bereites Issue wartet zu lange} stale_claims {Alte Reservierungen sind noch offen} branch_red {Der Standard-Branch von {repo} ist rot} release_pr {Das Release von {repo} hängt fest} cpu_busy {Der Prozessor ist ausgelastet} free_memory {Der Arbeitsspeicher ist fast voll} leftover_containers {Container sind übrig geblieben} orphan_processes {Prozesse von CedarLoom sind übrig geblieben} log_errors {Viele Fehler im Protokoll} repeated_job_failures {Worker enden immer wieder aus demselben Grund} tokens_per_task {Eine Aufgabe hat weit mehr Tokens verbraucht als die anderen} app_startup {Die App startet langsam} app_render_p95 {Die Seiten der App öffnen langsam} app_route_p95 {Die App antwortet langsam} app_client_errors {Fehler in den Seiten der App} short_answers {Der Antwortstil existiert nicht mehr} other {{check}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.attention.health-detail"
+msgstr "{key, select, watcher_alive {Bis er wieder läuft, beginnt keine Arbeit von selbst.} watcher_poll_age {Sein letzter Blick auf die Repositorys liegt zu lange zurück.} watcher_poll_duration {Ein Blick auf alle Repositorys dauert länger als vorgesehen, neue Arbeit wartet so lange.} merges_per_day {In den letzten 7 Tagen begann Arbeit, aber keine davon wurde gemergt.} ready_to_merge_hours {In den letzten 7 Tagen war die mittlere Zeit vom Beginn einer Aufgabe bis zum Merge zu lang.} follow_up_rounds {Die gemergten Aufgaben der letzten 7 Tage brauchten mehr Nacharbeiten als erwartet.} failed_runs {Zu viele Läufe der letzten 7 Tage sind gescheitert.} oldest_ready_wait {Es könnte beginnen, aber noch kein Worker hat es übernommen.} stale_claims {Arbeit wurde vor langer Zeit reserviert und nie freigegeben, niemand sonst übernimmt sie.} branch_red {Seine Checks schlagen seit {value} Stunden fehl.} release_pr {Sein Release-Pull-Request bleibt offen, denn er ist rot oder liegt hinter seinem Basis-Branch.} cpu_busy {Zwei Messungen in Folge lagen über der Grenze, Arbeit auf diesem Rechner ist langsam.} free_memory {Wenig Speicher ist frei, Programme können langsamer werden oder abbrechen.} leftover_containers {Sie laufen noch, obwohl kein Worker sie nutzt.} orphan_processes {Sie laufen noch, obwohl weder ein Worker noch der Watcher sie nutzt.} log_errors {Derselbe Fehler trat in den letzten 24 Stunden immer wieder auf.} repeated_job_failures {Ein Grund hat in den letzten 7 Tagen mehrere Worker beendet.} tokens_per_task {Sie verbrauchte ein Vielfaches des Medians der letzten 7 Tage.} app_startup {Ihr letzter Start dauerte länger als vorgesehen.} app_render_p95 {Die langsamsten Seiten der letzten 24 Stunden brauchten zu lange.} app_route_p95 {Die langsamsten Antworten der letzten 24 Stunden brauchten zu lange.} app_client_errors {Der Browser hat in den letzten 24 Stunden Fehler gemeldet.} short_answers {Die Einstellungen nennen den Stil {value}, den es nicht mehr gibt.} other {}} {key, select, watcher_alive {} branch_red {} short_answers {} other {Gemessen: {value}. Grenze: {threshold}.}}"

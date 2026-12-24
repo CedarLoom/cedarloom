@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +22,7 @@ type Reply = { status: number; headers: Record<string, string>; body: string };
 type Route = string | Reply | ((path: string) => Reply);
 const sentBy = (method: string, path: string, input?: string) => {
   const parsed = input ? JSON.parse(input) : {};
-  return { method, path, headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined };
+  return { method, path, headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined, bytes: Buffer.from(parsed.base64 ?? '', 'base64').toString('latin1') };
 };
 // Routes each HTTP request (method + path below /api/v1) to a fixture or custom handler.
 const makeProvider = (overrides: Record<string, Route> = {}, flavor = 'gitea') => {
@@ -242,6 +243,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
   assert.deepEqual(callOp('mergeQueue', 'acme/app', 12), { required: false, queued: false, removed: null });
   assert.throws(() => callOp('enqueuePullRequest', 'acme/app', 12, SHA), /unsupported/);
   assert.throws(() => callOp('dequeuePullRequest', 'acme/app', 12), /unsupported/);
+  callOp('uploadPullRequestImages', 'acme/app', 12, fileURLToPath(import.meta.url), []);
   for (const op of ['stackPullRequest', 'mergeStack'] as const) assert.throws(() => callOp(op, 'acme/app', 12, 13), /no stacked pull requests/, op);
   callOp('disableAutoMerge', 'acme/app', 12);
   assert.equal(callOp('pullRequestChecks', '12', 'acme/app').length, 2);
@@ -477,4 +479,25 @@ test('forgejo run jobs: a failed job listed without steps is a lost runner only 
     'GET /repos/acme/app/actions/jobs/3': 'not-found',
   }, 'forgejo');
   assert.deepEqual(on.runJobs('acme/app', 50).map((j) => j.steps.map((s) => [s.name, s.conclusion, s.startedAt])), [[['run', 'failure', '2026-12-15T10:00:00Z']], [], [['old', 'failure', null]]]);
+});
+
+test('gitea and forgejo: a picture becomes an attachment of the pull request, linked only below the configured host', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'gitea-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'body.md'), '![After](a.png)');
+  writeFileSync(join(dir, 'a.png'), 'picture');
+  for (const flavor of ['gitea', 'forgejo']) {
+    // The Attachment of the API's swagger file.
+    const upload = (host: string) => {
+      const { on, calls } = makeProvider({ 'POST /repos/acme/app/issues/12/assets': { status: 201, headers: {}, body: JSON.stringify({ id: 9, name: 'a.png', size: 7, download_count: 0, created_at: '2026-01-02T03:04:05Z', uuid: 'b3e1', browser_download_url: `https://${host}/attachments/b3e1` }) } }, flavor);
+      return { calls, send: () => on.uploadPullRequestImages('acme/app', 12, join(dir, 'body.md'), [join(dir, 'a.png')]) };
+    };
+    const good = upload(`${flavor}.example.com`);
+    good.send();
+    assert.match(good.calls[0]!.bytes, /name="attachment"; filename="a\.png"\r\n[^]*\r\n\r\npicture\r\n--/);
+    assert.deepEqual(good.calls.map((c) => [c.method, c.path, c.body]), [['POST', '/repos/acme/app/issues/12/assets', undefined], ['PATCH', '/repos/acme/app/pulls/12', { body: `![After](https://${flavor}.example.com/attachments/b3e1)` }]]);
+    const bad = upload('evil.example');
+    assert.throws(bad.send, /not below/);
+    assert.deepEqual(bad.calls.at(-1)!.body, { body: '![After](a.png)' });
+  }
 });

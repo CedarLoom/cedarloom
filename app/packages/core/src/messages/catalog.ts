@@ -21,6 +21,7 @@ export const MESSAGE_IDS = [
   'attention.owner-step',
   'attention.poll-stale',
   'attention.pull-needs-owner',
+  'attention.round-long',
   'attention.task-gave-up',
   'attention.usage-near',
   'attention.verdict',
@@ -114,6 +115,7 @@ export interface MessagePlaceholders {
   'attention.owner-step': 'reason' | 'step';
   'attention.poll-stale': 'limit' | 'minutes';
   'attention.pull-needs-owner': 'pull' | 'reason';
+  'attention.round-long': 'limit' | 'minutes';
   'attention.task-gave-up': 'outcome' | 'task';
   'attention.usage-near': 'account' | 'agent' | 'line' | 'over' | 'pct' | 'shows' | 'window';
   'attention.verdict': 'complete' | 'problems' | 'waiting';
