@@ -470,6 +470,7 @@ const taskOf = (story: Story): Task => {
     },
     jobs: story.jobs.map(({ kind, agent, model, tokens, reason = null }) => ({
       kind,
+      step: kind,
       start: story.start,
       agent,
       outcome: null,

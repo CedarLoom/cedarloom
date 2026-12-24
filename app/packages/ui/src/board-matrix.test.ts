@@ -164,6 +164,16 @@ const queue: Schemas['StartQueue'] = {
   findings: [],
 };
 
+const QUIET_JOB = {
+  kind: 'build',
+  step: 'build',
+  outcome: null,
+  tokens: null,
+  calls: null,
+  reason: null,
+  ownerWaits: [],
+};
+
 const taskRecord = (repo: string, issue: number, started: string, agent: string): Task => ({
   repo,
   issue,
@@ -173,9 +183,7 @@ const taskRecord = (repo: string, issue: number, started: string, agent: string)
   end: null,
   phases: { queued: null, claimed: null, build: null, push: null, ci: [], review: [], fix: [], owner: [], merge: null },
   counts: QUIET_COUNTS,
-  jobs: [
-    { kind: 'build', start: started, agent, outcome: null, tokens: null, calls: null, reason: null, ownerWaits: [] },
-  ],
+  jobs: [{ ...QUIET_JOB, start: started, agent }],
   score: null,
   shares: { time: {}, tokens: null },
   waits: NO_WAITS,

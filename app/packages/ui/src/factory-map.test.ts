@@ -154,6 +154,7 @@ const taskRecords: Task[] = [
     jobs: [
       {
         kind: 'build',
+        step: 'build',
         start: hoursAgo(14),
         agent: 'claude-code',
         outcome: null,

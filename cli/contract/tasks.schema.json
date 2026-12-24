@@ -471,6 +471,9 @@
                 "kind": {
                   "type": "string"
                 },
+                "step": {
+                  "type": "string"
+                },
                 "start": {
                   "type": "string",
                   "format": "date-time",
@@ -640,9 +643,6 @@
                     "null"
                   ]
                 },
-                "step": {
-                  "type": "string"
-                },
                 "risk": {
                   "type": [
                     "string",
@@ -712,6 +712,7 @@
               },
               "required": [
                 "kind",
+                "step",
                 "start",
                 "agent",
                 "outcome",
@@ -722,7 +723,6 @@
                 "cost_usd",
                 "inventory",
                 "flow",
-                "step",
                 "risk",
                 "causes",
                 "causedBy",

@@ -7451,6 +7451,7 @@ export interface components {
       }[];
       jobs: {
         kind: string;
+        step: string;
         /** Format: date-time */
         start: string;
         agent: string | null;
@@ -7483,7 +7484,6 @@ export interface components {
         cost_usd: number | null;
         inventory: string | null;
         flow: string | null;
-        step: string;
         risk: string | null;
         causes: {
           kind: string;
@@ -8019,6 +8019,7 @@ export interface components {
         };
         jobs: {
           kind: string;
+          step: string;
           /** Format: date-time */
           start: string;
           agent: string | null;
@@ -8426,6 +8427,7 @@ export interface components {
         } | null;
         steps?: {
           step: string;
+          kind?: string;
           status: string;
           /** Format: date-time */
           startedAt: string;
@@ -8620,6 +8622,7 @@ export interface components {
         } | null;
         steps: {
           step: string;
+          kind?: string;
           status: string;
           /** Format: date-time */
           startedAt: string;
@@ -11866,6 +11869,7 @@ export interface components {
       }[];
       jobs: {
         kind: string;
+        step: string;
         /** Format: date-time */
         start: string;
         agent: string | null;
@@ -11898,7 +11902,6 @@ export interface components {
         cost_usd: number | null;
         inventory: string | null;
         flow: string | null;
-        step: string;
         risk: string | null;
         causes: {
           kind: string;
@@ -12434,6 +12437,7 @@ export interface components {
         };
         jobs: {
           kind: string;
+          step: string;
           /** Format: date-time */
           start: string;
           agent: string | null;
@@ -12841,6 +12845,7 @@ export interface components {
         } | null;
         steps?: {
           step: string;
+          kind?: string;
           status: string;
           /** Format: date-time */
           startedAt: string;
@@ -13035,6 +13040,7 @@ export interface components {
         } | null;
         steps: {
           step: string;
+          kind?: string;
           status: string;
           /** Format: date-time */
           startedAt: string;

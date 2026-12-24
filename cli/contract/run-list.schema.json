@@ -188,6 +188,9 @@
                 "step": {
                   "type": "string"
                 },
+                "kind": {
+                  "type": "string"
+                },
                 "status": {
                   "type": "string"
                 },

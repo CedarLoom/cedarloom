@@ -12,6 +12,8 @@ const CommitSha = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/);
 // A step of a run: its status, when it started and, once it ended, when.
 const RunStep = z.object({
   step: z.string(),
+  // Its kind in its flow, as `skill` or `script`.
+  kind: z.string().optional(),
   status: z.string(),
   startedAt: z.iso.datetime(),
   endedAt: z.iso.datetime().nullable(),

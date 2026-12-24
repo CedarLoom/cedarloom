@@ -195,11 +195,11 @@ test('a queued task shows its board card: title, state, blockers, place in the s
   await accessibleInBoth(page);
 });
 
-// A step of a review loop's round that ended well.
+// A step of a review loop's round that ended well, named as its worker in the recorded task, which has none for `fix`.
 const loopStep = (name: string, round: number, startedAt: string, endedAt: string) => ({
   step: name,
   status: 'ok',
-  agent: 'codex',
+  kind: 'skill',
   round,
   startedAt,
   endedAt,
@@ -225,9 +225,9 @@ test('the runs of a task show each round of a review loop with its findings and 
     startedAt: '2026-11-30T09:00:00.000Z',
     endedAt: '2026-12-01T08:00:00.000Z',
     steps: [
-      loopStep('review', 1, '2026-11-30T09:01:00.000Z', '2026-11-30T10:00:00.000Z'),
+      loopStep('build', 1, '2026-11-30T09:01:00.000Z', '2026-11-30T10:00:00.000Z'),
       loopStep('fix', 1, '2026-11-30T10:00:00.000Z', '2026-11-30T11:01:00.000Z'),
-      loopStep('review', 2, '2026-12-01T07:29:00.000Z', '2026-12-01T07:59:00.000Z'),
+      loopStep('follow-up', 2, '2026-12-01T07:29:00.000Z', '2026-12-01T07:59:00.000Z'),
     ],
     verdicts: [verdict('2026-11-30T09:59:00.000Z', 2, 3), verdict('2026-12-01T07:58:00.000Z', 1, 1)],
   };

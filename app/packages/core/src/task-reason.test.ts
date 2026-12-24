@@ -7,6 +7,7 @@ const taskOf = (outcome: string | null, reason: { class: string; text: string } 
   jobs: [
     {
       kind: 'build',
+      step: 'build',
       start: '2026-12-08T08:00:00.000Z',
       agent: 'codex',
       outcome: null,

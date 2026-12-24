@@ -164,6 +164,7 @@ describe('task score costs', () => {
 const spent = (tokens: number): Task['jobs'] => [
   {
     kind: 'build',
+    step: 'build',
     start: '2026-12-08T08:00:00.000Z',
     agent: 'claude-code',
     outcome: null,
@@ -199,6 +200,7 @@ describe('Tasks tiles', () => {
           [
             {
               kind: 'build',
+              step: 'build',
               start: '2026-12-08T08:00:00.000Z',
               agent: null,
               outcome: null,

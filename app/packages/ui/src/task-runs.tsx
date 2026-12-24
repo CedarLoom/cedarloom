@@ -192,8 +192,16 @@ const FindingTable = ({ runs }: { runs: readonly Run[] }): ReactNode => (
   </Section>
 );
 
+// Runs, the workers of their task, and how to read the tasks again: every `every` milliseconds, never for null.
+interface RunReads {
+  runs: readonly Run[];
+  jobs: Task['jobs'];
+  client: Api;
+  every: number | null;
+}
+
 // Each round of the review loops of the runs: what it found, its workers' tokens and its time; nothing for runs without one.
-const RoundTable = ({ runs, jobs }: { runs: readonly Run[]; jobs: Task['jobs'] }): ReactNode => {
+const RoundTable = ({ runs, jobs, client, every }: RunReads): ReactNode => {
   const rows = runs.flatMap((run) =>
     reviewRounds(run, jobs).map(({ round, start, end, found, tokens }): [string, ...ReactNode[]] => [
       `${run.runId} ${String(round)}`,
@@ -204,6 +212,8 @@ const RoundTable = ({ runs, jobs }: { runs: readonly Run[]; jobs: Task['jobs'] }
       tokensText(tokens),
     ]),
   );
+  // The read of the tasks lists a worker once it ended, so rounds need it as fresh as the runs.
+  useAnswer(['tasks'], rows.length === 0 ? null : () => client.GET('/api/tasks'), every ?? undefined);
   if (rows.length === 0) return null;
   return (
     <Section title={text('ui.tasks.section', { section: 'rounds' })}>
@@ -214,12 +224,12 @@ const RoundTable = ({ runs, jobs }: { runs: readonly Run[]; jobs: Task['jobs'] }
 
 // The models of the runs, then the rounds of their review loops and their steps in the order they started, then their verdicts and
 // findings.
-const RunTables = ({ runs, jobs }: { runs: readonly Run[]; jobs: Task['jobs'] }): ReactNode => (
+const RunTables = ({ runs, ...reads }: RunReads): ReactNode => (
   <>
     <Section title={text('ui.tasks.section', { section: 'models' })}>
       <Listing columns={['step', 'model', 'source']} empty={text('ui.empty')} rows={runs.flatMap(modelRows)} />
     </Section>
-    <RoundTable runs={runs} jobs={jobs} />
+    <RoundTable runs={runs} {...reads} />
     <Section title={text('ui.tasks.section', { section: 'steps' })}>
       <Listing
         columns={['step', 'model', 'started', 'duration', 'outcome']}
@@ -266,8 +276,6 @@ const RunTables = ({ runs, jobs }: { runs: readonly Run[]; jobs: Task['jobs'] })
  */
 export const TaskRuns = ({ task, client }: { task: Task; client: Api }): ReactNode => {
   const { every, control } = useRefresh();
-  // A worker shows its tokens in the read of the tasks once it ended, so the rounds need that read as fresh as the runs.
-  useAnswer(['tasks'], () => client.GET('/api/tasks'), every ?? undefined);
   if (task.issue === null && task.pr === null) return <Empty>{text('ui.empty')}</Empty>;
   return (
     <Stack align="flex-start">
@@ -278,7 +286,7 @@ export const TaskRuns = ({ task, client }: { task: Task; client: Api }): ReactNo
             {runs.map((run) => (
               <RunSummary key={run.runId} run={run} runs={runs} />
             ))}
-            <RunTables runs={runs} jobs={task.jobs} />
+            <RunTables runs={runs} jobs={task.jobs} client={client} every={every} />
           </>
         )}
       </LoadRuns>

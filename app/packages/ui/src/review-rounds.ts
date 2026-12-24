@@ -19,9 +19,12 @@ const sumOf = (counts: readonly (number | null)[]): number | null =>
   counts.length > 0 && counts.every((n) => n !== null) ? counts.reduce((sum, n) => sum + n, 0) : null;
 
 // The tokens of the workers of `steps`, null until each is among `jobs`: a worker is listed once it ended, a little after its step.
+// A loop holds only worker and script steps.
 const workerTokens = (steps: Run['steps'], jobs: Task['jobs']): number | null =>
-  steps.every(({ endedAt }) => endedAt !== null) &&
-  jobs.length >= steps.filter(({ agent }) => agent !== undefined).length
+  steps.every(
+    ({ step, kind, status, endedAt }) =>
+      endedAt !== null && (kind === 'script' || status === 'skipped' || jobs.some((job) => job.step === step)),
+  )
     ? sumOf(jobs.map(jobTokens))
     : null;
 
