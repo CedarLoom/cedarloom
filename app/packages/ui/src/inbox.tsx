@@ -74,9 +74,16 @@ const Row = ({ row, of: { attention, picked, client } }: { row: InboxRow; of: Ro
         <None />
       ) : (
         // The owner's header names the owner, so the reference starts at the repository.
-        <External href={pageOf(row.repo, row.number)}>
-          {itemOf({ repo: shortRepoOf(row.repo), number: row.number })}
-        </External>
+        <Anchor
+          href={pageOf(row.repo, row.number)}
+          target="_blank"
+          rel="noreferrer"
+          title={itemOf({ repo: row.repo, number: row.number })}
+          className="inbox-ref"
+        >
+          <span>{shortRepoOf(row.repo)}</span>
+          {row.number !== null && `#${String(row.number)}`}
+        </Anchor>
       )}
     </Table.Td>
     <Table.Td>{row.time === null ? <None /> : <When time={row.time} />}</Table.Td>

@@ -100,9 +100,15 @@
   gap: var(--cl-space-sm);
 }
 
-/* The reference and age wrap in their columns, so a long repository name never cuts the number; the state keeps one line. */
-.inbox-table td:nth-child(3) {
-  overflow-wrap: anywhere;
+/* A long repository name is cut, never its number. The age wraps in its column; the state keeps one line. */
+.inbox-ref {
+  display: flex;
+}
+
+.inbox-ref > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .inbox-table td:nth-child(5) {
