@@ -10,7 +10,7 @@ import { HOUR, labelsOf, log, message, namesOf, note, notes, ownRepository, type
 import type { Pr } from './pull-request.mts';
 import { readPulls } from './pulls.mts';
 
-// How long what no poll sees change is kept: a release, the count of open issues, what blocks a pull request.
+// How long what no poll sees change is kept: a release, what blocks a pull request.
 const KEPT = 9 * 60_000;
 // The most repositories of one read, which fails as a whole.
 const PART = 20;
