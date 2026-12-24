@@ -46,8 +46,10 @@ type Reserve = { at: number; job: string };
 type MemorySamples = { swap: { swapped: number; at: number }[]; reserves: Reserve[]; matched: number[]; samples: Sample[] };
 // A process tree outside the agent sessions, by its first process's program name.
 export type Tree = { name: string; bytes: number };
-export type LimitedBy = 'ceiling' | 'memory' | 'cpu' | 'load' | 'disk' | UsageTerm['by'];
+type LimitedBy = 'ceiling' | 'memory' | 'cpu' | 'load' | 'disk' | UsageTerm['by'];
 export type Decision = { limit: number; limitedBy: LimitedBy; reason: string; numbers: string[] };
+// The last start check, for `status` and `overview`; other: the largest program outside the workers, while memory holds a start.
+export type Room = Pick<Decision, 'limit' | 'limitedBy' | 'reason'> & { other: Tree | null };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const whole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
@@ -429,7 +431,7 @@ const save = (file: string, value: unknown, notes: string[]) => {
 };
 
 // The decision of the host-limit precheck from what measure() read and the files of the host lock folder, whose samples, swap counter and usage readings it saves. byAgent: the working workers on each agent, which that agent's usage sample counts. lines: each agent's usage lines of the user config. candidates: the run's role in the order its start tries them (account-usage.mts routed()); the first one that fits is the start's, and the limit is its own, else the last one's. jobs: the jobs whose workers may still run, whose reserves count. Never throws. A start it admits is charged to memory only once reserved (reserved()). A line held by memory names the largest process tree outside the sessions, for the owner to free.
-export function capacity<C extends Candidate>(input: { folder: string; working: number; byAgent: Partial<Record<Agent, number>>; lines: Record<Agent, Lines>; diskFloor: number; candidates: C[]; jobs: string[] }, measured: Measured, now: () => number = Date.now): { limit: number; fits: boolean; limitedBy: LimitedBy; line: string; candidate: C | null } {
+export function capacity<C extends Candidate>(input: { folder: string; working: number; byAgent: Partial<Record<Agent, number>>; lines: Record<Agent, Lines>; diskFloor: number; candidates: C[]; jobs: string[] }, measured: Measured, now: () => number = Date.now): Room & { fits: boolean; line: string; candidate: C | null } {
   const { folder, working, byAgent, lines, diskFloor, candidates, jobs } = input;
   const { config, machine, taken, other, usage } = measured;
   const notes = [...measured.notes];
@@ -479,9 +481,10 @@ export function capacity<C extends Candidate>(input: { folder: string; working: 
   const named = (c: Candidate | null) => (c ? `${c.agent} ${c.model}` : 'any model');
   // A term other than usage is the same for every candidate: its line leads with that cause, without an agent and model.
   const decisions = USAGE_BY.includes(decision.limitedBy) ? `host: ${tried.map(({ c, d }) => `${named(c)}: limit ${d.limit}${working < d.limit ? '' : ', full'}; ${d.reason}`).join('; ')}` : decision.reason;
-  const largest = !fits && decision.limitedBy === 'memory' && other ? [`largest process tree outside the workers: ${other.name} (${gib(other.bytes)})`] : [];
+  const held = !fits && decision.limitedBy === 'memory' ? other : null;
+  const largest = held ? [`largest process tree outside the workers: ${held.name} (${gib(held.bytes)})`] : [];
   const line = `${decisions}; ${[...decision.numbers, ...largest, ...usageNumbers(usage)].join(', ')}, ${taken.length} agent sessions measured, estimate from ${guess.from === 'seed' ? 'the seed' : `${guess.workers} sampled sessions (p90)`}${notes.length ? `; ${notes.join('; ')}` : ''}`;
-  return { limit: decision.limit, fits, limitedBy: decision.limitedBy, line, candidate: fits ? chosen : null };
+  return { limit: decision.limit, fits, limitedBy: decision.limitedBy, reason: decision.reason, other: held, line, candidate: fits ? chosen : null };
 }
 
 // Charges a reserved start of job, begun at at, to memory until its worker's session tree is sampled (capacity()): called under the host lock once its prompt file exists.
