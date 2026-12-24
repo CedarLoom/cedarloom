@@ -1,5 +1,67 @@
 # Changelog
 
+## [0.63.0](https://github.com/CedarLoom/cedarloom/compare/v0.62.0...v0.63.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cli:** the tasks contract allows a finished task without a score, and every todo step has a command or a page ([#2939](https://github.com/CedarLoom/cedarloom/issues/2939))
+* **cli:** doctor checks CedarLoom only, and the setup skill advises on skills and memory ([#2920](https://github.com/CedarLoom/cedarloom/issues/2920))
+* **watcher:** issue editors are checked on every tracker ([#2923](https://github.com/CedarLoom/cedarloom/issues/2923))
+* **plugin:** require cedarloom-skills ~0.10.0 ([#2921](https://github.com/CedarLoom/cedarloom/issues/2921))
+* **cli:** failed --json commands print error codes, and the contract covers only promised documents ([#2916](https://github.com/CedarLoom/cedarloom/issues/2916))
+* **watcher:** a triage run labels the open tickets that lack a risk or priority label ([#2914](https://github.com/CedarLoom/cedarloom/issues/2914))
+* **flow:** the Implement flow reads a ticket's labels, and triages or refines it first where they say so ([#2864](https://github.com/CedarLoom/cedarloom/issues/2864))
+* **monitor:** each run records its setup, flow step and cause, and the skills script is the one mishap writer ([#2867](https://github.com/CedarLoom/cedarloom/issues/2867))
+* **rules:** no own output style, each agent's own setting for short answers ([#2810](https://github.com/CedarLoom/cedarloom/issues/2810))
+* **accounts:** the cswap accounts provider moves into its extension ([#2868](https://github.com/CedarLoom/cedarloom/issues/2868))
+
+### Features
+
+* **accounts:** the cswap accounts provider moves into its extension ([#2868](https://github.com/CedarLoom/cedarloom/issues/2868)) ([fddcfc6](https://github.com/CedarLoom/cedarloom/commit/fddcfc63e8ddf04ceb284fc0e0b4ab447cf40600))
+* **app,cli:** filter tasks by who created them, who built them, problem and kind of work ([#2871](https://github.com/CedarLoom/cedarloom/issues/2871)) ([a663dfb](https://github.com/CedarLoom/cedarloom/commit/a663dfb3d0e8a224cf33e0270be8128774e63aeb))
+* **cli,app:** cedarloom export writes an anonymous report to a file and sends nothing ([#2906](https://github.com/CedarLoom/cedarloom/issues/2906)) ([82d6a93](https://github.com/CedarLoom/cedarloom/commit/82d6a938fdca509cff8f800d56e891cab81396b0))
+* **cli:** doctor checks CedarLoom only, and the setup skill advises on skills and memory ([#2920](https://github.com/CedarLoom/cedarloom/issues/2920)) ([5d89239](https://github.com/CedarLoom/cedarloom/commit/5d8923902a03aaffd504a2e9a1df47639ba89de7))
+* **cli:** doctor compares the repository's settings with those CedarLoom relies on ([#2928](https://github.com/CedarLoom/cedarloom/issues/2928)) ([c48611a](https://github.com/CedarLoom/cedarloom/commit/c48611a1d1aae32846203b18f3567c676a0420b8))
+* **cli:** failed --json commands print error codes, and the contract covers only promised documents ([#2916](https://github.com/CedarLoom/cedarloom/issues/2916)) ([b5d7a65](https://github.com/CedarLoom/cedarloom/commit/b5d7a65a1a3f61b6bbf51ea4e418e06adee0d440))
+* **cli:** update, setup, doctor and config compare take the plugin in Copilot CLI ([#2872](https://github.com/CedarLoom/cedarloom/issues/2872)) ([87d9a37](https://github.com/CedarLoom/cedarloom/commit/87d9a378df72bdd12863d89e808750f89a1bd1c9))
+* **flow:** the Implement flow reads a ticket's labels, and triages or refines it first where they say so ([#2864](https://github.com/CedarLoom/cedarloom/issues/2864)) ([8f6c821](https://github.com/CedarLoom/cedarloom/commit/8f6c8214355e1eae1dc9d06032e2c06d828c36bd))
+* **guard:** every refusal names its rule, and guard list and guard test show the rules ([#2919](https://github.com/CedarLoom/cedarloom/issues/2919)) ([a57b81c](https://github.com/CedarLoom/cedarloom/commit/a57b81c4022ec75bc240f4c75ab8f20a58be7a3c))
+* link the page on supporting the project from the docs site and the app ([#2958](https://github.com/CedarLoom/cedarloom/issues/2958)) ([0ce590c](https://github.com/CedarLoom/cedarloom/commit/0ce590c780da8b0cf34a72100ac6c93b24d261cd))
+* **monitor:** each run records its setup, flow step and cause, and the skills script is the one mishap writer ([#2867](https://github.com/CedarLoom/cedarloom/issues/2867)) ([d64c7f9](https://github.com/CedarLoom/cedarloom/commit/d64c7f941bef5fbc27ad52843b351f395c9cb312))
+* **monitor:** propose pruning unread reference files, and hold pull requests from kaizen proposals ([#2902](https://github.com/CedarLoom/cedarloom/issues/2902)) ([cc6adaa](https://github.com/CedarLoom/cedarloom/commit/cc6adaa57040b23e5dcd2dae598cdea8c4c3a3e5))
+* **rules:** no own output style, each agent's own setting for short answers ([#2810](https://github.com/CedarLoom/cedarloom/issues/2810)) ([3445ca0](https://github.com/CedarLoom/cedarloom/commit/3445ca05bf5897c94f52c28549920a459dcc447b))
+* **rules:** the start text is six short rules, and the guard checks an agent's comment ([#2817](https://github.com/CedarLoom/cedarloom/issues/2817)) ([8603f22](https://github.com/CedarLoom/cedarloom/commit/8603f22dd979c02561213edcfbec122ae1057d33))
+* **watcher:** a pushed, unchanged scratch clone of a local folder goes after a day ([#2907](https://github.com/CedarLoom/cedarloom/issues/2907)) ([e059e23](https://github.com/CedarLoom/cedarloom/commit/e059e23e3ffef334b0307c5b9179cc96dd95230a))
+* **watcher:** a triage run labels the open tickets that lack a risk or priority label ([#2914](https://github.com/CedarLoom/cedarloom/issues/2914)) ([a494e94](https://github.com/CedarLoom/cedarloom/commit/a494e94d08846a843659f7e039bba66fec0e1022))
+* **watcher:** clean up when the disk gets low, and warn about runaway memory ([#2866](https://github.com/CedarLoom/cedarloom/issues/2866)) ([0cd12f8](https://github.com/CedarLoom/cedarloom/commit/0cd12f8a13d546fd12ec7bfe729e3f853d477e2f))
+* **watcher:** one script checks host branch rules, branchRules sets them, and doctor names the missing ones ([#2900](https://github.com/CedarLoom/cedarloom/issues/2900)) ([09ed28d](https://github.com/CedarLoom/cedarloom/commit/09ed28d75341105efeb77a58545fde074a0009fe))
+
+
+### Bug fixes
+
+* **accounts:** core refuses a picked account whose active flag differs from its reading ([#2885](https://github.com/CedarLoom/cedarloom/issues/2885)) ([1c4f7ea](https://github.com/CedarLoom/cedarloom/commit/1c4f7ea252a4174cb67901b2dc26e9a76d64a14e))
+* **attention:** a seen mark records its event time, so a later question on the same target shows again ([#2899](https://github.com/CedarLoom/cedarloom/issues/2899)) ([5f4b621](https://github.com/CedarLoom/cedarloom/commit/5f4b621bec4d588ec50358850899757e754712dc))
+* **cli,bench:** setup installs only for the selected agents, and the bench refuses Copilot CLI before it plans ([#2912](https://github.com/CedarLoom/cedarloom/issues/2912)) ([438005a](https://github.com/CedarLoom/cedarloom/commit/438005a751885aa8c9afd7c94d4f1d530ea18508))
+* **cli:** config compare names cedarloom update for an older install, and the site names every agent ([#2894](https://github.com/CedarLoom/cedarloom/issues/2894)) ([bfa88ab](https://github.com/CedarLoom/cedarloom/commit/bfa88abfac2fd764812978c5939d6b7d00277ee0))
+* **cli:** the tasks contract allows a finished task without a score, and every todo step has a command or a page ([#2939](https://github.com/CedarLoom/cedarloom/issues/2939)) ([d4df660](https://github.com/CedarLoom/cedarloom/commit/d4df66029c6b1801adc47b7f45815efdeacf0738))
+* **guard:** read gh copilot, the folder Copilot's shell keeps and a project's custom agents ([#2895](https://github.com/CedarLoom/cedarloom/issues/2895)) ([11ee666](https://github.com/CedarLoom/cedarloom/commit/11ee666fd611c1ced471f33c560d328ef283fbf9))
+* **guard:** the comment check tells a dictation from a mention and checks each stdin text ([#2905](https://github.com/CedarLoom/cedarloom/issues/2905)) ([edc28d3](https://github.com/CedarLoom/cedarloom/commit/edc28d398dd8c9d03ebbf20e1996b654c33550ce))
+* **guard:** the text of a shell's -c is found where the shell finds it ([#2942](https://github.com/CedarLoom/cedarloom/issues/2942)) ([5c0fd35](https://github.com/CedarLoom/cedarloom/commit/5c0fd350d3ae790f1b476ad35781d90bf72517d9))
+* **plugin:** require cedarloom-skills ~0.10.0 ([#2921](https://github.com/CedarLoom/cedarloom/issues/2921)) ([4c9a3c5](https://github.com/CedarLoom/cedarloom/commit/4c9a3c5ec3b486451c5973bf7c57d414b9fdf448))
+* **providers:** Forgejo's CI run reads and the time of a GitLab change request ([#2887](https://github.com/CedarLoom/cedarloom/issues/2887)) ([4f6aec7](https://github.com/CedarLoom/cedarloom/commit/4f6aec7e09491caf6683be8dd5176b33afc7dcef))
+* **providers:** Forgejo's failed scheduled runs get their owner issue, and a tag's run is no branch's ([#2898](https://github.com/CedarLoom/cedarloom/issues/2898)) ([934ba5c](https://github.com/CedarLoom/cedarloom/commit/934ba5cda2e453218c30d95f32f5338883898ca8))
+* **sandbox:** no process a sandboxed worker detached outlives its job ([#2891](https://github.com/CedarLoom/cedarloom/issues/2891)) ([ae1ac16](https://github.com/CedarLoom/cedarloom/commit/ae1ac163ce4268efbd5c2cee9fbbccf5815e8679))
+* **setup:** setup runs the shape script itself, and the docs say every skill is user-only ([#2815](https://github.com/CedarLoom/cedarloom/issues/2815)) ([923dc8b](https://github.com/CedarLoom/cedarloom/commit/923dc8b8582493bb09260803ed9c8fb07acee9a3))
+* **shared:** git calls refuse a repository whose own config makes Git LFS run a program ([#2904](https://github.com/CedarLoom/cedarloom/issues/2904)) ([ca9b38a](https://github.com/CedarLoom/cedarloom/commit/ca9b38ae4fe3c8a4d5bd9978fe0f576c03efcec4))
+* tag runs are no branch's, a failed Forgejo job is no lost runner, and the bench refuses OpenCode ([#2917](https://github.com/CedarLoom/cedarloom/issues/2917)) ([12afbc0](https://github.com/CedarLoom/cedarloom/commit/12afbc09ad5e86e6b4e053079c923c7c6eaf7930))
+* **watcher:** a flow run's open pull request counts toward the open and needs-owner limits ([#2930](https://github.com/CedarLoom/cedarloom/issues/2930)) ([ac20b12](https://github.com/CedarLoom/cedarloom/commit/ac20b1223173f5f11e5281c3fb4b3194ce382a56))
+* **watcher:** a git call the cleanup ends at its time limit leaves no ssh behind ([#2896](https://github.com/CedarLoom/cedarloom/issues/2896)) ([6cd0013](https://github.com/CedarLoom/cedarloom/commit/6cd001330c78ab441aa2d23fd0944babe25530d2))
+* **watcher:** a worker whose stop failed is not treated as ended ([#2910](https://github.com/CedarLoom/cedarloom/issues/2910)) ([05ee795](https://github.com/CedarLoom/cedarloom/commit/05ee79521a2f164738970a83842878ea43186543))
+* **watcher:** issue editors are checked on every tracker ([#2923](https://github.com/CedarLoom/cedarloom/issues/2923)) ([183f479](https://github.com/CedarLoom/cedarloom/commit/183f4798c1928f71c2d4fd092ec0abd6efa591ac))
+* **watcher:** outside issue titles get the same trust check as bodies ([#2886](https://github.com/CedarLoom/cedarloom/issues/2886)) ([b7758c3](https://github.com/CedarLoom/cedarloom/commit/b7758c3cc8c696f146c073fa67180d7b77c55aac))
+* **watcher:** the scratch cleanup keeps the sessions open in an accounts provider's profiles ([#2890](https://github.com/CedarLoom/cedarloom/issues/2890)) ([e2f52aa](https://github.com/CedarLoom/cedarloom/commit/e2f52aad2e7a3820842c3a7cb80cb707ebfb0031))
+
 ## [0.62.0](https://github.com/CedarLoom/cedarloom/compare/v0.61.0...v0.62.0) (2026-12-23)
 
 

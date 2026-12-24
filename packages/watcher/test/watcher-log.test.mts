@@ -12,11 +12,11 @@ import { initRepo } from '../../shared/test/git-repo.mts';
 import { stopAfter } from '../../shared/test/leftovers.mts';
 
 const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
-const until = async (done) => { for (const end = Date.now() + 30_000; !done() && Date.now() < end;) await sleep(20); };
+const until = async (done: () => boolean) => { for (const end = Date.now() + 30_000; !done() && Date.now() < end;) await sleep(20); };
 
 test('log level: each level writes its lines and those above it, off none; a held start that repeats its class goes at debug', () => {
-  const written = (threshold) => {
-    const out = [];
+  const written = (threshold: Parameters<typeof logger>[0]) => {
+    const out: string[] = [];
     const log = logger(threshold, (line) => out.push(line.replace(/^\S+Z /, '')));
     log('error', 'poll failed: x');
     log('warn', 'o/r#1 runs: not read: y');
@@ -55,7 +55,7 @@ test('log level: watch.logLevel off writes no line, and start --debug runs the w
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { logLevel: 'off' } }));
   const env = { ...process.env, HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: `${bin}:/usr/bin:/bin` };
-  const run = (...args) => JSON.parse(spawnSync(process.execPath, [WATCHER, ...args], { env, encoding: 'utf8' }).stdout);
+  const run = (...args: string[]) => JSON.parse(spawnSync(process.execPath, [WATCHER, ...args], { env, encoding: 'utf8' }).stdout);
   const dir = join(root, 'state', 'cedarloom', 'watcher');
   const lines = () => (existsSync(join(dir, 'watcher.log')) ? readFileSync(join(dir, 'watcher.log'), 'utf8') : '').split('\n').filter((l) => /^\S+Z \w+ /.test(l));
   const polled = () => existsSync(join(dir, 'watcher.json')) && JSON.parse(readFileSync(join(dir, 'watcher.json'), 'utf8')).polled !== undefined;
@@ -67,7 +67,7 @@ test('log level: watch.logLevel off writes no line, and start --debug runs the w
   run('start', '--debug');
   await until(() => lines().some((l) => / debug poll done: /.test(l)));
   assert.equal(run('stop').watcher, 'stopped');
-  assert.match(lines()[0], /^\S+Z error started$/);
+  assert.match(lines()[0]!, /^\S+Z error started$/);
   assert.ok(lines().some((l) => /^\S+Z debug poll done: 0 repositories$/.test(l)), lines().join('\n'));
 });
 
@@ -88,8 +88,8 @@ test('logs json: each line as an object with the task or repository it names and
   ].join('\n');
   writeFileSync(join(dir, 'watcher.log'), log);
   writeFileSync(join(dir, 'watcher.json'), JSON.stringify({ level: 'debug' }));
-  const logs = (...args) => spawnSync(process.execPath, [WATCHER, 'logs', ...args], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state') }, encoding: 'utf8' });
-  const lines = (...args) => {
+  const logs = (...args: string[]) => spawnSync(process.execPath, [WATCHER, 'logs', ...args], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state') }, encoding: 'utf8' });
+  const lines = (...args: string[]) => {
     const out = logs(...args);
     assert.equal(out.status, 0, out.stderr);
     return JSON.parse(out.stdout).lines;
@@ -126,5 +126,5 @@ test('watcher log: conflict log names the files: a conflict follow-up\'s started
   const files = conflictedFiles(merged.stdout);
   assert.deepEqual(files, ['a.txt', 'c.txt']);
   assert.equal(startedLine({ conflict: 'main abc', reasons: ['a merge conflict with main'], failed: [], texts: [] }, files), 'conflict follow-up started: a merge conflict with main; conflicted files: a.txt, c.txt');
-  assert.equal(startedLine({ n: 1, head: 'abc', reasons: ['CI red: lint'], failed: ['lint'], texts: [] }, []), 'follow-up 1 started: CI red: lint');
+  assert.equal(startedLine({ n: 1, of: 3, head: 'abc', reasons: ['CI red: lint'], failed: ['lint'], texts: [] }, []), 'follow-up 1 started: CI red: lint');
 });
