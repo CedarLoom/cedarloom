@@ -573,6 +573,10 @@ export const recordedRead = (name: string): unknown =>
 export const kaizenAnswers: Answers = {
   'GET /api/scores': () => [200, recordedRead('scores.json')],
   'GET /api/score/unscored': () => [200, { tasks: [], tokens: 0 }],
+  'GET /api/tasks': () => [200, { tasks: [] }],
+  'GET /api/causes/plan': () => [200, { projects: [] }],
+  'GET /api/kaizen-runs/score': () => [200, { running: false, of: [], lines: [] }],
+  'GET /api/kaizen-runs/causes': () => [200, { running: false, of: [], lines: [] }],
   'GET /api/improvements': () => [200, recordedRead('improvements.json')],
   'GET /api/mishaps': () => [200, recordedRead('mishaps.json')],
 };

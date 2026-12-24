@@ -3834,6 +3834,285 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/causes/plan': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          since: '7d' | '30d' | '90d';
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CausesPlan'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/kaizen-runs/score': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ScoreTasksInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['KaizenRunState'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/kaizen-runs/causes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['CausesFindInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['KaizenRunState'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/kaizen-runs/{kind}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          kind: 'score' | 'causes';
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['KaizenRunState'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/kaizen-runs/{kind}/stop': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          kind: 'score' | 'causes';
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['KaizenRunState'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/proposals': {
     parameters: {
       query?: never;
@@ -6644,6 +6923,7 @@ export interface components {
         | 'history.not-found'
         | 'history.not-revertable'
         | 'journal.unreadable'
+        | 'kaizen.running'
         | 'node.version-unsupported'
         | 'project.clone-unknown'
         | 'run.streams-busy'
@@ -6861,6 +7141,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -6964,6 +7245,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -7075,6 +7357,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -7196,6 +7479,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -7553,6 +7837,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -7707,6 +7992,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -7962,6 +8248,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -8071,6 +8358,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -8703,6 +8991,149 @@ export interface components {
       unreadable: string[];
       tokens: number;
     };
+    CausesFindInput: {
+      repo: string;
+      /** @enum {string} */
+      since: '7d' | '30d' | '90d';
+    };
+    CausesPlanInput: {
+      projects: {
+        repo: string;
+        failures: number;
+        waiting: number;
+        tokens?: number;
+        error?: string;
+      }[];
+    };
+    KaizenRunStateInput: {
+      running: boolean;
+      of: string[];
+      lines: (
+        | {
+            task: string;
+            rows: {
+              scorer: string;
+              passed: boolean;
+            }[];
+            problems: string[];
+          }
+        | {
+            task: string;
+            error: string;
+          }
+        | {
+            /** @constant */
+            step: 'read';
+          }
+        | {
+            /** @constant */
+            step: 'group';
+            failures: number;
+          }
+        | {
+            /** @constant */
+            step: 'done';
+            causes: number;
+            proposals: number;
+            notes: string[];
+          }
+      )[];
+      refusal?: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'artifact.unknown'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
+          | 'attention.clear'
+          | 'attention.health'
+          | 'attention.job-capped'
+          | 'attention.job-set-aside'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.round-long'
+          | 'attention.task-gave-up'
+          | 'attention.usage-near'
+          | 'attention.verdict'
+          | 'attention.watcher-restarted'
+          | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
+          | 'bench.running'
+          | 'bench.state-unreadable'
+          | 'bench.truncated'
+          | 'bench.unreadable'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.mismatch'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.feature'
+          | 'config.refused'
+          | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
+          | 'extension.action-size'
+          | 'extension.action-unconfirmed'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
+          | 'extension.data'
+          | 'extension.grant-unknown'
+          | 'extension.id-mismatch'
+          | 'extension.installed'
+          | 'extension.kind'
+          | 'extension.not-installed'
+          | 'extension.off'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
+          | 'extension.setting-unknown'
+          | 'extension.unapproved'
+          | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
+          | 'journal.unreadable'
+          | 'kaizen.running'
+          | 'node.version-unsupported'
+          | 'project.clone-unknown'
+          | 'run.streams-busy'
+          | 'run.unknown'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
+          | 'trigger.refused'
+          | 'trigger.unknown';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      };
+    };
     ImprovementsInput: {
       window: {
         /** Format: date-time */
@@ -8711,6 +9142,7 @@ export interface components {
         until: string;
       };
       causes: {
+        repo: string | null;
         cause: string;
         surface: string;
         runs: number;
@@ -8888,6 +9320,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -9101,6 +9534,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -9316,6 +9750,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -9568,6 +10003,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -9736,6 +10172,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -9874,6 +10311,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -10162,6 +10600,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -10624,6 +11063,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -11086,6 +11526,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -11372,6 +11813,7 @@ export interface components {
         | 'history.not-found'
         | 'history.not-revertable'
         | 'journal.unreadable'
+        | 'kaizen.running'
         | 'node.version-unsupported'
         | 'project.clone-unknown'
         | 'run.streams-busy'
@@ -11589,6 +12031,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -11692,6 +12135,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -11803,6 +12247,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -11924,6 +12369,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -12281,6 +12727,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -12435,6 +12882,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -12690,6 +13138,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -12799,6 +13248,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -13431,6 +13881,149 @@ export interface components {
       unreadable: string[];
       tokens: number;
     };
+    CausesFind: {
+      repo: string;
+      /** @enum {string} */
+      since: '7d' | '30d' | '90d';
+    };
+    CausesPlan: {
+      projects: {
+        repo: string;
+        failures: number;
+        waiting: number;
+        tokens?: number;
+        error?: string;
+      }[];
+    };
+    KaizenRunState: {
+      running: boolean;
+      of: string[];
+      lines: (
+        | {
+            task: string;
+            rows: {
+              scorer: string;
+              passed: boolean;
+            }[];
+            problems: string[];
+          }
+        | {
+            task: string;
+            error: string;
+          }
+        | {
+            /** @constant */
+            step: 'read';
+          }
+        | {
+            /** @constant */
+            step: 'group';
+            failures: number;
+          }
+        | {
+            /** @constant */
+            step: 'done';
+            causes: number;
+            proposals: number;
+            notes: string[];
+          }
+      )[];
+      refusal?: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'artifact.unknown'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
+          | 'attention.clear'
+          | 'attention.health'
+          | 'attention.job-capped'
+          | 'attention.job-set-aside'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.round-long'
+          | 'attention.task-gave-up'
+          | 'attention.usage-near'
+          | 'attention.verdict'
+          | 'attention.watcher-restarted'
+          | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
+          | 'bench.running'
+          | 'bench.state-unreadable'
+          | 'bench.truncated'
+          | 'bench.unreadable'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.mismatch'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.feature'
+          | 'config.refused'
+          | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
+          | 'extension.action-size'
+          | 'extension.action-unconfirmed'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
+          | 'extension.data'
+          | 'extension.grant-unknown'
+          | 'extension.id-mismatch'
+          | 'extension.installed'
+          | 'extension.kind'
+          | 'extension.not-installed'
+          | 'extension.off'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
+          | 'extension.setting-unknown'
+          | 'extension.unapproved'
+          | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
+          | 'journal.unreadable'
+          | 'kaizen.running'
+          | 'node.version-unsupported'
+          | 'project.clone-unknown'
+          | 'run.streams-busy'
+          | 'run.unknown'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
+          | 'trigger.refused'
+          | 'trigger.unknown';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      };
+    };
     Improvements: {
       window: {
         /** Format: date-time */
@@ -13439,6 +14032,7 @@ export interface components {
         until: string;
       };
       causes: {
+        repo: string | null;
         cause: string;
         surface: string;
         runs: number;
@@ -13616,6 +14210,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -13829,6 +14424,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -14044,6 +14640,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -14296,6 +14893,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -14472,6 +15070,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -14610,6 +15209,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -14898,6 +15498,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -15360,6 +15961,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -15822,6 +16424,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'

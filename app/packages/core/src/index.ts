@@ -231,6 +231,14 @@ export {
   OwnerScore,
   OwnerVerdict,
 } from './kaizen.ts';
+export {
+  CausesFind,
+  CausesPlan,
+  type KaizenRunKind,
+  KaizenRunLine,
+  KaizenRunPath,
+  KaizenRunState,
+} from './kaizen-runs.ts';
 export { JsonValue } from './canonical-json.ts';
 export {
   APP_RELEASES_URL,
