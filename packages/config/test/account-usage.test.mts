@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type AgentSamples, burn, type Burn, type Candidate, nextUsageSamples, parseUsageSamples, routed, snapshotOf, type Snapshot, type Usage, usageTerms } from '../src/account-usage.mts';
+import { type AgentSamples, burn, type Burn, type Candidate, nextUsageSamples, parseUsageSamples, resetOf, routed, snapshotOf, type Snapshot, type Usage, usageTerms } from '../src/account-usage.mts';
 import { parseAgyUsage } from '@cedarloom/hosts/agent/antigravity';
 import { quick } from '../../shared/test/quick.mts';
 import type { Account, AgentUsage, Lines, Windows } from '@cedarloom/hosts/agent/contract';
@@ -123,6 +123,23 @@ void test('account usage: Codex at 95 % of its 5-hour window adds no room, and a
   assert.deepEqual([unknown.terms, unknown.numbers.length], [[], 1]);
 });
 
+void test('account usage: the one 30-day window of a free Codex plan is read, and holds its starts at the weekly line', () => {
+  const GPT: Candidate = { agent: 'codex', model: 'gpt-5.5' };
+  const reset = NOW + 20 * DAY;
+  const free = (pct: number) => parseCodexRateLimits({ rateLimits: { normalModelSlug: null, primary: { usedPercent: pct, windowDurationMins: 43_200, resetsAt: reset / 1000 }, secondary: null } });
+  assert.deepEqual(free(1), { agent: 'codex', id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0, five: null, seven: null, others: [{ pct: 1, resetsAt: reset, minutes: 43_200 }], models: {} });
+  const stored = parseCodexAuth(JSON.stringify({ schema_version: 1, accounts: [{ account_key: 'a', active: true, usage: { source: 'cache', updated_at: NOW / 1000, primary: { used_percent: 1, window_minutes: 43_200, resets_at: reset / 1000 }, secondary: null } }] }), NOW);
+  assert.deepEqual([stored[0]?.status, stored[0]?.others], ['ok', [{ pct: 1, resetsAt: reset, minutes: 43_200 }]]);
+  const usage = (...accounts: Account[]): Usage => ({ state: 'on', agents: [{ agent: 'codex', reader: 'codex-auth', state: 'read', accounts }] });
+  assert.deepEqual(terms(usage(free(94)), NO_BURN, GPT), []);
+  assert.deepEqual(terms(usage(free(95)), NO_BURN, GPT), [['usage-window', 0]]);
+  // Beside a paid account at its weekly line, the free one's room still lets a start through; with it full too, none.
+  const paid = { ...account(2, { p7: 95 }), agent: 'codex' as const };
+  assert.deepEqual(terms(usage(free(10), paid), NO_BURN, GPT), []);
+  assert.equal(terms(usage(free(95), paid), NO_BURN, GPT).some(([, value]) => value === 0), true);
+  assert.equal(resetOf(null, usage(free(100)), 'codex', NOW), reset);
+});
+
 void test('account usage: an account stops at its own lines, and one without them at the user config\'s', () => {
   const own = (lines: Lines, p5: number, p7: number) => read({ ...account(1, { active: true, p5, p7 }), lines });
   // A weekly line of 98 lets an account at 96 % of its week start; 95 does not.
@@ -138,9 +155,9 @@ void test('account usage: an account stops at its own lines, and one without the
   assert.deepEqual(terms(codex, NO_BURN, gpt), []);
 });
 
-void test('account usage: the burn reading keeps account numbers, percentages and lines only', () => {
+void test('account usage: the burn reading keeps account numbers and percentages only', () => {
   const snapshot = snapshotOf(claude({ ...account(2, { active: true, p5: 33, r5: NOW + 2 * H, p7: 61, r7: NOW + 4 * DAY, models: { 'model-a': { five: null, seven: { pct: 19, resetsAt: NOW + 4 * DAY } } } }), name: 'main', lines: { fiveHour: 90, weekly: 95 } }), 3, NOW);
-  assert.deepEqual(snapshot, { at: NOW, working: 3, accounts: { 2: { p5: 33, r5: Date.parse('2026-12-02T14:00:00Z'), p7: 61, r7: Date.parse('2026-12-06T12:00:00Z'), lines: { fiveHour: 90, weekly: 95 } } } });
+  assert.deepEqual(snapshot, { at: NOW, working: 3, accounts: { 2: { p5: 33, r5: Date.parse('2026-12-02T14:00:00Z'), p7: 61, r7: Date.parse('2026-12-06T12:00:00Z') } } });
   assert.doesNotMatch(JSON.stringify(nextUsageSamples({ reading: null, samples: [] }, snapshot)), /model-a|main/i);
 });
 

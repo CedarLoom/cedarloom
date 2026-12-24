@@ -1629,7 +1629,7 @@ msgstr "Nutzung gegen die Linien"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.meter"
-msgstr "{agent}-Konto {account}: {window, select, fiveHour {5-Stunden-Fenster} other {7-Tage-Fenster}}"
+msgstr "{agent}-Konto {account}: {window, select, fiveHour {5-Stunden-Fenster} sevenDay {7-Tage-Fenster} other {{window}-Fenster}}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.value"
@@ -1641,11 +1641,11 @@ msgstr "Konto {account}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.window"
-msgstr "{window, select, fiveHour {5 h} other {7 T}}"
+msgstr "{window, select, fiveHour {5 h} sevenDay {7 T} other {{window}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.tag"
-msgstr "{tag, select, active {Aktiv} other {An der Linie}}"
+msgstr "{tag, select, active {Aktiv} off {Aus} other {An der Linie}}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.resets"
@@ -1653,7 +1653,7 @@ msgstr "{when, select, null {Keine Nutzung in diesem Fenster} other {Setzt {when
 
 #. js-lingui-explicit-id
 msgid "ui.usage.none"
-msgstr "Der Watcher hat noch keine Nutzung gelesen."
+msgstr "Kein Agent der Benutzerkonfiguration hat ein lesbares Konto."
 
 #. js-lingui-explicit-id
 msgid "ui.usage.chart"
@@ -2388,12 +2388,8 @@ msgid "ui.top.start"
 msgstr "Starten"
 
 #. js-lingui-explicit-id
-msgid "ui.top.usage"
-msgstr "{name} 5 h {five} · 7 T {week}"
-
-#. js-lingui-explicit-id
 msgid "ui.top.free"
-msgstr "{name} {until, select, no {OK} near {nahe Grenze} limited {begrenzt} other {begrenzt bis {until}}}"
+msgstr "{name} {until, select, no {OK} near {nahe Grenze} limited {begrenzt} keys {zahlt nach Verbrauch} unknown {ohne Nutzungswerte} other {begrenzt bis {until}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.top.bell"
@@ -4035,3 +4031,7 @@ msgstr "Unbekannt"
 #. js-lingui-explicit-id
 msgid "ui.pull.tile"
 msgstr "{tile, select, follow_ups {Nacharbeiten} cost {Kosten bisher (Schätzung)} cost_running {Ohne den laufenden Worker} score {Punktzahl} score_open {Steht nach Merge oder Schließen fest} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.no-windows"
+msgstr "{why, select, api_key {API-Schlüssel: zahlt nach Verbrauch, ohne Nutzungsgrenze} no_credentials {Nicht angemeldet, daher keine Nutzungswerte} relogin_required {Braucht eine neue Anmeldung, bevor die Nutzung lesbar ist} other {Liefert keine Nutzungswerte}}"

@@ -2,7 +2,7 @@ import type { AttentionThresholds } from './config.ts';
 import type { HealthReport, SetupChecks } from './machine.ts';
 import type { OwnerSteps, WatcherOverview, WatcherRuns } from './watcher-control.ts';
 import type { TaskRecords } from './measures.ts';
-import type { UsageReport } from './capacity.ts';
+import type { AccountsReport } from './capacity.ts';
 import { choiceEntry, entryState, GAVE_UP, type Marks, stepRef, taskRef } from './attention-entries.ts';
 import type { ChoiceMade } from './choices.ts';
 import type { Code, Finding, Params } from './finding.ts';
@@ -18,7 +18,7 @@ export interface AttentionReads {
   tasks: TaskRecords | null;
   steps: OwnerSteps | null;
   thresholds: AttentionThresholds | null;
-  usage: UsageReport | null;
+  usage: AccountsReport | null;
   /** Whether a usage warning says the part used or the part left. */
   usageShows: UsageShows;
   runs: WatcherRuns | null;
@@ -128,11 +128,11 @@ export const itemShowing = (item: Finding, shows: UsageShows): Finding => {
 const usageItems = ({ usage, thresholds, usageShows: shows }: AttentionReads, now: number): Finding[] =>
   usage === null || thresholds === null
     ? []
-    : usageMeters(usage, thresholds.usageNearPoints, now).flatMap(({ agent, account, ...windows }) =>
-        (['fiveHour', 'sevenDay'] as const)
-          .filter((window) => windows[window].near)
-          .map((window) => {
-            const { pct, line } = windows[window];
+    : usageMeters(usage, thresholds.usageNearPoints, now).flatMap(({ agent, account: number, group, windows }) =>
+        windows
+          .filter(({ near }) => near)
+          .map(({ window, pct, line }) => {
+            const account = group === null ? number : `${String(number)} (${group})`;
             const params = { agent, account, window, used: pct, usedLine: line, over: pct >= line };
             return itemShowing(amber('attention.usage-near', params), shows);
           }),

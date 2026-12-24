@@ -1,4 +1,4 @@
-import type { UsageReading, UsageReport } from './capacity.ts';
+import type { AccountsReport, UsageReading } from './capacity.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -20,12 +20,25 @@ export interface UsageMeter {
   near: boolean;
 }
 
-/** An account of an agent with its 5-hour and 7-day use against their lines. */
+/** A usage window by its length: `fiveHour`, `sevenDay`, or its length as text, such as `30d`. */
+export interface WindowUse extends UsageMeter {
+  window: string;
+  /** Whether it is shorter than a day, which the 5-hour line holds; the weekly line holds the others. */
+  short: boolean;
+}
+
+/**
+ * An account of an agent, by its number, with its windows against their lines; one of a model group's quota names the
+ * group. Without windows it pays per use (`api-key`) or gave no reading, which `status` explains.
+ */
 export interface AccountUsage {
   agent: string;
   account: number;
-  fiveHour: UsageMeter;
-  sevenDay: UsageMeter;
+  group: string | null;
+  disabled: boolean;
+  kind: 'subscription' | 'api-key';
+  status: string;
+  windows: WindowUse[];
 }
 
 /**
@@ -43,33 +56,90 @@ export const usageMeter = (
   return { pct: use, line, resetsAt: reset ? null : resetsAt, near: use >= line - nearPoints };
 };
 
-/** Each account's 5-hour and 7-day use against its lines, in the report's order, as `usageMeter` gives them. */
-export const usageMeters = ({ agents }: UsageReport, nearPoints: number, now: number): AccountUsage[] => {
-  const meter = (window: UsageReport['agents'][number]['accounts'][number]['fiveHour'], line: number) =>
-    usageMeter(window, line, nearPoints, now);
-  return agents.flatMap(({ agent, accounts }) =>
-    accounts.map(({ account, fiveHour, sevenDay, lines }) => ({
-      agent,
-      account,
-      fiveHour: meter(fiveHour, lines.fiveHour),
-      sevenDay: meter(sevenDay, lines.weekly),
-    })),
+type Account = AccountsReport['agents'][number]['accounts'][number];
+type Windows = Pick<Account, 'fiveHour' | 'sevenDay' | 'others'>;
+
+const DAY_MINUTES = 24 * 60;
+
+const lengthOf = (minutes: number): string => {
+  if (minutes % DAY_MINUTES === 0) return `${String(minutes / DAY_MINUTES)}d`;
+  return minutes % 60 === 0 ? `${String(minutes / 60)}h` : `${String(minutes)}m`;
+};
+
+/** Each window an account or a model has, with the line that holds it. */
+export const windowsOf = (
+  { fiveHour, sevenDay, others }: Windows,
+  lines: Account['lines'],
+): { window: string; short: boolean; pct: number; resetsAt: string | null; line: number }[] => [
+  ...(fiveHour === null ? [] : [{ ...fiveHour, window: 'fiveHour', short: true, line: lines.fiveHour }]),
+  ...(sevenDay === null ? [] : [{ ...sevenDay, window: 'sevenDay', short: false, line: lines.weekly }]),
+  ...others.map(({ minutes, pct, resetsAt }) => {
+    const short = minutes < DAY_MINUTES;
+    return { window: lengthOf(minutes), short, pct, resetsAt, line: short ? lines.fiveHour : lines.weekly };
+  }),
+];
+
+// An account by its number where its provider numbers them, else by its place, as another id can name a person.
+const numberOf = (id: string, index: number): number => (/^\d+$/.test(id) ? Number(id) : index + 1);
+
+// The quotas of an account: its own windows, then those of each model group; its own alone where it has none.
+const quotasOf = (account: Account): { group: string | null; windows: Windows }[] => {
+  const groups = new Map(
+    Object.values(account.models).flatMap((model) => (model.group === null ? [] : [[model.group, model] as const])),
   );
+  const own = windowsOf(account, account.lines).length > 0 || groups.size === 0;
+  return [
+    ...(own ? [{ group: null, windows: account }] : []),
+    ...[...groups].map(([group, windows]) => ({ group, windows })),
+  ];
 };
 
 /**
- * `past` with each agent's reading of `report` added once, by its time, keeping the readings of the 24 hours before each
+ * Each account of the agents the user config lists, in the report's order, with its windows against their lines, as
+ * `usageMeter` gives them; an account whose models share quotas by group has a row per group.
+ */
+export const usageMeters = ({ agents }: AccountsReport, nearPoints: number, now: number): AccountUsage[] =>
+  agents
+    .filter(({ listed }) => listed)
+    .flatMap(({ agent, accounts }) =>
+      accounts.flatMap((account, index) =>
+        quotasOf(account).map(({ group, windows }) => ({
+          agent,
+          account: numberOf(account.id, index),
+          group,
+          disabled: account.disabled,
+          kind: account.kind,
+          status: account.status,
+          windows: windowsOf(windows, account.lines).map(({ window, short, line, ...use }) =>
+            Object.assign(usageMeter(use, line, nearPoints, now), { window, short }),
+          ),
+        })),
+      ),
+    );
+
+/**
+ * `past` with each agent's reading of `report` added once, by the time of its newest account, keeping the readings of the 24 hours before each
  * agent's last one, oldest first.
  */
-export const usagePast = (past: readonly UsageReading[], { agents }: UsageReport): UsageReading[] => {
+export const usagePast = (past: readonly UsageReading[], { agents }: AccountsReport): UsageReading[] => {
   const known = new Set(past.map(({ agent, at }) => `${agent} ${at}`));
-  const added = agents
-    .filter(({ agent, readAt }) => !known.has(`${agent} ${readAt}`))
-    .map(({ agent, readAt, accounts }) => ({
-      agent,
-      at: readAt,
-      fiveHour: accounts.map(({ account, fiveHour: { pct } }) => ({ account, pct })),
-    }));
+  const added = agents.flatMap(({ agent, accounts }) => {
+    const at = accounts
+      .flatMap(({ readAt }) => readAt ?? [])
+      .toSorted()
+      .at(-1);
+    return at === undefined || known.has(`${agent} ${at}`)
+      ? []
+      : [
+          {
+            agent,
+            at,
+            fiveHour: accounts.flatMap(({ id, fiveHour }, index) =>
+              fiveHour === null ? [] : [{ account: numberOf(id, index), pct: fiveHour.pct }],
+            ),
+          },
+        ];
+  });
   const all = [...past, ...added];
   const last = new Map<string, number>();
   for (const { agent, at } of all) last.set(agent, Math.max(last.get(agent) ?? -Infinity, Date.parse(at)));

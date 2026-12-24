@@ -1,27 +1,38 @@
-// cedarloom usage: each account's use from the watcher's last kept reading.
+// cedarloom usage: each account's use of its windows now, one row per window.
+import { accountsText, type AccountsDoc, noAccounts, quotasOf, time, windowsOf } from '../accounts-doc.mts';
 import { scan } from '../arguments.mts';
 import { command } from '../command.mts';
-import { pluginScript } from '../plugin.mts';
-import { run } from '../process.mts';
 import { table } from '../table.mts';
-import { type UsageWindow } from '../usage-window.mts';
+import { printable } from '../values.mts';
 
-type UsageDoc = { agents: { agent: string; readAt: string; accounts: { account: number; fiveHour: UsageWindow; sevenDay: UsageWindow; lines: { fiveHour: number; weekly: number; from: string } }[] }[] };
-// The plugin's packages/watcher/src/usage-report.mts: its JSON, or one row per account.
-function usageCommand(json: boolean) {
-  const out = run(process.execPath, [pluginScript('packages/watcher/src/usage-report.mts')]);
-  if (out.status !== 0) throw new Error(out.stderr || 'the usage report failed');
-  if (json) return process.stdout.write(out.stdout);
-  const { agents } = JSON.parse(out.stdout) as UsageDoc;
-  if (!agents.length) return console.log('no usage reading kept yet: the watcher keeps one per agent at its capacity check before a start');
-  const time = (iso: string | null) => (iso === null ? '-' : `${iso.slice(0, 16).replace('T', ' ')}Z`);
-  const rows = agents.flatMap((h) => h.accounts.map((a) => [h.agent, String(a.account), `${Math.round(a.fiveHour.pct)}%`, time(a.fiveHour.resetsAt), `${Math.round(a.sevenDay.pct)}%`, time(a.sevenDay.resetsAt), `${a.lines.fiveHour}/${a.lines.weekly}% ${a.lines.from}`, time(h.readAt)]));
-  console.log(table(['AGENT', 'ACCOUNT', '5-HOUR', 'RESET', '7-DAY', 'RESET', 'LINES', 'READ'], rows, 6, [], 120));
+type Agents = AccountsDoc['agents'];
+// An account as the report names it: its number, where its provider numbers them, else its place, since another id can name a person.
+const numberOf = (id: string, place: number) => (/^\d+$/.test(id) ? Number(id) : place + 1);
+
+// The promised document (cli/README.md#json-contract): the accounts with both a 5-hour and a 7-day window; accounts --json holds every account and window.
+const document = (agents: Agents) => ({ agents: agents.flatMap(({ agent, accounts }) => {
+  const both = accounts.flatMap(({ id, fiveHour, sevenDay, lines, readAt }, i) => (fiveHour && sevenDay && readAt ? [{ readAt, account: { account: numberOf(id, i), fiveHour, sevenDay, lines } }] : []));
+  const readAt = both.map((a) => a.readAt).sort().at(-1);
+  return readAt ? [{ agent, readAt, accounts: both.map((a) => a.account) }] : [];
+}) });
+
+function rowsOf({ agent, accounts }: Agents[number]): string[][] {
+  return accounts.flatMap((a, i) => {
+    const row = (models: string, window: string, use: string, line: string, reset: string) => [agent, String(numberOf(a.id, i)), models, window, use, line, reset, time(a.readAt)];
+    const rows = [{ name: '', windows: a }, ...quotasOf(a)].flatMap(({ name, windows }) => windowsOf(windows, a.lines).map((w) => row(name, w.name, w.use, `${w.line}% ${a.lines.from}`, time(w.resetsAt))));
+    return rows.length ? rows : [row('', a.kind === 'api-key' ? 'API key, no limit' : `no reading (${a.status})`, '-', '-', '-')];
+  });
 }
 
 export default command({
-  help: { order: 310, text: `  usage [--json]                   each agent's accounts by number: 5-hour and 7-day use, their resets and the usage lines in
-                                   force, from the watcher's last kept reading; reads local files only` },
+  help: { order: 310, text: `  usage [--json]                   each agent's accounts by number, read now: their use of each usage window, 5 hours, 7 days or
+                                   another length, and of each model group's, with its reset and the usage line in force` },
   parse: (args) => ({ name: 'usage', json: scan(args, { json: {} }, 'usage [--json]').has('json') }),
-  run(c) { usageCommand(c.json); },
+  run({ json }) {
+    const { agents } = JSON.parse(accountsText()) as AccountsDoc;
+    if (json) return console.log(JSON.stringify(document(agents), null, 2));
+    const rows = agents.flatMap(rowsOf);
+    if (rows.length) console.log(table(['AGENT', 'ACCOUNT', 'MODELS', 'WINDOW', 'USED', 'LINE', 'RESET', 'READ'], rows, 2, [], 120));
+    for (const h of agents) if (!h.accounts.length) console.log(printable(noAccounts(h)));
+  },
 });

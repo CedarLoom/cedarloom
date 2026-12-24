@@ -57,7 +57,7 @@
       " % ",
       ["shows", "select", { "left": ["frei"], "other": ["belegt"] }],
       " im ",
-      ["window", "select", { "fiveHour": ["5-Stunden"], "other": ["7-Tage"] }],
+      ["window", "select", { "fiveHour": ["5-Stunden"], "sevenDay": ["7-Tage"], "other": [["window"]] }],
       "-Fenster, ",
       [
         "over",

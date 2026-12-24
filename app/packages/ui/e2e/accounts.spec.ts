@@ -14,10 +14,12 @@ const accountRow = (id: string, active: boolean, disabled: boolean, pct: number)
   name: null,
   active,
   disabled,
+  kind: 'subscription',
   status: 'ok',
   readAt: '2026-12-10T11:58:00.000Z',
   fiveHour: accountUse(pct),
   sevenDay: accountUse(pct / 2),
+  others: [],
   models: {},
   lines: { fiveHour: 90, weekly: 95, from: 'account' },
 });
@@ -27,6 +29,7 @@ const antigravityAccounts = {
   provider: 'signed-in',
   reader: 'agy usage',
   vendor: 'google',
+  listed: true,
   state: 'read',
   accounts: [
     {
@@ -37,14 +40,16 @@ const antigravityAccounts = {
         'gemini-a': {
           fiveHour: accountUse(0.9985625743865967),
           sevenDay: accountUse(94.07892003655434),
+          others: [],
           group: 'Gemini',
         },
         'gemini-b': {
           fiveHour: accountUse(0.9985625743865967),
           sevenDay: accountUse(94.07892003655434),
+          others: [],
           group: 'Gemini',
         },
-        'claude-x': { fiveHour: accountUse(0), sevenDay: accountUse(100), group: 'Claude' },
+        'claude-x': { fiveHour: accountUse(0), sevenDay: accountUse(100), others: [], group: 'Claude' },
       },
     },
   ],
@@ -61,12 +66,13 @@ const accountsAnswers: Answers = {
           provider: 'cswap/cswap',
           reader: 'cswap/cswap',
           vendor: 'anthropic',
+          listed: true,
           state: 'read',
           accounts: [
             {
               ...accountRow('1', true, false, 40),
               name: 'work',
-              models: { fable: { fiveHour: null, sevenDay: accountUse(4), group: null } },
+              models: { fable: { fiveHour: null, sevenDay: accountUse(4), others: [], group: null } },
             },
             accountRow('2', false, true, 88),
           ],
@@ -76,11 +82,12 @@ const accountsAnswers: Answers = {
           provider: 'signed-in',
           reader: 'codex-auth',
           vendor: 'openai',
+          listed: true,
           state: 'read',
           accounts: [
             {
               ...accountRow('signed-in', true, false, 10),
-              models: { 'gpt-6': { fiveHour: accountUse(12), sevenDay: null, group: null } },
+              models: { 'gpt-6': { fiveHour: accountUse(12), sevenDay: null, others: [], group: null } },
             },
           ],
         },
@@ -90,6 +97,7 @@ const accountsAnswers: Answers = {
           provider: 'signed-in',
           reader: 'opencode',
           vendor: null,
+          listed: true,
           state: 'unknown',
           why: 'opencode not on PATH',
           accounts: [],

@@ -17,7 +17,6 @@ import {
   ResourcesPast,
   HealthReport,
   SetupChecks,
-  UsageReport,
   AccountsReport,
   type TriageQuery,
   type TriageRead,
@@ -43,10 +42,6 @@ export const setupChecks = async (exec: Exec): Promise<Opened<SetupChecks>> => {
   const read = await document(exec, 'cedarloom', ['doctor', '--json'], SetupChecks);
   return read.ok ? { ok: true, value: read.value.data } : read;
 };
-
-/** Each agent's accounts with their 5-hour and 7-day use and usage lines, from `cedarloom usage --json`, which reads only local files. */
-export const usageReport = (exec: Exec): Promise<Opened<UsageReport>> =>
-  whole(exec, 'cedarloom', ['usage', '--json'], UsageReport);
 
 /** `cedarloom accounts --json`: each agent's accounts as its accounts provider reads them now. */
 export const accountsReport = (exec: Exec): Promise<Opened<AccountsReport>> =>

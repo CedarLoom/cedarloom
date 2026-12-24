@@ -1995,33 +1995,29 @@ describe('the fields of a feature change', () => {
   );
 });
 
-describe('the usage route', () => {
-  it('answers GET /api/usage with each reading of the 24 hours before the last one, each once', async () => {
+describe('the accounts route', () => {
+  it('answers GET /api/accounts with each reading of the 24 hours before the last one, each once', async () => {
     const window = { pct: 40, resetsAt: null };
-    const reading = (readAt: string, pct: number) =>
-      JSON.stringify({
-        agents: [
-          {
-            agent: 'claude',
-            readAt,
-            accounts: [
-              { account: 2, fiveHour: { ...window, pct }, sevenDay: window, lines: { fiveHour: 95, weekly: 95 } },
-            ],
-          },
-        ],
-      });
+    const agent = { agent: 'claude', provider: 'pool/acc', reader: 'pool/acc', vendor: null, listed: true };
+    const account = { name: null, active: true, disabled: false, kind: 'subscription', status: 'ok', others: [] };
+    const lines = { fiveHour: 95, weekly: 95, from: 'default' };
+    const reading = (readAt: string, pct: number) => {
+      const windows = { fiveHour: { ...window, pct }, sevenDay: window, models: {} };
+      const accounts = [{ ...account, ...windows, id: '2', readAt, lines }];
+      return JSON.stringify({ agents: [{ ...agent, state: 'read', accounts }] });
+    };
     const { send } = await served({
-      'cedarloom usage --json': [
+      'cedarloom accounts --json': [
         reading('2026-12-13T09:00:00.000Z', 10),
         reading('2026-12-14T08:00:00.000Z', 20),
         reading('2026-12-14T08:00:00.000Z', 20),
         reading('2026-12-14T10:00:00.000Z', 30),
       ],
     });
-    await send('GET', '/api/usage');
-    await send('GET', '/api/usage');
-    await send('GET', '/api/usage');
-    const [status, body] = await send('GET', '/api/usage');
+    await send('GET', '/api/accounts');
+    await send('GET', '/api/accounts');
+    await send('GET', '/api/accounts');
+    const [status, body] = await send('GET', '/api/accounts');
     expect(status).toBe(200);
     expect(body.past).toEqual([
       { agent: 'claude', at: '2026-12-14T08:00:00.000Z', fiveHour: [{ account: 2, pct: 20 }] },

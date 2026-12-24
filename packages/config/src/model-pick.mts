@@ -7,10 +7,8 @@ import { FABLE } from '@cedarloom/hosts/claude';
 import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import type { Pick } from '@cedarloom/contracts/accounts';
 import { rankOf, RISKS, type Risk } from '@cedarloom/shared/ranks';
-import { counted, LOOK_AHEAD_MS, type Candidate, type Usage } from './account-usage.mts';
+import { byLine, counted, LOOK_AHEAD_MS, type Candidate, type Usage } from './account-usage.mts';
 
-const WEEK_HOURS = 7 * 24;
-const FIVE_HOURS = 5;
 const LOGIN = ['relogin_required', 'no_credentials'];
 
 export type FableFallback = 'wait' | (Candidate & { effort?: string | undefined });
@@ -59,9 +57,9 @@ type ScoredAccount = { account: Account; pace: number; fiveRoom: number };
 // Exhausted windows (effective pct >= 100) are always refused, even when they reset within LOOK_AHEAD_MS.
 function scoreAccount(a: Account, c: Candidate, lines: Lines, now: number, allowLookAhead: boolean): ScoredAccount | null {
   const l = a.lines ?? lines;
-  const m = a.models[c.model.toLowerCase()];
-  const fives = [a.five, m?.five].filter((w): w is Window => w !== null && w !== undefined);
-  const sevens = [a.seven, m?.seven].filter((w): w is Window => w !== null && w !== undefined);
+  const own = byLine(a), m = byLine(a.models[c.model.toLowerCase()]);
+  // The windows under the 5-hour line and those under the weekly line.
+  const fives = [...own.short, ...m.short], sevens = [...own.long, ...m.long];
   if (!fives.length && !sevens.length) return null;
   for (const w of fives) {
     const pct = effectivePct(w, now);
@@ -76,12 +74,12 @@ function scoreAccount(a: Account, c: Candidate, lines: Lines, now: number, allow
   if (sevens.length) {
     const tighter = sevens.reduce((x, y) => (effectivePct(y, now) > effectivePct(x, now) ? y : x));
     const room = Math.max(0, l.weekly - effectivePct(tighter, now));
-    const hours = tighter.resetsAt !== null && tighter.resetsAt > now ? Math.max(1, (tighter.resetsAt - now) / 3_600_000) : WEEK_HOURS;
+    const hours = tighter.resetsAt !== null && tighter.resetsAt > now ? Math.max(1, (tighter.resetsAt - now) / 3_600_000) : tighter.minutes / 60;
     return { account: a, pace: room / hours, fiveRoom };
   }
   const tighter = fives.reduce((x, y) => (effectivePct(y, now) > effectivePct(x, now) ? y : x));
   const room = Math.max(0, l.fiveHour - effectivePct(tighter, now));
-  const hours = tighter.resetsAt !== null && tighter.resetsAt > now ? Math.max(1, (tighter.resetsAt - now) / 3_600_000) : FIVE_HOURS;
+  const hours = tighter.resetsAt !== null && tighter.resetsAt > now ? Math.max(1, (tighter.resetsAt - now) / 3_600_000) : tighter.minutes / 60;
   return { account: a, pace: room / hours, fiveRoom };
 }
 

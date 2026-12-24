@@ -3,34 +3,18 @@ import { z } from 'zod';
 // An account's use of a usage window in percent, and when the window resets: null while it holds no use.
 const UsageWindow = z.object({ pct: z.number().min(0), resetsAt: z.iso.datetime().nullable() });
 
-/**
- * `cedarloom usage --json`: each agent's accounts by number with their 5-hour and 7-day use and the usage
- * lines in force, in percent, from the watcher's last reading of the agent at readAt.
- */
-export const UsageReport = z.object({
-  agents: z.array(
-    z.object({
-      agent: z.string(),
-      readAt: z.iso.datetime(),
-      accounts: z.array(
-        z.object({
-          account: z.int(),
-          fiveHour: UsageWindow,
-          sevenDay: UsageWindow,
-          lines: z.object({ fiveHour: z.number(), weekly: z.number() }),
-        }),
-      ),
-    }),
-  ),
-});
-export type UsageReport = z.infer<typeof UsageReport>;
-
 // A window of an account as its reader gives it, null where it gives none.
 const AccountWindow = UsageWindow.nullable();
+// The windows of an account or a model: 5 hours, 7 days, and each of another length, in minutes.
+const Windows = {
+  fiveHour: AccountWindow,
+  sevenDay: AccountWindow,
+  others: z.array(UsageWindow.extend({ minutes: z.int().positive() })),
+};
 
 /**
  * `cedarloom accounts --json`: each agent's accounts as its accounts provider reads them now, with the command it reads from and
- * the company they sign in with (none for OpenCode), by their opaque ids and provider names, with their state, windows, model
+ * the company they sign in with (none for OpenCode), whether the user config's `agents` lists the agent, by their opaque ids and provider names, with their state, windows, model
  * windows with the quota group each shares, and the usage lines in force; an unknown reading says why and lists no accounts.
  */
 export const AccountsReport = z.object({
@@ -40,6 +24,7 @@ export const AccountsReport = z.object({
       provider: z.string(),
       reader: z.string(),
       vendor: z.string().nullable(),
+      listed: z.boolean(),
       state: z.enum(['read', 'unknown']),
       why: z.string().optional(),
       accounts: z.array(
@@ -51,12 +36,8 @@ export const AccountsReport = z.object({
           kind: z.enum(['subscription', 'api-key']),
           status: z.string(),
           readAt: z.iso.datetime().nullable(),
-          fiveHour: AccountWindow,
-          sevenDay: AccountWindow,
-          models: z.record(
-            z.string(),
-            z.object({ fiveHour: AccountWindow, sevenDay: AccountWindow, group: z.string().nullable() }),
-          ),
+          ...Windows,
+          models: z.record(z.string(), z.object({ ...Windows, group: z.string().nullable() })),
           lines: z.object({ fiveHour: z.number(), weekly: z.number(), from: z.enum(['account', 'user', 'default']) }),
         }),
       ),
@@ -73,8 +54,8 @@ export const UsageReading = z.strictObject({
 });
 export type UsageReading = z.infer<typeof UsageReading>;
 
-/** The usage report, and the readings of the 24 hours before each agent's last one that the app took, oldest first. */
-export const UsageResult = UsageReport.extend({ past: z.array(UsageReading) });
+/** The accounts report, and the readings of the 24 hours before each agent's last one that the app took, oldest first. */
+export const UsageResult = AccountsReport.extend({ past: z.array(UsageReading) });
 export type UsageResult = z.infer<typeof UsageResult>;
 
 // The macOS memory pressure level, null where none is read.

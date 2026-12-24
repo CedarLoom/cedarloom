@@ -38,7 +38,6 @@ const answers = {
   'scores --json': () => recorded('scores.json'),
   'improvements --json': () => recorded('improvements.json'),
   'mishaps --json': () => recorded('mishaps.json'),
-  'usage --json': () => recorded('usage.json'),
   'accounts --json': () => recorded('accounts.json'),
   'status --json': () => recorded('status.json'),
   'resources --json': () => recorded('resources.json'),

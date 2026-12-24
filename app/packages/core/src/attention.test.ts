@@ -57,13 +57,31 @@ const runs = {
   runs: [{ start: ago(48 * 60), end: null, cause: null, planned: null }],
 };
 const account = (fiveHour: number, sevenDay: number) => ({
-  account: 1,
+  id: '1',
+  name: null,
+  active: true,
+  disabled: false,
+  kind: 'subscription' as const,
+  status: 'ok',
+  readAt: ago(5),
+  models: {},
+  others: [],
   fiveHour: { pct: fiveHour, resetsAt: ago(-60) },
   sevenDay: { pct: sevenDay, resetsAt: ago(-3 * 24 * 60) },
-  lines: { fiveHour: 95, weekly: 95 },
+  lines: { fiveHour: 95, weekly: 95, from: 'default' as const },
 });
 const usageOf = (fiveHour: number, sevenDay: number) => ({
-  agents: [{ agent: 'claude', readAt: ago(5), accounts: [account(fiveHour, sevenDay)] }],
+  agents: [
+    {
+      agent: 'claude',
+      provider: 'signed-in',
+      reader: 'claude',
+      vendor: 'anthropic',
+      listed: true,
+      state: 'read' as const,
+      accounts: [account(fiveHour, sevenDay)],
+    },
+  ],
 });
 
 // A check of cedarloom health, whose status last changed at 12:00 on the 20th.

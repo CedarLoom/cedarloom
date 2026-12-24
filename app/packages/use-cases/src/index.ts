@@ -32,7 +32,6 @@ export {
   runCliFix,
   healthReport,
   setupChecks,
-  usageReport,
   accountsReport,
 } from './machine.ts';
 export {
