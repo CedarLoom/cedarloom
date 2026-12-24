@@ -22,9 +22,10 @@ function fits(glob: string, text: string) {
   if (!/[*?]/.test(glob)) return glob === text;
   let matcher = compiled.get(glob);
   if (!matcher) {
-    // The literal parts of the glob first, as few texts hold them all: a long command must not use up the hook's time.
-    const parts = glob.split(/\*\*\/|[*?]/), whole = globMatcher(glob);
-    matcher = (name) => parts.every((part) => name.includes(part)) && whole(name);
+    // The literal parts of the glob first, as few texts hold them all: a long command must not use up the hook's time. What follows a **/ that
+    // stands for whole folders starts a part of the path, so it is looked for with the slash before it.
+    const parts = glob.split(/(?<=^|[^*]\/)\*\*(?=\/)|\*\*\/|[*?]/), whole = globMatcher(glob);
+    matcher = (name) => parts.every((part) => `/${name}`.includes(part)) && whole(name);
     compiled.set(glob, matcher);
   }
   return matcher(text);
@@ -47,12 +48,16 @@ function read(text: string) {
   const known = reads.get(text) ?? { words: new Set(text.match(/\w+/g)), found: new Map<Pattern[], boolean>() };
   reads.delete(text);
   reads.set(text, known);
-  if (reads.size > 10) reads.delete(reads.keys().next().value!);
   return known;
 }
 /** Whether GraphQL texts hold a mutation a pattern names: a name counts anywhere in them, so nothing before its arguments hides it. */
 export function mutationIn(patterns: Pattern[], texts: string[]) {
   const all = texts.map(read);
+  // The texts of this request are the newest, so they stay, the whole command among them.
+  for (const text of reads.keys()) {
+    if (reads.size <= texts.length + 10) break;
+    reads.delete(text);
+  }
   return all.some(({ words }) => words.has('mutation')) && all.some(({ words, found }) => {
     const hit = found.get(patterns) ?? patterns.some((p) => 'mutation' in p && (words.has(p.mutation) || (p.mutation.includes('*') && [...words].some((word) => fits(p.mutation, word)))));
     found.set(patterns, hit);

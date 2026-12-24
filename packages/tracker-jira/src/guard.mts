@@ -140,7 +140,6 @@ function acliJudge({ words, help, rest }: ReturnType<typeof positionals>, _comma
     if (['delete', 'archive'].includes(sub) || (sub === 'transition' && closing(values('s', 'status')))) return 'jira-removal';
     if (sub === 'link' && fourth === 'create' && (closing(values('', 'type')) || values('', 'from-json').length || values('', 'from-csv').length)) return 'jira-removal';
     if (sub === 'edit' && (values('d', 'description').length || values('', 'description-file').length)) return 'jira-body';
-    return null;
   }
   return null;
 }
