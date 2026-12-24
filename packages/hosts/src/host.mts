@@ -69,6 +69,9 @@ export type Host = {
   stateFolder: (env: NodeJS.ProcessEnv) => string;
   // Why a worker does not run in the CLI's main interface, as the end of a start error; null: it does.
   noMainInterface: string | null;
+  // The folder that holds the scratch folder the CLI gives each session, as root/<project>/<session>/, or as root/<session>/<folder>/ in the
+  // folder of a session's conversation, which stays; null: the CLI documents none of a session's own that a cleanup may take.
+  scratch: { root: (env: NodeJS.ProcessEnv) => string; folder: string | null } | null;
   // The variable that names stateFolder; null: none moves it.
   stateVar: string | null;
   // Whether the CLI takes a worker's settings and plugin folders as options (--settings, --plugin-dir). Such a worker runs with settings

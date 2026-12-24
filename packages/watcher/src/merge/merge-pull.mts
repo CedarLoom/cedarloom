@@ -11,7 +11,6 @@ import { runsOf } from '../records/flow-runs.mts';
 import { ownerGate } from '../run-journal.mts';
 import { isFlowRun, stackParent } from '../runs/facts.mts';
 import { stacksOn } from '../stack.mts';
-import { reviewAfterOf } from '../starts/brief.mts';
 import { lastPost } from '../watch.mts';
 import { TOOK } from './comments.mts';
 import { issuesOfPull, mergeGrade } from './grade.mts';
@@ -75,6 +74,8 @@ type MergeWay = { tip: string; queue: boolean; stacked: boolean };
 function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   const { r: { repo, poll, cfg, names, base, clone, repoBot, appUnread, redFixes }, pr, at, flowRuns, labelledCritical, holder, approved, release, all, fence } = a;
   const { tip } = way;
+  // A red default branch's fix the owner must merge is named as the fix, and its notice says so at once, whatever holds it.
+  const named = d.fix ? `the fix of red ${base}, ` : '', step = d.fix ? 'red default branch' : 'owner merge';
   let line: string;
   let landed: ReturnType<typeof landedFiles>;
   // Without a queue the base merged into the head gives a test merge to judge; with one the pull request waits until GitHub makes it
@@ -90,8 +91,8 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
     stale.set(at, held);
     if (Date.now() - held.since < STALE_HOLD) throw e;
     fence();
-    line = `${e.message}, labelled ${names.needsHuman}: merge ${base} into it, or merge it yourself`;
-    ownerTakes(a, line, 'owner merge');
+    line = `${named}${e.message}, labelled ${names.needsHuman}: merge ${base} into it, or merge it yourself`;
+    ownerTakes(a, line, step);
     return line;
   }
   const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
@@ -99,17 +100,15 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   const manifests = typeof landed === 'string' || typeof files === 'string' ? { changes: [], added: [] } : manifestHolds(repo, landed.files, landed.base, landed.merge);
   // The level of the merge row: a high-grade merge and merge.before holds are judged at critical.
   const mergeAt = levelFor(cfg.answers, 'merge');
-  const hold = mergeHold(files, typeof links === 'string' ? [] : links, manifests.changes, cfg.sensitivePaths, { sensitive: levelFor(cfg.answers, 'sensitivePaths'), owned: ownerListsOf(cfg), merge: mergeAt, dependencies: levelFor(cfg.answers, 'dependencies'), dependencyScope: cfg.scopes.dependencies }, d.pass === true, manifests.added, release);
-  // No grade holds the default branch red for its own fix; a fix the owner must merge is named as the fix, and its notice says so at once.
+  const hold = mergeHold(files, typeof links === 'string' ? [] : links, manifests.changes, cfg.sensitivePaths, { sensitive: levelFor(cfg.answers, 'sensitivePaths'), owned: ownerListsOf(cfg), merge: mergeAt, dependencies: levelFor(cfg.answers, 'dependencies'), dependencyScope: cfg.scopes.dependencies }, manifests.added, release);
   // A bot's pull request, maybe the App's, waits for its login: graded without it, the App's would read as another author's;
   // so does a red fix branch's, which may be the App's own fix.
-  if (appUnread(pr) && ((hold.owner === null && d.fix !== 'own') || redFixes.includes(pr.headRefName))) throw new NextPoll('not graded: the GitHub App bot login was not read this poll');
+  if (appUnread(pr) && (hold.owner === null || redFixes.includes(pr.headRefName))) throw new NextPoll('not graded: the GitHub App bot login was not read this poll');
   // A pull request whose issue a kaizen proposal was filed as goes to the owner whatever its grade, at every level. A proposals.jsonl
   // that cannot be read throws: no pull request merges until it can.
   const filed = hold.owner === null ? kaizenIssues() : new Set<string>();
-  const grades = hold.owner === null && d.fix !== 'own';
-  const issues: ReturnType<typeof issuesOfPull> = grades || filed.size ? issuesOfPull(repo, pr, poll.jobs, flowRuns) : new Map();
-  const own = grades ? mergeGrade(repo, pr, issues, poll.jobs, flowRuns, labelledCritical, poll.self ?? '', repoBot) : null;
+  const issues: ReturnType<typeof issuesOfPull> = hold.owner === null ? issuesOfPull(repo, pr, poll.jobs, flowRuns) : new Map();
+  const own = hold.owner === null ? mergeGrade(repo, pr, issues, poll.jobs, flowRuns, labelledCritical, poll.self ?? '', repoBot) : null;
   const kaizen = [...issues.keys()].filter((ref) => filed.has(ref));
   const graded: Graded | null = kaizen.length ? { grade: 'high', reasons: [`${kaizen.join(', ')} is a filed kaizen proposal`, ...(own?.reasons ?? [])], lines: own?.lines ?? [] } : own;
   const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
@@ -117,33 +116,32 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   // The owner approved the owner gate of this head: it merges past its high grade.
   const approvedHigh = graded?.grade === 'high' && approved(pr.headRefOid);
   let holds: Hold[] = [];
-  const fixOf = d.fix ? `the fix of red ${base}, ` : '';
-  const step = d.fix ? 'red default branch' : 'owner merge';
   if (hold.owner !== null) {
-    line = `not merged, labelled ${names.needsHuman}: ${fixOf}${hold.owner}`;
+    line = `not merged, labelled ${names.needsHuman}: ${named}${hold.owner}`;
     ownerTakes(a, line, step);
   } else if (graded?.grade === 'high' && (mergeAt !== 'never' || kaizen.length > 0) && !approvedHigh) {
     // The comment first, once per head: one that fails leaves the label off, so the next poll posts it.
     if (!lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
     fence();
-    line = `not merged, labelled ${names.needsHuman}: ${kaizen.length ? fixOf : ''}${why}`;
+    line = `not merged, labelled ${names.needsHuman}: ${named}${why}`;
     // The owner gate of the head, in the run that holds it, where one does and waits at no gate of its own: one decision at a time.
     const held = holder();
     if (held && !held.waits) ownerGate(held, repo, pr.number, pr.headRefOid, why);
-    ownerTakes(a, line, kaizen.length ? step : 'owner merge');
-  } else if (graded?.grade === 'medium' && !inHours(cfg.mergeHours, new Date())) {
+    ownerTakes(a, line, step);
+  } else if (graded?.grade === 'medium' && cfg.mergeHours !== false && d.fix === undefined && !inHours(cfg.mergeHours, new Date())) {
+    // A red default branch holds every other merge, so its fix waits for no hours.
     line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;
   } else if ((holds = mergeHolds(cfg.flow.points.merge.before, { repo, pr: pr.number, head: pr.headRefOid, tree: () => { fetchBranches(hookFreeGit(clone()), pr); return verifiedTree(clone(), pr.headRefOid); }, base: { ref: base, sha: tip }, files: (files as ComparedFile[]).map((f) => f.path) }, (text) => note(poll, `${at} merge.before`, text, 'warn'))).length && (mergeAt !== 'never' || holds.some((h) => h.step.atNever === 'hold'))) {
     // At never only the steps set to hold keep it open, with one comment per head; elsewhere the owner takes it. Its steps ran
     // since the fence above.
     fence();
-    const named = (mergeAt === 'never' ? holds.filter((h) => h.step.atNever === 'hold') : holds).map(holdLine).join('; ');
+    const steps = (mergeAt === 'never' ? holds.filter((h) => h.step.atNever === 'hold') : holds).map(holdLine).join('; ');
     if (mergeAt === 'never') {
-      if (!lastPost(all, poll.self ?? '', `${MERGE_HELD} ${pr.headRefOid}:`)) comment(repo, pr.number, `${MERGE_HELD} ${pr.headRefOid}: ${named}. It stays open while these steps hold, also where nobody is asked.`);
-      line = `not merged: merge.before held by ${named}`;
+      if (!lastPost(all, poll.self ?? '', `${MERGE_HELD} ${pr.headRefOid}:`)) comment(repo, pr.number, `${MERGE_HELD} ${pr.headRefOid}: ${steps}. It stays open while these steps hold, also where nobody is asked.`);
+      line = `not merged: merge.before held by ${steps}`;
     } else {
-      line = `not merged, labelled ${names.needsHuman}: merge.before held by ${named}`;
-      ownerTakes(a, line, 'owner merge');
+      line = `not merged, labelled ${names.needsHuman}: ${named}merge.before held by ${steps}`;
+      ownerTakes(a, line, step);
     }
   } else return landMerge(a, way, { hold, graded, why, approvedHigh, holds });
   return line;
@@ -180,11 +178,6 @@ function landMerge(a: PullAct, { queue, stacked }: MergeWay, { hold, graded, why
     if (release?.passes) {
       line += '; actions.release took the merge of a release pull request';
       mergedAtNever({ repo, n: pr.number, kind: 'release merge', ask: 'never', reason: 'a release pull request' }, `${TOOK} the merge of this release pull request instead of asking (actions.release). Review the release yourself.`, (e) => note(poll, `${at} release merge comment`, `not posted: ${message(e)}`, 'warn'));
-    }
-    // The watcher's own red fix past sensitive paths says so once, after the merge.
-    if (hold.passed !== null) {
-      line += `; the fix of red ${base} merged past ${hold.passed}`;
-      try { comment(repo, pr.number, `This fix of red \`${base}\` merged past ${hold.passed}: the watcher's own fix flow run's, ${reviewAfterOf('critical', cfg) ? 'reviewed as critical work and ' : ''}green at ${pr.headRefOid} with every check that fails on \`${base}\`. Review it yourself.`); } catch (e) { note(poll, `${at} red fix comment`, `not posted: ${message(e)}`, 'warn'); }
     }
   }
   return line;

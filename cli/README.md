@@ -11,7 +11,7 @@ npm install --global @cedarloom/cli
 It needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, and the plugin `cedarloom@cedarloom` installed in the plugin agent (`pluginAgent` in your user config): `claude` (Claude Code, the default), `codex`, `antigravity` or `copilot`. The command reads that key from the user config file itself; without the file or the key it takes `claude`, and any other value is refused. It finds the install by agent:
 
 - `claude`: the user-scope install (scope "user") in Claude Code's `installed_plugins.json`, in `$CLAUDE_CODE_PLUGIN_CACHE_DIR` when set, else in `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins`.
-- `codex`: the newest version folder of Codex's plugin cache, `${CODEX_HOME:-~/.codex}/plugins/cache/cedarloom/cedarloom/<version>`.
+- `codex`: the version folder Codex loads from its plugin cache, `${CODEX_HOME:-~/.codex}/plugins/cache/cedarloom/cedarloom/<version>`: `local`, else the highest version.
 - `antigravity`: the plugin's `path` in `agy plugin list --json`.
 - `copilot`: `${COPILOT_HOME:-~/.copilot}/installed-plugins/cedarloom/cedarloom`.
 
@@ -54,11 +54,11 @@ A command given `--json` that fails without printing its document prints one lin
 | Code | Parameters | When |
 | --- | --- | --- |
 | `usage` | `reason` | The arguments, or the draft trigger they name, are wrong; `reason` says why or what the command takes. |
-| `failed` | none | Any failure without a code of its own, some wrong arguments that only the plugin's script checks included; stderr says why. |
+| `failed` | none | Any failure without a code of its own, some wrong arguments that only the plugin's script checks included, such as a wrong `--since` of `tasks` or `logs`; stderr says why. |
 | `flow.unknown` | `id` | No flow template has this id. |
 | `flow.conflict` | `id`, `expected`, `actual` | The saved template is not the one `--expect` names; each is a `planHash`, or `none` for no template. |
 | `flow.invalid` | `reason`, `step` | A template, or a write of one, is refused; `step` is the id of the step the reason names, absent without one. |
-| `run.unknown` | `run` | `run show`: no run has this id. |
+| `run.unknown` | `run` | `run show`, `run log`: no run has this id. |
 | `trigger.unknown` | `name` | No trigger has this name. |
 | `extension.installed` | `id` | The extension is in the store already. |
 | `extension.id-mismatch` | `expected`, `actual` | The manifest at the source declares another id than the one asked for. |

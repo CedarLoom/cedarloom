@@ -9452,7 +9452,7 @@ export interface components {
     };
     ExtensionApproveInput: {
       confirm: true | string;
-      commit?: string;
+      commit: string;
     };
     ExtensionConfirmInput: {
       /** @constant */
@@ -9466,6 +9466,10 @@ export interface components {
         layer: 'default' | 'user' | 'owner' | 'local' | 'project';
         builtin: boolean;
         enabled: boolean;
+        /** @enum {string} */
+        enabledLayer: 'default' | 'user' | 'owner' | 'local' | 'project';
+        /** @enum {string} */
+        flowLayer: 'default' | 'user' | 'owner' | 'local' | 'project';
         supported: boolean;
         unsupportedReason: string | null;
         cursor: string | null;
@@ -13410,7 +13414,7 @@ export interface components {
     };
     ExtensionApprove: {
       confirm: true | string;
-      commit?: string;
+      commit: string;
     };
     ExtensionConfirm: {
       /** @constant */
@@ -13424,6 +13428,10 @@ export interface components {
         layer: 'default' | 'user' | 'owner' | 'local' | 'project';
         builtin: boolean;
         enabled: boolean;
+        /** @enum {string} */
+        enabledLayer: 'default' | 'user' | 'owner' | 'local' | 'project';
+        /** @enum {string} */
+        flowLayer: 'default' | 'user' | 'owner' | 'local' | 'project';
         supported: boolean;
         unsupportedReason: string | null;
         cursor: string | null;

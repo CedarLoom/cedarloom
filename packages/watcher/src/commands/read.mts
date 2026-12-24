@@ -9,7 +9,7 @@ import { CAPS as DEFAULT_CAPS, type Metric, onOf } from '@cedarloom/shared/metri
 import { NEEDS_HUMAN } from '@cedarloom/shared/ranks';
 import { readMachine } from '../capacity.mts';
 import { applied, capOf, type Caps } from '../caps.mts';
-import { cloneDir, DIR, HOUR, isClone, isUp, type Job, lead, loader, message, readJobs, readJson, rememberAll, RESOURCES, watchEntries, type Watcher, WATCHER } from '../common.mts';
+import { cloneDir, DIR, HOUR, isClone, isUp, type Job, lead, loader, message, readDisk, readJobs, readJson, rememberAll, RESOURCES, watchEntries, type Watcher, WATCHER } from '../common.mts';
 import { waitsOn } from '../ends.mts';
 import { memory } from '../memory-use.mts';
 import { heldFiles, type OwnerLists } from '../merge/hold.mts';
@@ -45,6 +45,8 @@ export function status() {
     scopes: (w?.scopes ?? []).map((s) => (running === null && 'room' in s ? { ...s, room: null } : s)), machine, log,
     started: isUp(w) ? w.at ?? null : null, supervisor: isUp(sup) ? { pid: sup.pid, started: sup.at ?? null } : null, runs: runsOf(text, Date.now(), isUp(w) && w.level !== 'off'),
     ...(atNever ? { needsHuman: 'never' } : {}),
+    // Null before the first cleanup.
+    leftovers: readDisk(),
   };
 }
 

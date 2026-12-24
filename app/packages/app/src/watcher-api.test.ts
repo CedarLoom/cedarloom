@@ -150,7 +150,7 @@ describe('the last answer of a slow read', () => {
   it('answers a slow read at once with its last answer and its age while a fresh read runs', async () => {
     const answers: Record<string, string | Promise<string>> = { [DOCTOR]: JSON.stringify(checks('pass')) };
     const { get, later } = await served(answers);
-    expect(await get('/api/setup')).toEqual([200, checks('pass'), undefined, undefined]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '0', undefined]);
     answers[DOCTOR] = new Promise<string>(() => undefined);
     later(61_500);
     expect(await get('/api/setup')).toEqual([200, checks('pass'), '61', undefined]);
@@ -206,7 +206,7 @@ describe('the reads that crawl GitHub', () => {
     async (url, line, printed, body) => {
       const answers: Record<string, string> = { [line]: printed };
       const { get, later } = await served(answers);
-      expect(await get(url)).toEqual([200, body, undefined, undefined]);
+      expect(await get(url)).toEqual([200, body, '0', undefined]);
       answers[line] = '';
       later(59_000);
       expect(await get(url)).toEqual([200, body, '59', undefined]);
@@ -269,7 +269,7 @@ describe('a first read that failed', () => {
     later(59_000);
     expect(await get('/api/setup')).toEqual([502, refusal, undefined, undefined]);
     later(1000);
-    expect(await get('/api/setup')).toEqual([200, checks('pass'), undefined, undefined]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '0', undefined]);
   });
 
   it('throws the error of a first read that threw, then answers api.internal for a minute without reading again', async () => {
@@ -284,7 +284,7 @@ describe('a first read that failed', () => {
     expect(await get('/api/setup')).toEqual([500, { code: 'api.internal', params: {} }, undefined, undefined]);
     expect(commands(ran)).toEqual(['doctor']);
     later(1000);
-    expect(await get('/api/setup')).toEqual([200, checks('pass'), undefined, undefined]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '0', undefined]);
   });
 });
 
@@ -497,7 +497,7 @@ describe('a pause or resume', () => {
   it('pauses a repository, answers with what cedarloom printed and reads the watched repositories anew', async () => {
     const answers = { 'cedarloom pause acme/site': 'paused acme/site\n', [LIST]: watching(false) };
     const { send, get, ran, later } = await served(answers);
-    expect(await get('/api/watcher/repos')).toEqual([200, watched(false), undefined, undefined]);
+    expect(await get('/api/watcher/repos')).toEqual([200, watched(false), '0', undefined]);
     later(10_000);
     answers[LIST] = watching(true);
     expect(await send('POST', '/api/watcher/pause', { repo: 'acme/site' })).toEqual([
@@ -1102,6 +1102,23 @@ describe('the cost route', () => {
     ]);
     expect(commands(ran)).toEqual(['measures', 'measures', 'tasks']);
   });
+
+  it('answers a window and scope again at once with its age while a fresh read runs, and another scope with its own', async () => {
+    const none = { periods: [], rows: [], tasks: [], repos: [] };
+    const answers: Record<string, string | Promise<string>> = {
+      'cedarloom measures --json --since 7d --by day': '[]',
+      'cedarloom measures --json --since 7d --rows': '[]',
+      'cedarloom tasks --json': '[]',
+      'cedarloom measures --json --since 7d --by day --repo acme/site': '[]',
+      'cedarloom measures --json --since 7d --rows --repo acme/site': '[]',
+    };
+    const { get, later } = await served(answers);
+    expect(await get('/api/cost?since=7d&by=day')).toEqual([200, none, '0', undefined]);
+    later(61_000);
+    expect(await get('/api/cost?since=7d&by=day&repo=acme/site')).toEqual([200, none, '0', undefined]);
+    answers['cedarloom tasks --json'] = new Promise<string>(() => undefined);
+    expect(await get('/api/cost?since=7d&by=day')).toEqual([200, none, '61', undefined]);
+  });
 });
 
 // The measures of a window as both `--by day` and the window alone print them, so Cost and Flow read the same lines.
@@ -1417,7 +1434,7 @@ describe('the usage report', () => {
     const answers: Record<string, string | Promise<string>> = { [line]: JSON.stringify(data) };
     const { get, ran, later } = await served(answers);
     const none = { sessions: [], tokens: [], calls: [], tasks: [], held: [], mishaps: [] };
-    expect(await get('/api/report?since=30d')).toEqual([200, none, undefined, undefined]);
+    expect(await get('/api/report?since=30d')).toEqual([200, none, '0', undefined]);
     answers[line] = new Promise<string>(() => undefined);
     later(61_000);
     expect(await get('/api/report?since=30d')).toEqual([200, none, '61', undefined]);
@@ -1752,10 +1769,9 @@ const featureDetailsOf = (bench: boolean, layer: string, alertsFix: boolean) => 
     project: 'off-only',
     offWins: true,
     parts: [
-      detailPart('alerts.fix', ALL_SCOPES, 'off-only', {
+      detailPart('flow.triggers.alerts.enabled', ALL_SCOPES, 'off-only', {
         value: alertsFix,
         layer: alertsFix ? 'owner' : 'default',
-        offWins: true,
       }),
     ],
   },
@@ -1881,8 +1897,8 @@ describe('organization scope feature and part switches', () => {
   it.each([
     [{ feature: 'bench', scope: 'owner', on: true }, 'cedarloom config set --scope owner features.bench true'],
     [
-      { feature: 'alerts', part: 'alerts.fix', scope: 'owner', on: true },
-      'cedarloom config set --scope owner alerts.fix true',
+      { feature: 'alerts', part: 'flow.triggers.alerts.enabled', scope: 'owner', on: true },
+      'cedarloom config set --scope owner flow.triggers.alerts.enabled true',
     ],
     [
       { feature: 'schedules', part: 'flow.triggers.maintain.enabled', scope: 'owner', on: true },
@@ -1903,18 +1919,21 @@ describe('organization scope feature and part switches', () => {
     expect(commands(ran)).toEqual(['watch list', ...SWITCH]);
   });
 
-  it('refuses switching alerts.fix on in project scope and refuses top-level schedules', async () => {
+  it('refuses switching flow.triggers.alerts.enabled on in project scope and refuses top-level schedules', async () => {
     const { send, ran } = await served({ [SCHEMA]: schemaOf, [SHOW]: shownFeatures(false, 'default'), ...IN_APP });
     expect(
       await send('POST', '/api/features/switch?clone=acme/app', {
         feature: 'alerts',
-        part: 'alerts.fix',
+        part: 'flow.triggers.alerts.enabled',
         scope: 'project',
         on: true,
       }),
     ).toEqual([
       409,
-      { code: 'config.scope', params: { key: 'alerts.fix', scope: 'project', reason: 'off_only', layer: 'default' } },
+      {
+        code: 'config.scope',
+        params: { key: 'flow.triggers.alerts.enabled', scope: 'project', reason: 'off_only', layer: 'default' },
+      },
     ]);
     expect(
       await send('POST', '/api/features/switch?clone=acme/app', { feature: 'schedules', scope: 'owner', on: true }),
@@ -2477,11 +2496,11 @@ describe('POST /api/fix', () => {
       'cedarloom stop': 'watcher: stopped\n',
       'cedarloom start': 'watcher: started\n',
     });
-    expect(await get('/api/watcher')).toEqual([200, { output: 'running\n' }, undefined, undefined]);
+    expect(await get('/api/watcher')).toEqual([200, { output: 'running\n' }, '0', undefined]);
     expect(await send('POST', '/api/fix', { kind: 'watcher-stop' })).toEqual([200, { output: 'watcher: stopped\n' }]);
-    expect(await get('/api/watcher')).toEqual([200, { output: 'stopped\n' }, undefined, undefined]);
+    expect(await get('/api/watcher')).toEqual([200, { output: 'stopped\n' }, '0', undefined]);
     expect(await send('POST', '/api/fix', { kind: 'watcher-start' })).toEqual([200, { output: 'watcher: started\n' }]);
-    expect(await get('/api/watcher')).toEqual([200, { output: 'running again\n' }, undefined, undefined]);
+    expect(await get('/api/watcher')).toEqual([200, { output: 'running again\n' }, '0', undefined]);
   });
 
   it('rejects unknown fix kinds, an update, which runs only with the version check of POST /api/cli/update, or flag-like config values with 400 and runs nothing', async () => {
@@ -2708,6 +2727,8 @@ const PLUGIN_BASE = {
   actions: [],
   settings: [],
 };
+// What ext add --json prints, as far as the app reads it.
+const ADDED = `${JSON.stringify({ commit: PLUGIN_BASE.commit })}\n`;
 const pluginRow = (id: string, approved: boolean, catalog: 'match' | 'unlisted', source: string) => ({
   ...PLUGIN_BASE,
   id,
@@ -2720,21 +2741,19 @@ describe('plugins page install routes', () => {
   it('serves the catalog and installs approved and URL extensions', async () => {
     const url = 'https://github.com/acme/cedarloom-notes.git';
     const standup = pluginRow('standup', false, 'unlisted', 'https://github.com/acme/cedarloom-standup.git');
-    const addedPending = pluginRow('changelog', false, 'match', 'https://github.com/CedarLoom/cedarloom-changelog.git');
     const added = pluginRow('changelog', true, 'match', 'https://github.com/CedarLoom/cedarloom-changelog.git');
     const notesApproved = pluginRow('notes', true, 'unlisted', url);
     const { get, send } = await served({
       'cedarloom ext list --catalog --json': JSON.stringify(PLUGIN_CATALOG),
       'cedarloom ext list --json': [
         JSON.stringify([standup]),
-        JSON.stringify([standup, addedPending]),
         JSON.stringify([standup, added]),
         JSON.stringify([standup, added, notesApproved]),
       ],
-      'cedarloom ext add changelog': 'added\n',
-      'cedarloom ext approve changelog --yes': 'Approved changelog.\n',
-      [`cedarloom ext add ${url} --id notes --json`]: '{"id":"notes"}\n',
-      'cedarloom ext approve notes --confirm notes': 'Approved notes.\n',
+      'cedarloom ext add changelog --json': ADDED,
+      [`cedarloom ext approve changelog --commit ${PLUGIN_BASE.commit} --yes`]: 'Approved changelog.\n',
+      [`cedarloom ext add ${url} --id notes --json`]: ADDED,
+      [`cedarloom ext approve notes --commit ${PLUGIN_BASE.commit} --confirm notes`]: 'Approved notes.\n',
     });
 
     expect((await get('/api/extensions/catalog')).slice(0, 2)).toEqual([200, PLUGIN_CATALOG]);
@@ -2762,18 +2781,23 @@ describe('plugins page manage routes', () => {
     const standup = pluginRow('standup', false, 'unlisted', 'https://github.com/acme/cedarloom-standup.git');
     const changelog = pluginRow('changelog', true, 'match', 'https://github.com/CedarLoom/cedarloom-changelog.git');
     const both = JSON.stringify([standup, changelog]);
+    const { commit } = PLUGIN_BASE;
     const { send } = await served({
       'cedarloom ext list --json': [...Array.from({ length: 6 }, () => both), JSON.stringify([changelog])],
-      'cedarloom ext approve standup --confirm standup': 'Approved standup.\n',
+      [`cedarloom ext approve standup --commit ${PLUGIN_BASE.commit} --confirm standup`]: 'Approved standup.\n',
       'cedarloom ext update changelog': 'updated\n',
       'cedarloom ext remove standup': 'removed\n',
     });
 
-    expect(await send('POST', '/api/extensions/standup/approve', { confirm: true })).toEqual([
+    expect(await send('POST', '/api/extensions/standup/approve', { confirm: true, commit })).toEqual([
       409,
       { code: 'extension.confirm-id', params: { id: 'standup' } },
     ]);
     expect(await send('POST', '/api/extensions/standup/approve', { confirm: 'standup' })).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['commit'] } },
+    ]);
+    expect(await send('POST', '/api/extensions/standup/approve', { confirm: 'standup', commit })).toEqual([
       200,
       [standup, changelog],
     ]);
@@ -2799,13 +2823,13 @@ describe('plugins page concurrency', () => {
     const { send } = await served({
       'cedarloom ext list --json': [JSON.stringify([alphaApproved]), JSON.stringify([alphaApproved, betaApproved])],
       [`cedarloom ext add ${urlA} --id alpha --json`]: first.promise,
-      'cedarloom ext approve alpha --confirm alpha': 'Approved alpha.\n',
-      [`cedarloom ext add ${urlB} --id beta --json`]: '{"id":"beta"}\n',
-      'cedarloom ext approve beta --confirm beta': 'Approved beta.\n',
+      [`cedarloom ext approve alpha --commit ${PLUGIN_BASE.commit} --confirm alpha`]: 'Approved alpha.\n',
+      [`cedarloom ext add ${urlB} --id beta --json`]: ADDED,
+      [`cedarloom ext approve beta --commit ${PLUGIN_BASE.commit} --confirm beta`]: 'Approved beta.\n',
     });
     const reqA = send('POST', '/api/extensions/install-url', { url: urlA, id: 'alpha' });
     const reqB = send('POST', '/api/extensions/install-url', { url: urlB, id: 'beta' });
-    first.resolve('{"id":"alpha"}\n');
+    first.resolve(ADDED);
     expect(await Promise.all([reqA, reqB])).toEqual([
       [200, [alphaApproved]],
       [200, [alphaApproved, betaApproved]],

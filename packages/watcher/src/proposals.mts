@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { resolveConfig } from '@cedarloom/config/config';
+import { report } from '@cedarloom/shared/failure';
 import { help } from '@cedarloom/shared/help';
 import { ownImages } from '@cedarloom/shared/images';
 import { DISMISS_TYPES, dismissalReturns, type DismissType } from '@cedarloom/flow/journal';
@@ -669,6 +670,7 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   try {
     process.exitCode = runCli(process.argv.slice(2), console.log);
   } catch (e) {
+    report(e, e instanceof ProposalBadInput);
     console.error(escaped(firstLine(e)));
     process.exitCode = e instanceof ProposalBadInput ? 2 : 1;
   }

@@ -2,6 +2,7 @@
 import { scan } from '../arguments.mts';
 import { attentionMarks } from '../attention-marks.mts';
 import { command } from '../command.mts';
+import { isLeftovers, keptLines, leftoverLine } from '../leftovers.mts';
 import { installOf, PLUGIN, PLUGIN_AGENTS, pluginAgent, VERSION, watcher } from '../plugin.mts';
 import { type MemoryUse, resourceMachineLine, type Resources, sandboxNote, size, totalLine } from '../resource-lines.mts';
 import { type Counts, liveCounts, storedCounts, storedLine, type Watched } from '../status-counts.mts';
@@ -56,6 +57,7 @@ async function status(json: boolean) {
   const host = machineLine(s['machine']);
   if (host) console.log(host);
   if (memory?.warning) console.log(`memory warning: ${printable(memory.warning)}`);
+  if (isLeftovers(s['leftovers'])) for (const text of [leftoverLine(s['leftovers']), ...keptLines(s['leftovers'])]) console.log(text);
   console.log(`log: ${String(s['log'])}`);
   const marks = attentionCounts();
   if (marks) console.log(`attention: ${marks.seen} seen, ${marks.resolved} resolved`);

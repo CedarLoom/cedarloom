@@ -268,7 +268,7 @@ test('the features tab of Settings shows each automatic run under its feature an
       alerts: { ...afterBenchAuto.features.alerts, on: false, layer: 'owner' },
     },
   };
-  const afterAlertsFix = withPartOn(afterAlertsOff, 'alerts', 'alerts.fix', 'owner');
+  const afterAlertsFix = withPartOn(afterAlertsOff, 'alerts', 'flow.triggers.alerts.enabled', 'owner');
   const afterSchedule = withPartOn(afterAlertsFix, 'schedules', 'flow.triggers.maintain.enabled', 'owner');
   const sent = await featuresTab(
     page,
@@ -288,7 +288,9 @@ test('the features tab of Settings shows each automatic run under its feature an
     .getByRole('switch', { name: 'alerts', exact: true });
   await alerts.click();
   await expect(alerts).not.toBeChecked();
-  const alertsFix = page.getByRole('group', { name: 'alerts.fix' }).getByRole('switch', { name: 'alerts.fix' });
+  const alertsFix = page
+    .getByRole('group', { name: 'flow.triggers.alerts.enabled' })
+    .getByRole('switch', { name: 'flow.triggers.alerts.enabled' });
   await alertsFix.click();
   await expect(alertsFix).toBeChecked();
   const maintain = page
@@ -299,7 +301,7 @@ test('the features tab of Settings shows each automatic run under its feature an
   expect(sent).toEqual([
     { feature: 'bench', part: 'bench.auto', scope: 'user', on: true },
     { feature: 'alerts', scope: 'owner', on: false },
-    { feature: 'alerts', part: 'alerts.fix', scope: 'owner', on: true },
+    { feature: 'alerts', part: 'flow.triggers.alerts.enabled', scope: 'owner', on: true },
     { feature: 'schedules', part: 'flow.triggers.maintain.enabled', scope: 'owner', on: true },
   ]);
 });

@@ -51,7 +51,7 @@ test('setup advice: a plugin its marketplace no longer lists, and a skill and a 
   writeFileSync(join(claude, 'settings.json'), JSON.stringify({ enabledPlugins: { 'helper@hub': true } }));
   writeFileSync(join(claude, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: {
     'old-helper@hub': [{ scope: 'user', installPath: join(home, 'none'), version: '0.3.0' }],
-    'helper@hub': [{ scope: 'user', installPath: helper, version: '1.0.0' }],
+    'helper@hub': [null, { scope: 'user', installPath: helper, version: '1.0.0' }],
   } }));
   const skill = (name: string, days: number) => {
     mkdirSync(join(claude, 'skills', name), { recursive: true });

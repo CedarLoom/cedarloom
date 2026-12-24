@@ -24,7 +24,7 @@ test('alerts: each alert is acted on once, and again only once it gets a fix', (
   assert.deepEqual(poll(read), { fixes: [], reports: [] });
 });
 
-test('alerts: with alerts.fix off no worker starts: each fixable alert gets an owner issue, and one a Dependabot pull request covers stays covered', () => {
+test('alerts: with the trigger alerts off no worker starts: each fixable alert gets an owner issue, and one a Dependabot pull request covers stays covered', () => {
   const read = { dependabot: [dependabot(1, '4.17.21'), dependabot(2, '1.3.0', 'left-pad'), dependabot(3, null, 'chalk')] };
   const open = [{ number: 9, headRefName: 'dependabot/npm_and_yarn/left-pad-1.3.0', title: 'x', author: { login: 'app/dependabot' } }];
   const { fixes, covered, reports } = todo(triage('Owner/Repo', read, githubLinks), () => false, open, false);

@@ -4,8 +4,8 @@ import { command } from '../command.mts';
 import { forward } from '../forward.mts';
 import { pluginScript } from '../plugin.mts';
 
-// ext's arguments: add <git url | catalog id> [--id <id>] [--commit <sha>] [--json], list [--json] [--catalog], approve <id> [--yes | --confirm <id>],
-// update <id> [--commit <sha>], set <id> <key> <value>, grant <id> <action>, revoke <id> <action>, run <id> <command> [--row <json>] [--input <json>] [--confirm] [--json], view <id> <view>
+// ext's arguments: add <git url | catalog id> [--id <id>] [--commit <sha>] [--json], list [--json] [--catalog],
+// approve <id> [--commit <sha>] [--yes | --confirm <id>], update <id> [--commit <sha>], set <id> <key> <value>, grant <id> <action>, revoke <id> <action>, run <id> <command> [--row <json>] [--input <json>] [--confirm] [--json], view <id> <view>
 // [--json], remove <id>.
 // ext.mts checks the URL, commit, catalog, command, setting, row, input and id values.
 function ext(args: string[]): Ext {
@@ -19,7 +19,7 @@ function ext(args: string[]): Ext {
   };
   if (sub === 'add') return form('ext add <git url | catalog id> [--id <id>] [--commit <sha>] [--json]', { id: plain, commit: plain, json: {} }, 1);
   if (sub === 'list') return form('ext list [--json] [--catalog]', { json: {}, catalog: {} }, 0);
-  if (sub === 'approve') return form('ext approve <id> [--yes | --confirm <id>]', { yes: {}, confirm: plain }, 1, (s) => s.has('yes') && s.has('confirm'));
+  if (sub === 'approve') return form('ext approve <id> [--commit <sha>] [--yes | --confirm <id>]', { commit: plain, yes: {}, confirm: plain }, 1, (s) => s.has('yes') && s.has('confirm'));
   if (sub === 'update') return form('ext update <id> [--commit <sha>]', { commit: plain }, 1);
   if (sub === 'set') {
     if (rest.length !== 3 || !rest[0] || rest[0].startsWith('-') || !rest[1] || rest[1].startsWith('-') || !rest[2]) {
@@ -41,7 +41,7 @@ function ext(args: string[]): Ext {
     if (rest.length !== 1 || !rest[0] || rest[0].startsWith('-')) throw new Usage('ext remove <id>');
     return { name: 'ext', args };
   }
-  throw new Usage('ext add <git url | catalog id> [--id <id>] [--commit <sha>] [--json], ext list [--json] [--catalog], ext approve <id> [--yes | --confirm <id>], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext grant <id> <action> [--commit <sha>], ext revoke <id> <action>, ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json], ext view <id> <view> [--json] or ext remove <id>');
+  throw new Usage('ext add <git url | catalog id> [--id <id>] [--commit <sha>] [--json], ext list [--json] [--catalog], ext approve <id> [--commit <sha>] [--yes | --confirm <id>], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext grant <id> <action> [--commit <sha>], ext revoke <id> <action>, ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json], ext view <id> <view> [--json] or ext remove <id>');
 }
 
 // The first argument after the subcommand that is no flag and no flag's value, else the first that is no flag.
@@ -56,8 +56,9 @@ export default command({
                                    manifest declares another id is refused and nothing is installed
   ext list [--json] [--catalog]    each installed extension's id, version, commit, approval, catalog status, source and contributions,
                                    or the approved catalog with --catalog
-  ext approve <id> [--yes | --confirm <id>]
-                                   show an installed extension's source, commit, catalog status and contributions, then approve it
+  ext approve <id> [--commit <sha>] [--yes | --confirm <id>]
+                                   show an installed extension's source, commit, catalog status and contributions, then approve it,
+                                   with --commit only while it is installed at that commit
                                    (--yes only for an exact catalog match; unlisted or different commits require typing the id or --confirm <id>)
   ext update <id> [--commit <sha>] fetch a new commit for an installed extension, check its manifest and reset approval when changed
   ext set <id> <key> <value>       validate a JSON setting value against an installed extension's settings schema and store it in the user-scope store

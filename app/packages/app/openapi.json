@@ -7080,7 +7080,7 @@
           },
           "commit": { "type": "string", "pattern": "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$" }
         },
-        "required": ["confirm"],
+        "required": ["confirm", "commit"],
         "additionalProperties": false
       },
       "ExtensionConfirmInput": {
@@ -7102,6 +7102,8 @@
                 "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "builtin": { "type": "boolean" },
                 "enabled": { "type": "boolean" },
+                "enabledLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                "flowLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "supported": { "type": "boolean" },
                 "unsupportedReason": { "type": ["string", "null"] },
                 "cursor": { "type": ["string", "null"] },
@@ -7174,6 +7176,8 @@
                 "layer",
                 "builtin",
                 "enabled",
+                "enabledLayer",
+                "flowLayer",
                 "supported",
                 "unsupportedReason",
                 "cursor",
@@ -15462,7 +15466,7 @@
           },
           "commit": { "type": "string", "pattern": "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$" }
         },
-        "required": ["confirm"],
+        "required": ["confirm", "commit"],
         "additionalProperties": false
       },
       "ExtensionConfirm": {
@@ -15484,6 +15488,8 @@
                 "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "builtin": { "type": "boolean" },
                 "enabled": { "type": "boolean" },
+                "enabledLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                "flowLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "supported": { "type": "boolean" },
                 "unsupportedReason": { "type": ["string", "null"] },
                 "cursor": { "type": ["string", "null"] },
@@ -15556,6 +15562,8 @@
                 "layer",
                 "builtin",
                 "enabled",
+                "enabledLayer",
+                "flowLayer",
                 "supported",
                 "unsupportedReason",
                 "cursor",
