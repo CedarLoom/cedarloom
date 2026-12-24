@@ -88,11 +88,12 @@ const baseOf = (run: BenchRun): string => JSON.stringify([keyOf(run.configuratio
 
 /**
  * The rows of the runs, as `cedarloom bench report` splits them: a configuration and the models it ran, so an alias that moved to
- * a new model is not pooled with the old one, nor a reviewer's. A run that failed before its models were read, and a planned run, go to
- * the configuration's newest row.
+ * a new model is not pooled with the old one, nor a reviewer's. A failed run, which counts in no cell, and a planned run go to the
+ * configuration's newest row.
  */
 const rowsOf = (runs: readonly BenchRun[]): { of: (run: BenchRun) => Row; newest: (planned: Configuration) => Row } => {
-  const reviewed = runs.filter((run) => run.configuration.review !== undefined && run.reviewModels !== undefined);
+  const counting = counted(runs);
+  const reviewed = counting.filter((run) => run.configuration.review !== undefined && run.reviewModels !== undefined);
   const split = new Set(
     [...Map.groupBy(reviewed, baseOf)]
       .filter(([, own]) => new Set(own.map(({ reviewModels }) => reviewModels?.join('+'))).size > 1)
@@ -105,14 +106,13 @@ const rowsOf = (runs: readonly BenchRun[]): { of: (run: BenchRun) => Row; newest
     const review = run.reviewModels?.join('+') ?? 'unread';
     return { key: `${base} ${review}`, label: `${label} review [${review}]`, configuration: run.configuration };
   };
-  const named = runs.filter(({ error, models }) => error === null || models !== undefined);
-  const last = new Map(named.map((run) => [keyOf(run.configuration), own(run)]));
+  const last = new Map(counting.map((run) => [keyOf(run.configuration), own(run)]));
   const newest = (configuration: Configuration): Row => {
     const key = keyOf(configuration);
     return last.get(key) ?? { key, label: labelOf(configuration), configuration };
   };
   return {
-    of: (run) => (run.error !== null && run.models === undefined ? newest(run.configuration) : own(run)),
+    of: (run) => (run.error === null ? own(run) : newest(run.configuration)),
     newest,
   };
 };
