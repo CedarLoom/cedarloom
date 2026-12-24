@@ -213,7 +213,8 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
       },
     });
     if (settled === 'returned') endFlowRun(runId, 'done', undefined, hooks);
-    else if (stale !== null) endFlowRun(runId, 'stopped', `already done: ${stale}`, hooks);
+    // A pull request the run opened before goes to the owner, as an escalated run's does (runs/ended.mts leavePullRequest).
+    else if (stale !== null) endFlowRun(runId, state.pr === null ? 'stopped' : 'escalated', `already done: ${stale}`, hooks);
     // A run that ends not ready says what the ready check found, which `cedarloom run show` prints.
     else if (out.status === 'done' && endsNow(out.terminalOutcome, out.terminalStepId)) endFlowRun(runId, out.terminalOutcome, out.terminalOutcome === 'not-ready' ? reduceRun(runId, readJournal(runId).events).steps.at(-1)?.reason : undefined, hooks);
   } catch (e) {

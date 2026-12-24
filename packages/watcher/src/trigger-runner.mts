@@ -405,7 +405,7 @@ function issueStart(item: Item, repo: string, home: string, n: number, closed: b
   const trust = issueTrust({ repo, home, cfg, appBot: poll.appBot, writes });
   // A bot's text while the App bot login is unread may be the App's: it waits for the next poll.
   if (!trust.counts(item)) return trust.waits(item) ? { hold: 'the GitHub App bot login was not read this poll' } : { skip: UNTRUSTED };
-  return { body: item.body, title: item.title, labels: item.labels.map((l) => l.name), ...(item.state === 'OPEN' ? {} : { closed: true }) };
+  return { body: item.body, title: item.title, labels: item.labels.map((l) => l.name), ...(closed ? { closed: true } : {}) };
 }
 
 // Pull request n of repo, pr as read again as the run starts. Only an open one the watcher's login opened into the default branch base

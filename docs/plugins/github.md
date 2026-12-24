@@ -221,12 +221,12 @@ node plugins/cedarloom/skills/workflow/scripts/wait-checks.mts <pr> [-R <owner/r
 Before the review and before the pull request, a session whose task has an issue checks that no one else has done the work, in its branch's checkout.
 
 ```sh
-node plugins/cedarloom/skills/workflow/scripts/stale.mts <owner/repo#n | KEY-n>
+node plugins/cedarloom/skills/workflow/scripts/stale.mts <owner/repo#n | KEY-n> [<branch>]
 ```
 
 An issue of an outside tracker that `providers.issueMap` names, by its path or key, is read through that tracker's provider.
 
-- Exit 1, with the reason: the issue is closed, or an open or merged pull request of the repository closes it from another branch whose head is not the checkout's HEAD or before it. The task ends as done.
+- Exit 1, with the reason: the issue is closed, or an open pull request of the repository closes it from another branch whose head is not the checkout's HEAD or before it. The task ends as done. `<branch>` names the checkout's branch where its HEAD is detached. A merged pull request says nothing of an open issue, which may have been opened again.
 - Otherwise it fetches the default branch and prints its commits since the merge base that touch a file the branch changed, one line each, and exits 0. Listed commits mean the session merges the default branch in.
 - Exit 3: the issue does not exist.
 - Exit 2: a usage error, or a failed gh or git call.

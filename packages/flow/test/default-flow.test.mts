@@ -46,7 +46,7 @@ const SPINE = {
 // A routine change the behavior-free script passes (approved) goes from the stale check to the gate without its review.
 const ROUTINE = { ...SPINE, stale: { ok: 'behavior', ...STALE }, behavior: { approved: 'gate', ok: 'review', fail: 'review' } };
 // Review 0 runs no review, security review, fix or recheck, so nothing escalates.
-// The gates' re-review edges land on the stale check, as the review and recheck they lead to drop.
+// The gates' re-review edges land on the gate, as the review and recheck they lead to drop.
 const { review: _r, fix: _f, recheck: _c, escalated: _e, ...NO_REVIEW } = { ...SPINE, stale: { ok: 'gate', ...STALE }, gate: { ...SPINE.gate, findings: 'gate', retry: 'gate' }, merge: { ...SPINE.merge, findings: 'gate', retry: 'gate' } };
 
 test('default flow: builtin/implement-review compiles under the default gates into the spine of each risk class', () => {

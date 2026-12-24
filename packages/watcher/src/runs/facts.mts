@@ -217,7 +217,7 @@ export type FlowStart = {
   labels: string[];
   // The task's model override per step role (model-override.mts resolveRunModels), recorded in run.started; none where it sets nothing.
   models?: RunModels | undefined;
-  // Whether the issue was closed as the run started, as after an issue.closed event: that ends no such run (scripts.mts staleWork).
+  // Whether the issue may be closed as the run starts, as after an issue.closed event: that ends no such run (scripts.mts staleWork).
   closed?: boolean | undefined;
   // Whether branch is on origin: the run then continues it from its head, fetched.
   continues?: boolean | undefined;

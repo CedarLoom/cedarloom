@@ -1967,6 +1967,12 @@ test('flow runner stale work: the step that opens the pull request ends a run wh
   closed.forge({ answers: [ticket('CLOSED')] });
   const { outcome, reason, pr } = await advanceFlowRun(closed.runId);
   assert.deepEqual([outcome, reason, pr], ['stopped', 'already done: o/r#1 is closed', null]);
+  // With its pull request open, that goes to the owner.
+  const opened = loose('gate-look');
+  assert.equal((await advanceFlowRun(opened.runId)).pr, 7);
+  inTree(opened.tree, 'commit', '-q', '--allow-empty', '-m', 'Change b');
+  opened.forge({ answers: [ticket('CLOSED')] });
+  assert.equal((await advanceFlowRun(opened.runId)).outcome, 'escalated');
   // A run that started on a closed ticket builds it.
   const late = loose('gate-look', { closed: true });
   late.forge({ answers: [ticket('CLOSED')] });
