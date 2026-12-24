@@ -10,12 +10,25 @@ runs:
     - id: version
       run: echo "playwright=$(pnpm --filter @cedarloom/ui exec playwright --version | cut -d" " -f2)" >> "$GITHUB_OUTPUT"
       shell: bash
-    # A hit leaves the download out; the install still adds the system libraries, which no cache holds.
+    # A hit leaves the download out; the system libraries, which no cache holds, are still added.
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
         key: playwright-${{ runner.os }}-${{ steps.version.outputs.playwright }}-${{ inputs.browser }}
-    - run: pnpm --filter @cedarloom/ui exec playwright install --with-deps "$BROWSER"
+    # The package mirror can crawl until the job's timeout, so two tries of 60 seconds. timeout runs as root to end apt with the rest.
+    - run: |
+        for try in 1 2; do
+          sudo timeout -k 10 60 "$(command -v node)" app/packages/ui/node_modules/@playwright/test/cli.js install-deps "$BROWSER" && exit 0
+          echo "::warning::System packages for $BROWSER: try $try failed or took over 60 seconds."
+          # A try ended during an unpack leaves dpkg unfinished, which would fail the next one.
+          sudo timeout -k 10 60 dpkg --configure -a || true
+        done
+        echo "::error::System packages for $BROWSER not installed after two tries: see the apt output above."
+        exit 1
+      shell: bash
+      env:
+        BROWSER: ${{ inputs.browser }}
+    - run: pnpm --filter @cedarloom/ui exec playwright install "$BROWSER"
       shell: bash
       env:
         BROWSER: ${{ inputs.browser }}
