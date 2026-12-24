@@ -16,6 +16,7 @@ type Column =
   | 'suggested'
   | 'actual'
   | 'state'
+  | 'work_mode'
   | 'fix'
   | 'target'
   | 'reason'

@@ -1275,7 +1275,7 @@ ${providerBody}
     terminalCommand: ['my-term', '-e'],
     flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } },
     models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
-    watch: { repos: { 'o/r': { path: clone } } },
+    watch: { repos: { 'o/r': { workMode: 'build', path: clone } } },
     ...configOver,
   }));
   const bin = join(root, 'bin');
@@ -1400,13 +1400,13 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.i
         acme: {
           session: ownerProvider,
           repos: {
-            'acme/a': { path: makeClone('acme/a') },
-            'acme/b': { path: makeClone('acme/b'), session: repoProvider },
+            'acme/a': { workMode: 'build', path: makeClone('acme/a') },
+            'acme/b': { workMode: 'build', path: makeClone('acme/b'), session: repoProvider },
           },
         },
       },
       repos: {
-        'other/c': { path: makeClone('other/c') },
+        'other/c': { workMode: 'build', path: makeClone('other/c') },
       },
     },
   }));

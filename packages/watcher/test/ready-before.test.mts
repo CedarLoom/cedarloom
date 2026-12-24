@@ -62,7 +62,7 @@ esac
 // A ready.before step on PATH: it writes its stdin to <name>.json and prints verdict, or exits 1 where verdict is empty.
 const step = (name: string, verdict: string | null) => writeFileSync(join(bin, name), `#!/bin/sh\ncat > '${join(root, `${name}.json`)}'\n${verdict ? `printf '%s\\n' '${verdict}'` : 'exit 1'}\n`, { mode: 0o755 });
 process.env['PATH'] = `${bin}:${process.env['PATH']}`;
-const configWith = (steps: object[]) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { implement: { enabled: true } }, points: { ready: { before: steps } } } }));
+const configWith = (steps: object[]) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone, workMode: 'build' } } }, flow: { triggers: { implement: { enabled: true } }, points: { ready: { before: steps } } } }));
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 
 const { cycle } = await import('../src/poll/cycle.mts');
@@ -120,7 +120,7 @@ test('ready before: a step that fails closed holds the start, and steps that pas
 });
 
 test('ready issue flow start, two-phase intake: a ready issue starts a flow run of the template flow.select picks by its risk, labels and repository, on its branch, and of the implement trigger\'s own flow where a layer sets one for the repository', () => withOrigin(() => {
-  const config = (repos: object) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', repos, watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { implement: { enabled: true } }, select: [{ when: { risk: ['elevated'], repo: ['o/a'], labels: [' CL:Ready-For-Agent'] }, template: 'builtin/implement-review' }] } }));
+  const config = (repos: object) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', repos, watch: { repos: { 'o/a': { path: clone, workMode: 'build' } } }, flow: { triggers: { implement: { enabled: true } }, select: [{ when: { risk: ['elevated'], repo: ['o/a'], labels: [' CL:Ready-For-Agent'] }, template: 'builtin/implement-review' }] } }));
   config({ 'o/a': { flow: { triggers: { implement: { flow: 'builtin/implement' } } } } });
   assert.deepEqual(run().started, [2]);
   const [own] = openFlowRuns().filter((r) => r.issue === 2);
@@ -131,9 +131,9 @@ test('ready issue flow start, two-phase intake: a ready issue starts a flow run 
   assert.deepEqual(openFlowRuns().filter((r) => r.issue === 2).map((r) => [r.repo, r.issue, r.template, r.risk, r.branch]), [['o/a', 2, 'builtin/implement-review', 'elevated', 'feat/2-issue-2']]);
 }));
 
-test('shape trigger: an issue a writer labelled cl:shape starts one builtin/shape flow run while shape is on, and gets cl:session for cl:shape; off, or labelled by a reader, it starts none', () => withOrigin(() => {
+test('shape trigger: an issue a writer labelled cl:shape starts one flow run while shape is on, and gets cl:session for cl:shape; off, labelled by a reader, or of a flow with an owner gate where workers run without a sandbox, it starts none', () => withOrigin(() => {
   const shapeRuns = () => openFlowRuns().filter((r) => r.issue === 3).map((r) => [r.repo, r.issue, r.template, r.branch]);
-  const configShape = (shape: object) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { shape } } }));
+  const configShape = (shape: object) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone, workMode: 'build' } } }, flow: { triggers: { shape } } }));
   writeFileSync(shapeBy, 'me\n');
   configShape({ enabled: false });
   writeFileSync(calls, '');
@@ -148,8 +148,14 @@ test('shape trigger: an issue a writer labelled cl:shape starts one builtin/shap
 
   writeFileSync(shapeBy, 'me\n');
   writeFileSync(calls, '');
+  const refused = run().lines;
+  assert.deepEqual(shapeRuns(), []);
+  assert.ok(refused.some((l) => l.startsWith('o/a#3: ') && l.includes('flow builtin/shape has the owner gate')), refused.join('\n'));
+  assert.ok(!readFileSync(calls, 'utf8').includes('labels/cl%3Ashape'));
+
+  configShape({ enabled: true, flow: 'builtin/refine' });
   run();
-  assert.deepEqual(shapeRuns(), [['o/a', 3, 'builtin/shape', 'shape/3']]);
+  assert.deepEqual(shapeRuns(), [['o/a', 3, 'builtin/refine', 'shape/3']]);
   const gh = readFileSync(calls, 'utf8').split('\n');
   assert.ok(gh.includes('api -X POST repos/o/a/issues/3/labels -f labels[]=cl:session'), gh.join('\n'));
   assert.ok(gh.includes('api -X DELETE repos/o/a/issues/3/labels/cl%3Ashape'), gh.join('\n'));
@@ -157,7 +163,7 @@ test('shape trigger: an issue a writer labelled cl:shape starts one builtin/shap
 
 test('refine trigger: an issue a writer labelled cl:refine starts one builtin/refine flow run while refine is on, and one that is ready too is left to its ready start', () => withOrigin(() => {
   const refineRuns = () => openFlowRuns().filter((r) => r.issue === 4 || r.issue === 5).map((r) => [r.repo, r.issue, r.template, r.branch]);
-  const configRefine = (refine: object) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { implement: { enabled: false }, refine } } }));
+  const configRefine = (refine: object) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone, workMode: 'build' } } }, flow: { triggers: { implement: { enabled: false }, refine } } }));
   const refine = (number: number, ...labels: string[]) => ({ number, title: `Issue ${number}`, labels: ['cl:refine', ...labels].map((name) => ({ name })), createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z', body: 'Refine it' });
   writeFileSync(refineList, JSON.stringify([refine(4), refine(5, 'cl:ready-for-agent')]));
   configRefine({ enabled: false });

@@ -16,8 +16,8 @@ import { GATE_USAGE } from './usage.mts';
 // the pull request's head, which must be open. A number that names a run by its pull request and another task, by its flow run, by its
 // own (a GitLab issue and merge request) is refused without --head, which then picks the gate. It refuses a task with no open gate, a pull request whose head has no open gate (its gate is on an older head), a --head that is not the gate's, and a worker
 // that ran outside a sandbox, listed or left after the run started (run-journal.mts unsandboxed): such a worker could write
-// the run journal, so an approval would not be the owner's alone. A flow run fails at its gate once a worker ran without a sandbox since
-// it started.
+// the run journal, so an approval would not be the owner's alone. A flow run with an owner or spec
+// gate fails at its first gate once a worker ran without a sandbox since it started (runs/trust.mts).
 export function gateCommand(args: string[]) {
   const usage = new Error(`usage: cedarloom.mts ${GATE_USAGE}`);
   const [verb = '', target = '', ...rest] = args;

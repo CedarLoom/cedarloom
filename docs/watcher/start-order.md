@@ -129,7 +129,7 @@ Its pull request still runs every review, check and merge rule; the worker cap, 
 
 ## Ready issues
 
-Where the default trigger `implement` is on, as it is unless a layer switches it off, and within its `activeHours` ([`flow.triggers`](config.md#flowtriggers)), the watcher also builds the issues you mark ready, yourself or through the [assistant](../skills.md#the-assistant). Switched off, it does none of this.
+In a repository in the [work mode](config.md#work-mode) `build`, where the default trigger `implement` is on, as it is unless a layer switches it off, and within its `activeHours` ([`flow.triggers`](config.md#flowtriggers)), the watcher also builds the issues you mark ready, yourself or through the [assistant](../skills.md#the-assistant). Switched off, it does none of this.
 
 - **Label.** On its first ready read of such a repository it creates `labels.ready` (`cl:ready-for-agent` by default) and the priority labels `cl:p1`, `cl:p2` and `cl:p3`, without `--force`, so a label of that name keeps its color and description.
 - **Read.** At start and then every 10 minutes, one `gh issue list` per repository lists its open issues with the label, the newest 100. The poll that `poll` wakes reads them at once, and the next 10 minutes count from that read; the alerts keep their own 10 minutes.
