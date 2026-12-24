@@ -98,7 +98,7 @@ export async function waited(pr: string, host: { checks: () => Check[]; required
       if (quiet !== null && quiet === before) return 0;
     }
     // A head that is quiet at the last read gets the one that confirms it.
-    if (++reads < MAX_READS || quiet !== null) continue;
+    if (++reads < MAX_READS || (quiet !== null && reads === MAX_READS)) continue;
     const missing = (required ?? []).filter((name) => !ended(checks, name));
     throw new Failed(!checks.length ? `no checks reported on pull request ${pr}` : `no success: ${missing.length ? `the required checks ${missing.map((name) => escaped(name)).join(', ')} did not pass` : required?.length ? 'it is a draft or a workflow run of its head has not ended' : 'no check passed'} on pull request ${pr}`);
   }
