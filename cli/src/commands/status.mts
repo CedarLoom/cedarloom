@@ -16,12 +16,13 @@ const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'critical'
 // One status line for the machine-wide readings from watcher status; null when absent or unreadable.
 function machineLine(m: unknown): string | null {
   if (!isObject(m)) return null;
-  const { free, available, compressor, total, pressure, load, cores, diskFree } = m;
+  const { free, available, compressor, total, pressure, load, cores, diskFree, cpu } = m;
   if (typeof free !== 'number' || typeof total !== 'number' || typeof load !== 'number' || typeof cores !== 'number') return null;
   const parts = [
     `free ${gib(free)} of ${gib(total)}`,
     ...(typeof available === 'number' && available !== free ? [`available ${gib(available)}`] : []),
     ...(typeof compressor === 'number' ? [`compressor ${gib(compressor)}`] : []),
+    ...(typeof cpu === 'number' ? [`cpu ${Math.round(cpu * 100)}% busy`] : []),
     `load ${load.toFixed(1)} of ${cores} cores`,
     ...(typeof pressure === 'number' && pressure in PRESSURE ? [`pressure ${PRESSURE[pressure]}`] : []),
     ...(typeof diskFree === 'number' ? [`disk ${gib(diskFree)} free`] : []),

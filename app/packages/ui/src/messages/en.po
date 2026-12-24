@@ -1721,7 +1721,7 @@ msgstr "{edge, select, start {7 days ago} other {now}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.reason"
-msgstr "{key, select, blocked {Blocked by an issue} starts_after {Starts after another issue} overlap {Changes files a running worker changes} red_branch {Waits for a red default branch} rate_limit {GitHub rate limit} paused {Paused} conflict_follow_up {A conflict follow-up runs} machine {Machine memory, load or disk} usage {Usage room} worker_cap {Worker cap} limit {Another limit} other {{reason}}}"
+msgstr "{key, select, blocked {Blocked by an issue} starts_after {Starts after another issue} overlap {Changes files a running worker changes} red_branch {Waits for a red default branch} rate_limit {GitHub rate limit} paused {Paused} conflict_follow_up {A conflict follow-up runs} machine {Machine memory, processor, load or disk} usage {Usage room} worker_cap {Worker cap} limit {Another limit} other {{reason}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.tab"
@@ -3947,3 +3947,11 @@ msgstr "{basis, select, share {Estimate, shared by tokens} price {List price} ot
 #. js-lingui-explicit-id
 msgid "ui.cost-groups.unpriced"
 msgstr "{basis}, without {tokens} tokens that have no price"
+
+#. js-lingui-explicit-id
+msgid "ui.room"
+msgstr "{working} working, room for {more} more. Limit: {limitedBy, select, ceiling {worker limit} memory {memory} cpu {processor} load {processor load} disk {disk space} account {agent account} other {agent usage}}"
+
+#. js-lingui-explicit-id
+msgid "ui.room.other"
+msgstr "Largest other program: {name} ({size} GiB)"

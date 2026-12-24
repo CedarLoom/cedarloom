@@ -1141,7 +1141,31 @@
                 "maxWorkers": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
                 "maxOpenPullRequests": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
                 "open": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                "starting": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                "starting": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "room": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "limit": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        "limitedBy": { "type": "string" },
+                        "reason": { "type": "string" },
+                        "other": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": { "name": { "type": "string" }, "bytes": { "type": "number" } },
+                              "required": ["name", "bytes"]
+                            },
+                            { "type": "null" }
+                          ]
+                        }
+                      },
+                      "required": ["limit", "limitedBy", "reason", "other"]
+                    },
+                    { "type": "null" }
+                  ]
+                }
               },
               "required": ["name", "workers", "maxOpenPullRequests", "open", "starting"]
             }
@@ -9325,7 +9349,33 @@
                 "maxWorkers": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
                 "maxOpenPullRequests": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
                 "open": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                "starting": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                "starting": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "room": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "limit": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        "limitedBy": { "type": "string" },
+                        "reason": { "type": "string" },
+                        "other": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": { "name": { "type": "string" }, "bytes": { "type": "number" } },
+                              "required": ["name", "bytes"],
+                              "additionalProperties": false
+                            },
+                            { "type": "null" }
+                          ]
+                        }
+                      },
+                      "required": ["limit", "limitedBy", "reason", "other"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                }
               },
               "required": ["name", "workers", "maxOpenPullRequests", "open", "starting"],
               "additionalProperties": false
