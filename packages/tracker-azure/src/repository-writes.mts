@@ -20,6 +20,7 @@ export const azureWrites = (api: AzureApi) => {
       return azureLinks.webUrl(repo, { kind: 'pullRequest', number: created.pullRequestId });
     },
 
+    uploadPullRequestImages: () => { throw new Error('the Azure DevOps provider uploads no pictures'); },
     stackPullRequest: () => { throw new Error('Azure DevOps has no stacked pull requests'); },
     mergeStack: () => { throw new Error('Azure DevOps has no stacked pull requests'); },
 
