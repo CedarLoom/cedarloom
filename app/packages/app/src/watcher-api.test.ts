@@ -1769,10 +1769,9 @@ const featureDetailsOf = (bench: boolean, layer: string, alertsFix: boolean) => 
     project: 'off-only',
     offWins: true,
     parts: [
-      detailPart('alerts.fix', ALL_SCOPES, 'off-only', {
+      detailPart('flow.triggers.alerts.enabled', ALL_SCOPES, 'off-only', {
         value: alertsFix,
         layer: alertsFix ? 'owner' : 'default',
-        offWins: true,
       }),
     ],
   },
@@ -1898,8 +1897,8 @@ describe('organization scope feature and part switches', () => {
   it.each([
     [{ feature: 'bench', scope: 'owner', on: true }, 'cedarloom config set --scope owner features.bench true'],
     [
-      { feature: 'alerts', part: 'alerts.fix', scope: 'owner', on: true },
-      'cedarloom config set --scope owner alerts.fix true',
+      { feature: 'alerts', part: 'flow.triggers.alerts.enabled', scope: 'owner', on: true },
+      'cedarloom config set --scope owner flow.triggers.alerts.enabled true',
     ],
     [
       { feature: 'schedules', part: 'flow.triggers.maintain.enabled', scope: 'owner', on: true },
@@ -1920,18 +1919,21 @@ describe('organization scope feature and part switches', () => {
     expect(commands(ran)).toEqual(['watch list', ...SWITCH]);
   });
 
-  it('refuses switching alerts.fix on in project scope and refuses top-level schedules', async () => {
+  it('refuses switching flow.triggers.alerts.enabled on in project scope and refuses top-level schedules', async () => {
     const { send, ran } = await served({ [SCHEMA]: schemaOf, [SHOW]: shownFeatures(false, 'default'), ...IN_APP });
     expect(
       await send('POST', '/api/features/switch?clone=acme/app', {
         feature: 'alerts',
-        part: 'alerts.fix',
+        part: 'flow.triggers.alerts.enabled',
         scope: 'project',
         on: true,
       }),
     ).toEqual([
       409,
-      { code: 'config.scope', params: { key: 'alerts.fix', scope: 'project', reason: 'off_only', layer: 'default' } },
+      {
+        code: 'config.scope',
+        params: { key: 'flow.triggers.alerts.enabled', scope: 'project', reason: 'off_only', layer: 'default' },
+      },
     ]);
     expect(
       await send('POST', '/api/features/switch?clone=acme/app', { feature: 'schedules', scope: 'owner', on: true }),

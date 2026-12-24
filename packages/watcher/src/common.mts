@@ -28,6 +28,7 @@ import { escaped, watcherEnv } from '@cedarloom/shared/child';
 import { logger, parsed as parsedLine, type Level, type LogLevel } from '@cedarloom/shared/log';
 import { agentPost } from '@cedarloom/shared/thread';
 import { levelFor, Refused, resolveConfig, type Action, type Answers, type DecisionTarget, type ReviewFindings, type OwnerPaths, type ActionScope, type Scoped, type Grades, type Labels, type Reviewer as ConfigReviewer, type TrackerEntry } from '@cedarloom/config/config';
+import type { DiskUse } from './disk-use.mts';
 import { type Pull } from './events.mts';
 import { type Incident } from './machine.mts';
 import { enabledOf, type Limits, type Priority, type Scope, type Source, type Start, type Watch } from '@cedarloom/shared/order';
@@ -35,6 +36,7 @@ import { type NeedsHuman } from '@cedarloom/shared/ranks';
 import { type Caps } from './caps.mts';
 import { type AnyCandidate, type ServerPools } from './model-servers.mts';
 import { type FableFallback } from '@cedarloom/config/model-pick';
+import type { Resolved } from '@cedarloom/config/resolve';
 import { type Metric, type Metrics } from '@cedarloom/shared/metrics';
 import { type Cause, type Event, type RoundGate, type WaitCause } from '@cedarloom/shared/task-record';
 import { type DefaultHead, type Green, headState, isRed, type PushOnly, watchable } from './watch.mts';
@@ -94,7 +96,7 @@ export type Build = { grade?: string; candidates: AnyCandidate[]; sized?: (AnyCa
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its agent.
 // override: build's candidates are a task's model override (model-override.mts), which start on no other candidate: no fableFallback.
 export type Role = { build: Build; risk?: Risk; session?: string; noModelServer?: true; only?: Agent; fix?: true; critical?: true; retry?: true; judge?: true; leftover?: true; override?: true };
-export type Config = { files: { user?: string }; branchRules: OwnBranchRules; agents: Agent[]; grades: Grades; bench: { suites: string[]; auto: boolean }; scoring: { auto: boolean }; monitor: { scripts: boolean; analyze: boolean; issues: boolean }; containerEngine: string | null; modelServers: Record<string, string>; ignored: string[]; errors: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[]; levels?: { build: Record<Risk, Build>; review: Record<Risk, ConfigReviewer[]>; verify: Record<Risk, Build> }; fableFallback?: FableFallback }; merge: boolean; reviewFindings: ReviewFindings | null; decisions: { target: DecisionTarget }; sensitivePaths: string[]; generated: string[]; ownerPaths: OwnerPaths; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; providers: Record<Hosted, string>; issueMap: Record<string, TrackerEntry>; experimental: Hosted[]; alerts: { enabled: boolean; fix: boolean }; resumeOnReply: boolean; stacks: boolean; labels: Labels; priority: Priority | null; needsHuman: string | null; answers: Answers; scopes: Record<Scoped, ActionScope>; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<Agent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
+export type Config = { files: { user?: string }; sources: Resolved['sources']; branchRules: OwnBranchRules; agents: Agent[]; grades: Grades; bench: { suites: string[]; auto: boolean }; scoring: { auto: boolean }; monitor: { scripts: boolean; analyze: boolean; issues: boolean }; containerEngine: string | null; modelServers: Record<string, string>; ignored: string[]; errors: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[]; levels?: { build: Record<Risk, Build>; review: Record<Risk, ConfigReviewer[]>; verify: Record<Risk, Build> }; fableFallback?: FableFallback }; merge: boolean; reviewFindings: ReviewFindings | null; decisions: { target: DecisionTarget }; sensitivePaths: string[]; generated: string[]; ownerPaths: OwnerPaths; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; providers: Record<Hosted, string>; issueMap: Record<string, TrackerEntry>; experimental: Hosted[]; alerts: { enabled: boolean }; resumeOnReply: boolean; stacks: boolean; labels: Labels; priority: Priority | null; needsHuman: string | null; answers: Answers; scopes: Record<Scoped, ActionScope>; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<Agent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string | false; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
 // A paused repository stays watched, but nothing new starts or merges there.
 export const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => sameRepo(r, repo));
 export const HOUR = 60 * 60_000;
@@ -139,6 +141,14 @@ const NO_TRIES = join(DIR, 'no-tries.json');
 // run-heads.json: the head repository of each GitHub Actions run by run id, kept 30 days, shared with cedarloom todo.
 export const PULLS = join(DIR, 'pulls.json');
 const RUN_HEADS = join(DIR, 'run-heads.json');
+// disk.json: the disk CedarLoom's leftovers use and what the last cleanup kept, why (disk-use.mts), which `status` and `doctor` print.
+export const DISK = join(DIR, 'disk.json');
+// It as the last cleanup wrote it; null without one or for a damaged file, which the next cleanup writes anew.
+export function readDisk(): DiskUse | null {
+  let use: Partial<DiskUse> | null;
+  try { use = JSON.parse(readFileSync(DISK, 'utf8')); } catch { return null; }
+  return typeof use?.at === 'string' && Object(use.sizes) === use.sizes && Object(use.said) === use.said && Array.isArray(use.kept) ? use as DiskUse : null;
+}
 // The salvage folders (packages/providers/src/session/salvage.mts), one per job, in the CedarLoom state folder; CLEAN_NOW asks the running watcher
 // for its cleanup at its next poll (clean).
 export const SALVAGE = join(DIR, '..', 'salvage'), CLEAN_NOW = join(DIR, 'clean-now');

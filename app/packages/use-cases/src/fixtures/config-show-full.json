@@ -20,7 +20,7 @@
     "trustedAuthors": "project",
     "gate.minutes": "default",
     "alerts.enabled": "default",
-    "alerts.fix": "default",
+    "flow.triggers.alerts.enabled": "default",
     "resumeOnReply": "default",
     "stacks": "default",
     "daysKept": "default",
@@ -398,14 +398,14 @@
       "offWins": true,
       "parts": [
         {
-          "key": "alerts.fix",
+          "key": "flow.triggers.alerts.enabled",
           "value": true,
           "default": false,
           "layer": "owner",
           "model": true,
           "scopes": ["user", "owner", "local", "project"],
           "project": "off-only",
-          "offWins": true
+          "offWins": false
         }
       ]
     },
@@ -524,7 +524,7 @@
   "trustedAuthors": ["coderabbitai[bot]", "dependabot[bot]"],
   "dispatchWorkflows": [],
   "gate": { "minutes": 60 },
-  "alerts": { "enabled": true, "fix": true },
+  "alerts": { "enabled": true },
   "daysKept": 7,
   "pluginAgent": "claude",
   "usage": {

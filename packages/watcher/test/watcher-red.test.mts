@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { installSessionProvider, linkGit } from '../../shared/test/ext-provider.mts';
+import { initRepo } from '../../shared/test/git-repo.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-red-'));
@@ -11,8 +12,10 @@ process.env.XDG_STATE_HOME = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-// o/a is listed first; one worker at most, which a running worker elsewhere takes.
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, merge: true, repos: { 'o/g': { providers: { repository: 'gitlab', issues: 'github' } } }, watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } } }));
+// o/a is listed first; one worker at most, which a running worker elsewhere takes. red-main has a flow other than the default, so what is
+// tested here holds under any flow.
+const config = (over = {}) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, merge: true, flow: { triggers: { 'red-main': { flow: 'builtin/implement-review' } } }, repos: { 'o/g': { providers: { repository: 'gitlab', issues: 'github' } } }, watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } }, ...over }));
+config();
 
 const RED = 'b'.repeat(40);
 const HEAD = 'c'.repeat(40);
@@ -110,7 +113,7 @@ const { pollWorkflows } = await import('../src/select/red.mts');
 const { logAt, notes } = await import('../src/common.mts');
 const { flowEnded } = await import('../src/issues.mts');
 const { RERUN_ASKED } = await import('../src/flow-runner.mts');
-const { appendEvent, readJournal, recordArtifact, reduceRun, runDir } = await import('@cedarloom/flow/journal');
+const { appendEvent, listRuns, readJournal, recordArtifact, reduceRun, runDir } = await import('@cedarloom/flow/journal');
 // The journal of runId, an ended red fix's flow run for RED, without a pull request; asked: its build's reason.
 const redRun = (runId, ended, asked) => {
   appendEvent(runId, { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'critical', issue: null, pr: null, branch: 'cedarloom/red-bbbbbbb', taskKeys: [] });
@@ -129,6 +132,8 @@ const redRun = (runId, ended, asked) => {
 const tracked = (gh) => gh.split('\n').filter((l) => /^issue (create|edit|reopen|close|comment) /.test(l) || (l.includes('needs-human') && !l.startsWith('label create ')));
 // The owner steps the watcher's notes hold for o/r's default branch.
 const ownerNotes = () => [...notes.values()].filter((n) => n.hold === 'owner' && n.key.startsWith('o/r main'));
+// The one of them for its red fix.
+const fixStep = () => ownerNotes().find((n) => n.key === 'o/r main red fix')?.text;
 
 test('watcher red default branch: the fix of a red default branch comes first in the start order, and while its fix waits for room no other worker starts', () => {
   jobs([busy]);
@@ -350,6 +355,14 @@ test('watcher red default branch: adopts a green fix pull request containing the
     assert.ok(adopted.lines.includes('o/r#2: wait: main is red at bbbbbbb, only its fix merges'), adopted.lines.join('\n'));
     assert.ok(!adopted.lines.some((l) => l.includes('the fix of red')), adopted.lines.join('\n'));
 
+    // The trigger red-main switched off stops the fix run alone: the open fix is adopted all the same, and the owner has no step.
+    config({ flow: { triggers: { 'red-main': { enabled: false } } } });
+    const off = run(new Map());
+    assert.ok(off.lines.includes('o/r main: red at bbbbbbb (ci / unit), merges held, adopted #3 as the fix'), off.lines.join('\n'));
+    assert.ok(off.lines.includes('o/r#2: wait: main is red at bbbbbbb, only its fix merges'), off.lines.join('\n'));
+    assert.equal(fixStep(), undefined);
+    config();
+
     // A new head of the adopted pull request that could not be compared with RED neither passes the red hold nor starts a fix flow run.
     writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD), pr(3, UNCOMPARED_HEAD)]));
     const uncompared = run(new Map(), adopted.mem);
@@ -374,6 +387,63 @@ test('watcher red default branch: adopts a green fix pull request containing the
     assert.ok(closed.lines.some((l) => l.startsWith('o/r main: red at bbbbbbb (ci / unit), merges held, the fix waits: ')), closed.lines.join('\n'));
     assert.deepEqual(tracked(closed.gh), []);
   } finally {
+    config();
     writeFileSync(prsFile, '[]');
+  }
+});
+
+test('watcher red trigger: with red-main off for the repository no fix starts, merges stay held and the owner gets one step that names the layer, which ends once it is on; outside its activeHours the fix waits', () => {
+  const fix = (trigger, paused = []) => config({ watch: { paused, repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } }, repos: { 'o/r': { flow: { triggers: { 'red-main': trigger } } } } });
+  try {
+    fix({ enabled: false });
+    jobs([busy]);
+    const off = run(new Map());
+    assert.ok(off.lines.includes('o/r main: red at bbbbbbb (ci / unit), merges held, no fix: the trigger red-main is off (local)'), off.lines.join('\n'));
+    // No fix is on its way, so the other repository's start is not held for it.
+    assert.ok(!off.lines.some((l) => l.includes('the fix of red')), off.lines.join('\n'));
+    assert.equal(fixStep(), `red at bbbbbbb (ci / unit): the trigger red-main is off (local), so no fix run starts. Fix it yourself: https://github.com/o/r/commit/${RED}/checks`);
+    assert.deepEqual(tracked(off.gh), []);
+    const hour = new Date().getHours(), at = (h) => `${String((hour + h) % 24).padStart(2, '0')}:00`;
+    // Switched on while the repository is paused, the step ends too.
+    fix({ enabled: true }, ['o/r']);
+    run(undefined, off.mem);
+    assert.equal(fixStep(), undefined);
+    fix({ activeHours: `${at(2)}-${at(3)}` });
+    const later = run(undefined, off.mem);
+    assert.ok(later.lines.includes(`o/r main: red at bbbbbbb (ci / unit), merges held, the fix waits: outside activeHours ${at(2)}-${at(3)} of the trigger red-main`), later.lines.join('\n'));
+    assert.equal(fixStep(), undefined);
+  } finally { config(); }
+});
+
+test('watcher red trigger: a red fix runs the flow red-main has for its repository over flow.select, else flow.select\'s pick, at class elevated', () => {
+  // o/r's clone, with origin/main as a fetch leaves it; a fetch from origin does nothing.
+  const clone = join(root, 'r');
+  mkdirSync(clone);
+  const git = initRepo(clone);
+  git('remote', 'add', 'origin', 'https://github.com/o/r.git');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const link = join(bin, 'git'), system = realpathSync(link);
+  rmSync(link);
+  writeFileSync(link, `#!/bin/sh\ncase " $* " in *" fetch "*" origin "*) exit 0 ;; esac\nexec '${system}' "$@"\n`, { mode: 0o755 });
+  const started = (repo) => {
+    config({ session: providerScript, sandbox: 'none', repos: { [repo]: { flow: { triggers: { 'red-main': { flow: 'builtin/implement-review' } } } } }, flow: { select: [{ when: { risk: ['elevated'] }, template: 'builtin/implement' }] } });
+    jobs([]);
+    // A home that does not exist: the host check cannot read the machine's load and allows 2.
+    process.env.HOME = join(root, 'no-home');
+    const { lines } = run(new Map());
+    process.env.HOME = root;
+    const runs = listRuns().runs.filter((r) => r.repo === 'o/r');
+    for (const r of runs) rmSync(runDir(r.runId), { recursive: true, force: true });
+    return [runs.map((r) => [r.template, r.risk, r.branch]), lines.join('\n')];
+  };
+  try {
+    for (const [repo, template] of [['o/r', 'builtin/implement-review'], ['o/a', 'builtin/implement']]) {
+      const [runs, lines] = started(repo);
+      assert.deepEqual(runs, [[template, 'elevated', 'cedarloom/red-bbbbbbb']], lines);
+    }
+  } finally {
+    config();
+    rmSync(link);
+    symlinkSync(system, link);
   }
 });

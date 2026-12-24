@@ -1,6 +1,6 @@
 // The reads of a polled repository that are due after its pull requests: chains, issues, triggers, plans, reverts, analysis and alerts.
 import { inScope } from '@cedarloom/config/config';
-import { inActiveHours } from '@cedarloom/config/triggers';
+import { inActiveHours, triggerState } from '@cedarloom/config/triggers';
 import { budget } from '@cedarloom/providers/registry';
 import { log, message, note, noteHeld } from '../common.mts';
 import { pollDequeued } from '../dequeue.mts';
@@ -27,7 +27,7 @@ export function pollDue(r: RepoPoll) {
   // them, so a run whose claim was not labelled still holds its issue from a ready start (takenIn).
   for (const role of LABEL_RUNS) {
     const trigger = cfg.flow.triggers[role]!;
-    if (!issuesDue || !trigger.enabled || !inActiveHours(trigger, new Date())) continue;
+    if (!issuesDue || !triggerState(cfg, role).on || !inActiveHours(trigger, new Date())) continue;
     if (paused) noteHeld(poll, `${repo} ${role} issues`, `held: ${PAUSED}`);
     else try { pollLabelRuns(role, repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} ${role} issues`, message(e), 'error'); }
   }
@@ -35,7 +35,7 @@ export function pollDue(r: RepoPoll) {
   // The owner's queued issues on every poll, with the default trigger implement on or off; the labelled ones when their read is due, while
   // implement is on and within its activeHours.
   const ready = cfg.flow.triggers['implement']!;
-  const readyOn = ready.enabled && inActiveHours(ready, new Date());
+  const readyIsOn = triggerState(cfg, 'implement').on, readyOn = readyIsOn && inActiveHours(ready, new Date());
   const labelled = readyOn && issuesDue;
   if ((labelled || queued.length) && paused) noteHeld(poll, `${repo} ready issues`, `held: ${PAUSED}`);
   else if (labelled || queued.length) {
@@ -48,7 +48,7 @@ export function pollDue(r: RepoPoll) {
   if (issuesDue && !paused) try { releaseStaleClaims(repo, cfg, poll); } catch (e) { note(poll, `${repo} issue claims`, message(e), 'error'); }
   // Accepted plans, with the ready issues' read.
   if (issuesDue && paused) note(poll, `${repo} plans`, `held: ${PAUSED}`);
-  else if (issuesDue) try { pollPlans({ repo, gh: budget, ready: cfg.flow.triggers['implement']!.enabled, trustedAuthors: cfg.trustedAuthors, appBot: poll.appBot, own: cfg.answers.plans.elevated !== 'ask', inScope: (kind) => inScope(cfg.scopes.plans, kind), log, chose: (n, kind) => chose({ repo, n, kind: 'plan accepted', ask: 'never', reason: `a ${kind} plan` }, null, cfg.answers) }); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
+  else if (issuesDue) try { pollPlans({ repo, gh: budget, ready: readyIsOn, trustedAuthors: cfg.trustedAuthors, appBot: poll.appBot, own: cfg.answers.plans.elevated !== 'ask', inScope: (kind) => inScope(cfg.scopes.plans, kind), log, chose: (n, kind) => chose({ repo, n, kind: 'plan accepted', ask: 'never', reason: `a ${kind} plan` }, null, cfg.answers) }); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
   // Reverts of recent merges, with the ready issues' read.
   if (issuesDue) try { pollAfterMerge(repo, clone, base); } catch (e) { note(poll, `${repo} reverts and fixes after merge`, message(e), 'warn'); }
   // Held issues that left the queue without a worker, with the ready issues' read.

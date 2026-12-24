@@ -1,5 +1,6 @@
 // The security alerts of a repository: the issues and fix runs they start.
 import type { Selected } from '@cedarloom/config/flow-select';
+import { inActiveHours, triggerState } from '@cedarloom/config/triggers';
 import { FlowValidationError } from '@cedarloom/config/flow';
 import { ALERT_KINDS, type AlertKind, type SecurityAlert } from '@cedarloom/contracts/tracker';
 import { readJournal, reduceRun } from '@cedarloom/flow/journal';
@@ -13,7 +14,7 @@ import { PAUSED } from '../merge/comments.mts';
 import { listedOf, runsOf } from '../records/flow-runs.mts';
 import { flowHooks } from '../runs/ended.mts';
 import { alertsOf, isFlowRun } from '../runs/facts.mts';
-import { pickAt, pickTemplate } from '../runs/plan.mts';
+import { pickAt, pickFlow } from '../runs/plan.mts';
 import { startFlowRun } from '../runs/start.mts';
 import { admitted, queue, scopeHeld } from '../starts.mts';
 
@@ -23,11 +24,12 @@ const ALERT_RISK: Risk = 'critical';
 // Owner issues opened or updated per alert poll, below GitHub's limit on content creation.
 const ISSUES_PER_POLL = 10;
 // The open Dependabot, code scanning and secret scanning alerts of repo: a fix per group of fixable ones, within the cap, while
-// alerts.fix is on, and an owner issue for each other one. A fix is a flow run of the template flow.select picks at ALERT_RISK, on the
+// the trigger alerts is on, and an owner issue for each other one. A fix is a flow run of the template pickFlow gives at ALERT_RISK, on the
 // group's task (alertTask). An alert key in alerts.json or in an open fix run is handled and gets nothing again, until the owner closes
 // the issue of its failed fix run (retry); an urgent alert's owner issue reopens once closed for REOPEN_DAYS. open: the open pull requests.
 export function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], cfg: Config, poll: Poll, paused: boolean) {
-  const { fix } = cfg.alerts, build = cfg.models.build;
+  const build = cfg.models.build, spec = cfg.flow.triggers['alerts']!;
+  const { on: fix, onLayer } = triggerState(cfg, 'alerts');
   const read: Partial<Record<AlertKind, SecurityAlert[]>> = {};
   for (const kind of ALERT_KINDS) {
     try {
@@ -62,7 +64,7 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
     return false;
   };
   const again = retry(alerts, handled, closed);
-  if (again.length) { save(); note(poll, `${repo} alerts`, `owner issue closed: ${again.map((a) => `#${a.number}`).join(', ')} get ${fix ? 'a new fix' : 'an owner issue, as alerts.fix is off'}`); }
+  if (again.length) { save(); note(poll, `${repo} alerts`, `owner issue closed: ${again.map((a) => `#${a.number}`).join(', ')} get ${fix ? 'a new fix' : `an owner issue, as the trigger alerts is off (${onLayer})`}`); }
   // An alert fix's flow run holds its alerts while it is open, also where its start was not recorded in alerts.json, and so does an ended
   // one whose end is not settled yet (unsettled.json), which may still name them. One whose start cannot be read may hold any, and so may a
   // flow run journal that cannot be read, so then no fix starts this read.
@@ -85,6 +87,7 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
     const at = `${repo} ${first.kind} alert #${first.number}`;
     if (paused) { noteHeld(poll, at, `fix held: ${PAUSED}`); continue; }
     if (unread !== undefined) { noteHeld(poll, at, `fix held: ${unread}`); continue; }
+    if (!inActiveHours(spec, new Date())) { noteHeld(poll, at, `fix held: outside activeHours ${spec.activeHours} of the trigger alerts`); continue; }
     const issue = group.map((a) => handled[a.key]?.retry).find((n) => n !== undefined);
     queue(poll, { repo, work: 'alert', at, number: first.number, title: `${first.kind} alert${first.fix ? ` in ${first.fix.package}` : ''}` }, (hold) => {
       try {
@@ -95,7 +98,7 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
         if (limit) return hold(`fix held: ${limit}`);
         const branch = `cedarloom/${first.kind}-${first.number}`, alerts = group.map((a) => a.key), files = first.fix ? [first.fix.manifest] : [];
         let picked: Selected;
-        try { picked = pickTemplate(cfg.flow, { risk: ALERT_RISK, repo, paths: files, labels: [] }, pickAt(clone(), base, repo)); } catch (e) {
+        try { picked = pickFlow(cfg, 'alerts', { risk: ALERT_RISK, repo, paths: files, labels: [] }, pickAt(clone(), base, repo)); } catch (e) {
           if (e instanceof FlowValidationError) return hold(`fix held: ${e.message}`);
           throw e;
         }

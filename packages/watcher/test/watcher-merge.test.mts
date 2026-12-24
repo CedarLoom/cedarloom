@@ -633,22 +633,6 @@ test('watcher merge: flow run merge grade: a pull request a critical flow run ho
   } finally { rmSync(runDir(runId), { recursive: true, force: true }); }
 });
 
-test('watcher merge: red fix grade: the pull request of a red fix\'s critical flow run, once the default branch is green again, merges by its merge risk lines, not graded high by its run\'s class', () => {
-  holdsMain();
-  const runId = 'flow-redgrade-10', head = tip('feat/7-x');
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'critical', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [] });
-  const start = join(mkdtempSync(join(tmpdir(), 'start-')), 'start.json');
-  writeFileSync(start, JSON.stringify({ red: { oid: MAIN } }));
-  recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
-  appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
-  judged(runId, head);
-  appendEvent(runId, { event: 'verdict.recorded', step: 'review', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('critical', FLOW.gates.critical) });
-  try {
-    const { lines } = gate([10], { files: A_TXT, grade: { body: risk(...LOW) } });
-    assert.ok(lines.some((l) => l.startsWith('o/a#10: merged ')), lines.join('\n'));
-  } finally { rmSync(runDir(runId), { recursive: true, force: true }); }
-});
-
 test('watcher merge: flow run closed event: a flow run\'s merged pull request that no job holds gets one closed event in tasks.jsonl, none once it merged before watch.logDays', () => {
   holdsMain();
   const runId = 'flow-pr-21', tasksFile = join(dir, 'tasks.jsonl');
@@ -773,7 +757,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', resu
   }
 });
 
-test('watcher merge: merge grade medium waits for hours: it merges inside mergeHours and waits outside them', () => {
+test('watcher merge: merge grade medium waits for hours: it merges inside mergeHours and with none set, and waits outside them', () => {
   holdsMain();
   const at = (hours) => { const d = new Date(Date.now() + hours * 3_600_000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const medium = { body: risk(LOW[0], 'Impact: medium - the merge step of every repository.', ...LOW.slice(2)) };
@@ -781,6 +765,7 @@ test('watcher merge: merge grade medium waits for hours: it merges inside mergeH
   const waits = gate([10], { files: A_TXT, config: { mergeHours: later }, grade: medium });
   assert.ok(waits.lines.includes(`o/a#10: wait: merge grade medium (merge risk lines medium), merges within mergeHours ${later}`), waits.lines.join('\n'));
   assert.deepEqual(waits.gh.filter((c) => c.startsWith('pr merge') || c.startsWith('pr comment')), []);
+  for (const config of [{}, { mergeHours: false }]) mergedLine(gate([10], { files: A_TXT, config, grade: medium }), '; merge grade medium (merge risk lines medium)');
   const merges = gate([10], { files: A_TXT, config: { mergeHours: `${at(-1)}-${at(1)}` }, grade: medium });
   assert.ok(merges.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; merge grade medium (merge risk lines medium)')), merges.lines.join('\n'));
 });
@@ -806,75 +791,86 @@ test('watcher merge: merge grade takes the highest: low merge risk lines with a 
   assert.ok(reverted.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge grade high (revert rate of codex 2 of 5 merged)'), reverted.lines.join('\n'));
 });
 
-test('watcher merge: on a red main a pull request that passes its failed check merges first, another author\'s on a sensitive path is labelled as the fix of red main, and the pull request of a red fix run at a head the run judged merges past it once its critical review passed, unless its issue is a filed kaizen proposal, never where the run runs no reviews', () => {
-  // main is red at MAIN: ci's checks failed in run 31, which the pull requests' checks hold too.
+// main is red at MAIN while act runs: ci's checks failed in run 31, which the pull requests' checks hold too.
+const onRedMain = (act) => {
   const red = { name: 'main', target: { oid: MAIN, statusCheckRollup: { state: 'FAILURE' } } };
   writeFileSync(repoFile, `${JSON.stringify({ data: { repository: { defaultBranchRef: red, f0: null, f1: null, f2: null, f3: null } } })}\n`);
   writeFileSync(mainChecks, `${JSON.stringify({ name: 'checks', status: 'COMPLETED', conclusion: 'FAILURE', startedAt: '2026-12-08T00:00:00Z', detailsUrl: 'https://github.com/o/a/actions/runs/31/job/1', checkSuite: { workflowRun: { databaseId: 31, workflow: { name: 'ci' } } } })}\n`);
   holdsMain();
-  const head = tip('feat/7-x');
-  const owners = '[{"path":".github/CODEOWNERS","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
-  // An ended red fix run of MAIN on branch, and the heads its gates judged there (runs/facts.mts mergeHead).
-  // Its pull request is critical work, even where the issue has a lower class.
-  const fixRun = (runId, branch, left, template = 'builtin/implement-review') => {
-    rmSync(runDir(runId), { recursive: true, force: true });
-    appendEvent(runId, { event: 'run.started', repo: 'o/a', template, risk: 'critical', issue: null, pr: null, branch, taskKeys: [] });
-    const start = join(mkdtempSync(join(tmpdir(), 'start-')), 'start.json');
-    writeFileSync(start, JSON.stringify({ red: { oid: MAIN } }));
-    recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
-    if (left.length) appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: left[0] });
-    for (const h of left) judged(runId, h);
-    appendEvent(runId, { event: 'run.ended', outcome: 'succeeded' });
-  };
-  // The fix run of MAIN is on another branch for the first polls, so none starts.
-  fixRun('flow-red-other', 'cedarloom/red-953c306', []);
-  const routine = { files: owners, grade: { labels: ['cl:risk:routine'] } };
-  const proposals = join(dir, 'proposals.jsonl');
-  let plain, held, unreviewed, passed, kaizen, descended, foreign, pushed, unrun;
-  try {
-    // Not a red fix job's branch: it merges by the usual rules, its merge grade too.
-    plain = gate([10], { files: A_TXT });
-    held = gate([10], { config: { trustedAuthors: ['renovate[bot]'] }, author: 'renovate[bot]' });
-    fixRun('flow-red-10', 'feat/7-x', [head]);
-    unreviewed = gate([10], routine);
-    appendEvent('vfix', { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'critical', pr: 10, branch: 'feat/7-x' });
-    appendEvent('vfix', { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('critical', FLOW.gates.critical) });
-    writeFileSync(proposals, `${JSON.stringify({ event: 'proposal.filed', id: '1'.repeat(12), fingerprint: '1'.repeat(64), repo: 'o/a', issue: 5, url: 'https://github.com/o/a/issues/5', at: '2026-12-01T00:00:00.000Z' })}\n`);
-    kaizen = gate([10], { ...routine, grade: { ...routine.grade, closing: '[{"repo":"o/a","number":5}]' } });
-    rmSync(proposals);
-    passed = gate([10], routine);
-    // A head that descends from one the fix run judged passes too where it changes no sensitive path since (with main merged in it
-    // changes only a.txt against MAIN), not where it does (against SEVEN it changes b.txt, a sensitive path here).
-    const sensitive = { ...routine, config: { sensitivePaths: ['b.txt'] } };
-    fixRun('flow-red-10', 'feat/7-x', [MAIN]);
-    descended = gate([10], sensitive);
-    fixRun('flow-red-10', 'feat/7-x', [SEVEN]);
-    foreign = gate([10], sensitive);
-    // A head another push left on the fix branch passes no sensitive path.
-    fixRun('flow-red-10', 'feat/7-x', ['e'.repeat(40)]);
-    pushed = gate([10], routine);
-    // A run that runs no reviews (builtin/implement) passes no sensitive path: nothing reviewed its change.
-    rmSync(runDir('vfix'), { recursive: true, force: true });
-    fixRun('flow-red-10', 'feat/7-x', [head], 'builtin/implement');
-    unrun = gate([10], routine);
-  } finally {
-    rmSync(proposals, { force: true });
+  try { act(); } finally {
     repoAnswer(null);
     writeFileSync(mainChecks, GREEN_MAIN);
     for (const runId of ['vfix', 'flow-red-10', 'flow-red-other']) rmSync(runDir(runId), { recursive: true, force: true });
   }
-  assert.ok(plain.lines.some((l) => l.startsWith('o/a#10: merged ')), plain.lines.join('\n'));
-  // Without valid verdicts the fix waits for its review follow-up, unlabelled.
-  assert.ok(unreviewed.lines.some((l) => l.startsWith(`o/a#10: wait: no valid verdicts at ${head}: a full review, review follow-up `)), unreviewed.lines.join('\n'));
-  assert.deepEqual(unreviewed.gh.filter((c) => c.startsWith('pr merge') || c.includes('--add-label')), []);
-  assert.ok(held.lines.includes('o/a#10: not merged, labelled cl:needs-human: the fix of red main, sensitive paths .github/workflows/ci.yml'), held.lines.join('\n'));
-  assert.deepEqual(held.gh.filter((c) => c.startsWith('pr merge')), []);
-  assert.ok(passed.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; the fix of red main merged past sensitive paths .github/CODEOWNERS')), passed.lines.join('\n'));
-  assert.ok(kaizen.lines.includes('o/a#10: not merged, labelled cl:needs-human: the fix of red main, merge grade high (o/a#5 is a filed kaizen proposal)'), kaizen.lines.join('\n'));
-  assert.deepEqual(kaizen.gh.filter((c) => c.startsWith('pr merge')), []);
-  assert.ok(passed.gh.includes('pr comment 10 -R o/a --body-file -'), passed.gh.join('\n'));
-  assert.ok(descended.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; the fix of red main merged past sensitive paths .github/CODEOWNERS')), descended.lines.join('\n'));
-  for (const run of [foreign, pushed, unrun]) assert.ok(run.lines.includes('o/a#10: not merged, labelled cl:needs-human: the fix of red main, sensitive paths .github/CODEOWNERS'), run.lines.join('\n'));
+};
+// The ended red fix run of MAIN on branch, of risk, whose pull request #10 its gates judged at head; none with head null.
+const redFixRun = (runId, branch, head, template = 'builtin/implement-review', risk = 'elevated') => {
+  rmSync(runDir(runId), { recursive: true, force: true });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template, risk, issue: null, pr: null, branch, taskKeys: [] });
+  const start = join(mkdtempSync(join(tmpdir(), 'start-')), 'start.json');
+  writeFileSync(start, JSON.stringify({ red: { oid: MAIN } }));
+  recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
+  if (head !== null) {
+    appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
+    judged(runId, head);
+  }
+  appendEvent(runId, { event: 'run.ended', outcome: 'succeeded' });
+};
+// Valid verdicts of a review of class risk at #10's head.
+const redVerdict = (head, risk = 'elevated') => {
+  rmSync(runDir('vfix'), { recursive: true, force: true });
+  appendEvent('vfix', { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk, pr: 10, branch: 'feat/7-x' });
+  appendEvent('vfix', { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf(risk, FLOW.gates[risk]) });
+};
+const mergedLine = (run, end = '') => assert.ok(run.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith(end)), run.lines.join('\n'));
+const WAITS_CI = 'o/a#10: not merged, labelled cl:needs-human: the fix of red main, sensitive paths .github/workflows/ci.yml';
+
+test('watcher merge: on a red main a pull request that passes its failed check merges first, and another author\'s on a sensitive path is labelled as the fix of red main', () => {
+  onRedMain(() => {
+    // The fix run of MAIN is on another branch, so none starts and this pull request is no red fix run's.
+    redFixRun('flow-red-other', 'cedarloom/red-953c306', null);
+    mergedLine(gate([10], { files: A_TXT }));
+    const held = gate([10], { config: { trustedAuthors: ['renovate[bot]'] }, author: 'renovate[bot]' });
+    assert.ok(held.lines.includes(WAITS_CI), held.lines.join('\n'));
+    assert.deepEqual(held.gh.filter((c) => c.startsWith('pr merge')), []);
+  });
+});
+
+test('watcher merge: a red fix run\'s pull request takes the gates of any other under each flow: its review, the owner\'s paths by their rows and its merge grade, and it waits for no mergeHours', () => {
+  onRedMain(() => {
+    const head = tip('feat/7-x');
+    const now = new Date(), at = (h) => `${String((now.getHours() + h) % 24).padStart(2, '0')}:00`;
+    const { watch } = JSON.parse(readFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), 'utf8'));
+    const always = { watch: { ...watch, repos: { ...watch.repos, 'o/a': { ...watch.repos['o/a'], needsHuman: 'always' } } } };
+    for (const template of ['builtin/implement-review', 'builtin/implement']) {
+      redFixRun('flow-red-10', 'feat/7-x', head, template);
+      if (template === 'builtin/implement-review') {
+        const unreviewed = gate([10], { files: A_TXT });
+        assert.ok(unreviewed.lines.some((l) => l.startsWith(`o/a#10: wait: no valid verdicts at ${head}: a full review, review follow-up `)), unreviewed.lines.join('\n'));
+        assert.deepEqual(unreviewed.gh.filter((c) => c.startsWith('pr merge') || c.includes('--add-label')), []);
+        redVerdict(head);
+      }
+      // Low merge risk and no owner's path: it merges with no label and no comment, also where the owner is asked about everything.
+      const plain = gate([10], { files: A_TXT, config: always });
+      mergedLine(plain);
+      assert.deepEqual(plain.gh.filter((c) => c.startsWith('pr comment') || c.includes('--add-label cl:needs-human')), []);
+      // A workflow file waits where its row asks, and merges where the row lets it.
+      for (const config of [always, {}]) {
+        const held = gate([10], { config });
+        assert.ok(held.lines.includes(WAITS_CI), held.lines.join('\n'));
+        assert.deepEqual(held.gh.filter((c) => c.startsWith('pr merge')), []);
+      }
+      mergedLine(gate([10], { config: { actions: { ciPaths: 'notify' } } }), '; actions took the merge past owner-only paths (ciPaths) .github/workflows/ci.yml');
+      // A medium grade waits for no window while main is red.
+      mergedLine(gate([10], { files: A_TXT, config: { mergeHours: `${at(2)}-${at(3)}` }, grade: { body: risk(LOW[0], 'Impact: medium - the merge step of every repository.', ...LOW.slice(2)) } }), '; merge grade medium (merge risk lines medium)');
+      // A run its files raised to critical grades high, as any critical run does.
+      redFixRun('flow-red-10', 'feat/7-x', head, template, 'critical');
+      if (template === 'builtin/implement-review') redVerdict(head, 'critical');
+      const raised = gate([10], { files: A_TXT });
+      assert.ok(raised.lines.some((l) => l.startsWith('o/a#10: not merged, labelled cl:needs-human: the fix of red main, merge grade high (')), raised.lines.join('\n'));
+      rmSync(runDir('vfix'), { recursive: true, force: true });
+    }
+  });
 });
 
 test('watcher merge: a head seen with pending checks 3 minutes before it turns green merges on its first green poll', () => {
@@ -1226,5 +1222,5 @@ test('watcher merge: a pull request no flow run built keeps its review where the
   const m = memory();
   const flow = { select: [{ when: { risk: ['critical'] }, template: 'gone' }] };
   waitsForReview(unbuilt('critical', flow, {}, [], m));
-  assert.match(m.seen.get('o/a#10 flow'), /^not picked, its review stays: flow\.select: template gone: /);
+  assert.match(m.seen.get('o/a#10 flow'), /^not picked, its review stays: template gone: /);
 });

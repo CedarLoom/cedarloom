@@ -293,6 +293,18 @@ test('triage trigger fires: a new ticket, also an outsider\'s, starts one run of
   assert.deepEqual(next.starts.map((s) => s.issue), [null]);
 });
 
+test('triage trigger with a flow a layer set: it starts that flow on the new ticket, and nothing on an outsider\'s', () => {
+  const cfg = configure({ 'triage-opened': { enabled: true, flow: 'builtin/implement-review' } });
+  const p = poll();
+  const outside = io([issueEvent(51, 5)], { issue: { author: 'stranger', association: 'NONE' } });
+  fire(cfg, p, T(0), outside.io);
+  fire(cfg, p, T(10), outside.io);
+  assert.deepEqual(outside.starts, []);
+  const own = io([issueEvent(52, 15)]);
+  fire(cfg, p, T(20), own.io);
+  assert.deepEqual(own.starts.map((s) => [s.issue, s.template]), [[52, 'builtin/implement-review']]);
+});
+
 test('schedule trigger failed start: a due time whose start failed is given up once a later one comes due, which starts its run', () => {
   const cfg = configure({ 'flaky-due': { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/implement-review' } });
   const p = poll();

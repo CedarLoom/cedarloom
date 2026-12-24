@@ -1,6 +1,6 @@
 // What holds a merge for the owner: sensitive and owner-only paths, new dependencies and weakened tests.
 import { type Action, type ActionScope, inScope } from '@cedarloom/config/config';
-import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, OWNER_ONLY, OWNER_ONLY_NAMES } from '@cedarloom/config/policy';
+import { OWNER_ONLY, OWNER_ONLY_NAMES } from '@cedarloom/config/policy';
 import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from '@cedarloom/contracts/owner-paths';
 import type { ComparedFile } from '@cedarloom/contracts/tracker';
 import type { NeedsHuman } from '@cedarloom/shared/ranks';
@@ -44,38 +44,33 @@ export function heldFiles(files: string[], sensitivePaths: string[], owned: Owne
 // row does and the dependencies it adds (added, merge-checks.mts addedDependencies) where the dependencies row does and each is in its
 // lists' scope (levels.dependencyScope; one no plain registry name gives is not), which it merges past, else null; took, the actions of those it merges past. levels: those rows' levels (packages/config/src/config.mts levelFor). Paths no command
 // could quote go to the owner at every level.
-// pass: the watcher's own fix of a red default branch whose checks hold every check failing there (decide), which merges past every
-// sensitive path but an unquotable one and one that defines the checks (CHECK_DEFINITIONS, CHECK_DEFINITION_NAMES) at every level, named in passed; weakened
-// tests hold it as any other. release: a release pull request that actions.release passes, which merges past its provider's version files,
+// release: a release pull request that actions.release passes, which merges past its provider's version files,
 // owner-only otherwise.
-export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], manifests: string[], sensitivePaths: string[], levels: { sensitive: NeedsHuman; owned: OwnerLists; merge: NeedsHuman; dependencies?: NeedsHuman; dependencyScope?: ActionScope }, pass = false, added: { path: string; names: string[]; plain: string[] }[] = [], release: Release = null): { owner: string | null; taken: string | null; passed: string | null; took: Action[] } {
-  if (typeof files === 'string') return { owner: files, taken: null, passed: null, took: [] };
+export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], manifests: string[], sensitivePaths: string[], levels: { sensitive: NeedsHuman; owned: OwnerLists; merge: NeedsHuman; dependencies?: NeedsHuman; dependencyScope?: ActionScope }, added: { path: string; names: string[]; plain: string[] }[] = [], release: Release = null): { owner: string | null; taken: string | null; took: Action[] } {
+  if (typeof files === 'string') return { owner: files, taken: null, took: [] };
   // A renamed file counts by both its paths; each link is read once.
   // Only a version file the pull request changes in place is lifted: one it renames or removes still holds it.
   const lifted = (f: ComparedFile) => release?.passes === true && f.previousPath === null && f.status !== 'removed' && (release.provider.versions as readonly string[]).includes(f.path);
   const names = files.flatMap((f) => lifted(f) ? [] : f.previousPath === null ? [f.path] : [f.previousPath, f.path]);
   const links = tree.map(([path, read]): [string, () => string] => { let target: string | undefined; return [path, () => (target ??= read())]; });
   const changed = [...manifests, ...linkedManifests(names, links).map((file) => `${file} through a link`)];
-  if (changed.length) return { owner: `changed manifests ${changed.join(', ')}`, taken: null, passed: null, took: [] };
+  if (changed.length) return { owner: `changed manifests ${changed.join(', ')}`, taken: null, took: [] };
   // The built-in list answers by the row of each kind, the config's sensitivePaths by the sensitivePaths row; paths no command could quote, never.
   const kinds = ownerFiles(levels.owned, names, links);
   const config = listed(names, links, sensitivePaths);
   const hits = new Set([...kinds.flatMap(([, held]) => held), ...config, ...unsafe(names)]);
   const sensitive = names.filter((n) => hits.has(n));
-  const paths = sensitive.length ? `sensitive paths ${sensitive.join(', ')}` : null;
-  const checked = () => [...ownerOnly({ merge: { ownerOnlyPaths: CHECK_DEFINITIONS, ownerOnlyNames: CHECK_DEFINITION_NAMES } }, names, links), ...unsafe(names)];
-  if (pass ? checked().length : unsafe(names).length || kinds.some(([kind]) => levels.owned[kind].level !== 'never') || (levels.sensitive !== 'never' && config.length)) return { owner: paths ?? `sensitive paths ${checked().join(', ')}`, taken: null, passed: null, took: [] };
-  const passed = pass ? paths : null;
+  if (unsafe(names).length || kinds.some(([kind]) => levels.owned[kind].level !== 'never') || (levels.sensitive !== 'never' && config.length)) return { owner: `sensitive paths ${sensitive.join(', ')}`, taken: null, took: [] };
   const weakened = weakenedTests(files);
   const outside = levels.dependencyScope !== undefined && added.some(({ names, plain }) => names.some((name) => !inScope(levels.dependencyScope!, plain.includes(name) ? name : undefined)));
   const held: (readonly [string, NeedsHuman, Action])[] = [
-    ...(pass || !config.length ? [] : [[`sensitive paths ${config.join(', ')}`, levels.sensitive, 'sensitivePaths'] as const]),
-    ...(pass ? [] : kinds.map(([kind, held]) => [`owner-only paths (${kind}) ${held.join(', ')}`, levels.owned[kind].level, kind] as const)),
+    ...(!config.length ? [] : [[`sensitive paths ${config.join(', ')}`, levels.sensitive, 'sensitivePaths'] as const]),
+    ...kinds.map(([kind, held]) => [`owner-only paths (${kind}) ${held.join(', ')}`, levels.owned[kind].level, kind] as const),
     ...(weakened.length ? [[`weakened tests ${weakened.join(', ')}`, levels.merge, 'merge'] as const] : []),
     ...(added.length ? [[`new dependencies ${added.map(({ path, names }) => `${path} ${names.join(', ')}`).join('; ')}`, outside ? 'always' : levels.dependencies ?? 'always', 'dependencies'] as const] : []),
   ];
   const owner = held.find(([, level]) => level !== 'never')?.[0] ?? null;
-  return owner === null && held.length ? { owner, taken: held.map(([why]) => why).join('; '), passed, took: held.map(([, , action]) => action) } : { owner, taken: null, passed, took: [] };
+  return owner === null && held.length ? { owner, taken: held.map(([why]) => why).join('; '), took: held.map(([, , action]) => action) } : { owner, taken: null, took: [] };
 }
 
 // How the files of a comparison weaken tests, as "<file> <how>": a test file removed or renamed away, an added line in one with

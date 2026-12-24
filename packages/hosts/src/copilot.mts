@@ -60,6 +60,9 @@ export const copilot = {
   envVersion: () => null,
   stateFolder: copilotFolder,
   noMainInterface: 'Copilot CLI runs unattended with -p alone',
+  // A session's files in session-state are the user's plans, checkpoints and results
+  // (https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference).
+  scratch: null,
   stateVar: 'COPILOT_HOME',
   workerSettings: false,
   ownSandbox: false,
