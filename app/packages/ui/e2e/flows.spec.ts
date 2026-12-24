@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { z } from 'zod';
 import { appServer } from './app-server.ts';
-import { target, accessible, HASH, type Reply, type Answers, viewWith } from './fixtures.ts';
+import { target, accessible, HASH, inBothSchemes, type Reply, type Answers, viewWith } from './fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -48,6 +49,7 @@ const flowShown = (id: string, name: string, layer: 'builtin' | 'user') => ({
     steps: FLOW_STEPS,
   },
   extensionChecks: [],
+  usedBy: { chains: [], triggers: [], defaults: [], unread: [] },
   resolvedSteps: null,
   resolvedInstructions: null,
   resolveError: null,
@@ -60,8 +62,27 @@ const FLOW_TEMPLATES = [
     layer: 'builtin',
     file: '/flows/implement-review.flow.json',
     planHash: HASH,
+    steps: FLOW_STEPS.map(({ id, kind }) => ({ id, kind })),
   },
-  { id: 'quick', name: 'Quick', layer: 'user', file: '/flows/Quick.flow.json', planHash: HASH },
+  {
+    id: 'quick',
+    name: 'Quick',
+    layer: 'user',
+    file: '/flows/Quick.flow.json',
+    planHash: HASH,
+    steps: [
+      { id: 'check', kind: 'skill' },
+      { id: 'done', kind: 'end' },
+    ],
+  },
+  {
+    id: 'builtin/shape',
+    name: 'Shape',
+    layer: 'builtin',
+    file: '/flows/shape.flow.json',
+    planHash: HASH,
+    steps: [{ id: 'plan', kind: 'skill' }],
+  },
 ];
 const flowAnswers: Answers = {
   'GET /api/flows': () => [
@@ -483,36 +504,181 @@ test('flow exit codes: a code typed into a row stays in that row when it sorts a
   await expect(page.getByRole('textbox', { name: 'Exit code of row 2' })).toHaveValue('1');
 });
 
-test('flow chain: the flows list shows Full with the flows it runs in order, each opening its flow, and passes WCAG 2.2 AA', async ({
-  page,
-}) => {
-  const chained: Answers = {
+// The built-in Full, and the user's Mine, which a save and a delete change.
+const CHAINS = [
+  { id: 'builtin/full', name: 'Full', layer: 'builtin', chain: ['builtin/shape', 'builtin/implement-review'] },
+  { id: 'mine', name: 'Mine', layer: 'user', chain: ['quick', 'builtin/implement-review'] },
+];
+const chainShown = ({ id, name, layer, chain }: (typeof CHAINS)[number]) => ({
+  id,
+  layer,
+  file: `/flows/${name}.chain.json`,
+  planHash: HASH,
+  chain: { schemaVersion: 1, id, name, description: `${name} runs its flows on the same work.`, chain },
+  error: null,
+  usedBy: { chains: [], triggers: ['nightly'], defaults: ['acme/app: flow.select'], unread: [] },
+});
+// What a request sends of a chain: its document, or the id a delete names.
+const ChainSent = z.looseObject({
+  id: z.string().optional(),
+  template: z.object({ id: z.string(), name: z.string(), chain: z.array(z.string()) }).optional(),
+});
+type Sent = z.infer<typeof ChainSent>;
+const chainOf = (sent: Sent) => sent.template ?? { id: '', name: '', chain: [] };
+// Answers over CHAINS, as the CLI checks and keeps them: a chain of fewer than two flows is invalid. `sent` takes what is written.
+const chainAnswers = (sent: Sent[]): Answers => {
+  let chains = [...CHAINS];
+  const shown = (id: string) => (): Reply => {
+    const found = chains.find((chain) => chain.id === id);
+    return found === undefined ? [404, { code: 'flow.unknown', params: { id } }] : [200, chainShown(found)];
+  };
+  return {
     ...flowAnswers,
     'GET /api/flows': () => [
       200,
-      {
-        templates: FLOW_TEMPLATES,
-        chains: [
-          {
-            id: 'builtin/full',
-            name: 'Full',
-            layer: 'builtin',
-            file: '/flows/full.chain.json',
-            chain: ['quick', 'builtin/implement-review'],
-          },
-        ],
-      },
+      { templates: FLOW_TEMPLATES, chains: chains.map((c) => ({ ...c, file: `/flows/${c.name}.chain.json` })) },
     ],
+    'GET /api/flows/chain?id=builtin/full': shown('builtin/full'),
+    'GET /api/flows/chain?id=mine': shown('mine'),
+    'GET /api/flows/chain?id=full-copy': shown('full-copy'),
+    'POST /api/flows/validate': (request): Reply => {
+      const template = chainOf(ChainSent.parse(request.postDataJSON()));
+      return template.chain.length < 2
+        ? [
+            409,
+            { code: 'flow.invalid', params: { reason: `flow chain ${template.id}: chain must list 2 or 3 flow ids` } },
+          ]
+        : [200, { valid: true, id: template.id, scope: 'user', planHash: HASH }];
+    },
+    'POST /api/flows/save': (request): Reply => {
+      const body = ChainSent.parse(request.postDataJSON());
+      sent.push(body);
+      const { id, name, chain } = chainOf(body);
+      chains = [...chains.filter((c) => c.id !== id), { id, name, layer: 'user', chain }];
+      return [200, { id, file: `/flows/${id}.chain.json`, previousPlanHash: null, planHash: HASH }];
+    },
+    'POST /api/flows/delete': (request): Reply => {
+      const body = ChainSent.parse(request.postDataJSON());
+      sent.push(body);
+      chains = chains.filter((c) => c.id !== body.id);
+      return [200, { id: body.id, scope: 'user', file: '/flows/mine.chain.json', deletedPlanHash: HASH }];
+    },
   };
+};
+const chainFlows = (page: Page, name: string): Locator =>
+  page.getByRole('list', { name: `Flows ${name} runs, in order` }).getByRole('link');
+const chainPanel = (page: Page): Locator => page.getByRole('complementary', { name: 'Chain settings' });
+
+test('flow chain: a built-in chain opens at its address, read-only, with its flows, their steps and what starts the next', async ({
+  page,
+}) => {
   await page.setViewportSize(FLOW_VIEWPORT);
-  await viewWith(page, chained, '/flows?id=quick');
-  const links = page
-    .getByRole('list', { name: 'Flow chains' })
-    .getByRole('group', { name: 'Flows Full runs, in order' });
-  await expect(links.getByRole('button')).toHaveText(['Quick', 'Implement with review']);
+  await viewWith(page, chainAnswers([]), '/flows?id=quick');
+  await page.getByRole('list', { name: 'Flow chains' }).getByRole('button', { name: /^Full/ }).press('Enter');
+  await expect(page).toHaveURL(/id=builtin(%2F|\/)full/);
+  await expect(chainFlows(page, 'Full')).toHaveText(['Shape', 'Implement with review']);
+  await expect(page.getByRole('list', { name: 'Steps of Shape, in order' })).toContainText('plan');
+  await expect(page.getByText(/^When a run of Shape ends done or merged/)).toBeVisible();
+  await expect(chainPanel(page)).toContainText('Built-in chains are read-only.');
+  await expect(page.getByRole('button', { name: /^Move up|^Remove/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Delete' })).toBeDisabled();
+  await inBothSchemes(page, 'flow-chain');
+  await chainFlows(page, 'Full').first().press('Enter');
+  await expect(page).toHaveURL(/id=builtin(%2F|\/)shape/);
+});
+
+test('flow chain: Duplicate to edit, then add, move and remove flows by keyboard; an error shows before the save', async ({
+  page,
+}) => {
+  const sent: Sent[] = [];
+  await page.setViewportSize(FLOW_VIEWPORT);
+  await viewWith(page, chainAnswers(sent), '/flows?id=builtin/full');
+  await chainPanel(page).getByRole('button', { name: 'Duplicate to edit' }).press('Enter');
+  const flows = chainFlows(page, 'Full (copy)');
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  await expect(save).toBeEnabled();
+  await page.getByRole('button', { name: 'Add', exact: true }).press('Enter');
+  await expect(flows).toHaveText(['Shape', 'Implement with review', 'Quick']);
+  await expect(page.getByRole('button', { name: 'Add', exact: true })).toHaveAttribute('aria-disabled', 'true');
+  const up = page.getByRole('button', { name: 'Move up Quick' });
+  await up.press('Enter');
+  await expect(flows).toHaveText(['Shape', 'Quick', 'Implement with review']);
+  await expect(up).toBeFocused();
+  await up.press('Enter');
+  await expect(flows).toHaveText(['Quick', 'Shape', 'Implement with review']);
+  await expect(up).toBeFocused();
+  await inBothSchemes(page, 'flow-chain-edit');
+  await page.getByRole('button', { name: 'Remove Implement with review' }).press('Enter');
+  await page.getByRole('button', { name: 'Remove Shape' }).press('Enter');
+  await expect(chainPanel(page)).toContainText('chain must list 2 or 3 flow ids');
+  await expect(save).toBeDisabled();
+  await page.getByLabel('Next flow').selectOption('builtin/shape');
+  await page.getByRole('button', { name: 'Add', exact: true }).press('Enter');
+  await expect(save).toBeEnabled();
+  await save.press('Enter');
+  await expect(page).toHaveURL(/id=full-copy/);
+  expect(sent).toEqual([
+    {
+      scope: 'user',
+      expect: 'none',
+      template: expect.objectContaining({ id: 'full-copy', chain: ['quick', 'builtin/shape'] }),
+    },
+  ]);
+  await expect(flows).toHaveText(['Quick', 'Shape']);
+});
+
+test('flow chain: Delete of a flow names the chain saved since the flow was shown', async ({ page }) => {
+  const answers = chainAnswers([]);
+  let chains: string[] = [];
+  const save = answers['POST /api/flows/save'];
+  await page.setViewportSize(FLOW_VIEWPORT);
+  await viewWith(
+    page,
+    {
+      ...answers,
+      'GET /api/flows/show?id=quick': () => [
+        200,
+        { ...flowShown('quick', 'Quick', 'user'), usedBy: { chains, triggers: [], defaults: [], unread: [] } },
+      ],
+      'POST /api/flows/save': (request) => {
+        chains = ['full-copy'];
+        return save?.(request) ?? [500, null];
+      },
+    },
+    '/flows?id=quick',
+  );
+  const quick = page.getByRole('list', { name: 'Flow templates' }).getByRole('button', { name: /^Quick/ });
+  const dialog = page.getByRole('dialog', { name: 'Delete flow template' });
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await expect(dialog).toContainText('No chain, trigger or default uses it.');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('list', { name: 'Flow chains' }).getByRole('button', { name: /^Full/ }).click();
+  await chainPanel(page).getByRole('button', { name: 'Duplicate to edit' }).press('Enter');
+  await expect(chainPanel(page)).toBeFocused();
+  const button = page.getByRole('button', { name: 'Save', exact: true });
+  await expect(button).toBeEnabled();
+  await button.press('Enter');
+  await expect(page).toHaveURL(/id=full-copy/);
+  await expect(button).toBeFocused();
+  await quick.click();
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await expect(dialog).toContainText('full-copy');
+});
+
+test('flow chain: Delete names what uses an own chain first', async ({ page }) => {
+  const sent: Sent[] = [];
+  await page.setViewportSize(FLOW_VIEWPORT);
+  await viewWith(page, chainAnswers(sent), '/flows?id=mine');
+  await expect(chainFlows(page, 'Mine')).toHaveText(['Quick', 'Implement with review']);
+  await page.getByRole('button', { name: 'Delete' }).press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Delete flow chain' });
+  await expect(dialog).toContainText('nightly');
+  await expect(dialog).toContainText('acme/app: flow.select');
   await accessible(page);
-  await links.getByRole('button', { name: 'Implement with review' }).press('Enter');
-  await expect(page).toHaveURL(/id=builtin%2Fimplement-review|id=builtin\/implement-review/);
+  expect(sent).toEqual([]);
+  await dialog.getByRole('button', { name: 'Delete' }).press('Enter');
+  await expect(page.getByRole('list', { name: 'Flow chains' }).getByRole('button')).toHaveCount(1);
+  expect(sent).toEqual([{ scope: 'user', id: 'mine', expect: HASH }]);
 });
 
 test('flows validate: a changed draft is checked after a pause, and the error marks the step it names', async ({

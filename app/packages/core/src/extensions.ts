@@ -95,8 +95,9 @@ const ExtensionSetting = z.object({
 
 /**
  * Each extension of `cedarloom ext list --json` with its views, its actions and its settings, and whether it runs: one that
- * ships with CedarLoom (`builtIn`) while its feature switch is on, any other once its pinned commit is approved. `replaces` is
- * the source of an installed copy whose place a built-in one takes.
+ * ships with CedarLoom (`builtIn`) while its feature switch is on, any other once its pinned commit is approved. `update` is
+ * a fetched version that waits for its approval while the approved one stays in use, `replaces` the source of an installed
+ * copy whose place a built-in one takes.
  */
 export const ExtensionList = z.array(
   z.object({
@@ -106,6 +107,7 @@ export const ExtensionList = z.array(
     commit: z.string().optional(),
     approved: z.boolean(),
     builtIn: z.literal(true).optional(),
+    update: z.object({ version: z.string(), commit: z.string() }).optional(),
     replaces: z.string().optional(),
     views: z.array(ExtensionView),
     actions: z.array(ExtensionAction),
@@ -305,6 +307,10 @@ export type ExtensionSettingSet = z.infer<typeof ExtensionSettingSet>;
 /** The path of one installed extension. */
 export const ExtensionPath = z.strictObject({ id: ExtensionId });
 export type ExtensionPath = z.infer<typeof ExtensionPath>;
+
+/** The path of what an approval of an extension at a commit shows. */
+export const ExtensionReviewPath = z.strictObject({ id: ExtensionId, commit: ExtensionCommit });
+export type ExtensionReviewPath = z.infer<typeof ExtensionReviewPath>;
 
 /** Confirmation carried by an extension update or removal. */
 export const ExtensionConfirm = z.strictObject({ confirm: z.literal(true) });

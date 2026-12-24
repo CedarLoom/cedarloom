@@ -1,0 +1,42 @@
+{
+  "id": "countdown",
+  "version": "1.0.0",
+  "description": "Shows on Home how many days are left until a date.",
+  "commands": [
+    {
+      "name": "days-left",
+      "description": "Print the days left until the date.",
+      "argv": ["bin/countdown.mjs"],
+      "output": {
+        "type": "object",
+        "required": ["stats"],
+        "additionalProperties": false,
+        "properties": {
+          "stats": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["label", "value"],
+              "additionalProperties": false,
+              "properties": {
+                "label": { "type": "string" },
+                "value": { "type": ["string", "number"] },
+                "detail": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "views": [
+    { "name": "countdown", "kind": "stat", "command": "days-left", "slot": "home.widgets" }
+  ],
+  "settings": [
+    {
+      "name": "date",
+      "description": "The date to count down to, as year-month-day.",
+      "schema": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+    }
+  ]
+}

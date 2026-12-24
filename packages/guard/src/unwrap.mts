@@ -4,7 +4,9 @@ import { FILLED, program, SPLIT } from '@cedarloom/config/guard-names';
 
 // Programs that run the command after their own options; the options listed take a value as the next word.
 const WRAPPERS = new Map(Object.entries({
-  env: new Set(['-u', '--unset', '-C', '--chdir']),
+  // Read letter by letter (VALUED).
+  env: new Set(),
+  sudo: new Set(),
   command: new Set(),
   exec: new Set(['-a']),
   builtin: new Set(),
@@ -13,7 +15,6 @@ const WRAPPERS = new Map(Object.entries({
   nice: new Set(['-n']),
   stdbuf: new Set(['-i', '-o', '-e']),
   watch: new Set(['-n', '--interval']),
-  sudo: new Set(['-u', '-g', '-C', '-D', '-p', '-h', '-r', '-t', '-R', '-T', '-U']),
   timeout: new Set(['-s', '--signal', '-k', '--kill-after']),
   // xargs' short options are read letter by letter (xargsOption).
   xargs: new Set(['--max-args', '--max-lines', '--max-procs', '--max-chars', '--delimiter', '--eof', '--arg-file', '--process-slot-var']),
@@ -24,6 +25,24 @@ const WRAPPERS = new Map(Object.entries({
   flock: new Set(['-w', '--wait', '--timeout', '-E', '--conflict-exit-code']),
   script: new Set(['-t', '-T', '-E', '--echo', '-I', '--log-in', '-O', '--log-out', '-B', '--log-io', '--log-timing', '-m', '--logging-format', '-o', '--output-limit']),
 }));
+// The program of a call that stands for the folder an option starts another call in (calls.mts), which leaves the shell where it is.
+export const IN_FOLDER = '\u0002in';
+/** The options of a program that take a value, each letter and long name with what the value is: the folder the command runs in, a line it runs, or another. */
+export type Valued = Record<string, 'folder' | 'line' | 'other'>;
+const VALUED: Record<string, Valued> = {
+  env: { C: 'folder', '--chdir': 'folder', S: 'line', '--split-string': 'line', u: 'other', '--unset': 'other', a: 'other', '--argv0': 'other', P: 'other', L: 'other', U: 'other' },
+  sudo: { D: 'folder', '--chdir': 'folder', ...Object.fromEntries(['C', 'g', 'h', 'p', 'R', 'r', 'T', 't', 'U', 'u', '--chroot', '--close-from', '--command-timeout', '--group', '--host', '--other-user', '--prompt', '--role', '--type', '--user'].map((name) => [name, 'other'])) },
+};
+/** The words one option takes, 1 or 2 with its value, and that value: a bundled letter's is the rest of the word or the next one, and a long name may be shortened. */
+export function option(word: string, next: string | undefined, valued: Valued): { take: number; is?: Valued[string] | undefined; value: string } {
+  const read = (is: Valued[string] | undefined, given: string | undefined) => (is && given === undefined ? { take: 2, is, value: next ?? '' } : { take: 1, is, value: given ?? '' });
+  if (word.startsWith('--')) {
+    const [written = '', given] = word.split(/=(.*)/s);
+    return read(valued[written] ?? (written.length > 2 ? valued[Object.keys(valued).find((name) => name.startsWith(written)) ?? ''] : undefined), given);
+  }
+  for (let k = 1; word.startsWith('-') && k < word.length; k++) if (valued[word[k]!]) return read(valued[word[k]!], word.slice(k + 1) || undefined);
+  return read(undefined, undefined);
+}
 // A word the shell or a wrapper fills in at run time: xargs' and parallel's arguments, find's {}.
 export const RUN_FILL = `$${SPLIT}`;
 // GNU xargs' long options that take no value; it reads each long option by any unambiguous prefix too.
@@ -72,7 +91,8 @@ export const filled = (word: string) => /[$`]/.test(word) || word.includes(FILLE
 
 // The words of the command a simple command runs after its keywords, assignments and wrappers, or the command line that env -S,
 // watch, flock -c or script -c runs. xargs adds its input's words (RUN_FILL) at the end, or in place of its -I, -i, --replace or -J string.
-export function unwrap(words: string[]): string[] | string {
+// folders: gets each folder a wrapper's option starts the command in.
+export function unwrap(words: string[], folders: string[] = []): string[] | string {
   let i = 0;
   let replace: string | null = null;
   let xargs = false;
@@ -81,19 +101,24 @@ export function unwrap(words: string[]): string[] | string {
   while (i < words.length) {
     const word = words[i] ?? '';
     const name = program(word);
-    const takes = WRAPPERS.get(name);
+    const takes = WRAPPERS.get(name), valued = VALUED[name];
     if (ASSIGNMENT.test(word) || KEYWORDS.has(word)) i++;
     else if (takes) {
       i++;
-      while (i < words.length && ((words[i] ?? '').startsWith('-') || (name === 'env' && ASSIGNMENT.test(words[i] ?? '')) || (name === 'timeout' && /^\d/.test(words[i] ?? '')))) {
+      while (i < words.length && ((words[i] ?? '').startsWith('-') || (valued && ASSIGNMENT.test(words[i] ?? '')) || (name === 'timeout' && /^\d/.test(words[i] ?? '')))) {
         // -- ends a wrapper's options.
         if (words[i] === '--') {
           i++;
           break;
         }
-        const split = /^(?:-S|--split-string)(?:=?(.+))?$/.exec(words[i] ?? '');
-        // env appends the words after the split string to it.
-        if (name === 'env' && split) return [split[1] ?? words[++i] ?? '', ...words.slice(i + 1)].join(' ');
+        if (valued) {
+          const { take, is, value } = option(words[i] ?? '', words[i + 1], valued);
+          i += take;
+          if (is === 'folder') folders.push(value);
+          // env reads the split string as words of its own, its options too, and the words after it.
+          if (is === 'line') return ['env', value, ...words.slice(i)].join(' ');
+          continue;
+        }
         const line = name === 'flock' || name === 'script' ? dashC(name, words[i] ?? '', words[i + 1]) : null;
         if (line !== null) return line;
         if (name === 'xargs') {

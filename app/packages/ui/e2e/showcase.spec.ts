@@ -1,13 +1,20 @@
 import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import { ANSWERS, SHOWN } from './showcase-data.ts';
-import { NOW } from './showcase-tasks.ts';
+import * as extensions from './showcase-extensions.ts';
+import { FIELD, NOW } from './showcase-tasks.ts';
 
 // The screenshots of README.md and the app's docs, one per view and color scheme, rendered from the showcase data.
 const served = appServer();
 
 // In the order of the app's navigation (VIEWS in src/views.tsx).
-const SHOTS: { name: string; path: string; open?: (page: Page) => Promise<void> }[] = [
+const SHOTS: {
+  name: string;
+  path: string;
+  // What the server answers in place of the showcase data, or beside it.
+  answers?: Record<string, unknown>;
+  open?: (page: Page) => Promise<void>;
+}[] = [
   { name: 'home', path: '/' },
   { name: 'inbox', path: '/inbox' },
   {
@@ -52,17 +59,54 @@ const SHOTS: { name: string; path: string; open?: (page: Page) => Promise<void> 
   { name: 'mishaps', path: '/kaizen?tab=mishaps' },
   { name: 'proposals', path: '/kaizen?tab=proposals' },
   { name: 'settings', path: `/settings?clone=${SHOWN.app}` },
+  // The extension docs: each place an extension adds to, and Plugins with one that waits for approval.
+  {
+    name: 'extension-home',
+    path: '/',
+    answers: extensions.HOME,
+    open: (page) => page.getByText('until 2027-01-31').scrollIntoViewIfNeeded(),
+  },
+  { name: 'extension-page', path: '/x/trails/visitors', answers: extensions.PAGE },
+  {
+    name: 'extension-action',
+    path: '/board',
+    answers: extensions.BOARD,
+    // The confirmation the app shows before it runs an action.
+    open: (page) => page.getByRole('main').getByRole('button', { name: 'deploy', exact: true }).click(),
+  },
+  { name: 'extension-board', path: '/board', answers: extensions.BOARD },
+  {
+    name: 'extension-task',
+    path: '/tasks',
+    answers: extensions.TASK,
+    open: async (page) => {
+      await page
+        .getByRole('main')
+        .getByRole('button', { name: `${FIELD}#52` })
+        .click();
+      await page.getByRole('main').getByRole('button', { name: 'second-review' }).scrollIntoViewIfNeeded();
+    },
+  },
+  { name: 'extension-accounts', path: '/accounts', answers: extensions.ACCOUNTS },
+  {
+    name: 'extension-settings',
+    path: `/settings?clone=${SHOWN.app}`,
+    answers: extensions.SETTINGS,
+    open: (page) => page.getByRole('main').getByRole('group', { name: 'from', exact: true }).scrollIntoViewIfNeeded(),
+  },
+  { name: 'extension-installed', path: '/plugins', answers: extensions.INSTALLED },
 ];
 const SCHEMES = ['light', 'dark'] as const;
 
-for (const { name, path, open } of SHOTS) {
+for (const { name, path, answers, open } of SHOTS) {
   for (const colorScheme of SCHEMES) {
     test(`${name} in the ${colorScheme} scheme`, async ({ page }) => {
       await page.clock.setFixedTime(NOW);
       await page.emulateMedia({ colorScheme });
       await page.route('**/api/**', (route) => {
         const request = route.request();
-        const json = ANSWERS[`${request.method()} ${new URL(request.url()).pathname}`];
+        const asked = `${request.method()} ${new URL(request.url()).pathname}`;
+        const json = answers?.[asked] ?? ANSWERS[asked];
         if (typeof json === 'string') return route.fulfill({ body: json, contentType: 'text/plain; charset=utf-8' });
         return json === undefined ? route.abort() : route.fulfill({ json });
       });

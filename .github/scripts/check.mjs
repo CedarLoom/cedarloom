@@ -106,6 +106,8 @@ const GROUPS = {
     ['Site links', [node('.github/scripts/site-links.mjs')]],
     // Backticked repository paths, the CLI's commands and the docs pages the docs name exist, and every docs page is linked.
     ['Docs', [node(...testEnv, '.github/scripts/docs-check.test.mjs'), node('.github/scripts/docs-check.mjs')]],
+    // Every manifest in the extension docs passes the contract the code applies, and the example extension runs against it.
+    ['Extension docs', [node(...testEnv, '.github/scripts/extension-docs.test.mjs')]],
     // Every e2e spec and every screen of the UI has an entry in app/packages/ui/e2e/spec-map.json, which ci.yml reads to run the specs a pull request reaches.
     ['E2E map', [node('--test', '.github/scripts/e2e-affected.test.mjs'), node('.github/scripts/e2e-affected.mjs', 'check')]],
     // No unused file, export or dependency in the plugin, CLI, scripts and app (knip.json at the root).
