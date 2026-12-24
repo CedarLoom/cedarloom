@@ -2223,11 +2223,7 @@
       [
         "cap",
         "select",
-        {
-          "auto": [["used"], " von einer automatischen Grenze"],
-          "none": [["used"], ", ohne Grenze"],
-          "other": [["used"], " von ", ["cap"]]
-        }
+        { "auto": [["used"], " von einer automatischen Grenze"], "other": [["used"], " von ", ["cap"]] }
       ]
     ],
     "ui.health.checks": [
@@ -2387,7 +2383,6 @@
     ],
     "ui.home.trend": ["Pro Tag der letzten ", ["days"], ": ", ["counts"]],
     "ui.inbox.all": ["Alles"],
-    "ui.inbox.close": ["Eingang schließen"],
     "ui.inbox.group": [
       [
         "group",
@@ -2413,7 +2408,6 @@
         }
       ]
     ],
-    "ui.inbox.open": ["Eingang öffnen"],
     "ui.inbox.owner": [["owner"], " auf GitHub"],
     "ui.inbox.proposals": [
       ["count", "plural", { "one": ["#", " Vorschlag wartet"], "other": ["#", " Vorschläge warten"] }]
@@ -3198,6 +3192,7 @@
     "ui.priority": [
       ["priority", "select", { "high": ["Hoch"], "normal": ["Normal"], "low": ["Niedrig"], "other": [["priority"]] }]
     ],
+    "ui.project.automatic": ["Automatisch"],
     "ui.project.back": ["Alle Projekte"],
     "ui.project.change": [["name", "select", { "none": ["Ändern"], "other": [["name"], " ändern"] }]],
     "ui.project.copy": [
@@ -4285,7 +4280,12 @@
           "other": ["#", " Einträge warten auf Sie"]
         }
       ],
-      ["complete", "select", { "true": [], "other": [" in den bisherigen Abfragen; Home fragt den Rest ab"] }]
+      [
+        "problems",
+        "plural",
+        { "0": [], "one": [", davon ", "#", " Problem"], "other": [", davon ", "#", " Probleme"] }
+      ],
+      ["complete", "select", { "true": [], "other": [" in den bisherigen Abfragen; der Eingang fragt den Rest ab"] }]
     ],
     "ui.top.free": [
       ["name"],

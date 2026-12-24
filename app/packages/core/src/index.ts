@@ -45,7 +45,6 @@ export { History, HistoryDocument, HistoryQuery, HistoryRevert, revertable } fro
 export {
   type AttentionReads,
   attentionItems,
-  attentionVerdict,
   itemShowing,
   newChoices,
   watcherSilent,
