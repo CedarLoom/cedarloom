@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { noRules } from '@cedarloom/contracts/tracker';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import type { Memory } from '../src/common.mts';
+import type { Verdict } from '@cedarloom/config/verdict';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import. A home that does not exist: the host check cannot
 // read the machine and allows 2.
@@ -20,22 +22,22 @@ const origin = join(root, 'o', 'a.git');
 const ssh = join(root, 'ssh');
 writeFileSync(ssh, `#!/bin/sh\nfor last; do :; done\ncd '${root}' && eval "exec git \${last#git-}"\n`, { mode: 0o755 });
 writeFileSync(join(root, '.gitconfig'), `[user]\n\tname = t\n\temail = t@example.com\n[core]\n\tsshCommand = ${ssh}\n[ssh]\n\tvariant = simple\n[commit]\n\tgpgsign = false\n`);
-const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 const work = join(root, 'work');
 mkdirSync(work);
 git(work, 'init', '--quiet', '-b', 'main');
-const commit = (file, text) => { writeFileSync(join(work, file), text); git(work, 'add', file); git(work, 'commit', '--quiet', '-m', file); };
+const commit = (file: string, text: string) => { writeFileSync(join(work, file), text); git(work, 'add', file); git(work, 'commit', '--quiet', '-m', file); };
 commit('b.txt', '1\n');
 for (const [branch, file] of [['feat/10-x', 'a.txt'], ['feat/12-x', 'c.txt']]) {
-  git(work, 'switch', '--quiet', '-c', branch, 'main');
-  commit(file, '1\n');
+  git(work, 'switch', '--quiet', '-c', branch!, 'main');
+  commit(file!, '1\n');
 }
 git(work, 'switch', '--quiet', 'main');
 commit('b.txt', '2\n');
 mkdirSync(origin, { recursive: true });
 git(origin, 'init', '--quiet', '--bare');
 git(work, 'push', '--quiet', origin, 'main', 'feat/10-x', 'feat/12-x');
-const tip = (branch) => git(origin, 'rev-parse', `refs/heads/${branch}`);
+const tip = (branch: string) => git(origin, 'rev-parse', `refs/heads/${branch}`);
 const MAIN = tip('main'), OLD = git(work, 'rev-parse', 'main~1');
 const HEADS = { 10: tip('feat/10-x'), 12: tip('feat/12-x') };
 const clone = join(root, 'a');
@@ -46,7 +48,7 @@ git(clone, 'remote', 'add', 'origin', 'git@github.com:o/a.git');
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
-process.env.PATH = `${bin}:${process.env.PATH}`;
+process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 // The session provider records the brief of each start in starts.log, one JSON string per line.
 const starts = join(root, 'starts.log');
 const session = installSessionProvider(`import { appendFileSync, readFileSync } from 'node:fs';
@@ -55,8 +57,8 @@ if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: t
 if (args[0] === 'start') appendFileSync(${JSON.stringify(starts)}, JSON.stringify(readFileSync(args[args.indexOf('--brief-file') + 1], 'utf8')) + '\\n');
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-10' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
-mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, merge: true, session, flow: { default: 'builtin/implement-review' }, watch: { repos: { 'o/a': { path: clone } } } }));
+mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, merge: true, session, flow: { default: 'builtin/implement-review' }, watch: { repos: { 'o/a': { path: clone } } } }));
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
@@ -64,10 +66,10 @@ const { appendEvent, runDir } = await import('@cedarloom/flow/journal');
 const { FLOW } = await import('@cedarloom/config/flow');
 const { ruleHashOf } = await import('@cedarloom/config/verdict');
 
-const file = (path, more = {}) => ({ path, previousPath: null, status: 'modified', additions: 1, patch: '@@ -1 +1 @@\n-1\n+2', ...more });
+const file = (path: string, more = {}) => ({ path, previousPath: null, status: 'modified', additions: 1, patch: '@@ -1 +1 @@\n-1\n+2', ...more });
 const GROUP = 'd'.repeat(40), MERGE = 'e'.repeat(40);
 const RISK = '## Merge risk\n\n- Alignment: low - as asked.\n- Impact: low - one file.\n- Verification: low - a test.\n- Door: two-way - a revert.\n- Error detection: low - the test.\n';
-const json = (value) => JSON.stringify(value).replaceAll("'", `'\\''`);
+const json = (value: unknown) => JSON.stringify(value).replaceAll("'", `'\\''`);
 // The merge group's run 51 as gh gives it, its job unit failed in its step test.
 const run = (more = {}) => ({ id: 51, name: 'ci', path: 'ci.yml', workflowId: 1, event: 'merge_group', status: 'completed', conclusion: 'failure', attempt: 1, headSha: GROUP, headRepository: 'o/a', createdAt: '2026-12-09T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z', url: 'u', ...more });
 const FAILED = { id: 61, name: 'unit', conclusion: 'failure', startedAt: '2026-12-09T00:00:00Z', completedAt: '2026-12-09T00:02:00Z', steps: [{ name: 'test', conclusion: 'failure', startedAt: '2026-12-09T00:01:00Z', completedAt: '2026-12-09T00:02:00Z' }] };
@@ -82,12 +84,13 @@ const REMOVED = { reason: 'failed_checks', at: '2026-12-09T00:03:00Z', commit: G
 // asks: whether a review of #10 by a login that can write asks for changes; dequeues: whether the host takes a pull request out of the
 // queue, null where it left just before; labels: the pull requests'; says: whether a comment can be posted.
 // Its log lines, its gh calls and the briefs of the workers it started.
-function poll(numbers, { state = 'CLEAN', mergeable = 'MERGEABLE', queue = {}, testBase = MAIN, since = [file('b.txt')], own = [file('a.txt')], rules = {}, headRun = '2026-12-08T00:00:00Z', group = { run: run(), jobs: [FAILED] }, under = 'ahead', commits = 1, review = '', kept, verdicts = [], comments = [], asks = false, dequeues = true, labels = [], says = true } = {}) {
+type Scene = { state?: string; mergeable?: string; queue?: { required?: boolean; queued?: boolean; removed?: object | null }; testBase?: string; since?: object[]; own?: object[]; rules?: object; headRun?: string | null; group?: { run: object; jobs: object[] }; under?: string; commits?: number; review?: string; kept?: Memory; verdicts?: Verdict['verdict'][]; comments?: object[]; asks?: boolean; dequeues?: boolean | null; labels?: string[]; says?: boolean };
+function poll(numbers: number[], { state = 'CLEAN', mergeable = 'MERGEABLE', queue = {}, testBase = MAIN, since = [file('b.txt')], own = [file('a.txt')], rules = {}, headRun = '2026-12-08T00:00:00Z', group = { run: run(), jobs: [FAILED] }, under = 'ahead', commits = 1, review = '', kept, verdicts = [], comments = [], asks = false, dequeues = true, labels = [], says = true }: Scene = {}) {
   const { required = false, queued = false, removed = null } = queue;
-  const head = (n) => tip(`feat/${n}-x`);
-  const prs = numbers.map((n) => ({ number: n, url: `https://github.com/o/a/pull/${n}`, title: 'x', author: { login: 'me' }, headRefName: `feat/${n}-x`, headRefOid: head(n), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: labels.map((name) => ({ name })), mergeable, mergeStateStatus: state, reviewDecision: review, statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: labels.includes('cl:session') ? new Date().toISOString() : '2026-12-09T00:00:00Z' }));
-  const view = (n, merged) => json({ number: n, url: '', title: 'x', state: merged ? 'MERGED' : 'OPEN', author: { login: 'me' }, body: RISK, headRefName: `feat/${n}-x`, headRefOid: head(n), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: state, autoMergeRequest: null, createdAt: '2026-12-08T00:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null });
-  const text = (body) => `printf '%s\\n' '${body}'`;
+  const head = (n: number) => tip(`feat/${n}-x`);
+  const prs = numbers.map((n: number) => ({ number: n, url: `https://github.com/o/a/pull/${n}`, title: 'x', author: { login: 'me' }, headRefName: `feat/${n}-x`, headRefOid: head(n), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: labels.map((name) => ({ name })), mergeable, mergeStateStatus: state, reviewDecision: review, statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: labels.includes('cl:session') ? new Date().toISOString() : '2026-12-09T00:00:00Z' }));
+  const view = (n: number, merged: boolean) => json({ number: n, url: '', title: 'x', state: merged ? 'MERGED' : 'OPEN', author: { login: 'me' }, body: RISK, headRefName: `feat/${n}-x`, headRefOid: head(n), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: state, autoMergeRequest: null, createdAt: '2026-12-08T00:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null });
+  const text = (body: string) => `printf '%s\\n' '${body}'`;
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 echo "$*" >> '${calls}'
@@ -101,12 +104,12 @@ case "$*" in
   *defaultBranchRef*) ${text(json({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: MAIN, statusCheckRollup: { state: 'SUCCESS' } } }, f0: null, f1: null, f2: null, f3: null } } }))} ;;
   "pr list -R o/a --state open"*) ${text(json(prs))} ;;
   "pr list"*|"issue list"*) echo '[]' ;;
-${numbers.map((n) => `  "pr view ${n} -R o/a --json closingIssuesReferences "*) echo '[]' ;;
+${numbers.map((n: number) => `  "pr view ${n} -R o/a --json closingIssuesReferences "*) echo '[]' ;;
   "pr view ${n} -R o/a --json number,"*) if grep -q '^pr merge ${n} -R o/a --squash' '${calls}'; then ${text(view(n, true))}; else ${text(view(n, false))}; fi ;;
   "api repos/o/a/pulls/${n} --jq"*) printf '%s\\n' ${head(n)} ${MERGE} ;;`).join('\n')}
   *"-f name=a -f oid="*) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}' ;;
   "api repos/o/a/git/ref/heads/main --jq .object.sha") echo ${MAIN} ;;
-  "api repos/o/a/commits/${MERGE} --jq .parents"*) printf '%s\\n' ${testBase} ${head(numbers[0])} ;;
+  "api repos/o/a/commits/${MERGE} --jq .parents"*) printf '%s\\n' ${testBase} ${head(numbers[0]!)} ;;
   "api repos/o/a/commits/${GROUP} --jq .parents"*) echo ${(commits === 1 ? 'c' : 'b').repeat(40)} ;;
   "api repos/o/a/commits/${'b'.repeat(40)} --jq .parents"*) echo ${'c'.repeat(40)} ;;
   "api repos/o/a/compare/${'b'.repeat(40)}...main?per_page=1 --jq .status") echo diverged ;;
@@ -114,7 +117,7 @@ ${numbers.map((n) => `  "pr view ${n} -R o/a --json closingIssuesReferences "*) 
   "api repos/o/a/compare/"*"?per_page=1 --jq .status") echo ahead ;;
   "api repos/o/a/compare/"*"...${MERGE} --jq .files"*) ${text(json([file('a.txt')]))} ;;
   "api repos/o/a/compare/${OLD}...${MAIN} --jq .files"*) ${text(json(since))} ;;
-  "api repos/o/a/compare/${MAIN}...${head(numbers[0])} --jq .files"*) ${text(json(own))} ;;
+  "api repos/o/a/compare/${MAIN}...${head(numbers[0]!)} --jq .files"*) ${text(json(own))} ;;
   "api repos/o/a/git/trees/"*) echo '{"truncated":false,"links":[],"blobs":[]}' ;;
   "api --paginate repos/o/a/actions/runs?head_sha=${GROUP}&"*) ${text(json(group.run))} ;;
   "api --paginate repos/o/a/actions/runs?head_sha="*) ${headRun === null ? "echo 'HTTP 403' >&2; exit 1" : text(json(run({ id: 41, event: 'pull_request', conclusion: 'success', createdAt: headRun })))} ;;
@@ -131,22 +134,22 @@ esac
 `, { mode: 0o755 });
   writeFileSync(join(dir, 'branch-rules.json'), JSON.stringify({ [JSON.stringify(['https://github.com/o/a.git', 'me', 'main'])]: { at: new Date().toISOString(), rules: { ...noRules(), ...rules } } }));
   // Each pull request's ended build job, routine work that no review gate holds.
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify(numbers.map((n) => ({ job: `built-${n}`, sessionProvider: session, repo: 'o/a', branch: `feat/${n}-x`, flow: { run: 'flow-b', step: 'build', occurrence: 1, kind: 'build' }, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: verdicts.length ? 'elevated' : 'routine' } }))));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify(numbers.map((n: number) => ({ job: `built-${n}`, sessionProvider: session, repo: 'o/a', branch: `feat/${n}-x`, flow: { run: 'flow-b', step: 'build', occurrence: 1, kind: 'build' }, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: verdicts.length ? 'elevated' : 'routine' } }))));
   rmSync(runDir('built-10'), { recursive: true, force: true });
   if (verdicts.length) appendEvent('built-10', { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'elevated', pr: 10, branch: 'feat/10-x' });
   for (const verdict of verdicts) appendEvent('built-10', { event: 'verdict.recorded', step: 'build', reviewer: verdict === 'needs-human' ? 'sonnet' : 'opus', verdict, ...(verdict === 'needs-human' ? { reason: 'no rule covers it' } : {}), treeSha: git(work, 'rev-parse', `${HEADS[10]}^{tree}`), baseSha: OLD, headSha: HEADS[10], ruleHash: ruleHashOf('elevated', FLOW.gates.elevated) });
   writeFileSync(calls, '');
   writeFileSync(starts, '');
   // A fresh memory, as after a restart of the watcher, but for the heads it saw green.
-  const memory = kept ?? { scoped: new Map(), seen: new Map(), green: new Map(numbers.map((n) => [`o/a#${n}`, { head: head(n), since: 0 }])), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
-  const lines = [];
+  const memory: Memory = kept ?? { scoped: new Map(), seen: new Map(), green: new Map(numbers.map((n: number) => [`o/a#${n}`, { head: head(n), since: 0 }])), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
+  const lines: string[] = [];
   const log = console.log;
-  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
+  console.log = (line: unknown) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   logAt('info');
   try { cycle(memory); } finally { console.log = log; }
-  return { memory, lines, gh: readFileSync(calls, 'utf8').split('\n'), briefs: readFileSync(starts, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) };
+  return { memory, lines, gh: readFileSync(calls, 'utf8').split('\n'), briefs: readFileSync(starts, 'utf8').split('\n').filter(Boolean).map((l): string => JSON.parse(l)) };
 }
-const merges = (gh) => gh.filter((c) => c.startsWith('pr merge') || c.includes('enqueuePullRequest'));
+const merges = (gh: string[]) => gh.filter((c: string) => c.startsWith('pr merge') || c.includes('enqueuePullRequest'));
 
 test('merge queue: a head behind the base is enqueued as it is, also where the rules ask for an up-to-date branch, and no branch gets a push', () => {
   for (const state of ['CLEAN', 'BEHIND']) {
@@ -167,8 +170,8 @@ test('merge queue removal: the pull request\'s own failure in its merge group st
   const { lines, gh, briefs } = poll([10], { queue: { required: true, removed: REMOVED } });
   assert.ok(lines.includes('o/a#10: follow-up 1 started: merge queue CI red: unit'), lines.join('\n'));
   assert.equal(briefs.length, 1);
-  assert.ok(briefs[0].includes('ci / unit / test:\n\n> 1 test failed: merged together'), briefs[0]);
-  assert.ok(briefs[0].includes('These ran in the merge queue, on the branch merged into `main`: reproduce them there.'), briefs[0]);
+  assert.ok(briefs[0]!.includes('ci / unit / test:\n\n> 1 test failed: merged together'), briefs[0]);
+  assert.ok(briefs[0]!.includes('These ran in the merge queue, on the branch merged into `main`: reproduce them there.'), briefs[0]);
   assert.deepEqual(merges(gh), []);
 });
 
@@ -242,7 +245,7 @@ test('stale test merge: a base that since changed or renamed a file of the pull 
   ]) {
     const held = poll([10], { testBase: OLD, queue: { required: true }, ...more });
     assert.ok(held.lines.some((l) => l.startsWith('o/a#10: not merged: the base ') && !l.includes('labelled')), held.lines.join('\n'));
-    held.memory.stale.get('o/a#10').since -= 61 * 60_000;
+    held.memory.stale!.get('o/a#10')!.since -= 61 * 60_000;
     const long = poll([10], { testBase: OLD, queue: { required: true }, kept: held.memory, ...more });
     assert.ok(long.lines.some((l) => l.startsWith('o/a#10: not merged: the base ') && l.endsWith(', labelled cl:needs-human: merge main into it, or merge it yourself')), long.lines.join('\n'));
     assert.equal(tip('feat/10-x'), HEADS[10]);
@@ -275,7 +278,7 @@ test('up-to-date branch: a pull request behind its base that lacks a review gets
   assert.equal(tip('feat/10-x'), HEADS[10]);
 });
 
-const comment = (body, at) => ({ url: 'https://github.com/o/a/pull/10#issuecomment-1', author: 'me', body: `${body}\n\n<!-- cedarloom: agent -->`, at });
+const comment = (body: string, at: string) => ({ url: 'https://github.com/o/a/pull/10#issuecomment-1', author: 'me', body: `${body}\n\n<!-- cedarloom: agent -->`, at });
 const FOUND = comment(`CedarLoom review findings at ${HEADS[10]}:\n\n- r-1 Blocking a.txt: wrong`, '2026-12-09T00:01:00Z');
 const QUEUED = { required: true, queued: true };
 const OUT = `o/a#10: taken out of the merge queue of main: a review has Blocking or Important findings at ${HEADS[10]}`;
