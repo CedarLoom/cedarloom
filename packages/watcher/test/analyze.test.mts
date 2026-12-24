@@ -44,6 +44,7 @@ test('analyze skips: a known cause is left out, and a fourth, unready, private o
   assert.deepEqual(within(draft('lost-label', 'Labels survive, as @alice saw.')), ['mentions a login']);
   assert.deepEqual(within(draft('lost-label', 'Labels survive the Acme/Secret-App merge.')), ['names acme/secret-app']);
   assert.deepEqual(within(draft('lost-label', 'Labels survive the secret-app deploy.')), ['names secret-app']);
+  assert.deepEqual(within(draft('lost-label', 'x'.repeat(60_000))), ['its body is over 60000 characters']);
   assert.deepEqual(within(draft('nobody-recorded-this')), ['names no cause of the mishap log']);
   assert.deepEqual(within(draft('guard-refuses-heredoc')), ['a second draft of its cause']);
   assert.deepEqual(within(draft('lost-label')), []);

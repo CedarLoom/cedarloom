@@ -753,11 +753,11 @@ const MANY = 50;
 // repositories go first, so a watch.repos entry of the same name wins.
 export const watchEntries = (watch: Config['watch']) => new Map([...Object.values(watch.owners).flatMap((o) => Object.entries(o.repos ?? {})), ...Object.entries(watch.repos)]
   .map(([repo, entry]): [string, [string, string | undefined]] => [repo.toLowerCase(), [repo, entry.path]]));
+// What watched() reads and keeps of the memory, and the watcher's login.
+export type Listing = Pick<Memory, 'seen' | 'discovered' | 'self'>;
 // The repositories to poll, each with the path of its entry or none: each watch.owners login's repositories (watchable), listed at
 // start, then hourly and when the poll of one of its repositories fails with a new error (dropUnlisted), and every repository with an entry, under its owner or in watch.repos, whose path wins; of them those
 // whose work mode is not off. An owner whose listing fails keeps its last one and is listed again next poll.
-// What watched() reads and keeps of the memory, and the watcher's login.
-export type Listing = Pick<Memory, 'seen' | 'discovered' | 'self'>;
 export function watched(cfg: Config, memory: Listing): [string, string | undefined][] {
   let listed = false;
   // An owner of work mode off is not listed: its repositories with a mode of their own have their entries.

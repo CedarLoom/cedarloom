@@ -10,8 +10,8 @@ const MAX_DRAFTS = 3;
 const DECIDED = ['accepted', 'declined', 'done'];
 // The most characters of one section of the data, and of the cause files together: a script step's output holds 1 MiB.
 const MAX_DATA = 100_000, MAX_FILES = 400_000;
-// The most characters of an issue title.
-const MAX_TITLE = 200;
+// The most characters of an issue title, and of a draft's body, below GitHub's 65,536 with the lines the watcher adds.
+const MAX_TITLE = 200, MAX_BODY = 60_000;
 
 // A cause of mishap.mts list --json, and an open issue of the repository the analysis runs in.
 export type Cause = { slug: string; status: string };
@@ -78,6 +78,7 @@ function notFiled(i: number, slug: string | null, d: Record<string, unknown>, { 
   if (skipping) return `skipped: ${skipping}`;
   if (file.some((f) => f.slug === slug)) return 'a second draft of its cause';
   if (!draft.title || draft.title.length > MAX_TITLE || /[\r\n]/.test(draft.title)) return `its title is not one line of 1 to ${MAX_TITLE} characters`;
+  if (draft.body.length > MAX_BODY) return `its body is over ${MAX_BODY} characters`;
   const unfit = publicProblem(`${draft.title}\n${draft.body}`, hidden);
   if (unfit) return unfit;
   const problems = ready(draftBody(draft));
@@ -87,7 +88,7 @@ function notFiled(i: number, slug: string | null, d: Record<string, unknown>, { 
 // The drafts of a run's result to file, in order, and why each other one is not filed. causes: the slugs of the mishap log's causes at the
 // run's end; skip: skipped() then; private: the names other than its repository's a draft must not name (privateNames in
 // runs.mts). Only the first MAX_DRAFTS drafts count; each must name a cause of the log that is not skipped and no other draft named,
-// hold a one-line title, name no local path or private name, mention no login and pass the ready check.
+// hold a one-line title and a body of at most MAX_BODY characters, name no local path or private name, mention no login and pass the ready check.
 export function toFile(drafts: unknown[], { causes, skip, private: hidden }: { causes: string[]; skip: Map<string, string>; private: string[] }): { file: Draft[]; dropped: { slug: string | null; why: string }[] } {
   const file: Draft[] = [], dropped: { slug: string | null; why: string }[] = [];
   for (const [i, raw] of drafts.entries()) {

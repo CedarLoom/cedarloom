@@ -42,15 +42,17 @@ function privateNames(repo: string, cfg: Config, memory: Listing, appBot: string
   return [...new Set(names.filter((n) => n && !own.includes(n.toLowerCase())))];
 }
 // Files a done builtin/analyze run's drafts in repo and says what it filed: each draft toFile passes, with the causes and open issues read
-// again so a cause decided or named during the run is skipped, as an issue with the agent line labelled PLAN for the owner to plan. A read or
-// filing that fails throws; filed again, a draft filed before is skipped, as its open issue names its cause.
+// again so a cause decided or named during the run is skipped, as an issue with the agent line labelled PLAN for the owner to plan. A read that
+// fails throws before anything is filed. A draft the tracker refuses is not tried again: its cause stays for the next run.
 export function filedAnalysis(repo: string, drafts: unknown[]): string {
   if (!drafts.length) return 'no draft';
   const cfg = loader(), appBot = appBotOf(cfg);
   if (appBot === undefined) throw new Error('the GitHub App bot login was not read');
   const { causes } = mishapCauses();
   const { file, dropped } = toFile(drafts, { causes: causes.map((c) => c.slug), skip: skipped(causes, openIssues(repo)), private: privateNames(repo, cfg, { seen: new Map(), discovered: new Map() }, appBot) });
-  const lines = file.map((d) => `${d.slug} filed as ${trackerOf(repo).create(repo, d.title, [labelsOf(repo).plan], agentPost(draftBody(d)))}`);
+  const lines = file.map((d) => {
+    try { return `${d.slug} filed as ${trackerOf(repo).create(repo, d.title, [labelsOf(repo).plan], agentPost(draftBody(d)))}`; } catch (e) { return `${d.slug} not filed: ${message(e)}`; }
+  });
   return [...lines, ...dropped.map((d) => `${d.slug ?? 'a draft'} not filed: ${d.why}`)].join('; ');
 }
 // The one watched repository the trigger analyze is on in, or why there is none: a health notice files the same text, so it goes to one alone.
