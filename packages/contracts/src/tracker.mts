@@ -182,8 +182,8 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
 };
 
 // A web page of a repository: an issue, a pull request, a CI run, a commit, the checks of a commit, or a security alert by its kind
-// (dependabot, code-scanning, secret-scanning) and number.
-export type Page = { kind: 'issue' | 'pullRequest' | 'run'; number: number } | { kind: 'commit' | 'checks'; sha: string } | { kind: 'alert'; alert: string; number: number };
+// (dependabot, code-scanning, secret-scanning) and number; or the settings page of its branch and tag rules, or of its other settings.
+export type Page = { kind: 'issue' | 'pullRequest' | 'run'; number: number } | { kind: 'commit' | 'checks'; sha: string } | { kind: 'alert'; alert: string; number: number } | { kind: 'rules' | 'settings' };
 
 // A ruleset: its target (branch, tag, push), whether it is enforced (active), whether the authenticated user can always bypass it or
 // is exempt from it (bypassed), the refs it covers and leaves out by the provider's patterns, and its rule types.

@@ -11,6 +11,8 @@ const pagePath = (page: Page): string => {
     case 'commit': return `commit/${page.sha}`;
     case 'checks': return `commit/${page.sha}`;
     case 'alert': return `security/advisories/${page.number}`;
+    case 'rules': return 'settings/branches';
+    case 'settings': return 'settings';
   }
 };
 

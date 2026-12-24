@@ -14,6 +14,8 @@ export const azureLinks: RepositoryLinks = {
       case 'commit':
       case 'checks': return `${t.repoWeb}/commit/${enc(validateSha(page.sha))}`;
       case 'alert': return `${t.repoWeb}/alerts/${validateId(page.number, 'alert')}`;
+      case 'rules':
+      case 'settings': return `${t.base}/${enc(t.project)}/_settings/repositories`;
     }
   },
 
