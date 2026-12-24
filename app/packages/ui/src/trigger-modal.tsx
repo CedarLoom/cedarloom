@@ -335,6 +335,7 @@ const RunFields = ({
         <div>
           <SegmentedControl<Run>
             aria-label={text('ui.triggers.field.run')}
+            transitionDuration={0}
             value={draft.run}
             data={RUNS.map((run) => ({ value: run, label: text('ui.triggers.run', { run }) }))}
             disabled={busy}
@@ -412,6 +413,7 @@ const WhenChoice = ({
     <div>
       <SegmentedControl
         aria-label={text('ui.triggers.field.when')}
+        transitionDuration={0}
         value={clock ? 'schedule' : 'event'}
         data={WHENS.map((when) => ({ value: when, label: text('ui.triggers.when', { when }) }))}
         disabled={disabled}
