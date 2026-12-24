@@ -55,12 +55,13 @@ if (!engineTest) {
 // at the end every process that names the folder is killed, and its ids are reported.
 const { reap } = await import('../../packages/shared/src/leftovers.mts');
 // A test process ended early (a signal, a closed session) runs no exit handler: a shell in a group of its own waits for the end of its
-// input, which comes with the end of this process, then kills what is left and removes the folder. It gets no variable of this process,
-// neither the folder nor the session tag by which Orca ends a session's processes.
+// input, which comes with the end of this process, then kills what is left and removes the folder. It gets no variable of this
+// process, so not the session tag by which Orca ends a session's processes.
 let keeper;
 if (process.platform !== 'win32') {
-  const cleanUp = `const { reap } = await import(${JSON.stringify(new URL('../../packages/shared/src/leftovers.mts', import.meta.url).href)}); reap(process.argv[1]); (await import('node:fs')).rmSync(process.argv[1], { recursive: true, force: true });`;
-  keeper = spawn('/bin/sh', ['-c', 'read -r _; exec "$0" --input-type=module -e "$1" "$2"', process.execPath, cleanUp, dir], { cwd: '/', env: {}, detached: true, stdio: ['pipe', 'ignore', 'ignore'] });
+  const CODE = "const { reap } = await import(process.env.REAP); reap(process.env.DIR); (await import('node:fs')).rmSync(process.env.DIR, { recursive: true, force: true });";
+  const env = { CODE, DIR: dir, NODE: process.execPath, REAP: new URL('../../packages/shared/src/leftovers.mts', import.meta.url).href };
+  keeper = spawn('/bin/sh', ['-c', 'read -r _; exec "$NODE" --input-type=module -e "$CODE"'], { cwd: '/', env, detached: true, stdio: ['pipe', 'ignore', 'ignore'] });
   keeper.on('error', () => {});
   keeper.unref();
   keeper.stdin.unref();
