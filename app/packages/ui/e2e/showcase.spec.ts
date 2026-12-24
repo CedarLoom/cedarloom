@@ -92,7 +92,7 @@ const SHOTS: {
     name: 'extension-settings',
     path: `/settings?clone=${SHOWN.app}`,
     answers: extensions.SETTINGS,
-    open: (page) => page.getByRole('main').getByRole('group', { name: 'from' }).scrollIntoViewIfNeeded(),
+    open: (page) => page.getByRole('main').getByRole('group', { name: 'from', exact: true }).scrollIntoViewIfNeeded(),
   },
   { name: 'extension-installed', path: '/plugins', answers: extensions.INSTALLED },
 ];

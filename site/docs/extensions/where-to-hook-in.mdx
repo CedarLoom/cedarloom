@@ -95,6 +95,8 @@ The [reference](/extensions/reference#view-data) has every field.
 
 **Where it shows:** on a page of its own. The menu of the app has a group Extensions with a link to it. With a [`slot`](#slots), the view shows on a page of the app instead.
 
+![The page of an extension with a line chart of the visitors of each month](../../../app/docs/screenshots/extension-page-light.png#gh-light-mode-only)![The page of an extension with a line chart of the visitors of each month](../../../app/docs/screenshots/extension-page-dark.png#gh-dark-mode-only)
+
 ### Keep a view fresh
 
 Opening a view runs its command. If that takes long, add `"refresh": 60` to the view. The number is in minutes, from 5 to 1440. The watcher then runs the command on that interval, and the page opens at once with the last answer.
@@ -149,6 +151,8 @@ The answer can have any shape. The key `done` is only this example's choice.
 The app makes a form field for a text, a number, a yes or no, a choice (`enum`) or a list of texts. For any other `input`, such as an object with several values, people type JSON.
 
 **Where it shows:** below its view. The button carries the action's `name`, so choose one that says what it does.
+
+![The dialog that asks before the action deploy runs](../../../app/docs/screenshots/extension-action-light.png#gh-light-mode-only)![The dialog that asks before the action deploy runs](../../../app/docs/screenshots/extension-action-dark.png#gh-dark-mode-only)
 
 ### A button for each row
 
@@ -300,6 +304,8 @@ With `when`, an action shows only for some things, such as one repository. All i
 { "stats": [{ "label": "Days left", "value": 38, "detail": "until 2027-01-31" }] }
 ```
 
+![The end of Home with the section of an extension, which shows the days left](../../../app/docs/screenshots/extension-home-light.png#gh-light-mode-only)![The end of Home with the section of an extension, which shows the days left](../../../app/docs/screenshots/extension-home-dark.png#gh-dark-mode-only)
+
 ### The Board
 
 `board.toolbar`: small figures and buttons beside the title of the Board. It takes `stat` views and actions.
@@ -337,6 +343,8 @@ With `when`, an action shows only for some things, such as one repository. All i
 ```
 
 With `"when": { "repo": "acme/web" }`, the button shows only while the Board is filtered to that repository.
+
+![The title of the Board with a figure and a button of an extension beside it](../../../app/docs/screenshots/extension-board-light.png#gh-light-mode-only)![The title of the Board with a figure and a button of an extension beside it](../../../app/docs/screenshots/extension-board-dark.png#gh-dark-mode-only)
 
 ### A task
 
@@ -381,6 +389,8 @@ With `"when": { "repo": "acme/web" }`, the button shows only while the Board is 
 ```
 
 The program is not told which task is open: a view gets the settings and nothing else. Use the slot for things that are the same for every task, or ask with `input`.
+
+![A task with the checklist of an extension below its tabs](../../../app/docs/screenshots/extension-task-light.png#gh-light-mode-only)![A task with the checklist of an extension below its tabs](../../../app/docs/screenshots/extension-task-dark.png#gh-dark-mode-only)
 
 ### Accounts
 
@@ -438,6 +448,8 @@ The Accounts page has three slots:
 ```
 
 The action `pause` gets the id of the account: `{"row": "work"}`. With a `role`, the button moves to where people expect it, such as the on and off switch: [Roles in an account row](/extensions/reference#roles-in-an-account-row).
+
+![The Accounts page with a figure beside the title and a table below the accounts](../../../app/docs/screenshots/extension-accounts-light.png#gh-light-mode-only)![The Accounts page with a figure beside the title and a table below the accounts](../../../app/docs/screenshots/extension-accounts-dark.png#gh-dark-mode-only)
 
 ### Settings page
 
