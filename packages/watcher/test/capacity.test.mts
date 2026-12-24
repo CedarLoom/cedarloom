@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { admit, capacity, cpuBusy, endContainers, estimate, followUpThrottle, idleJobs, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE, type HostConfig, type Machine, type Readings, type Sample } from '../src/capacity.mts';
+import { admit, capacity, cpuBusy, DEFAULTS, endContainers, estimate, followUpThrottle, gatesOf, idleJobs, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE, type HostConfig, type Machine, type Readings, type Sample } from '../src/capacity.mts';
 import type { Candidate, Job } from '../src/common.mts';
 import { throttleFollowUps } from '../src/poll/machine-checks.mts';
 import { readAccount } from '@cedarloom/providers/accounts/run';
@@ -141,7 +141,7 @@ test('host capacity: vm_stat and sysctl give available memory, free, compressor,
 // The readings of a macOS machine with 10 GiB of memory, a 1 GiB reserve, room for the given number of 1 GiB workers and no usage reader.
 const VM = (gib: number, swapouts: number, compressor = 0, inactive = 0) => `Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: ${gib * 65536}.\nPages inactive: ${inactive * 65536}.\nPages purgeable: 0.\nPages occupied by compressor: ${compressor * 65536}.\nSwapins: 0.\nSwapouts: ${swapouts}.\n`;
 const reader = ({ room = 1, swapouts = 100, vmStat, ps = '1 0 1000 /sbin/launchd\n', usage = (agents) => agents.map((agent) => ({ agent, reader: 'none', state: 'unknown', why: 'not on PATH' })) }: { room?: number; swapouts?: number; vmStat?: string; ps?: string; usage?: Readings['usage'] } = {}) => (): Readings => ({
-  platform: 'darwin', ps: () => ps, vmStat: () => vmStat ?? VM(room + 1, swapouts), sysctl: () => '1\n', procVmstat: () => '', usage, total: 10 * GiB, free: 0, cpu: null, load: 1, parallelism: 6, diskFree: 50 * GiB,
+  platform: 'darwin', ps: () => ps, vmStat: () => vmStat ?? VM(room + 1, swapouts), sysctl: () => '1\n', procVmstat: () => '', usage, total: 10 * GiB, free: 0, cpu: null, load: 1, parallelism: 6, diskFree: 50 * GiB, diskTotal: 100 * GiB,
 });
 const folder = (files: Record<string, unknown> = {}) => {
   const dir = mkdtempSync(join(tmpdir(), 'cl-host-'));
@@ -476,4 +476,12 @@ test('host capacity: a job whose worker has not run for the idle minutes stops i
   // A job gone from the list leaves the map.
   idleJobs([], idle, 0, 60);
   assert.equal(idle.size, 0);
+});
+
+test('gates: the resource nearest to its limit leads, one past it holds, and one past its hard limit comes first', () => {
+  const gates = (fields: Partial<Machine>) => gatesOf(machine({ available: 6 * GiB, cpu: 0.4, diskFree: 60 * GiB, ...fields }), 100 * GiB, DEFAULTS).map((g) => [g.id, Math.round(g.percent), Math.round(g.limit), g.state]);
+  assert.deepEqual(gates({}), [['disk', 40, 80, 'ok'], ['cpu', 40, 85, 'ok'], ['memory', 40, 90, 'ok']]);
+  assert.deepEqual(gates({ cpu: 0.86 })[0], ['cpu', 86, 85, 'hold']);
+  assert.deepEqual(gates({ diskFree: 20 * GiB, cpu: 0.99 }).map(([id, , , state]) => [id, state]), [['cpu', 'hard'], ['disk', 'hold'], ['memory', 'ok']]);
+  assert.deepEqual(gates({ compressor: 3 * GiB })[0], ['memory', 40, 90, 'hold']);
 });

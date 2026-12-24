@@ -7049,9 +7049,21 @@
                 "anyOf": [{ "type": "string", "enum": ["normal", "warn", "critical"] }, { "type": "null" }]
               },
               "load": { "type": "number", "minimum": 0 },
-              "cores": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+              "cores": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+              "diskFreeBytes": { "type": "number", "minimum": 0 },
+              "diskTotalBytes": { "type": "number", "exclusiveMinimum": 0 }
             },
-            "required": ["totalBytes", "usedBytes", "compressedBytes", "freeBytes", "pressure", "load", "cores"]
+            "required": [
+              "totalBytes",
+              "usedBytes",
+              "compressedBytes",
+              "freeBytes",
+              "pressure",
+              "load",
+              "cores",
+              "diskFreeBytes",
+              "diskTotalBytes"
+            ]
           },
           "holds": {
             "anyOf": [
@@ -7062,6 +7074,24 @@
                   "freeBytes": { "type": "number", "minimum": 0 }
                 },
                 "required": ["compressedBytes", "freeBytes"]
+              },
+              { "type": "null" }
+            ]
+          },
+          "gates": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "enum": ["cpu", "memory", "disk"] },
+                    "percent": { "type": "number", "minimum": 0 },
+                    "limit": { "type": "number", "minimum": 0 },
+                    "state": { "type": "string", "enum": ["ok", "hold", "hard"] }
+                  },
+                  "required": ["id", "percent", "limit", "state"]
+                }
               },
               { "type": "null" }
             ]
@@ -7175,7 +7205,7 @@
             }
           }
         },
-        "required": ["at", "machine", "holds", "total", "components"]
+        "required": ["at", "machine", "holds", "gates", "total", "components"]
       },
       "ResourcesPastInput": {
         "type": "object",
@@ -7196,9 +7226,21 @@
                 "anyOf": [{ "type": "string", "enum": ["normal", "warn", "critical"] }, { "type": "null" }]
               },
               "load": { "type": "number", "minimum": 0 },
-              "cores": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+              "cores": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+              "diskFreeBytes": { "type": "number", "minimum": 0 },
+              "diskTotalBytes": { "type": "number", "exclusiveMinimum": 0 }
             },
-            "required": ["totalBytes", "usedBytes", "compressedBytes", "freeBytes", "pressure", "load", "cores"]
+            "required": [
+              "totalBytes",
+              "usedBytes",
+              "compressedBytes",
+              "freeBytes",
+              "pressure",
+              "load",
+              "cores",
+              "diskFreeBytes",
+              "diskTotalBytes"
+            ]
           },
           "holds": {
             "anyOf": [
@@ -7209,6 +7251,24 @@
                   "freeBytes": { "type": "number", "minimum": 0 }
                 },
                 "required": ["compressedBytes", "freeBytes"]
+              },
+              { "type": "null" }
+            ]
+          },
+          "gates": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "enum": ["cpu", "memory", "disk"] },
+                    "percent": { "type": "number", "minimum": 0 },
+                    "limit": { "type": "number", "minimum": 0 },
+                    "state": { "type": "string", "enum": ["ok", "hold", "hard"] }
+                  },
+                  "required": ["id", "percent", "limit", "state"]
+                }
               },
               { "type": "null" }
             ]
@@ -7360,7 +7420,7 @@
             }
           }
         },
-        "required": ["at", "machine", "holds", "total", "components", "past"]
+        "required": ["at", "machine", "holds", "gates", "total", "components", "past"]
       },
       "ChoicesMadeInput": {
         "type": "object",
@@ -16353,9 +16413,21 @@
                 "anyOf": [{ "type": "string", "enum": ["normal", "warn", "critical"] }, { "type": "null" }]
               },
               "load": { "type": "number", "minimum": 0 },
-              "cores": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+              "cores": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+              "diskFreeBytes": { "type": "number", "minimum": 0 },
+              "diskTotalBytes": { "type": "number", "exclusiveMinimum": 0 }
             },
-            "required": ["totalBytes", "usedBytes", "compressedBytes", "freeBytes", "pressure", "load", "cores"],
+            "required": [
+              "totalBytes",
+              "usedBytes",
+              "compressedBytes",
+              "freeBytes",
+              "pressure",
+              "load",
+              "cores",
+              "diskFreeBytes",
+              "diskTotalBytes"
+            ],
             "additionalProperties": false
           },
           "holds": {
@@ -16368,6 +16440,25 @@
                 },
                 "required": ["compressedBytes", "freeBytes"],
                 "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          },
+          "gates": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "enum": ["cpu", "memory", "disk"] },
+                    "percent": { "type": "number", "minimum": 0 },
+                    "limit": { "type": "number", "minimum": 0 },
+                    "state": { "type": "string", "enum": ["ok", "hold", "hard"] }
+                  },
+                  "required": ["id", "percent", "limit", "state"],
+                  "additionalProperties": false
+                }
               },
               { "type": "null" }
             ]
@@ -16488,7 +16579,7 @@
             }
           }
         },
-        "required": ["at", "machine", "holds", "total", "components"],
+        "required": ["at", "machine", "holds", "gates", "total", "components"],
         "additionalProperties": false
       },
       "ResourcesPast": {
@@ -16510,9 +16601,21 @@
                 "anyOf": [{ "type": "string", "enum": ["normal", "warn", "critical"] }, { "type": "null" }]
               },
               "load": { "type": "number", "minimum": 0 },
-              "cores": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+              "cores": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+              "diskFreeBytes": { "type": "number", "minimum": 0 },
+              "diskTotalBytes": { "type": "number", "exclusiveMinimum": 0 }
             },
-            "required": ["totalBytes", "usedBytes", "compressedBytes", "freeBytes", "pressure", "load", "cores"],
+            "required": [
+              "totalBytes",
+              "usedBytes",
+              "compressedBytes",
+              "freeBytes",
+              "pressure",
+              "load",
+              "cores",
+              "diskFreeBytes",
+              "diskTotalBytes"
+            ],
             "additionalProperties": false
           },
           "holds": {
@@ -16525,6 +16628,25 @@
                 },
                 "required": ["compressedBytes", "freeBytes"],
                 "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          },
+          "gates": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "enum": ["cpu", "memory", "disk"] },
+                    "percent": { "type": "number", "minimum": 0 },
+                    "limit": { "type": "number", "minimum": 0 },
+                    "state": { "type": "string", "enum": ["ok", "hold", "hard"] }
+                  },
+                  "required": ["id", "percent", "limit", "state"],
+                  "additionalProperties": false
+                }
               },
               { "type": "null" }
             ]
@@ -16686,7 +16808,7 @@
             }
           }
         },
-        "required": ["at", "machine", "holds", "total", "components", "past"],
+        "required": ["at", "machine", "holds", "gates", "total", "components", "past"],
         "additionalProperties": false
       },
       "ChoicesMade": {

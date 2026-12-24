@@ -2367,6 +2367,25 @@
         }
       ]
     ],
+    "ui.machine.gate": [["id", "select", { "cpu": ["CPU"], "memory": ["Speicher"], "other": ["Festplatte"] }]],
+    "ui.machine.limit": [
+      [
+        "state",
+        "select",
+        {
+          "ok": ["Ab ", ["limit"], " warten neue Aufgaben"],
+          "hold": ["Neue Aufgaben warten: Die Grenze von ", ["limit"], " ist erreicht"],
+          "other": ["Neue Aufgaben warten, und laufende Nacharbeiten pausieren"]
+        }
+      ]
+    ],
+    "ui.machine.room": [
+      "Platz für etwa ",
+      ["more", "plural", { "one": ["#", " weitere Aufgabe"], "other": ["#", " weitere Aufgaben"] }]
+    ],
+    "ui.machine.title": ["Dieser Computer"],
+    "ui.machine.use": [["memory"], ", ", ["cores"], " Kerne"],
+    "ui.machine.uses": ["CedarLoom nutzt"],
     "ui.merge-state": [
       [
         "state",

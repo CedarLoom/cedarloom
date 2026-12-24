@@ -590,6 +590,12 @@ export const MESSAGE_IDS = [
   'ui.logs.lines',
   'ui.logs.none',
   'ui.logs.since',
+  'ui.machine.gate',
+  'ui.machine.limit',
+  'ui.machine.room',
+  'ui.machine.title',
+  'ui.machine.use',
+  'ui.machine.uses',
   'ui.merge-state',
   'ui.model.class',
   'ui.model.clear',
@@ -1645,6 +1651,12 @@ export interface MessagePlaceholders {
   'ui.logs.lines': never;
   'ui.logs.none': never;
   'ui.logs.since': 'since';
+  'ui.machine.gate': 'id';
+  'ui.machine.limit': 'limit' | 'state';
+  'ui.machine.room': 'more';
+  'ui.machine.title': never;
+  'ui.machine.use': 'cores' | 'memory';
+  'ui.machine.uses': never;
   'ui.merge-state': 'state';
   'ui.model.class': never;
   'ui.model.clear': never;

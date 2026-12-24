@@ -9577,11 +9577,23 @@ export interface components {
         pressure: ('normal' | 'warn' | 'critical') | null;
         load: number;
         cores: number;
+        diskFreeBytes: number;
+        diskTotalBytes: number;
       };
       holds: {
         compressedBytes: number;
         freeBytes: number;
       } | null;
+      gates:
+        | {
+            /** @enum {string} */
+            id: 'cpu' | 'memory' | 'disk';
+            percent: number;
+            limit: number;
+            /** @enum {string} */
+            state: 'ok' | 'hold' | 'hard';
+          }[]
+        | null;
       total: {
         rssBytes: number;
         cpuPercent: number;
@@ -9650,11 +9662,23 @@ export interface components {
         pressure: ('normal' | 'warn' | 'critical') | null;
         load: number;
         cores: number;
+        diskFreeBytes: number;
+        diskTotalBytes: number;
       };
       holds: {
         compressedBytes: number;
         freeBytes: number;
       } | null;
+      gates:
+        | {
+            /** @enum {string} */
+            id: 'cpu' | 'memory' | 'disk';
+            percent: number;
+            limit: number;
+            /** @enum {string} */
+            state: 'ok' | 'hold' | 'hard';
+          }[]
+        | null;
       total: {
         rssBytes: number;
         cpuPercent: number;
@@ -13994,11 +14018,23 @@ export interface components {
         pressure: ('normal' | 'warn' | 'critical') | null;
         load: number;
         cores: number;
+        diskFreeBytes: number;
+        diskTotalBytes: number;
       };
       holds: {
         compressedBytes: number;
         freeBytes: number;
       } | null;
+      gates:
+        | {
+            /** @enum {string} */
+            id: 'cpu' | 'memory' | 'disk';
+            percent: number;
+            limit: number;
+            /** @enum {string} */
+            state: 'ok' | 'hold' | 'hard';
+          }[]
+        | null;
       total: {
         rssBytes: number;
         cpuPercent: number;
@@ -14067,11 +14103,23 @@ export interface components {
         pressure: ('normal' | 'warn' | 'critical') | null;
         load: number;
         cores: number;
+        diskFreeBytes: number;
+        diskTotalBytes: number;
       };
       holds: {
         compressedBytes: number;
         freeBytes: number;
       } | null;
+      gates:
+        | {
+            /** @enum {string} */
+            id: 'cpu' | 'memory' | 'disk';
+            percent: number;
+            limit: number;
+            /** @enum {string} */
+            state: 'ok' | 'hold' | 'hard';
+          }[]
+        | null;
       total: {
         rssBytes: number;
         cpuPercent: number;

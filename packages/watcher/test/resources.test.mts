@@ -67,9 +67,9 @@ test('resources: in a checkout, a script of its packages counts as another Cedar
 
 test('resources: status JSON carries the machine, the total as the sum of the components, and each component with its use', () => {
   const vmStat = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:  1000.\nPages inactive:  1000.\nPages purgeable:  0.\nPages occupied by compressor:  2048.\nSwapins:  0.\nSwapouts:  0.\n';
-  const read = (): Readings => ({ platform: 'darwin', ps: () => '', vmStat: () => vmStat, sysctl: () => '1', procVmstat: () => '', usage: () => [], total: 64 * 2 ** 30, free: 0, cpu: null, load: 3.5, parallelism: 12, diskFree: 0 });
+  const read = (): Readings => ({ platform: 'darwin', ps: () => '', vmStat: () => vmStat, sysctl: () => '1', procVmstat: () => '', usage: () => [], total: 64 * 2 ** 30, free: 0, cpu: null, load: 3.5, parallelism: 12, diskFree: 0, diskTotal: 100 * 2 ** 30 });
   const r = readResources(CONTEXT, read, () => PS, () => CWD, () => null);
-  assert.deepEqual(r.machine, { totalBytes: 64 * 2 ** 30, usedBytes: 64 * 2 ** 30 - 2000 * 16384, compressedBytes: 2048 * 16384, freeBytes: 1000 * 16384, pressure: 'normal', load: 3.5, cores: 12 });
+  assert.deepEqual(r.machine, { totalBytes: 64 * 2 ** 30, usedBytes: 64 * 2 ** 30 - 2000 * 16384, compressedBytes: 2048 * 16384, freeBytes: 1000 * 16384, pressure: 'normal', load: 3.5, cores: 12, diskFreeBytes: 0, diskTotalBytes: 100 * 2 ** 30 });
   assert.deepEqual(r.holds, { compressedBytes: 16 * 2 ** 30, freeBytes: 64 * MiB });
   // This test's own pid is not in the table, so the cedarloom command and the script it started count as other; without the
   // containers read, no container monitor counts and shared is unknown.
@@ -107,7 +107,7 @@ test('resources: history: a poll whose reading fails logs one warning and goes o
 
 test('resources report the hold thresholds from host.json or defaults alongside machine.freeBytes', () => {
   const vmStat = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:  500.\nPages inactive:  1000.\nPages purgeable:  0.\nPages occupied by compressor:  4096.\nSwapins:  0.\nSwapouts:  0.\n';
-  const read = (): Readings => ({ platform: 'darwin', ps: () => '', vmStat: () => vmStat, sysctl: () => '1', procVmstat: () => '', usage: () => [], total: 32 * 2 ** 30, free: 0, cpu: null, load: 1.0, parallelism: 8, diskFree: 0 });
+  const read = (): Readings => ({ platform: 'darwin', ps: () => '', vmStat: () => vmStat, sysctl: () => '1', procVmstat: () => '', usage: () => [], total: 32 * 2 ** 30, free: 0, cpu: null, load: 1.0, parallelism: 8, diskFree: 0, diskTotal: 100 * 2 ** 30 });
   const folder = mkdtempSync(join(tmpdir(), 'resources-host-'));
   const defaults = readResources({ ...CONTEXT, folder }, read, () => PS, () => CWD, () => null);
   assert.equal(defaults.machine.freeBytes, 500 * 16384);
@@ -128,7 +128,7 @@ test('readings keep the compressor and free memory, and lines without them still
   const old = { at: '2026-12-15T10:00:00.000Z', machine: { usedBytes: 8 * 2 ** 30, pressure: 'normal' }, components: { workers: { rssBytes: 1, cpuPercent: 2 } } };
   writeFileSync(file, `${JSON.stringify(old)}\n`);
   const vmStat = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:  750.\nPages inactive:  1000.\nPages purgeable:  0.\nPages occupied by compressor:  3000.\nSwapins:  0.\nSwapouts:  0.\n';
-  const read = (): Readings => ({ platform: 'darwin', ps: () => '', vmStat: () => vmStat, sysctl: () => '1', procVmstat: () => '', usage: () => [], total: 32 * 2 ** 30, free: 0, cpu: null, load: 1.0, parallelism: 8, diskFree: 0 });
+  const read = (): Readings => ({ platform: 'darwin', ps: () => '', vmStat: () => vmStat, sysctl: () => '1', procVmstat: () => '', usage: () => [], total: 32 * 2 ** 30, free: 0, cpu: null, load: 1.0, parallelism: 8, diskFree: 0, diskTotal: 100 * 2 ** 30 });
   const warned: string[] = [];
   keepPoll(file, () => ({ ...readResources(CONTEXT, read, () => PS, () => CWD, () => null), at: '2026-12-15T12:00:00.000Z' }), (line) => warned.push(line));
   assert.deepEqual(warned, []);

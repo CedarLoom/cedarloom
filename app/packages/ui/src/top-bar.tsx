@@ -14,6 +14,7 @@ import { checkName } from './check-name.ts';
 import { stopping } from './health-measures.ts';
 import { inboxRows, ownerRepoGroups } from './inbox-rows.ts';
 import { dataOf, useAnswer } from './load.tsx';
+import { MachineChip } from './machine-chip.tsx';
 import { text } from './message.ts';
 import { OwnerRepoList } from './owner-list.tsx';
 import { clockText } from './task-format.ts';
@@ -313,7 +314,7 @@ const BellDrawer = ({ client }: { client: Api }): ReactNode => {
   );
 };
 
-/** The bar above every view: the watcher's state, needsHuman never, command palette trigger, usage and bell. */
+/** The bar above every view: the watcher's state, needsHuman never, command palette trigger, usage, the computer and bell. */
 export const TopBar = ({
   client,
   watched,
@@ -330,6 +331,7 @@ export const TopBar = ({
     <NeverBanner client={client} />
     <div className="top-usages">
       <UsageGauge client={client} />
+      <MachineChip client={client} />
     </div>
     <button
       type="button"

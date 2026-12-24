@@ -87,7 +87,8 @@ const ResourceUse = {
 };
 /**
  * What CedarLoom uses on the machine, from `cedarloom resources --json`: the machine's memory and load, the memory
- * gate's start-hold thresholds (null when host.json cannot be read), CedarLoom's total, and
+ * gate's start-hold thresholds (null when host.json cannot be read), how near each
+ * resource is to the use from which the watcher holds new starts, the nearest first, CedarLoom's total, and
  * each component with its parts: per worker its job, per watcher its supervisor, run and their children.
  */
 export const Resources = z.object({
@@ -100,8 +101,20 @@ export const Resources = z.object({
     pressure: Pressure,
     load: z.number().nonnegative(),
     cores: z.int().positive(),
+    diskFreeBytes: z.number().nonnegative(),
+    diskTotalBytes: z.number().positive(),
   }),
   holds: z.object({ compressedBytes: z.number().nonnegative(), freeBytes: z.number().nonnegative() }).nullable(),
+  gates: z
+    .array(
+      z.object({
+        id: z.enum(['cpu', 'memory', 'disk']),
+        percent: z.number().nonnegative(),
+        limit: z.number().nonnegative(),
+        state: z.enum(['ok', 'hold', 'hard']),
+      }),
+    )
+    .nullable(),
   total: z.object(ResourceUse),
   components: z.array(
     z.discriminatedUnion('id', [

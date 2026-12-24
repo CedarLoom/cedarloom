@@ -208,6 +208,34 @@ function cpuOver(m: Machine, pctLine: number, perCore: number): string[] {
   const limit = perCore * m.cores;
   return m.load >= limit ? [`load ${m.load.toFixed(1)} at or above ${perCore === 1 ? `${m.cores} cores` : `${limit.toFixed(1)} (${perCore}x ${m.cores} cores)`}`] : [];
 }
+// The memory reasons at a pair of limits: the compressor at or above compressorPct of the memory, free memory at or below minFreeMiB.
+function memoryOver(m: Machine, compressorPct: number, minFreeMiB: number): string[] {
+  const limit = (compressorPct / 100) * m.total;
+  return [
+    ...(m.compressor !== null && m.compressor >= limit ? [`compressor ${gib(m.compressor)} at or above ${gib(limit)} (${compressorPct}% of ${gib(m.total)})`] : []),
+    ...(m.free <= minFreeMiB * MiB ? [`free memory ${gib(m.free)} at or below ${minFreeMiB} MiB`] : []),
+  ];
+}
+// Critical memory pressure, which holds every start and pauses the follow-ups.
+const pressed = (m: Machine): string[] => (m.pressure !== null && m.pressure >= 4 ? [`memory pressure ${PRESSURE[m.pressure]}`] : []);
+
+// The free disk a start leaves, as cleanup.diskFloorGB's default.
+export const DISK_FLOOR = 20 * 2 ** 30;
+// How near a resource is to holding new starts: its use and the use from which it holds them, in percent of the whole, and whether it
+// holds them now (hold) or also pauses running follow-ups (hard), by the limits of admit and followUpThrottle.
+export type Gate = { id: 'cpu' | 'memory' | 'disk'; percent: number; limit: number; state: 'ok' | 'hold' | 'hard' };
+// The gates of this machine, the nearest to its limit first; without CPU use, the load on its cores stands in. Pure.
+export function gatesOf(m: Machine, diskTotal: number, config: HostConfig): Gate[] {
+  const gate = (id: Gate['id'], percent: number, limit: number, hard: boolean, hold: boolean): Gate => ({ id, percent, limit, state: hard ? 'hard' : hold ? 'hold' : 'ok' });
+  const memory = (1 - m.available / m.total) * 100, memoryLimit = 100 - config.reservePct;
+  const gates = [
+    gate('cpu', m.cpu === null ? (m.load / m.cores) * 100 : m.cpu * 100, m.cpu === null ? config.holdLoadPerCore * 100 : config.holdCpuPct, cpuOver(m, config.hardCpuPct, config.hardLoadPerCore).length > 0, cpuOver(m, config.holdCpuPct, config.holdLoadPerCore).length > 0),
+    gate('memory', memory, memoryLimit, [...pressed(m), ...memoryOver(m, config.hardCompressorPct, config.hardMinFreeMiB)].length > 0, memory >= memoryLimit || memoryOver(m, config.compressorPct, config.minFreeMiB).length > 0),
+    gate('disk', (1 - m.diskFree / diskTotal) * 100, Math.max(0, 1 - DISK_FLOOR / diskTotal) * 100, false, m.diskFree <= DISK_FLOOR),
+  ];
+  const rank = { hard: 0, hold: 1, ok: 2 };
+  return gates.sort((a, b) => rank[a.state] - rank[b.state] || b.percent / b.limit - a.percent / a.limit);
+}
 const USAGE_BY: LimitedBy[] = ['usage-5h', 'usage-7d', 'model-window', 'account', 'usage-lines'];
 
 // The host limit: the lowest of host.json's ceiling, what memory, load and disk allow beside the working workers, and the usage terms (account-usage.mts). Critical memory pressure, swap growing beyond SWAP_RATE, SWAP_BURST and SWAP_DRIFT allow, CPU use above holdCpuPct (where unreadable, a load at or above holdLoadPerCore x cores) and disk at the floor hold every start; warn pressure, which a busy Mac shows most of the time, holds none. Pure. machine null: unreadable, so the limit is at most FALLBACK. working counts the worker jobs, Orca's and the unfinished runs; others, those of them on another agent than the candidate's, which its usage terms leave out; pending, the reserved starts whose worker's session tree has no sample yet, each of which takes one estimate, since its worker has not grown yet. config null: host.json is invalid, so nothing starts. candidate: the start's agent and model, whose agent's burn is burn; null takes no usage term. lines: each agent's usage lines of the user config.
@@ -220,8 +248,6 @@ export function admit(input: { machine: Machine | null; memory: { estimate: numb
   if (!m) terms.push({ value: FALLBACK, by: 'memory', reason: `machine unreadable, at most ${FALLBACK}` });
   else {
     const reserve = (config.reservePct / 100) * m.total;
-    const compressorLimit = (config.compressorPct / 100) * m.total;
-    const freeFloor = config.minFreeMiB * MiB;
     const room = Math.max(0, Math.floor((m.available - reserve) / memory.estimate) - memory.pending);
     // No earlier reading, shrinking swap or a counter that restarted counts as no growth.
     const { lastSwapped: last, lastSwappedAt: lastAt } = memory;
@@ -230,9 +256,7 @@ export function admit(input: { machine: Machine | null; memory: { estimate: numb
     const allowed = minutes === null ? Infinity : Math.min(SWAP_RATE * Math.max(1, minutes), SWAP_BURST + SWAP_DRIFT * minutes);
     const swap = minutes === null ? 'no earlier swap reading' : `swap grew ${gib(grown)} in ${minutes.toFixed(1)} min`;
     const refusals: Term[] = [
-      ...(m.pressure !== null && m.pressure >= 4 ? [{ value: working, by: 'memory' as const, reason: `memory pressure ${PRESSURE[m.pressure]}` }] : []),
-      ...(m.compressor !== null && m.compressor >= compressorLimit ? [{ value: working, by: 'memory' as const, reason: `compressor ${gib(m.compressor)} at or above ${gib(compressorLimit)} (${config.compressorPct}% of ${gib(m.total)})` }] : []),
-      ...(m.free <= freeFloor ? [{ value: working, by: 'memory' as const, reason: `free memory ${gib(m.free)} at or below ${config.minFreeMiB} MiB` }] : []),
+      ...[...pressed(m), ...memoryOver(m, config.compressorPct, config.minFreeMiB)].map((reason) => ({ value: working, by: 'memory' as const, reason })),
       ...(grown > allowed ? [{ value: working, by: 'memory' as const, reason: `${swap}, over ${gib(allowed)}` }] : []),
       ...cpuOver(m, config.holdCpuPct, config.holdLoadPerCore).map((reason) => ({ value: working, by: m.cpu === null ? 'load' as const : 'cpu' as const, reason })),
       ...(m.diskFree <= diskFloor ? [{ value: working, by: 'disk' as const, reason: `free disk ${gib(m.diskFree)} at or below ${gib(diskFloor)}` }] : []),
@@ -302,7 +326,7 @@ export const keepCpu = (): null => {
 };
 
 // The raw readings of this machine: one ps call, on macOS one vm_stat and one sysctl call, and the usage readers of the given agents.
-export type Readings = { platform: string; ps: () => string; vmStat: () => string; sysctl: () => string; procVmstat: () => string; usage: (agents: Agent[]) => AgentUsage[]; total: number; free: number; cpu: number | null; load: number; parallelism: number; diskFree: number };
+export type Readings = { platform: string; ps: () => string; vmStat: () => string; sysctl: () => string; procVmstat: () => string; usage: (agents: Agent[]) => AgentUsage[]; total: number; free: number; cpu: number | null; load: number; parallelism: number; diskFree: number; diskTotal: number };
 export const readings = (accounts?: AccountsConfig, cpu: () => number | null = readCpu): Readings => {
   const disk = statfsSync(homedir());
   return {
@@ -318,6 +342,7 @@ export const readings = (accounts?: AccountsConfig, cpu: () => number | null = r
     load: loadavg()[0] ?? NaN,
     parallelism: availableParallelism(),
     diskFree: disk.bavail * disk.bsize,
+    diskTotal: disk.blocks * disk.bsize,
   };
 };
 
@@ -354,21 +379,16 @@ export function followUpThrottle(machine: Machine | null, config: HostConfig | n
     return jobs.length ? { action: 'resume', jobs, reason: 'machine unreadable' } : { action: 'none', jobs: [], reason: null };
   }
   const cfg = config ?? DEFAULTS;
-  const hardCompressor = (cfg.hardCompressorPct / 100) * machine.total;
-  const hardFree = cfg.hardMinFreeMiB * MiB;
   const hard = [
-    ...(machine.pressure !== null && machine.pressure >= 4 ? [`memory pressure ${PRESSURE[machine.pressure]}`] : []),
-    ...(machine.compressor !== null && machine.compressor >= hardCompressor ? [`compressor ${gib(machine.compressor)} at or above ${gib(hardCompressor)} (${cfg.hardCompressorPct}% of ${gib(machine.total)})`] : []),
-    ...(machine.free <= hardFree ? [`free memory ${gib(machine.free)} at or below ${cfg.hardMinFreeMiB} MiB`] : []),
+    ...pressed(machine),
+    ...memoryOver(machine, cfg.hardCompressorPct, cfg.hardMinFreeMiB),
     ...cpuOver(machine, cfg.hardCpuPct, cfg.hardLoadPerCore),
   ];
   if (hard.length) {
     const jobs = followUps.filter((f) => !f.paused).map((f) => f.job);
     return { action: jobs.length ? 'pause' : 'none', jobs, reason: hard.join(', ') };
   }
-  const recovered = (machine.pressure === null || machine.pressure < 4)
-    && (machine.compressor === null || machine.compressor < (cfg.compressorPct / 100) * machine.total)
-    && machine.free > cfg.minFreeMiB * MiB
+  const recovered = !memoryOver(machine, cfg.compressorPct, cfg.minFreeMiB).length
     && !cpuOver(machine, cfg.holdCpuPct, cfg.holdLoadPerCore).length;
   if (recovered) {
     const jobs = followUps.filter((f) => f.paused).map((f) => f.job);

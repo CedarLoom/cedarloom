@@ -290,6 +290,10 @@ const watcherRuns = {
   ],
   findings: [],
 };
+// What CedarLoom uses on the machine: the sandbox, three workers and the watcher, as cedarloom resources --json prints it.
+export const resources = JSON.parse(
+  readFileSync(new URL('../../use-cases/src/fixtures/resources.json', import.meta.url), 'utf8'),
+) as unknown;
 export const dashboards: Answers = {
   'GET /api/health': () => [200, healthReport],
   'GET /api/metrics': () => [200, flow],

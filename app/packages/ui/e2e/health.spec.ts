@@ -11,6 +11,7 @@ import {
   setup,
   usage,
   dashboards,
+  resources,
   accessibleInBoth,
   inBothSchemes,
   withLogLines,
@@ -46,11 +47,7 @@ const overviewWith = (headers: Record<string, string> = {}): Answers => ({
   'GET /api/overview': () => [200, healthOverview, headers],
 });
 
-// What CedarLoom uses on the machine: the sandbox, three workers and the watcher, as cedarloom resources --json prints it.
-const resources = JSON.parse(
-  readFileSync(new URL('../../use-cases/src/fixtures/resources.json', import.meta.url), 'utf8'),
-) as unknown;
-// The same with the watcher's readings of the 24 hours to 19:30 UTC, one every 20 minutes, none from 05:30 to 08:10.
+// The resources with the watcher's readings of the 24 hours to 19:30 UTC, one every 20 minutes, none from 05:30 to 08:10.
 const resourcesPast: unknown = Object.assign(
   {},
   resources,

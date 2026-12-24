@@ -2224,6 +2224,25 @@
         { "1h": ["Last hour"], "6h": ["Last 6 hours"], "24h": ["Last 24 hours"], "other": ["Last 7 days"] }
       ]
     ],
+    "ui.machine.gate": [["id", "select", { "cpu": ["CPU"], "memory": ["Memory"], "other": ["Disk"] }]],
+    "ui.machine.limit": [
+      [
+        "state",
+        "select",
+        {
+          "ok": ["New tasks wait from ", ["limit"]],
+          "hold": ["New tasks wait: it is at its limit of ", ["limit"]],
+          "other": ["New tasks wait and running follow-ups pause"]
+        }
+      ]
+    ],
+    "ui.machine.room": [
+      "Room for about ",
+      ["more", "plural", { "one": ["#", " more task"], "other": ["#", " more tasks"] }]
+    ],
+    "ui.machine.title": ["This computer"],
+    "ui.machine.use": [["memory"], ", ", ["cores"], " cores"],
+    "ui.machine.uses": ["CedarLoom uses"],
     "ui.merge-state": [
       [
         "state",

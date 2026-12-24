@@ -58,6 +58,14 @@
           "type": "integer",
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991
+        },
+        "diskFreeBytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "diskTotalBytes": {
+          "type": "number",
+          "exclusiveMinimum": 0
         }
       },
       "required": [
@@ -67,7 +75,9 @@
         "freeBytes",
         "pressure",
         "load",
-        "cores"
+        "cores",
+        "diskFreeBytes",
+        "diskTotalBytes"
       ]
     },
     "holds": {
@@ -88,6 +98,51 @@
             "compressedBytes",
             "freeBytes"
           ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "gates": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "enum": [
+                  "cpu",
+                  "memory",
+                  "disk"
+                ]
+              },
+              "percent": {
+                "type": "number",
+                "minimum": 0
+              },
+              "limit": {
+                "type": "number",
+                "minimum": 0
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "ok",
+                  "hold",
+                  "hard"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "percent",
+              "limit",
+              "state"
+            ]
+          }
         },
         {
           "type": "null"
@@ -367,6 +422,7 @@
     "at",
     "machine",
     "holds",
+    "gates",
     "total",
     "components"
   ]

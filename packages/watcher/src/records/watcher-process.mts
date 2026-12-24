@@ -2,6 +2,7 @@
 import { unlinkSync } from 'node:fs';
 import { workerHost } from '@cedarloom/providers/session/registry';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
+import type { Readings } from '../capacity.mts';
 import { DIR, isUp, type Job, JOBS, message, readJobs, readJson, STOP_REASON, type Watcher, WATCHER, writeJson } from '../common.mts';
 import { readResources, type Resources } from '../resources.mts';
 import { PLANNED_REASONS, type PlannedReason } from '../supervisor.mts';
@@ -59,8 +60,8 @@ export const takeStopIntent = (targets: TargetProc[]): PlannedReason | null => {
 export const SUPERVISOR = 'CEDARLOOM_SUPERVISOR';
 
 // What CedarLoom uses on this machine now (resources.mts): the jobs of jobs.json the watcher has not handled, and its own processes.
-export function resources(self?: number[]): Resources {
+export function resources(self?: number[], read?: () => Readings): Resources {
   const w = readJson<Watcher | null>(WATCHER, null);
   const jobs = readJson<Job[]>(JOBS, []).filter((j) => !j.handled).map((j) => ({ job: j.job, repo: j.repo, number: j.pr ?? j.issue ?? null, agent: j.agent ?? null, model: j.model ?? null, started: j.started, worktree: j.worktree ?? null }));
-  return readResources({ jobs, supervisor: isUp(w?.supervisor) ? w.supervisor.pid : null, run: isUp(w) ? w.pid : null, plugin: PLUGIN, self, folder: DIR });
+  return readResources({ jobs, supervisor: isUp(w?.supervisor) ? w.supervisor.pid : null, run: isUp(w) ? w.pid : null, plugin: PLUGIN, self, folder: DIR }, read);
 }

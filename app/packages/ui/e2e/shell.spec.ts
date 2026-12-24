@@ -10,6 +10,7 @@ import {
   machine,
   usage,
   dashboards,
+  resources,
   accessibleInBoth,
   stubOpen,
   boxOf,
@@ -204,6 +205,38 @@ test.describe('the usage chip in UTC', () => {
     await expect(card).toContainText(/Claude OK.*Codex limited until 7:30 AM/);
     await accessibleInBoth(page);
   });
+});
+
+const gate = (id: string, percent: number, limit: number, state = 'ok') => ({ id, percent, limit, state });
+const machineChip = (page: Page) => page.getByRole('region', { name: 'Status' }).locator('.top-machine > a');
+// The width of the computer chip while the server answers with `gates`, once it shows `label` in `tone`.
+const chipWidth = async (page: Page, gates: unknown[], label: string, tone: string) => {
+  await page.unrouteAll();
+  await viewWith(
+    page,
+    { ...machine, ...dashboards, 'GET /api/resources': () => [200, Object.assign({}, resources, { gates })] },
+    '/',
+  );
+  const chip = machineChip(page);
+  await expect(chip).toContainText(label);
+  await expect(chip).toHaveAttribute('data-tone', tone);
+  return (await boxOf(chip)).width;
+};
+
+test('the computer chip names the resource nearest to its limit, keeps its width and opens the resources', async ({
+  page,
+}) => {
+  const cpu = gate('cpu', 40, 85);
+  const width = await chipWidth(page, [gate('cpu', 8, 85), gate('disk', 6, 96), gate('memory', 5, 90)], 'CPU 8%', 'ok');
+  const held = gate('disk', 97, 96, 'hold');
+  expect(await chipWidth(page, [held, gate('memory', 80, 90), cpu], 'Disk 97%', 'warn')).toBe(width);
+  expect(await chipWidth(page, [gate('memory', 100, 90, 'hard'), held, cpu], 'Memory 100%', 'bad')).toBe(width);
+  const chip = machineChip(page);
+  await chip.focus();
+  await expect(page.getByRole('tooltip')).toContainText(/CPU.*Memory.*Disk.*Workers.*Watcher.*Sandbox/);
+  await accessibleInBoth(page);
+  await chip.click();
+  await expect(page).toHaveURL(new URL('/health?tab=resources', target.url).href);
 });
 
 test.describe('in UTC', () => {

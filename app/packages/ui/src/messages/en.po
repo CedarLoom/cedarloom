@@ -4151,3 +4151,27 @@ msgstr "{key, select, plugin {CedarLoom plugin} login {Login to the code host} a
 #. js-lingui-explicit-id
 msgid "ui.check.many"
 msgstr "{name} in {count} projects"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.title"
+msgstr "This computer"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.uses"
+msgstr "CedarLoom uses"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.gate"
+msgstr "{id, select, cpu {CPU} memory {Memory} other {Disk}}"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.use"
+msgstr "{memory}, {cores} cores"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.limit"
+msgstr "{state, select, ok {New tasks wait from {limit}} hold {New tasks wait: it is at its limit of {limit}} other {New tasks wait and running follow-ups pause}}"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.room"
+msgstr "Room for about {more, plural, one {# more task} other {# more tasks}}"

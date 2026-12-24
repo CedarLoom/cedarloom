@@ -64,19 +64,34 @@ export const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): 
   );
 };
 
+// The most milliseconds old a scan of the process table may be when it answers.
+const SCAN_MS = 30_000;
+
 // GET /api/usage: each account's use against its usage lines, with the readings of the last 24 hours this server took.
 // GET /api/watcher/runs: whether the watcher runs, since when, and its runs of the last 7 days. GET /api/health: each
 // check of cedarloom health. GET /api/export: the anonymous report, which the page shows before it saves it. All four read
 // only local files.
 // GET /api/resources: what CedarLoom uses on the machine, in total and by component, from the process table; with /past,
 // also the watcher's readings of the last 24 hours.
-export const usageRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
+export const usageRoutes = (app: FastifyInstance, { exec, now, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   // shortcut: cedarloom usage gives only the last reading, so the readings live in this server's memory, taken while a
   // page asks; read them from cedarloom once it prints its readings of the day.
   let past: UsageReading[] = [];
   let resourceReadings: ResourceReading[] = [];
+  let scan: { at: number; read: ReturnType<typeof resources> } | undefined;
+  // One process scan answers every open page for a while; a failed one is read again at the next request.
+  const scanned = async (): ReturnType<typeof resources> => {
+    if (scan === undefined || now() - scan.at >= SCAN_MS) scan = { at: now(), read: resources(exec) };
+    const { read: running } = scan;
+    const done = await running.catch((error: unknown) => {
+      scan = undefined;
+      throw error;
+    });
+    if (!done.ok) scan = undefined;
+    return done;
+  };
   routes.get('/api/usage', read(BODIES.usage), async (_req, reply) => {
     const done = await usageReport(exec);
     if (!done.ok) return answer(reply, done);
@@ -88,7 +103,7 @@ export const usageRoutes = (app: FastifyInstance, { exec, version }: Machine): v
   routes.get('/api/export', read(BODIES.export), async (_req, reply) => answer(reply, await anonymousReport(exec)));
   routes.get('/api/watcher/runs', read(BODIES.runs), async (_req, reply) => answer(reply, await watcherRuns(exec)));
   routes.get('/api/resources', read(BODIES.resources), async (_req, reply) => {
-    const done = await resources(exec);
+    const done = await scanned();
     if (done.ok) resourceReadings = mergeResourceHistory(resourceReadings, [], done.value);
     return answer(reply, done);
   });

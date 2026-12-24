@@ -21,7 +21,10 @@ const resources = {
     pressure: null,
     load: 2.5,
     cores: 4,
+    diskFreeBytes: 40,
+    diskTotalBytes: 100,
   },
+  gates: null,
   holds: null,
   total: use(40, 120, 9),
   components: [
