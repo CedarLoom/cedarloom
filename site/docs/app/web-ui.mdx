@@ -39,7 +39,7 @@ The Filter button under the brand narrows Home (all but its attention list), Boa
 - On a view it does not narrow, such as Flows or Settings, the button still shows and changes the choice, and the panel says the view lists every repository.
 - While it is on, a note above the view says what the counts cover. Clear filter there shows everything again.
 - The choice stays in the address, so a link shares it. The next page you open without one starts from your last choice.
-- Cost and Metrics pass it to `cedarloom measures` as `--repo` or `--owner`, so their figures per period cover only those repositories. While no filter is on, Cost counts the tasks of each repository that ended in the window; with one on, and always on Metrics, the repositories go without a count.
+- Cost and Metrics pass it to `cedarloom measures` as `--repo` or `--owner`, so their figures per period cover only those repositories. The repositories go without a count there.
 - A bench run belongs to the repository it ran in, as `cedarloom bench run` records it, else to that of its task when the task is an issue `owner/repo#n`.
 - An item without a repository counts under Unknown repository while no filter is on, and is hidden while one is; the note then says how many it hides.
 - On Kaizen the ranked causes name no repository and stay whole. On the Mishaps tab, a Seen line that names no repository counts only while no filter is on.
@@ -176,15 +176,17 @@ Its Artifacts tab links the issue and the pull request and lists each file the t
 
 ### Cost
 
-Track what each merged change costs in tokens.
+See what a merged pull request costs, and whether it is going down.
 
-![Cost: tiles with the tokens, merged changes, tokens per merged change and first-try rate of the last 7 days, then tokens per merged change per day and agent.](../../../app/docs/screenshots/cost-light.png#gh-light-mode-only)![Cost: tiles with the tokens, merged changes, tokens per merged change and first-try rate of the last 7 days, then tokens per merged change per day and agent.](../../../app/docs/screenshots/cost-dark.png#gh-dark-mode-only)
+![Cost: a bar per week with the median cost per merged pull request, split into build, review, fix and other, with dashed lines at setting changes and new versions.](../../../app/docs/screenshots/cost-light.png#gh-light-mode-only)![Cost: a bar per week with the median cost per merged pull request, split into build, review, fix and other, with dashed lines at setting changes and new versions.](../../../app/docs/screenshots/cost-dark.png#gh-dark-mode-only)
 
-From `cedarloom measures`, for the last 7, 30 or 90 days, per day or week (the 90 days start per week):
+From `cedarloom measures --cost`, a bar for each of the last eight weeks: the [median cost per merged pull request](../../../docs/monitor.md#cost-per-merged-pull-request), split into build, review, fix and other.
 
-- Four tiles for the window: its tokens, its merged changes, the tokens per merged change and the first-try rate. While a job's tokens are unread, both token tiles show none.
-- A chart and a table by period, newest first: merges, first-try rate, tokens per merged change with each agent's share, and failed and repeated tool calls. Periods without a merge or a job fold behind Show empty periods. A period opens its jobs under its row, most tokens first.
-- Below: tokens per merged change per model (from `cedarloom tasks`), tokens per job kind, and the 20 merged changes with the most tokens.
+- The switches show all sizes, S and M, or L, and dollars at public list prices, an estimate and not a bill, or tokens.
+- A week under the pointer or the arrow keys shows how many pull requests its bar holds, what the most expensive tenth cost, what went into work that never merged, and what changed.
+- A dashed line before a week marks your setting changes and new CedarLoom versions in it. The link under the chart opens the setting changes in History.
+- The line below the chart sums what work that never merged cost.
+- Tasks whose tokens or price are not known, as with a model newer than the price list, are left out, and the view says how many.
 
 ### Usage report
 

@@ -25,7 +25,7 @@ msgstr "{filter, select, since {Zeitraum} risk {Risiko} other {Stufe}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.since"
-msgstr "{since, select, 24h {Letzte 24 Stunden} 7d {Letzte 7 Tage} other {Letzte 30 Tage}}"
+msgstr "{since, select, 24h {Letzte 24 Stunden} 7d {Letzte 7 Tage} 30d {Letzte 30 Tage} other {Letzte 90 Tage}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.risk"
@@ -1084,36 +1084,64 @@ msgid "ui.cap.lift-confirm"
 msgstr "{confirm, select, true {Limit aufheben} other {Limit behalten}}"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.filter"
-msgstr "{filter, select, since {Zeitfenster} other {Je}}"
+msgid "ui.cost.title"
+msgstr "Kosten pro gemergtem Pull Request"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.since"
-msgstr "{since, select, 7d {Letzte 7 Tage} 30d {Letzte 30 Tage} other {Letzte 90 Tage}}"
+msgid "ui.cost.basis"
+msgstr "{unit, select, usd {Der Median jeder Woche, zu Listenpreisen.} other {Der Median jeder Woche: Eingabe, Ausgabe und Cache-Schreiben.}}"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.by"
-msgstr "{by, select, day {Tag} other {Woche}}"
+msgid "ui.cost.switch"
+msgstr "{of, select, size {Größe} other {Einheit}}"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.section"
-msgstr "{section, select, periods {Tokens je gemergter Änderung} jobs {Jobs vom {period}, die meisten Tokens zuerst} models {Tokens je gemergter Änderung und Modell} kinds {Tokens je Job-Art} other {Die 20 gemergten Änderungen mit den meisten Tokens}}"
+msgid "ui.cost.size"
+msgstr "{size, select, all {Alle Größen} small {S und M} other {L}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.unit"
+msgstr "{unit, select, usd {Dollar} other {Tokens}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.part"
+msgstr "{part, select, build {Bauen} review {Review} fix {Nachbessern} other {Anderes}}"
 
 #. js-lingui-explicit-id
 msgid "ui.cost.chart"
-msgstr "Tokens je gemergter Änderung, Agent und {by, select, day {Tag} other {Woche}}"
+msgstr "{unit, select, usd {Mediankosten pro gemergtem Pull Request und Woche} other {Median der Tokens pro gemergtem Pull Request und Woche}}"
 
 #. js-lingui-explicit-id
 msgid "ui.cost.legend"
-msgstr "Agenten"
+msgstr "Teile"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.empty"
-msgstr "{shown, select, yes {Leere Zeiträume ausblenden} other {Leere Zeiträume zeigen ({count})}}"
+msgid "ui.cost.fact"
+msgstr "{fact, select, merges {Pull Requests} tenth {Teuerstes Zehntel, ab} unmerged {Nie gemergt, zusammen} unknown {Ausgelassen} setting {Geänderte Einstellungen} other {Neue CedarLoom-Version}}"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.tile"
-msgstr "{tile, select, tokens {Tokens} merges {Gemergte Änderungen} per_merged {Tokens je gemergter Änderung} other {Quote beim ersten Versuch}}"
+msgid "ui.cost.changes"
+msgstr "{count, plural, one {# Änderung} other {# Änderungen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.unmerged"
+msgstr "{unit, select, usd {Nie gemergte Arbeit kostete {cost} in diesen acht Wochen.} other {Nie gemergte Arbeit brauchte {cost} Tokens in diesen acht Wochen.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.lines"
+msgstr "Gestrichelte Linien sind Ihre geänderten Einstellungen und neue CedarLoom-Versionen."
+
+#. js-lingui-explicit-id
+msgid "ui.cost.history"
+msgstr "Geänderte Einstellungen im Verlauf ansehen"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.unsized"
+msgstr "{count, plural, one {# Aufgabe nennt keine Größe und zählt nur bei allen Größen mit.} other {# Aufgaben nennen keine Größe und zählen nur bei allen Größen mit.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.unknown"
+msgstr "{unit, select, usd {{count, plural, one {# Aufgabe ist} other {# Aufgaben sind}} ausgelassen: Ihre Tokens oder ein Preis für ihr Modell sind nicht bekannt.} other {{count, plural, one {# Aufgabe ist} other {# Aufgaben sind}} ausgelassen: Ihre Tokens sind nicht bekannt.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.chart.week"
