@@ -717,14 +717,14 @@ export function isClone(repo: string, path: string | undefined): boolean {
   try { return cloneOf(repo, path, false) !== undefined && realpathSync.native(hookFreeGit(clone)('rev-parse', '--show-toplevel').trim()) === realpathSync.native(clone); } catch { /* no folder, no working tree, another origin, or a config hook-free git refuses */ return false; }
 }
 // Each watched repository with the clone the watcher works in, where isClone holds: the repositories of the watcher's last poll
-// (pulls.json) of a watch.owners login whose mode is not off and those with a watch entry, of them those whose mode is not off, by name. It reads the config,
+// (pulls.json) of a watch.owners login whose work mode is not off and those with a watch entry, of them those whose work mode is not off, by name. It reads the config,
 // pulls.json and git, no GitHub.
 export function watchedClones(): { repo: string; clone: string }[] {
   const { watch } = loader();
   const entries = watchEntries(watch);
   const polled = readJson<{ repos?: unknown } | null>(PULLS, null)?.repos;
   // A poll's repository of an owner no longer watched stays in pulls.json until the next poll.
-  const owners = new Set(Object.keys(watch.owners).filter((owner) => watch.owners[owner]?.mode !== 'off').map((owner) => owner.toLowerCase()));
+  const owners = new Set(Object.keys(watch.owners).filter((owner) => watch.owners[owner]?.workMode !== 'off').map((owner) => owner.toLowerCase()));
   const all = new Map(Object.keys(polled !== null && typeof polled === 'object' ? polled : {}).filter((repo) => REPO_NAME.test(repo) && owners.has((repo.split('/')[0] ?? '').toLowerCase())).map((repo) => [repo.toLowerCase(), repo]));
   for (const [lower, [repo]] of entries) all.set(lower, repo);
   const repos = [...all.values()].filter((repo) => modeOf(watch, repo) !== 'off').sort();
@@ -754,11 +754,11 @@ export const watchEntries = (watch: Config['watch']) => new Map([...Object.value
   .map(([repo, entry]): [string, [string, string | undefined]] => [repo.toLowerCase(), [repo, entry.path]]));
 // The repositories to poll, each with the path of its entry or none: each watch.owners login's repositories (watchable), listed at
 // start, then hourly and when the poll of one of its repositories fails with a new error (dropUnlisted), and every repository with an entry, under its owner or in watch.repos, whose path wins; of them those
-// whose mode is not off. An owner whose listing fails keeps its last one and is listed again next poll.
+// whose work mode is not off. An owner whose listing fails keeps its last one and is listed again next poll.
 export function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
   let listed = false;
-  // An owner of mode off is not listed: its repositories with a mode of their own have their entries.
-  const owners = Object.keys(cfg.watch.owners).filter((o) => cfg.watch.owners[o]?.mode !== 'off');
+  // An owner of work mode off is not listed: its repositories with a mode of their own have their entries.
+  const owners = Object.keys(cfg.watch.owners).filter((o) => cfg.watch.owners[o]?.workMode !== 'off');
   for (const owner of owners) {
     const known = memory.discovered.get(owner.toLowerCase());
     if (known && Date.now() - known.at < DISCOVERY) continue;

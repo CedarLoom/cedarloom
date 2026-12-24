@@ -191,7 +191,7 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
   const run = doc['run'] as LeftoverRun | undefined;
   const save = (r: LeftoverRun | undefined) => writeJson(LEFTOVER, { ...state, ...(r ? { run: r } : {}) });
   // A ready issue read on an earlier poll may wait for the host limit (readyWaits) while this poll reads no ready issues. Only a
-  // watched repository in mode build counts: no other reads its ready issues again, which would clear its entry.
+  // watched repository in work mode build counts: no other reads its ready issues again, which would clear its entry.
   const readyWaits = [...poll.readyWaits].filter(([repo, host]) => host && modeOf(poll.cfg.watch, repo) === 'build' && repos.some(([r]) => r.toLowerCase() === repo)).map(([repo]) => repo);
   const waits = [...poll.hostWaits][0] ?? (readyWaits.length ? `a ready issue of ${readyWaits.join(', ')} waits for room` : undefined);
   if (run) {

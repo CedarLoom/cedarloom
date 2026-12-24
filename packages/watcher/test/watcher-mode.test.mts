@@ -60,7 +60,7 @@ const { logAt } = await import('../src/common.mts');
 const poll = (mode: string, owner: string) => {
   writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     maxWorkers: 1, monitor: { analyze: true }, flow: { triggers: { alerts: { enabled: true } } },
-    watch: { owners: { CedarLoom: { mode: owner, repos: { [REPO]: { path: join(root, 'clone'), mode } } } } },
+    watch: { owners: { CedarLoom: { workMode: owner, repos: { [REPO]: { path: join(root, 'clone'), workMode: mode } } } } },
   }));
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', sessionProvider: provider, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() }]));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify([`${REPO}#3`]));
@@ -87,11 +87,11 @@ test('mode: build starts everything, fix only what exists, watch and off nothing
     const lines = poll(mode, mode === 'off' ? 'build' : 'off');
     const outcome = (start: string) => {
       const line = lines.find((l) => l.startsWith(start));
-      return line === undefined ? 'none' : line.includes(`the repository is in mode ${mode}`) ? 'held' : /ceiling|worker cap|goes first|a ready issue waits/.test(line) ? 'due' : line;
+      return line === undefined ? 'none' : line.includes(`the repository is in work mode ${mode}`) ? 'held' : /ceiling|worker cap|goes first|a ready issue waits/.test(line) ? 'due' : line;
     };
     assert.deepEqual(STARTS.map(outcome), starts, `${mode}\n${lines.join('\n')}`);
     // The issues say in one line that they wait for the mode.
-    assert.equal(lines.includes(` ready issues: held: the repository is in mode ${mode}`), mode === 'fix' || mode === 'watch', mode);
+    assert.equal(lines.includes(` ready issues: held: the repository is in work mode ${mode}`), mode === 'fix' || mode === 'watch', mode);
     const gh = readFileSync(calls, 'utf8');
     if (mode === 'off') assert.ok(!gh.includes(REPO), gh);
     if (mode === 'watch') assert.deepEqual(gh.split('\n').filter((l) => /^(issue|pr|run) (?!list|view)|--method|-X |mutation/.test(l)), []);

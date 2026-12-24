@@ -4,7 +4,7 @@ import type { Mode } from '@cedarloom/shared/order';
 import { type Doc, isObject, same } from './values.mts';
 
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos, as the loader takes them (WATCH_REPO in the plugin's packages/config/src/settings-watch.mts).
-const WATCH_KEYS = ['path', 'priority', 'needsHuman', 'actions', 'mode', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
+const WATCH_KEYS = ['path', 'priority', 'needsHuman', 'actions', 'workMode', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
 
 // The config files config set writes, named as the loader names its layers.
 export const SCOPES = ['user', 'project', 'owner', 'local'] as const;
@@ -82,12 +82,12 @@ export function edit(doc: Doc, c: Edit | Edit[]): Doc {
   const repos = reposOf(holder), at = keyOf(repos, c.target);
   if (c.name === 'mode') {
     // Watching something new is watch add's alone, which knows its clone.
-    if (!watched && (name === undefined || !Object.hasOwn(repos, at))) throw new Error(`${c.target}: not watched, so it has no mode; watch it first: cedarloom watch add ${name === undefined ? c.target : `${c.target} <path of its clone>`}`);
-    (name === undefined ? holder : section(section(holder, 'repos'), at))['mode'] = c.mode;
+    if (!watched && (name === undefined || !Object.hasOwn(repos, at))) throw new Error(`${c.target}: not watched, so it has no work mode; watch it first: cedarloom watch add ${name === undefined ? c.target : `${c.target} <path of its clone>`}`);
+    (name === undefined ? holder : section(section(holder, 'repos'), at))['workMode'] = c.mode;
   } else if (name === undefined && c.name === 'watch add') {
     // One place per repository: the owner's entries in watch.repos move under it.
     const entry = section(owners, login), alone = reposOf(watch);
-    if (entry['mode'] === 'off') delete entry['mode'];
+    if (entry['workMode'] === 'off') delete entry['workMode'];
     for (const r of Object.keys(alone).filter((r) => same(r.split('/')[0] ?? '', owner))) {
       section(entry, 'repos')[r] = alone[r];
       delete alone[r];
@@ -95,14 +95,14 @@ export function edit(doc: Doc, c: Edit | Edit[]): Doc {
     }
   } else if (name === undefined) delete owners[login];
   else if (c.name === 'watch add') {
-    // Its mode off goes, any other one stays; under an owner of mode off it gets its own.
+    // Its mode off goes, any other one stays; under an owner of work mode off it gets its own.
     const entry: Doc = { ...(isObject(repos[at]) ? repos[at] : {}), ...(c.path === undefined ? {} : { path: c.path }) };
-    if (entry['mode'] === 'off') delete entry['mode'];
-    if (watched && holder['mode'] === 'off') entry['mode'] ??= 'build';
+    if (entry['workMode'] === 'off') delete entry['workMode'];
+    if (watched && holder['workMode'] === 'off') entry['workMode'] ??= 'build';
     if (Object.keys(entry).length) section(holder, 'repos')[at] = entry;
     else if (!watched) throw new Error(`${c.target}: give the path of its clone, or watch its owner: cedarloom watch add ${owner}`);
     else delete repos[at];
-  } else if (watched) section(section(holder, 'repos'), at)['mode'] = 'off';
+  } else if (watched) section(section(holder, 'repos'), at)['workMode'] = 'off';
   else delete repos[at];
   return doc;
 }

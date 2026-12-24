@@ -10,7 +10,7 @@
     "settings": {
       "type": "object",
       "properties": {
-        "mode": {
+        "workMode": {
           "type": "object",
           "properties": {
             "value": {
@@ -303,7 +303,7 @@
         }
       },
       "required": [
-        "mode",
+        "workMode",
         "merge",
         "priority",
         "needsHuman",

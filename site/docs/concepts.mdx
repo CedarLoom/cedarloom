@@ -150,7 +150,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Change probe | One GraphQL query per repository, each minute between polls, that wakes the watcher early when a pull request it follows changed (a check finished, a review). The poll still decides. |
 | Machine check | A check the watcher runs on each poll when the user config's `containerEngine` is `"podman"`: Podman answers, and its VM disk is under 80 % ([machine checks](../../docs/watcher/scheduled.md#machine-checks)). Alert keeps meaning a GitHub security alert. |
 | Machine incident | The time from a failed machine check to the first poll on which that check passes and no check fails. It sends a notification at its start and its recovery, and the watcher starts no worker meanwhile. |
-| Mode | What the watcher does in a repository, set per repository or owner with `cedarloom mode`: `build` does everything, `fix` only works on open pull requests, a red default branch and security alerts, `watch` shows it and starts and merges nothing, `off` does not watch it ([Mode](../../docs/watcher/config.md#mode)). |
+| Work mode | What the watcher does in a repository, set per repository or owner with `cedarloom mode`: `build` does everything, `fix` only works on open pull requests, a red default branch and security alerts, `watch` shows it and starts and merges nothing, `off` does not watch it ([Work mode](../../docs/watcher/config.md#work-mode)). |
 
 ### Providers
 

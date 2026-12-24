@@ -5,7 +5,7 @@ import { fakeHost, type HostData, hostAnswer, setup } from './fixtures.mts';
 test('cli: project prints each setting of a watched repository with the layer it comes from and the key that sets it there', () => {
   const { home, cli } = setup(JSON.stringify({
     maxWorkers: 4, merge: true, repos: { 'Acme/site': { flow: { default: 'builtin/implement' } } },
-    watch: { owners: { acme: { mode: 'watch', priority: 'low', repos: { 'acme/site': { mode: 'fix', maxWorkers: 3, areas: { web: { paths: ['web/**'], maxWorkers: 1 } } } } } } },
+    watch: { owners: { acme: { workMode: 'watch', priority: 'low', repos: { 'acme/site': { workMode: 'fix', maxWorkers: 3, areas: { web: { paths: ['web/**'], maxWorkers: 1 } } } } } } },
   }));
   fakeHost<HostData>(home, hostAnswer, { owned: {}, files: { 'acme/site/cedarloom.json': '{ "merge": false }' } });
   const project = (repo: string) => cli.env({ PATH: '/usr/bin:/bin' })('project', repo, '--json');
@@ -13,7 +13,7 @@ test('cli: project prints each setting of a watched repository with the layer it
   assert.equal(out.status, 0, out.stderr);
   const entry = ['watch', 'owners', 'acme', 'repos', 'acme/site'];
   assert.deepEqual(JSON.parse(out.stdout), { repo: 'acme/site', settings: {
-    mode: { value: 'fix', layer: 'user', key: [...entry, 'mode'] },
+    workMode: { value: 'fix', layer: 'user', key: [...entry, 'workMode'] },
     merge: { value: false, layer: 'project', key: ['repos', 'Acme/site', 'merge'] },
     priority: { value: 'low', layer: 'user', key: [...entry, 'priority'] },
     needsHuman: { value: 'always', layer: 'default', key: [...entry, 'needsHuman'] },

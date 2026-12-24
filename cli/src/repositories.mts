@@ -16,12 +16,12 @@ export const watched = (cfg: Resolved, r: Listed) => entryNames(cfg).some((k) =>
   || (Object.keys(cfg.watch.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && !r.isArchived && !r.isFork
     && PUSH.includes(r.viewerPermission ?? '') && modeOf(cfg.watch, r.nameWithOwner) !== 'off');
 // The watched repositories: those with a watch entry, and each watch.owners login's own ones, not archived or forks, that
-// it can push to; of them, and of the owners, those whose mode is not off. When polled holds a fresh discovery entry in pulls.json for such an owner, all of
+// it can push to; of them, and of the owners, those whose work mode is not off. When polled holds a fresh discovery entry in pulls.json for such an owner, all of
 // that owner's entries in pulls.json stand for its listing without calling the host, so any stale repository among them still reads live.
 export async function watchedRepos(cfg: Resolved, polled?: PolledPulls | null): Promise<string[]> {
   const { watch } = cfg;
   const all = new Map<string, string>();
-  const owners = Object.keys(watch.owners).filter((o) => watch.owners[o]?.mode !== 'off');
+  const owners = Object.keys(watch.owners).filter((o) => watch.owners[o]?.workMode !== 'off');
   const uncached: string[] = [];
   const cachedByOwner = new Map<string, string[]>();
   for (const owner of owners) {

@@ -220,15 +220,15 @@ test('cli: doctor names each place of paused and enabled in a watch section the 
   for (const key of ['paused', 'owners["acme"].enabled', 'owners["acme"].repos["acme/on"].enabled', 'owners["beta"].repos["beta/off"].enabled', 'repos["o/r"].enabled']) assert.ok(text.includes(`watch.${key}: unknown key`), text);
   // The repository switched on under a switched-off owner keeps its own mode, a paused one watches, and one that was off stays so.
   const watch = {
-    owners: { acme: { repos: { 'acme/on': { mode: 'build' }, 'acme/held': { mode: 'watch' } }, mode: 'off' }, beta: { repos: { 'beta/off': { mode: 'off' }, 'beta/x': { mode: 'watch' } } } },
-    repos: { 'o/r': { path: '/srv/r', mode: 'watch' } },
+    owners: { acme: { repos: { 'acme/on': { workMode: 'build' }, 'acme/held': { workMode: 'watch' } }, workMode: 'off' }, beta: { repos: { 'beta/off': { workMode: 'off' }, 'beta/x': { workMode: 'watch' } } } },
+    repos: { 'o/r': { path: '/srv/r', workMode: 'watch' } },
   };
   assert.equal(text.split('\n').at(-1).split(': ').slice(1).join(': '), `cedarloom config set watch '${JSON.stringify(watch)}'`);
   assert.equal(cli('config', 'set', 'watch', JSON.stringify(watch)).status, 0);
 });
 
 test('cli: doctor names the host rules each watched repository lacks, notes a private one GitHub Free does not show, names the keys of one GitHub does not find, and fails any other failed read', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { owners: { o: { repos: { 'o/off': { mode: 'off' } } } } }, repos: { 'o/free': {}, 'o/gone': {}, 'o/kept': {}, 'o/part': {}, 'o/hidden': {}, 'o/bare': {}, 'o/down': {}, 'o/off': {}, 'u/none': {} } }));
+  const { home, cli } = setup(JSON.stringify({ watch: { owners: { o: { repos: { 'o/off': { workMode: 'off' } } } } }, repos: { 'o/free': {}, 'o/gone': {}, 'o/kept': {}, 'o/part': {}, 'o/hidden': {}, 'o/bare': {}, 'o/down': {}, 'o/off': {}, 'u/none': {} } }));
   const folder = copyPlugin(join(home, 'copy'));
   const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
   writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));

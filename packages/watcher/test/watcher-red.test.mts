@@ -437,7 +437,7 @@ test('watcher red default branch: adopts a green fix pull request containing the
 });
 
 test('watcher red trigger: with red-main off for the repository no fix starts, merges stay held and the owner gets one step that names the layer, which ends once it is on; outside its activeHours the fix waits', () => {
-  const fix = (trigger, mode = 'build') => config({ watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r'), mode } } }, repos: { 'o/r': { flow: { triggers: { 'red-main': trigger } } } } });
+  const fix = (trigger, mode = 'build') => config({ watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r'), workMode: mode } } }, repos: { 'o/r': { flow: { triggers: { 'red-main': trigger } } } } });
   try {
     fix({ enabled: false });
     jobs([busy]);
@@ -448,7 +448,7 @@ test('watcher red trigger: with red-main off for the repository no fix starts, m
     assert.equal(fixStep(), `red at bbbbbbb (ci / unit): the trigger red-main is off (local), so no fix run starts. Fix it yourself: https://github.com/o/r/commit/${RED}/checks`);
     assert.deepEqual(tracked(off.gh), []);
     const hour = new Date().getHours(), at = (h) => `${String((hour + h) % 24).padStart(2, '0')}:00`;
-    // Switched on while the repository is in mode watch, the step ends too.
+    // Switched on while the repository is in work mode watch, the step ends too.
     fix({ enabled: true }, 'watch');
     run(undefined, off.mem);
     assert.equal(fixStep(), undefined);

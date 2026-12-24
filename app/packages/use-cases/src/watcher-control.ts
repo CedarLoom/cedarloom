@@ -177,7 +177,7 @@ export const capTask = (exec: Exec, { task, value }: CapChange): Promise<Opened<
 
 const WatchedClone = z.object({
   repo: RepoName,
-  mode: z.enum(MODES),
+  workMode: z.enum(MODES),
   clone: z.string(),
   cloned: z.boolean(),
 });
@@ -188,7 +188,7 @@ export const WatchList = z.object({ repos: z.array(WatchedClone) });
 export type WatchedClones = z.infer<typeof WatchList> & { findings: Finding[] };
 
 /**
- * The repositories the watcher polls, each with its mode and its clone, from `cedarloom watch list --json`; a
+ * The repositories the watcher polls, each with its work mode and its clone, from `cedarloom watch list --json`; a
  * warning when it could not list an owner's.
  */
 export const watchedRepos = (exec: Exec): Promise<Opened<WatchedClones>> =>

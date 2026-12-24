@@ -522,7 +522,7 @@ test('guard: an agent\'s comment on a watched repository needs the agent line; o
   assert.equal(await reason('gh issue comment 1 --body "Fixed."', { GH_REPO: 'other/repo' }), '');
   // An owner entry covers its repositories; a switched-off entry covers none, wherever the call goes.
   assert.match(await dispatchRepo({ watch: { owners: { o: {} } } }).run('gh issue comment 1 --body "Fixed."') ?? '', /comment without the line/);
-  assert.equal(await dispatchRepo({ watch: { repos: { 'o/r': { mode: 'off' } } } }).run('cd /tmp && gh issue comment 1 --body "Fixed."'), null);
+  assert.equal(await dispatchRepo({ watch: { repos: { 'o/r': { workMode: 'off' } } } }).run('cd /tmp && gh issue comment 1 --body "Fixed."'), null);
 });
 
 test('guard: gh workflow run of an allowed file on a pushed branch other than the default branch passes', async () => {

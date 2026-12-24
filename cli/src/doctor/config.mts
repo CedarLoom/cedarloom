@@ -17,9 +17,9 @@ function modeCommand(doc: Doc): string | undefined {
   const switched = (entry: Doc, on?: 'build') => {
     if (!Object.hasOwn(entry, 'enabled')) return;
     found = true;
-    const mode = entry['enabled'] === false ? 'off' : entry['mode'] ?? on;
+    const mode = entry['enabled'] === false ? 'off' : entry['workMode'] ?? on;
     delete entry['enabled'];
-    if (mode !== undefined) entry['mode'] = mode;
+    if (mode !== undefined) entry['workMode'] = mode;
   };
   // A repository switched on under a switched-off owner keeps that against the owner's mode.
   for (const owner of owners) for (const repo of objects(owner['repos'])) switched(repo, owner['enabled'] === false ? 'build' : undefined);
@@ -41,6 +41,6 @@ export default {
     if (cfg.status === 0) return [line('config', true, `user config ${userFile()}`)];
     let fix: string | undefined;
     try { fix = modeCommand(userDoc()); } catch { /* no JSON: the loader's text says so */ }
-    return [line('config', false, `user config: ${cfg.stderr}${fix === undefined ? '' : `\na mode replaces the list paused and each enabled of watch; set every place named above at once: ${fix}`}`)];
+    return [line('config', false, `user config: ${cfg.stderr}${fix === undefined ? '' : `\nworkMode replaces the list paused and each enabled of watch; set every place named above at once: ${fix}`}`)];
   },
 } satisfies CheckModule;

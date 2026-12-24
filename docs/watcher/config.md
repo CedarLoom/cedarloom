@@ -79,7 +79,7 @@ The keys live in the config the plugin's loader resolves ([Model map](../plugins
   "reviewBots": { "logins": ["coderabbitai[bot]"] },
   "watch": {
     "owners": {
-      "my-org": { "priority": "normal", "maxWorkers": 3, "maxOpenPullRequests": 6, "repos": { "my-org/api": { "priority": "high", "maxOpenPullRequests": 4, "path": "/home/me/src/api" }, "my-org/docs": { "priority": "low" }, "my-org/website": { "mode": "off" } } }
+      "my-org": { "priority": "normal", "maxWorkers": 3, "maxOpenPullRequests": 6, "repos": { "my-org/api": { "priority": "high", "maxOpenPullRequests": 4, "path": "/home/me/src/api" }, "my-org/docs": { "priority": "low" }, "my-org/website": { "workMode": "off" } } }
     },
     "repos": {
       "me/dotfiles": { "path": "/home/me/src/dotfiles" },
@@ -201,7 +201,7 @@ The poll fires `maintain`, `backlog` and their `-merges` twins as it fires your 
 
 `cedarloom triggers disable implement --scope owner` writes the first in a clone of an `acme` repository.
 
-The watcher fires your own triggers with its read of each repository's issues, every 10 minutes and on `poll`, while the repository is in the [mode](#mode) `build`:
+The watcher fires your own triggers with its read of each repository's issues, every 10 minutes and on `poll`, while the repository is in the [work mode](#work-mode) `build`:
 
 - A trigger fires on each event its provider reports since its cursor, in their order, and starts its `flow` (from its `step` where set) as a flow run of the event's issue or pull request where it has one, once per event: the event's key is its `dedupKey`, which a replay finds started. A trigger seen the first time fires on no earlier event; a state event (one `cedarloom triggers events` marks `state`, as `issue.labeled` or `branch.pushed`) fires on what holds at each read, also the first time, so one passed fires later if it still holds.
 - An issue's run starts on the branch `cedarloom/<trigger>-<n>` from the default branch, continuing it where a run before pushed it. A pull request's event starts a run only for an open pull request the watcher's login opened into the default branch from another branch, and the run continues that branch: a fork's pull request, another author's (its App's bot's too), or one into another branch starts nothing, as a run pushes to no other.
@@ -248,14 +248,14 @@ Each name is 1 to 50 characters, without a comma, a control character, a leading
 
 ### `watch`
 
-`{ "owners": { "<login>": { "mode", "priority", "needsHuman", "actions", "session", "maxWorkers", "maxOpenPullRequests", "repos": { "<owner/repo>": { "mode", "priority", "needsHuman", "actions", "session", "maxWorkers", "maxOpenPullRequests", "path", "areas" } } } }, "repos": { "<owner/repo>": { "mode", "priority", "needsHuman", "actions", "session", "maxWorkers", "maxOpenPullRequests", "path", "areas" } }, "cleanupTime": "<HH:MM>", "logLevel": "<level>", "logDays": <days> }`.
+`{ "owners": { "<login>": { "workMode", "priority", "needsHuman", "actions", "session", "maxWorkers", "maxOpenPullRequests", "repos": { "<owner/repo>": { "workMode", "priority", "needsHuman", "actions", "session", "maxWorkers", "maxOpenPullRequests", "path", "areas" } } } }, "repos": { "<owner/repo>": { "workMode", "priority", "needsHuman", "actions", "session", "maxWorkers", "maxOpenPullRequests", "path", "areas" } }, "cleanupTime": "<HH:MM>", "logLevel": "<level>", "logDays": <days> }`.
 
 - `owners`: GitHub user or organization logins, each once, whose repositories the watcher discovers ([Which repositories](#which-repositories)); an owner's `repos` names only its own repositories.
 - `repos`: repositories whose owner has no entry in `owners`; one whose owner has one is refused.
 - `priority`: `"high"`, `"normal"` or `"low"`, the repository priority of the [start order](start-order.md#start-order); a repository's own beats its owner's, and without either it is `"normal"`.
 - `needsHuman`: `"always"`, `"elevated"`, `"critical"` or a name of `levels`, the repository's [needs human](#needs-human) level; a repository's own beats its owner's, and without either it is `"always"`.
 - `actions`: rows over that level's, per action ([Levels and actions](#levels-and-actions)); a repository's own go over its owner's, which go over the user config's top-level `actions`.
-- `mode`: `"off"`, `"watch"`, `"fix"` or `"build"`, what the watcher does there ([Mode](#mode)); a repository's own beats its owner's, and without either it is `"build"`.
+- `workMode`: `"off"`, `"watch"`, `"fix"` or `"build"`, what the watcher does there ([Work mode](#work-mode)); a repository's own beats its owner's, and without either it is `"build"`.
 - `session`: `"plain"`, `"terminal"`, `"orca"` or `"<extension id>/<provider>"` ([Choose a provider](../providers/session.md#choose-a-provider)); a repository's own beats its owner's, and without either the top-level `session` applies. `terminalCommand` stays global. `cedarloom config show` prints the resolved provider per watched repository.
 - `maxWorkers` (1 to 64) and `maxOpenPullRequests` (1 to 1000): the owner's or the repository's [limits](start-order.md#limits-per-scope), else those of its priority.
 - `path`: the absolute path of the repository's clone, whose `origin` must name that repository; without it the watcher makes its own clone.
@@ -271,9 +271,9 @@ Each name is 1 to 50 characters, without a comma, a control character, a leading
 
 The watcher watches every repository with an entry in `watch` and every repository of the `watch.owners` logins (users or organizations) that it may push to:
 
-- **Discovery.** At start and then hourly it lists each owner's own repositories (GraphQL, 100 per page) and keeps those that are neither archived nor a fork and on which its gh login has the permission `ADMIN`, `MAINTAIN` or `WRITE`. It does not list an owner of mode `off`. An owner whose listing fails keeps its last list, is logged and is listed again on the next poll. When the poll of a listed repository without a watch entry fails with an error the last poll did not log for it, its owner is listed again in that poll, and a repository the new list leaves out (deleted or renamed) leaves the watcher's state with one log line; its unhandled jobs end too: each is stopped where it runs, marked handled and logged once as not listed by its owner any more. One whose stop fails may still run: it keeps its slot, and each poll tries the stop again. Above 50 repositories the log warns of the API cost ([Limits](#limits)).
+- **Discovery.** At start and then hourly it lists each owner's own repositories (GraphQL, 100 per page) and keeps those that are neither archived nor a fork and on which its gh login has the permission `ADMIN`, `MAINTAIN` or `WRITE`. It does not list an owner of work mode `off`. An owner whose listing fails keeps its last list, is logged and is listed again on the next poll. When the poll of a listed repository without a watch entry fails with an error the last poll did not log for it, its owner is listed again in that poll, and a repository the new list leaves out (deleted or renamed) leaves the watcher's state with one log line; its unhandled jobs end too: each is stopped where it runs, marked handled and logged once as not listed by its owner any more. One whose stop fails may still run: it keeps its slot, and each poll tries the stop again. Above 50 repositories the log warns of the API cost ([Limits](#limits)).
 - **Owner entries.** An owner entry without `repos` covers all its discovered repositories, at the owner's `priority`. A repository under its owner's `repos` is watched even when discovery skips it (a fork, say), and its entry's `priority` and `path` win over the owner's.
-- **Off.** The [mode](#mode) `off` on an owner entry, a repository entry under it or a `watch.repos` entry switches the repository off: the watcher polls nothing there and starts, merges and alerts nothing. A repository's own `mode` beats its owner's, so any other mode under an owner of mode `off` watches that one repository. The entry's other keys stay and apply again in another mode. The jobs of a repository that is off still go: each poll frees those of its merged and closed pull requests, and the [daily cleanup](scheduled.md#daily-cleanup) the old ones.
+- **Off.** The [work mode](#work-mode) `off` on an owner entry, a repository entry under it or a `watch.repos` entry switches the repository off: the watcher polls nothing there and starts, merges and alerts nothing. A repository's own `workMode` beats its owner's, so any other mode under an owner of work mode `off` watches that one repository. The entry's other keys stay and apply again in another mode. The jobs of a repository that is off still go: each poll frees those of its merged and closed pull requests, and the [daily cleanup](scheduled.md#daily-cleanup) the old ones.
 - **Explicit repositories.** A `watch.repos` entry is a repository whose owner has no entry in `watch.owners`; it is watched on its own, and its `path`, where set, is its clone.
 - **Two places for one repository.** A `watch.repos["<owner/repo>"]` or `watch.owners.<o>.repos["<owner/repo>"]` entry sets how the watcher watches the repository: whether, at which priority, with which limits, areas and clone. The user config's top-level `repos["<owner/repo>"]` section is the local config layer: the plugin's keys for that repository, between the user config and its `cedarloom.json` ([Keys](#keys)).
 - **Same rules.** A discovered repository gets every rule of the watcher pages: with `merge` on in the user config, the watcher merges there too, and with `alerts.enabled` on it reads its alerts.
@@ -353,9 +353,9 @@ The rows of `dependencies`, `configEdits`, `dispatch`, `release`, `ready` and `p
 
 `actions` is an owner setting: the guard refuses a session's change of either list. `cedarloom config show` adds `; allow <globs>; block <globs>` to these rows, each allow list joined by `and` where several contexts set one, and `--json` holds them in `scopes`.
 
-## Mode
+## Work mode
 
-A watched repository is in one of four modes, its own, else its owner's, else `build`. `cedarloom mode <owner | owner/repo> <mode>` sets it and wakes the watcher:
+A watched repository is in one of four work modes, `workMode`: its own, else its owner's, else `build`. `cedarloom mode <owner | owner/repo> <mode>` sets it and wakes the watcher:
 
 | Mode | Follow-ups, conflicts, a red default branch, security alerts | Merges | New issues, queued issues, plans, your own triggers, scheduled runs | Shown |
 |---|---|---|---|---|
@@ -365,7 +365,7 @@ A watched repository is in one of four modes, its own, else its owner's, else `b
 | `off` | no | no | no | no |
 
 - **Triggers.** A mode takes triggers away and never turns one on: `build` leaves each as [`flow.triggers`](#flowtriggers) sets it, `fix` leaves only `pull-requests`, `red-main` and `alerts`, `watch` and `off` leave none. `merge` and `alerts.enabled` hold in every mode. `cedarloom triggers list` names the mode where it alone keeps a trigger off.
-- **Held.** The log says `the repository is in mode <mode>` for each start or merge the mode holds. A security alert whose fix the mode holds waits and gets no owner issue. A weekly analysis that came due meanwhile starts once on the first poll in `build`.
+- **Held.** The log says `the repository is in work mode <mode>` for each start or merge the mode holds. A security alert whose fix the mode holds waits and gets no owner issue. A weekly analysis that came due meanwhile starts once on the first poll in `build`.
 - **What goes on in `watch` and `fix`.** Workers and flow runs that started go on and are handled as they end, their questions posted. The labels, `cl:needs-human` at the safety stop of follow-ups, the owner issues of alerts without a fix, the cleanup of merged or closed pull requests and the daily cleanup go on too.
 - **Sessions.** The [guard](../plugins/github.md#guard) lets a session set `off` and `watch`; `fix` and `build` are yours.
 

@@ -306,7 +306,7 @@ const FIX_MODE: readonly string[] = [...FIX_TRIGGERS, 'pull-requests'];
 // The mode where it takes trigger name away: watch and off every one, fix all but FIX_MODE's; null where the mode, or no repository, leaves it.
 const heldByMode = (mode: Mode | null, name: string): Mode | null => (mode === null || mode === 'build' || (mode === 'fix' && FIX_MODE.includes(name)) ? null : mode);
 // Why a start in a repository does not come: its mode.
-export const inMode = (mode: Mode) => `the repository is in mode ${mode}`;
+export const inMode = (mode: Mode) => `the repository is in work mode ${mode}`;
 
 // What the resolved config of a repository says of trigger name, the one place the watcher reads it from: whether it is on, the layer
 // that set its switch and the repository's mode where the mode alone keeps a trigger off that its switch leaves on (else null), the layer that set its flow, default

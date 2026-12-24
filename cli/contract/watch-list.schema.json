@@ -13,7 +13,7 @@
             "type": "string",
             "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
           },
-          "mode": {
+          "workMode": {
             "type": "string",
             "enum": [
               "off",
@@ -31,7 +31,7 @@
         },
         "required": [
           "repo",
-          "mode",
+          "workMode",
           "clone",
           "cloned"
         ]

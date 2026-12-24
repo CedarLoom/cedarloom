@@ -2286,7 +2286,7 @@ test('a command with repos gets each watched repository that has a clone, from t
   clone(join(root, 'work', 'off'), 'acme/off');
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({
-    watch: { owners: { acme: { repos: { 'acme/app': { path: app }, 'acme/off': { path: join(root, 'work', 'off'), mode: 'off' }, 'acme/gone': { path: join(root, 'work', 'gone') } } } } },
+    watch: { owners: { acme: { repos: { 'acme/app': { path: app }, 'acme/off': { path: join(root, 'work', 'off'), workMode: 'off' }, 'acme/gone': { path: join(root, 'work', 'gone') } } } } },
   }));
   mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
   writeFileSync(join(root, 'state', 'cedarloom', 'watcher', 'pulls.json'), JSON.stringify({ repos: { 'acme/polled': { polled: '2026-12-18T10:00:00.000Z' }, 'old/left': { polled: '2026-12-18T10:00:00.000Z' } }, pulls: {} }));

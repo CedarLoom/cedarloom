@@ -60,7 +60,7 @@ import { kaizenRoutes, proposalRoutes } from './kaizen-api.ts';
 const shown = ({ repos, findings }: WatchedClones): WatchedRepos => ({
   repos: repos.map((entry) => ({
     repo: entry.repo,
-    paused: entry.mode === 'watch',
+    paused: entry.workMode === 'watch',
     clone: changeRoots([entry], rootOf)[0]?.root ?? null,
   })),
   findings,

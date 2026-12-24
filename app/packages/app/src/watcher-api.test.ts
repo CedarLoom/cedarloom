@@ -138,11 +138,11 @@ const APP_CLONE = realpathSync.native(mkdtempSync(join(tmpdir(), 'app-')));
 mkdirSync(join(APP_CLONE, '.git'));
 afterAll(() => rmSync(APP_CLONE, { recursive: true }));
 const IN_APP = {
-  [LIST]: JSON.stringify({ repos: [{ repo: 'acme/app', mode: 'build', merge: true, clone: APP_CLONE, cloned: true }] }),
+  [LIST]: JSON.stringify({ repos: [{ repo: 'acme/app', workMode: 'build', merge: true, clone: APP_CLONE, cloned: true }] }),
 };
 // What cedarloom watch list prints for acme/site, and the answer of GET /api/watcher/repos for it.
 const watching = (paused: boolean) =>
-  JSON.stringify({ repos: [{ repo: 'acme/site', mode: paused ? 'watch' : 'build', merge: true, clone: '/nowhere/site', cloned: false }] });
+  JSON.stringify({ repos: [{ repo: 'acme/site', workMode: paused ? 'watch' : 'build', merge: true, clone: '/nowhere/site', cloned: false }] });
 const watched = (paused: boolean) => ({ repos: [{ repo: 'acme/site', paused, clone: null }], findings: [] });
 const checks = (status: string) => ({ checks: [{ id: 'watcher', status, text: 'watcher running' }] });
 
@@ -197,7 +197,7 @@ describe('the reads that crawl GitHub', () => {
     [
       '/api/watcher/repos',
       'cedarloom watch list --json',
-      '{"repos":[{"repo":"acme/site","mode":"build","merge":true,"clone":"/nowhere/site","cloned":false}]}',
+      '{"repos":[{"repo":"acme/site","workMode":"build","merge":true,"clone":"/nowhere/site","cloned":false}]}',
       { repos: [{ repo: 'acme/site', paused: false, clone: null }], findings: [] },
     ],
     ['/api/config', 'cedarloom config compare', '{"rows":[]}', { rows: [] }],
@@ -653,9 +653,9 @@ describe('the watcher reads', () => {
     mkdirSync(join(docs, 'site'));
     const listed = {
       repos: [
-        { repo: 'acme/docs', mode: 'build', merge: true, clone: docs, cloned: true },
-        { repo: 'acme/site', mode: 'build', merge: true, clone: join(docs, 'site'), cloned: true },
-        { repo: 'acme/off', mode: 'watch', merge: true, clone: docs, cloned: false },
+        { repo: 'acme/docs', workMode: 'build', merge: true, clone: docs, cloned: true },
+        { repo: 'acme/site', workMode: 'build', merge: true, clone: join(docs, 'site'), cloned: true },
+        { repo: 'acme/off', workMode: 'watch', merge: true, clone: docs, cloned: false },
       ],
     };
     const { send } = await served({ [LIST]: JSON.stringify(listed) });

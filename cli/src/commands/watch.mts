@@ -8,7 +8,7 @@ import { write } from '../config-write.mts';
 import { configIn, configsOf, resolved, watcherAsync } from '../plugin.mts';
 import { cedarloomFiles, watchedRepos } from '../repositories.mts';
 
-// watch list: each watched repository, by name, with its mode and whether the watcher merges there, as mergeOn reads it:
+// watch list: each watched repository, by name, with its work mode and whether the watcher merges there, as mergeOn reads it:
 // each default branch's cedarloom.json, read at once, then one loader process for all of them.
 async function watchList(json: boolean) {
   const cfg = resolved();
@@ -18,13 +18,13 @@ async function watchList(json: boolean) {
   folders?.catch(() => { /* thrown where it is awaited, after a file not read */ });
   // A file not read ends the command.
   const configs = await configsOf(new Map([...await cedarloomFiles(names)].map(([repo, file]) => { if (file instanceof Error) throw file; return [repo, file]; })));
-  const repos = names.map((repo) => ({ repo, mode: modeOf(cfg.watch, repo), merge: configIn(configs, repo).merge }));
+  const repos = names.map((repo) => ({ repo, workMode: modeOf(cfg.watch, repo), merge: configIn(configs, repo).merge }));
   if (folders) {
     const at = await folders;
     return console.log(JSON.stringify({ repos: repos.map((r) => ({ ...r, ...at[r.repo] })) }, null, 2));
   }
   const width = Math.max(0, ...repos.map((r) => r.repo.length));
-  for (const r of repos) console.log(`${r.repo.padEnd(width)}  ${r.mode.padEnd(5)}  merge ${r.merge ? 'on' : 'off'}`);
+  for (const r of repos) console.log(`${r.repo.padEnd(width)}  ${r.workMode.padEnd(5)}  merge ${r.merge ? 'on' : 'off'}`);
 }
 
 type Watch = WatchEdit | { name: 'watch list'; json: boolean };
@@ -32,7 +32,7 @@ export default command({
   help: { order: 210, text: `  watch add <owner>                watch every repository of a user or organization on the host
   watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
   watch remove <owner | owner/repo>
-  watch list [--json]              the repositories the watcher polls, each with its mode and whether it merges there` },
+  watch list [--json]              the repositories the watcher polls, each with its work mode and whether it merges there` },
   parse(args): Watch {
     const [verb, target, path] = args;
     if (verb === 'list' && (args.length === 1 || (args.length === 2 && target === '--json'))) return { name: 'watch list', json: target === '--json' };

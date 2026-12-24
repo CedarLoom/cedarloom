@@ -431,9 +431,9 @@ void test('config: merge is on only where the owner turns it on and no layer tur
   assert.equal(maxWorkers, 3);
   assert.equal(workerPermissionMode, 'acceptEdits');
   assert.deepEqual(watch, { owners: {}, repos: { 'owner/repo': { path: '/srv/repo' } }, cleanupTime: '03:00', logLevel: 'info', logDays: 90 });
-  // An owner of mode off with a priority and nested repository entries, one with a mode of its own, and a repository of another owner of mode off.
-  const owners = { CedarLoom: { priority: 'low', mode: 'off', repos: { 'CedarLoom/second-brain': { priority: 'high' }, 'CedarLoom/cedarloom': { priority: 'low', path: '/srv/cedarloom', mode: 'build' } } } };
-  assert.deepEqual(resolveConfig(setup({ user: { watch: { owners, repos: { 'acme/site': { priority: 'normal', mode: 'off' } } } } })).watch, { owners, repos: { 'acme/site': { priority: 'normal', mode: 'off' } }, cleanupTime: '03:00', logLevel: 'info', logDays: 90 });
+  // An owner of work mode off with a priority and nested repository entries, one with a mode of its own, and a repository of another owner of work mode off.
+  const owners = { CedarLoom: { priority: 'low', workMode: 'off', repos: { 'CedarLoom/second-brain': { priority: 'high' }, 'CedarLoom/cedarloom': { priority: 'low', path: '/srv/cedarloom', workMode: 'build' } } } };
+  assert.deepEqual(resolveConfig(setup({ user: { watch: { owners, repos: { 'acme/site': { priority: 'normal', workMode: 'off' } } } } })).watch, { owners, repos: { 'acme/site': { priority: 'normal', workMode: 'off' } }, cleanupTime: '03:00', logLevel: 'info', logDays: 90 });
   assert.equal(resolveConfig(setup()).maxWorkers, 'auto');
   assert.equal(resolveConfig(setup()).workerPermissionMode, 'auto');
   assert.equal(resolveConfig(setup()).session, 'plain');
@@ -473,7 +473,7 @@ void test('config: merge is on only where the owner turns it on and no layer tur
     [{ user: { watch: { owners: { owner: { priority: 'urgent' } } } } }, /watch\.owners\["owner"\]\.priority: must be one of high, normal, low/],
     [{ user: { watch: { owners: { owner: { repos: { 'owner/repo': { priority: 'off' } } } } } } }, /watch\.owners\["owner"\]\.repos\["owner\/repo"\]\.priority: must be one of high, normal, low/],
     [{ user: { watch: { owners: { owner: { repos: { 'other/repo': {} } } } } } }, /watch\.owners\["owner"\]\.repos\["other\/repo"\]: not a repository of owner/],
-    [{ user: { watch: { repos: { 'owner/repo': { mode: 'pause' } } } } }, /watch\.repos\["owner\/repo"\]\.mode: must be one of off, watch, fix, build/],
+    [{ user: { watch: { repos: { 'owner/repo': { workMode: 'pause' } } } } }, /watch\.repos\["owner\/repo"\]\.workMode: must be one of off, watch, fix, build/],
     [{ user: { watch: { owners: { owner: {} }, repos: { 'Owner/repo': {} } } } }, /watch\.repos\["Owner\/repo"\]: its owner is in watch\.owners, put it under watch\.owners\["Owner"\]\.repos/],
     [{ user: { watch: { owners: ['owner'] } } }, /watch\.owners: must be an object keyed by GitHub user or organization login/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);

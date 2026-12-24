@@ -23,7 +23,7 @@ function settingsOf(repo: string, cfg: Resolved): Record<string, Setting> {
   const set = entryValue(watch, repo, 'priority'), priority = priorityOf(watch, repo, cfg.priority);
   const areas = areasOf(watch, repo);
   return {
-    mode: at(cfg.workMode, sources['workMode'], [...entry, 'mode']),
+    workMode: at(cfg.workMode, sources['workMode'], [...entry, 'workMode']),
     merge: at(cfg.merge, sources['merge'], [...section, 'merge']),
     priority: at(priority, priority !== (set ?? 'normal') ? 'project' : set === undefined ? 'default' : 'user', [...entry, 'priority']),
     needsHuman: at(cfg.needsHuman, sources['needsHuman'], [...entry, 'needsHuman']),
@@ -47,7 +47,7 @@ async function project(repo: string, json: boolean) {
 }
 
 export default command({
-  help: { order: 225, text: `  ${USAGE}   one watched repository's mode, limits and flow settings, each with the config layer it comes from` },
+  help: { order: 225, text: `  ${USAGE}   one watched repository's work mode, limits and flow settings, each with the config layer it comes from` },
   parse(args) {
     const flags = scan(args, { json: {} }, USAGE, { max: 1 });
     return { name: 'project' as const, repo: repoArg(flags.positionals[0]), json: flags.has('json') };

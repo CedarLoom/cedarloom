@@ -303,7 +303,7 @@ export function redTask({ repo, base, oid, checks }: { repo: string; base: strin
 // What to do with pr. headDate: the head commit's committer date; sessionEnd: when cl:session was last removed, or null; taken: the
 // last take of its newest job, from a person's `take` to its release, whose text counts until a follow-up after the release counted;
 // self: the watcher's gh login; codeOwners: the logins CODEOWNERS on the default branch names, teams resolved; waiting: its worker
-// waits for an answer; needsOwner: the needs-human label times; resume: resumeOnReply is on; watchOnly: the repository is in mode watch,
+// waits for an answer; needsOwner: the needs-human label times; resume: resumeOnReply is on; watchOnly: the repository is in work mode watch,
 // so nothing starts or merges and a pull request that would waits; defaultHead: the default branch's newest commit, whose red rollup
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix flow runs of the repository), an adopted fix (adoptedRed, by self or a code owner) or one whose head holds the red commit (contains) and whose checks pass every check that fails there (defaultHead.failed); threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed

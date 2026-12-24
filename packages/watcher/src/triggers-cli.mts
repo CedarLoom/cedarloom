@@ -43,8 +43,8 @@ type TriggerRow = {
   builtin: boolean;
   enabled: boolean;
   enabledLayer: TriggerState['onLayer'];
-  // The repository's mode where it alone keeps the trigger off, which enabledLayer leaves on; else null.
-  mode: TriggerState['mode'];
+  // The repository's work mode where it alone keeps the trigger off, which enabledLayer leaves on; else null.
+  workMode: TriggerState['mode'];
   flowLayer: TriggerState['flowLayer'];
   supported: boolean;
   unsupportedReason: string | null;
@@ -148,7 +148,7 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
         builtin: (DEFAULT_TRIGGERS as readonly string[]).includes(name),
         enabled: on,
         enabledLayer: onLayer,
-        mode,
+        workMode: mode,
         flowLayer,
         supported: support.supported,
         unsupportedReason: support.reason,
@@ -242,7 +242,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   if (sub === 'list') {
     const lines = rows.length === 0
       ? ['no flow triggers configured']
-      : rows.map((r) => `${r.name} (${r.layer}): ${r.enabled ? 'enabled' : 'disabled'} (${r.mode ? `mode ${r.mode}` : r.enabledLayer}), ${r.trigger}${r.supported ? '' : ' [unsupported]'} -> ${shownFlow(r)}${r.step ? `:${r.step}` : ''}, flow set by ${r.flowLayer}${r.cursor ? ` cursor=${r.cursor}` : ''}${r.nextDue ? ` next=${r.nextDue}` : ''}${r.mergesLeft !== null ? ` merges-left=${r.mergesLeft}` : ''}`);
+      : rows.map((r) => `${r.name} (${r.layer}): ${r.enabled ? 'enabled' : 'disabled'} (${r.workMode ? `work mode ${r.workMode}` : r.enabledLayer}), ${r.trigger}${r.supported ? '' : ' [unsupported]'} -> ${shownFlow(r)}${r.step ? `:${r.step}` : ''}, flow set by ${r.flowLayer}${r.cursor ? ` cursor=${r.cursor}` : ''}${r.nextDue ? ` next=${r.nextDue}` : ''}${r.mergesLeft !== null ? ` merges-left=${r.mergesLeft}` : ''}`);
     emit({ repo, triggers: rows }, lines);
     return;
   }
@@ -253,10 +253,10 @@ function main(argv = process.argv.slice(2), env = process.env): void {
     throw new Failure(`trigger ${name ?? '(none)'}: not found`, { code: 'trigger.unknown', params: { name: name ?? '' } });
   }
 
-  const offWhy = row.mode ? `disabled: ${inMode(row.mode)}` : 'disabled';
+  const offWhy = row.workMode ? `disabled: ${inMode(row.workMode)}` : 'disabled';
 
   if (sub === 'show') {
-    emit(row, [`${row.name} (${row.layer}): ${row.enabled ? 'enabled' : 'disabled'}${row.mode ? ` (mode ${row.mode})` : ''}, ${row.trigger} -> ${shownFlow(row)}`]);
+    emit(row, [`${row.name} (${row.layer}): ${row.enabled ? 'enabled' : 'disabled'}${row.workMode ? ` (work mode ${row.workMode})` : ''}, ${row.trigger} -> ${shownFlow(row)}`]);
     return;
   }
 

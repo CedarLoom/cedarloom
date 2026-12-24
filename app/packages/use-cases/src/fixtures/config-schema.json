@@ -15307,7 +15307,7 @@
                 "^//": {}
               },
               "properties": {
-                "mode": {
+                "workMode": {
                   "enum": ["off", "watch", "fix", "build"],
                   "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; build where neither sets one."
                 },
@@ -16619,7 +16619,7 @@
                           "pattern": "^\\/",
                           "description": "The absolute path of the repository's clone."
                         },
-                        "mode": {
+                        "workMode": {
                           "enum": ["off", "watch", "fix", "build"],
                           "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; build where neither sets one."
                         },
@@ -17947,7 +17947,7 @@
                   "pattern": "^\\/",
                   "description": "The absolute path of the repository's clone."
                 },
-                "mode": {
+                "workMode": {
                   "enum": ["off", "watch", "fix", "build"],
                   "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; build where neither sets one."
                 },

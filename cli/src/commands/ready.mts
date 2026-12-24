@@ -36,7 +36,7 @@ async function ready(issue: string) {
   await host('issues', 'addLabel', r.nameWithOwner, r.nameWithOwner, Number(n), label);
   console.log(`${r.nameWithOwner}#${n}: labelled ${label}`);
   const mode = modeOf(cfg.watch, r.nameWithOwner);
-  if (mode !== 'build') console.log(`${r.nameWithOwner} is in mode ${mode}: the issue waits until cedarloom mode ${r.nameWithOwner} build`);
+  if (mode !== 'build') console.log(`${r.nameWithOwner} is in work mode ${mode}: the issue waits until cedarloom mode ${r.nameWithOwner} build`);
   wake();
 }
 

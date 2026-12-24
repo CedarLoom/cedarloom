@@ -231,8 +231,8 @@ describe('the watcher reads', () => {
       ok: true,
       value: {
         repos: [
-          { repo: 'acme/docs', mode: 'build', clone: '/home/sam/src/docs', cloned: true },
-          { repo: 'acme/site', mode: 'watch', clone: '/home/sam/src/site', cloned: false },
+          { repo: 'acme/docs', workMode: 'build', clone: '/home/sam/src/docs', cloned: true },
+          { repo: 'acme/site', workMode: 'watch', clone: '/home/sam/src/site', cloned: false },
         ],
         findings: [
           {

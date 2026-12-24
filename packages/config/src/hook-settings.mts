@@ -81,7 +81,7 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
     // Whether the watcher reads repo, without repo whether it reads any; the user config left out may name every repository.
     const owned = Object.keys(watch.owners).map((o) => o.toLowerCase());
     const entries = [...Object.values(watch.owners).flatMap((o) => Object.keys(o.repos ?? {})), ...Object.keys(watch.repos)].filter((r) => modeOf(watch, r) !== 'off');
-    const any = entries.length > 0 || Object.values(watch.owners).some((o) => o.mode !== 'off');
+    const any = entries.length > 0 || Object.values(watch.owners).some((o) => o.workMode !== 'off');
     const watches = (repo?: string) => user || (repo === undefined ? any : modeOf(watch, repo) !== 'off' && (owned.includes(repo.split('/')[0]!.toLowerCase()) || entries.some((r) => sameRepo(r, repo))));
     return { features, monitor, mode, dispatchWorkflows, passes, ready, watches, owners: user ? null : ownersOf(env) };
   } catch (error) {

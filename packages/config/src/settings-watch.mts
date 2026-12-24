@@ -174,7 +174,7 @@ export function resolveWatch({ user, repo, repoFile }: Layers): { settings: Watc
       : limitsOf(none, repo, committed).repo[key] !== limitsOf(none, repo).repo[key] ? 'project' : 'default';
     return [`limits.${key}`, layer];
   }) : [];
-  const modeSource: [string, Layer][] = repo ? [['workMode', entryValue(watch, repo, 'mode') === undefined ? 'default' : 'user']] : [];
+  const modeSource: [string, Layer][] = repo ? [['workMode', entryValue(watch, repo, 'workMode') === undefined ? 'default' : 'user']] : [];
   return {
     settings: {
       caps: { ...Object.fromEntries(METRICS.map((m) => [m, (user['caps'] as Partial<Record<Metric, boolean>> | undefined)?.[m] ?? CAPS[m]])), waits: (user['caps'] as { waits?: number | false } | undefined)?.waits ?? WAIT_HOURS, progress: (user['caps'] as { progress?: boolean } | undefined)?.progress ?? true } as WatchSettings['caps'],
@@ -197,7 +197,7 @@ export function resolveWatch({ user, repo, repoFile }: Layers): { settings: Watc
 const LIMIT_FORMS = { maxWorkers: whole([1, MAX_WORKERS], 'The most workers the watcher runs at once there.'), maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests there at which the watcher still starts a build.') };
 const LIMITS = fields(LIMIT_FORMS, 'The watcher\'s limits of a repository or an area.');
 const ENTRY: Record<string, Schema> = {
-  mode: { enum: [...MODES], description: 'What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository\'s own beats its owner\'s; build where neither sets one.' },
+  workMode: { enum: [...MODES], description: 'What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository\'s own beats its owner\'s; build where neither sets one.' },
   priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' },
   needsHuman: inCode('it may name a level of the config\'s own levels', { anyOf: [{ enum: [...REPO_LEVELS] }, { type: 'string', description: 'A name of levels.' }], description: `How much the watcher asks the owner there: ${REPO_LEVELS.join(', ')} or a level of levels.` }),
   actions: inCode('settings-actions.mts checks the rows of every layer', actionsForm('Rows over its level\'s, per action; the repository\'s entry\'s over its owner\'s.')),
