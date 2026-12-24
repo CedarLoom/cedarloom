@@ -23,7 +23,7 @@ const gone = (repo: string, resolved: Resolved, sections: string[], why: string)
   return `${repo}: no such repository (${why}): it no longer exists, was renamed, or this login cannot see it. Remove ${keys.join(' and ')} from ${userFile()}, or stop watching it: cedarloom watch remove ${repo}`;
 };
 // What the plugin's host-rules.mts prints of a repository, or why it read nothing.
-type Compared = { branch: string; guarded: boolean; missing: string[]; unread: string[]; uncertain: string[]; bypassed: string[]; optional?: string[]; checked?: boolean | null; refs?: Record<string, string>; pages?: { rules: string; settings: string }; changed: string[] | null };
+type Compared = { branch: string; guarded: boolean; missing: string[]; unread: string[]; uncertain: string[]; bypassed: string[]; unbound?: string[]; optional?: string[]; checked?: boolean | null; refs?: Record<string, string>; pages?: { rules: string; settings: string }; changed: string[] | null };
 type Read = Compared | { why: string };
 // A line of the script's output; undefined for one of another form, as a plugin of another version prints.
 const readOf = (text: string): Read & { repo: string } | undefined => { try { return JSON.parse(text); } catch { return undefined; } };
@@ -48,20 +48,21 @@ function check(repo: string, resolved: Resolved, sections: string[], config: Res
     if (plan !== null) return [{ id, status: 'advice', text: plan }];
     return [line(id, false, /\(HTTP 404\)/.test(read.why) ? gone(repo, resolved, sections, read.why) : `${repo}: branch rules not read: ${read.why}`)];
   }
-  // Doctor also runs with a plugin of another version, whose answer may lack optional, checked, refs and pages.
-  const { branch, guarded, missing, unread, uncertain, bypassed, optional = [], checked, refs = {}, pages, changed } = read;
+  // Doctor also runs with a plugin of another version, whose answer may lack unbound, optional, checked, refs and pages.
+  const { branch, guarded, missing, unread, uncertain, bypassed, unbound = [], optional = [], checked, refs = {}, pages, changed } = read;
   const text = [
     missing.length ? `missing at the host: ${missing.join('; ')}` : uncertain.length ? '' : `${branch} has the host rules CedarLoom relies on`,
     ...(uncertain.length ? [`not found, but may be in what is not readable: ${uncertain.join('; ')}`] : []),
     ...(unread.length ? [`not readable: ${unread.join(', ')}`] : []),
     ...(bypassed.length ? [`this login can always bypass: ${bypassed.join(', ')}`] : []),
+    ...(unbound.length ? [`required, but bound to no app, so any app or commit status may report it: ${unbound.join(', ')}`] : []),
     ...(optional.length ? [`optional, not set: ${optional.join(', ')}`] : []),
     ...(changed?.length ? [`changed since the last read: ${changed.join(', ')}`] : []),
   ].filter(Boolean).join('. ');
   // The watcher waits for the checks branchRules names, so there a pull request without them does not merge.
   const unchecked = checked === false && !(config instanceof Error) && config.merge && !config.branchRules.add.requiredChecks?.length;
   return [
-    { id, status: !guarded ? 'fail' : missing.length || uncertain.length || bypassed.length ? 'warn' : 'pass', text: escaped(`${repo}: ${text}`) },
+    { id, status: !guarded ? 'fail' : missing.length || uncertain.length || bypassed.length || unbound.length ? 'warn' : 'pass', text: escaped(`${repo}: ${text}`) },
     ...(unchecked ? [{ id: `required-check:${repo}`, status: 'warn' as const, text: escaped(`${repo}: ${branch} requires no check while merge is on, so a pull request without checks merges${pages ? `: require one at ${pages.rules}` : ''}`) }] : []),
     ...Object.entries(refs).map(([ref, said]) => ({ id: `ruleset:${repo}:${ref}`, status: 'warn' as const, text: escaped(said) })),
   ];
