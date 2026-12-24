@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { rosettaWarnings, sandboxWarnings, warnings, type Facts } from '../skills/setup/scripts/warnings.mts';
+import { gather, rosettaWarnings, sandboxWarnings, warnings, type Facts } from '../skills/setup/scripts/warnings.mts';
 
 const ruleset = (target: Facts['rulesets'][number]['target'], include: string[], types: Facts['rulesets'][number]['rules'], extra = {}) => ({ target, active: true, bypassed: false, include, exclude: [], rules: types, ...extra });
 const base = { repo: 'acme/app', admin: false, defaultBranch: 'main', rulesets: [], stable: true, tag: 'app-v1.2.0' };
@@ -44,6 +44,12 @@ test('setup warnings: blocking force pushes does not protect a tag, which a fast
 
 test('setup warnings: no release tag and no branch stable check neither', () => {
   assert.deepEqual(warnings({ ...base, stable: false, tag: undefined }), []);
+});
+
+test('setup warnings: a repository it cannot read gets one line that says so, and no missing ruleset', () => {
+  const refuse = () => { throw new Error('HTTP 404: Not Found'); };
+  const { facts, failed } = gather('acme/app', { repository: refuse, rulesets: refuse, branchHead: refuse, latestRelease: refuse } as unknown as Parameters<typeof gather>[1]);
+  assert.deepEqual([...failed, ...(facts ? warnings(facts) : [])], ['Could not read the repository of acme/app (HTTP 404: Not Found): check it on GitHub.']);
 });
 
 test('setup warnings: a Podman machine without Rosetta names the missing Rosetta and the setting that turns it on', () => {

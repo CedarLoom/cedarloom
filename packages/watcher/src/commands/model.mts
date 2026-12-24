@@ -24,7 +24,7 @@ function classOf(task: string, entry: NonNullable<ReturnType<typeof entryOf>>) {
   const { cfg } = read;
   const risk = taskRisk(entry.tracker, issue.labels);
   // The step roles its flow takes an override on: the plan of the template its labels and risk pick.
-  try { return { cfg, risk, steps: flowOverrideSteps(cfg.flow, { risk, repo, paths: [], labels: issue.labels }, pickAt(cloneOf(repo, undefined), read.base, repo)) }; } catch (e) { throw new Error(`${task}: its flow was not read: ${message(e)}`); }
+  try { return { cfg, risk, steps: flowOverrideSteps(cfg, { risk, repo, paths: [], labels: issue.labels }, pickAt(cloneOf(repo, undefined), read.base, repo)) }; } catch (e) { throw new Error(`${task}: its flow was not read: ${message(e)}`); }
 }
 // `model list | choices <task> | set <task> <cli|app> <text>... | clear <task>`: the cedarloom command's read or edit of overrides.json
 // (overrides.mts), an edit under its lock. set replaces the task's override with texts (model:<value>, effort:<value>, as a label's

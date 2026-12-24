@@ -66,7 +66,7 @@ function dependabotPr(fix: Fix, open: OpenPr[]): OpenPr | undefined {
 
 // The alerts not yet handled: the fixable ones grouped by ecosystem, manifest and package, one worker per group, since one update
 // fixes them all; and the rest, one owner issue each. A group an open Dependabot pull request already fixes is covered and starts
-// nothing; it stays unhandled, so it gets a worker once that pull request closes unmerged. With fix (alerts.fix) off, no group gets a
+// nothing; it stays unhandled, so it gets a worker once that pull request closes unmerged. With fix (the trigger alerts) off, no group gets a
 // worker: each fixable alert no Dependabot pull request covers gets an owner issue too.
 export function todo(alerts: Alert[], handled: (key: string) => boolean, open: OpenPr[], fix: boolean): { fixes: Alert[][]; covered: { group: Alert[]; pr: number }[]; reports: Alert[] } {
   const fresh = alerts.filter((a) => !handled(a.key));
@@ -140,7 +140,7 @@ const link = (repo: string, key: string, links: RepositoryLinks) => {
 export function issueText(repo: string, key: string, links: RepositoryLinks, failed?: FailedFix): { title: string; body: string } {
   const { kind, number, url } = link(repo, key, links);
   const why = kind === 'secret-scanning' ? 'Only you can rotate this secret: revoke it where it was issued, then close the alert.'
-    : key.endsWith('-fix') ? 'A dependency update to the patched version fixes this alert. The CedarLoom watcher starts no fix while alerts.fix is off, so it waits for you.'
+    : key.endsWith('-fix') ? 'A dependency update to the patched version fixes this alert. The CedarLoom watcher starts no fix while the trigger `alerts` is off, so it waits for you.'
     : 'No dependency update the CedarLoom watcher can apply fixes this alert, so it waits for you.';
   if (!failed) return { title: `Security alert: ${kind} #${number}`, body: `${url}\n\n${why}` };
   return {

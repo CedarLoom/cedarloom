@@ -1,12 +1,9 @@
 // The default branch of a polled repository: its notes, and its red fix while it is red.
-import { blockedPaths } from '@cedarloom/contracts/owner-paths';
-import { hookFreeGit } from '@cedarloom/shared/git';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { message, note, noteHeld, notes, repositoryOf } from '../common.mts';
-import { ownSince } from '../merge/review-gate.mts';
 import { listedOf, runsOf } from '../records/flow-runs.mts';
 import { flowHooks } from '../runs/ended.mts';
-import { isFlowRun, mergeHead, redOf, runsNoReviews } from '../runs/facts.mts';
+import { isFlowRun, redOf } from '../runs/facts.mts';
 import { fixRed, markRed, type RedFix, redLine, redRun } from '../select/red.mts';
 import { isRed } from '../watch.mts';
 import type { RepoPoll, RepoRead } from './repo.mts';
@@ -26,9 +23,8 @@ function noteDefaultBranch({ repo, base, defaultHead, configRead, poll }: RedInp
   // A default branch no longer red ends its merges hold (cedarloom overview), also while GitHub's state stays red for a push-only run.
   if (configRead && red === null && defaultHead && notes.get(`${repo} ${base}`.toLowerCase())?.hold === 'merges') note(poll, `${repo} ${base}`, `not red at ${defaultHead.oid.slice(0, 7)}, merges go on`);
 }
-// The default branch while it is red: its commit, the pull request whose own fix the watcher adopted, and the branches of its red fix runs
-// with the heads of them that pass the owner's hold.
-export type RedBranch = { red: string | null; adoptedRed: number | null; redFixes: string[]; redHeads: (branch: string, head: string) => string[] };
+// The default branch while it is red: its commit, the pull request whose own fix the watcher adopted, and the branches of its red fix runs.
+export type RedBranch = { red: string | null; adoptedRed: number | null; redFixes: string[] };
 export function pollRed(r: RedInput, pushOnly: RepoRead['pushOnly']): RedBranch {
   const { repo, poll, prs, base, defaultHead, cfg, configRead, clone, owners, paused } = r;
   // A red default branch holds every merge but its fixes' (decide), and gets one fix flow run per red commit (fixRed), first in the start
@@ -51,18 +47,7 @@ export function pollRed(r: RedInput, pushOnly: RepoRead['pushOnly']): RedBranch 
   }
   // The fix flow run a red commit has says how it goes, and once it is used up, the owner's step (redRun); a branch no longer red ends it.
   else if (configRead) redRun(repo, base, defaultHead, redFixRuns, prs, poll);
-  // The repository's red fix runs, whose branches merge past a red default branch (decide) only while it is red, and the heads of the
-  // watcher's own on a branch, which alone pass the owner's hold: those a run with reviews judged (mergeHead), and head where it descends from one of
-  // them and changes no sensitive path since (the watcher's merge of the base, say), as its sensitive files are then that head's.
-  const redOpen = red === null ? [] : redFixRuns.map((f) => f.run);
-  const redFixes = redOpen.flatMap((r) => (r.branch === null ? [] : [r.branch]));
-  const redHeads = (branch: string, head: string) => {
-    const left = redOpen.filter((r) => r.branch === branch && !runsNoReviews(r)).flatMap((r) => mergeHead(r) ?? []);
-    if (!left.length || left.includes(head) || defaultHead === null) return left;
-    try { return ownSince(hookFreeGit(clone()), repo, branch, head, left, defaultHead.oid, [...cfg.sensitivePaths, ...blockedPaths(cfg.ownerPaths)]) ? [...left, head] : left; } catch (e) {
-      note(poll, `${repo} ${branch}`, `head ${head.slice(0, 7)} not compared with the heads its red fix left: ${message(e)}`, 'warn');
-      return left;
-    }
-  };
-  return { red, adoptedRed, redFixes, redHeads };
+  // The repository's red fix runs, whose branches merge past a red default branch (decide) only while it is red.
+  const redFixes = red === null ? [] : redFixRuns.flatMap(({ run }) => (run.branch === null ? [] : [run.branch]));
+  return { red, adoptedRed, redFixes };
 }

@@ -238,6 +238,7 @@ const at = new Date().toISOString();
 const usage = { input_tokens: Number(process.env.FAKE_CODEX_TOKENS), cached_input_tokens: 100, output_tokens: 50 };
 writeFileSync(join(folder, 'rollout-' + Date.now() + '.jsonl'), [{ type: 'session_meta', timestamp: at, payload: { id: 's1', cwd: process.cwd() } }, { type: 'token_usage_record', timestamp: at, payload: { model: 'gpt-6.2-sol', response_id: 'r1', usage } }].map((l) => JSON.stringify(l)).join('\\n') + '\\n');
 writeFileSync('done', '');
+writeFileSync(join(process.env.CODEX_HOME, 'argv.json'), JSON.stringify(process.argv.slice(2)));
 process.stdout.write(JSON.stringify({ type: 'turn.completed' }) + '\\n');
 `;
 
@@ -273,6 +274,25 @@ test('bench: a Codex configuration runs codex exec, reads its tokens from its se
     ['codex/gpt-6.2-sol/high/full', true, false, null, { input_tokens: 300, output_tokens: 50, cache_creation_input_tokens: 0, cache_read_input_tokens: 100 }, '0.99.0', ['gpt-6.2-sol']],
     ['codex/gpt-6.2-sol/high/full', false, true, null, { input_tokens: 4900, output_tokens: 50, cache_creation_input_tokens: 0, cache_read_input_tokens: 100 }, '0.99.0', ['gpt-6.2-sol']],
   ]);
+});
+
+test('bench otel: a Codex run sends its events to this machine and no content only with monitor.otel', async () => {
+  const { repo, suite } = machine('pass');
+  const user = fakeCodex();
+  const codex = suiteOf({ name: 'core', configurations: [{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }], tasks: suite.tasks }, 'suite.json');
+  const options = async () => {
+    await runSuite(codex, { repo, k: 1, log: () => {} });
+    const argv = JSON.parse(readFileSync(join(process.env['CODEX_HOME']!, 'argv.json'), 'utf8')) as string[];
+    return argv.slice(0, argv.indexOf('exec'));
+  };
+  try {
+    assert.deepEqual(await options(), []);
+    writeFileSync(user, JSON.stringify({ workerPermissionMode: 'bypassPermissions', monitor: { otel: true } }));
+    assert.deepEqual(await options(), [
+      '-c', 'otel.exporter={ otlp-http = { endpoint = "http://127.0.0.1:14318/v1/logs", protocol = "binary" } }',
+      '-c', 'otel.log_user_prompt=false', '-c', 'otel.log_agent_responses=false', '-c', 'otel.log_guardian_assessments=false', '-c', 'otel.log_sse_deltas=false', '-c', 'otel.tool_result.max_bytes=0',
+    ]);
+  } finally { rmSync(user); }
 });
 
 test('bench: a Codex or Antigravity configuration takes full, no-review or no-recheck, unpinned', () => {

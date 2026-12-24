@@ -6,7 +6,7 @@ import { CAPS, type Metric, METRICS, WAIT_HOURS } from '@cedarloom/shared/metric
 import { HOST_OPEN, type Limits, limitsOf, type Priority, PRIORITY, SHARED, type Watch as Watched } from '@cedarloom/shared/order';
 import { REPO_LEVELS } from '@cedarloom/shared/ranks';
 import { formErrors } from './check.mts';
-import { HOURS, MERGE_HOURS } from './grade.mts';
+import { HOURS } from './grade.mts';
 import { actionsErrors, actionsForm, askErrors } from './settings-actions.mts';
 import { sandboxSessionWhy, SESSION_FORM } from './settings-session.mts';
 import { ABSOLUTE, bool, type Effect, entries, fields, GLOB, inCode, isObject, isStrings, keyed, type Layer, type Layers, once, pattern, REPOSITORY, ruled, type Schema, shown, type Sources, unknownKeys, whole } from './values.mts';
@@ -41,7 +41,8 @@ export type WatchSettings = {
   maxWorkers: number | 'auto';
   maxOpenPullRequests: number;
   maxNeedsOwner: number;
-  mergeHours: string;
+  // The window a pull request of merge grade medium merges in; false: at any hour.
+  mergeHours: string | false;
   scheduleHours: number;
   sessionHours: number;
   app: AppThresholds;
@@ -103,7 +104,7 @@ function watchEntryErrors(entry: unknown, path: string, form: 'watch.owners' | '
   ];
 }
 
-const WINDOW = 'must be a window of local time as HH:MM-HH:MM, its start and end different';
+const WINDOW = 'must be false or a window of local time as HH:MM-HH:MM, its start and end different';
 // What the form of mergeHours cannot state.
 export const mergeHoursErrors = (hours: unknown): string[] => (typeof hours === 'string' && HOURS.test(hours) && hours.slice(0, 5) === hours.slice(6) ? [`mergeHours: ${WINDOW}`] : []);
 // What the form of watch cannot state: its owners and repositories, each once and in one place, their entries held to the user config's
@@ -180,7 +181,7 @@ export function resolveWatch({ user, repo, repoFile }: Layers): { settings: Watc
       maxWorkers: (user['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
       maxOpenPullRequests: (user['maxOpenPullRequests'] as number | undefined) ?? HOST_OPEN,
       maxNeedsOwner: (user['maxNeedsOwner'] as number | undefined) ?? NEEDS_OWNER_MAX,
-      mergeHours: (user['mergeHours'] as string | undefined) ?? MERGE_HOURS,
+      mergeHours: (user['mergeHours'] as string | false | undefined) ?? false,
       scheduleHours: (user['scheduleHours'] as number | undefined) ?? SCHEDULE_HOURS,
       sessionHours: (user['sessionHours'] as number | undefined) ?? SESSION_HOURS,
       app: Object.fromEntries(APP_KEYS.map((key) => [key, (user['app'] as Partial<AppThresholds> | undefined)?.[key] ?? APP_THRESHOLDS[key]])) as AppThresholds,
@@ -221,7 +222,7 @@ export function watchForms(d: WatchSettings): Record<string, Schema> {
     maxWorkers: ruled(`must be "auto" or a whole number from 1 to ${MAX_WORKERS}`, { anyOf: [{ const: 'auto' }, whole([1, MAX_WORKERS], 'Workers')], default: d.maxWorkers, description: 'The most workers the watcher runs at once on this machine.' }),
     maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests per repository at which the watcher still starts a build.', d.maxOpenPullRequests),
     maxNeedsOwner: whole([1, MAX_OPEN], 'The open pull requests of the watcher\'s workers with the needs-human label at which no ready issue starts.', d.maxNeedsOwner),
-    mergeHours: ruled(WINDOW, { ...pattern(HOURS, 'The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight.'), default: d.mergeHours }),
+    mergeHours: ruled(WINDOW, { anyOf: [{ const: false }, pattern(HOURS, 'The window, HH:MM-HH:MM.')], default: d.mergeHours, description: 'The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight. false: at any hour.' }),
     scheduleHours: whole(RANGE.hours, 'The hours a scheduled run runs before the watcher stops it.', d.scheduleHours),
     sessionHours: whole(RANGE.hours, 'The hours a pull request with cl:session and no worker, or an issue claim without a heartbeat, keeps the label.', d.sessionHours),
     watch: fields({

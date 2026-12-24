@@ -1654,7 +1654,7 @@
         },
         "alerts": {
           "type": "object",
-          "description": "The watcher's security alerts here: whether it reads them, and whether it starts a fix flow run for a fixable one.",
+          "description": "The watcher's security alerts here: whether it reads them. The trigger alerts (flow.triggers.alerts) starts the fix flow run of a fixable one.",
           "additionalProperties": false,
           "patternProperties": {
             "^//": {}
@@ -1664,16 +1664,11 @@
               "$ref": "#/$defs/project/$defs/off",
               "default": true,
               "description": "false keeps the watcher from reading this repository's Dependabot, code scanning and secret scanning alerts, so it starts no fix flow run and opens or reopens no alert issue for them. Set false where you handle the alerts yourself."
-            },
-            "fix": {
-              "$ref": "#/$defs/project/$defs/off",
-              "default": false,
-              "description": "false keeps the watcher from starting a fix flow run for a fixable alert here, which spends usage: it opens an owner issue for it instead, as for the other alerts."
             }
           },
           "examples": [
             {
-              "fix": false
+              "enabled": false
             }
           ]
         },
@@ -3402,6 +3397,11 @@
           "type": "boolean",
           "default": false,
           "description": "The monitor's issues switch."
+        },
+        "otel": {
+          "type": "boolean",
+          "default": false,
+          "description": "The monitor's otel switch."
         }
       },
       "description": "The monitor's switches and the mishap log's folder.",
@@ -5251,14 +5251,9 @@
                   "type": "boolean",
                   "default": true,
                   "description": "false keeps the watcher from reading the repository's security alerts."
-                },
-                "fix": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true lets the watcher start a fix flow run by itself for each fixable alert, which spends usage; false opens an owner issue for it instead, as for the other alerts."
                 }
               },
-              "description": "The watcher's security alerts."
+              "description": "The watcher's security alerts; flow.triggers.alerts starts their fixes."
             },
             "resumeOnReply": {
               "type": "boolean",
@@ -6067,7 +6062,7 @@
                 },
                 "default": {
                   "enum": ["builtin/implement-review", "builtin/implement", "builtin/refine", "builtin/shape"],
-                  "description": "The flow template a run follows when no rule picks another; the user and local configs set it.",
+                  "description": "The flow template a run follows when neither its trigger nor a rule names one; the user and local configs set it.",
                   "default": "builtin/implement"
                 },
                 "select": {
@@ -6189,6 +6184,8 @@
                             "release.published",
                             "workflow.completed",
                             "branch.pushed",
+                            "branch.red",
+                            "alert.opened",
                             "run.ended",
                             "merges",
                             "schedule"
@@ -6431,7 +6428,7 @@
                       "description": "Definition of one declarative flow trigger."
                     }
                   },
-                  "description": "Named declarative flow triggers, the default triggers implement and refine on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off."
+                  "description": "Named declarative flow triggers, the default triggers implement, refine and red-main on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch and the flow, and the project config only narrows and switches off."
                 },
                 "batch": {
                   "type": "object",
@@ -6477,7 +6474,7 @@
                         "routine": "builtin/implement",
                         "elevated": "builtin/implement"
                       },
-                      "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows flow.default."
+                      "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows the implement trigger's flow, else flow.default."
                     },
                     "issues": {
                       "type": "integer",
@@ -8389,14 +8386,9 @@
                   "type": "boolean",
                   "default": true,
                   "description": "false keeps the watcher from reading the repository's security alerts."
-                },
-                "fix": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true lets the watcher start a fix flow run by itself for each fixable alert, which spends usage; false opens an owner issue for it instead, as for the other alerts."
                 }
               },
-              "description": "The watcher's security alerts."
+              "description": "The watcher's security alerts; flow.triggers.alerts starts their fixes."
             },
             "resumeOnReply": {
               "type": "boolean",
@@ -9205,7 +9197,7 @@
                 },
                 "default": {
                   "enum": ["builtin/implement-review", "builtin/implement", "builtin/refine", "builtin/shape"],
-                  "description": "The flow template a run follows when no rule picks another; the user and local configs set it.",
+                  "description": "The flow template a run follows when neither its trigger nor a rule names one; the user and local configs set it.",
                   "default": "builtin/implement"
                 },
                 "select": {
@@ -9327,6 +9319,8 @@
                             "release.published",
                             "workflow.completed",
                             "branch.pushed",
+                            "branch.red",
+                            "alert.opened",
                             "run.ended",
                             "merges",
                             "schedule"
@@ -9569,7 +9563,7 @@
                       "description": "Definition of one declarative flow trigger."
                     }
                   },
-                  "description": "Named declarative flow triggers, the default triggers implement and refine on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off."
+                  "description": "Named declarative flow triggers, the default triggers implement, refine and red-main on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch and the flow, and the project config only narrows and switches off."
                 },
                 "batch": {
                   "type": "object",
@@ -9615,7 +9609,7 @@
                         "routine": "builtin/implement",
                         "elevated": "builtin/implement"
                       },
-                      "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows flow.default."
+                      "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows the implement trigger's flow, else flow.default."
                     },
                     "issues": {
                       "type": "integer",
@@ -11579,14 +11573,9 @@
           "type": "boolean",
           "default": true,
           "description": "false keeps the watcher from reading the repository's security alerts."
-        },
-        "fix": {
-          "type": "boolean",
-          "default": false,
-          "description": "true lets the watcher start a fix flow run by itself for each fixable alert, which spends usage; false opens an owner issue for it instead, as for the other alerts."
         }
       },
-      "description": "The watcher's security alerts.",
+      "description": "The watcher's security alerts; flow.triggers.alerts starts their fixes.",
       "x-scopes": ["user", "owner", "local", "project"],
       "x-project": {
         "$ref": "#/$defs/project/properties/alerts"
@@ -12421,7 +12410,7 @@
         },
         "default": {
           "enum": ["builtin/implement-review", "builtin/implement", "builtin/refine", "builtin/shape"],
-          "description": "The flow template a run follows when no rule picks another; the user and local configs set it.",
+          "description": "The flow template a run follows when neither its trigger nor a rule names one; the user and local configs set it.",
           "default": "builtin/implement"
         },
         "select": {
@@ -12543,6 +12532,8 @@
                     "release.published",
                     "workflow.completed",
                     "branch.pushed",
+                    "branch.red",
+                    "alert.opened",
                     "run.ended",
                     "merges",
                     "schedule"
@@ -12785,7 +12776,7 @@
               "description": "Definition of one declarative flow trigger."
             }
           },
-          "description": "Named declarative flow triggers, the default triggers implement and refine on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off."
+          "description": "Named declarative flow triggers, the default triggers implement, refine and red-main on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch and the flow, and the project config only narrows and switches off."
         },
         "batch": {
           "type": "object",
@@ -12831,7 +12822,7 @@
                 "routine": "builtin/implement",
                 "elevated": "builtin/implement"
               },
-              "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows flow.default."
+              "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows the implement trigger's flow, else flow.default."
             },
             "issues": {
               "type": "integer",
@@ -13458,10 +13449,18 @@
       "x-scopes": ["user"]
     },
     "mergeHours": {
-      "type": "string",
-      "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$",
-      "description": "The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight.",
-      "default": "09:00-18:00",
+      "anyOf": [
+        {
+          "const": false
+        },
+        {
+          "type": "string",
+          "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$",
+          "description": "The window, HH:MM-HH:MM."
+        }
+      ],
+      "default": false,
+      "description": "The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight. false: at any hour.",
       "x-scopes": ["user"],
       "x-effect": ["merging"]
     },

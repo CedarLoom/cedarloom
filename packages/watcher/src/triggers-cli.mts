@@ -15,8 +15,8 @@ import { listRuns } from '@cedarloom/flow/journal';
 import { TRIGGER_NAME } from '@cedarloom/shared/run-files';
 import { nextDue } from '@cedarloom/shared/schedule-time';
 import { hosted, standalone } from '@cedarloom/providers/registry';
-import { type EventMatch, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerEvent } from '@cedarloom/contracts/trigger-events';
-import { DEFAULT_TRIGGERS, eventSupport, LABEL_TRIGGERS, inActiveHours, type TriggerLayer, type TriggerSpec, validateTrigger, withinRunWindow } from '@cedarloom/config/triggers';
+import { type EventDeclaration, type EventMatch, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerEvent } from '@cedarloom/contracts/trigger-events';
+import { DEFAULT_TRIGGERS, eventSupport, FIX_TRIGGERS, inActiveHours, READ_TRIGGERS, type TriggerLayer, type TriggerSpec, type TriggerState, triggerState, validateTrigger, withinRunWindow } from '@cedarloom/config/triggers';
 import type { Candidate } from '@cedarloom/config/account-usage';
 import { mergesSince } from './schedules.mts';
 import { help } from '@cedarloom/shared/help';
@@ -34,13 +34,16 @@ const USAGE = 'usage: node triggers-cli.mts list|events [--json] | preview <file
 
 class BadInput extends Error {}
 
-// layer: the last layer that sets the trigger, default for a default trigger no layer changed; builtin: a default trigger; flowName: the
+// layer: the last layer that sets the trigger, default for a default trigger no layer changed; enabledLayer and flowLayer: the layer that
+// decides its switch and its flow, a flow of default being flow.select's or flow.default's where the trigger starts a build or a fix; builtin: a default trigger; flowName: the
 // flow's display name as a run loads the flow (a builtin or the user's), null when it does not load.
 type TriggerRow = {
   name: string;
   layer: TriggerLayer | 'default';
   builtin: boolean;
   enabled: boolean;
+  enabledLayer: TriggerState['onLayer'];
+  flowLayer: TriggerState['flowLayer'];
   supported: boolean;
   unsupportedReason: string | null;
   cursor: string | null;
@@ -134,12 +137,15 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, spec]): TriggerRow => {
       const support = eventSupport(spec, providers);
+      const { on, onLayer, flowLayer } = triggerState(cfg, name);
       const cursor = repo === null ? null : triggerCursor(repo, name, spec.trigger, { env });
       return {
         name,
         layer: layerOf(cfg.sources, name),
         builtin: (DEFAULT_TRIGGERS as readonly string[]).includes(name),
-        enabled: spec.enabled,
+        enabled: on,
+        enabledLayer: onLayer,
+        flowLayer,
         supported: support.supported,
         unsupportedReason: support.reason,
         cursor,
@@ -210,9 +216,9 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   const { repo, cfg, rows } = buildRows(env, now);
 
   if (sub === 'events') {
-    // The event catalog, each event with whether the providers the config here names report it.
+    // The events a trigger of your own may take, each with whether the providers the config here names report it.
     const providers = { issues: cfg.providers.issues, repository: cfg.providers.repository };
-    const events = TRIGGER_KINDS.map((name) => {
+    const events = TRIGGER_KINDS.filter((name) => (TRIGGER_EVENTS[name] as EventDeclaration).shipped === undefined).map((name) => {
       const { category, capability, state, description, filter } = TRIGGER_EVENTS[name];
       const support = eventSupport({ trigger: name }, providers);
       return { name, category, capability, state, description, filter: filter.map((f) => ({ ...f })), supported: support.supported, unsupportedReason: support.reason };
@@ -231,7 +237,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   if (sub === 'list') {
     const lines = rows.length === 0
       ? ['no flow triggers configured']
-      : rows.map((r) => `${r.name} (${r.layer}): ${r.enabled ? 'enabled' : 'disabled'}, ${r.trigger}${r.supported ? '' : ' [unsupported]'} -> ${shownFlow(r)}${r.step ? `:${r.step}` : ''}${r.cursor ? ` cursor=${r.cursor}` : ''}${r.nextDue ? ` next=${r.nextDue}` : ''}${r.mergesLeft !== null ? ` merges-left=${r.mergesLeft}` : ''}`);
+      : rows.map((r) => `${r.name} (${r.layer}): ${r.enabled ? 'enabled' : 'disabled'} (${r.enabledLayer}), ${r.trigger}${r.supported ? '' : ' [unsupported]'} -> ${shownFlow(r)}${r.step ? `:${r.step}` : ''}, flow set by ${r.flowLayer}${r.cursor ? ` cursor=${r.cursor}` : ''}${r.nextDue ? ` next=${r.nextDue}` : ''}${r.mergesLeft !== null ? ` merges-left=${r.mergesLeft}` : ''}`);
     emit({ repo, triggers: rows }, lines);
     return;
   }
@@ -251,6 +257,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
     const reasons: string[] = [];
     if (repo === null) reasons.push('no repository');
     if (!row.enabled) reasons.push('disabled');
+    if (name === 'alerts' && !cfg.alerts.enabled) reasons.push(`alerts.enabled is off (${cfg.sources['alerts.enabled'] ?? 'default'})`);
     if (!row.supported && row.unsupportedReason !== null) reasons.push(row.unsupportedReason);
     if (!inActiveHours(spec, now)) reasons.push(`outside activeHours ${spec.activeHours ?? ''}`);
     if (!withinRunWindow(spec, recentStartsOf(repo, name, env), now)) reasons.push('maxRunsPerWindow reached');
@@ -278,7 +285,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
 
   // sub === 'run': check cheap guards before invoking ready.before hooks.
   if (repo === null) throw new Error(`trigger ${name}: no repository found here; run inside a git repository clone`);
-  if ((LABEL_TRIGGERS as readonly string[]).includes(name)) throw new Error(`trigger ${name}: a label trigger; the watcher's read of labelled issues starts it for each labelled issue`);
+  if (READ_TRIGGERS.includes(name)) throw new Error(`trigger ${name}: ${(FIX_TRIGGERS as readonly string[]).includes(name) ? `the watcher's read of the ${name === 'alerts' ? 'security alerts' : 'default branch'} starts it` : 'a label trigger; the watcher\'s read of labelled issues starts it for each labelled issue'}`);
   if (!row.enabled) throw new Error(`trigger ${name}: disabled`);
   if (!row.supported) throw new Error(`trigger ${name}: ${row.unsupportedReason ?? 'event not supported'}`);
   const runId = newFlowRunId();
