@@ -1,0 +1,323 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/project.schema.json",
+  "title": "cedarloom project --json",
+  "type": "object",
+  "properties": {
+    "repo": {
+      "type": "string"
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "workMode": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "enum": [
+                "off",
+                "watch",
+                "fix",
+                "build"
+              ]
+            },
+            "layer": {
+              "enum": [
+                "default",
+                "user",
+                "owner",
+                "local",
+                "project"
+              ]
+            },
+            "key": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "value",
+            "layer",
+            "key"
+          ]
+        },
+        "merge": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "boolean"
+            },
+            "layer": {
+              "enum": [
+                "default",
+                "user",
+                "owner",
+                "local",
+                "project"
+              ]
+            },
+            "key": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "value",
+            "layer",
+            "key"
+          ]
+        },
+        "priority": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "enum": [
+                "high",
+                "normal",
+                "low"
+              ]
+            },
+            "layer": {
+              "enum": [
+                "default",
+                "user",
+                "owner",
+                "local",
+                "project"
+              ]
+            },
+            "key": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "value",
+            "layer",
+            "key"
+          ]
+        },
+        "needsHuman": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "string"
+            },
+            "layer": {
+              "enum": [
+                "default",
+                "user",
+                "owner",
+                "local",
+                "project"
+              ]
+            },
+            "key": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "value",
+            "layer",
+            "key"
+          ]
+        },
+        "session": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "string"
+            },
+            "layer": {
+              "enum": [
+                "default",
+                "user",
+                "owner",
+                "local",
+                "project"
+              ]
+            },
+            "key": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "value",
+            "layer",
+            "key"
+          ]
+        },
+        "maxWorkers": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "layer": {
+              "enum": [
+                "default",
+                "user",
+                "owner",
+                "local",
+                "project"
+              ]
+            },
+            "key": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "value",
+            "layer",
+            "key"
+          ]
+        },
+        "maxOpenPullRequests": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "layer": {
+              "enum": [
+                "default",
+                "user",
+                "owner",
+                "local",
+                "project"
+              ]
+            },
+            "key": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "value",
+            "layer",
+            "key"
+          ]
+        },
+        "areas": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "object"
+            },
+            "layer": {
+              "enum": [
+                "default",
+                "user",
+                "owner",
+                "local",
+                "project"
+              ]
+            },
+            "key": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "value",
+            "layer",
+            "key"
+          ]
+        },
+        "flow.default": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "string"
+            },
+            "layer": {
+              "enum": [
+                "default",
+                "user",
+                "owner",
+                "local",
+                "project"
+              ]
+            },
+            "key": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "value",
+            "layer",
+            "key"
+          ]
+        },
+        "flow.select": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "array"
+            },
+            "layer": {
+              "enum": [
+                "default",
+                "user",
+                "owner",
+                "local",
+                "project"
+              ]
+            },
+            "key": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "value",
+            "layer",
+            "key"
+          ]
+        }
+      },
+      "required": [
+        "workMode",
+        "merge",
+        "priority",
+        "needsHuman",
+        "session",
+        "maxWorkers",
+        "maxOpenPullRequests",
+        "areas",
+        "flow.default",
+        "flow.select"
+      ]
+    }
+  },
+  "required": [
+    "repo",
+    "settings"
+  ]
+}
