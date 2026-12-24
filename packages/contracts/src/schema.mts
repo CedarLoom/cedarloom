@@ -7,15 +7,15 @@ import { escaped } from '@cedarloom/shared/child';
 
 export const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-const MAX_DEPTH = 32;
-const MAX_NODES = 1000;
-const MAX_SCHEMA_BYTES = 64 * 1024;
-const MAX_VALUE_DEPTH = 128;
+export const MAX_DEPTH = 32;
+export const MAX_NODES = 1000;
+export const MAX_SCHEMA_BYTES = 64 * 1024;
+export const MAX_VALUE_DEPTH = 128;
 // A uniqueItems list is compared pairwise unless its items are of a scalar type, so it holds at most this many items otherwise.
-const MAX_UNIQUE_ITEMS = 256;
+export const MAX_UNIQUE_ITEMS = 256;
 // writeOnly marks a secret: only a long-running action's reply may carry it (manifest.mts), and the app masks its field.
-const METADATA_KEYS = new Set(['title', 'description', 'default', 'examples', '$comment', 'writeOnly']);
-const VALIDATION_KEYS = new Set([
+export const METADATA_KEYS = new Set(['title', 'description', 'default', 'examples', '$comment', 'writeOnly']);
+export const VALIDATION_KEYS = new Set([
   'type', 'const', 'enum',
   'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf',
   'minLength', 'maxLength', 'pattern',

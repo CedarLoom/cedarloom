@@ -3,7 +3,7 @@
 import { CLI_FILES, CLI_PACKAGE, OVER, program, RUNNERS, SCRIPT_EXTENSIONS, shown, SPLIT } from '@cedarloom/config/guard-names';
 import { commands, forgetRedirects, GIT_VALUES, READINGS, redirects, SHELLS, type Sub, written } from './commands.mts';
 import { shellTexts } from './shell-text.mts';
-import { filled, RUN_FILL, unwrap } from './unwrap.mts';
+import { filled, IN_FOLDER, option, RUN_FILL, unwrap, type Valued } from './unwrap.mts';
 
 // Programs that run their words as a command line.
 const EVALS = new Set(['eval', 'iex', 'invoke-expression']);
@@ -12,6 +12,8 @@ export const CALL_FILES = SCRIPT_EXTENSIONS.map((e) => `call${e}`);
 const EXT_FILES = new Set(SCRIPT_EXTENSIONS.map((e) => `ext${e}`));
 // npm/npx boolean flags that take no following value word when npm strips its own options before --.
 const NPM_BOOL = new Set(['-y', '--yes', '--no', '-s', '--silent', '-q', '--quiet', '--verbose', '--offline', '--prefer-offline', '--prefer-online', '--ws', '--workspaces', '--include-workspace-root']);
+// The options by which a package runner (pnpm, yarn, bun) names the folder a command runs in, and its filters, which take a value too.
+const RUN_IN: Valued = { C: 'folder', '--dir': 'folder', '--prefix': 'folder', '--cwd': 'folder', F: 'other', '--filter': 'other', '--filter-prod': 'other' };
 // The call aliased gives for an alias past its depth limit, which gitCategory refuses as git-alias-unread.
 export const DEEP_ALIAS = '\0alias';
 
@@ -30,17 +32,59 @@ function shellCalls(words: string[], depth: number, known: boolean): string[][] 
   return [...(script ? [words] : []), ...texts.flatMap(read), ...shows.filter((call) => call[0] === RUN_FILL || !filled(call[0] ?? ''))];
 }
 
+// The folders the options of a runner's words name, wherever they stand; wide: also those a wrapper behind it may take one of them, or -D
+// and --chdir, to name. A runner drops the = after a short option, a wrapper does not.
+const runFolders = (words: string[], wide = false) => words.flatMap((word, k) => {
+  const { take, is, value } = option(word, words[k + 1], wide ? { ...RUN_IN, D: 'folder', '--chdir': 'folder' } : RUN_IN);
+  const own = take === 1 && !word.startsWith('--') ? value.replace(/^=/, '') : value;
+  return is !== 'folder' ? [] : wide && own !== value ? [own, value] : [own];
+});
+// Where the command a runner runs may start, with or without exec: a program of the PATH like any other, but not a package it fetches. An
+// option the guard does not know may take the word after it, so the command is read from there and from behind it, up to MOST_READ times.
+const MOST_READ = 16;
+function runs(words: string[]): number[] {
+  const starts: number[] = [];
+  for (let k = 1; k < words.length; ) {
+    const word = words[k]!;
+    if (word.startsWith('-')) k += option(word, words[k + 1], RUN_IN).take;
+    else {
+      const verb = /^(?:exec|run|recursive|multi|m)$/.test(word);
+      if (!verb && !filled(word) && !/^(?:dlx|x|create)$/.test(word)) starts.push(k);
+      if (starts.length > MOST_READ) throw OVER;
+      if (!verb && !/^-[^=]*$/.test(words[k - 1]!)) break;
+      k++;
+    }
+  }
+  return starts;
+}
+const gitFolders = (options: string[]) => options.flatMap((w, k) => (w === '-C' ? [options[k + 1] ?? ''] : []));
+const inFolder = (folder: string) => [IN_FOLDER, folder];
+// The folders the command being read is started in, in turn, and those of each git push read (pushedIn).
+let within: string[] = [], pushed: string[][] = [];
+function inside<T>(folders: string[], read: () => T): T {
+  const outer = within;
+  if (folders.length) within = [...outer, ...folders];
+  try { return read(); } finally { within = outer; }
+}
+
+// The calls of a simple command (ran), each folder an option of a wrapper starts it in before them as a call of its own (IN_FOLDER).
+function guarded(words: string[], depth: number): string[][] {
+  raw.push(words);
+  const folders: string[] = [], rest = unwrap(words, folders);
+  // A cd in a shell started in a folder moves the commands after it there; one outside is read from the text (git-push.mts).
+  if (within.length && /^(?:cd|pushd)$/.test(program(rest[0] ?? ''))) within.push((rest.slice(1) as string[]).find((w) => !w.startsWith('-')) ?? '~');
+  return [...folders.map(inFolder), ...inside(folders, () => ran(rest, depth))];
+}
 // The words of a call a judge reads (JUDGES) after its keywords, wrappers and assignments, the text of sh -c, env -S, eval or
 // npx/npm -c/--call read again; [] for any other program. A RUNNERS call reads every word that names cedarloom (CLI_FILES or
 // @cedarloom/cli) or ext.mts (EXT_FILES) as a candidate cedarloom call, skipping runner options (including npm/npx options placed
 // before --). A credential helper run as git-credential[-<name>] reads as git credential[-<name>]. A text read again reads every
 // here-document body as commands, since its output may run. find -exec, parallel and gh alias set read the command they run or
 // store too, a program the shell fills in also the call after it, as a wrapper's.
-function guarded(words: string[], depth: number): string[][] {
-  raw.push(words);
-  const rest = unwrap(words);
+function ran(rest: string[] | string, depth: number): string[][] {
   if (typeof rest === 'string') return guardLine(rest, depth + 1, false);
-  const name = program(rest[0] ?? '');
+  const name = program(rest[0] ?? ''), sub = rest.findIndex((w, k) => k > 0 && !w.startsWith('-') && !GIT_VALUES.has(rest[k - 1]!));
+  if ((name === 'git' || filled(rest[0] ?? '')) && shown(rest[sub] ?? '').toLowerCase() === 'push') pushed.push([...within]);
   if (EVALS.has(name)) return guardLine(rest.slice(1).join(' '), depth + 1, false);
   // A program the shell fills in may be a wrapper, a shell or eval.
   if (filled(rest[0] ?? '')) return [rest, ...guarded(rest.slice(1), depth + 1), ...shellCalls(['sh', ...rest.slice(1)], depth, false), ...guarded(['eval', ...rest.slice(1)], depth)];
@@ -151,10 +195,20 @@ function guarded(words: string[], depth: number): string[][] {
       }
     }
     // The runner call itself too: node -e or npx may write a file the owner's-file check looks for.
-    return [rest, ...out];
+    const starts = /^(?:pnpm|yarn|bun)$/.test(name) ? runs(rest) : [];
+    if (starts.length && depth > 6) throw OVER;
+    const read = new Set<string>();
+    const commands = starts.flatMap((k) => {
+      const calls = inside(runFolders(rest.slice(0, k)), () => guarded(rest.slice(k), depth + 1));
+      // Without exec it may be a package script named like a wrapper, and what the shell fills in an argument of it.
+      return rest.lastIndexOf('exec', k) > 0 || SHELLS.has(program(rest[k]!)) ? calls : calls.filter(([run = '']) => !filled(run));
+      // The readings share most calls, and each is judged once; one that leads to a folder stays, as its place counts.
+    }).filter((call) => { const key = call.join('\n'); return /^(?:cd|pushd)$/.test(program(call[0] ?? '')) || call[0] === IN_FOLDER || (!read.has(key) && read.add(key)); });
+    return [...runFolders(rest, true).map(inFolder), rest, ...commands, ...out];
   }
   // Every call returns, judged or not: the owner's-file check asks whether each one only reads.
-  return [rest, ...(name === 'git' ? aliased(rest, depth) : [])];
+  if (name !== 'git') return [rest];
+  return [...gitFolders(rest.slice(0, sub < 0 ? rest.length : sub)).map(inFolder), rest, ...aliased(rest, depth)];
 }
 
 // The words of a git alias value as git splits it (split_cmdline): at blanks outside quotes, ' and " grouping, a backslash outside
@@ -197,7 +251,7 @@ function aliased(words: string[], depth: number): string[][] {
     ? words.flatMap((w, k) => (k > i && /^alias\./i.test(w) && words[k + 1] !== undefined ? [[words[k + 1]!, [], []] as [string, string[], string[]]] : []))
     : set.has(sub) ? [[set.get(sub)!, words.slice(1, i), words.slice(i + 1)]] : [];
   if (runs.length && depth > 3) return [['git', DEEP_ALIAS]];
-  return runs.flatMap(([value, options, args]) => value.startsWith('!') ? guardLine([value.slice(1), ...args].join(' '), depth + 1, false) : guarded(['git', ...options, ...aliasWords(value), ...args], depth + 1));
+  return runs.flatMap(([value, options, args]) => value.startsWith('!') ? inside(gitFolders(options), () => guardLine([value.slice(1), ...args].join(' '), depth + 1, false)) : guarded(['git', ...options, ...aliasWords(value), ...args], depth + 1));
 }
 
 // The substitutions $((...)) runs, in place of its text, which is a sum and no command: numbers, names and brackets with an operator
@@ -223,6 +277,12 @@ function guardLine(line: string, depth: number, skip: boolean): string[][] {
   return [...calls, ...[...subs].flatMap(([text, free]) => guardLine(text, depth + 1, free))];
 }
 
+/** The folders the options before each git push of a tool command start it in, in turn: [] for one they leave where the shell stands. */
+export function pushedIn(command: string): string[][] {
+  pushed = [];
+  readCalls(command);
+  return [...new Map(pushed.map((folders) => [folders.join('\n'), folders])).values()];
+}
 /** The calls of a tool command, each word with the SPLIT marks, its simple commands as written (raw), and the targets of its redirections (written: those it may write); throws OVER where it is too long or nested too deep to read. */
 export function readCalls(command: string): { calls: string[][]; raw: string[][]; redirects: string[]; written: string[] } {
   forgetRedirects();

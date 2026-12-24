@@ -9,6 +9,8 @@ import { diskFold } from '@cedarloom/shared/fold';
 import { LOCK_FOLDER } from '@cedarloom/hosts/host';
 import { HOSTS } from '@cedarloom/hosts/registry';
 import { OVER, program, shown } from '@cedarloom/config/guard-names';
+import { GIT_VALUES } from './commands.mts';
+import { IN_FOLDER } from './unwrap.mts';
 
 export const home = (env: NodeJS.ProcessEnv) => env['HOME'] || homedir();
 // A word's ~, $NAME, ${NAME}, ${NAME:-other} and ${NAME:+other} as the shell fills them in from env; a name env does not hold stays as
@@ -188,8 +190,9 @@ function names(text: string, calls: string[][], redirects: string[], cwd: string
 }
 const CHANGES = new Set(['chmod', 'chown', 'chgrp']);
 
-// The folder a cd or pushd call names, or null for another program's call.
+// The folder a cd or pushd call or an option names, or null for another program's call.
 export const cdTarget = ([name = '', ...args]: string[], env: NodeJS.ProcessEnv): string | null => {
+  if (name === IN_FOLDER) return expand(shown(args[0] ?? ''), env);
   if (!['cd', 'pushd'].includes(program(name))) return null;
   const dashes = args.indexOf('--');
   return expand(shown((dashes < 0 ? args.find((a) => !a.startsWith('-')) : args[dashes + 1]) ?? '~'), env);
@@ -226,12 +229,14 @@ export function readings(command: string, calls: string[][], targets: string[], 
   const lower = calls.map((call) => call.map((word) => down(shown(word))));
   return [near, { calls: lower, targets: targets.map((word) => down(shown(word))), folders: commandFolders(lower, start, env, others()), lost: true }];
 }
-// The folder a command starts in, or the others it may start in, and each folder its cd calls lead to from there.
+// The folder a command starts in, or the others it may start in, and each folder its cd calls and options lead to from there.
 export function commandFolders(calls: string[][], start: string, env: NodeJS.ProcessEnv, others?: string[]): string[] {
-  const folders = new Set(others ?? [start]);
+  // followed: how many folders there were when a path was last followed from each; from no more than those it leads nowhere new.
+  const folders = new Set(others ?? [start]), followed = new Map<string, number>();
   for (const call of calls) {
     const to = cdTarget(call, env);
-    if (to === null) continue;
+    if (to === null || followed.get(to) === folders.size) continue;
+    followed.set(to, folders.size);
     // cd takes a .. after a link off the path as written, cd -P after following the link: each folder is kept both ways.
     // From others, and with a .. left in it, by the real path alone, as they are many.
     for (const folder of [...folders].flatMap((f) => [resolve(f, to), from(f, to)])) try { if (statSync(folder).isDirectory()) folders.add(realpathSync.native(folder)).add(others || folder !== resolve(folder) ? whole(folder) : folder); } catch { /* cd fails there */ }
@@ -249,6 +254,12 @@ const EDITS = new Set(['tee', 'touch', 'truncate', 'dd', 'sponge', 'patch', 'shr
 const IN_PLACE = new Set(['sed', 'gsed', 'perl', 'ruby']);
 export function places([name = '', ...args]: string[], folders: string[], env: NodeJS.ProcessEnv): { gone: string[]; made: string[] } {
   const run = program(name);
+  if (run === 'git') {
+    // git rm and git mv change the files too, but for rm --cached, which a --no-cached takes back.
+    const sub = args.findIndex((w, k) => !w.startsWith('-') && !GIT_VALUES.has(args[k - 1] ?? ''));
+    const cached = args.indexOf('--cached'), names = args.indexOf('--');
+    return ['rm', 'mv'].includes(args[sub] ?? '') && (cached < 0 || args.some((w) => w.startsWith('--no-c')) || (names >= 0 && names < cached)) ? places(args.slice(sub), folders, env) : { gone: [], made: [] };
+  }
   const words = args.map((w) => expand(run === 'dd' ? shown(w).replace(/^of=/, '') : shown(w), env));
   const operands = words.filter((w) => w !== '' && !w.startsWith('-'));
   const paths = (list: string[]) => folders.flatMap((folder) => list.map((path) => from(folder, path)));
