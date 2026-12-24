@@ -52,7 +52,6 @@ export const opencode = {
   install: (ref) => [`git clone --branch ${ref} https://github.com/${REPOSITORY}.git <folder>/cedarloom`, 'node <folder>/cedarloom/plugins/opencode/opencode/install.mjs'],
   repair: 'run git restore . and git pull in the clone of its plugin',
   projectFolders: false,
-  benchesNewModels: false,
   marksSubagents: true,
   envVersion: () => null,
   // OPENCODE_CONFIG_DIR, else opencode under the XDG config home.

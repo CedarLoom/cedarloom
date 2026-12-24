@@ -1,9 +1,10 @@
 // The ready issues of a repository (pollIssues): the flow runs it queues for them, and the comments on ready issues whose body
 // fails the ready spec (readyComments); and its refine and shape issues (pollLabelRuns), each started as a flow run.
+import { FlowValidationError } from '@cedarloom/config/flow';
 import { listRuns, readJournal, reduceRun } from '@cedarloom/flow/journal';
 import { claimOf, staleClaim, staleComment } from '@cedarloom/shared/claim';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { addLabel, branchKey, type Config, dropLabel, homeOf, key, labelsOf, log, message, note, type Poll, type Queued, record, sameLabel, trackerOf } from './common.mts';
+import { addLabel, branchKey, type Config, dropLabel, homeOf, key, labelsOf, log, message, note, noteHeld, type Poll, type Queued, record, sameLabel, trackerOf } from './common.mts';
 import { labelTimes } from './ends.mts';
 import { issueTrust, NO_LABELER } from './issue-trust.mts';
 import type { Pr } from './records/pull-request.mts';
@@ -65,7 +66,13 @@ export function pollLabelRuns(role: LabelRun, repo: string, clone: () => string,
       continue;
     }
     const branch = labelRunBranch(role, n);
-    const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk: taskRisk(repo, has), labels: has, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox, files: [], config: cfg }, flowHooks);
+    let runId: string;
+    // A flow that cannot run here holds this issue alone, its label kept.
+    try { runId = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk: taskRisk(repo, has), labels: has, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox, files: [], config: cfg }, flowHooks); } catch (e) {
+      if (!(e instanceof FlowValidationError)) throw e;
+      noteHeld(poll, at, `no ${role} run: not started: ${e.message}`);
+      continue;
+    }
     const run = reduceRun(runId, readJournal(runId).events);
     if (run.status === 'ended') { note(poll, at, `no ${role} run: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`); continue; }
     record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, at);

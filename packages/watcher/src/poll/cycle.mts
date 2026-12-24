@@ -18,7 +18,7 @@ import { fillOrigins } from '../records/origin.mts';
 import { ownAnswers, pageAnswers } from '../records/page-answers.mts';
 import { writePulls } from '../records/pulls.mts';
 import { finishTake, markTaken, readActiveTakes, releaseOf, takenOf, takenStopped } from '../records/takes.mts';
-import { isTakeRun } from '../run-journal.mts';
+import { isTakeRun, unsandboxed } from '../run-journal.mts';
 import { pollLeftover } from '../runs.mts';
 import { clearEndedRuns } from '../runs/end.mts';
 import { flowHooks, settleFlowRuns } from '../runs/ended.mts';
@@ -247,7 +247,7 @@ export function cycle(memory: Memory) {
   endUnlisted(jobs, (j) => unlisted.has(j.repo.toLowerCase()));
   retireUnpolled(poll, repos);
   if (queueDue) try { endUnpolled(repos.map(([repo]) => repo), unread, poll); } catch (e) { note(poll, 'queued tasks', message(e), 'warn'); }
-  try { queueFlowSteps(poll, repos, flowHooks); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
+  try { queueFlowSteps(poll, repos, { ...flowHooks, untrusted: (run) => unsandboxed(poll.jobs, run.startedAt ?? '') }); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
   continueLimited(poll);
   startAll(poll);
   if (poll.lastReady) memory.lastReady = poll.lastReady;

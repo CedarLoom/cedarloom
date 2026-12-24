@@ -1,5 +1,6 @@
 // The flow runs of this poll, read once, and those of one pull request.
-import { listRuns, type RunState } from '@cedarloom/flow/journal';
+import { closeSync, openSync, readSync } from 'node:fs';
+import { journalPath, listRuns, reduceRun, type RunState, validateJournalEvent } from '@cedarloom/flow/journal';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { Poll } from '../common.mts';
 import { isFlowRun } from '../runs/facts.mts';
@@ -18,3 +19,15 @@ export const flowRunsOf = (poll: Poll, repo: string, pr: { number: number; headR
   const runs = runsOf(poll).filter((r) => isFlowRun(r.runId) && sameRepo(r.repo, repo) && (r.pr === pr.number || (r.pr === null && r.status === 'open' && !pr.isCrossRepository && r.branch === pr.headRefName))).sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''));
   return Object.assign(runs, { critical: runs.some((r) => r.risk === 'critical') });
 };
+// The run as its journal's first line, run.started, starts it, whatever follows and however long the journal is.
+function startOf(runId: string): RunState {
+  const fd = openSync(journalPath(runId), 'r'), head = Buffer.alloc(1 << 20);
+  try { return reduceRun(runId, [validateJournalEvent(JSON.parse(head.toString('utf8', 0, readSync(fd, head)).split('\n')[0] ?? ''))]); } finally { closeSync(fd); }
+}
+// Every flow run of repo that could have built pull request pr, ended ones too: by the number it recorded or by the branch it started on,
+// which no later entry changes. A run whose journal cannot be read counts by its start alone, the journal's first line.
+export function runsBehind(poll: Poll, repo: string, pr: { number: number; headRefName: string; isCrossRepository?: boolean }): RunState[] {
+  const { runs, unreadable } = listedOf(poll);
+  const lost = unreadable.flatMap(({ runId }) => { try { return [startOf(runId)]; } catch { return []; } });
+  return [...runs, ...lost].filter((r) => isFlowRun(r.runId) && sameRepo(r.repo, repo) && (r.pr === pr.number || (!pr.isCrossRepository && r.branch === pr.headRefName)));
+}

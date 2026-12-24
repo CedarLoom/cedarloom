@@ -374,18 +374,7 @@ export const ANSWERS: Record<string, unknown> = {
         project: null,
         offWins: false,
         effects: [],
-        parts: [
-          {
-            key: 'bench.auto',
-            on: true,
-            default: false,
-            layer: 'user',
-            model: true,
-            scopes: ['user'],
-            project: null,
-            offWins: false,
-          },
-        ],
+        parts: [],
       },
       kaizen: {
         key: 'features.kaizen',

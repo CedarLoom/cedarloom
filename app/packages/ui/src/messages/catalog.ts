@@ -354,6 +354,7 @@ export const MESSAGE_IDS = [
   'ui.flow.tile',
   'ui.flow.waits.totals',
   'ui.flows.active-runs',
+  'ui.flows.branches-shown',
   'ui.flows.canvas.a11y-edge',
   'ui.flows.canvas.a11y-node',
   'ui.flows.canvas.a11y-node-static',
@@ -375,6 +376,7 @@ export const MESSAGE_IDS = [
   'ui.flows.chain.custom-name',
   'ui.flows.chain.delete-confirm',
   'ui.flows.chain.delete-title',
+  'ui.flows.chain.flows',
   'ui.flows.chain.id',
   'ui.flows.chain.limit',
   'ui.flows.chain.missing',
@@ -383,7 +385,7 @@ export const MESSAGE_IDS = [
   'ui.flows.chain.next',
   'ui.flows.chain.readonly',
   'ui.flows.chain.settings',
-  'ui.flows.chain.steps',
+  'ui.flows.chain.stages',
   'ui.flows.chains-label',
   'ui.flows.check.checking',
   'ui.flows.check.idle',
@@ -504,6 +506,7 @@ export const MESSAGE_IDS = [
   'ui.flows.needs-you',
   'ui.flows.no-valid',
   'ui.flows.node-label',
+  'ui.flows.overview-label',
   'ui.flows.palette.add',
   'ui.flows.palette.control',
   'ui.flows.palette.label',
@@ -516,11 +519,13 @@ export const MESSAGE_IDS = [
   'ui.flows.running',
   'ui.flows.stage',
   'ui.flows.stage-ends',
+  'ui.flows.stage-steps',
   'ui.flows.step-line',
   'ui.flows.step-line-when',
   'ui.flows.stuck',
   'ui.flows.tab',
   'ui.flows.tasks',
+  'ui.flows.tasks-read',
   'ui.flows.transitions',
   'ui.flows.triggers-link',
   'ui.flows.uses.kind',
@@ -1418,6 +1423,7 @@ export interface MessagePlaceholders {
   'ui.flow.tile': 'tile';
   'ui.flow.waits.totals': 'active' | 'ci' | 'limit' | 'owner' | 'queue' | 'total';
   'ui.flows.active-runs': never;
+  'ui.flows.branches-shown': 'open';
   'ui.flows.canvas.a11y-edge': never;
   'ui.flows.canvas.a11y-node': never;
   'ui.flows.canvas.a11y-node-static': never;
@@ -1439,15 +1445,16 @@ export interface MessagePlaceholders {
   'ui.flows.chain.custom-name': never;
   'ui.flows.chain.delete-confirm': 'id';
   'ui.flows.chain.delete-title': never;
+  'ui.flows.chain.flows': 'count';
   'ui.flows.chain.id': never;
   'ui.flows.chain.limit': never;
   'ui.flows.chain.missing': never;
   'ui.flows.chain.moved': 'at' | 'flow' | 'total';
   'ui.flows.chain.new': never;
-  'ui.flows.chain.next': 'flow';
+  'ui.flows.chain.next': never;
   'ui.flows.chain.readonly': never;
   'ui.flows.chain.settings': never;
-  'ui.flows.chain.steps': 'flow';
+  'ui.flows.chain.stages': 'flow';
   'ui.flows.chains-label': never;
   'ui.flows.check.checking': never;
   'ui.flows.check.idle': never;
@@ -1470,7 +1477,7 @@ export interface MessagePlaceholders {
   'ui.flows.edit.branch-entry': never;
   'ui.flows.edit.branch-id': never;
   'ui.flows.edit.branch-id-invalid': never;
-  'ui.flows.edit.branch-steps': 'count';
+  'ui.flows.edit.branch-steps': 'n';
   'ui.flows.edit.branches': never;
   'ui.flows.edit.changed': never;
   'ui.flows.edit.command-project': never;
@@ -1568,6 +1575,7 @@ export interface MessagePlaceholders {
   'ui.flows.needs-you': never;
   'ui.flows.no-valid': never;
   'ui.flows.node-label': 'checks' | 'id' | 'kind' | 'runs' | 'stuck';
+  'ui.flows.overview-label': 'name';
   'ui.flows.palette.add': 'kind';
   'ui.flows.palette.control': never;
   'ui.flows.palette.label': never;
@@ -1580,11 +1588,13 @@ export interface MessagePlaceholders {
   'ui.flows.running': 'count';
   'ui.flows.stage': 'stage';
   'ui.flows.stage-ends': never;
+  'ui.flows.stage-steps': 'count';
   'ui.flows.step-line': 'count' | 'step';
   'ui.flows.step-line-when': 'line';
   'ui.flows.stuck': 'count';
   'ui.flows.tab': 'tab';
   'ui.flows.tasks': 'count';
+  'ui.flows.tasks-read': 'count' | 'stuck';
   'ui.flows.transitions': never;
   'ui.flows.triggers-link': never;
   'ui.flows.uses.kind': 'kind';

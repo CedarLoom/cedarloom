@@ -94,7 +94,7 @@ function readSessions(scan: Scan, db: DatabaseSync) {
         tools.push(toolRow);
         const rows = [toolRow];
         if (start !== undefined && end !== undefined) {
-          toolRow.wall_ms += Math.max(0, end - start);
+          scan.timed(toolRow, start, end);
           lastTime = Math.max(lastTime, end);
           skill.at(end);
         }
