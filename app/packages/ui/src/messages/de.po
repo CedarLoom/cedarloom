@@ -2872,6 +2872,10 @@ msgid "ui.flows.tasks-read"
 msgstr "{count, plural, =0 {keine Aufgabe} one {# Aufgabe} other {# Aufgaben}}{stuck, plural, =0 {} other {, # hängen}}"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.more-tasks"
+msgstr "+{count} weitere Aufgaben bei {step}"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.branches-shown"
 msgstr "{open, select, true {Einklappen} other {Alle zeigen}}"
 
