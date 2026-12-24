@@ -1,8 +1,9 @@
 // The repositories the watcher works in, from the user config and the host.
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { entryOf, modeOf } from '@cedarloom/shared/order';
-import { entryNames, host, hostEach, type Resolved } from './plugin.mts';
+import { entryNames, host, type Resolved } from './plugin.mts';
 import { type PolledPulls, readPolledPulls } from './polled-pulls.mts';
+import { storedEach } from './stored.mts';
 import { same, warn } from './values.mts';
 
 // A repository an owner owns, as the repository provider lists it.
@@ -56,7 +57,7 @@ export async function watchedRepos(cfg: Resolved, polled?: PolledPulls | null): 
 // The cedarloom.json of each repository's default branch, as the watcher reads it: null where it has none or the repository has no
 // commits; an Error where it is not read, or the host gives no whole text of it.
 export async function cedarloomFiles(repos: string[]): Promise<Map<string, string | null | Error>> {
-  const read = await hostEach<{ files: (string | null | false)[] } | null>('repository', 'defaultBranch', repos.map((repo) => ({ repo, args: [repo, ['cedarloom.json']] })));
+  const read = await storedEach<{ files: (string | null | false)[] } | null>('repository', 'defaultBranch', repos.map((repo) => ({ repo, args: [repo, ['cedarloom.json']] })));
   return new Map(repos.map((repo, i) => {
     const branch = read[i];
     if (branch instanceof Error || branch === undefined) return [repo, new Error(`${repo}: cedarloom.json not read: ${branch?.message ?? 'no answer'}`)];

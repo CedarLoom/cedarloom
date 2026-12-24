@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { type Check } from '@cedarloom/contracts/tracker';
 import { LOGIN } from './arguments.mts';
+import { changedAt } from './host.mts';
 import { stateFolder } from './plugin.mts';
 import { isObject } from './values.mts';
 
@@ -27,10 +28,12 @@ type OwnerList = { level: string; allow: string[]; block: string[] };
 export const polledRepos = (polled: PolledPulls | null): string[] => [...(polled?.fresh.values() ?? [])].map(({ repo }) => repo);
 export type PolledPulls = { owners: Set<string>; fresh: Map<string, PolledBucket>; known: string[] };
 const pullsFile = () => join(stateFolder(), 'pulls.json');
+// The poll of repo in polled, none where this command wrote to it since.
+export const unchanged = (polled: PolledPulls | null, repo: string): PolledBucket | undefined => { const bucket = polled?.fresh.get(repo.toLowerCase()); return bucket && bucket.polled > changedAt(repo) ? bucket : undefined; };
 const isCheck = (c: unknown): c is PrCheck => isObject(c) && typeof c['name'] === 'string' && (c['workflow'] === null || typeof c['workflow'] === 'string')
   && (c['state'] === 'pending' || c['state'] === 'completed') && (c['conclusion'] === null || typeof c['conclusion'] === 'string')
   && (c['runId'] === null || Number.isInteger(c['runId'])) && typeof c['startedAt'] === 'string' && typeof c['completedAt'] === 'string' && typeof c['url'] === 'string';
-const PULLS_TTL = 2 * 3 * 60_000;
+export const PULLS_TTL = 2 * 3 * 60_000;
 // How old a poll --local still prints: its rows stand in for a read of the host that runs meanwhile.
 export const LOCAL_TTL = 60 * 60_000;
 export function readPolledPulls(ttl = PULLS_TTL): PolledPulls | null {

@@ -81,6 +81,11 @@ const STACKS = { level: 'emulated', note: 'sequential pull requests: the next pa
 const STACK_OP = (note: string, source?: string) => ({ level: 'unbuilt', note, ...(source ? { source } : {}), issue: 2691 }) as const;
 const NO_SETTINGS = { level: 'host', note: 'none of the settings doctor compares is read here' } as const;
 const NO_STACK_OP = (note: string) => ({ level: 'host', note }) as const;
+// A provider without the read of the pages' data: the commands that show it make each call alone.
+const NO_PAGE_READS = {
+  pageReads: { level: 'none', note: 'the commands that show its data make each call alone' },
+  projectFacts: { level: 'none', note: 'the Projects page shows them of GitHub alone' },
+} as const;
 const RULES_LATER = (note: string) => ({ level: 'unbuilt', note, issue: 2575 }) as const;
 // GitLab and Azure DevOps: no alert of theirs gets a fix run, so none waits for a tool.
 const NO_ALERT_TOOL = { level: 'host', note: 'its alerts, as read, name no patched version, so no fix run waits for a tool that opens one' } as const;
@@ -128,6 +133,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     stoppedJobs: { level: 'emulated', note: "a job's failure_reason; each cancelled job counts as a person's, as the API names nobody", source: 'https://docs.gitlab.com/api/jobs/' },
     activeWorkflows: { level: 'emulated', note: "a project's pipeline counts as its one workflow" },
     stacks: STACKS,
+    ...NO_PAGE_READS,
     stackPullRequest: STACK_OP('a merge request that targets another one\'s source branch is a stack, which glab stack (an experiment) manages', 'https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/'),
     mergeStack: STACK_OP('a merge train takes the merge requests of a stack in order (Premium)', 'https://docs.gitlab.com/ci/pipelines/merge_trains/'),
   } },
@@ -136,6 +142,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     enqueuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
     dequeuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
     mergeQueue: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
+    ...NO_PAGE_READS,
     stackPullRequest: NO_STACK_OP('no stack feature: a pull request on another one\'s branch retargets once that one merges (unverified)'),
     mergeStack: NO_STACK_OP('no stack feature'),
   } },
@@ -147,6 +154,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     mergeQueue: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
     enqueuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
     dequeuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
+    ...NO_PAGE_READS,
     stackPullRequest: NO_STACK_OP('no stack feature: a pull request on another one\'s branch retargets once that one merges'),
     mergeStack: NO_STACK_OP('no stack feature'),
   } },
@@ -176,6 +184,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     stoppedJobs: { level: 'emulated', note: "a job's errors that name no parallel job or no matching agent (unverified); no wait for an agent that ran out, nor who cancelled a job", source: 'https://learn.microsoft.com/en-us/azure/devops/pipelines/troubleshooting/troubleshoot-start?view=azure-devops' },
     teamSlug: { level: 'emulated', note: "a team's id stands for its slug" },
     stacks: STACKS,
+    ...NO_PAGE_READS,
     stackPullRequest: NO_STACK_OP('no stack feature: the target branch of a pull request changes by hand'),
     mergeStack: NO_STACK_OP('no stack feature'),
   } },
@@ -300,6 +309,33 @@ export type OpenPullRequest = {
 
 // An open pull request with the paths of its first 100 files and its count of changed files.
 export type ListedPullRequest = OpenPullRequest & { files: { path: string }[]; changedFiles: number };
+// What a repository's page shows of it: its latest release with the commits since (null where its tag is not among the 10
+// newest) and its default branch with the state of its newest commit's checks.
+export type ProjectFacts = {
+  release: { tag: string; published: string | null; url: string } | null; unreleased: number | null;
+  defaultBranch: string | null; checks: CheckState;
+};
+// What pageReads asks of a repository: its newest open issues with each of labels, first of them, the issues and pull requests items, the issues each of
+// pulls closes, the comments of each of comments, and with facts its ProjectFacts and the text of its cedarloom.json.
+export type PageAsk = { repo: string; labels: { name: string; first: number }[]; items: number[]; pulls: number[]; comments: number[]; facts: boolean };
+// issues: those of each label, in the order asked, null where there are more than asked, up to 100. An item the answer lacks is left out; a pull request blocks none. file: as
+// DefaultBranch gives it.
+export type PageRead = {
+  issues: (Pick<ListedIssue, 'number' | 'title' | 'state' | 'url' | 'labels' | 'createdAt' | 'updatedAt'>[] | null)[];
+  items: { number: number; title: string; state: string }[];
+  closing: { number: number; issues: { repo: string; number: number }[] }[];
+  comments: { number: number; comments: { author: string | null; body: string }[] }[];
+  // The issues each issue above blocks, listed, asked or closed by a pull request.
+  blocking: { repo: string; number: number; blocks: Blocker[] }[];
+  facts?: ProjectFacts;
+  file?: string | null | false;
+};
+// The host's answers the watcher keeps in pulls.json for what is only shown (packages/watcher/src/records/page-answers.mts): each under the call that gives
+// it, so the cedarloom command takes one in place of the same call.
+// of: the state of what it depends on as it was read; a poll that finds it unchanged keeps the answer.
+export type HostAnswer = { at: string; value: unknown; of?: string };
+export type HostAnswers = Record<string, HostAnswer>;
+export const answerKey = (capability: string, operation: string, args: unknown[]) => `${capability} ${operation} ${JSON.stringify(args)}`;
 // A pull request found by its state, head or author: url its page; closedAt null while open.
 export type PullRequestRef = { number: number; title: string; url: string; headRefName: string; headRefOid: string; isCrossRepository: boolean; labels: { name: string }[]; createdAt: string; closedAt: string | null };
 
@@ -486,6 +522,10 @@ export type RepositoryProvider = RepositoryLinks & {
   // In one read, for each of asks: the open pull requests of repo, listing the newest list of them where list is above 0, and its
   // default branch's head; null for a repository the answer lacks. The read fails as a whole.
   openPullRequests(asks: { repo: string; list: number }[]): (OpenPullRequests | null)[];
+  // In one read, what the pages show of each of asks beside its open pull requests, and the ProjectFacts of each of repos; null for a
+  // repository the answer lacks. Only GitHub has them, any other provider throws.
+  pageReads(asks: PageAsk[]): (PageRead | null)[];
+  projectFacts(repos: string[]): (ProjectFacts | null)[];
   // The checks of commit sha in repo, all pages.
   commitChecks(repo: string, sha: string): Check[];
   // The checks on the heads of repo's 20 most recently updated open or merged pull requests, the first 100 of each.

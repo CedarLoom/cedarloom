@@ -53,6 +53,18 @@ void test('model pick: a level with two models spreads starts by remaining quota
   assert.deepEqual(second.picked?.account, { id: '1', active: true });
 });
 
+void test('model pick: a 30-day window ranks its account by the room per hour until it resets, and a full one takes no start', () => {
+  const codex = (pct: number): Account => ({ ...acct('codex', '1', { p5: null, p7: null }), others: [{ pct, resetsAt: NOW + 100 * H, minutes: 43_200 }] });
+  const pick = (pct: number) => pickModel({ risk: 'routine', levels: { routine: [CODEX, OPUS] }, lines: LINES, now: NOW, usage: { state: 'on', agents: [
+    { agent: 'codex', reader: 'codex-auth', state: 'read', accounts: [codex(pct)] },
+    { agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [acct('claude', '1', { p7: 45, r7: NOW + 100 * H })] },
+  ] } });
+  // 95 - 10 over 100 h (0.85) is ahead of Claude's 95 - 45 over 100 h (0.5); 95 - 60 (0.35) is behind it.
+  assert.deepEqual([10, 60].map((pct) => pick(pct).picked?.candidate.agent), ['codex', 'claude']);
+  assert.equal(pick(10).picked?.pace, 0.85);
+  assert.deepEqual(pick(95).skipped.map((s) => s.candidate.agent), ['codex']);
+});
+
 void test('model pick: Antigravity\'s grades list its Claude models beside Gemini, each scored against its own agy usage bucket', () => {
   const dir = mkdtempSync(join(tmpdir(), 'model-pick-agy-'));
   try {

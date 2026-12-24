@@ -408,7 +408,9 @@ export async function rescore(suite: Suite, { repo, missing, scorers = [...SCORE
       if (JSON.stringify(next.scored) === JSON.stringify(r.scored ?? {})) { log(`${task.title} ${labelOf(r.configuration)} run ${r.run}: ${due.join(' and ')} gave no grade`); lines.push(line); continue; }
       // The new grade is of the task as it is now, which may not be the one the run did.
       let content: string | undefined;
-      try { content = contentOf(task, { start: commitOf(task.startingRepoRefs[0]!), ...(task.mergeRef === undefined ? {} : { merge: commitOf(task.mergeRef) }) }); } catch { /* a commit this clone lacks: the grade stays, the task is unknown */ }
+      // A full commit id is its own answer, also in a clone that lacks the commit.
+      const idOf = (ref: string) => (/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(ref) ? ref : commitOf(ref));
+      try { content = contentOf(task, { start: idOf(task.startingRepoRefs[0]!), ...(task.mergeRef === undefined ? {} : { merge: idOf(task.mergeRef) }) }); } catch (e) { log(`${task.title} ${labelOf(r.configuration)} run ${r.run}: graded again, but bench compare can no longer tell its task: ${said(e)}`); }
       if (content !== r.content) delete next.content;
     } catch (e) { log(`${task.title} ${labelOf(r.configuration)} run ${r.run}: not graded again: ${said(e)}`); lines.push(line); continue; }
     lines.push(JSON.stringify(next));

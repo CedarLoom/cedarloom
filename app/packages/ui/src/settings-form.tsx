@@ -6,31 +6,21 @@ import {
   settingFields,
   settingSection,
 } from '@cedarloom/core';
-import {
-  Anchor,
-  Button,
-  Code,
-  Group,
-  Paper,
-  Stack,
-  Switch,
-  Text,
-  TextInput,
-  Title,
-  UnstyledButton,
-} from '@mantine/core';
+import { Anchor, Button, Code, Group, Paper, Stack, Switch, Text, Title } from '@mantine/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { ChevronDown, ChevronRight } from 'lucide-react';
-import { type ReactNode, use, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { CloneContext, cloneQuery, configKey } from './config-clone.ts';
+import { BackLink, valueText } from './back-link.tsx';
+import { cloneQuery, configKey } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
+import { FoldSection } from './fold-section.tsx';
 import { inTurn } from './in-turn.ts';
 import { Failed, focused, type Received, refusalText } from './load.tsx';
 import { text } from './message.ts';
+import { SettingSearch } from './setting-search.tsx';
 import { Refused, useRequest } from './request.ts';
-import { ScopePick } from './scope-pick.tsx';
+import { Overridden } from './overridden.tsx';
 import { type FieldDraft, SettingControl } from './setting-control.tsx';
 import {
   booleanDraftOf,
@@ -67,38 +57,47 @@ export const currentDraftValue = (field: SettingField, draft: FieldDraft): JsonV
   return draftValue(draft.kind, draft.text);
 };
 
-// What a change of the setting affects, as badges.
-const Effects = ({ effects }: { effects: SettingField['effects'] }): ReactNode =>
+/** What a change of a setting affects, as badges. */
+export const Effects = ({ effects }: { effects: SettingField['effects'] }): ReactNode =>
   effects.map((effect) => (
     <StatusBadge key={effect} kind="feature" status={effect}>
       {text('ui.settings.effect', { effect })}
     </StatusBadge>
   ));
 
-// What the scope holds of the setting, its resolved value where another setting decides its default, the layer that decides it and its default.
+const heldAs = ({ value, hidden }: SettingField): string => {
+  if (hidden) return 'hidden';
+  if (value === undefined) return 'none';
+  return typeof value === 'object' ? 'set' : 'value';
+};
+
+// A switch as the messages choose its word, any other value as a reader reads it.
+const worded = (value: JsonValue): string => (typeof value === 'boolean' ? String(value) : valueText(value));
+
+// What applies without the user config's value: the resolved value where another setting decides it, else the default.
+const defaultOf = ({ value, node, resolved }: SettingField): JsonValue | undefined =>
+  value === undefined ? (resolved ?? node.default) : node.default;
+
+// What the user config holds of the setting, and its default.
 const Held = ({ field }: { field: SettingField }): ReactNode => {
-  const { value, hidden, source, node, resolved } = field;
-  let held = value === undefined ? 'none' : 'set';
-  if (hidden) held = 'hidden';
+  const fallback = defaultOf(field);
   return (
     <Text size="sm" c="dimmed">
-      {text('ui.settings.held', { held })}
-      {resolved !== undefined && ` ${text('ui.settings.resolved', { value: JSON.stringify(resolved) })}`}
-      {source !== undefined && ` ${text('ui.settings.decided', { layer: source })}`}
-      {node.default !== undefined && ` ${text('ui.settings.default', { value: JSON.stringify(node.default) })}`}
+      {text('ui.settings.held', { held: heldAs(field), value: worded(field.value ?? null) })}
+      {fallback !== undefined && ` ${text('ui.settings.default', { value: worded(fallback) })}`}
     </Text>
   );
 };
 
-// The confirmation of a change that affects security or merging: what it sets where, and what it affects.
-const Ask = ({
+/** The confirmation of a change that affects security or merging: what it sets where, and what it affects. */
+export const Ask = ({
   field,
   scope,
   value,
   send,
   cancel,
 }: {
-  field: SettingField;
+  field: Pick<SettingField, 'path' | 'effects'>;
   scope: ConfigScope;
   value: JsonValue;
   send: () => void;
@@ -145,12 +144,15 @@ export const saveSetting = (
     const key = configKey('settings', clone);
     await queries.cancelQueries({ queryKey: key });
     queries.setQueryData<Received<SettingsRead>>(key, { answer: { data, response }, kept: null });
+    void queries.invalidateQueries({ queryKey: ['overrides'] });
     if (path.join('.') === 'needsHuman') await queries.invalidateQueries({ queryKey: ['needsHumanNever'] });
     if (path[0] === 'models') await queries.invalidateQueries({ queryKey: ['agents'] });
+    // A feature also switches by a key of another section, as alerts.enabled.
+    else void queries.invalidateQueries({ queryKey: ['features'] });
     return null;
   });
 
-// Save appears only when the value changed; Remove stays for keys set in this config.
+// Save appears only when the value changed, the link that takes the value out for keys set in this config.
 const Actions = ({
   field,
   value,
@@ -172,16 +174,19 @@ const Actions = ({
         </Button>
       )}
       {showRemove && (
-        <Button size="xs" variant="default" disabled={sending} onClick={() => start(null)}>
-          {text('ui.settings.remove')}
-        </Button>
+        <BackLink
+          name={field.path.join('.')}
+          back={{ origin: 'default', value: field.node.default }}
+          disabled={sending}
+          onClick={() => start(null)}
+        />
       )}
     </Group>
   );
 };
 
-// The refusal of the last change, or the line that says it is made, which takes the focus from the button.
-const Outcome = ({
+/** The refusal of the last change, or the line that says it is made, which takes the focus from the button. */
+export const Outcome = ({
   saved,
   failed,
   field,
@@ -189,7 +194,7 @@ const Outcome = ({
 }: {
   saved: JsonValue | undefined;
   failed: string | null;
-  field: SettingField;
+  field: Pick<SettingField, 'path'>;
   scope: ConfigScope;
 }): ReactNode => {
   if (failed !== null) return <Failed message={failed} focus />;
@@ -204,51 +209,66 @@ const Outcome = ({
 interface SettingProps {
   client: Api;
   field: SettingField;
-  scope: ConfigScope;
 }
 
-// A setting of the scope: its typed control, what the scope holds, Save (when changed) and Remove; security/merging asks first.
-const Setting = ({ client, field, scope }: SettingProps): ReactNode => {
-  const [draft, setDraft] = useState<FieldDraft>(() => initialDraft(field));
+/**
+ * A change of a setting through `save`, which gives its refusal or null once made: `start` sends a value, or null to remove
+ * the setting, and asks first where the setting affects security or merging; `made` runs after each change made. `cancelled`: a question was, so the button it came from takes the focus back.
+ */
+export const useSettingChange = (
+  { effects }: Pick<SettingField, 'effects'>,
+  save: (value: JsonValue) => Promise<string | null>,
+  made: (value: JsonValue) => void,
+) => {
   // The value a change that affects security or merging asks about before it is sent.
   const [asked, setAsked] = useState<{ value: JsonValue } | null>(null);
-  const queries = useQueryClient();
-  const clone = use(CloneContext);
+  const [cancelled, setCancelled] = useState(false);
   const saving = useRequest(async (next: JsonValue) => {
-    const failed = await saveSetting(client, queries, { path: field.path, scope, value: next }, clone);
+    const failed = await save(next);
     if (failed !== null) throw new Refused(failed);
     return next;
   });
-  const value = currentDraftValue(field, draft);
-  const { sending } = saving;
-  const send = async (next: JsonValue) => {
+  const send = async (next: JsonValue): Promise<void> => {
     setAsked(null);
-    if ((await saving.send(next)) && next === null) setDraft(initialDraft({ ...field, value: undefined }));
+    if (await saving.send(next)) made(next);
   };
-  const start = (next: JsonValue) => {
-    if (field.effects.length === 0) {
+  const start = (next: JsonValue): void => {
+    if (effects.length === 0) {
       void send(next);
       return;
     }
     saving.reset();
     setAsked({ value: next });
   };
+  const cancel = (): void => {
+    setCancelled(true);
+    setAsked(null);
+  };
+  return { saving, asked, cancelled, start, send, cancel };
+};
+
+// A setting of the user config: its typed control, what the config holds, who sets it for themselves, Save (when changed) and the link back to the default; security/merging asks first.
+const Setting = ({ client, field }: SettingProps): ReactNode => {
+  const [draft, setDraft] = useState<FieldDraft>(() => initialDraft(field));
+  const queries = useQueryClient();
+  const { saving, asked, start, send, cancel } = useSettingChange(
+    field,
+    (value) => saveSetting(client, queries, { path: field.path, scope: 'user', value }),
+    (value) => value === null && setDraft(initialDraft({ ...field, value: undefined })),
+  );
+  const value = currentDraftValue(field, draft);
+  const { sending } = saving;
   return (
     <Stack gap={4} align="stretch" role="group" aria-label={field.path.join('.')}>
       <SettingControl field={field} draft={draft} disabled={sending || asked !== null} onChange={setDraft} />
       <Held field={field} />
+      <Overridden settingKey={field.path.join('.')} />
       {asked !== null ? (
-        <Ask
-          field={field}
-          scope={scope}
-          value={asked.value}
-          send={() => void send(asked.value)}
-          cancel={() => setAsked(null)}
-        />
+        <Ask field={field} scope="user" value={asked.value} send={() => void send(asked.value)} cancel={cancel} />
       ) : (
         <Actions field={field} value={value} sending={sending} start={start} />
       )}
-      <Outcome saved={saving.data} failed={saving.error} field={field} scope={scope} />
+      <Outcome saved={saving.data} failed={saving.error} field={field} scope="user" />
     </Stack>
   );
 };
@@ -259,71 +279,43 @@ interface SectionProps {
   name: string;
   fields: SettingField[];
   setCount: number;
-  scope: ConfigScope;
   forceOpen: boolean;
 }
 
-// The Agents tab is the one editor of models; the link keeps the picked clone.
+// The Agents tab is the one editor of models.
 const ModelsLink = (): ReactNode => (
-  <Anchor
-    size="sm"
-    renderRoot={(props) => <Link to="/settings" search={(previous) => ({ ...previous, tab: 'agents' })} {...props} />}
-  >
+  <Anchor size="sm" renderRoot={(props) => <Link to="/settings" search={{ tab: 'agents' }} {...props} />}>
     {text('ui.settings.models-link')}
   </Anchor>
 );
 
 // Collapsible section for one top-level key, with its count, effects, description and fields.
-const Section = ({ client, read, name, fields, setCount, scope, forceOpen }: SectionProps): ReactNode => {
-  const [open, setOpen] = useState(true);
-  const expanded = forceOpen || open;
+const Section = ({ client, read, name, fields, setCount, forceOpen }: SectionProps): ReactNode => {
   const id = `settings-${name}`;
-  const panelId = `settings-panel-${name}`;
-  const top = settingSection(read.schema, name, scope);
+  const top = settingSection(read.schema, name, 'user');
   return (
-    <Paper withBorder radius="md" p="md" role="group" aria-labelledby={id}>
-      <Stack gap="sm">
-        <UnstyledButton
-          aria-expanded={expanded}
-          aria-controls={panelId}
-          onClick={() => setOpen((now) => !now)}
-          w="100%"
-        >
-          <Group gap="sm" justify="space-between" wrap="wrap">
-            <Group gap="xs">
-              {expanded ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
-              <Title order={2} size="h4" id={id}>
-                <Code fz="inherit">{name}</Code>
-              </Title>
-              <Effects effects={fields[0]?.effects ?? []} />
-            </Group>
-            <Text size="xs" c="dimmed">
-              {text('ui.settings.section-count', { set: setCount, total: fields.length })}
-            </Text>
-          </Group>
-        </UnstyledButton>
-        {expanded && (
-          <Stack gap="md" id={panelId}>
-            {top?.description !== undefined && fields.length > 1 && <Text size="sm">{top.description}</Text>}
-            {name === 'models' ? (
-              <ModelsLink />
-            ) : (
-              fields.map((field) => (
-                <Setting key={`${scope} ${field.path.join('.')}`} client={client} field={field} scope={scope} />
-              ))
-            )}
-          </Stack>
-        )}
-      </Stack>
-    </Paper>
+    <FoldSection
+      id={id}
+      title={
+        <>
+          <Title order={2} size="h4" id={id}>
+            <Code fz="inherit">{name}</Code>
+          </Title>
+          <Effects effects={fields[0]?.effects ?? []} />
+        </>
+      }
+      note={text('ui.settings.section-count', { set: setCount, total: fields.length })}
+      forceOpen={forceOpen}
+    >
+      {top?.description !== undefined && fields.length > 1 && <Text size="sm">{top.description}</Text>}
+      {name === 'models' ? (
+        <ModelsLink />
+      ) : (
+        fields.map((field) => <Setting key={field.path.join('.')} client={client} field={field} />)
+      )}
+    </FoldSection>
   );
 };
-
-// The first scope that holds `field`, else user.
-const scopeOf = (read: SettingsRead, field: string | undefined): ConfigScope =>
-  (['user', 'owner', 'local', 'project'] as const).find((scope) =>
-    settingFields(read, scope).some(({ path }) => path.join('.') === field),
-  ) ?? 'user';
 
 interface SettingsFormProps {
   client: Api;
@@ -333,29 +325,20 @@ interface SettingsFormProps {
 }
 
 /**
- * The All settings tab: schema-driven typed inputs (toggle, enum, number, text, list),
- * searchable and collapsible sections, a set-only filter, the config layer picker, and Save shown only when
- * changed, writing through `cedarloom config set` with security/merge confirmations.
+ * The All settings tab, every setting of the user config: schema-driven typed inputs (toggle, enum, number, text, list),
+ * searchable and collapsible sections, a set-only filter, and Save shown only when changed, writing through
+ * `cedarloom config set` with security/merge confirmations. A setting some project or organization sets itself names them.
  */
 export const SettingsForm = ({ client, read, field }: SettingsFormProps): ReactNode => {
-  const [scope, setScope] = useState<ConfigScope>(() => scopeOf(read, field));
   const [query, setQuery] = useState(field ?? '');
   const [setOnly, setSetOnly] = useState(false);
-  const visible = filterSettingFields(settingFields(read, scope), { query, setOnly });
+  const visible = filterSettingFields(settingFields(read, 'user'), { query, setOnly });
   const sections = settingSections(visible);
   return (
     <Stack gap="md">
       <Text>{text('ui.settings.all')}</Text>
-      <ScopePick repo={read.repo} scope={scope} pick={setScope} />
       <Group gap="md" align="flex-end" wrap="wrap">
-        <TextInput
-          label={text('ui.settings.search')}
-          placeholder={text('ui.settings.search-placeholder')}
-          size="xs"
-          w={280}
-          value={query}
-          onChange={(event) => setQuery(event.currentTarget.value)}
-        />
+        <SettingSearch query={query} search={setQuery} />
         <Switch
           label={text('ui.settings.set-only')}
           checked={setOnly}
@@ -374,7 +357,6 @@ export const SettingsForm = ({ client, read, field }: SettingsFormProps): ReactN
             name={name}
             fields={fields}
             setCount={setCount}
-            scope={scope}
             forceOpen={query.trim() !== ''}
           />
         ))

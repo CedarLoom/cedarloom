@@ -13,6 +13,7 @@ const health = {
   pid: 4242,
   polled: ago(2),
   began: null,
+  beat: null,
   ended: null,
   sessionProvider: 'claude',
   maxWorkers: 2,
@@ -65,13 +66,31 @@ const runs = {
   runs: [{ start: ago(48 * 60), end: null, cause: null, planned: null }],
 };
 const account = (fiveHour: number, sevenDay: number) => ({
-  account: 1,
+  id: '1',
+  name: null,
+  active: true,
+  disabled: false,
+  kind: 'subscription' as const,
+  status: 'ok',
+  readAt: ago(5),
+  models: {},
+  others: [],
   fiveHour: { pct: fiveHour, resetsAt: ago(-60) },
   sevenDay: { pct: sevenDay, resetsAt: ago(-3 * 24 * 60) },
-  lines: { fiveHour: 95, weekly: 95 },
+  lines: { fiveHour: 95, weekly: 95, from: 'default' as const },
 });
 const usageOf = (fiveHour: number, sevenDay: number) => ({
-  agents: [{ agent: 'claude', readAt: ago(5), accounts: [account(fiveHour, sevenDay)] }],
+  agents: [
+    {
+      agent: 'claude',
+      provider: 'signed-in',
+      reader: 'claude',
+      vendor: 'anthropic',
+      listed: true,
+      state: 'read' as const,
+      accounts: [account(fiveHour, sevenDay)],
+    },
+  ],
 });
 
 // A check of cedarloom health, whose status last changed at 12:00 on the 20th.
@@ -104,7 +123,7 @@ const calm: AttentionReads = {
   setup: { checks: [{ id: 'gh', status: 'pass', text: 'gh: logged in' }] },
   health: healthOf(checkOf('queue-depth', 'ok', 2, 30)),
   tasks: [{ ...task, outcome: 'merged' }],
-  steps: { steps: [] },
+  steps: { steps: [], reads: [] },
   thresholds,
   usage: usageOf(40, 60),
   usageShows: 'used',
@@ -144,6 +163,7 @@ const troubled: AttentionReads = {
     { ...task, issue: 16, outcome: 'stopped' },
   ],
   steps: {
+    reads: [],
     steps: [
       { kind: 'merge', target: 'acme/app#12', reason: 'checks passed', command: ['gh', 'pr', 'merge', '12'] },
       { kind: 'login', target: '', reason: 'gh is logged out', command: ['gh', 'auth', 'login'] },
@@ -273,6 +293,20 @@ const shown = (app: object) => ({
   app: { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5, ...app },
 });
 
+// A last poll 40 minutes ago and a sign of life `beat` minutes ago, with the health checks of the last poll beside them.
+const signed = (beat: number, began: string | null): AttentionReads => {
+  const overview = {
+    health: { ...health, polled: ago(40), began, beat: ago(beat) },
+    pullRequests: [],
+    inProgress: [],
+  };
+  return {
+    ...polled(40, shown({})),
+    overview,
+    health: healthOf(checkOf('watcher-poll-age', 'warn', 40, 15), checkOf('watcher-poll-duration', 'fail', 900, 120)),
+  };
+};
+
 describe('attention thresholds', () => {
   it('keeps a 20-minute-old poll calm with app.stalePollMinutes at 30, and marks it red at 31 minutes', () => {
     const config = shown({ stalePollMinutes: 30 });
@@ -283,17 +317,14 @@ describe('attention thresholds', () => {
     ]);
   });
 
-  it('reports a running round past the limit as that, and not as a stale last poll', () => {
-    const round = (began: string | null): AttentionReads => {
-      const overview = { health: { ...health, polled: ago(40), began }, pullRequests: [], inProgress: [] };
-      return { ...polled(40, shown({})), overview };
-    };
-    // Running within the limit, stuck past it, then finished, which leaves the last poll's own age.
-    expect(attentionItems(round(ago(5)), NOW)).toEqual([]);
-    expect(attentionItems(round(ago(35)), NOW)).toEqual([
+  it('marks a round or an old last poll red only once the sign of life is past the limit', () => {
+    expect(attentionItems(signed(1, ago(35)), NOW)).toEqual([]);
+    expect(attentionItems(signed(1, null), NOW)).toEqual([]);
+    expect(attentionItems({ ...signed(1, ago(35)), thresholds: null }, NOW)).toEqual([]);
+    expect(attentionItems(signed(11, ago(35)), NOW)).toEqual([
       { code: 'attention.round-long', severity: 'error', params: { minutes: 35, limit: 10 } },
     ]);
-    expect(attentionItems(round(null), NOW)).toEqual([
+    expect(attentionItems(signed(11, null), NOW)).toEqual([
       { code: 'attention.poll-stale', severity: 'error', params: { minutes: 40, limit: 10 } },
     ]);
   });
@@ -411,7 +442,7 @@ describe('attention entries', () => {
   it('shows an owner step again once a new question on its target is newer than the one marked, also one asked before the mark', () => {
     const step = { kind: 'owner-issue', target: 'acme/app#12', reason: 'x', page: 'https://example.com/12' };
     const stateAt = (at: string): string => {
-      const steps = { steps: [{ ...step, at }] };
+      const steps = { steps: [{ ...step, at }], reads: [] };
       const [item] = attentionItems({ ...calm, steps }, NOW);
       const entry = entryOf(item, { overview: null, tasks: null, runs: null, steps });
       return entryState(entry, [{ ...mark('owner-step:owner-issue%20acme/app#12', 'seen', 10), event: ago(30) }]);
@@ -448,6 +479,19 @@ describe('the choices rows', () => {
 });
 
 const seen = (at: string) => [{ id: 'health:leftover-containers', state: 'seen' as const, at }];
+
+describe('watcher entries', () => {
+  it('shows a dismissed round again once it fell silent after a newer sign of life', () => {
+    const stateAt = (beat: number, began: string | null): string => {
+      const reads = signed(beat, began);
+      const [item] = attentionItems(reads, NOW);
+      const id = began === null ? 'poll-stale' : 'round-long';
+      return entryState(entryOf(item, reads), [{ ...mark(id, 'resolved', 12), event: ago(30) }]);
+    };
+    expect([stateAt(30, ago(35)), stateAt(11, ago(35))]).toEqual(['resolved', 'new']);
+    expect([stateAt(30, null), stateAt(11, null)]).toEqual(['resolved', 'new']);
+  });
+});
 
 describe('health entries', () => {
   it('makes a failed check an entry that a mark covers until its status changes', () => {

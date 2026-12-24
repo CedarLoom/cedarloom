@@ -62,10 +62,12 @@ const ReportSummary = ({ search }: { search: ScoredTaskSearch }): ReactNode => (
 );
 
 const ReportFallback = ({
+  client,
   search,
   rubricFailed,
   back,
 }: {
+  client: Api;
   search: ScoredTaskSearch;
   rubricFailed: readonly RubricFailure[];
   back: () => void;
@@ -90,7 +92,7 @@ const ReportFallback = ({
       </Text>
       <ReportLinks search={search} />
       <ReportSummary search={search} />
-      <RubricFailureTable rubricFailed={rubricFailed} />
+      <RubricFailureTable client={client} rubricFailed={rubricFailed} />
     </Stack>
   );
 };
@@ -130,7 +132,14 @@ export const ScoredTaskDetail = ({ client }: { client: Api }): ReactNode => {
             />
           );
         }
-        return <ReportFallback search={search} rubricFailed={matchingRubricFailures(ref, failed)} back={back} />;
+        return (
+          <ReportFallback
+            client={client}
+            search={search}
+            rubricFailed={matchingRubricFailures(ref, failed)}
+            back={back}
+          />
+        );
       }}
     </Load>
   );

@@ -32,12 +32,13 @@ export function flowEnded(state: RunState, again = false) {
   // an item its open plan holds, or a cause an open issue names, is skipped.
   if (DRAFT_FLOWS.includes(state.template) && state.outcome === 'done') {
     // Drafts that cannot be read are read no better on a later poll: the end settles with none filed. A filing that fails on the
-    // tracker leaves the end unsettled, so a later poll files again.
+    // tracker leaves the end unsettled, so a later poll files again, the
+    // weekly analysis's after a day (settleFlowRuns).
     let drafts: unknown[] | null = null;
     try { drafts = runDrafts(state); } catch (e) { log(`${repo} flow run ${state.runId}: its drafts not read, so none filed: ${message(e)}`, 'warn'); }
     if (drafts !== null) try { log(`${repo} flow run ${state.runId}: ${(state.template === ANALYZE_FLOW ? filedAnalysis : filedPlan)(repo, drafts)}`); } catch (e) {
-      log(`${repo} flow run ${state.runId}: its drafts not filed, tried again next poll: ${message(e)}`, 'warn');
-      if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${repo} flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
+      log(`${repo} flow run ${state.runId}: its drafts not filed, tried again ${state.template === ANALYZE_FLOW ? 'in a day' : 'next poll'}: ${message(e)}`, 'warn');
+      if (!again || state.template === ANALYZE_FLOW) try { unsettled(state.runId, false); } catch (f) { log(`${repo} flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
       return;
     }
   }
@@ -243,14 +244,16 @@ function redEnded(state: RunState, red: { oid: string }, again: boolean) {
 }
 // Settles each flow run end that unsettled.json holds again (flowEnded), before the poll reads any issue, so no read starts the issue
 // meanwhile. One whose run's journal is gone is dropped, and so is one whose issue another flow run holds now, whose labels are that
-// one's. One that cannot be read keeps its entry and holds no other, and so does one whose end is not recorded yet (flowEnding).
+// one's. One that cannot be read keeps its entry and holds no other, and so does one whose end is not recorded yet (flowEnding). A done
+// analysis is settled a day after its last try: an owner whose repositories are never listed fails each one.
 export function settleFlowRuns() {
-  for (const runId of Object.keys(readJson<Record<string, string>>(UNSETTLED, {}))) try {
+  for (const [runId, tried] of Object.entries(readJson<Record<string, string>>(UNSETTLED, {}))) try {
     const { events } = readJournal(runId);
     const state = events.length ? reduceRun(runId, events) : null;
     if (state !== null && state.status !== 'ended') continue;
     // A chain's run whose next flow is still to start is followChains' to settle.
     if (state !== null && chainGoesOn(state)) continue;
+    if (state?.template === ANALYZE_FLOW && state.outcome === 'done' && Date.now() - Date.parse(tried) < 24 * 60 * 60_000) continue;
     if (state !== null && (state.issue === null || !takenIn(issueHome(state)).has(state.issue))) flowEnded(state, true);
     else unsettled(runId, true);
   } catch (e) { log(`flow run ${runId}: its end not settled, tried again next poll: ${message(e)}`, 'warn'); }

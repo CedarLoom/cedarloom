@@ -132,14 +132,8 @@ type Column =
   | 'part'
   | 'error_rate'
   | 'date'
-  | 'owner_pulls'
-  | 'ready_pulls'
-  | 'open_issues'
-  | 'ready_issues'
   | 'main'
   | 'release'
-  | 'tokens_7d'
-  | 'latest_merged'
   | 'clone'
   | 'links'
   | 'step'
@@ -153,6 +147,9 @@ type Column =
   | 'failure_rate'
   | 'average'
   | 'created_by'
+  | 'judge'
+  | 'shared_tasks'
+  | 'agreement'
   | 'active';
 
 /** What a view or a section shows when it holds nothing: `children` below an icon, then `below`, such as a link. */

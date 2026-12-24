@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/accounts.schema.json",
-  "title": "cedarloom accounts --json",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/accounts-since.schema.json",
+  "title": "cedarloom accounts --json --since <window>",
   "type": "object",
   "properties": {
     "agents": {
@@ -23,6 +23,9 @@
               "string",
               "null"
             ]
+          },
+          "listed": {
+            "type": "boolean"
           },
           "state": {
             "type": "string",
@@ -140,6 +143,40 @@
                     }
                   ]
                 },
+                "others": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "pct": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "resetsAt": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "minutes": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "pct",
+                      "resetsAt",
+                      "minutes"
+                    ]
+                  }
+                },
                 "models": {
                   "type": "object",
                   "propertyNames": {
@@ -212,6 +249,40 @@
                           }
                         ]
                       },
+                      "others": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "pct": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "resetsAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "minutes": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "pct",
+                            "resetsAt",
+                            "minutes"
+                          ]
+                        }
+                      },
                       "group": {
                         "type": [
                           "string",
@@ -222,6 +293,7 @@
                     "required": [
                       "fiveHour",
                       "sevenDay",
+                      "others",
                       "group"
                     ]
                   }
@@ -261,6 +333,7 @@
                 "readAt",
                 "fiveHour",
                 "sevenDay",
+                "others",
                 "models",
                 "lines"
               ]
@@ -272,13 +345,57 @@
           "provider",
           "reader",
           "vendor",
+          "listed",
           "state",
           "accounts"
+        ]
+      }
+    },
+    "past": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "fiveHour": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "pct": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "account",
+                "pct"
+              ]
+            }
+          }
+        },
+        "required": [
+          "agent",
+          "at",
+          "fiveHour"
         ]
       }
     }
   },
   "required": [
-    "agents"
+    "agents",
+    "past"
   ]
 }

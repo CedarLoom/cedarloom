@@ -221,7 +221,7 @@ msgstr "{key} is no setting the Settings view can change in this config: cedarlo
 
 #. js-lingui-explicit-id
 msgid "setting.file"
-msgstr "The config file {path} cannot be read: {reason, select, name {it is no absolute path to a cedarloom.json} kind {it is no regular file} link {the project config is a link, which cedarloom does not read} size {it is larger than 1,000,000 bytes} json {it holds no JSON object} other {{reason}}}"
+msgstr "The config file {path} cannot be read: {reason, select, name {it is no absolute path to a cedarloom.json} kind {it is no regular file} link {the project config is a link, which cedarloom does not read} size {it is larger than 1,000,000 bytes} json {it holds no JSON object} access {cedarloom may not read it} other {{reason}}}"
 
 #. js-lingui-explicit-id
 msgid "bench.truncated"
@@ -249,11 +249,11 @@ msgstr "The watcher is not running. Start it with cedarloom start."
 
 #. js-lingui-explicit-id
 msgid "attention.poll-stale"
-msgstr "The watcher's last poll ended {minutes} minutes ago, more than the {limit} minutes of app.stalePollMinutes."
+msgstr "The watcher's last poll ended {minutes} minutes ago, and it gave no sign of life for more than the {limit} minutes of app.stalePollMinutes."
 
 #. js-lingui-explicit-id
 msgid "attention.round-long"
-msgstr "A round has been running for {minutes} minutes, more than the {limit} minutes of app.stalePollMinutes."
+msgstr "A round has been running for {minutes} minutes, and the watcher gave no sign of life for more than the {limit} minutes of app.stalePollMinutes."
 
 #. js-lingui-explicit-id
 msgid "attention.task-gave-up"
@@ -285,7 +285,7 @@ msgstr "The job {job} on {at} stopped at its usage cap."
 
 #. js-lingui-explicit-id
 msgid "attention.usage-near"
-msgstr "{agent} account {account}: {pct}% {shows, select, left {left} other {used}} in its {window, select, fiveHour {5-hour} other {7-day}} window, {over, select, true {at or past} other {near}} its line at {line}% {shows, select, left {left} other {used}}."
+msgstr "{agent} account {account}: {pct}% {shows, select, left {left} other {used}} in its {window, select, fiveHour {5-hour} sevenDay {7-day} other {{window}}} window, {over, select, true {at or past} other {near}} its line at {line}% {shows, select, left {left} other {used}}."
 
 #. js-lingui-explicit-id
 msgid "attention.watcher-restarted"

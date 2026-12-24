@@ -2,10 +2,11 @@ import { VisuallyHidden } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { branchPlace } from './flow-branches.ts';
 import { type BoxBranch, boxBranches } from './flow-layout.ts';
-import { FoldButton, isBoxOpen, lineOf, StepIcon, Tasks, useOpened, Ways } from './flow-parts.tsx';
-import { type FlowRun, marksOf, type TaskMark } from './flow-runs.ts';
+import { FoldButton, isBoxOpen, StepText, useOpened, Ways } from './flow-parts.tsx';
+import { type FlowRun, type MarkedTask, tasksOf } from './flow-runs.ts';
 import { stagesOf, type StepWay, waysOf } from './flow-stages.ts';
 import { type FlowStep, stepName } from './flow-step.ts';
+import { MoreTasks, readTasks, TaskPlace } from './flow-tasks.tsx';
 import { text } from './message.ts';
 import { useNow } from './when.tsx';
 
@@ -25,40 +26,28 @@ interface CardProps {
   selectedId: string | undefined;
   ways: readonly StepWay[];
   /** The tasks at the step, null for a step of a branch, whose parallel step counts them. */
-  marks: readonly TaskMark[] | null;
+  tasks: readonly MarkedTask[] | null;
   onOpen: (place: string) => void;
 }
 
-const TasksRead = ({ marks }: { marks: readonly TaskMark[] }): ReactNode => (
-  <VisuallyHidden>
-    {text('ui.flows.tasks-read', {
-      count: marks.length,
-      stuck: marks.filter((mark) => mark === 'stuck').length,
-    })}
-  </VisuallyHidden>
-);
-
-const OverviewCard = ({ step, place, selectedId, ways, marks, onOpen }: CardProps): ReactNode => (
-  <button
-    type="button"
-    className="flows-card flows-overview-card"
-    data-active={String((marks?.length ?? 0) > 0)}
-    data-selected={String(place === selectedId)}
-    aria-current={place === selectedId ? 'step' : undefined}
-    onClick={() => onOpen(place)}
-  >
-    <StepIcon kind={step.kind} />
-    <span className="flows-card-title" title={step.id}>
-      {stepName(step.id)}
-    </span>
-    {/* The tasks share the step's line while both fit, so the stages fit on one screen. */}
-    <span className="flows-card-row">
-      <span className="flows-card-line">{lineOf(step)}</span>
-      {marks !== null && <Tasks marks={marks} />}
-    </span>
-    <Ways ways={ways} />
-    {marks !== null && <TasksRead marks={marks} />}
-  </button>
+// The count lies beside the card's button, which can hold no other one.
+const OverviewCard = ({ step, place, selectedId, ways, tasks, onOpen }: CardProps): ReactNode => (
+  <div className="flows-overview-item">
+    <button
+      type="button"
+      className="flows-card flows-overview-card"
+      data-active={String((tasks?.length ?? 0) > 0)}
+      data-selected={String(place === selectedId)}
+      aria-current={place === selectedId ? 'step' : undefined}
+      onClick={() => onOpen(place)}
+    >
+      <StepText step={step} />
+      {tasks !== null && <TaskPlace tasks={tasks} />}
+      <Ways ways={ways} />
+      {tasks !== null && <VisuallyHidden>{readTasks(tasks)}</VisuallyHidden>}
+    </button>
+    {tasks !== null && <MoreTasks name={stepName(step.id)} tasks={tasks} />}
+  </div>
 );
 
 // A branch of a parallel step: its name, then its steps.
@@ -74,7 +63,7 @@ const OverviewBranch = ({ branch, place, selectedId, onOpen }: CardProps & { bra
           place={branchPlace(place, branch.id, step.id)}
           selectedId={selectedId}
           ways={ways.get(step.id) ?? []}
-          marks={null}
+          tasks={null}
           onOpen={onOpen}
         />
       ))}
@@ -125,7 +114,7 @@ export const FlowOverview = ({ name, steps, entry, selectedId, runsMap, onOpen }
                 place: step.id,
                 selectedId,
                 ways: ways.get(step.id) ?? [],
-                marks: marksOf(runsMap.get(step.id) ?? [], now),
+                tasks: tasksOf(runsMap.get(step.id) ?? [], now),
                 onOpen,
               };
               const open = isBoxOpen(step, step.id, opened, selectedId);

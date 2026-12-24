@@ -10,6 +10,7 @@ import { refOf } from '../queue.mts';
 import { endFlowRun } from '../runs/end.mts';
 import { flowHooks } from '../runs/ended.mts';
 import { openFlowRuns } from '../runs/facts.mts';
+import { GitFailed } from '@cedarloom/extensions/verify';
 import { stepRuns } from '../runs/places.mts';
 import { flowStepEnded, mayEndDone } from '../runs/step-ends.mts';
 import { ended, endWaits, limitOf, provider } from '../starts.mts';
@@ -130,7 +131,7 @@ export function issueStep(p: JobsPoll, job: IssueStep, read: Status, now: number
   }
   const done = s.status === 'done' ? s.result?.done : undefined;
   let may = false;
-  if (typeof done === 'string') { try { may = mayEndDone(flow, s); } catch (e) { log(`${job.repo}#${n}: worker ${job.job}: its flow run ${run} not read: ${message(e)}`, 'warn'); } }
+  if (typeof done === 'string') { try { may = mayEndDone(flow, s); } catch (e) { log(`${job.repo}#${n}: worker ${job.job}: its flow run ${run} not read: ${message(e)}`, 'warn'); if (e instanceof GitFailed) return null; } }
   if (typeof done === 'string' && may) {
     const sha = /^[0-9a-f]{40}$/.test(done) ? done : null;
     // An issue this job closed already, on a poll whose run end failed, is not read again: closeDone would find it finished.

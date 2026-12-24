@@ -1,0 +1,55 @@
+{
+  "repo": "acme/site",
+  "settings": {
+    "workMode": {
+      "value": "build",
+      "layer": "default",
+      "key": ["watch", "repos", "acme/site", "workMode"]
+    },
+    "merge": {
+      "value": true,
+      "layer": "user",
+      "key": ["repos", "acme/site", "merge"]
+    },
+    "priority": {
+      "value": "normal",
+      "layer": "default",
+      "key": ["watch", "repos", "acme/site", "priority"]
+    },
+    "needsHuman": {
+      "value": "critical",
+      "layer": "default",
+      "key": ["watch", "repos", "acme/site", "needsHuman"]
+    },
+    "session": {
+      "value": "claude",
+      "layer": "default",
+      "key": ["watch", "repos", "acme/site", "session"]
+    },
+    "maxWorkers": {
+      "value": 2,
+      "layer": "user",
+      "key": ["watch", "repos", "acme/site", "maxWorkers"]
+    },
+    "maxOpenPullRequests": {
+      "value": 5,
+      "layer": "default",
+      "key": ["watch", "repos", "acme/site", "maxOpenPullRequests"]
+    },
+    "areas": {
+      "value": {},
+      "layer": "default",
+      "key": ["watch", "repos", "acme/site", "areas"]
+    },
+    "flow.default": {
+      "value": "builtin/implement",
+      "layer": "project",
+      "key": ["repos", "acme/site", "flow", "default"]
+    },
+    "flow.select": {
+      "value": [],
+      "layer": "default",
+      "key": ["repos", "acme/site", "flow", "select"]
+    }
+  }
+}

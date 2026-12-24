@@ -1,4 +1,4 @@
-import type { WatcherRuns, WorkMode } from '@cedarloom/core';
+import { type WatcherRuns, watcherSilent, type WorkMode } from '@cedarloom/core';
 import { type Answered, dataOf } from './load.tsx';
 import type { components } from './openapi.d.ts';
 import type { Tone } from './top-chip.tsx';
@@ -21,8 +21,6 @@ export const TONE: Record<WatcherLight, Tone> = {
   offline: 'bad',
 };
 
-const MINUTE = 60_000;
-
 /** What the light reads beside the runs: the overview's health and when it was read, and the stale-poll limit. */
 export interface LightReads {
   repos: readonly { workMode: WorkMode }[];
@@ -33,13 +31,13 @@ export interface LightReads {
   now: number;
 }
 
-// Starting until the first poll after the start, stale past the poll limit, else running; a health read before the start
-// says nothing of this run.
+// Starting until the first poll after the start, stale once the watcher gave no sign of life within the poll
+// limit, else running; a health read before the start says nothing of this run.
 const pollLight = (started: string | null, { health, read, staleMinutes, now }: LightReads): WatcherLight => {
   const start = started === null ? 0 : Date.parse(started);
   if (health === null || read < start) return 'running';
   if (health.polled === null || Date.parse(health.polled) < start) return 'starting';
-  return staleMinutes !== null && now - Date.parse(health.polled) > staleMinutes * MINUTE ? 'stale' : 'running';
+  return staleMinutes !== null && watcherSilent(health, staleMinutes, now) ? 'stale' : 'running';
 };
 
 // Watching while every repository's work mode starts nothing, failing while a check fails or warns, else by its polls.

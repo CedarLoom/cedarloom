@@ -11,6 +11,7 @@ import type { RunModels } from '@cedarloom/config/model-override';
 import { ANALYZE_FLOW } from '@cedarloom/config/triggers';
 import { blockedPaths } from '@cedarloom/contracts/owner-paths';
 import type { TriggerKind } from '@cedarloom/contracts/trigger-events';
+import { GitFailed } from '@cedarloom/extensions/verify';
 import { DECISION_FILE, type DecisionGroup, type DecisionRecord, type DecisionStart } from '@cedarloom/flow/decisions';
 import type { LeafFlowStep } from '@cedarloom/flow/flow-exec';
 import { loadFlowById } from '@cedarloom/flow/flows';
@@ -87,14 +88,14 @@ const decisionStartField = (v: unknown): DecisionStart | null => {
   };
 };
 // The run's start (START), each value null where it cannot be read: a null sandbox counts as one other than none.
-export function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; continued: string | null; baseTree: string | null; labels: string[]; origin: string | null; review: ReviewConfig | null; files: string[]; clone: string | null; alerts: string[]; retries: number | null; red: { oid: string } | null; decisions: DecisionStart | null; stack: number | null } {
+export function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; continued: string | null; baseTree: string | null; labels: string[]; origin: string | null; review: ReviewConfig | null; files: string[]; clone: string | null; alerts: string[]; retries: number | null; red: { oid: string } | null; decisions: DecisionStart | null; stack: number | null; closed: boolean } {
   const art = state.artifacts.find((a) => a.name === START);
   const strings = (v: unknown) => (Array.isArray(v) ? v.filter((l): l is string => typeof l === 'string') : []);
   try {
-    const { sandbox, baseBranch, base, continued, baseTree, labels, origin, review, files, clone, alerts, retries, red, decisions, stack } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; continued?: unknown; baseTree?: unknown; labels?: unknown; origin?: unknown; review?: unknown; files?: unknown; clone?: unknown; alerts?: unknown; retries?: unknown; red?: unknown; decisions?: unknown; stack?: unknown };
+    const { sandbox, baseBranch, base, continued, baseTree, labels, origin, review, files, clone, alerts, retries, red, decisions, stack, closed } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; continued?: unknown; baseTree?: unknown; labels?: unknown; origin?: unknown; review?: unknown; files?: unknown; clone?: unknown; alerts?: unknown; retries?: unknown; red?: unknown; decisions?: unknown; stack?: unknown; closed?: unknown };
     const hex = (v: unknown, n: string) => (typeof v === 'string' && new RegExp(`^[0-9a-f]{${n}}$`).test(v) ? v : null);
-    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), continued: hex(continued, '40,64'), baseTree: hex(baseTree, '64'), labels: strings(labels), origin: typeof origin === 'string' && origin ? origin : null, review: reviewOf(review), files: strings(files), clone: typeof clone === 'string' && isAbsolute(clone) ? clone : null, alerts: strings(alerts), retries: Number.isSafeInteger(retries) ? retries as number : null, red: redField(red), decisions: decisionStartField(decisions), stack: Number.isSafeInteger(stack) ? stack as number : null };
-  } catch { return { sandbox: null, baseBranch: null, base: null, continued: null, baseTree: null, labels: [], origin: null, review: null, files: [], clone: null, alerts: [], retries: null, red: null, decisions: null, stack: null }; }
+    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), continued: hex(continued, '40,64'), baseTree: hex(baseTree, '64'), labels: strings(labels), origin: typeof origin === 'string' && origin ? origin : null, review: reviewOf(review), files: strings(files), clone: typeof clone === 'string' && isAbsolute(clone) ? clone : null, alerts: strings(alerts), retries: Number.isSafeInteger(retries) ? retries as number : null, red: redField(red), decisions: decisionStartField(decisions), stack: Number.isSafeInteger(stack) ? stack as number : null, closed: closed === true };
+  } catch { return { sandbox: null, baseBranch: null, base: null, continued: null, baseTree: null, labels: [], origin: null, review: null, files: [], clone: null, alerts: [], retries: null, red: null, decisions: null, stack: null, closed: false }; }
 }
 // The pull request a run's pull request stacks on (FlowStart's stack), null for a run that builds on the default branch.
 export const stackParent = (state: RunState) => runStart(state).stack;
@@ -157,9 +158,14 @@ export const closingOf = (state: RunState, issue: number) => (state.tracker === 
 export const run = promisify(execFile);
 
 export const isFlowRun = (runId: string) => runId.startsWith('flow-');
-// Whether the run, or the pick for a pull request without one, follows a builtin or user template that runs no review at any class (noReviews): the review gate and the review follow-up skip its pull request. A template that does not load keeps the gate.
-export const runsNoReviews = ({ template }: Pick<RunState, 'template'>): boolean => {
-  try { return loadFlowById(template ?? '', { project: null, owner: true }).template.noReviews === true; } catch { return false; }
+// Whether the run follows a builtin, extension or user template that runs no review at any class (noReviews): the review gate and the review
+// follow-up skip its pull request. A template that does not load keeps the gate, and so does an extension's whose commit is another one than
+// the run followed: approving a version that skips reviews takes none from an older pull request.
+export const runsNoReviews = ({ template, planHash }: Pick<RunState, 'template' | 'planHash'>): boolean => {
+  try {
+    const now = loadFlowById(template ?? '', { project: null, owner: true });
+    return now.template.noReviews === true && (now.layer !== 'extension' || now.planHash === planHash);
+  } catch { return false; }
 };
 // The run's worktree, beside the runs folder, so a worker in it never reaches the run's journal.
 export const flowWorktree = (runId: string) => join(dirname(runsRoot()), 'flow-worktrees', runId);
@@ -220,6 +226,8 @@ export type FlowStart = {
   labels: string[];
   // The task's model override per step role (model-override.mts resolveRunModels), recorded in run.started; none where it sets nothing.
   models?: RunModels | undefined;
+  // Whether the issue may be closed as the run starts, as after an issue.closed event: that ends no such run (scripts.mts staleWork).
+  closed?: boolean | undefined;
   // Whether branch is on origin: the run then continues it from its head, fetched.
   continues?: boolean | undefined;
   // The run's id (newFlowRunId), where the caller names it before the start; a new one otherwise. trigger: the flow trigger that started
@@ -251,6 +259,8 @@ export const newFlowRunId = () => `flow-${Date.now()}-${randomBytes(4).toString(
 export class Unread extends Error {}
 export type Pushed = Extract<JournalEvent, { event: 'pr.pushed' }>;
 export const lastPush = (runId: string) => readJournal(runId).events.findLast((e): e is Pushed => e.event === 'pr.pushed');
+// Throws e on where it is a failed git of an extension's store: that says nothing of the run, so no catch takes it for the end of a step.
+export const rethrowGit = (e: unknown): void => { if (e instanceof GitFailed) throw e; };
 export const read = <T,>(what: string, f: () => T): T => { try { return f(); } catch (e) { throw new Unread(`${what} not read: ${message(e)}`); } };
 // The head the run's merged gate last judged to stand (restand), which the poll merges the run's pull request at; null before one did. A head
 // the run's pull request holds in its place, as a follow-up left it, the poll leaves to the run, which judges it or reviews it again.

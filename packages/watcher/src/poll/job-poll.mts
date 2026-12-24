@@ -338,6 +338,7 @@ function pollJob(p: JobsPoll, job: Job) {
 export function pollJobs(p: JobsPoll) {
   const { jobs, dropped, running, merging } = p;
   for (const job of jobs) {
+    p.memory.beat?.();
     try {
       pollJob(p, job);
     } catch (e) {

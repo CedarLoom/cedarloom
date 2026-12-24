@@ -2,18 +2,18 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_NAME } from '@cedarloom/contracts/names';
-import { type Scope } from '@cedarloom/shared/order';
 import { RISKS } from '@cedarloom/shared/ranks';
-import type { Room } from '@cedarloom/watcher/capacity';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { inProgress, type Job, usage } from '../jobs.mts';
-import { host, hostEach, type Labels, labelsOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, resolving, stateFolder, watcherAsync } from '../plugin.mts';
+import { type Labels, labelsOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, resolving, stateFolder, watcherAsync } from '../plugin.mts';
 import { openRows, ownerReasons } from '../open-pulls.mts';
 import { LOCAL_TTL, polledRepos, readPolledPulls } from '../polled-pulls.mts';
 import { started } from '../process.mts';
+import { type Limits, roomLine } from '../resource-lines.mts';
 import { watchedRepos } from '../repositories.mts';
 import { startOrder, type StartRow, startTable, whatOf } from '../starts.mts';
+import { reads, storedEach, storedLogin, takeStored } from '../stored.mts';
 import { ago, table } from '../table.mts';
 import { gib, HOUR, isObject, printable, same, warn } from '../values.mts';
 import { type Note, watcherNotes } from '../watcher-state.mts';
@@ -50,8 +50,7 @@ type TaskWaitCause = (typeof CAUSES)[number];
 // host login in the watched repositories, and the titles of the issues and pull requests its jobs work on. A host read that fails warns
 // and leaves its part empty.
 async function overview(since: number, localOnly: boolean) {
-  // localOnly: every read of the host but the login gives no answer, as one that failed, without its warning.
-  const read = localOnly ? async () => [] : hostEach;
+  takeStored(localOnly);
   // One cutoff, to the second, for the reads and the filter.
   const from = `${new Date(Date.now() - since).toISOString().slice(0, 19)}Z`;
   const [s, cfg, listedJobs] = await Promise.all([watcherAsync('status'), resolving(), watcherAsync<Job[]>('list')]);
@@ -112,7 +111,7 @@ async function overview(since: number, localOnly: boolean) {
   // The watcher's last poll, whose config of each repository names its review bots (none once it is older than two polls).
   const polled = readPolledPulls(localOnly ? LOCAL_TTL : undefined);
   try {
-    [login, repos] = await Promise.all([host<string>('repository', 'login', null), localOnly ? polledRepos(polled) : watchedRepos(cfg, polled)]);
+    [login, repos] = await Promise.all([storedLogin(), localOnly ? polledRepos(polled) : watchedRepos(cfg, polled)]);
     names = await labelsOf(repos);
     const good: string[] = [];
     for (const repo of repos) {
@@ -126,10 +125,10 @@ async function overview(since: number, localOnly: boolean) {
   const [open, mergedRead, itemRead, blockRead, headRead] = await Promise.all([
     openRows(login ? repos : [], { login, names, polled, owned, watcher: (key) => current.get(key) ?? notes.get(key)?.text ?? null, local: localOnly }),
     // shortcut: the newest 100 merged pull requests of the login in each repository; read on once the watcher merges more within since.
-    read<Merged[]>('repository', 'pullRequests', login ? repos.map((repo) => ({ repo, args: [repo, { state: 'merged', author: login, limit: 100 }] })) : []),
-    read<Item>('issues', 'read', ask(items)),
-    read<{ repo: string; number: number; state: string }[]>('issues', 'blocking', ask(readyItems)),
-    read<{ head: { state: string | null } | null } | null>('repository', 'defaultBranch', reds.map((repo) => ({ repo, args: [repo, []] }))),
+    storedEach<Merged[]>('repository', 'pullRequests', login ? repos.map((repo) => ({ repo, args: [repo, { state: 'merged', author: login, limit: 100 }] })) : []),
+    storedEach<Item>('issues', 'read', ask(items)),
+    storedEach<{ repo: string; number: number; state: string }[]>('issues', 'blocking', ask(readyItems)),
+    storedEach<{ head: { state: string | null } | null } | null>('repository', 'defaultBranch', reds.map((repo) => ({ repo, args: [repo, []] }))),
   ]);
   // A read that failed warns where it leaves a part empty; an item's, a default branch's or its blocked issues' only leaves it unread.
   const value = <T,>(answer: T | Error | undefined, what?: string): T | undefined => {
@@ -150,7 +149,7 @@ async function overview(since: number, localOnly: boolean) {
       if (caps.permissionMode === false) permissions = "the provider's app";
     } catch { warn('session provider capabilities not read: invalid JSON'); }
   }
-  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, began: (s['began'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.planned ? `planned (${lastRun.cause})` : lastRun.cause}` : null, sessionProvider: cfg.session, ...(permissions ? { permissions } : {}), maxWorkers: cfg.maxWorkers, log: String(s['log']) };
+  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, began: (s['began'] as string | null) ?? null, beat: (s['beat'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.planned ? `planned (${lastRun.cause})` : lastRun.cause}` : null, sessionProvider: cfg.session, ...(permissions ? { permissions } : {}), maxWorkers: cfg.maxWorkers, log: String(s['log']) };
   // The hours per wait cause of the tasks that ended within since, from the plugin's packages/watcher/src/tasks.mts; tasks it cannot list warn and leave null.
   let waits: Record<TaskWaitCause, number> | null = null;
   try {
@@ -186,7 +185,7 @@ async function overview(since: number, localOnly: boolean) {
     const refOf = (x: { repo: string; number: number }) => `${same(x.repo, b.repo) ? '' : x.repo}#${x.number}`;
     return [{ ...i, hold: own === undefined || own instanceof Error ? null : i.labels.some((l) => same(l, own.deferred)), blocks: open?.length ?? null, blocking: open?.map(refOf) ?? null }];
   }) }));
-  return { since: from, health, limits: (s['scopes'] as (Scope & { room?: Room | null })[] | undefined) ?? [], waits, actions, inProgress: inProgressJobs, pullRequests, merged, held, ready, next: order.slice(0, 10) };
+  return { since: from, health, limits: (s['scopes'] as Limits | undefined) ?? [], waits, actions, inProgress: inProgressJobs, pullRequests, merged, held, ready, next: order.slice(0, 10), reads: reads() };
 }
 
 function printOverview(o: Overview) {
@@ -194,12 +193,10 @@ function printOverview(o: Overview) {
   console.log(`watcher: ${h.running ? `running, process ${h.pid}` : 'not running'}; last poll ${h.polled ? `${ago(h.polled)} ago (${h.polled})` : 'never'}${h.began ? `; a round has been running since ${h.began}` : ''}`);
   console.log(`last end: ${h.ended === null ? 'none logged' : printable(h.ended)}`);
   console.log(`session ${h.sessionProvider}, maxWorkers ${h.maxWorkers}, ${o.inProgress.length} in progress`);
-  const host = o.limits.find((l) => l.name === 'host');
-  if (host?.room) {
-    const { limit, limitedBy, other } = host.room;
-    console.log(`${host.workers} working, room for ${Math.max(0, limit - host.workers)} more. Limit: ${limitedBy === 'busy' ? 'processor busy, one worker may run' : limitedBy}`);
-    if (other) console.log(`  Largest other program: ${printable(other.name)} (${gib(other.bytes)})`);
-  }
+  const room = roomLine(o.limits);
+  if (room) console.log(room);
+  const other = o.limits.find((l) => l.name === 'host')?.room?.other;
+  if (other) console.log(`  Largest other program: ${printable(other.name)} (${gib(other.bytes)})`);
   if (h.permissions) console.log(`permissions: ${h.permissions}`);
   // The tasks ended since o.since, as the merged section's.
   console.log(`ops waits: ${o.waits === null ? 'not read' : CAUSES.map((c) => `${c} ${o.waits![c]}h`).join(', ')}`);
@@ -224,7 +221,7 @@ function printOverview(o: Overview) {
 
 export default command({
   help: { order: 440, text: `  overview [--json] [--since <t>] [--local]
-                                   the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts; --local reads only this machine's files, without the merges` },
+                                   the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts; --local reads only this machine's files` },
   parse(args) {
     const usage = 'overview [--json] [--since <number>m|h|d] [--local]', flags = scan(args, { json: { multiple: true }, local: {}, since: { value: 'text', multiple: true } }, usage), text = flags.one('since');
     const since = text === undefined ? null : /^([1-9]\d{0,5})([mhd])$/.exec(text);

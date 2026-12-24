@@ -35,9 +35,6 @@ type TaskList = components['schemas']['TaskList'];
 type To = 'top' | 'bottom';
 type Answered = { count: number; moved: { issue: string; to: To } | { failed: string } };
 
-// The start order changes only with the watcher's poll, at least a minute apart.
-const REFRESH_MS = 60_000;
-
 // To top and To bottom for an entry of the local queue, off while it is the only one. cedarloom queue --json gives no
 // queue.json position, and its start order shows a move only after the watcher's next poll, so the entries move only to
 // the top or the bottom, which need none, and only a lone entry is known to be first and last.
@@ -295,10 +292,10 @@ const Ordered = ({
 
 /** What the watcher starts next, from every source, as a sortable, filterable table; local queue entries move. */
 export const Queue = ({ client }: { client: Api }): ReactNode => {
-  const overview = useAnswer(['overview'], () => client.GET('/api/overview'), REFRESH_MS);
-  const tasks = useAnswer(['tasks'], () => client.GET('/api/tasks'), REFRESH_MS);
+  const overview = useAnswer(['overview'], () => client.GET('/api/overview'));
+  const tasks = useAnswer(['tasks'], () => client.GET('/api/tasks'));
   return (
-    <Load queryKey={['queue']} request={() => client.GET('/api/queue')} every={REFRESH_MS}>
+    <Load queryKey={['queue']} request={() => client.GET('/api/queue')}>
       {(queue) => (
         <Ordered client={client} queue={queue} overview={dataOf(overview.answered)} tasks={dataOf(tasks.answered)} />
       )}

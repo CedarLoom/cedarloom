@@ -11,6 +11,7 @@ import { Empty, Listing } from './listing.tsx';
 import { dataOf, Load } from './load.tsx';
 import { text } from './message.ts';
 import { Mishaps } from './mishaps.tsx';
+import { judgeWrong } from './owner-score.tsx';
 import { ProposalsView } from './proposals.tsx';
 import type { components } from './openapi.d.ts';
 import { RateChart } from './rate-chart.tsx';
@@ -73,9 +74,9 @@ const RunPlace = ({ repo, issue, pr }: Pick<Scores['failed'][number], 'repo' | '
 };
 
 // The failed runs, newest first, each with the judge's label, score and reason.
-const FailedRuns = ({ failed }: { failed: Scores['failed'] }): ReactNode => (
+const FailedRuns = ({ client, failed }: { client: Api; failed: Scores['failed'] }): ReactNode => (
   <Listing
-    columns={['time', 'scorer', 'task', 'label', 'score', 'reason']}
+    columns={['time', 'scorer', 'task', 'label', 'score', 'reason', 'action']}
     numbers={['score']}
     empty={text('ui.kaizen.empty', { section: 'failed' })}
     rows={failed.map((run, index) => [
@@ -86,8 +87,26 @@ const FailedRuns = ({ failed }: { failed: Scores['failed'] }): ReactNode => (
       run.label,
       numberText(run.score),
       run.reason,
+      judgeWrong(client, run),
     ])}
   />
+);
+
+// Each judge with the tasks both it and the owner scored, of all time, and how often the owner agrees with its verdicts.
+const Judges = ({ judges }: { judges: Scores['judges'] }): ReactNode => (
+  <Section title={text('ui.kaizen.section', { section: 'judges' })}>
+    <Listing
+      columns={['judge', 'shared_tasks', 'agreement']}
+      numbers={['shared_tasks', 'agreement']}
+      empty={text('ui.kaizen.empty', { section: 'judges' })}
+      rows={judges.map(({ judge, tasks, agreement }) => [
+        judge,
+        judge,
+        String(tasks),
+        agreement === null ? text('ui.kaizen.too-few') : percentText(agreement),
+      ])}
+    />
+  </Section>
 );
 
 // The causes that yield a proposal and their issues by state, then each cause in the order of its rank.
@@ -176,8 +195,9 @@ const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): Re
                 <PassRates scores={scores} />
               </Section>
               <Section title={text('ui.kaizen.section', { section: 'failed' })}>
-                <FailedRuns failed={scores.failed} />
+                <FailedRuns client={client} failed={scores.failed} />
               </Section>
+              <Judges judges={scores.judges} />
             </Stack>
           </ServerScoped>
         )}
@@ -200,7 +220,8 @@ const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): Re
 
 /**
  * Kaizen, on the tab the address names. Scores: for the picked window and filter scope, each rubric scorer's pass rate
- * per UTC day from `cedarloom scores` and the failed runs with the judge's reason; plus the kaizen skill's unfiltered
+ * per UTC day from `cedarloom scores`, the failed runs with the judge's reason and how often each judge agrees with the
+ * owner; plus the kaizen skill's unfiltered
  * ranked causes for the picked window with their proposal issues from `cedarloom improvements` (`cedarloom improvements`
  * takes no repository filter). Each read loads on its own and another window or filter asks the server again. Mishaps:
  * the causes of `cedarloom mishaps` of the filter's repositories, named as `watched` names them. Proposals: the

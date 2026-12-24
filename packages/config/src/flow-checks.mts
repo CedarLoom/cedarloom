@@ -19,6 +19,7 @@ import {
 import {
   type FlowBranch,
   type FlowFloor,
+  extensionOf,
   type FlowLayer,
   type FlowStep,
   type FlowTemplate,
@@ -385,11 +386,31 @@ export function verifyWriteDominance(
 }
 
 // A project template runs no owner's command: a cloned repository must not choose a command that runs on this machine, as at a point.
-function verifyNoCommands(steps: readonly FlowStep[], prefix: string): void {
+// What the steps of a repository's or an extension's template may name: no command, and of extensions' skills a project template none, an
+// extension's template its own alone, as its approval covers no other. An extension's step gives its text in the template, which the approval shows.
+function verifyShippedSteps(steps: readonly FlowStep[], prefix: string, extension: string | null): void {
+  const kind = extension === null ? 'a project' : "an extension's";
   for (const step of steps) {
-    if (step.kind === 'script' && step.run !== undefined) throw new FlowValidationError(`${prefix}step ${step.id}: a project template cannot run a command (run)`);
-    if (step.kind === 'parallel') for (const b of step.branches) verifyNoCommands(b.steps, `${prefix}${step.id}/${b.id}: `);
+    const at = `${prefix}step ${step.id}: ${kind} template`;
+    if (step.kind === 'script' && step.run !== undefined) throw new FlowValidationError(`${at} cannot run a command (run)`);
+    if (step.kind === 'parallel') for (const b of step.branches) verifyShippedSteps(b.steps, `${prefix}${step.id}/${b.id}: `, extension);
+    if (step.kind === 'instruction' && step.file !== undefined && extension !== null) throw new FlowValidationError(`${at} cannot name an instruction file (file); give its text in the step`);
+    const skill = 'skill' in step ? step.skill : undefined;
+    if (skill === undefined || extensionOf(skill) === extension) continue;
+    throw new FlowValidationError(extension === null ? `${at} cannot name an extension's skill (${skill})` : `${at} names its own skills alone, as ${extension}/<skill>, not ${skill}`);
   }
+}
+
+// The prefix of a template's id names who ships it, so a user or project template has none.
+export function verifyUnprefixed(template: FlowTemplate, layer: FlowLayer): void {
+  if (template.id.includes('/')) throw new FlowValidationError(`layer ${layer}: template id ${template.id} must not use the prefix of a template CedarLoom or an extension ships`);
+}
+
+/** Checks what a template an extension ships may name, by the extension its id gives. */
+export function verifyExtensionTemplate(template: FlowTemplate): void {
+  const extension = extensionOf(template.id);
+  if (extension === null) throw new FlowValidationError(`layer extension: template id ${template.id} must start with the extension's id and /`);
+  verifyShippedSteps(template.steps, '', extension);
 }
 
 function verifyWatcherScripts(steps: readonly FlowStep[], prefix: string): void {
@@ -437,7 +458,7 @@ function verifyProjectModels(steps: readonly FlowStep[], prefix: string, floor: 
   }
 }
 
-// Tighten-only verification: project templates may never loosen gates/followUps against baseFloor, claim builtin/* ids, or
+// Tighten-only verification: project templates may never loosen gates/followUps against baseFloor, claim an id CedarLoom or an extension ships, or
 // run non-watcherSafe commands/args at watcher points.
 export function verifyTightenOnly(
   template: FlowTemplate,
@@ -446,15 +467,13 @@ export function verifyTightenOnly(
 ): void {
   const layer = opts.layer ?? 'project';
   if (layer === 'project' && template.noReviews) throw new FlowValidationError('noReviews: a project template cannot run no reviews');
-  if (layer !== 'builtin' && template.id.startsWith('builtin/')) {
-    throw new FlowValidationError(`layer ${layer}: template id ${template.id} must not use reserved builtin/ prefix`);
-  }
+  if (layer !== 'builtin') verifyUnprefixed(template, layer);
   if (template.followUps !== undefined && template.followUps > baseFloor.followUps) {
     throw new FlowValidationError(`followUps ${template.followUps} exceeds floor ${baseFloor.followUps}; a project template may only tighten it`);
   }
   for (const risk of RISKS) effectiveGateFor(template, risk, baseFloor);
   if (layer === 'project') {
-    verifyNoCommands(template.steps, '');
+    verifyShippedSteps(template.steps, '', null);
     verifyProjectModels(template.steps, '', opts.modelFloor);
   }
   if (layer === 'project' && opts.watcherContext === true) {

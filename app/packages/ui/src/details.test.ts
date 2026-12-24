@@ -97,6 +97,9 @@ const rubricFailed: components['schemas']['RubricScores']['failed'] = [
     repo: 'acme/site',
     issue: 7,
     pr: 9,
+    job: 'job-1',
+    judged: true,
+    wrong: false,
   },
   {
     at: iso(9),
@@ -107,6 +110,9 @@ const rubricFailed: components['schemas']['RubricScores']['failed'] = [
     repo: 'acme/app',
     issue: 99,
     pr: null,
+    job: 'job-1',
+    judged: true,
+    wrong: false,
   },
 ];
 
@@ -168,7 +174,17 @@ const mishapCauses: components['schemas']['MishapLog']['causes'] = [
 
 const overviewFixture: components['schemas']['WatcherOverview'] = {
   since: iso(0),
-  health: { running: true, pid: 10, polled: iso(1), began: null, ended: null, sessionProvider: 'plain', maxWorkers: 2 },
+  reads: [],
+  health: {
+    running: true,
+    pid: 10,
+    polled: iso(1),
+    began: null,
+    beat: null,
+    ended: null,
+    sessionProvider: 'plain',
+    maxWorkers: 2,
+  },
   limits: [],
   actions: null,
   inProgress: [],

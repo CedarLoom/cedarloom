@@ -221,7 +221,7 @@ msgstr "{key} ist keine Einstellung, die die Einstellungsansicht in dieser Konfi
 
 #. js-lingui-explicit-id
 msgid "setting.file"
-msgstr "Die Konfigurationsdatei {path} ist nicht lesbar: {reason, select, name {sie ist kein absoluter Pfad zu einer cedarloom.json} kind {sie ist keine reguläre Datei} link {die Projektkonfiguration ist ein Link, den cedarloom nicht liest} size {sie ist größer als 1.000.000 Bytes} json {sie enthält kein JSON-Objekt} other {{reason}}}"
+msgstr "Die Konfigurationsdatei {path} ist nicht lesbar: {reason, select, name {sie ist kein absoluter Pfad zu einer cedarloom.json} kind {sie ist keine reguläre Datei} link {die Projektkonfiguration ist ein Link, den cedarloom nicht liest} size {sie ist größer als 1.000.000 Bytes} json {sie enthält kein JSON-Objekt} access {cedarloom darf sie nicht lesen} other {{reason}}}"
 
 #. js-lingui-explicit-id
 msgid "bench.truncated"
@@ -249,11 +249,11 @@ msgstr "Der Watcher läuft nicht. Starten Sie ihn mit cedarloom start."
 
 #. js-lingui-explicit-id
 msgid "attention.poll-stale"
-msgstr "Der letzte Poll des Watchers endete vor {minutes} Minuten, mehr als die {limit} Minuten von app.stalePollMinutes."
+msgstr "Der letzte Poll des Watchers endete vor {minutes} Minuten, und seit mehr als den {limit} Minuten von app.stalePollMinutes gab er kein Lebenszeichen."
 
 #. js-lingui-explicit-id
 msgid "attention.round-long"
-msgstr "Eine Runde läuft seit {minutes} Minuten, mehr als die {limit} Minuten von app.stalePollMinutes."
+msgstr "Eine Runde läuft seit {minutes} Minuten, und der Watcher gab seit mehr als den {limit} Minuten von app.stalePollMinutes kein Lebenszeichen."
 
 #. js-lingui-explicit-id
 msgid "attention.task-gave-up"
@@ -285,7 +285,7 @@ msgstr "Der Job {job} für {at} wurde an seiner Nutzungsgrenze gestoppt."
 
 #. js-lingui-explicit-id
 msgid "attention.usage-near"
-msgstr "{agent}-Konto {account}: {pct} % {shows, select, left {frei} other {belegt}} im {window, select, fiveHour {5-Stunden} other {7-Tage}}-Fenster, {over, select, true {{shows, select, left {an oder unter} other {an oder über}}} other {nahe}} seiner Linie bei {line} % {shows, select, left {frei} other {belegt}}."
+msgstr "{agent}-Konto {account}: {pct} % {shows, select, left {frei} other {belegt}} im {window, select, fiveHour {5-Stunden} sevenDay {7-Tage} other {{window}}}-Fenster, {over, select, true {{shows, select, left {an oder unter} other {an oder über}}} other {nahe}} seiner Linie bei {line} % {shows, select, left {frei} other {belegt}}."
 
 #. js-lingui-explicit-id
 msgid "attention.watcher-restarted"

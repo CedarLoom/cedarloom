@@ -56,9 +56,21 @@ const markOf = (run: FlowRun, now: number): TaskMark => {
   return run.steps.filter((step) => step.step === last.step).length > 1 ? 'again' : 'running';
 };
 
-/** The marks of `runs`: stuck ones first, then those on another try. */
+/** A running task and how it stands. */
+export interface MarkedTask {
+  run: FlowRun;
+  mark: TaskMark;
+}
+
+/** The tasks of `runs`: stuck ones first, then those on another try. */
+export const tasksOf = (runs: readonly FlowRun[], now: number): MarkedTask[] =>
+  runs
+    .map((run) => ({ run, mark: markOf(run, now) }))
+    .toSorted((a, b) => TASK_MARKS.indexOf(a.mark) - TASK_MARKS.indexOf(b.mark));
+
+/** The marks of `runs`, in the order of `tasksOf`. */
 export const marksOf = (runs: readonly FlowRun[], now: number): TaskMark[] =>
-  runs.map((run) => markOf(run, now)).toSorted((a, b) => TASK_MARKS.indexOf(a) - TASK_MARKS.indexOf(b));
+  tasksOf(runs, now).map(({ mark }) => mark);
 
 const targetsOf = (byId: ReadonlyMap<string, FlowStep>, id: string): [string, string][] => {
   const step = byId.get(id);
