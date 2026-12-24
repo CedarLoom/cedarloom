@@ -24,7 +24,7 @@ import {
   saveFlow,
 } from './flow-draft.ts';
 import { type History, historyOf, record, redo, undo } from './flow-history.ts';
-import { openGateCount } from './flow-layout.ts';
+import { openGateCount } from './flow-runs.ts';
 import { chainable, NeedsYouDrawer, TemplateList } from './flow-panels.tsx';
 import { type DeleteTarget, FlowDeleteModal, FlowPreviewModal } from './flow-preview-modal.tsx';
 import { type Answered, dataOf, Load, refusalText, useAnswer } from './load.tsx';
@@ -299,8 +299,6 @@ interface KeyedDraft {
   clone: string | undefined;
   templateId: string | undefined;
   history: History<FlowDraft>;
-  /** Set on a started (new or duplicated) draft. */
-  layoutKey?: string;
 }
 
 const matchesKey = (
@@ -392,21 +390,19 @@ const edited = (
   history: record(entry?.history ?? historyOf(at.current ?? next), next),
 });
 
-// A new or duplicated draft starts its own history and its own session layout.
-const useStartDraft = (
-  clone: string | undefined,
-  putDraft: (next: KeyedDraft) => void,
-  onUpdate: BodyProps['onUpdate'],
-  onStart: () => void,
-): ((next: FlowDraft, step?: string) => void) => {
-  const started = useRef(0);
-  return (next, step) => {
+// A new or duplicated draft starts its own history.
+const startDraftWith =
+  (
+    clone: string | undefined,
+    putDraft: (next: KeyedDraft) => void,
+    onUpdate: BodyProps['onUpdate'],
+    onStart: () => void,
+  ): ((next: FlowDraft, step?: string) => void) =>
+  (next, step) => {
     onStart();
-    started.current += 1;
-    putDraft({ clone, templateId: undefined, history: historyOf(next), layoutKey: `draft-${String(started.current)}` });
+    putDraft({ clone, templateId: undefined, history: historyOf(next) });
     onUpdate({ step });
   };
-};
 
 // What the page shows now, for a save that answers later, and how a draft takes its place.
 const useDraftView = (search: FlowsSearch, draft: FlowDraft | null, setKeyed: (next: KeyedDraft | null) => void) => {
@@ -460,14 +456,13 @@ const useFlowsBody = (props: BodyProps) => {
     chain.clear();
     onUpdate({ id: undefined, step: undefined });
   });
-  const startDraft = useStartDraft(search.clone, putDraft, onUpdate, chain.clear);
+  const startDraft = startDraftWith(search.clone, putDraft, onUpdate, chain.clear);
   return {
     drawerOpen,
     setDrawerOpen,
     draft,
     setDraft: (next: FlowDraft): void => putDraft(edited(entry, { clone: search.clone, activeId, current }, next)),
     history: historyControls(entry, putDraft, dropMissingStep(search.step, onUpdate)),
-    layoutKey: entry?.layoutKey,
     runs,
     activeId,
     matched,
@@ -595,7 +590,6 @@ const FlowsBody = (props: BodyProps): ReactNode => {
             onReload={s.onReload}
             onChange={s.setDraft}
             onPickStep={(next) => onUpdate({ step: next })}
-            layoutKey={s.layoutKey}
           />
         )}
       </div>

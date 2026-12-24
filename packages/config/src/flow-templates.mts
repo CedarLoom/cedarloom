@@ -68,6 +68,11 @@ export function planHashOf(document: FlowTemplate | FlowChain): string {
   return createHash('sha256').update(canonicalFlowJson(document)).digest('hex');
 }
 
+// The hash an open run holds its template to: planHashOf without the stages, as a changed stage name changes no run.
+export function runHashOf(template: FlowTemplate): string {
+  return planHashOf({ ...template, steps: template.steps.map((s) => ({ ...s, stage: undefined })) });
+}
+
 function assertDirMode(path: string, st: Stats, strictGroupWrite: boolean): void {
   if (st.isSymbolicLink() || !st.isDirectory()) throw new FlowValidationError(`${path}: not a real directory`);
   const forbidden = strictGroupWrite ? 0o022 : 0o002;
