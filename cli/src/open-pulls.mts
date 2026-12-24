@@ -48,8 +48,9 @@ async function openLists(repos: string[], polled: PolledPulls | null, local: boo
   const asked = local ? [] : await hostEach<OpenLists>('repository', 'openPullRequests', missing.map((repo) => ({ repo, args: [[{ repo, list: 100 }]] })));
   let next = 0;
   return buckets.map((bucket, k) => {
-    readAt(repos[k]!, bucket?.polled);
-    return bucket ? [{ prs: bucket.prs }] : asked[next++] ?? [];
+    const list = bucket ? [{ prs: bucket.prs }] : asked[next++] ?? [];
+    if (bucket || (!local && !(list instanceof Error))) readAt(repos[k]!, bucket?.polled);
+    return list;
   });
 }
 

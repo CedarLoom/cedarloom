@@ -49,7 +49,7 @@ export async function storedEach<T>(capability: Capability, operation: string, l
   const answers = list.map(({ repo, args }) => storedAnswer(capability, operation, repo, args));
   const missing = list.filter((_, i) => !answers[i]);
   const asked = missing.length && from !== 'local' ? await hostEach<T>(capability, operation, missing) : [];
-  for (const { repo } of from === 'local' ? [] : missing) if (repo) readAt(repo);
+  missing.forEach(({ repo }, i) => { if (repo && asked[i] !== undefined && !(asked[i] instanceof Error)) readAt(repo); });
   let next = 0;
   return answers.map((a) => (a ? a.value as T : asked[next++]));
 }

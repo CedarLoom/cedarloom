@@ -102,6 +102,7 @@ export function readHeads(repos: [string, string | undefined][], memory: Memory)
       left -= n;
       return n;
     });
+    const at = new Date().toISOString();
     try {
       const found = repositoryOf(part[0]?.[0] ?? '').openPullRequests(part.map(([repo], j) => ({ repo, list: asked[j] ?? 0 })));
       part.forEach(([repo], j) => {
@@ -109,7 +110,7 @@ export function readHeads(repos: [string, string | undefined][], memory: Memory)
         if (typeof got?.count === 'number') open.set(repo.toLowerCase(), got.count);
         if (got?.prs && asked[j]) lists.set(repo.toLowerCase(), { prs: got.prs, asked: asked[j] ?? 0 });
         const head = got?.head;
-        if (head) heads.set(repo.toLowerCase(), head);
+        if (head) heads.set(repo.toLowerCase(), { ...head, at });
         markRed(memory.red, repo, head && COMMIT.test(head.oid) ? { oid: head.oid, state: ownState(repo, head.oid, head.state).state } : null);
       });
       memory.seen.delete(`default branches ${provider} ${i}`);

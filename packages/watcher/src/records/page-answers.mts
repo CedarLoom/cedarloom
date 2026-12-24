@@ -24,12 +24,13 @@ function shownItems(repo: string, poll: Poll, ready: Record<string, { issues?: {
   return [...new Set([...held, ...jobs, ...listed])].filter((n): n is number => Number.isInteger(n) && (n as number) > 0);
 }
 
-type Reading = { repo: string; at: string; before: HostAnswers; pulls: Pr[]; last: Map<number, Pr>; answers: HostAnswers; ask: PageAsk; labels: string[]; login: string };
+// at: when its read for the pages began; seen: when this poll read what a kept answer depends on, before its starts.
+type Reading = { repo: string; at: string; seen: string; before: HostAnswers; pulls: Pr[]; last: Map<number, Pr>; answers: HostAnswers; ask: PageAsk; labels: string[]; login: string };
 // Keeps the last answer to a call as one that holds now; false where there is none or it is older than KEPT and aged.
-function keep({ before, answers, at }: Reading, key: string, aged = false): boolean {
+function keep({ before, answers, at, seen }: Reading, key: string, aged = false): boolean {
   const found = before[key];
   if (!found || (aged && Date.parse(at) - Date.parse(found.at) > KEPT)) return false;
-  answers[key] = aged ? found : { at, value: found.value };
+  answers[key] = aged ? found : { at: seen, value: found.value };
   return true;
 }
 const FILE_KEY = (repo: string) => answerKey('repository', 'defaultBranch', [repo, ['cedarloom.json']]);
@@ -40,14 +41,14 @@ function reading(repo: string, poll: Poll, stored: ReturnType<typeof readPulls>,
   const names = labelsOf(repo), login = poll.self ?? '';
   const at = new Date().toISOString();
   const pulls = poll.pulls.get(repo.toLowerCase())!.prs;
+  const head = poll.heads?.get(repo.toLowerCase());
   const r: Reading = {
-    repo, at, login, pulls, labels: [names.needsHuman, names.decision], answers: {}, before: stored.answersOf(repo), last: stored.pullsOf(repo),
+    repo, at, seen: head?.at ?? new Date(poll.begun).toISOString(), login, pulls, labels: [names.needsHuman, names.decision], answers: {}, before: stored.answersOf(repo), last: stored.pullsOf(repo),
     ask: { repo, labels: [names.needsHuman, names.decision], items: shownItems(repo, poll, ready), pulls: pulls.map((pr) => pr.number), comments: [], facts: false },
   };
-  const head = poll.heads?.get(repo.toLowerCase());
   const lastHead = (r.before[HEAD_KEY(repo)]?.value as { head: { oid: string } | null } | undefined)?.head?.oid;
   const moved = !head || head.oid !== lastHead;
-  if (head) r.answers[HEAD_KEY(repo)] = { at, value: { head } };
+  if (head) r.answers[HEAD_KEY(repo)] = { at: head.at, value: { head: { oid: head.oid, state: head.state } } };
   r.ask.facts = moved || !r.before[FILE_KEY(repo)] || !keep(r, FACTS_KEY(repo), true);
   if (!r.ask.facts) {
     keep(r, FILE_KEY(repo));
