@@ -11,7 +11,7 @@ import { hookFreeGit } from '@cedarloom/shared/git';
 import { fail } from './store.mts';
 const UNADVERTISED = /unadvertised object|not our ref|Server does not allow request|couldn't find remote ref|no such remote ref/i;
 const MANIFEST_FILE = 'cedarloom-extension.json';
-const MAX_MANIFEST_BYTES = 64 * 1024;
+export const MAX_MANIFEST_BYTES = 64 * 1024;
 const GIT_TIMEOUT_MS = 300_000;
 
 // NO_FSCK_CFG for the source-ref fetch, whose objects are thrown away (onSourceRef); REMOTE_CFG for every other remote call.
