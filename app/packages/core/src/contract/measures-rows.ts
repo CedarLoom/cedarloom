@@ -1,3 +1,3 @@
-import { JobRows, MeasureRows } from '../measures.ts';
+import { MeasureRows } from '../measures.ts';
 
-export const readers = [JobRows, MeasureRows];
+export const readers = [MeasureRows];

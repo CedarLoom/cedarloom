@@ -1,0 +1,53 @@
+import type { JsonValue } from '@cedarloom/core';
+import { Anchor, Tooltip } from '@mantine/core';
+import type { ReactNode, Ref } from 'react';
+import { text } from './message.ts';
+import type { Back } from './setting-rows.ts';
+import { FOCUS_TOO } from './usage-lines.tsx';
+
+/** A value as a reader reads it: a switch as on or off, a list by its items, anything else as its config writes it. */
+export const valueText = (value: JsonValue): string => {
+  if (typeof value === 'boolean') return text('ui.project.switch', { on: String(value) });
+  if (value === null || (typeof value === 'object' && Object.keys(value).length === 0))
+    return text('ui.project.nothing');
+  if (Array.isArray(value) && value.every((item) => typeof item === 'string')) return value.join(', ');
+  return typeof value === 'object' ? JSON.stringify(value) : String(value);
+};
+
+/** The link that takes the value of `name` out of a config, named by the layer that holds `back`, the value that then applies. */
+export const BackLink = ({
+  name,
+  back,
+  disabled,
+  onClick,
+  ref,
+}: {
+  name: string;
+  back: Back;
+  disabled: boolean;
+  onClick: () => void;
+  ref?: Ref<HTMLButtonElement> | undefined;
+}): ReactNode => {
+  const label = text('ui.setting.back', { origin: back.origin });
+  const applies = back.value === undefined ? '' : valueText(back.value);
+  return (
+    <Tooltip
+      label={text('ui.setting.back.about', { known: String(applies !== ''), value: applies })}
+      multiline
+      maw={320}
+      events={FOCUS_TOO}
+    >
+      <Anchor
+        ref={ref}
+        component="button"
+        type="button"
+        size="xs"
+        aria-label={`${label}: ${name}`}
+        disabled={disabled}
+        onClick={onClick}
+      >
+        {label}
+      </Anchor>
+    </Tooltip>
+  );
+};

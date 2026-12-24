@@ -118,8 +118,7 @@ const repoActions = (client: Api, watched: WatchedRepos): PaletteCommand[] => {
   );
 };
 
-// The switch of each feature to its other state in the first scope that may make it, as the feature's notice offers it,
-// asked first like there.
+// The switch of each feature to its other state in the first scope that may make it, asked first.
 const featureActions = (
   states: FeatureStates | null,
   switchFeature: ReturnType<typeof useFeatureSwitch>,
