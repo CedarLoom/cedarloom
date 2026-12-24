@@ -10,10 +10,10 @@ import { HANDED_HOSTS, HANDED_ON } from '../handed-on.mts';
 import { inProgress, type Job, task } from '../jobs.mts';
 import { NPM_LIMITS, npmGlobalFolder, npmPublishedVersion, updateApp } from '../npm.mts';
 import { UPDATES } from '../plugin-update.mts';
-import { allowMismatch, below, configsOf, configuredHosts, installOf, loaderPath, missingFile, PACKAGE, PACKAGE_FOLDER, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, stateFolder, userFile, VERSION, versionOf, watcher } from '../plugin.mts';
+import { allowMismatch, below, configsOf, configuredHosts, installOf, loaderPath, missingFile, PACKAGE, PACKAGE_FOLDER, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, resolved, stateFolder, userFile, VERSION, versionOf, watcher } from '../plugin.mts';
 import { onPath, run } from '../process.mts';
 import { releasedTag } from '../release.mts';
-import { isObject, printable, real } from '../values.mts';
+import { isObject, printable, real, same } from '../values.mts';
 import { start } from './start.mts';
 
 // Best-effort read of the latest release version (releasedTag), null when it is not read or its tag names no version.
@@ -125,6 +125,8 @@ async function updateSteps(step: Step) {
   // Without usage or session provider: the installed plugin, still the version before the update, need not list the fields this
   // command reads.
   if (kept.length) console.log(`kept running:\n${kept.map((j) => { const [what, , status, job] = task(j); return [what, status, job].join('\t'); }).join('\n')}`);
+  const built = watched ? await builtWithoutMode() : [];
+  if (built.length) console.log(`From ${VERSION} on, a watched repository without a work mode is in mode fix: the watcher works on its open pull requests, red default branch and security alerts, and its issues marked ready wait. Until now it built in: ${built.join(', ')}\nTo have it build again: cedarloom mode <owner | owner/repo> build`);
   Object.assign(step, { at: 'ending the watcher', next: 'cedarloom stop, then cedarloom update' });
   if (running && PLUGIN_AGENTS[active].inPlace === true) {
     if (endAfterPoll()) step.ended = true;
@@ -188,6 +190,25 @@ async function updateSteps(step: Step) {
   if (running) await restart();
   // A refused section stops its repositories only, not the watcher.
   if (refused) report(updated, '');
+}
+// The watched owners and repositories the installed plugin builds in though none names a work mode: only a plugin from before the work
+// modes, whose loader prints the list paused. Read before the update replaces it, so one update names them.
+async function builtWithoutMode(): Promise<string[]> {
+  type Entry = { enabled?: boolean };
+  try {
+    const { owners, repos, paused } = resolved().watch as unknown as { owners: Record<string, Entry & { repos?: Record<string, Entry> }>; repos: Record<string, Entry>; paused?: string[] };
+    if (!paused) return [];
+    const on = (entries: Record<string, Entry>, inherited = true) => Object.keys(entries).filter((r) => (entries[r]?.enabled ?? inherited) && !paused.some((p) => same(p, r)));
+    // An owner's trigger switches are those of any repository of its own, here _.
+    const names = new Map<string, string>();
+    for (const o of on(owners)) names.set(`${o}/_`, o);
+    for (const r of [...Object.values(owners).flatMap((o) => on(o.repos ?? {}, o.enabled)), ...on(repos)]) names.set(r, r);
+    const configs = await configsOf(new Map([...names.keys()].map((r) => [r, null])));
+    return [...names].flatMap(([repo, name]) => {
+      const cfg = configs.get(repo);
+      return cfg && !(cfg instanceof Error) && cfg.flow.triggers.implement.enabled ? [name] : [];
+    });
+  } catch { return []; /* a config the installed loader refuses starts no watcher, so it built nothing */ }
 }
 // The refusals of the user config's owners and repos sections, which the loader reads only for a repository of theirs.
 async function sectionRefusals(): Promise<string[]> {
