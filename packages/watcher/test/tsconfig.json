@@ -1,16 +1,5 @@
 {
   "extends": "../../../tsconfig.json",
   "include": ["*.mts"],
-  // The tests not typed yet, by group (CedarLoom/cedarloom#2531). A pull request that types a group's files removes their lines.
-  "exclude": [
-    // The poll.
-    "watch.test.mts",
-    // Queue, tickets and merge checks.
-    "areas.test.mts",
-    "ready-before.test.mts",
-    // The watcher's other parts.
-    "watcher-cycle.test.mts",
-    "watcher-order.test.mts",
-    "watcher-refused.test.mts"
-  ]
+  "exclude": []
 }
