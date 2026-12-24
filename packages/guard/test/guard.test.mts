@@ -1211,7 +1211,7 @@ test('guard: a session changes no owner setting: config set of one outside the p
   // The mode watch narrows only where the watcher works: not in a repository or for an owner in the mode off.
   const watching = removalGuard({}, { watch: { owners: { acme: {}, idle: { workMode: 'off' } }, repos: { 'o/r': { path: '/srv/r' }, 'o/off': { path: '/srv/off', workMode: 'off' } } } });
   for (const target of ['o/r', 'acme', 'acme/site']) assert.equal(await watching(`cedarloom mode ${target} watch`), null, target);
-  for (const target of ['o/off', 'idle', 'idle/site', 'other/x', '$REPO']) assert.match(await watching(`cedarloom mode ${target} watch`) ?? '', /refused a change of the owner's settings/, target);
+  for (const target of ['o/off', 'idle', 'idle/site', 'other/x', '$REPO', 'acme/$(echo off)', 'acme/o*']) assert.match(await watching(`cedarloom mode ${target} watch`) ?? '', /refused a change of the owner's settings/, target);
 });
 
 test('guard: the ready label passes only where every layer answers other than ask at the issue\'s class, and the pass is recorded', async () => {

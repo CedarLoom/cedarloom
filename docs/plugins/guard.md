@@ -27,7 +27,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `git-push-unread` | git | A git push that may hold a tag, where the guard cannot tell | `actions.release` |
 | `cedarloom-merge` | cedarloom | cedarloom merge of a pull request, and cedarloom gate approve and reject | none |
 | `guard-settings` | cedarloom | cedarloom config set of guard, features.guard or a key above one outside the project scope, and a call whose key or command the shell fills in, which may name one | none, locked |
-| `cedarloom-owner-settings` | cedarloom | cedarloom config set of an owner setting outside the project scope, ext set, merge on, watch add, mode but to off or watch, cap, and flow save and delete of a user template | none |
+| `cedarloom-owner-settings` | cedarloom | cedarloom config set of an owner setting outside the project scope, ext set, merge on, watch add, mode but to off, or to watch where the watcher works, cap, and flow save and delete of a user template | none |
 | `cedarloom-config-edit` | cedarloom | cedarloom config set of any other setting, and triggers enable, disable and remove, outside the project scope | `actions.configEdits` |
 | `cedarloom-model` | cedarloom | cedarloom model, but its list and choices | none |
 | `cedarloom-ext-approve` | cedarloom | cedarloom ext approve, ext grant and ext run --confirm | none |
