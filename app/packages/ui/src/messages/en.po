@@ -705,7 +705,7 @@ msgstr "Close the views"
 
 #. js-lingui-explicit-id
 msgid "ui.nav.group"
-msgstr "{group, select, work {Work} monitor {Monitor} extensions {Extensions} links {GitHub} other {Setup}}"
+msgstr "{group, select, work {Work} monitor {Monitor} extensions {Extensions} links {Links} other {Setup}}"
 
 #. js-lingui-explicit-id
 msgid "ui.extension.from"
@@ -1841,11 +1841,11 @@ msgstr "{area, select, sessions {Sessions and safety} scoring {Scoring} improvem
 
 #. js-lingui-explicit-id
 msgid "ui.settings.description"
-msgstr "{feature, select, rules {Adds CedarLoom's working rules to each session at start and after compaction.} guard {Refuses owner-only gh commands such as releases, admin settings and unmanaged merges.} away {Enables /away and refuses question prompts and plan mode while away.} alerts {Reads Dependabot, code scanning and secret scanning alerts and opens owner issues. Automatic fixes need alerts.fix.} scores {Counts failed and repeated tool calls in each task's efficiency score.} judge {Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Automatic batches need scoring.auto.} bench {Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time. Automatic runs need bench.auto.} kaizen {Ranks recurring mishap causes and files proposal issues for them.} monitor {Runs the usage scan, task tokens and daily mishap detectors. Automatic weekly analysis needs monitor.analyze.} schedules {Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below.} other {Feature switch in CedarLoom config.}}"
+msgstr "{feature, select, rules {Adds CedarLoom's working rules to each session at start and after compaction.} guard {Refuses owner-only gh commands such as releases, admin settings and unmanaged merges.} away {Enables /away and refuses question prompts and plan mode while away.} alerts {Reads Dependabot, code scanning and secret scanning alerts and opens owner issues. Automatic fixes need the trigger alerts.} scores {Counts failed and repeated tool calls in each task's efficiency score.} judge {Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Automatic batches need scoring.auto.} bench {Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time. Automatic runs need bench.auto.} kaizen {Ranks recurring mishap causes and files proposal issues for them.} monitor {Runs the usage scan, task tokens and daily mishap detectors. Automatic weekly analysis needs monitor.analyze.} schedules {Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below.} other {Feature switch in CedarLoom config.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.part-description"
-msgstr "{part, select, scoring_auto {Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it.} bench_auto {Lets the watcher start bench runs by itself, on usage room the next 7-day reset would discard and once for each new Claude model. Off by default; needs bench on; only your user config sets it.} monitor_analyze {Lets the watcher run the weekly mishap analysis on CedarLoom/cedarloom and file draft plan issues. Off by default; only your user config sets it.} alerts_fix {Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner issue. Off by default; needs alerts on.} flow_triggers_maintain_enabled {Starts a weekly maintain audit (builtin/maintain, Mon 04:00) when the default branch has new merges. Off by default.} flow_triggers_backlog_enabled {Starts a weekly backlog audit (builtin/backlog, Thu 04:00) when the repository has new changes. Off by default.} flow_triggers_maintain_merges_enabled {Starts a maintain audit (builtin/maintain) after 25 merges to the default branch. Off by default.} flow_triggers_backlog_merges_enabled {Starts a backlog audit (builtin/backlog) after 25 merges to the default branch. Off by default.} flow_triggers_triage_enabled {Labels the open tickets that lack a risk or a priority label, every day at 05:00 (builtin/triage). Off by default.} flow_triggers_triage_opened_enabled {Labels a new ticket that lacks a risk or a priority label as it opens (builtin/triage). Off by default.} other {Lets the watcher start this feature's runs by itself.}}"
+msgstr "{part, select, scoring_auto {Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it.} bench_auto {Lets the watcher start bench runs by itself, on usage room the next 7-day reset would discard and once for each new Claude model. Off by default; needs bench on; only your user config sets it.} monitor_analyze {Lets the watcher run the weekly mishap analysis on CedarLoom/cedarloom and file draft plan issues. Off by default; only your user config sets it.} flow_triggers_alerts_enabled {Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner issue. Off by default; needs alerts on.} flow_triggers_maintain_enabled {Starts a weekly maintain audit (builtin/maintain, Mon 04:00) when the default branch has new merges. Off by default.} flow_triggers_backlog_enabled {Starts a weekly backlog audit (builtin/backlog, Thu 04:00) when the repository has new changes. Off by default.} flow_triggers_maintain_merges_enabled {Starts a maintain audit (builtin/maintain) after 25 merges to the default branch. Off by default.} flow_triggers_backlog_merges_enabled {Starts a backlog audit (builtin/backlog) after 25 merges to the default branch. Off by default.} flow_triggers_triage_enabled {Labels the open tickets that lack a risk or a priority label, every day at 05:00 (builtin/triage). Off by default.} flow_triggers_triage_opened_enabled {Labels a new ticket that lacks a risk or a priority label as it opens (builtin/triage). Off by default.} other {Lets the watcher start this feature's runs by itself.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.part-on"
@@ -2473,7 +2473,7 @@ msgstr "Close inbox"
 
 #. js-lingui-explicit-id
 msgid "ui.sidebar.link"
-msgstr "{link, select, repo {GitHub} releases {What's new} bug {Report a bug} other {{link}}}"
+msgstr "{link, select, repo {GitHub} releases {What's new} bug {Report a bug} support {Support this project} other {{link}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.title"
@@ -2501,7 +2501,7 @@ msgstr "No matching commands."
 
 #. js-lingui-explicit-id
 msgid "ui.palette.group"
-msgstr "{group, select, views {View} links {GitHub} actions {Actions} suggested {Suggested} repos {Repositories} projects {Projects} features {Features} settings {Settings} pulls {Pull requests} issues {Issues} jobs {Jobs} keys {Settings keys} inbox {Inbox} other {{group}}}"
+msgstr "{group, select, views {View} links {Links} actions {Actions} suggested {Suggested} repos {Repositories} projects {Projects} features {Features} settings {Settings} pulls {Pull requests} issues {Issues} jobs {Jobs} keys {Settings keys} inbox {Inbox} other {{group}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.hint"
@@ -2537,7 +2537,7 @@ msgstr "Run {action}?"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.keywords"
-msgstr "{link, select, bug {issue feedback github} releases {changelog release notes version} repo {github repository source cedarloom} theme {switch appearance color mode dark light} doctor {checks health diagnose setup} other {{link}}}"
+msgstr "{link, select, bug {issue feedback github} releases {changelog release notes version} repo {github repository source cedarloom} support {sponsor donate money} theme {switch appearance color mode dark light} doctor {checks health diagnose setup} other {{link}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.repo.github"

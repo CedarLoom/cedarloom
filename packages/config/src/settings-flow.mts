@@ -144,11 +144,11 @@ export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels,
   };
   const defaultFlow = lastOf(owners, ['flow', 'default'], FLOW.default);
   // flow.batch from the owner layers, each field the last layer's; flow gives one id to every class or one per class, the last layer's
-  // own class first, else flow.default; softFiles never passes hardFiles.
+  // own class first, else the implement trigger's flow, which is flow.default where no layer sets it; softFiles never passes hardFiles.
   const batchOf = (): Batch => {
     const own = <K extends 'enabled' | 'issues' | 'softFiles' | 'hardFiles'>(key: K) => lastOf<Batch[K]>(owners, ['flow', 'batch', key], FLOW.batch[key]);
     const flows = valuesIn(owners, ['flow', 'batch', 'flow']);
-    const flowOf = (risk: (typeof BATCH_RISKS)[number]) => flows.map((f) => (typeof f === 'string' ? f : isObject(f) ? f[risk] : undefined)).findLast((f): f is string => typeof f === 'string') ?? defaultFlow;
+    const flowOf = (risk: (typeof BATCH_RISKS)[number]) => flows.map((f) => (typeof f === 'string' ? f : isObject(f) ? f[risk] : undefined)).findLast((f): f is string => typeof f === 'string') ?? mergedTriggers['implement']!.flow;
     const hardFiles = own('hardFiles');
     return { enabled: own('enabled'), flow: { routine: flowOf('routine'), elevated: flowOf('elevated') }, issues: own('issues'), softFiles: Math.min(own('softFiles'), hardFiles), hardFiles };
   };
@@ -156,7 +156,8 @@ export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels,
   const triggerLayer = new Map<string, TriggerLayer>();
   const triggerPath = new Map<string, string>();
   const triggerSources: [string, Layer][] = Object.keys(mergedTriggers).map((name) => [`flow.triggers.${name}`, 'default']);
-  const triggerEnabledSources: [string, Layer][] = Object.keys(mergedTriggers).map((name) => [`flow.triggers.${name}.enabled`, 'default']);
+  // The layer that set each trigger's switch and flow, which the project config never sets (triggerState).
+  const fieldSources: [string, Layer][] = Object.keys(mergedTriggers).flatMap((name) => (['enabled', 'flow'] as const).map((key): [string, Layer] => [`flow.triggers.${name}.${key}`, 'default']));
   const defaultsSwitched = new Set<string>();
   // The user config's refused triggers of every layer, so one refusal names them all.
   const refusedTriggers: string[] = [];
@@ -180,7 +181,10 @@ export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels,
         triggerLayer.set(name, layer);
         triggerPath.set(name, path);
         triggerSources.push([`flow.triggers.${name}`, layer]);
-        if (isObject(raw[name]) && typeof raw[name]['enabled'] === 'boolean') triggerEnabledSources.push([`flow.triggers.${name}.enabled`, layer]);
+        const entry = raw[name];
+        if (!isObject(entry)) continue;
+        if (typeof entry['enabled'] === 'boolean') fieldSources.push([`flow.triggers.${name}.enabled`, layer]);
+        if (typeof entry['flow'] === 'string' && layer !== 'project') fieldSources.push([`flow.triggers.${name}.flow`, layer]);
       }
     }
   }
@@ -212,7 +216,7 @@ export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels,
     batch: batchOf(),
   };
   if (loosened.length && repoFile) throw new Refused(loosened.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'project');
-  return { settings: { flow, gate: { minutes: lastOf(found, ['gate', 'minutes'], GATE_MINUTES) } }, sources: [...triggerSources, ...triggerEnabledSources], emptied };
+  return { settings: { flow, gate: { minutes: lastOf(found, ['gate', 'minutes'], GATE_MINUTES) } }, sources: [...triggerSources, ...fieldSources], emptied };
 }
 
 export const flowForms = (d: FlowSettings): Record<string, Schema> => ({
@@ -238,12 +242,12 @@ export const flowForms = (d: FlowSettings): Record<string, Schema> => ({
       review: fields(Object.fromEntries((['before', 'findings'] as const).map((point) => [point, { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments, which reads the review as JSON on stdin and prints its verdict.' }, ext: pattern(EXTENSION_PROVIDER, 'An approved extension\'s check, <extension id>/<check>.') }, 'A run or ext step.'), oneOf: [{ required: ['run'] }, { required: ['ext'] }] }, description: point === 'before' ? `Checks review.mts before runs before the reviewers, whose text goes to them as context; each stops after ${POINTS['review.before'].timeout / 60} minutes. One that fails is a warning, and stops the review of a critical change.` : `Checks review.mts findings runs after the reviewers, which may raise a finding to Important or Blocking, never lower one; each stops after ${POINTS['review.findings'].timeout / 60} minutes. One that fails is a warning, and fails the call for a critical change.` }])), 'The review step\'s points.'),
       pr: fields({ before: { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments, which reads the branch as JSON on stdin and prints its verdict.' }, ext: pattern(EXTENSION_PROVIDER, 'An approved extension\'s check, <extension id>/<check>.') }, 'A run or ext step.'), oneOf: [{ required: ['run'] }, { required: ['ext'] }] }, description: `Checks gate.mts runs after the gate passed, on the committed head; each stops after ${POINTS['pr.before'].timeout / 60} minutes. One that does not pass fails the gate, so the session opens no pull request.` } }, 'The pull request step\'s points.'),
     }, 'Steps at the flow\'s hook points (packages/config/src/flow.mts POINTS); followUp.conflict is the project config\'s alone.')),
-    default: ruled(`must be a shipped flow template: ${BUILTIN_TEMPLATES.join(', ')}`, { enum: [...BUILTIN_TEMPLATES], description: 'The flow template a run follows when no rule picks another; the user and local configs set it.', default: d.flow.default }),
+    default: ruled(`must be a shipped flow template: ${BUILTIN_TEMPLATES.join(', ')}`, { enum: [...BUILTIN_TEMPLATES], description: 'The flow template a run follows when neither its trigger nor a rule names one; the user and local configs set it.', default: d.flow.default }),
     select: inCode('mergeSelectRules checks it, by the form flow.select', SELECT_SCHEMA),
     triggers: inCode('mergeTriggers checks each trigger, by the form flow.triggers', TRIGGERS_SCHEMA),
     batch: fields({
       enabled: bool('true: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names.', d.flow.batch.enabled),
-      flow: inCode('its text tells one id from one per class', { oneOf: [pattern(TEMPLATE_ID, 'The flow template or chain id every batch follows, as builtin/implement-review.'), fields(Object.fromEntries(BATCH_RISKS.map((r) => [r, pattern(TEMPLATE_ID, `The flow template or chain id a batch of ${r} issues follows.`)])), 'A flow id per class of the batch, its highest; a critical issue never batches.')], default: d.flow.batch.flow, description: 'The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows flow.default.' }),
+      flow: inCode('its text tells one id from one per class', { oneOf: [pattern(TEMPLATE_ID, 'The flow template or chain id every batch follows, as builtin/implement-review.'), fields(Object.fromEntries(BATCH_RISKS.map((r) => [r, pattern(TEMPLATE_ID, `The flow template or chain id a batch of ${r} issues follows.`)])), 'A flow id per class of the batch, its highest; a critical issue never batches.')], default: d.flow.batch.flow, description: 'The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows the implement trigger\'s flow, else flow.default.' }),
       issues: whole(RANGE.batchIssues, 'The most issues in one batch.', d.flow.batch.issues),
       softFiles: whole(RANGE.batchFiles, 'The files the issues of a batch name together before it takes no more issues.', d.flow.batch.softFiles),
       hardFiles: whole(RANGE.batchFiles, 'The most files a batch may change: a run past it opens no pull request and gives its issues back.', d.flow.batch.hardFiles),

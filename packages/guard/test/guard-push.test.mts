@@ -48,6 +48,17 @@ test('guard push: a push the guard cannot tell is not called a release, and the 
   }
 });
 
+test('guard push: a folder whose name holds a quote, and cd calls up and down, are read where the shell goes', async () => {
+  const start = repository();
+  for (const name of ["it's", 'its', 'sub']) mkdirSync(join(start, name));
+  const git = (...args: string[]) => execFileSync('git', ['-C', join(start, "it's"), '-c', 'user.name=a', '-c', 'user.email=a@example.com', ...args]);
+  git('init', '--quiet');
+  git('commit', '--quiet', '--allow-empty', '-m', 'a');
+  git('tag', '-a', '-m', 'a', 'v1.0.0');
+  for (const command of ['cd "it\'s" && git push origin v1.0.0', 'git -C "it\'s" push origin v1.0.0']) assert.match(await decide(start, command) ?? '', RELEASE, command);
+  assert.equal(await decide(start, 'cd sub; cd ..; cd sub; cd ..; cd sub; cd ..; ls'), null);
+});
+
 test('guard push: where the host\'s shell keeps its folder, a bare name that is no branch of the session\'s repository may be a tag', async () => {
   const git = (...args: string[]) => execFileSync('git', ['-C', session, '-c', 'user.name=a', '-c', 'user.email=a@example.com', ...args]);
   git('commit', '--quiet', '--allow-empty', '-m', 'a');
@@ -56,4 +67,11 @@ test('guard push: where the host\'s shell keeps its folder, a bare name that is 
   for (const command of ['git push origin v1.0.0', 'cd ~ && cd - && git push origin v1.0.0', 'git push origin v1.0.0:topic', 'git push -f origin HEAD:v1.0.0', 'git push origin +HEAD:v1.0.0', 'git push origin v1.0.0; git branch v1.0.0', 'git branch v1.0.0 nowhere; git push origin v1.0.0', 'git branch --list v1.0.0 && git push origin v1.0.0', 'true || git branch v1.0.0 && git push origin v1.0.0', '! git branch v1.0.0 nowhere && git push origin v1.0.0', 'if false; then git branch v1.0.0; fi && git push origin v1.0.0', 'git branch v1.0.0 nowhere; A=1 && git push origin v1.0.0', 'git branch v1.0.0 nowhere; # a &&\ngit push origin v1.0.0', 'git branch v1.0.0 nowhere && git push; git push origin v1.0.0', 'git branch v1.0.0 nowhere && git push; env git push origin v1.0.0', 'git branch v1.0.0 && git push origin --delete v1.0.0', 'git branch v1.0.0 nowhere && git push; bash <<\'EOT\'\ngit push origin v1.0.0\nEOT', 'git branch v1.0.0 nowhere && git push; Git push origin v1.0.0', 'git branch v1.0.0 nowhere && git push; cat <<\'EOT\' 2>&1 | sh\ngit push origin v1.0.0\nEOT', 'git branch v1.0.0 && cd .. && git push origin v1.0.0', 'git branch v1.0.0 && git -C .. push origin v1.0.0', 'git branch v1.0.0 && git branch -D v1.0.0 && git push origin v1.0.0', 'git switch --help -c v1.0.0 && git push origin v1.0.0', 'git branch v1.0.0 nowhere && git push || git push origin v1.0.0', `cd ${session}\npushd >/dev/null\ngit push origin v1.0.0`]) assert.match(await decide(session, command, kept) ?? '', UNSURE, command);
   for (const command of ['git push', 'git push -u origin topic', 'git push origin HEAD', 'git push origin HEAD:refs/heads/new', 'git push origin HEAD:new', 'git switch -c feat/a && git push -u origin feat/a', 'git checkout -q -b new && git commit --allow-empty -m "a; b" && git push -u origin new 2>&1 | tail -1', 'git checkout -b new && git add -A && git commit -m "$(cat <<\'EOF\'\nfeat: a push\n\nb; c\nEOF\n)" && git push -u origin new && gh pr create --body "$(date)"', ...[' || echo "push failed"', '; echo "push done"', '; printf "exit %s, push" "$?"', '; echo "exit $?"', '; rm -f "$TMPDIR/a"', '; ls "$X" | grep "git push"', '; git stash push', ' && cd .. && npm test', ' && git -C .. log -1'].map((after) => `git checkout -b new && git push -u origin new${after}`), ...['cd "$(git rev-parse --show-toplevel)" && ', '[ -n "$X" ] && ', 'node --test test/push.test.mjs && ', 'sed -i "" "s/a/b/" src/git-push.mts && ', 'cat > a.md <<\'EOF\'\nRun git push.\nEOF\n'].map((before) => `${before}git checkout -b new && git push -u origin new`), 'git branch -M trunk && git push -u origin trunk', 'git push origin topic~1:topic', `git push origin ${'a'.repeat(40)}:topic`, `cd ${session} && git push origin v1.0.0`, `git -C ${session} push origin v1.0.0`]) assert.equal(await decide(session, command, kept), null, command);
   assert.equal(await decide(session, 'git push origin v1.0.0'), null);
+});
+
+test('guard push: each command reads the settings of its repository anew', async () => {
+  const changed = repository();
+  assert.equal(await decide(changed, 'git push origin main'), null);
+  execFileSync('git', ['-C', changed, 'config', 'push.followTags', 'true']);
+  assert.match(await decide(changed, 'git push origin main') ?? '', RELEASE);
 });

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { hooksDisabled } from '@cedarloom/hosts/copilot';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
-import { AGY_INSTALL, agyPlugin, claudeInstall, codexCache, codexHome, configuredHosts, copilotHome, installedList, installOf, MARKETPLACE, newest, PLUGIN, PLUGIN_AGENTS, pluginAgent, scriptIn, SOURCE, userFile, versionOf } from './plugin.mts';
+import { AGY_INSTALL, agyPlugin, claudeInstall, codexHome, codexInstall, configuredHosts, copilotHome, installedList, installOf, MARKETPLACE, PLUGIN, PLUGIN_AGENTS, pluginAgent, scriptIn, SOURCE, userFile, versionOf } from './plugin.mts';
 import { onPath, started } from './process.mts';
 import { releasedTag } from './release.mts';
 import { tomlTables } from './skills-bundle.mts';
@@ -90,12 +90,11 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     ]));
   }
 
-  const cache = codexCache();
-  const codexVersion = newest(cache);
-  if (!codexVersion) absent('codex', PLUGIN_AGENTS.codex.install);
+  const inCodex = codexInstall();
+  if (!inCodex) absent('codex', PLUGIN_AGENTS.codex.install);
   else {
     installedAgents.push('codex');
-    folders.codex = join(cache, codexVersion);
+    folders.codex = inCodex.folder;
     const configFile = join(codexHome(), 'config.toml');
     let tables = new Map<string, Record<string, string>>();
     try { tables = tomlTables(readFileSync(configFile, 'utf8')); } catch { /* no config: nothing set */ }
@@ -113,7 +112,7 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
       const error = check.stderr.split('\n').find((line) => /^\w*Error\b/.test(line)) ?? (check.stderr.split('\n')[0] || `exit ${check.status}`);
       return [
         compared('codex', 'installed', true, true, ''),
-        compared('codex', 'version', latest, codexVersion, versionFix(updateFix())),
+        compared('codex', 'version', latest, inCodex.version, versionFix(updateFix())),
         (() => { const actual = sourceOf(market?.['source'], market?.['ref']); return compared('codex', 'source', sourceMatches(actual) ? actual : SOURCE, actual, `codex plugin marketplace remove ${MARKETPLACE} && codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${id}`); })(),
         compared('codex', 'enabled', true, enabled === undefined ? null : enabled === 'true', `set enabled = true under [plugins."${id}"] in ${configFile}`),
         compared('codex', 'hooks', true, read ? trust.trusted : null, read ? String(trust.fix) : `Codex hook trust not read: ${/Cannot find module/.test(error) ? 'the plugin install has no trust check: cedarloom update' : error}`),

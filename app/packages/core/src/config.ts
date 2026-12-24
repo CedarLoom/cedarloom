@@ -56,7 +56,7 @@ const FeatureName = z.string().regex(/^[a-z][A-Za-z]{0,31}$/);
 export const SettingEffect = z.enum(['security', 'merging']);
 export type SettingEffect = z.infer<typeof SettingEffect>;
 
-/** A feature or part's config key, such as `features.bench`, `alerts.fix` or `flow.triggers.maintain.enabled`. */
+/** A feature or part's config key, such as `features.bench`, `alerts.enabled` or `flow.triggers.alerts.enabled`. */
 const PartKey = z.string().regex(/^[a-z][A-Za-z0-9-]{0,31}(?:\.[a-z][A-Za-z0-9-]{0,31}){1,3}$/);
 
 /** The direction a project config (`cedarloom.json`) may move a switch, or null when it may not set it. */

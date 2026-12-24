@@ -2252,7 +2252,7 @@
           "work": ["Arbeit"],
           "monitor": ["Überwachung"],
           "extensions": ["Erweiterungen"],
-          "links": ["GitHub"],
+          "links": ["Links"],
           "other": ["Einrichtung"]
         }
       ]
@@ -2314,7 +2314,7 @@
         "select",
         {
           "views": ["Ansicht"],
-          "links": ["GitHub"],
+          "links": ["Links"],
           "actions": ["Aktionen"],
           "suggested": ["Vorschläge"],
           "repos": ["Repositories"],
@@ -2339,6 +2339,7 @@
           "bug": ["problem issue meldung feedback github"],
           "releases": ["version änderungen hinweise release"],
           "repo": ["github repository quelltext cedarloom"],
+          "support": ["sponsor spenden geld"],
           "theme": ["design wechseln farbe dunkel hell"],
           "doctor": ["prüfungen gesundheit diagnose einrichtung"],
           "other": [["link"]]
@@ -2911,7 +2912,7 @@
           ],
           "away": ["Aktiviert /away und lehnt Rückfragen sowie den Planmodus bei Abwesenheit ab."],
           "alerts": [
-            "Liest Dependabot-, Code-Scanning- und Secret-Scanning-Warnungen und legt Owner-Issues an. Automatische Fixes brauchen alerts.fix."
+            "Liest Dependabot-, Code-Scanning- und Secret-Scanning-Warnungen und legt Owner-Issues an. Automatische Fixes brauchen den Trigger alerts."
           ],
           "scores": ["Zählt fehlgeschlagene und wiederholte Tool-Aufrufe in der Effizienzbewertung jeder Aufgabe."],
           "judge": [
@@ -2971,7 +2972,7 @@
           "monitor_analyze": [
             "Lässt den Watcher die wöchentliche Pannenanalyse für CedarLoom/cedarloom ausführen und Plan-Entwürfe anlegen. Standardmäßig aus; nur Ihre Benutzerkonfiguration setzt es."
           ],
-          "alerts_fix": [
+          "flow_triggers_alerts_enabled": [
             "Lässt den Watcher für jede behebbare Dependabot-Warnung selbst einen Fix-Lauf starten statt ein Owner-Issue anzulegen. Standardmäßig aus; braucht alerts."
           ],
           "flow_triggers_maintain_enabled": [
@@ -3085,7 +3086,13 @@
       [
         "link",
         "select",
-        { "repo": ["GitHub"], "releases": ["Neuigkeiten"], "bug": ["Fehler melden"], "other": [["link"]] }
+        {
+          "repo": ["GitHub"],
+          "releases": ["Neuigkeiten"],
+          "bug": ["Fehler melden"],
+          "support": ["Projekt unterstützen"],
+          "other": [["link"]]
+        }
       ]
     ],
     "ui.skip": ["Zum Hauptinhalt springen"],

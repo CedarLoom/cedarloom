@@ -57,7 +57,7 @@ const sample = {
     effects: [],
     parts: [
       {
-        key: 'alerts.fix',
+        key: 'flow.triggers.alerts.enabled',
         on: false,
         default: false,
         layer: 'owner',
@@ -229,7 +229,7 @@ const grouped = [
         model: false,
         effects: [],
         confirmOff: false,
-        parts: [{ key: 'alerts.fix', on: false, source: 'owner', model: true }],
+        parts: [{ key: 'flow.triggers.alerts.enabled', on: false, source: 'owner', model: true }],
       },
     ],
   },

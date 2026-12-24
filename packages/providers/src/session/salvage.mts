@@ -1,6 +1,6 @@
 // What keeps a job's worktree from the built-in session providers' cleanup, and its salvage (docs/providers/session.md#cleanup):
 // with --salvage <folder> cleanup saves that work to the folder, checks the copy byte for byte and only then removes the worktree.
-import { closeSync, constants, copyFileSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -59,16 +59,27 @@ function refusal(worktree: string, git: Git): string | null {
   return null;
 }
 
-// Why cleanup keeps worktree, or null: an unfinished operation, which no salvage takes (salvageable false), uncommitted or untracked
-// paths, or commits that no origin branch holds, as this clone last saw origin. A folder that is gone holds nothing.
+// Whether the checkout is a clone of the job's own: its .git is the git folder itself, and no link to it, as one in a linked worktree could be.
+const ownClone = ({ worktree, gitDir }: Checkout) => lstatSync(join(worktree, '.git'), { throwIfNoEntry: false })?.isDirectory() === true && real(gitDir) === real(join(worktree, '.git'));
+// The refs besides HEAD, as "<object> <ref>", that go with a clone of the job's own and whose commits origin's default branch does not
+// hold; none for a linked worktree, whose clone keeps them. origin's own branches are left out.
+const ownRefs = (at: Checkout, git: Git) => (ownClone(at)
+  ? git('for-each-ref', '--no-merged=refs/remotes/origin/HEAD', '--format=%(objectname) %(refname)').split('\n').filter((line) => line && !line.includes(' refs/remotes/origin/')) : []);
+
+// Why cleanup keeps worktree, or null: an unfinished operation or, in a clone of the job's own, a stash or a linked worktree, which no
+// salvage takes (salvageable false), uncommitted or untracked paths, or commits of HEAD, or in such a clone of any ref, that no origin branch holds, as
+// this clone last saw origin. A folder that is gone holds nothing.
 function held(at: Checkout): { reason: string; salvageable: boolean } | null {
   if (!existsSync(at.worktree)) return null;
   const git = gitOf(at);
   const unfinished = operations(at.worktree, git);
   if (unfinished.length) return { reason: `an unfinished git operation: ${unfinished.join(', ')}`, salvageable: false };
+  const own = ownClone(at);
+  if (own && existsSync(join(at.gitDir, 'worktrees')) && readdirSync(join(at.gitDir, 'worktrees')).length) return { reason: 'its own clone has linked worktrees, which a salvage does not save; remove them', salvageable: false };
+  if (own && git('for-each-ref', 'refs/stash')) return { reason: 'a git stash in its own clone, which a salvage does not save; apply or drop it', salvageable: false };
   const changed = changes(git);
   if (changed.length) return { reason: `uncommitted changes in ${changed.length} paths`, salvageable: true };
-  const unpushed = Number(git('rev-list', '--count', 'HEAD', '--not', '--remotes=origin').trim());
+  const unpushed = Number(git('rev-list', '--count', 'HEAD', ...(own ? ['--all'] : []), '--not', '--remotes=origin').trim());
   if (unpushed) return { reason: `${unpushed} commits that no origin branch holds`, salvageable: true };
   return null;
 }
@@ -88,18 +99,19 @@ function snapshot(at: Checkout, dir: string) {
 // The state of worktree that salvage saved, to compare right before the removal: an edit in between keeps the worktree.
 function state(at: Checkout): string {
   const dir = mkdtempSync(join(tmpdir(), 'cedarloom-salvage-'));
-  try { const { head, tree } = snapshot(at, dir); return `${head} ${tree}`; } finally { rmSync(dir, { recursive: true, force: true }); }
+  try { const { git, head, tree } = snapshot(at, dir); return [`${head} ${tree}`, ...ownRefs(at, git)].join('\n'); } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
 // The clone and branch of a job's worktree, which README.txt names.
 export type Origin = { repo: string; branch: string };
 
-const restore = (job: string, from: Origin, head: string, bundle: boolean, diff: boolean) => `The work of CedarLoom job ${job}, branch ${from.branch} of the clone ${from.repo}, saved before its worktree was removed, at HEAD ${head}.
+const restore = (job: string, from: Origin, head: string, bundle: boolean, diff: boolean, refs: string[]) => `The work of CedarLoom job ${job}, branch ${from.branch} of the clone ${from.repo}, saved before its worktree was removed, at HEAD ${head}.
 Restore it in that clone or another checkout of the same repository:
-${bundle ? `  git fetch <this folder>/commits.bundle HEAD && git checkout --detach FETCH_HEAD\n` : `  git checkout --detach ${head}\n`}${diff ? '  git apply --binary --whitespace=nowarn <this folder>/changes.diff\n' : ''}`;
+${bundle ? `  git fetch <this folder>/commits.bundle HEAD && git checkout --detach FETCH_HEAD\n` : `  git checkout --detach ${head}\n`}${diff ? '  git apply --binary --whitespace=nowarn <this folder>/changes.diff\n' : ''}${refs.length ? `The other branches and tags of its own clone, each below refs/salvage/:
+  git fetch --no-tags <this folder>/refs.bundle 'refs/*:refs/salvage/*'\n` : ''}`;
 
 // Saves the work of worktree to folder, absolute and outside the worktree: commits.bundle, the commits from origin's default branch
-// (origin/HEAD) to HEAD, which keeps merge commits; changes.diff, every changed and untracked file against HEAD, binary ones too;
+// (origin/HEAD) to HEAD, which keeps merge commits; refs.bundle, the same for the other refs of a clone of its own (ownRefs); changes.diff, every changed and untracked file against HEAD, binary ones too;
 // README.txt, how to restore them; state.txt, the state it saved (state()). It refuses, saving nothing, what refusal() names and a copy
 // that does not give back the same tree. It writes into a folder beside folder and renames it at the end. A folder there already, or a
 // folder-<n>, that holds this state is the salvage of an earlier cleanup whose removal did not follow, and it stays; one that holds
@@ -116,7 +128,8 @@ export function salvage(at: Checkout, folder: string, job: string, from: Origin)
   mkdirSync(tmp, { mode: 0o700 });
   try {
     const { git: indexed, head, tree } = snapshot(at, tmp);
-    const saved = `${head} ${tree}`;
+    const refs = ownRefs(at, git);
+    const saved = [`${head} ${tree}`, ...refs].join('\n');
     for (let n = 2, first = folder; existsSync(folder); folder = `${first}-${n++}`) {
       let before = '';
       try { before = readFileSync(join(folder, 'state.txt'), 'utf8'); } catch { /* a folder without state.txt holds another state */ }
@@ -134,6 +147,14 @@ export function salvage(at: Checkout, folder: string, job: string, from: Origin)
       if (!git('bundle', 'list-heads', file).split('\n').includes(`${head} HEAD`)) throw new Error('not salvaged: the bundle does not name HEAD');
       bundle = true;
     }
+    if (refs.length) {
+      const file = join(tmp, 'refs.bundle');
+      git('bundle', 'create', file, ...refs.map((line) => line.slice(line.indexOf(' ') + 1)), '--not', 'refs/remotes/origin/HEAD');
+      git('bundle', 'verify', file);
+      const heads = git('bundle', 'list-heads', file).split('\n');
+      const lost = refs.filter((line) => !heads.includes(line));
+      if (lost.length) throw new Error(`not salvaged: the bundle does not name ${lost.length} branches or tags`);
+    }
     const diff = paths.length > 0;
     if (diff) {
       // --output writes the bytes as git makes them: no Node string, whatever their encoding, and no size limit.
@@ -146,7 +167,7 @@ export function salvage(at: Checkout, folder: string, job: string, from: Origin)
       rmSync(check);
     }
     rmSync(join(tmp, 'index'));
-    writeFileSync(join(tmp, 'README.txt'), restore(job, from, head, bundle, diff), { mode: 0o600 });
+    writeFileSync(join(tmp, 'README.txt'), restore(job, from, head, bundle, diff, refs), { mode: 0o600 });
     writeFileSync(join(tmp, 'state.txt'), saved, { mode: 0o600 });
     renameSync(tmp, folder);
     return { folder, state: saved };
@@ -172,19 +193,20 @@ export function cleanupMode(args: string[]): Mode {
 // salvaged (salvage()) when it holds work. A dry run with work runs only the checks of the salvage that write nothing. A go has
 // proved the worktree clean, or its work saved, through the recorded git folder, so the provider removes it with --force: git's own
 // clean check would run git status through the worktree's .git file.
-// A worktree whose job.json names no absolute gitDir is kept: no git call may fall back to the worktree's own .git file. So is a
-// worktree whose .git is a folder other than its git folder, a repository made in it, which no check here reads. Before a go, a
-// linked worktree's .git file points at its git folder again (repoint), as git worktree remove refuses one that does not point back.
+// A worktree without a known git folder (job.json's gitDir, else gitFolder of worktree.mts) is kept: no git call may fall back to the
+// worktree's own .git file. So is a worktree whose .git is a folder other than its git folder, a repository made in it, which no check
+// here reads. Before a go, a linked worktree's .git file points at its git folder again (repoint), as git worktree remove refuses one
+// that does not point back.
 export function decide(id: string, job: Origin & Checkout, mode: Mode): { out: Kept } | { salvaged?: string } {
   const keep = (reason: string) => ({ out: { job: id, removed: false as const, reason, ...(mode.dryRun ? { dryRun: true as const } : {}) } });
   if (existsSync(job.worktree)) {
-    if (typeof job.gitDir !== 'string' || !isAbsolute(job.gitDir)) return keep('its job.json names no git folder (gitDir); remove its worktree by hand');
+    if (typeof job.gitDir !== 'string' || !isAbsolute(job.gitDir)) return keep(`its job.json names no git folder (gitDir), and ${job.repo} has no worktree at ${job.worktree}; remove that folder by hand`);
     if (lstatSync(join(job.worktree, '.git'), { throwIfNoEntry: false })?.isDirectory() && real(join(job.worktree, '.git')) !== real(job.gitDir)) return keep('its .git is a repository of its own, not the git folder its start recorded');
   }
   const kept = held(job);
   if (mode.dryRun) {
     if (!kept) return { out: { job: id, removed: false, dryRun: true, wouldRemove: true } };
-    const refused = refusal(job.worktree, gitOf(job));
+    const refused = kept.salvageable ? refusal(job.worktree, gitOf(job)) : kept.reason;
     return { out: { job: id, removed: false, dryRun: true, reason: kept.reason, salvage: refused ? `not salvaged: ${refused}` : true } };
   }
   if (!kept) return repoint(job, {});

@@ -1,20 +1,21 @@
 // The subcommand clean: asks the running watcher for its cleanup, or lists what the cleanup would remove.
 import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { type Kept as Refused, PROVIDERS, type Status } from '@cedarloom/contracts/session';
 import { hookFreeGit } from '@cedarloom/shared/git';
-import { finished, lsofPaths, pruneDependencies, retire, salvageDue, unlisted, UNLISTED_PROVIDERS, unlistedKept, walk } from '../cleanup.mts';
+import { finished, jobsAt, lsofPaths, pruneDependencies, pruneUnlisted, quiet, retire, salvageDue, unlisted, UNLISTED_PROVIDERS, unlistedKept, walk } from '../cleanup.mts';
 import { CLEAN_NOW, DIR, HOUR, lead, loader, message, readJobs, readJson, repositoryOf, SALVAGE, type Watcher, WATCHER } from '../common.mts';
 import { provider } from '../starts.mts';
+import { takenBy, unusedFolders, unusedHeld } from '../unused-folders.mts';
 import { wakeNow } from './wake.mts';
 
-// A row of clean --dry-run: one job folder the cleanup covers, its age in days (since its start; for a folder no jobs.json record
+// A row of clean --dry-run: one job folder the cleanup covers, or a folder of the state folder by its name, its age in days (since its start; for a folder no jobs.json record
 // lists, since its last change), the size of its worktree (of the job folder for an unlisted one; null when not read) and what the
 // cleanup would do with it, why.
 type CleanRow = { job: string; repo: string | null; pr: number | null; age: number; bytes: number | null; verdict: 'remove' | 'salvage' | 'prune dependencies' | 'keep'; reason: string };
 
 // The cleanup's verdict on each job folder it covers (cleanup), changing nothing: each jobs.json job, then each job folder of
-// UNLISTED_PROVIDERS that no record lists. A built-in provider answers through its cleanup's --dry-run; an extension session provider, whose
+// UNLISTED_PROVIDERS that no record lists, then each folder of the state folder that no part of CedarLoom uses. A built-in provider answers through its cleanup's --dry-run; an extension session provider, whose
 // cleanup may not know that flag, is not asked.
 export function cleanPlan(): CleanRow[] {
   const now = Date.now(), day = 24 * HOUR;
@@ -23,6 +24,11 @@ export function cleanPlan(): CleanRow[] {
   const date = (time: number) => new Date(time).toISOString().slice(0, 10);
   let open: string[] | undefined;
   try { open = lsofPaths(); } catch { open = undefined; }
+  // The verdict on dependency folders that would go.
+  const pruned = (found: { bytes: number }[]): [CleanRow['verdict'], string] => {
+    const folders = `${found.length} dependency folders, ${found.reduce((sum, d) => sum + d.bytes, 0)} bytes`;
+    return open ? ['prune dependencies', folders] : ['keep', `${folders}, kept: no lsof to see the processes that hold them`];
+  };
   const { jobs } = readJobs();
   const rows: CleanRow[] = [];
   for (const job of jobs.filter((j) => !j.continued)) {
@@ -44,24 +50,39 @@ export function cleanPlan(): CleanRow[] {
         continue;
       }
       const dependencies = s.worktree && finished(job, s.status) ? pruneDependencies(job, s.status, s.worktree, s.sandbox, s.repo, hookFreeGit(s.worktree), open ?? [], false).removed : [];
-      const folders = `${dependencies.length} dependency folders, ${dependencies.reduce((sum, d) => sum + d.bytes, 0)} bytes`;
-      if (dependencies.length) row(bytes, open ? 'prune dependencies' : 'keep', open ? folders : `${folders}, kept: no lsof to see the processes that hold them`);
+      if (dependencies.length) row(bytes, ...pruned(dependencies));
       else row(bytes, 'keep', pr && !job.closed ? `its pull request is ${pr.state.toLowerCase()}` : finished(job, s.status) ? `ended; it goes ${days} days after its start` : `the worker is ${s.status}`);
     } catch (e) { row(null, 'keep', `not checked: ${message(e)}`); }
   }
   const { daysKept } = loader();
   const listed = new Set(jobs.map((j) => j.job));
+  const roots = PROVIDERS.map((name) => join(DIR, '..', 'session', name));
   for (const name of UNLISTED_PROVIDERS) {
-    for (const { job, dir, changed } of unlisted(join(DIR, '..', 'session', name), listed)) {
-      let last = now;
+    const root = join(DIR, '..', 'session', name);
+    for (const { job, dir, changed, made } of unlisted(root, listed)) {
+      let last = now, keep: string | undefined;
       const row = (verdict: CleanRow['verdict'], reason: string) => rows.push({ job, repo: null, pr: null, age: Math.floor((now - last) / day), bytes: size(dir), verdict, reason });
       try {
         last = changed();
-        if (now - last < unlistedKept(daysKept)) { row('keep', `no jobs.json record lists it; it goes ${daysKept} days after its last change`); continue; }
-        const out = dry(name, job);
-        row(out.wouldRemove ? 'remove' : 'keep', out.wouldRemove ? 'no jobs.json record lists it' : out.reason ?? 'refused');
-      } catch (e) { row('keep', `not checked: ${message(e)}`); }
+        const own = made();
+        if (now - last < unlistedKept(daysKept)) keep = `no jobs.json record lists it; it goes ${daysKept} days after its last change`;
+        else {
+          const out = dry(name, job);
+          if (out.wouldRemove) { row('remove', 'no jobs.json record lists it'); continue; }
+          if (out.salvage === true && quiet(own, now, daysKept, () => open)) { row('salvage', `no jobs.json record lists it; ${out.reason}, saved to ${join(SALVAGE, job)} first`); continue; }
+          keep = [out.reason ?? 'refused', ...(out.salvage === true ? [`salvaged ${daysKept} days after the last change in its worktree`] : typeof out.salvage === 'string' ? [out.salvage] : [])].join('; ');
+        }
+        const dependencies = own ? pruneUnlisted(job, own, root, () => jobsAt(roots), listed, (id) => provider(name, 'status', id) as Status, () => open ?? [], false).removed : [];
+        if (dependencies.length) row(...pruned(dependencies)); else row('keep', keep);
+      } catch (e) { row('keep', keep ?? `not checked: ${message(e)}`); }
     }
+  }
+  for (const folder of unusedFolders(join(DIR, '..'))) {
+    const row = (verdict: CleanRow['verdict'], reason: string, age: number) => rows.push({ job: basename(folder), repo: null, pr: null, age, bytes: size(folder), verdict, reason });
+    try {
+      const why = open ? unusedHeld(folder, { now, daysKept, held: open, taken: takenBy(roots, []) })?.why ?? null : 'the open files were not read';
+      row(why === null ? 'salvage' : 'keep', why ?? `no part of CedarLoom uses ${folder}; cedarloom clean moves it to ${SALVAGE}, the daily cleanup leaves it`, Math.floor((now - walk(folder).newest) / day));
+    } catch (e) { row('keep', `not checked: ${message(e)}`, 0); }
   }
   return rows;
 }

@@ -402,6 +402,12 @@ importers:
         specifier: 'catalog:'
         version: 7.1.2
 
+  cli:
+    dependencies:
+      ccusage:
+        specifier: 20.1.3
+        version: 20.1.3
+
   packages/bench: {}
 
   packages/config: {}
@@ -539,6 +545,36 @@ packages:
   '@biomejs/cli-win32-x64@2.6.11':
     resolution: {integrity: sha512-437Nx3EftvyX0c6HwOPmtehmgjLR5sROsNEilp7sb+6rUmYPTjItsC6AG+Cuhp/xbgi0deMQ9+lyo1CKvxwHJQ==}
     engines: {node: '>=14.21.3'}
+    cpu: [x64]
+    os: [win32]
+
+  '@ccusage/ccusage-darwin-arm64@20.1.3':
+    resolution: {integrity: sha512-+T05MIc4ksQl5miey/eUNYMQp1yMhGavmLqh1bwknVHvyrsqpnEhbGV0ssHyuolsriYHo4gjzRzv2hQIqvb1Og==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@ccusage/ccusage-darwin-x64@20.1.3':
+    resolution: {integrity: sha512-oebo4lfEm1EDoHp0AR6WP/CELGV2xCYPb9lv/V+HFsohCBVTmIsh4uuK0zJFZWmglGlVIdS+4qB7OUer/ekMVQ==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@ccusage/ccusage-linux-arm64@20.1.3':
+    resolution: {integrity: sha512-a0ciVinNMczbQo6kYeggfrBl5jJbXkkHvEZRb3uG9NjV5io59gq3C+Qe/HFxxM/L2uAg6jQJ5keDGMzKLo1POQ==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@ccusage/ccusage-linux-x64@20.1.3':
+    resolution: {integrity: sha512-m5x46f+sCms6EIKx+QIns5yRcsXQBenQVU73H8fcXItBBsSW/W581lOqCBBx2g97JH4grmCPTou1TICAY+8uyw==}
+    cpu: [x64]
+    os: [linux]
+
+  '@ccusage/ccusage-win32-arm64@20.1.3':
+    resolution: {integrity: sha512-jyOm0y001wJYkgqTTxQ2iJE5Mqamtu6GwoIAwZCV+mAeUE1Q9G4PmglI9wenx4BNJGse5vBCn72PHmUl/BoycA==}
+    cpu: [arm64]
+    os: [win32]
+
+  '@ccusage/ccusage-win32-x64@20.1.3':
+    resolution: {integrity: sha512-dGRskmUcFBKiykn0jC1EQfo9/7FX8begkCZl3LfncRswR/EEj/v9CiA1Ku857PUNyDB+h/NEQQK+qFtUGB6VHA==}
     cpu: [x64]
     os: [win32]
 
@@ -1519,6 +1555,10 @@ packages:
     resolution: {integrity: sha512-Gmy6FhYlCY7uOElZUSbxo2UCDH8owEk996gkbrpsgGtrJLM3J7jGxl9Ic7Qwwj4ivOE5AWZWRMecDdF7hqGjFA==}
     engines: {node: '>=10'}
 
+  ccusage@20.1.3:
+    resolution: {integrity: sha512-s76173gBeF5uBeQJjqDgfxH24O6iLNAxmU1lS0dhIuXGo44lljUflBv6fDGn0uKA8vJjuSUJt76topodKrU3Vg==}
+    hasBin: true
+
   chai@6.3.0:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
     engines: {node: '>=18'}
@@ -2482,6 +2522,24 @@ snapshots:
   '@biomejs/cli-win32-x64@2.6.11':
     optional: true
 
+  '@ccusage/ccusage-darwin-arm64@20.1.3':
+    optional: true
+
+  '@ccusage/ccusage-darwin-x64@20.1.3':
+    optional: true
+
+  '@ccusage/ccusage-linux-arm64@20.1.3':
+    optional: true
+
+  '@ccusage/ccusage-linux-x64@20.1.3':
+    optional: true
+
+  '@ccusage/ccusage-win32-arm64@20.1.3':
+    optional: true
+
+  '@ccusage/ccusage-win32-x64@20.1.3':
+    optional: true
+
   '@cedarloom/brand@1.0.0': {}
 
   '@cedarloom/skills@0.10.0': {}
@@ -3206,6 +3264,15 @@ snapshots:
       balanced-match: 1.0.2
 
   camelcase@6.3.0: {}
+
+  ccusage@20.1.3:
+    optionalDependencies:
+      '@ccusage/ccusage-darwin-arm64': 20.1.3
+      '@ccusage/ccusage-darwin-x64': 20.1.3
+      '@ccusage/ccusage-linux-arm64': 20.1.3
+      '@ccusage/ccusage-linux-x64': 20.1.3
+      '@ccusage/ccusage-win32-arm64': 20.1.3
+      '@ccusage/ccusage-win32-x64': 20.1.3
 
   chai@6.3.0: {}
 

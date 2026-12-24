@@ -62,9 +62,9 @@ test('guard: the repair it names is its host\'s own: cedarloom update, and for O
   // Its real path, as the guard names its own folder.
   const root = realpathSync(broken('throws at import'));
   const reason = (args: string[]) => JSON.parse(run(join(root, 'hooks/guard/guard.mts'), args, input).stdout).hookSpecificOutput.permissionDecisionReason;
-  for (const args of [[], ['--agent', 'codex'], ['--agent', 'antigravity']]) assert.match(reason(args), /Run `cedarloom update` to repair it\.$/);
+  for (const args of [[], ['--agent', 'codex'], ['--agent', 'antigravity']]) assert.match(reason(args), /Run `cedarloom update` to repair it\. \[guard-error\]$/);
   const opencode = reason(['--agent', 'opencode']);
-  assert.ok(opencode.endsWith(`Run \`git -C "${root}" restore . && git -C "${root}" pull\` to repair it.`), opencode);
+  assert.ok(opencode.endsWith(`Run \`git -C "${root}" restore . && git -C "${root}" pull\` to repair it. [guard-error]`), opencode);
   assert.ok(!opencode.includes('cedarloom update'), opencode);
 });
 

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { analyzeBrief, analyzeDue, skipped, toFile } from '../src/analyze.mts';
 
 // Machine time; 12 December 2026 is a Saturday.
-const at = (day, hours, minutes = 0) => new Date(2026, 11, day, hours, minutes).getTime();
+const at = (day: number, hours: number, minutes = 0) => new Date(2026, 11, day, hours, minutes).getTime();
 
 test('analyze off: no run is due while monitor.analyze is off or for a repository other than CedarLoom/cedarloom', () => {
   const last = at(5, 4, 3);
@@ -30,8 +30,8 @@ test('analyze brief: it holds the mishap list, each cause file, the measures and
   assert.ok(redacted.includes('"merges": 4'));
 });
 
-const spec = (goal) => `**Goal:** ${goal}\n\n**Why:** Seen 4 times this week.\n\n**Done when:**\n- The guard lets a heredoc pass. Check: \`node --test packages/guard/test/guard.test.mts\`\n\n**Size:** S`;
-const draft = (slug, goal = 'The guard accepts a quoted heredoc.') => ({ slug, title: `fix: ${slug}`, body: spec(goal) });
+const spec = (goal: string) => `**Goal:** ${goal}\n\n**Why:** Seen 4 times this week.\n\n**Done when:**\n- The guard lets a heredoc pass. Check: \`node --test packages/guard/test/guard.test.mts\`\n\n**Size:** S`;
+const draft = (slug: string, goal = 'The guard accepts a quoted heredoc.') => ({ slug, title: `fix: ${slug}`, body: spec(goal) });
 
 test('analyze skips: a known cause is left out, and a fourth, unready, private or unknown draft is not filed', () => {
   const causes = [
@@ -56,7 +56,7 @@ test('analyze skips: a known cause is left out, and a fourth, unready, private o
     ['nobody-recorded-this', 'over the cap of 3 drafts'], ['lost-label', 'over the cap of 3 drafts'],
   ]);
   // Within the cap: a local path, a private repository, an unknown cause and a second draft of one cause are not filed.
-  const within = (d) => toFile([draft('guard-refuses-heredoc'), d], { causes: slugs, skip, private: ['acme/secret-app', 'secret-app'] }).dropped.map((x) => x.why);
+  const within = (d: ReturnType<typeof draft>) => toFile([draft('guard-refuses-heredoc'), d], { causes: slugs, skip, private: ['acme/secret-app', 'secret-app'] }).dropped.map((x) => x.why);
   assert.deepEqual(within(draft('lost-label', 'Labels survive in /Users/me/work.')), ['names a local path']);
   assert.deepEqual(within(draft('lost-label', 'Labels survive in /tmp/claude-1000/x.')), ['names a local path']);
   assert.deepEqual(within(draft('lost-label', 'Labels survive, as @alice saw.')), ['mentions a login']);

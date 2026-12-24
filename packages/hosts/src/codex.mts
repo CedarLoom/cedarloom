@@ -48,6 +48,7 @@ export const codex = {
   envVersion: () => null,
   stateFolder: (env) => env['CODEX_HOME'] || join(env['HOME'] || homedir(), '.codex'),
   noMainInterface: null,
+  scratch: null,
   stateVar: 'CODEX_HOME',
   workerSettings: false,
   ownSandbox: true,

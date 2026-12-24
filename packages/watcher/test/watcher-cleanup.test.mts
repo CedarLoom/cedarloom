@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { stagedSkills } from '../../shared/test/bundled.mts';
 import { jobContainers, removeContainers, removeFolderImages } from '@cedarloom/providers/session/containers';
 import { hookFreeGit } from '@cedarloom/shared/git';
-import { cleanAgentWorktrees, cleanBranches, cleanupDue, cleanUnlisted, heldPaths, jobsAt, mergedLookup, projectGone, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepCompileCache, sweepSessions, walk } from '../src/cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, cleanupDue, heldPaths, jobsAt, mergedLookup, projectGone, pruneDependencies, pruneUnlisted, retain, retire, salvageDue, staleContainers, sweepCompileCache, sweepConversations, sweepSessions, unlisted, walk } from '../src/cleanup.mts';
 import { readLog, rotate } from '@cedarloom/shared/log';
 import { decide, salvage } from '@cedarloom/providers/session/salvage';
 import { clonedRepo, gitAt, initRepo, plainJob } from '../../shared/test/git-repo.mts';
@@ -433,6 +433,43 @@ test('watcher cleanup: a session open in a profile an accounts provider named ke
   for (const session of [open, past]) assert.ok(existsSync(join(modules(session), 'dep', 'f')), session);
 });
 
+test('watcher cleanup: a conversation\'s scratch folder is emptied 3 days after its last change, or 30 without another file, and the conversation, an open one and links stay', (t) => {
+  const brain = join(realpathSync(mkdtempSync(join(tmpdir(), 'watcher-brain-'))), 'brain');
+  const id = (n) => `0000000${n}-0000-4000-8000-000000000000`;
+  const outside = join(brain, '..', 'outside');
+  fill(outside);
+  for (const n of [1, 2, 3, 4]) fill(join(brain, id(n), 'scratch', 'deep'));
+  for (const n of [1, 2]) fill(join(brain, id(n), '.system_generated', 'logs'), 'transcript.jsonl');
+  fill(join(brain, id(1)), 'plan.md');
+  symlinkSync(outside, join(brain, id(1), 'scratch', 'link'));
+  // One whose transcript just changed, one whose scratch folder is a link, and a folder of another name.
+  fill(join(brain, id(5), 'scratch'));
+  fill(join(brain, id(5)), 'transcript.jsonl');
+  mkdirSync(join(brain, id(6)));
+  symlinkSync(outside, join(brain, id(6), 'scratch'));
+  fill(join(brain, 'other', 'scratch'));
+  // A conversation moved elsewhere behind a link, and one that cannot be read, which stops no other.
+  fill(join(outside, 'moved', 'scratch'));
+  fill(join(outside, 'moved'), 'transcript.jsonl');
+  symlinkSync(join(outside, 'moved'), join(brain, id(7)));
+  // Root can read it.
+  const locked = join(brain, id(0), 'locked');
+  if (process.getuid?.() !== 0) { fill(join(brain, id(0), 'scratch')); fill(locked); chmodSync(locked, 0); t.after(() => chmodSync(locked, 0o700)); }
+  // Antigravity holds the database of an open conversation, beside brain.
+  const held = [join(brain, '..', 'conversations', `${id(2)}.db`), join(brain, id(3), 'scratch', 'deep', 'f')];
+  const sweep = (days) => {
+    const now = Date.now() + days * 86_400_000;
+    utimesSync(join(brain, id(5), 'transcript.jsonl'), new Date(now), new Date(now));
+    return sweepConversations(brain, 'scratch', held, now, () => []).removed.map((r) => r.path);
+  };
+  assert.deepEqual(sweep(2), []);
+  assert.deepEqual(sweep(4), [join(brain, id(1), 'scratch')]);
+  assert.deepEqual(readdirSync(join(brain, id(1))).sort(), ['.system_generated', 'plan.md', 'scratch']);
+  assert.deepEqual(readdirSync(join(brain, id(1), 'scratch')), []);
+  assert.deepEqual(sweep(31), [join(brain, id(4), 'scratch')]);
+  for (const path of [join(outside, 'f'), join(outside, 'moved', 'scratch', 'f'), ...(existsSync(locked) ? [join(brain, id(0), 'scratch', 'f')] : []), join(brain, id(2), 'scratch', 'deep', 'f'), join(brain, id(3), 'scratch', 'deep', 'f'), join(brain, id(5), 'scratch', 'f'), join(brain, 'other', 'scratch', 'f')]) assert.ok(existsSync(path), path);
+});
+
 test('watcher cleanup: a hard link made or removed is no change of a clone\'s object, and one of any other file is', () => {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-links-')));
   const objects = join(base, '.git', 'objects', 'ab'), old = new Date('2026-01-01');
@@ -679,7 +716,7 @@ test('watcher cleanup: a disk at or below the floor gets a cleanup at the next p
   assert.equal(due(at(3, 30), at(4), 5), 'daily');
 });
 
-test('watcher cleanup: an unlisted job folder goes through the provider once daysKept days old; a dirty, a young and a listed one stay', () => {
+test('watcher cleanup: an unlisted job folder goes through the provider once daysKept days old, its work salvaged once no file in it changed for as long; one with a fresh edit, a young and a listed one stay', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-unlisted-')));
   const repo = join(root, 'clone');
   mkdirSync(repo);
@@ -702,11 +739,65 @@ test('watcher cleanup: an unlisted job folder goes through the provider once day
   const dirty = folder('00000000-0000-4000-8000-000000000002', 8, true);
   const young = folder('00000000-0000-4000-8000-000000000003', 6);
   const listed = folder('00000000-0000-4000-8000-000000000004', 8);
-  const remove = (id) => JSON.parse(spawnSync(process.execPath, [join(import.meta.dirname, '../../providers/src/session/plain.mts'), 'cleanup', id], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state') }, encoding: 'utf8' }).stdout);
-  const result = cleanUnlisted(jobs, new Set([listed]), now, 7, remove);
+  const salvage = join(root, 'salvage');
+  const remove = (id, salvaged) => JSON.parse(spawnSync(process.execPath, [join(import.meta.dirname, '../../providers/src/session/plain.mts'), 'cleanup', id, ...(salvaged ? ['--salvage', join(salvage, id)] : [])], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state') }, encoding: 'utf8' }).stdout);
+  git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  const result = cleanUnlisted(jobs, new Set([listed]), now, 7, () => [], remove);
   assert.deepEqual(result.removed, [clean]);
   assert.deepEqual(result.kept.map((k) => k.job), [dirty]);
   assert.deepEqual([clean, dirty, young, listed].map((job) => existsSync(join(jobs, job))), [false, true, true, true]);
+  assert.equal(readFileSync(join(jobs, dirty, 'worktree', 'notes.txt'), 'utf8'), 'only here\n');
+  // Eight days on: a file's change time cannot be set back, so the clock moves instead.
+  const later = (held) => cleanUnlisted(jobs, new Set([listed, young]), now + 8 * 86_400_000, 7, () => held, remove);
+  for (const held of [undefined, [join(jobs, dirty, 'worktree')]]) assert.deepEqual(later(held).removed, []);
+  // A commit of today changes no file in the worktree.
+  const gitDir = join(repo, '.git', 'worktrees', 'worktree1');
+  const at = (days) => utimesSync(join(gitDir, 'index'), (now + days * 86_400_000) / 1000, (now + days * 86_400_000) / 1000);
+  assert.ok(existsSync(join(gitDir, 'index')));
+  at(7);
+  assert.deepEqual(later([]).removed, []);
+  at(0);
+  // Its last checkout or commit counts as its entry says, and not when a gc of the clone rewrote the file.
+  const log = join(gitDir, 'logs', 'HEAD'), entries = readFileSync(log, 'utf8');
+  writeFileSync(log, entries.replace(/> \d+ (?=[^\n]*\n$)/, `> ${Math.floor(now / 1000) + 7 * 86_400} `));
+  assert.deepEqual(later([]).removed, []);
+  writeFileSync(log, entries);
+  utimesSync(log, now / 1000 + 7 * 86_400, now / 1000 + 7 * 86_400);
+  assert.deepEqual(later([]), { removed: [dirty], kept: [] });
+  assert.match(readFileSync(join(salvage, dirty, 'changes.diff'), 'utf8'), /\+only here/);
+  assert.equal(existsSync(join(jobs, dirty)), false);
+});
+
+test('watcher cleanup: an unlisted job whose worker ended loses its dependency folders, unless a process holds one, a listed or a running job uses the worktree, or it runs itself', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-unlisted-deps-')));
+  const clone = clonedRepo(root);
+  const worktree = join(`${clone}.worktrees`, 'slot'), elsewhere = join(root, 'checkout');
+  for (const at of [worktree, elsewhere]) gitAt(clone)('worktree', 'add', '-q', '--detach', at, 'origin/main');
+  writeFileSync(join(clone, '.git', 'info', 'exclude'), 'node_modules/\n.env\n');
+  const modules = join(worktree, 'node_modules');
+  fill(join(modules, 'dep'));
+  writeFileSync(join(worktree, '.env'), 'only here\n');
+  const starting = join(root, 'starting');
+  mkdirSync(starting);
+  const prune = ({ holders = [], listed = [], held = [], status = {}, unread = [], at = worktree } = {}) => pruneUnlisted('a', { worktree: at, repo: clone }, 'plain', () => ({ jobsOf: () => [{ root: 'plain', id: 'a' }, ...holders], unread }), new Set(listed), (id) => ({ job: id, status: status[id] ?? 'done', worktree }), () => held).removed.map((r) => r.path);
+  const other = [{ root: 'plain', id: 'b' }];
+  assert.deepEqual(prune({ held: [join(modules, 'dep', 'f')] }), []);
+  assert.deepEqual(prune({ holders: other, listed: ['b'] }), []);
+  assert.deepEqual(prune({ holders: other, status: { b: 'running' } }), []);
+  assert.deepEqual(prune({ holders: [{ root: 'orca', id: 'b' }] }), []);
+  assert.deepEqual(prune({ status: { a: 'running' } }), []);
+  assert.deepEqual(prune({ unread: [starting] }), []);
+  // A linked worktree where no start makes one is the user's own.
+  fill(join(elsewhere, 'node_modules'));
+  assert.deepEqual(prune({ at: elsewhere }), []);
+  assert.ok(existsSync(join(modules, 'dep', 'f')) && existsSync(join(elsewhere, 'node_modules', 'f')));
+  assert.deepEqual(prune({ holders: other }), [modules]);
+  assert.deepEqual([existsSync(modules), readFileSync(join(worktree, '.env'), 'utf8')], [false, 'only here\n']);
+  // A worktree its caller made is none of the job's.
+  const jobs = join(root, 'jobs'), id = '00000000-0000-4000-8000-000000000001';
+  mkdirSync(join(jobs, id), { recursive: true });
+  const made = (given) => { writeFileSync(join(jobs, id, 'job.json'), JSON.stringify({ worktree, ...given })); return unlisted(jobs, new Set())[0].made(); };
+  assert.deepEqual([made({ given: '2026-12-01T00:00:00Z' }), made({})], [null, { worktree }]);
 });
 
 // A Podman in root/bin first on PATH that lists and inspects from the engine.json it returns, and logs each rm, rmi and volume rm
@@ -910,7 +1001,7 @@ test('watcher cleanup: a watched repository whose path is a linked worktree keep
   Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: join(root, 'bin'), HOME: root, CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
   mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
   const { cleanup } = await import('../src/poll/daily-cleanup.mts');
-  cleanup([['o/app', join(root, 'linked')]], 7, false, 'podman');
+  cleanup([['o/app', join(root, 'linked')]], 7, false, 'podman', 'daily');
   assert.deepEqual([readFileSync(`${state}.rmi`, 'utf8'), readFileSync(`${state}.volume`, 'utf8')], ['localhost/cedarloom-gone-0000abcd:k\n', 'cedarloom-gone-0000abcd-packages\n']);
 });
 
@@ -952,18 +1043,18 @@ test('watcher cleanup: the daily detect records the mishaps of the watcher\'s fi
   t.after(() => { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
   Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: join(root, 'bin'), HOME: root, CLAUDE_CODE_TMPDIR: join(root, 'scratch'), CEDARLOOM_SKILLS_DIR: stagedSkills() });
   const { cleanup } = await import('../src/poll/daily-cleanup.mts');
-  cleanup([], 7, false, null);
+  cleanup([], 7, false, null, 'daily');
   // The run of a low disk leaves the detectors to the daily one, and its log says what it freed.
   const { DIR } = await import('../src/common.mts');
   mkdirSync(DIR, { recursive: true });
   const lines = [];
   const printed = t.mock.method(console, 'log', (line) => { lines.push(line); });
-  cleanup([], 7, true, null, true);
+  cleanup([], 7, true, null, 'low disk');
   printed.mock.restore();
   assert.equal(existsSync(mishaps), false);
   assert.match(lines[0], /cleanup started: low disk$/);
-  assert.match(lines.at(-1), /cleanup done: freed \d+\.\d GiB, \d+\.\d GiB free$/);
-  cleanup([], 7, true, null);
+  assert.match(lines.at(-1), /cleanup done: freed \d+\.\d GiB, \d+\.\d GiB free; left on disk: job folders /);
+  cleanup([], 7, true, null, 'daily');
   assert.equal(existsSync(join(mishaps, 'worker-ends-failed.md')), true);
 });
 

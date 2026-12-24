@@ -23,7 +23,7 @@ import { type Decision, hasLabel, isOwnAuthor, type Pr } from '../records/pull-r
 import { prKeys, prTaken } from '../records/takes.mts';
 import { gateDecision, type GateHolder, takeMoved, unsandboxed } from '../run-journal.mts';
 import { openFlowRuns, runsNoReviews } from '../runs/facts.mts';
-import { pickAt, pickTemplate } from '../runs/plan.mts';
+import { pickAt, pickFlow } from '../runs/plan.mts';
 import { markStopped, provider } from '../starts.mts';
 import { movedReviews, reviewAfterOf } from '../starts/brief.mts';
 import { asPending, type Lost, rerunLost } from '../starts/lost-runner.mts';
@@ -92,7 +92,7 @@ function pullOf(r: RepoPoll, pr: Pr): PullPoll {
   const reviewAfter = (): Risk | null => {
     const risk = ours && !noReviews ? reviewAfterOf(riskOf(), cfg) : null;
     if (risk === null || flowRuns.length || poll.jobs.some((j) => isJobOf(repo, pr, j) && j.stage === 'review')) return risk;
-    try { return runsNoReviews(pickTemplate(cfg.flow, { risk, repo, paths: [], labels: pr.labels.map((l) => l.name) }, pickAt(clone(), base, repo))) ? null : risk; } catch (e) {
+    try { return runsNoReviews(pickFlow(cfg, 'implement', { risk, repo, paths: [], labels: pr.labels.map((l) => l.name) }, pickAt(clone(), base, repo))) ? null : risk; } catch (e) {
       note(poll, `${at} flow`, `not picked, its review stays: ${message(e)}`, 'warn');
       return risk;
     }

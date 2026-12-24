@@ -15,7 +15,7 @@ Read the area guide before changing its area:
 - [UI tests and screenshots](docs/agents/ui-tests.md): Playwright e2e, screenshot baselines, showcase images, site app pages.
 - [Messages](docs/agents/messages.md): `en.po` and `de.po` catalogs, compiling messages, locale selection.
 - [Layers](docs/agents/layers.md): package layers, allowed imports and how typecheck and Oxlint enforce them.
-- [Coverage, gates and licenses](docs/agents/gates.md): coverage floors, dependency and license gates.
+- [Gates and licenses](docs/agents/gates.md): dependency and license gates.
 
 ## Code
 
@@ -27,10 +27,6 @@ Read the area guide before changing its area:
 - Typed findings, refusals and API errors carry codes and parameters, never text. Edit `en.po` and `de.po` together, run the package's `messages` script and commit generated files ([Messages](docs/agents/messages.md)).
 - Remove code your change made unused. Leave unrelated code, comments and formatting untouched; report unrelated dead code.
 - Comment only where code cannot say it: one line, why, not how.
-
-## Tests
-
-- Coverage floors are fixed at 80 percent (`pnpm run test` and `changed-coverage`; [Coverage, gates and licenses](docs/agents/gates.md)). Never write a test only to reach a floor.
 
 ## Public content
 

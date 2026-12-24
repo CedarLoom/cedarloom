@@ -29,7 +29,7 @@ const run = (name, conclusion) => ({ name, workflow: 'ci', state: conclusion ? '
 const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', checks: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
 const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'], reviewBots: ['rabbit[bot]'] };
 const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, body, at, ...(state ? { state } : {}) });
-const ctx = (over = {}) => ({ threads: () => [], rules: () => ({ violations: [], unchecked: [] }), texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], redHeads: () => [], contains: () => true, self: 'me', codeOwners: [], fixBots: () => true, followUps: 2, labels: LABELS, ...over });
+const ctx = (over = {}) => ({ threads: () => [], rules: () => ({ violations: [], unchecked: [] }), texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], fixBots: () => true, followUps: 2, labels: LABELS, ...over });
 const red = { checks: [run('checks', 'FAILURE')] };
 const [PLEASE, CHANGESETS] = RELEASE_PROVIDERS;
 // What a release pull request is to actions.release: of provider, the owner's or passed.
@@ -165,44 +165,30 @@ test('watch: a pull request that would merge waits while the default branch is r
   assert.equal(decide(pr({ labels: [{ name: 'cl:needs-human' }] }), ctx({ ...head('FAILURE'), adoptedRed: 7 })).action, 'skip');
 });
 
-test('watch: on a red default branch a pull request whose checks pass every check failing there merges as its fix, and only the watcher\'s own fix job at a head it left passes the owner-only hold', () => {
+test('watch: on a red default branch a pull request whose checks pass every check failing there merges as its fix, and the watcher\'s own fix run\'s pull request merges as its own', () => {
   const failing = (failed, over = {}) => ({ defaultHead: { oid: 'b'.repeat(40), state: 'FAILURE', failed }, redFixes: ['cedarloom/red-bbbbbbb'], ...over });
   const checks = (...list) => ({ checks: list });
   const keys = ['run\nunit\nci'];
-  const pick = (d) => [d.action, d.fix, d.pass];
+  const pick = (d) => [d.action, d.fix];
   // Anyone's green pull request whose head holds the red commit and that passes the failing check merges as the fix by its checks;
   // one that lacks it, only skips it, or whose head does not hold the red commit (its runs never tested it) waits.
-  assert.deepEqual(pick(decide(pr(checks(run('unit', 'SUCCESS'))), ctx(failing(keys)))), ['merge', 'checks', undefined]);
+  assert.deepEqual(pick(decide(pr(checks(run('unit', 'SUCCESS'))), ctx(failing(keys)))), ['merge', 'checks']);
   // Covering the failing checks takes no review gate off, nor does being the watcher's own fix job: it merges once its verdicts are valid.
   const unreviewed = () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: 2 });
   const reviewed = () => ({ standing: { valid: true, failed: false, recheck: null }, fixRounds: 2 });
   assert.equal(decide(pr(checks(run('unit', 'SUCCESS'))), ctx(failing(keys, { review: unreviewed }))).action, 'review');
   assert.equal(decide(pr({ headRefName: 'cedarloom/red-bbbbbbb', ...checks(run('unit', 'SUCCESS')) }), ctx(failing(keys, { review: unreviewed }))).action, 'review');
-  assert.deepEqual(pick(decide(pr({ headRefName: 'cedarloom/red-bbbbbbb', ...checks(run('unit', 'SUCCESS')) }), ctx(failing(keys, { review: reviewed, redHeads: () => [HEAD] })))), ['merge', 'own', true]);
-  assert.deepEqual(pick(decide(pr(checks(run('build', 'SUCCESS'))), ctx(failing(keys)))), ['wait', undefined, undefined]);
-  assert.deepEqual(pick(decide(pr(checks(run('unit', 'SKIPPED'))), ctx(failing(keys)))), ['wait', undefined, undefined]);
-  assert.deepEqual(pick(decide(pr(checks(run('unit', 'SUCCESS'))), ctx(failing(keys, { contains: () => false })))), ['wait', undefined, undefined]);
+  assert.deepEqual(pick(decide(pr({ headRefName: 'cedarloom/red-bbbbbbb', ...checks(run('unit', 'SUCCESS')) }), ctx(failing(keys, { review: reviewed })))), ['merge', 'own']);
+  assert.deepEqual(pick(decide(pr(checks(run('build', 'SUCCESS'))), ctx(failing(keys)))), ['wait', undefined]);
+  assert.deepEqual(pick(decide(pr(checks(run('unit', 'SKIPPED'))), ctx(failing(keys)))), ['wait', undefined]);
+  assert.deepEqual(pick(decide(pr(checks(run('unit', 'SUCCESS'))), ctx(failing(keys, { contains: () => false })))), ['wait', undefined]);
   // A failing commit status or app check run counts for none: any token may write one.
   for (const workflow of [null, '']) assert.equal(decide(pr(checks({ ...run('unit', 'SUCCESS'), workflow })), ctx(failing([workflow === null ? 'status\nunit' : 'run\nunit\n']))).action, 'wait', String(workflow));
   // Failed checks not read (null, also while one is pending) or none named cover nothing.
   assert.equal(decide(pr(checks(run('unit', 'SUCCESS'))), ctx(failing(null))).action, 'wait');
   assert.equal(decide(pr(checks(run('unit', 'SUCCESS'))), ctx(failing([]))).action, 'wait');
-  // The watcher's own fix job gets pass only at a head its own work left and when it passes the failing check; otherwise it merges as its own fix without it.
-  const own = { headRefName: 'cedarloom/red-bbbbbbb' };
-  const left = { redHeads: () => [HEAD] };
-  assert.deepEqual(pick(decide(pr({ ...own, ...checks(run('unit', 'SUCCESS')) }), ctx(failing(keys, left)))), ['merge', 'own', true]);
-  assert.deepEqual(pick(decide(pr({ ...own, ...checks(run('unit', 'SUCCESS')) }), ctx(failing(keys)))), ['merge', 'own', undefined]);
-  assert.deepEqual(pick(decide(pr({ ...own, ...checks(run('build', 'SUCCESS')) }), ctx(failing(keys, left)))), ['merge', 'own', undefined]);
-  // With pass, the built-in and config sensitive paths merge, named in passed; an unquotable path, a file that defines the checks
-  // and a weakened test still hold.
-  const file = (path, over = {}) => ({ path, previousPath: null, status: 'modified', additions: 1, patch: '@@ -1 +1 @@\n+x', ...over });
-  const owned = [file('.github/CODEOWNERS'), file('src/billing/pay.ts')];
-  assert.deepEqual(mergeHold(owned, [], [], ['src/billing'], { sensitive: 'always', owned: lists(), merge: 'always' }, true), { owner: null, taken: null, passed: 'sensitive paths .github/CODEOWNERS, src/billing/pay.ts', took: [] });
-  assert.deepEqual(mergeHold(owned, [], [], ['src/billing'], { sensitive: 'always', owned: lists(), merge: 'always' }), { owner: 'sensitive paths .github/CODEOWNERS, src/billing/pay.ts', taken: null, passed: null, took: [] });
-  assert.deepEqual(mergeHold([...owned, file("src/it's.ts")], [], [], [], { sensitive: 'always', owned: lists(), merge: 'always' }, true), { owner: "sensitive paths .github/CODEOWNERS, src/it's.ts", taken: null, passed: null, took: [] });
-  assert.deepEqual(mergeHold([...owned, file('.github/workflows/ci.yml')], [], [], [], { sensitive: 'always', owned: lists(), merge: 'always' }, true), { owner: 'sensitive paths .github/CODEOWNERS, .github/workflows/ci.yml', taken: null, passed: null, took: [] });
-  assert.deepEqual(mergeHold([...owned, file('app/.devcontainer/Dockerfile')], [], [], [], { sensitive: 'always', owned: lists(), merge: 'always' }, true), { owner: 'sensitive paths .github/CODEOWNERS, app/.devcontainer/Dockerfile', taken: null, passed: null, took: [] });
-  assert.deepEqual(mergeHold([...owned, file('test/a.test.mjs', { status: 'removed', additions: 0 })], [], [], [], { sensitive: 'always', owned: lists(), merge: 'always' }, true), { owner: 'weakened tests test/a.test.mjs deleted', taken: null, passed: 'sensitive paths .github/CODEOWNERS', took: [] });
+  // The watcher's own fix merges as its own, also where it does not pass the failing check itself.
+  assert.deepEqual(pick(decide(pr({ headRefName: 'cedarloom/red-bbbbbbb', ...checks(run('build', 'SUCCESS')) }), ctx(failing(keys)))), ['merge', 'own']);
 });
 
 test('watch: adoptRed picks a green pull request by self or a code owner whose head contains the red commit, and drops it on failure', () => {
@@ -344,33 +330,31 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   // The config's sensitive paths and weakened tests merge at never; the built-in owner-only paths and an unread comparison do not.
   const file = (path, over = {}) => ({ path, previousPath: null, status: 'modified', additions: 1, patch: '+x', ...over });
   const billing = [file('src/billing/pay.ts'), file('test/a.test.mjs', { patch: '+test.skip(\'a\')' })];
-  assert.deepEqual(mergeHold(billing, [], [], ['src/billing'], { sensitive: 'critical', owned: lists(), merge: 'critical' }), { owner: 'sensitive paths src/billing/pay.ts', taken: null, passed: null, took: [] });
-  assert.deepEqual(mergeHold(billing, [], [], ['src/billing'], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: null, taken: 'sensitive paths src/billing/pay.ts; weakened tests test/a.test.mjs adds .skip(', passed: null, took: ['sensitivePaths', 'merge'] });
-  assert.deepEqual(mergeHold([file('.github/workflows/ci.yml')], [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: 'sensitive paths .github/workflows/ci.yml', taken: null, passed: null, took: [] });
+  assert.deepEqual(mergeHold(billing, [], [], ['src/billing'], { sensitive: 'critical', owned: lists(), merge: 'critical' }), { owner: 'sensitive paths src/billing/pay.ts', taken: null, took: [] });
+  assert.deepEqual(mergeHold(billing, [], [], ['src/billing'], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: null, taken: 'sensitive paths src/billing/pay.ts; weakened tests test/a.test.mjs adds .skip(', took: ['sensitivePaths', 'merge'] });
+  assert.deepEqual(mergeHold([file('.github/workflows/ci.yml')], [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: 'sensitive paths .github/workflows/ci.yml', taken: null, took: [] });
   // The built-in list by the row of each kind: held where it asks, merged past where it does not, with the kind named; the config's paths by the sensitivePaths row; a path no command could quote at every answer.
   const flow = [file('.github/workflows/ci.yml')];
   const gate = file('packages/watcher/src/merge-checks.mts');
   const held = (owned, sensitive = 'always') => ({ sensitive, owned, merge: 'never' });
-  assert.deepEqual(mergeHold(flow, [], [], [], held(lists('always'))), { owner: 'sensitive paths .github/workflows/ci.yml', taken: null, passed: null, took: [] });
-  assert.deepEqual(mergeHold(flow, [], [], [], held(lists('critical'))), { owner: 'sensitive paths .github/workflows/ci.yml', taken: null, passed: null, took: [] });
-  assert.deepEqual(mergeHold(flow, [], [], [], held(lists('never'))), { owner: null, taken: 'owner-only paths (ciPaths) .github/workflows/ci.yml', passed: null, took: ['ciPaths'] });
-  assert.deepEqual(mergeHold([file('Dockerfile'), file('src/a.ts')], [], [], [], held(lists('never'))), { owner: null, taken: 'owner-only paths (hookPaths) Dockerfile', passed: null, took: ['hookPaths'] });
+  assert.deepEqual(mergeHold(flow, [], [], [], held(lists('always'))), { owner: 'sensitive paths .github/workflows/ci.yml', taken: null, took: [] });
+  assert.deepEqual(mergeHold(flow, [], [], [], held(lists('critical'))), { owner: 'sensitive paths .github/workflows/ci.yml', taken: null, took: [] });
+  assert.deepEqual(mergeHold(flow, [], [], [], held(lists('never'))), { owner: null, taken: 'owner-only paths (ciPaths) .github/workflows/ci.yml', took: ['ciPaths'] });
+  assert.deepEqual(mergeHold([file('Dockerfile'), file('src/a.ts')], [], [], [], held(lists('never'))), { owner: null, taken: 'owner-only paths (hookPaths) Dockerfile', took: ['hookPaths'] });
   // A kind passed while another asks stays the owner's; each kind answers for its own files.
   assert.equal(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { level: 'never' }, gatePaths: { block: [gate.path] } }))).owner, 'sensitive paths .github/workflows/ci.yml, packages/watcher/src/merge-checks.mts');
-  assert.deepEqual(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { level: 'never' }, gatePaths: { level: 'never', block: [gate.path] } }))), { owner: null, taken: 'owner-only paths (ciPaths) .github/workflows/ci.yml; owner-only paths (gatePaths) packages/watcher/src/merge-checks.mts', passed: null, took: ['ciPaths', 'gatePaths'] });
+  assert.deepEqual(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { level: 'never' }, gatePaths: { level: 'never', block: [gate.path] } }))), { owner: null, taken: 'owner-only paths (ciPaths) .github/workflows/ci.yml; owner-only paths (gatePaths) packages/watcher/src/merge-checks.mts', took: ['ciPaths', 'gatePaths'] });
   // An allow entry frees the file it names and what is under it, not a parent of it.
   assert.equal(mergeHold([file('.claude')], [], [], [], held(lists('always', { hookPaths: { allow: ['.claude/settings.json'] } }))).owner, 'sensitive paths .claude');
-  // A red-fix pass is held on a check definition even where the allow list frees it from its kind.
-  assert.equal(mergeHold([file('.github/workflows/docs.yml')], [], [], [], held(lists('always', { ciPaths: { allow: ['.github/workflows/docs.yml'] } })), true).owner, 'sensitive paths .github/workflows/docs.yml');
   // The allow list takes built-in entries out of a kind, the block list adds paths to it, whatever the allow list says; neither reaches another kind.
   const open = lists('never', { ciPaths: { allow: ['.github/workflows/docs.yml'], block: ['deploy'] } });
-  assert.deepEqual(mergeHold([file('.github/workflows/docs.yml')], [], [], [], held(lists('always', { ciPaths: { allow: ['.github/workflows/docs.yml'] } }))), { owner: null, taken: null, passed: null, took: [] });
+  assert.deepEqual(mergeHold([file('.github/workflows/docs.yml')], [], [], [], held(lists('always', { ciPaths: { allow: ['.github/workflows/docs.yml'] } }))), { owner: null, taken: null, took: [] });
   assert.equal(mergeHold([file('.github/workflows/ci.yml')], [], [], [], held(lists('always', { ciPaths: { allow: ['.github/workflows/docs.yml'] } }))).owner, 'sensitive paths .github/workflows/ci.yml');
   assert.equal(mergeHold([file('deploy/run.sh')], [], [], [], held(lists('always', { ciPaths: { block: ['deploy'] } }))).owner, 'sensitive paths deploy/run.sh');
   assert.equal(mergeHold([file('deploy/run.sh')], [], [], [], held(lists('always', { ciPaths: { allow: ['deploy'], block: ['deploy'] } }))).owner, 'sensitive paths deploy/run.sh');
   assert.equal(mergeHold([file('.github/workflows/docs.yml')], [], [], [], held(lists('always', { gatePaths: { allow: ['.github/workflows'] } }))).owner, 'sensitive paths .github/workflows/docs.yml');
-  assert.deepEqual(mergeHold([file('deploy/run.sh')], [], [], [], held(open)), { owner: null, taken: 'owner-only paths (ciPaths) deploy/run.sh', passed: null, took: ['ciPaths'] });
-  assert.deepEqual(mergeHold([...flow, ...billing.slice(0, 1)], [], [], ['src/billing'], held(lists('never'), 'never')), { owner: null, taken: 'sensitive paths src/billing/pay.ts; owner-only paths (ciPaths) .github/workflows/ci.yml', passed: null, took: ['sensitivePaths', 'ciPaths'] });
+  assert.deepEqual(mergeHold([file('deploy/run.sh')], [], [], [], held(open)), { owner: null, taken: 'owner-only paths (ciPaths) deploy/run.sh', took: ['ciPaths'] });
+  assert.deepEqual(mergeHold([...flow, ...billing.slice(0, 1)], [], [], ['src/billing'], held(lists('never'), 'never')), { owner: null, taken: 'sensitive paths src/billing/pay.ts; owner-only paths (ciPaths) .github/workflows/ci.yml', took: ['sensitivePaths', 'ciPaths'] });
   assert.equal(mergeHold([...flow, ...billing.slice(0, 1)], [], [], ['src/billing'], held(lists('never'), 'critical')).owner, 'sensitive paths .github/workflows/ci.yml, src/billing/pay.ts');
   assert.equal(mergeHold([...flow, ...billing.slice(0, 1)], [], [], ['src/billing'], held(lists('critical'), 'never')).owner, 'sensitive paths .github/workflows/ci.yml, src/billing/pay.ts');
   assert.equal(mergeHold([file("src/it's.ts")], [], [], [], held(lists('never'), 'never')).owner, "sensitive paths src/it's.ts");
@@ -382,16 +366,16 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   // The CLI's list of held files follows the same rows.
   assert.deepEqual(heldFiles(['.github/workflows/ci.yml', 'packages/watcher/src/merge-checks.mts', 'src/billing/pay.ts', 'src/a.ts'], ['src/billing'], lists('always', { ciPaths: { level: 'never' }, gatePaths: { block: [gate.path] } }), []), ['packages/watcher/src/merge-checks.mts', 'src/billing/pay.ts']);
   // Each row its own: the sensitive paths taken past at never, the weakened tests still the owner's where the merge row asks.
-  assert.deepEqual(mergeHold(billing, [], [], ['src/billing'], { sensitive: 'never', owned: lists(), merge: 'critical' }), { owner: 'weakened tests test/a.test.mjs adds .skip(', taken: null, passed: null, took: [] });
-  assert.deepEqual(mergeHold('the comparison is more than GitHub lists', [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: 'the comparison is more than GitHub lists', taken: null, passed: null, took: [] });
-  assert.deepEqual(mergeHold([file('src/a.ts')], [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: null, taken: null, passed: null, took: [] });
-  assert.deepEqual(mergeHold([file('package.json')], [], ['package.json scripts'], [], { sensitive: 'never', owned: lists(), merge: 'never' }, true), { owner: 'changed manifests package.json scripts', taken: null, passed: null, took: [] });
+  assert.deepEqual(mergeHold(billing, [], [], ['src/billing'], { sensitive: 'never', owned: lists(), merge: 'critical' }), { owner: 'weakened tests test/a.test.mjs adds .skip(', taken: null, took: [] });
+  assert.deepEqual(mergeHold('the comparison is more than GitHub lists', [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: 'the comparison is more than GitHub lists', taken: null, took: [] });
+  assert.deepEqual(mergeHold([file('src/a.ts')], [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: null, taken: null, took: [] });
+  assert.deepEqual(mergeHold([file('package.json')], [], ['package.json scripts'], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: 'changed manifests package.json scripts', taken: null, took: [] });
   // New dependencies by the dependencies row: the owner's where it asks, taken past alone where it does not.
   const deps = [{ path: 'package.json', names: ['left-pad'], plain: ['left-pad'] }];
-  assert.deepEqual(mergeHold([file('package.json')], [], [], [], { sensitive: 'never', owned: lists(), merge: 'never', dependencies: 'critical' }, false, deps), { owner: 'new dependencies package.json left-pad', taken: null, passed: null, took: [] });
-  assert.deepEqual(mergeHold([file('package.json')], [], [], [], { sensitive: 'always', owned: lists(), merge: 'always', dependencies: 'never' }, false, deps), { owner: null, taken: 'new dependencies package.json left-pad', passed: null, took: ['dependencies'] });
+  assert.deepEqual(mergeHold([file('package.json')], [], [], [], { sensitive: 'never', owned: lists(), merge: 'never', dependencies: 'critical' }, deps), { owner: 'new dependencies package.json left-pad', taken: null, took: [] });
+  assert.deepEqual(mergeHold([file('package.json')], [], [], [], { sensitive: 'always', owned: lists(), merge: 'always', dependencies: 'never' }, deps), { owner: null, taken: 'new dependencies package.json left-pad', took: ['dependencies'] });
   // One its lists leave out or block, or one no plain registry name gives while a list is set, is the owner's at every level.
-  const scoped = (dependencyScope, added = deps) => mergeHold([file('package.json')], [], [], [], { sensitive: 'always', owned: lists(), merge: 'always', dependencies: 'never', dependencyScope }, false, added).owner;
+  const scoped = (dependencyScope, added = deps) => mergeHold([file('package.json')], [], [], [], { sensitive: 'always', owned: lists(), merge: 'always', dependencies: 'never', dependencyScope }, added).owner;
   assert.equal(scoped({ allow: [[{ package: 'left-*' }]], block: [] }), null);
   assert.equal(scoped({ allow: [[{ package: 'lodash' }]], block: [] }), 'new dependencies package.json left-pad');
   assert.equal(scoped({ allow: [[{ package: 'left-*' }]], block: [{ package: 'left-pad' }] }), 'new dependencies package.json left-pad');
@@ -405,18 +389,18 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   assert.equal(decide(pr({ ...rel, ...red }), ctx({ release: release(PLEASE, true) })).action, 'skip');
   const manifest = [file('.release-please-manifest.json'), file('CHANGELOG.md')];
   const levels = { sensitive: 'never', owned: lists(), merge: 'never' };
-  assert.deepEqual(mergeHold(manifest, [], [], [], levels, false, [], release(PLEASE, true)), { owner: null, taken: null, passed: null, took: [] });
+  assert.deepEqual(mergeHold(manifest, [], [], [], levels, [], release(PLEASE, true)), { owner: null, taken: null, took: [] });
   // Only a release pull request that passes lands its provider's version files: the owner's, another provider's and a plain one hold the manifest.
-  for (const held of [null, release(PLEASE, false), release(CHANGESETS, true)]) assert.equal(mergeHold(manifest, [], [], [], levels, false, [], held).owner, 'sensitive paths .release-please-manifest.json', JSON.stringify(held));
+  for (const held of [null, release(PLEASE, false), release(CHANGESETS, true)]) assert.equal(mergeHold(manifest, [], [], [], levels, [], held).owner, 'sensitive paths .release-please-manifest.json', JSON.stringify(held));
   // A version file the pull request renames or removes holds it, as a move of the manifest is no version bump.
-  for (const moved of [{ ...file('notes.json'), previousPath: '.release-please-manifest.json', status: 'renamed' }, { ...file('.release-please-manifest.json'), previousPath: 'notes.json', status: 'renamed' }, { ...file('.release-please-manifest.json'), status: 'removed' }]) assert.equal(mergeHold([moved], [], [], [], levels, false, [], release(PLEASE, true)).owner, 'sensitive paths .release-please-manifest.json', JSON.stringify(moved));
-  assert.equal(mergeHold([...manifest, file('.github/workflows/ci.yml')], [], [], [], levels, false, [], release(PLEASE, true)).owner, 'sensitive paths .github/workflows/ci.yml');
+  for (const moved of [{ ...file('notes.json'), previousPath: '.release-please-manifest.json', status: 'renamed' }, { ...file('.release-please-manifest.json'), previousPath: 'notes.json', status: 'renamed' }, { ...file('.release-please-manifest.json'), status: 'removed' }]) assert.equal(mergeHold([moved], [], [], [], levels, [], release(PLEASE, true)).owner, 'sensitive paths .release-please-manifest.json', JSON.stringify(moved));
+  assert.equal(mergeHold([...manifest, file('.github/workflows/ci.yml')], [], [], [], levels, [], release(PLEASE, true)).owner, 'sensitive paths .github/workflows/ci.yml');
   // A changesets version pull request is a release pull request: it changes no owner-only file, so it merges once green where the row passes it, and is the owner's otherwise.
   const version = { headRefName: 'changeset-release/main' };
   assert.equal(decide(pr(version), ctx({ release: release(CHANGESETS, true) })).action, 'merge');
   assert.equal(decide(pr(version), ctx({ release: release(CHANGESETS, false) })).action, 'skip');
   assert.equal(decide(pr({ ...version, ...red }), ctx({ release: release(CHANGESETS, true) })).action, 'skip');
-  assert.deepEqual(mergeHold([file('package.json'), file('CHANGELOG.md'), file('.changeset/brave-owls.md')], [], [], [], levels, false, [], release(CHANGESETS, true)), { owner: null, taken: null, passed: null, took: [] });
+  assert.deepEqual(mergeHold([file('package.json'), file('CHANGELOG.md'), file('.changeset/brave-owls.md')], [], [], [], levels, [], release(CHANGESETS, true)), { owner: null, taken: null, took: [] });
 });
 
 test('watch: the watcher\'s cl:needs-human for review threads waits on open threads and stays under a change request or a later label', () => {

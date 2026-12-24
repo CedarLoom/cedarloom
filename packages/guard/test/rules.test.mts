@@ -1,0 +1,108 @@
+// The guard's rules by id: the one each provider's refusal names, and what guard test answers without running the call it is asked about.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { guardCommand } from './guard-helper.mts';
+
+const SCRIPT = fileURLToPath(new URL('../src/rules.mts', import.meta.url));
+
+test('guard: a refusal ends with the id of its rule, for each provider', async () => {
+  for (const [command, id] of [
+    ['gh api graphql -F query=@q.graphql', 'graphql-unread'],
+    ['git push origin --tags', 'git-tag-push'],
+    ['cedarloom ext approve x', 'cedarloom-ext-approve'],
+    ['gh release create v1', 'github-release'],
+    ['glab mr merge 5', 'gitlab-merge'],
+    ['tea pulls merge 5', 'gitea-merge'],
+    ['az repos pr update --id 5 --status completed', 'azure-merge'],
+    ['acli jira workitem edit --key KEY-1 --labels bug', 'jira-owner-label'],
+    ['curl -X POST https://api.linear.app/graphql -d \'{"query":"mutation { issueDelete(id: \\"x\\") { success } }"}\'', 'linear-removal'],
+  ] as const) {
+    const refusal = await guardCommand(command);
+    assert.ok(refusal?.endsWith(` [${id}]`), `${command}: ${refusal}`);
+  }
+});
+
+// A home with a user config, and a gh that leaves a mark when it runs.
+function sandbox(config: object = {}) {
+  const home = mkdtempSync(join(tmpdir(), 'guard-rules-')), bin = join(home, 'bin'), mark = join(home, 'ran');
+  for (const folder of [bin, join(home, 'config', 'cedarloom'), join(home, 'state'), join(home, 'work')]) mkdirSync(folder, { recursive: true });
+  assert.equal(spawnSync('git', ['init', '-q', join(home, 'work')]).status, 0);
+  writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify(config));
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ntouch '${mark}'\n`, { mode: 0o755 });
+  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), CEDARLOOM_STATE_DIR: join(home, 'state', 'cedarloom'), PATH: `${bin}${delimiter}${process.env['PATH']}` };
+  const rules = (...args: string[]) => {
+    const run = spawnSync(process.execPath, [SCRIPT, ...args, '--json'], { cwd: join(home, 'work'), env, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    return JSON.parse(run.stdout);
+  };
+  return { home, mark, rules, asked: (...args: string[]) => { const { outcome, otherwise, rule } = rules('test', ...args); return [outcome, otherwise, rule]; } };
+}
+
+test('guard test: a call is answered by its rule, and neither it nor gh runs and no state is written', () => {
+  const { home, mark, rules, asked } = sandbox();
+  assert.deepEqual(asked('echo x > left.txt && ls'), ['passes', null, null]);
+  assert.deepEqual(asked('gh release create v1'), ['refused', null, 'github-release']);
+  assert.deepEqual(asked('gh pr edit 5 -R o/r --body x'), ['logged', null, null]);
+  assert.deepEqual(asked('gh issue edit 5 -R o/r --body x'), ['depends', 'logged', 'github-body']);
+  assert.deepEqual(asked('gh issue close 5 -R o/r --reason "not planned"'), ['depends', 'passes', 'github-removal']);
+  assert.deepEqual(asked('git push https://example.invalid/o/r.git :v1'), ['depends', 'passes', 'git-push-unread']);
+  // No answer about one part lifts the other, whose rule decides.
+  for (const [command, rule] of [
+    ['git push https://example.invalid/o/r.git :v1 && gh pr merge 5', 'github-merge'],
+    ['gh issue edit 5 -R o/r --body x && gh issue edit 6 --body y', 'github-body'],
+    ['for T in topic --tags; do git push https://example.invalid/o/r.git :v1; git push https://example.invalid/o/r.git $T; done', 'git-tag-push'],
+  ] as const) assert.deepEqual(asked(command), ['refused', null, rule], command);
+  assert.deepEqual(rules('test', 'gh issue edit 5 -R o/r --body x && gh issue edit 6 -R o/r --body y').asks, ['gh issue view 5 -R o/r --json labels,body', 'gh issue view 6 -R o/r --json labels,body']);
+  assert.ok(!existsSync(mark));
+  assert.deepEqual([...readdirSync(join(home, 'work')), ...readdirSync(join(home, 'state'))], ['.git']);
+});
+
+test('guard test: a listed dispatch depends on the agent, as not each hook names the folder of the call', () => {
+  const { home, asked } = sandbox({ dispatchWorkflows: ['snapshots.yml'] });
+  const git = (...args: string[]) => assert.equal(spawnSync('git', ['-C', join(home, 'work'), ...args]).status, 0, args.join(' '));
+  git('remote', 'add', 'origin', 'https://github.com/o/r.git');
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'init');
+  for (const branch of ['main', 'feat']) git('update-ref', `refs/remotes/origin/${branch}`, 'HEAD');
+  git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  assert.deepEqual(asked('gh workflow run snapshots.yml --ref feat'), ['depends', 'passes', 'github-dispatch']);
+  assert.deepEqual(asked('gh workflow run other.yml --ref feat'), ['refused', null, 'github-dispatch']);
+});
+
+test('guard test: the ready label depends on the issue only where actions.ready passes it for some class and its repository', () => {
+  const add = 'gh issue edit 5 -R o/r --add-label cl:ready-for-agent', row = { routine: 'allow', elevated: 'ask', critical: 'ask' };
+  assert.deepEqual(sandbox({ actions: { ready: 'ask' } }).asked(add), ['refused', null, 'github-ready']);
+  const { asked } = sandbox({ actions: { ready: row } });
+  assert.deepEqual(asked(add), ['depends', 'logged', 'github-ready']);
+  assert.deepEqual(asked(`${add} --add-label cl:risk:critical`), ['refused', null, 'github-ready']);
+  assert.deepEqual(asked(`${add} && cedarloom ready o/r#5`), ['depends', 'logged', 'github-ready']);
+  assert.deepEqual(sandbox({ actions: { ready: { ...row, allow: [{ repo: 'a/b' }] } } }).asked(add), ['refused', null, 'github-ready']);
+});
+
+test('guard test: a relative path depends on the agent, as the shell of Copilot CLI keeps its folder', () => {
+  const { asked } = sandbox();
+  assert.deepEqual(asked('touch cedarloom.json'), ['depends', 'passes', 'guard-files']);
+  assert.deepEqual(asked('touch notes.md'), ['passes', null, null]);
+});
+
+test('guard test --path: a write of an owner file is refused, one of a settings file depends on its text, and another passes', () => {
+  const { home, asked } = sandbox();
+  assert.deepEqual(asked('--path', join(home, 'config', 'cedarloom', 'cedarloom.json')), ['refused', null, 'guard-files']);
+  for (const settings of ['.claude/settings.json', join(home, '.codex', 'config.toml')]) assert.deepEqual(asked('--path', settings), ['depends', 'passes', 'guard-switch'], settings);
+  assert.deepEqual(asked('--path', join(home, 'state', 'cedarloom', 'compile-cache', 'a')), ['refused', null, 'guard-files']);
+  assert.deepEqual(asked('--path', 'README.md'), ['passes', null, null]);
+});
+
+test('guard list: the actions row of the user config decides a rule\'s action, and a rule no setting may change is locked', () => {
+  const row = (rules: Record<string, unknown>[], id: string) => { const rule = rules.find((r) => r['id'] === id)!; return [rule['action'], rule['row'], rule['state']]; };
+  const { rules } = sandbox().rules('list');
+  assert.deepEqual(row(rules, 'github-release'), ['refuse', 'release', 'on']);
+  assert.deepEqual(row(rules, 'guard-files'), ['refuse', null, 'locked']);
+  const allowed = sandbox({ actions: { release: 'allow' } });
+  assert.deepEqual(row(allowed.rules('list').rules, 'github-release'), ['allow', 'release', 'on']);
+  assert.deepEqual(allowed.asked('gh release create v1'), ['passes', null, null]);
+});

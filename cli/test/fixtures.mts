@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Usage } from '../src/arguments.mts';
 import { parse } from '../src/commands.mts';
 import { copyPlugin, stagedSkills } from '../../packages/shared/test/bundled.mts';
@@ -89,6 +89,23 @@ globalThis.fetch = async (url, init) => {
 };
 `);
   return { NODE_OPTIONS: `--import=${stub}` };
+}
+
+// The environment in which the ccusage beside the command prints sessions[agent] as its sessions, or with null is not installed. It fails
+// unless it runs offline with its telemetry off.
+export function fakeCcusage(home: string, sessions: Record<string, object[]> | null): NodeJS.ProcessEnv {
+  const script = join(home, 'ccusage.mjs'), hook = join(home, 'ccusage-hook.mjs');
+  writeFileSync(script, `const [agent, command, ...options] = process.argv.slice(2);
+if (command !== 'session' || !options.includes('--json') || !options.includes('--offline') || process.env.DO_NOT_TRACK !== '1') process.exit(9);
+console.log(JSON.stringify({ sessions: (${JSON.stringify(sessions)})[agent] ?? [] }));
+`);
+  writeFileSync(hook, `import { registerHooks } from 'node:module';
+registerHooks({ resolve(specifier, context, next) {
+  if (!specifier.startsWith('ccusage/')) return next(specifier, context);
+  return { url: ${JSON.stringify(pathToFileURL(sessions ? script : join(home, 'none', 'ccusage.mjs')).href)}, shortCircuit: true };
+} });
+`);
+  return { NODE_OPTIONS: `${released(home, 'v0.0.0').NODE_OPTIONS} --import=${hook}` };
 }
 
 // A git repository whose origin is Acme/Site on GitHub, and config set run in it.

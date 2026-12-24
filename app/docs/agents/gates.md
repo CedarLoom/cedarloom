@@ -1,8 +1,6 @@
-# Coverage, gates and licenses
+# Gates and licenses
 
-The coverage floors, the local counterparts of GitHub's dependency review, and the license mapping. Read it when a gate fails or before adding a dependency.
-
-Coverage has floors, in percent of lines. `pnpm run test` measures it with vitest and fails when a package falls below its floor in `thresholds` of [vitest.config.ts](../../vitest.config.ts). The step `changed-coverage` of the app's check ([scripts/changed-coverage.ts](../../scripts/changed-coverage.ts)) fails when the lines changed against `origin/main` (in CI against `HEAD^1`) fall below its `FLOOR`; it counts only the lines that coverage measures, so a change outside its `include` (such as `packages/ui` or `scripts/`) passes. The floors are fixed at 80 percent ([Testing](https://github.com/LandinHaus/handbook/blob/main/docs/testing.md#coverage)).
+The local counterparts of GitHub's dependency review, and the license mapping. Read it when a gate fails or before adding a dependency.
 
 ## Gates beside GitHub's
 

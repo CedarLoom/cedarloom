@@ -38,10 +38,8 @@ export type Decision =
   // A review follow-up on head: a recheck of files since a reviewed commit, else a full review (null); findings: the findings comment of
   // the review before it, which a recheck checks again.
   | { action: 'review'; reason: string; head: string; recheck: { since: string; files: string[] } | null; findings: Text[] }
-  // fix: the fix of the red default branch, own (the watcher's red fix flow run's or an adopted fix) or by its checks alone; pass: the
-  // watcher's own red fix at a head its run judged (redHeads) whose checks pass every check that fails on that branch, which merges past the
-  // sensitive paths too (mergeHold).
-  | { action: 'merge'; reason: string; fix?: 'own' | 'checks'; pass?: true };
+  // fix: the fix of the red default branch, own (the watcher's red fix flow run's or an adopted fix) or by its checks alone.
+  | { action: 'merge'; reason: string; fix?: 'own' | 'checks' };
 
 // The times the needsHuman label was last added to and removed from a pull request (its issue events), or null.
 export type NeedsOwner = { labelled: string | null; unlabelled: string | null };

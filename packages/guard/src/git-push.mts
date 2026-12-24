@@ -6,6 +6,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
 import { sh } from '@cedarloom/shared/child';
 import { plainTag } from './github.mts';
+import { lookup } from './lookups.mts';
 import { lostFolder } from './owner-files.mts';
 import { readShell } from './read-shell.mts';
 
@@ -48,11 +49,14 @@ function mayPush({ args, words: [program, sub], redirects }: Statement, command:
 }
 // Whether a command of these words may lead a later push to another repository, or take the branch name away again.
 const undoes = ([program, sub, ...words]: (string | null)[], name: string) => ['cd', 'chdir', 'popd', 'pushd'].includes(program ?? '') || (program === 'git' && (/^-(?:C|-git-dir|-work-tree)/.test(sub ?? '') || (sub === 'branch' && words.some((w) => /^(?:-[a-z]*[dm][a-z]*|--delete|--move)$/i.test(w ?? '')) && words.includes(name))));
+// What the pushes of a command share, read once until the next command: git's answers, the push URLs, the settings and the folders of the line.
 const known = new Map<string, boolean | null>();
 export function folder(path: string) {
   session = path;
   known.clear();
   pushUrls.clear();
+  settings.clear();
+  lineFolders.clear();
 }
 export const sessionFolder = () => session;
 // Where a relative path leads from dir, by its text and by the folders on disk (a symlink before a .. leads elsewhere than its text).
@@ -65,7 +69,7 @@ const FILLED_WORD = /[\0$`]/;
 // previous folder (cd -).
 // A path of over 2,048 characters is none either: following it takes time quadratic in its length.
 const unplaced = (word: string) => word.length > 2048 || FILLED_WORD.test(word) || /[*?[{\\]|^~[^/]|^-$/.test(word);
-const unquoted = (word: string) => word.replace(/["']/g, '');
+const unquoted = (word: string) => word.replace(/"([^"]*)"|'([^']*)'/g, '$1$2');
 const homed = (path: string) => (path === '' || path === '~' ? homedir() : path.startsWith('~/') ? resolve(homedir(), path.slice(2)) : path);
 // The folders a path leads to from each of dirs; null where the path cannot be placed.
 const reach = (dirs: string[], word: string): string[] | null => {
@@ -168,18 +172,30 @@ function lookupFolders(text: string): { dirs: string[]; envs: string[] } | null 
   }
   return { dirs, envs };
 }
-// The folders the lookups of a push run in: lookupFolders, each moved by the git options (-C, --git-dir, --work-tree) and the GIT_DIR of
-// the command; null where one does not exist (the command may make it) or is unplaced.
-export function pushFolders(command: string, options: string[]): string[] | null {
-  lost = lostFolder(command, process.env) && !options.some((a, i) => options[i - 1] === '-C' && isAbsolute(homed(a)));
+// What each push of a command reads of its text, whatever its own options: whether the session's folder is lost, the branches the command makes
+// before its pushes where it is, and the folders of lookupFolders.
+const lineFolders = new Map<string, { lost: boolean; made: Set<string>; found: ReturnType<typeof lookupFolders> }>();
+function readLine(command: string) {
+  let line = lineFolders.get(command);
+  if (line) return line;
+  const lost = lostFolder(command, process.env);
   const statements = lost ? readShell(command)?.statements ?? [] : [];
   const pushes = statements.filter((s) => mayPush(s, command));
   // Those && alone joins to every push, so that each surely made its branch before it, in the repository the push runs in.
-  made = new Set(/\bGIT_(?:DIR|WORK_TREE|COMMON_DIR)\b/.test(command) || !pushes.length ? [] : statements.flatMap(({ words }, n) => {
+  const made = new Set(/\bGIT_(?:DIR|WORK_TREE|COMMON_DIR)\b/.test(command) || !pushes.length ? [] : statements.flatMap(({ words }, n) => {
     const name = pushes.every((p) => p.passed.has(n)) ? madeBranch(words) : undefined;
     return name && !statements.slice(n + 1, statements.lastIndexOf(pushes.at(-1)!) + 1).some((s) => undoes(s.words, name)) ? [name] : [];
   }));
-  const found = lookupFolders(command);
+  line = { lost, made, found: lookupFolders(command) };
+  lineFolders.set(command, line);
+  return line;
+}
+// The folders the lookups of a push run in: lookupFolders, each moved by the git options (-C, --git-dir, --work-tree) and the GIT_DIR of
+// the command; null where one does not exist (the command may make it) or is unplaced.
+export function pushFolders(command: string, options: string[]): string[] | null {
+  const line = readLine(command), { found } = line;
+  lost = line.lost && !options.some((a, i) => options[i - 1] === '-C' && isAbsolute(homed(a)));
+  made = lost ? line.made : new Set();
   if (found === null) return null;
   const placed = found.dirs.map((dir) => repositoryFolders(options, dir, found.envs));
   if (placed.includes(null)) return null;
@@ -207,7 +223,7 @@ function ask(dir: string, args: string[], no: number, env?: Record<string, strin
   const key = JSON.stringify([dir, args]);
   if (!known.has(key)) {
     try {
-      if (args[0] === 'ls-remote') hookFreeGit(dir, gitProgram(), 5000, env)(...args);
+      if (args[0] === 'ls-remote') lookup(`whether the remote of the push has the tag ${args.at(-1)!.replace('refs/tags/', '')} (git ls-remote)`, () => hookFreeGit(dir, gitProgram(), 5000, env)(...args));
       else reads(dir, args);
       known.set(key, true);
     } catch (error) {
@@ -251,6 +267,20 @@ function remoteTag(name: string, remote: string, dir: string): boolean | null {
   return found.includes(true) ? true : found.includes(null) ? null : false;
 }
 
+// The settings of configured in dir as git config lists them, read once per folder and command; null where git could not read them.
+const settings = new Map<string, string | null>();
+function settingsOf(dir: string): string | null {
+  let listed = settings.get(dir);
+  if (listed !== undefined) return listed;
+  try {
+    listed = reads(dir, ['config', '--null', '--get-regexp', '^(push\\.followtags|remote\\..*\\.(push|mirror))$']);
+  } catch (error) {
+    // 1: no such setting. Any other answer, as 128 for a config git cannot read, tells nothing.
+    listed = nothing(error, 1, false) ? '' : null;
+  }
+  settings.set(dir, listed);
+  return listed;
+}
 // The settings of the repositories that make a push name tags without a refspec: push.followTags, a remote's mirror, and a remote's push
 // refspecs (which a push that names none pushes). all: some push sends every tag or ref; unsure: git config could not be read.
 const FALSE = /^(?:false|no|off|[+-]?0+[kmg]?)$/i;
@@ -259,14 +289,8 @@ function configured(dirs: string[]) {
   let all = false;
   let unsure = false;
   for (const dir of dirs) {
-    let listed: string;
-    try {
-      listed = reads(dir, ['config', '--null', '--get-regexp', '^(push\\.followtags|remote\\..*\\.(push|mirror))$']);
-    } catch (error) {
-      // 1: no such setting. Any other answer, as 128 for a config git cannot read, tells nothing.
-      if (!nothing(error, 1, false)) unsure = true;
-      continue;
-    }
+    const listed = settingsOf(dir);
+    if (listed === null) { unsure = true; continue; }
     for (const record of listed.split('\0').filter(Boolean)) {
       const [key = '', ...rest] = record.split('\n');
       const value = rest.join('\n');

@@ -28,7 +28,7 @@ try {
   const repair = await import('@cedarloom/hosts/registry').then(
     ({ HOSTS, DEFAULT_AGENT }) => (HOSTS[(agent ?? DEFAULT_AGENT) as Agent].install('stable')[0]?.startsWith('git clone') ? `\`git -C "${clone}" restore . && git -C "${clone}" pull\`` : '`cedarloom update`'),
   ).catch(() => `\`cedarloom update\`, or in a clone \`git -C "${clone}" restore . && git -C "${clone}" pull\`,`);
-  const reason = `CedarLoom guard could not run (${cause}), so the call is refused. Run ${repair} to repair it.`;
+  const reason = `CedarLoom guard could not run (${cause}), so the call is refused. Run ${repair} to repair it. [guard-error]`;
   await input.catch(() => {});
   process.stderr.write(`cedarloom: ${reason}\n`);
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));

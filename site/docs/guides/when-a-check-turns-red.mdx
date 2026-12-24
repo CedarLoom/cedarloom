@@ -1,0 +1,112 @@
+---
+slug: /guides/when-a-check-turns-red
+title: When a check turns red
+description: See what the watcher fixes by itself on a pull request, when it stops, and what you do then.
+---
+
+# When a check turns red
+
+At the end, you can tell whether the watcher still works on a red pull request or waits for you, and you know what to do in each case.
+
+Read this guide when a check fails on one of your pull requests. In the commands, put its number in place of `7`.
+
+## Before you start
+
+You need:
+
+- a repository that the watcher looks after, as in [Let CedarLoom build your tickets](/guides/let-cedarloom-build-your-tickets)
+- the watcher running: `cedarloom status` says `watcher: running`. If not, run `cedarloom start`
+
+The watcher looks after your own pull requests there too, not only those of its workers. It leaves drafts and pull requests from forks alone.
+
+## Step 1: Wait a few minutes
+
+The watcher looks at open pull requests every 3 minutes. When a check fails, you do nothing at first. What it does depends on the cause:
+
+| What happened | What the watcher does | How often |
+|---|---|---|
+| A test or another check failed because of the change | starts a worker that reads the log, fixes the cause and pushes | at most 2 times per pull request |
+| The check was cancelled or lost its machine | starts the check again, without a worker | counts as one of the 2 |
+| GitHub had no free machine for the check | starts the check again after 15, 30 and 60 minutes | 3 times |
+| The pull request conflicts with the main branch | merges the main branch in. If files clash, a worker resolves them | at most 3 workers |
+
+The counts start again when the pull request was green and only the main branch has moved since.
+
+## Step 2: See what it is doing
+
+Open the pull request on GitHub. For each try, the watcher leaves a comment that starts with `CedarLoom follow-up 1 of 2 at`, followed by the commit it started from. In a terminal, this shows whether a worker runs right now:
+
+```sh
+cedarloom list
+```
+
+You should see a line with your repository and `running`, or `no workers`.
+
+Leave the branch alone while a worker runs. If you want to fix the pull request yourself, add the label `cl:session` first:
+
+```sh
+gh pr edit 7 --add-label cl:session
+```
+
+The watcher then keeps away until you remove it. It also removes a forgotten label after about 2 hours without a change.
+
+## Step 3: Know when it stops
+
+The watcher stops when more tries would not help:
+
+- the 2 tries are used up
+- a try changed nothing
+- the same checks failed after two tries in a row
+
+It then adds the label `cl:needs-human` and a comment that starts with `CedarLoom stops its follow-ups here:` and gives the reason.
+
+A worker can also have a question. Then the same label comes with a comment headed `CedarLoom follow-up question:`.
+
+To see everything that waits for you, in all your repositories:
+
+```sh
+cedarloom todo
+```
+
+## Step 4: Do your part
+
+**If the comment asks a question**, reply on the pull request with the letter of your choice, for example `A`. The watcher removes the label and goes on. Your reply starts one of the 2 tries. If both are used up, it starts nothing: then do as below.
+
+**If the comment says that it stops**, look at the failed check first:
+
+```sh
+gh pr checks 7
+gh pr checkout 7
+npm test
+```
+
+Then choose:
+
+- **Fix it.** Commit and push your fix, then remove the label:
+
+  ```sh
+  git add .
+  git commit -m "fix: repair the failed check"
+  git push
+  gh pr edit 7 --remove-label cl:needs-human
+  ```
+
+- **Give it up.** Close the pull request with `gh pr close 7`. If it came from a ticket, make the ticket clearer before you mark it ready again. A ticket that fails twice often leaves something open: [Write a ticket an agent can build](/guides/write-a-ticket).
+
+Then go back to the main branch with `git switch main`.
+
+## Step 5: Merge when it is green
+
+When every check is green and no label holds it, read the pull request and merge it on GitHub.
+
+In depth: [Follow-ups and merges](/reference/watcher/follow-ups).
+
+## If it does not work
+
+- **The check is red and nothing happens.** Run `cedarloom logs`. For a pull request it leaves alone, the watcher writes a line with `skip` and the reason.
+- **Your reply changes nothing.** A reply only answers a question. After `CedarLoom stops its follow-ups here:`, push a fix and remove the label yourself.
+- **The main branch itself is red.** Then every pull request fails for the same reason. Repair the main branch first.
+
+## Next
+
+[Keep the last word](/guides/keep-the-last-word): which steps stay yours.

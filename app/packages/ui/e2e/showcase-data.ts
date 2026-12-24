@@ -321,14 +321,14 @@ export const ANSWERS: Record<string, unknown> = {
         effects: [],
         parts: [
           {
-            key: 'alerts.fix',
+            key: 'flow.triggers.alerts.enabled',
             on: false,
             default: false,
             layer: 'default',
             model: true,
             scopes: ['user', 'owner', 'local', 'project'],
             project: 'off-only',
-            offWins: true,
+            offWins: false,
           },
         ],
       },

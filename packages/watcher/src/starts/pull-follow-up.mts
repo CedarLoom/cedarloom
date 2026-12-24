@@ -73,7 +73,7 @@ function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], confli
   // The start order runs this later in the poll: a take that landed since holds it.
   if (takenNow()) return hold('skip: taken');
   // A pull request that waits for the owner (needs-human) may be critical, so a follow-up there is critical work; a reply lifts a label its question set.
-  // A follow-up on a pull request a critical flow run opened, a red fix's included, is critical work too, and one on a red fix
+  // A follow-up on a pull request a critical flow run opened is critical work too, and one on a red fix
   // branch is part of that fix, which goes first (hostRoom).
   const isCritical = (!f.resume && hasLabel(pr, names.needsHuman)) || flowRuns.critical || labelledCritical;
   const builtJob = poll.jobs.findLast(buildOf(repo, pr));

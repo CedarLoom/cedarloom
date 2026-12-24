@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
@@ -35,6 +36,13 @@ const clone = join(home, 'widget');
 execFileSync('git', ['init', '-q', clone]);
 execFileSync('git', ['-C', clone, 'remote', 'add', 'origin', `https://github.com/${REPO}.git`]);
 process.chdir(clone);
+// The repository of an extension ext add installs.
+const extensionFolder = join(home, 'extension'), extension = pathToFileURL(extensionFolder).href;
+mkdirSync(extensionFolder);
+writeFileSync(join(extensionFolder, 'cedarloom-extension.json'), JSON.stringify({ id: 'sample-ext', version: '1.0.0', description: 'Sample.' }));
+execFileSync('git', ['init', '-q', extensionFolder]);
+execFileSync('git', ['-C', extensionFolder, 'add', '.']);
+execFileSync('git', ['-C', extensionFolder, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'init']);
 // The watcher's clone of acme/widget, its main fetched as a fetch would leave it: the fake git below fetches nothing into it offline, so the
 // flow run triggers run starts finds origin/main there.
 const watched = join(home, 'data', 'cedarloom', 'clones', 'acme', 'widget');
@@ -72,7 +80,12 @@ const cli = inHome.env({ PATH: `${bin}${delimiter}${process.env.PATH}`, ...relea
 const watcher = join(home, 'state', 'cedarloom', 'watcher');
 mkdirSync(watcher, { recursive: true });
 const jsonl = (rows) => rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
+// A config file the watcher could not read: its line quotes an example that is no page.
+writeFileSync(join(watcher, 'notes.json'), JSON.stringify([{ at: ago(1), key: '/etc/cedarloom.json', text: 'notify.heartbeat: must be a ping URL, as https://hc-ping.com/<uuid>', hold: 'owner' }]));
 writeFileSync(join(watcher, 'tasks.jsonl'), jsonl([
+  // Closed in the queue: no worker built it, so it has no score.
+  { event: 'queued', at: ago(9), repo: REPO, issue: 5, pr: null },
+  { event: 'dequeued', at: ago(8), repo: REPO, issue: 5, pr: null, state: 'closed', closedBy: null },
   claimed(1, ago(20)), { ...ended(1, 'b1', ago(20), ago(19), null), inventory: 'a'.repeat(12), flow: 'builtin/implement-review', step: 'build', risk: 'routine', causes: [{ kind: 'checks', names: ['test'] }], reviews: [{ reviewer: 'codex', raised: 2, taken: 1 }] }, merged(1, 10, ago(19), ago(18)),
   claimed(2, ago(12)), ended(2, 'b2', ago(12), ago(11), 'failed'),
   claimed(3, ago(2)),
@@ -160,6 +173,8 @@ const DOCUMENTS = [
   ['tasks-breakdown', () => ['tasks', '--breakdown', '--json', '--since', '7d']],
   ['inventory', () => ['inventory', 'a'.repeat(12), '--json']],
   ['inventory-diff', () => ['inventory', 'diff', 'a'.repeat(12), 'b'.repeat(12), '--json']],
+  ['guard-list', () => ['guard', 'list', '--json']],
+  ['guard-test', () => ['guard', 'test', 'gh pr merge 5', '--json']],
   ['scores', () => ['scores', '--json', '--since', '7d']],
   ['score-dry-run', () => ['score', `${REPO}#1`, '--dry-run', '--json']],
   ['score-unscored-dry-run', () => ['score', '--unscored', '--dry-run', '--json']],
@@ -191,6 +206,7 @@ const DOCUMENTS = [
   ['bench-add-dry-run', () => ['bench', 'add', `${REPO}#1`, '--dry-run', '--json']],
   ['bench-run-dry-run', () => ['bench', 'run', '--dry-run', '--json']],
   ['bench-promote', () => ['bench', 'promote', '--json']],
+  ['ext-add', () => ['ext', 'add', extension, '--json']],
   ['ext-list', () => ['ext', 'list', '--json']],
   ['ext-catalog', () => ['ext', 'list', '--catalog', '--json']],
   ['run-list', () => ['run', 'list', '--json']],

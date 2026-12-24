@@ -8,7 +8,7 @@ import { closeSync, constants, copyFileSync, type Dirent, existsSync, fstatSync,
 import { hostname, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { BRANCH } from '@cedarloom/config/policy';
-import type { Containers } from '@cedarloom/contracts/session';
+import type { Containers, Status } from '@cedarloom/contracts/session';
 import { foldRunToIndexes, listRuns, runDir } from '@cedarloom/flow/journal';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
@@ -20,7 +20,7 @@ import { exec } from './common.mts';
 import { claimRun } from './run-journal.mts';
 import { isFlowRun } from './runs/facts.mts';
 import { grouped, read, rows } from './tasks.mts';
-const { hiddenFiles, operations } = workerTools;
+const { hiddenFiles, operations, placed } = workerTools;
 
 type Git = (...args: string[]) => string;
 type Merged = { number: number; headRefOid: string };
@@ -29,7 +29,7 @@ type Failure = { path: string; why: string };
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
-const stderr = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0];
+export const stderr = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0];
 const failure = (e: unknown) => `not checked: ${stderr(e)}`;
 const DEPENDENCIES = new Set(['node_modules', '.venv', 'dist', 'build', '.turbo']);
 // The dependency folders of a scratch folder: without a git that ignores it, a dist or build may be a result.
@@ -39,7 +39,7 @@ const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // An ended worker whose end the watcher has dealt with: its question and count comment posted.
 export const finished = (job: { handled?: boolean; count?: string }, status: string) => ['done', 'failed', 'stopped'].includes(status) && job.handled === true && job.count === undefined;
-const inside = (path: string, dir: string) => path === dir || path.startsWith(dir + sep);
+export const inside = (path: string, dir: string) => path === dir || path.startsWith(dir + sep);
 const reason = (e: unknown) => String((e as Error).message).split('\n')[0] ?? '';
 // A folder's entries, none when it is gone, no folder or a link that leads to itself.
 const names = (dir: string) => { try { return readdirSync(dir); } catch (e) { if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes((e as NodeJS.ErrnoException).code ?? '')) return []; throw e; } };
@@ -242,13 +242,8 @@ export function pruneDependencies(job: { handled?: boolean; count?: string }, st
 // its dependency folders and every other clone too (sweepQuiet). root must be this user's own folder. Returns what went, what could not go and each clone kept,
 // why. cwds: the working folders of this machine's processes, read right before each clone's removal.
 export function sweepSessions(root: string, configs: string[], provider: string, held: string[], now: number, cwds: () => string[]) {
-  const removed: Removal[] = [], failed: Failure[] = [], kept: Failure[] = [];
-  const dir = resolve(root);
-  if (!existsSync(dir)) return { removed, failed, kept };
-  const st = lstatSync(dir);
-  if (!st.isDirectory() || st.uid !== process.getuid?.()) throw new Error(`${root} is no folder of this user`);
-  // As the disk spells it, which is how lsof names the files in use.
-  const top = realpathSync.native(dir);
+  const top = ownFolder(root);
+  if (top === null) return { removed: [], failed: [], kept: [] };
   const configDirs = [...configs, ...claudeProfiles(provider)];
   // A profile's name can hold an address, so an error names the folder it lies in.
   const reading = <T,>(config: string, read: () => T): T => {
@@ -283,6 +278,38 @@ export function sweepSessions(root: string, configs: string[], provider: string,
     }
     return Number.isInteger(record.pid) && (record.pid as number) > 0 && typeof record.sessionId === 'string' && alive(record.pid as number) ? record.sessionId : '';
   }))));
+  // A directory entry of a link is no directory.
+  return sweepScratch(top, readdirSync(top, { withFileTypes: true }).filter((d) => d.isDirectory()).flatMap((project) => {
+    let gone: boolean | undefined;
+    return names(join(top, project.name)).filter((name) => ID.test(name) && !live.has(name)).map((session) => ({ path: join(top, project.name, session), whole: true, transcript: () => transcripts.get(session), gone: () => gone ??= projectGone(project.name) }));
+  }), held, now, cwds);
+}
+
+// Empties the scratch folder root/<session>/<folder> of each conversation by the rule of Claude Code's (sweepSessions): the newest change
+// of the conversation's other files is that of its transcript, and one is open while a process holds a path that names its session, as
+// Antigravity holds the conversation's database and lock. Nothing tells its project, so none counts as gone. The conversation stays.
+export function sweepConversations(root: string, folder: string, held: string[], now: number, cwds: () => string[]) {
+  const top = ownFolder(root);
+  if (top === null) return { removed: [], failed: [], kept: [] };
+  // A directory entry of a link is no directory: the conversation behind one is elsewhere, and lsof names it there.
+  return sweepScratch(top, readdirSync(top, { withFileTypes: true }).filter((d) => d.isDirectory() && ID.test(d.name) && !held.some((path) => path.includes(d.name))).map(({ name: session }) => ({
+    path: join(top, session, folder), whole: false, gone: () => false,
+    transcript: () => { const others = names(join(top, session)).filter((name) => name !== folder); return others.length ? Math.max(...others.map((name) => walk(join(top, session, name)).newest)) : undefined; },
+  })), held, now, cwds);
+}
+
+// The real path of root, this user's own folder, as the disk spells it, which is how lsof names the files in use; null when it is not there.
+function ownFolder(root: string): string | null {
+  const st = lstatSync(root, { throwIfNoEntry: false });
+  if (!st) return null;
+  if (!st.isDirectory() || st.uid !== process.getuid?.()) throw new Error(`${root} is no folder of this user`);
+  return realpathSync.native(root);
+}
+
+// The scratch folders below top of sessions that are not open, by the rule sweepSessions names. transcript: its last change, undefined
+// without one. gone: whether its project folder is gone. whole: the folder itself goes too, not only what is in it.
+function sweepScratch(top: string, sessions: { path: string; whole: boolean; transcript: () => number | undefined; gone: () => boolean }[], held: string[], now: number, cwds: () => string[]) {
+  const removed: Removal[] = [], failed: Failure[] = [], kept: Failure[] = [];
   // shortcut: no clone is checked with its remote after 5 minutes, as no poll runs meanwhile; a later cleanup goes on. Remember the clones checked
   // if ones kept after that check hold back those behind them.
   const end = Date.now() + 5 * 60_000;
@@ -293,33 +320,27 @@ export function sweepSessions(root: string, configs: string[], provider: string,
     if (lenders instanceof Error) throw lenders;
     return lenders.some((objects) => inside(objects, clone));
   };
-  // A directory entry of a link is no directory.
-  for (const project of readdirSync(top, { withFileTypes: true }).filter((d) => d.isDirectory())) {
-    let gone: boolean | undefined;
-    for (const session of names(join(top, project.name)).filter((name) => ID.test(name))) {
-      const path = join(top, project.name, session);
-      try {
-        if (!lstatSync(path).isDirectory() || live.has(session) || held.some((p) => inside(p, path))) continue;
-        const transcript = transcripts.get(session);
-        if (transcript === undefined || now - transcript >= 3 * DAY) {
-          const { newest, bytes } = walk(path);
-          if (now - newest >= (transcript === undefined ? 30 : 3) * DAY) {
-            rmSync(path, { recursive: true });
-            removed.push({ path, bytes });
-            continue;
-          }
+  for (const { path, whole, transcript: read, gone } of sessions) {
+    try {
+      if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory() || (!whole && !names(path).length) || held.some((p) => inside(p, path))) continue;
+      const transcript = read();
+      if (transcript === undefined || now - transcript >= 3 * DAY) {
+        const { newest, bytes } = walk(path);
+        if (now - newest >= (transcript === undefined ? 30 : 3) * DAY) {
+          for (const at of whole ? [path] : readdirSync(path).map((name) => join(path, name))) rmSync(at, { recursive: true });
+          removed.push({ path, bytes });
+          continue;
         }
-        const quiet = now - (transcript ?? 0);
-        if (quiet < 12 * HOUR) continue;
-        gone ??= projectGone(project.name);
-        // A session without a transcript may be open in a config folder not known here.
-        if (!gone && (transcript === undefined || quiet < DAY)) continue;
-        const out = sweepQuiet(path, gone, now, quiet >= DAY ? end : 0, cwds, lent);
-        removed.push(...out.removed);
-        failed.push(...out.failed);
-        kept.push(...out.kept);
-      } catch (e) { failed.push({ path, why: reason(e) }); }
-    }
+      }
+      const quiet = now - (transcript ?? 0);
+      if (quiet < 12 * HOUR) continue;
+      // A session without a transcript may be open in a config folder not known here.
+      if (!gone() && (transcript === undefined || quiet < DAY)) continue;
+      const out = sweepQuiet(path, gone(), now, quiet >= DAY ? end : 0, cwds, lent);
+      removed.push(...out.removed);
+      failed.push(...out.failed);
+      kept.push(...out.kept);
+    } catch (e) { failed.push({ path, why: reason(e) }); }
   }
   return { removed, failed, kept };
 }
@@ -525,24 +546,67 @@ export function unlisted(root: string, listed: Set<string>) {
   }
   return entries.filter((entry) => entry.isDirectory() && ID.test(entry.name) && !listed.has(entry.name)).map((entry) => {
     const dir = join(root, entry.name);
-    return { job: entry.name, dir, changed: () => Math.max(lstatSync(dir).mtimeMs, ...readdirSync(dir).map((name) => lstatSync(join(dir, name)).mtimeMs)) };
+    return {
+      job: entry.name, dir,
+      changed: () => Math.max(lstatSync(dir).mtimeMs, ...readdirSync(dir).map((name) => lstatSync(join(dir, name)).mtimeMs)),
+      // What job.json says of the worktree the job made, while it exists: null for one its caller made (given), which the cleanup leaves as it is.
+      made: (): Made | null => {
+        const { worktree, gitDir, sandbox, repo, given } = JSON.parse(readFileSync(join(dir, 'job.json'), 'utf8')) as Record<string, unknown>;
+        if (typeof worktree !== 'string' || !isAbsolute(worktree) || given !== undefined || !existsSync(worktree)) return null;
+        return { worktree, ...(typeof gitDir === 'string' ? { gitDir } : {}), ...(typeof sandbox === 'string' ? { sandbox } : {}), ...(typeof repo === 'string' ? { repo } : {}) };
+      },
+    };
   });
 }
+export type Made = { worktree: string; gitDir?: string; sandbox?: string; repo?: string };
 
-// Hands each job folder in root that no jobs.json record lists to remove, the provider's cleanup, which refuses a running worker and
-// work only this machine holds. A folder goes daysKept days, and at least an hour, after its last change (the newest mtime of the
-// folder and its entries: job.json and the logs the worker writes), so a job another process still starts stays;
-// a link or another name stays untouched. Returns what went and what stayed, why.
-export function cleanUnlisted(root: string, listed: Set<string>, now: number, daysKept: number, remove: (id: string) => { removed: boolean; reason?: string }) {
-  const removed: string[] = [], kept: { job: string; why: string }[] = [];
-  for (const { job, changed } of unlisted(root, listed)) {
+// Whether the cleanup salvages the work in the worktree of a job no jobs.json record lists: once nothing in it and no commit, checkout or
+// staged change changed for daysKept days (unlistedKept), and no process holds a path in it (held, asked last; undefined: not read).
+export function quiet(made: Made | null, now: number, daysKept: number, held: () => string[] | undefined): boolean {
+  if (!made) return false;
+  const top = realpathSync(made.worktree);
+  // Without a recorded git folder, the one the worktree names: it only tells a time here.
+  let gitDir = made.gitDir;
+  if (gitDir === undefined) try { gitDir = resolve(top, /^gitdir: (.+)$/m.exec(readFileSync(join(top, '.git'), 'utf8'))?.[1] ?? '.git'); } catch { gitDir = join(top, '.git'); }
+  const changed = ['HEAD', 'index'].map((name) => lstatSync(join(gitDir, name), { throwIfNoEntry: false })?.mtimeMs ?? 0);
+  // The time of the last commit or checkout as its entry says it: a gc of the clone rewrites the file.
+  try { changed.push(Number(/> (\d+) [+-]\d{4}(?:\t[^\n]*)?\n?$/.exec(readFileSync(join(gitDir, 'logs', 'HEAD'), 'utf8'))?.[1] ?? 0) * 1000); } catch { /* no reflog */ }
+  return now - Math.max(walk(top).newest, ...changed) >= unlistedKept(daysKept) && held()?.some((path) => inside(path, top)) === false;
+}
+
+// Removes the dependency folders of job, a job folder no jobs.json record lists, once its worker ended (pruneDependencies). A worktree
+// where no start makes one (placed) keeps them, as it may be the user's own. Another job
+// on its worktree (at), as a slot is reused, keeps them when jobs.json lists it, it is of another provider or its worker did not end, and
+// so does a job folder of the last hour without a job.json, whose start may have made the worktree. status is the provider's and held
+// reads the open paths, undefined when they were not read: both are asked only where a folder would go, right before it does.
+export function pruneUnlisted(job: string, made: Made, root: string, at: () => JobsAt, listed: Set<string>, status: (id: string) => Status, held: () => string[] | undefined, apply = true) {
+  const ended = { handled: true }, none = { removed: [], failed: [] };
+  const prune = (now: string, open: string[], go: boolean) => pruneDependencies(ended, now, made.worktree, made.sandbox, made.repo, hookFreeGit(made.worktree), open, go);
+  if (!prune('done', [], false).removed.length || made.repo === undefined || !placed(root, job, { repo: made.repo, worktree: made.worktree })) return none;
+  const { jobsOf, unread } = at();
+  if (unread.some((dir) => Date.now() - (lstatSync(dir, { throwIfNoEntry: false })?.mtimeMs ?? 0) < HOUR)) return none;
+  if (jobsOf(made.worktree).some((h) => h.id !== job && (h.root !== root || listed.has(h.id) || !finished(ended, status(h.id).status)))) return none;
+  const now = status(job).status, open = held();
+  return open ? prune(now, open, apply) : none;
+}
+
+// Hands each job folder in root that no jobs.json record lists to remove, the provider's cleanup, which refuses a running worker, and
+// work only this machine holds unless salvage says that nothing changed there for that long too (quiet, with held). A folder goes
+// daysKept days, and at least an hour, after its last change (the newest mtime of the folder and its entries: job.json and the logs
+// the worker writes), so a job another process still starts stays; a link or another name stays untouched. Returns what went and what
+// stayed, why.
+export function cleanUnlisted(root: string, listed: Set<string>, now: number, daysKept: number, held: () => string[] | undefined, remove: (id: string, salvage: boolean) => { removed: boolean; reason?: string }) {
+  const removed: string[] = [], kept: { job: string; why: string; person: boolean }[] = [];
+  for (const { job, changed, made } of unlisted(root, listed)) {
     try {
       if (now - changed() < unlistedKept(daysKept)) continue;
-      const out = remove(job);
+      const own = made(), salvage = quiet(own, now, daysKept, held);
+      const out = remove(job, salvage);
       if (out.removed) removed.push(job);
-      else kept.push({ job, why: out.reason ?? 'refused' });
+      // Refused with its salvage due, or with no worktree to wait for: no later cleanup gets further.
+      else kept.push({ job, why: out.reason ?? 'refused', person: salvage || own === null });
     } catch (e) {
-      kept.push({ job, why: String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '' });
+      kept.push({ job, why: String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '', person: true });
     }
   }
   return { removed, kept };

@@ -167,7 +167,7 @@ A view with `refresh` shows recent data without running its command when it is o
 ## Approval
 
 - The approved catalog lives in `packages/extensions/src/extension-catalog.json` (owner-protected).
-- `cedarloom ext approve <id> [--yes | --confirm <id>]` prints the extension's source, commit, catalog status, description and every contribution, then marks that commit approved.
+- `cedarloom ext approve <id> [--commit <sha>] [--yes | --confirm <id>]` prints the extension's source, commit, catalog status, description and every contribution, then marks that commit approved. With `--commit`, it approves nothing unless the extension is installed at that commit.
 - An extension whose `id`, `repository` and `commit` match the approved catalog approves with one confirm (`y`/`yes` on a TTY, `--yes`, or `--confirm <id>`).
 - Any other extension (unlisted, different repository URL or different commit) shows a warning that it is not reviewed, refuses `--yes`, and approves only once you type its `id` back (or pass `--confirm <id>`), a typed confirm no script answers by accident.
 - The guard refuses `cedarloom ext approve` in agent sessions so an agent cannot approve outside code for itself.

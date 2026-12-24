@@ -12,7 +12,7 @@ template('when-labels', 'check', [
 ]);
 
 const firstStep = (runId: string) => {
-  const step = stateOf(runId).steps[0];
+  const step = stateOf(runId).steps[0]!;
   return [step.step, step.status, step.transition, step.reason];
 };
 
