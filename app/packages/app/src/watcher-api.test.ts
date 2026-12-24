@@ -2078,17 +2078,14 @@ describe('the fields of a feature change', () => {
   );
 });
 
-describe('the usage route', () => {
-  it("answers GET /api/usage with the watcher's readings from before the app started", async () => {
-    const window = { pct: 40, resetsAt: null };
+describe('the accounts route', () => {
+  it("answers GET /api/accounts with the watcher's readings from before the app started", async () => {
     const past = [
       { agent: 'claude', at: '2026-12-14T08:00:00.000Z', fiveHour: [{ account: 2, pct: 20 }] },
       { agent: 'claude', at: '2026-12-14T10:00:00.000Z', fiveHour: [{ account: 2, pct: 30 }] },
     ];
-    const account = { account: 2, fiveHour: window, sevenDay: window, lines: { fiveHour: 95, weekly: 95 } };
-    const agents = [{ agent: 'claude', readAt: '2026-12-14T10:00:00.000Z', accounts: [account] }];
-    const { send } = await served({ 'cedarloom usage --json --since 24h': [JSON.stringify({ agents, past })] });
-    const [status, body] = await send('GET', '/api/usage');
+    const { send } = await served({ 'cedarloom accounts --json --since 24h': [JSON.stringify({ agents: [], past })] });
+    const [status, body] = await send('GET', '/api/accounts');
     expect(status).toBe(200);
     expect(body.past).toEqual(past);
   });

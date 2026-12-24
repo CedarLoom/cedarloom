@@ -12,8 +12,10 @@ import { opencode } from './opencode.mts';
 // The hosts' names and rules (packages/hosts).
 
 export type Window = { pct: number; resetsAt: number | null };
-export type Windows = { five: Window | null; seven: Window | null };
-// The used percent at which an account stops taking starts: fiveHour for its 5-hour windows, weekly for its 7-day windows, the model
+// five and seven: the 5-hour and the 7-day window; others: each window of another length, in minutes, as a 30-day one of a free plan.
+export type Windows = { five: Window | null; seven: Window | null; others?: TimedWindow[] };
+export type TimedWindow = Window & { minutes: number };
+// The used percent at which an account stops taking starts: fiveHour for its windows shorter than a day, weekly for the longer ones, the model
 // windows' included.
 export type Lines = { fiveHour: number; weekly: number };
 // active: the account a start runs on; disabled: held out of rotation by the switcher; status: ok, or why the reading does not count;

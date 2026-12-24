@@ -919,7 +919,6 @@ export const MESSAGE_IDS = [
   'ui.top.bell',
   'ui.top.free',
   'ui.top.start',
-  'ui.top.usage',
   'ui.top.watcher',
   'ui.triage.empty',
   'ui.triage.ran',
@@ -1066,7 +1065,9 @@ export const MESSAGE_IDS = [
   'ui.usage.line',
   'ui.usage.meter',
   'ui.usage.no-repo',
+  'ui.usage.no-windows',
   'ui.usage.none',
+  'ui.usage.read',
   'ui.usage.resets',
   'ui.usage.section',
   'ui.usage.series',
@@ -2021,7 +2022,6 @@ export interface MessagePlaceholders {
   'ui.top.bell': 'complete' | 'count';
   'ui.top.free': 'name' | 'until';
   'ui.top.start': never;
-  'ui.top.usage': 'five' | 'name' | 'week';
   'ui.top.watcher': 'light';
   'ui.triage.empty': 'ran';
   'ui.triage.ran': 'by';
@@ -2168,7 +2168,9 @@ export interface MessagePlaceholders {
   'ui.usage.line': 'line';
   'ui.usage.meter': 'account' | 'agent' | 'window';
   'ui.usage.no-repo': never;
+  'ui.usage.no-windows': 'why';
   'ui.usage.none': never;
+  'ui.usage.read': 'when';
   'ui.usage.resets': 'when';
   'ui.usage.section': 'section';
   'ui.usage.series': 'account' | 'agent';

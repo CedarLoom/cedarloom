@@ -77,6 +77,8 @@ Then the items that wait for you, in amber: pull requests that need you, owner s
 
 Each problem has Mark seen and Dismiss. A seen or dismissed entry leaves Home, the verdict and the bell's count; the card you marked keeps its place, with its state and Restore, until Home opens again. An entry comes back as new when it recurs with a newer event, such as a task that gives up again. The marks live in CedarLoom's state behind [`cedarloom attention`](../../../docs/cli/attention.md#cedarloom-attention-list---json), so the app, `cedarloom status` and the Orca panel agree.
 
+The usage chip in the top bar shows the agent closest to its limit. Its card has a section for each agent your `agents` lists, from the same reading as [Accounts](#accounts): a row per account, or per model group where groups have quotas of their own, with each window's use and reset. An API key account says that it pays per use, and an agent without a reading says why.
+
 The bell in the top bar counts the new problems and items and the open owner gates, and opens the same cards in a drawer, each with Mark seen and Dismiss.
 
 Below, from `cedarloom overview`: the watcher's health with since when it runs, from `cedarloom status`, its work in progress with the jobs set aside, from `cedarloom list`, your open and merged pull requests, held starts and the next start. It reads them again every minute.
@@ -314,7 +316,7 @@ From `cedarloom overview`, read again every minute: each scope's workers and ope
 
 From `cedarloom status`, read again every minute: the watcher's time down and restarts in the last 7 days, and a band of the week with its running and down stretches and a mark at each restart. A run whose log holds no end counts as running until the next one starts.
 
-From `cedarloom usage`, read again every minute: each agent's accounts with their 5-hour and 7-day use as meters, with a tick at the usage line and when the window resets, amber within `app.usageNearPoints` points of the line; then a line chart of each account's 5-hour use over the last 24 hours. The chart holds the readings the watcher took about every ten minutes, with the app open or closed, and each line breaks where it took none for half an hour.
+From `cedarloom accounts`, read again every five minutes: the accounts of each agent your `agents` lists, with their use of each window as meters, with a tick at the usage line and when the window resets, amber within `app.usageNearPoints` points of the line; then a line chart of each account's 5-hour use over the last 24 hours. The chart holds the readings the watcher took about every ten minutes, with the app open or closed, and each line breaks where it took none for half an hour.
 
 From `cedarloom measures`: the starts the watcher held in the last 7 days, by the class of their reason, most first.
 
@@ -363,11 +365,11 @@ At `/kaizen?tab=triage`, from `cedarloom triage <owner/repo> --last --json`: for
 
 See every account each agent can work on, as its accounts provider reads it now.
 
-At `/accounts`, from `cedarloom accounts`, read again every minute, one table per agent under where its reading comes from (its signed-in account, or the accounts provider of an extension) and, where it has windows, where its usage lines come from (the account's own from its provider, `usage.lines` in the user config, or the default):
+At `/accounts`, from `cedarloom accounts`, read again every five minutes, one table per agent under where its reading comes from (its signed-in account, or the accounts provider of an extension) and, where it has windows, where its usage lines come from (the account's own from its provider, `usage.lines` in the user config, or the default):
 
 - A row per account and quota bucket. An account's own windows take one row; models that share a quota, such as Antigravity's model groups, take one row that names the group and its model count, with the models on hover; a model with its own limit, such as a Claude account's Fable window, takes its own row.
 - Each account by its name in its provider (never an email address) and its opaque id; whether it is the one in use (Active), held out by the switcher (Off) or neither, with the provider's status where it is not `ok`.
-- The 5-hour and 7-day use as meters with a whole-number percent, when each window resets, and the usage line as "New work stops at 90% used": from the line the watcher starts no new work that uses the window, and work already running goes on until the limit at 100% used. Under `% left` they read "38% left" and "New work stops at 10% left", and each bar and its tick follow. Amber within `app.usageNearPoints` of the line either way. A window the reading does not hold shows "unknown".
+- The 5-hour and 7-day use, and that of a window of another length (such as `30d`), as meters with a whole-number percent, when each window resets, and the usage line as "New work stops at 90% used": from the line the watcher starts no new work that uses the window, and work already running goes on until the limit at 100% used. Under `% left` they read "38% left" and "New work stops at 10% left", and each bar and its tick follow. Amber within `app.usageNearPoints` of the line either way. A window the reading does not hold shows "unknown".
 - The row actions of approved extensions whose `when` matches the account's agent, provider or vendor, in an Action column that shows only where one matches; each runs `cedarloom ext run` with the account's id as `--row`.
 - An agent whose reading is unknown says why.
 

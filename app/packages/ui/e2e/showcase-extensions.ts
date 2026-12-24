@@ -1,4 +1,4 @@
-import { AccountsReport, ExtensionList, type ExtensionViewData } from '@cedarloom/core';
+import { ExtensionList, type ExtensionViewData, UsageResult } from '@cedarloom/core';
 import { iso, minutesBefore, NOW } from './showcase-tasks.ts';
 
 // The invented extensions that the extension docs show (site/docs/extensions/where-to-hook-in.mdx), one per picture, by
@@ -108,6 +108,7 @@ const account = (id: string, active: boolean, five: number, seven: number) => ({
   readAt: minutesBefore(1),
   fiveHour: used(five, 2),
   sevenDay: used(seven, 60),
+  others: [],
   models: {},
   lines: { fiveHour: 90, weekly: 95, from: 'default' },
 });
@@ -145,10 +146,12 @@ export const ACCOUNTS = {
       },
     },
   ),
-  'GET /api/accounts': AccountsReport.parse({
+  'GET /api/accounts': UsageResult.parse({
+    past: [],
     agents: [
       {
         agent: 'codex',
+        listed: true,
         provider: 'signed-in',
         reader: 'codex-auth',
         vendor: 'openai',

@@ -212,8 +212,7 @@ const DOCUMENTS = [
   ['report', () => ['report', '--json', '--since', '7d']],
   ['doctor', () => ['doctor', '--json'], 1],
   ['usage', () => ['usage', '--json']],
-  ['usage-since', () => ['usage', '--json', '--since', '24h']],
-  ['accounts', () => ['accounts', '--json']],
+  ['accounts-since', () => ['accounts', '--json', '--since', '24h']],
   ['status', () => ['status', '--json'], 1],
   ['resources', () => ['resources', '--json']],
   ['resources-since', () => ['resources', '--json', '--since', '24h']],
@@ -283,7 +282,7 @@ for (const [name, args, status = 0] of DOCUMENTS) {
     const fits = schema(name);
     assert.ok(fits(JSON.parse(out.stdout)), `cedarloom ${argv.join(' ')}: ${ajv.errorsText(fits.errors)}`);
     // An unreadable journal still fits, with no run, gate or verdict in it to check.
-    if (name === 'accounts') assert.deepEqual(JSON.parse(out.stdout).agents.find((h) => h.agent === 'claude').accounts.map((a) => a.id), ['1']);
+    if (name === 'accounts-since') assert.deepEqual(JSON.parse(out.stdout).agents.find((h) => h.agent === 'claude').accounts.map((a) => a.id), ['1']);
     if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.risk, r.step, Object.keys(r.gates)]).sort(), [['b3', 'routine', 'build', []], ['flow-30', 'routine', null, [`owner-${head}`]]]);
     // A valid and an invalid template both fit: the schema takes either entry.
     if (name === 'flow-list') assert.deepEqual(JSON.parse(out.stdout).templates.filter((t) => t.layer === 'user').map((t) => [t.id, 'error' in t]), [['broken', true], ['triage', false]]);

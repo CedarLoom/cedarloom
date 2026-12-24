@@ -89,7 +89,7 @@ export {
   VIEW_DATA,
 } from './extensions.ts';
 export { ActiveSkills, Inventory, inventoryOf, RuleLayers } from './inventory.ts';
-export { AccountsReport, Resources, ResourcesPast, UsageReport, UsageResult } from './capacity.ts';
+export { AccountsReport, Resources, ResourcesPast, UsageResult } from './capacity.ts';
 export {
   ArtifactQuery,
   GateDecided,
@@ -250,7 +250,9 @@ export {
   type UsageMeter,
   type UsageShows,
   usageMeter,
+  type WindowUse,
   usageMeters,
+  windowsOf,
 } from './usage.ts';
 export { type ResourceReading, mergeResourceHistory } from './resources-history.ts';
 export { flowWaits } from './flow-waits.ts';
