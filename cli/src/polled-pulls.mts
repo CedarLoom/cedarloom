@@ -23,6 +23,8 @@ export type PolledBucket = { repo: string; polled: string; merge?: boolean; sens
 // title and author: '' and null where the entry holds none.
 type PolledPr = Pr & { title: string; author: { login: string } | null };
 type OwnerList = { level: string; allow: string[]; block: string[] };
+// The repositories of the polls young enough.
+export const polledRepos = (polled: PolledPulls | null): string[] => [...(polled?.fresh.values() ?? [])].map(({ repo }) => repo);
 export type PolledPulls = { owners: Set<string>; fresh: Map<string, PolledBucket>; known: string[] };
 const pullsFile = () => join(stateFolder(), 'pulls.json');
 const isCheck = (c: unknown): c is PrCheck => isObject(c) && typeof c['name'] === 'string' && (c['workflow'] === null || typeof c['workflow'] === 'string')

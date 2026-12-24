@@ -69,7 +69,10 @@ test('the pull requests of local files show first and keep their places when Git
   const changed = pullRequests.map((pull) => (pull.number === 22 ? { ...pull, checks: 'success' } : pull));
   await show(page, '/pulls', {
     'GET /api/pulls': async () => github.promise.then(() => [200, { pullRequests: changed, findings: [] }]),
-    'GET /api/pulls/rows': () => [200, { pullRequests, findings: [] }],
+    'GET /api/pulls/rows': () => [
+      200,
+      { pullRequests: pullRequests.map((pull) => Object.assign({}, pull, { followUps: null })), findings: [] },
+    ],
   });
   const main = page.getByRole('main');
   const rows = main.getByRole('row');

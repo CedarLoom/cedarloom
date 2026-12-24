@@ -10,7 +10,7 @@ import { command } from '../command.mts';
 import { inProgress, type Job, usage } from '../jobs.mts';
 import { host, hostEach, type Labels, labelsOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, resolving, stateFolder, watcherAsync } from '../plugin.mts';
 import { openRows, ownerReasons } from '../open-pulls.mts';
-import { LOCAL_TTL, readPolledPulls } from '../polled-pulls.mts';
+import { LOCAL_TTL, polledRepos, readPolledPulls } from '../polled-pulls.mts';
 import { started } from '../process.mts';
 import { watchedRepos } from '../repositories.mts';
 import { startOrder, type StartRow, startTable, whatOf } from '../starts.mts';
@@ -112,7 +112,7 @@ async function overview(since: number, localOnly: boolean) {
   // The watcher's last poll, whose config of each repository names its review bots (none once it is older than two polls).
   const polled = readPolledPulls(localOnly ? LOCAL_TTL : undefined);
   try {
-    [login, repos] = await Promise.all([host<string>('repository', 'login', null), localOnly ? polled?.known ?? [] : watchedRepos(cfg, polled)]);
+    [login, repos] = await Promise.all([host<string>('repository', 'login', null), localOnly ? polledRepos(polled) : watchedRepos(cfg, polled)]);
     names = await labelsOf(repos);
     const good: string[] = [];
     for (const repo of repos) {

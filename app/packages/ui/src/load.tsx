@@ -108,7 +108,7 @@ export const useAnswer = <T,>(
   };
 };
 
-/** A list's answer: until all of it arrives, `partial`, its rows with details still to come; `first`, those rows, for a list that keeps their order. */
+/** A list's answer: until all of it arrives, `partial`, its rows with details still to come; `first`, the rows this view showed before it, for a list that keeps their order. */
 export type RowsFirst<T> = Renewed<T> & { partial: boolean; first: T | null };
 
 interface RowsReads<T> {
@@ -125,9 +125,13 @@ interface RowsReads<T> {
 export const useRowsFirst = <T,>(queryKey: QueryKey, { request, rows, some, every }: RowsReads<T>): RowsFirst<T> => {
   const all = useAnswer(queryKey, request, every);
   const local = useAnswer(['rows', ...queryKey], all.answered === null ? rows : null);
-  const first = dataOf(local.answered);
-  const partial = all.answered === null && first !== null && some(first);
-  return { ...all, answered: partial ? local.answered : all.answered, partial, first };
+  const [first, setFirst] = useState<T | null>(null);
+  const early = all.answered === null ? dataOf(local.answered) : null;
+  if (early === null || !some(early)) return { ...all, partial: false, first };
+  // An answer with an age is the whole one the server kept.
+  const partial = local.answered !== 'unreachable' && local.answered?.kept === null;
+  if (partial && first === null) setFirst(early);
+  return { ...all, answered: local.answered, partial, first };
 };
 
 /** The data of an answer that arrived without a refusal, else null. */

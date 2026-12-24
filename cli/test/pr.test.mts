@@ -47,7 +47,7 @@ test('cli: pr <ref> --json joins the pull request with its task, the running wor
   assert.deepEqual([jobs.map((j: { job: string }) => j.job), workers.map((w: { job: string }) => w.job)], [['b1', 'f1', 'f2'], ['f3']]);
 });
 
-test('cli: pr, overview and todo --local print the rows of a poll 20 minutes ago and ask the host for nothing but the login', () => {
+test('cli: pr, overview and todo --local print the rows of a poll 20 minutes ago, and pr and overview ask the host for the login alone, todo for nothing', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
@@ -69,9 +69,11 @@ test('cli: pr, overview and todo --local print the rows of a poll 20 minutes ago
   const mine = [[1, 'p1', 'needs-human, reason not logged', null], [2, 'p2', null, null]];
   assert.deepEqual(rows(local('pr')), mine);
   assert.deepEqual(rows(local('overview')), mine);
+  const asked = host.calls().map(([, operation]) => operation);
+  assert.deepEqual(asked, ['login', 'login']);
   assert.deepEqual(local('todo').steps.filter((s: { target: string }) => s.target).map((s: { kind: string; target: string; reason: string }) => [s.kind, s.target, s.reason]), [
     ['merge', 'o/r#2', 'green and clean, merge is off: https://github.com/o/r/pull/2'],
     ['needs-human', 'o/r#1', 'labelled cl:needs-human: blocked'],
   ]);
-  assert.deepEqual([...new Set(host.calls().map(([, operation]) => operation))], ['login']);
+  assert.equal(host.calls().length, 2);
 });

@@ -105,7 +105,8 @@ const useBoardReads = (client: Api) => ({
   overviewRead: useRowsFirst(['overview'], {
     request: () => client.GET('/api/overview'),
     rows: () => client.GET('/api/overview/rows'),
-    some: ({ inProgress, pullRequests, ready }) => inProgress.length + pullRequests.length + ready.length > 0,
+    some: ({ inProgress, pullRequests, ready }) =>
+      inProgress.length + pullRequests.length > 0 || ready.some(({ issues }) => issues.length > 0),
     every: REFRESH_MS,
   }),
   queueRead: useAnswer(['queue'], () => client.GET('/api/queue'), REFRESH_MS),

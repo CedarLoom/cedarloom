@@ -3,7 +3,7 @@ import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { checksState, followUpsOf, isBotCheck, needsHumanOf, openRows, ownerReasons } from '../open-pulls.mts';
 import { host, labelsFor, labelsOf, resolving } from '../plugin.mts';
-import { LOCAL_TTL, readPolledPulls } from '../polled-pulls.mts';
+import { LOCAL_TTL, polledRepos, readPolledPulls } from '../polled-pulls.mts';
 import { blocked, prOf, UNMERGEABLE } from '../pulls.mts';
 import { watchedRepos } from '../repositories.mts';
 import { startOrder, whatOf } from '../starts.mts';
@@ -24,7 +24,7 @@ function watcherState() {
 
 async function list(local: boolean) {
   const cfg = await resolving(), polled = readPolledPulls(local ? LOCAL_TTL : undefined);
-  const [login, watched, jobs] = await Promise.all([host<string>('repository', 'login', null), local ? polled?.known ?? [] : watchedRepos(cfg, polled), jobsNow()]);
+  const [login, watched, jobs] = await Promise.all([host<string>('repository', 'login', null), local ? polledRepos(polled) : watchedRepos(cfg, polled), jobsNow()]);
   const names = await labelsOf(watched);
   const repos = watched.filter((repo) => {
     const own = names.get(repo);

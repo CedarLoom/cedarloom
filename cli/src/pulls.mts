@@ -6,7 +6,7 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { Usage } from './arguments.mts';
 import { configIn, configsOf, host, hostEach, type Labels, labelsFor, labelsOf, pluginScript, repoConfigOf, type Resolved, resolving, stateFolder, watcherAsync } from './plugin.mts';
-import { LOCAL_TTL, type PolledBucket, type Pr, type PrCheck, readPolledPulls } from './polled-pulls.mts';
+import { LOCAL_TTL, type PolledBucket, polledRepos, type Pr, type PrCheck, readPolledPulls } from './polled-pulls.mts';
 import { gate, started } from './process.mts';
 import { cedarloomFile, cedarloomFiles, watchedRepos } from './repositories.mts';
 import { HOUR, isObject, printable, warn } from './values.mts';
@@ -35,14 +35,15 @@ type OpenRead = { count: number | null; prs: Omit<Pr, 'state' | 'files' | 'chang
 // at once, then the changed files of those that may be steps and the cedarloom.json of their repositories. A repository whose pull
 // requests are not read is left out, and a pull request whose files are not read, each named to notRead. Read once: both kinds that
 // list pull requests share it, and a failure reaches each.
-// After readPolledOnly, that file is the only source of openPrs, prOf and blocked: what it lacks is left out, and the host is not read.
+// After readPolledOnly, that file is the only source of openPrs, prOf and blocked: what it lacks is left out, and the host is not read,
+// for the rest of this run, as the lists above are read once per run.
 let polledOnly = false;
 export const readPolledOnly = () => { polledOnly = true; };
 export const openPrs = (notRead: (text: string) => void, refresh = false) => (listedPrs ??= readOpenPrs(notRead, refresh));
 async function readOpenPrs(notRead: (text: string) => void, refresh = false): Promise<string[]> {
   const userCfg = await resolving();
   const cached = refresh ? null : readPolledPulls(polledOnly ? LOCAL_TTL : undefined);
-  const repos = polledOnly ? cached?.known ?? [] : await watchedRepos(userCfg, cached);
+  const repos = polledOnly ? polledRepos(cached) : await watchedRepos(userCfg, cached);
   const resolvedLabels = await labelsOf(repos);
   const names = new Map<string, Labels>();
   const freshRepos: [string, PolledBucket][] = [];
