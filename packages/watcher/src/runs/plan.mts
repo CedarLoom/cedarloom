@@ -2,14 +2,14 @@
 import { modelFloors, Refused, resolveConfig } from '@cedarloom/config/config';
 import { type Selected, type SelectInput, selectTemplate } from '@cedarloom/config/flow-select';
 import { type PickedTrigger, triggerState } from '@cedarloom/config/triggers';
-import { effectiveGateFor, exitsOf, type Flow, type FlowLayer, type FlowStep, type FlowTemplate, FlowValidationError, GATE_FIELDS, type InstructionFile, isAgentStep, looser, type ModelFloor, resolveStaticScript, type TransitionOutcome, verifyPlaceholders } from '@cedarloom/config/flow';
+import { effectiveGateFor, exitsOf, labelRisk, type Flow, type FlowLayer, type FlowStep, type FlowTemplate, FlowValidationError, GATE_FIELDS, type InstructionFile, isAgentStep, looser, type ModelFloor, resolveStaticScript, type TransitionOutcome, verifyPlaceholders } from '@cedarloom/config/flow';
 import { type OverrideStep, overrideSteps, REVIEWS } from '@cedarloom/config/model-override';
 import { compileFlow, type FlowPlan } from '@cedarloom/flow/flow-plan';
 import { FlowNotFoundError, loadFlowAtRef, loadFlowById } from '@cedarloom/flow/flows';
 import { readArtifact, type RunState } from '@cedarloom/flow/journal';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { type Config, message } from '../common.mts';
+import { type Config, labelsOf, message } from '../common.mts';
 import { flowWorktree, runSandbox } from './facts.mts';
 
 // The instruction files a run's steps name, as its start read them: { "<file>": { "sha256", "text" } }. Steps are briefed from it, never
@@ -97,6 +97,18 @@ export function pickFlow(cfg: Pick<Config, 'flow' | 'sources'>, trigger: PickedT
   const { setFlow, flowLayer } = triggerState(cfg, trigger);
   if (setFlow === null) return pickTemplate(cfg.flow, input, at);
   return { ...selectTemplate([], setFlow, input, { flow: cfg.flow, load: (id) => pickable(id, cfg.flow, at).template }), layer: flowLayer };
+}
+
+// Whether template id triages a ticket itself, by a triage step.
+export const triages = (id: string, flow: Flow, at: PickAt): boolean => pickable(id, flow, at).template.steps.some((s) => s.kind === 'script' && s.script === 'triage');
+
+// The template and step the run of a ready ticket of home starts on: pickFlow's, but builtin/implement for a ticket without a risk label where
+// that pick would not triage it, as its template has no triage step or it starts at a step of its own. The triage sets the class first,
+// and the run then goes back to its start for the flow that class picks (class.mts returnWhy).
+export function pickReadyFlow(cfg: Pick<Config, 'flow' | 'sources'>, home: string, input: SelectInput, at: PickAt): Selected {
+  const picked = pickFlow(cfg, 'implement', input, at);
+  if (labelRisk(input.labels, [labelsOf(home).risk]) !== null || (picked.step === undefined && triages(picked.template, cfg.flow, at))) return picked;
+  return { template: 'builtin/implement', layer: 'default' };
 }
 
 // The steps a plan runs that check a write: its reviews, fixes, rechecks and specs by role, and its gates by kind.

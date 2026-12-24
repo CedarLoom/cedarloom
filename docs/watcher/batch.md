@@ -10,7 +10,7 @@ An issue starts alone, never in a batch, where it is:
 
 - critical (its [risk label](start-order.md#risk-label)),
 - a part of a stack ([Stacked pull requests](stacks.md)),
-- without a risk label, or with the refine label, in a flow that [triages](start-order.md#triage-and-refine): its own run does that first and gives it back, and the next ready read can batch it,
+- without a risk label, or with the refine label in a flow that refines it ([Triage and refine](start-order.md#triage-and-refine)): its own run does that first and gives it back, and the next ready read can batch it,
 - without the ready form ([Ready check](start-order.md#ready-issues)), where the batch's flow has no triage step,
 - in your queue ([Queue](start-order.md#queue)),
 - a retry of a failed start, or has a model override (a label or `cedarloom model set`),

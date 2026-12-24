@@ -18,7 +18,7 @@ import { headOf, RETRY, RETRY_BRANCH, retryPost } from '../ends.mts';
 import { serverOf } from '../model-servers.mts';
 import { branchOf, branchStem } from '../ready.mts';
 import { flowHooks } from '../runs/ended.mts';
-import { pickAt, pickFlow } from '../runs/plan.mts';
+import { pickAt, pickReadyFlow } from '../runs/plan.mts';
 import { startFlowRun } from '../runs/start.mts';
 import type { IssueTrust } from '../issue-trust.mts';
 import { textToOwner, higher, runModels, taskRisk } from '../select/issue-reads.mts';
@@ -188,12 +188,12 @@ type Started = { runId: string; template: string; continues: boolean };
 // Starts the issue's flow run; null where its template or its start refuses it.
 function startRun({ l: { repo, home, clone, base, cfg, poll, inside, ref }, issue, files }: ReadyStart, retry: boolean, item: Item, batched: Fresh['batched'], { freshRisk, models }: { freshRisk: Risk; models: RunModels }, { branch, into, parent }: Placed, hold: HoldStart): Started | null {
   const n = issue.number;
-  // The template of the implement trigger's flow, else the one flow.select or flow.default picks (pickFlow): the issue starts a
+  // The template of the implement trigger's flow, else the one flow.select or flow.default picks, and the triage before either for an issue without a risk label (pickReadyFlow): the issue starts a
   // flow run of it (flow-runner.mts), whose agent steps' workers start on later polls. Where its branch is on origin, the run continues it from its head: only a login with
   // write access to the repository, or the watcher, pushes a branch there.
   const labels = item.labels.map((l) => l.name);
   let picked: Selected;
-  try { picked = batched.length ? { template: cfg.flow.batch.flow[freshRisk as keyof typeof cfg.flow.batch.flow], layer: 'default' } : pickFlow(cfg, 'implement', { risk: freshRisk, repo, paths: [], labels }, pickAt(clone(), base, repo)); } catch (e) {
+  try { picked = batched.length ? { template: cfg.flow.batch.flow[freshRisk as keyof typeof cfg.flow.batch.flow], layer: 'default' } : pickReadyFlow(cfg, home, { risk: freshRisk, repo, paths: [], labels }, pickAt(clone(), base, repo)); } catch (e) {
     if (e instanceof FlowValidationError) { hold(`not started: ${e.message}`); return null; }
     throw e;
   }

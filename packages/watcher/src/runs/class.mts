@@ -14,17 +14,25 @@ import { bodyOf, type FlowHooks, ISSUE_BODY, issueHome, runStart } from './facts
 import { pickAt, pickFlow } from './plan.mts';
 
 // Why the run gives its ticket back to its start instead of building it, or null: with the class its triage set or the text its refine step
-// wrote, another flow is picked (pickFlow), or flow.batch may group the ticket. Only a run that a ready ticket started alone goes back, and only
-// where the ticket's labels gained the class or lost the refine label since, so the next start finds nothing left to go back for.
+// wrote, another flow or a step of its own is picked (pickFlow), or flow.batch may group the ticket. Only a run that a ready ticket started alone
+// goes back, and only where the ticket's labels gained the class or lost the refine label since, so the next start finds nothing left to go
+// back for: where the pick fails, that start holds the ticket and says why. A ticket whose class was taken off again after the triage would
+// go back each time, so where another flow builds critical work, as which it counts then, the run ends failed (FlowValidationError).
 function returnWhy(state: RunState, cfg: Config, risk: Risk | null, now: string[]): string | null {
   const { labels: before, clone, baseBranch, stack } = runStart(state), names = labelsOf(issueHome(state));
   const classed = labelRisk(before, [names.risk]) === null;
   const refined = before.some((l) => sameLabel(l, names.refine)) && !now.some((l) => sameLabel(l, names.refine));
-  if (risk === null || (!classed && !refined) || state.trigger !== null || state.chainOf !== null || state.chainDepth > 0 || state.entry !== null || state.batch !== null) return null;
+  if (!(classed || (refined && risk !== null)) || state.trigger !== null || state.chainOf !== null || state.chainDepth > 0 || state.entry !== null || state.batch !== null) return null;
+  let other: string | null = null;
   if (clone !== null && baseBranch !== null) try {
-    const { template } = pickFlow(cfg, 'implement', { risk, repo: state.repo ?? '', paths: [], labels: now }, pickAt(clone, baseBranch, state.repo ?? ''));
-    if (template !== state.template) return `${template} builds this ${risk} ticket`;
-  } catch (e) { if (!(e instanceof FlowValidationError)) throw e; }
+    const { template, step } = pickFlow(cfg, 'implement', { risk: risk ?? 'critical', repo: state.repo ?? '', paths: [], labels: now }, pickAt(clone, baseBranch, state.repo ?? ''));
+    if (template !== state.template || step !== undefined) other = `${template} builds this ${risk ?? 'critical'} ticket${step === undefined ? '' : ` from its step ${step}`}`;
+  } catch (e) {
+    if (!(e instanceof FlowValidationError)) throw e;
+    other = `the flow of this ${risk ?? 'critical'} ticket cannot be picked: ${e.message}`;
+  }
+  if (risk === null && other !== null) throw new FlowValidationError(`the ticket has no risk label after its triage, and ${other}`);
+  if (risk === null || other !== null) return other;
   return cfg.flow.batch.enabled && risk !== 'critical' && state.tracker === null && !state.queued && !state.retry && stack === null ? 'flow.batch may group it with other tickets' : null;
 }
 
@@ -57,7 +65,8 @@ export function settleTicket(runId: string, state: RunState, plan: FlowPlan, hoo
       appendEvent(runId, { event: 'run.escalated', fromRisk: state.risk, toRisk: risk, reason: 'its ticket has a higher risk label now' });
       return 'again';
     }
-    const cfg = hooks.pullRequest ? undefined : repoConfig(state.repo ?? '')?.cfg;
+    const cfg = hooks.pullRequest ? null : repoConfig(state.repo ?? '')?.cfg;
+    if (cfg === undefined) throw new Error('its default branch was not read');
     const why = cfg ? returnWhy(state, cfg, risk, now) : null;
     if (why !== null) {
       appendEvent(runId, { event: 'run.returned', reason: why });
@@ -75,6 +84,7 @@ export function settleTicket(runId: string, state: RunState, plan: FlowPlan, hoo
     }
     return null;
   } catch (e) {
+    if (e instanceof FlowValidationError) throw e;
     log(`${state.repo} flow run ${runId}: its ticket was not read, tried again next poll: ${message(e)}`, 'warn');
     return 'wait';
   }
