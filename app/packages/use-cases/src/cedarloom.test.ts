@@ -225,14 +225,14 @@ describe('the cedarloom reads', () => {
 });
 
 describe('the watcher reads', () => {
-  it('gives the repositories of cedarloom watch list and whether each is paused, and a warning when it could not list them all', async () => {
+  it('gives the repositories of cedarloom watch list with the mode of each, and a warning when it could not list them all', async () => {
     const { exec } = fake({ 'cedarloom watch list --json': printed(recorded('watch-list.json'), 1) });
     expect(await watchedRepos(exec)).toEqual({
       ok: true,
       value: {
         repos: [
-          { repo: 'acme/docs', paused: false, clone: '/home/sam/src/docs', cloned: true },
-          { repo: 'acme/site', paused: true, clone: '/home/sam/src/site', cloned: false },
+          { repo: 'acme/docs', workMode: 'build', clone: '/home/sam/src/docs', cloned: true },
+          { repo: 'acme/site', workMode: 'watch', clone: '/home/sam/src/site', cloned: false },
         ],
         findings: [
           {
@@ -760,10 +760,13 @@ it('usage report reads attributed tokens, session counts and last use times from
 });
 
 describe('the watcher commands', () => {
-  it('pauses a repository and gives what the command printed', async () => {
-    const { exec, ran } = fake({ 'cedarloom pause acme/site': printed('paused acme/site\n') });
-    expect(await watcherCommand(exec, ['pause', 'acme/site'])).toEqual({ ok: true, value: 'paused acme/site\n' });
-    expect(ran).toEqual(['cedarloom pause acme/site']);
+  it('sets the mode of a repository and gives what the command printed', async () => {
+    const { exec, ran } = fake({ 'cedarloom mode acme/site watch': printed('mode watch acme/site\n') });
+    expect(await watcherCommand(exec, ['mode', 'acme/site', 'watch'])).toEqual({
+      ok: true,
+      value: 'mode watch acme/site\n',
+    });
+    expect(ran).toEqual(['cedarloom mode acme/site watch']);
   });
 
   it('refuses a poll that fails', async () => {
@@ -1644,7 +1647,7 @@ describe('allowlisted CLI fix commands', () => {
       { kind: 'config-set' as const, key: 'features.monitor', value: 'false' },
       'cedarloom config set features.monitor false',
     ],
-    [{ kind: 'repo-resume' as const, repo: 'acme/site' }, 'cedarloom resume acme/site'],
+    [{ kind: 'repo-resume' as const, repo: 'acme/site' }, 'cedarloom mode acme/site build'],
     [{ kind: 'cap-double' as const, task: 'acme/site#12' }, 'cedarloom cap acme/site#12 x2'],
   ])('runs %j through cedarloom and returns its output', async (fix, command) => {
     const { exec, ran } = fake({ [command]: printed('done\n') });

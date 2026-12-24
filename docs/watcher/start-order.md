@@ -76,7 +76,7 @@ Your local queue lists issues of the watched repositories, and of the [outside t
 
 - **Read.** The watcher reads the queue and its issues as it reads ready issues: at start, every 10 minutes, on the poll that `poll` wakes (each `queue` edit sends one) and on the next poll after a queued issue found no room, with the default trigger `implement` on or off. A queued issue needs no ready label: you put it there. It starts its flow run as a [ready issue](#ready-issues) does, in the [start order](#start-order): after every red fix, alert fix and follow-up, the queue's first entry that can start before every other ready issue, the rest taking turns with the issues of the ready label.
 - **Blockers first.** An issue with open blockers (GitHub's issue dependencies, as for ready issues) starts its open blockers first, depth first in their listed order, and itself once they are closed. A blocker outside the watched repositories, or blockers that form a cycle, hold the entry, and the log names them once.
-- **Held.** An issue with `cl:needs-human` or `cl:session`, or one that an open pull request of its repository closes, is skipped with a log line and stays queued, and so is an issue of a repository not watched; a blocker that such a pull request closes starts nothing while it waits. An issue with `cl:deferred` ([`cedarloom hold`](../cli/hold.md)) stays queued, passes the head to the next entry and starts none of its blockers; the start order lists it held with `it is on hold (cl:deferred)`, as it does an issue of the ready label that has it. The issue's Starts after line ([Ready issues](#ready-issues)), the repository's limits, its pause and the worker cap still apply.
+- **Held.** An issue with `cl:needs-human` or `cl:session`, or one that an open pull request of its repository closes, is skipped with a log line and stays queued, and so is an issue of a repository not watched; a blocker that such a pull request closes starts nothing while it waits. An issue with `cl:deferred` ([`cedarloom hold`](../cli/hold.md)) stays queued, passes the head to the next entry and starts none of its blockers; the start order lists it held with `it is on hold (cl:deferred)`, as it does an issue of the ready label that has it. The issue's Starts after line ([Ready issues](#ready-issues)), the repository's limits, its [work mode](config.md#work-mode) and the worker cap still apply.
 - **Closed.** A closed issue leaves the queue on its next read, logged.
 
 ### Outside trackers (experimental)
@@ -123,7 +123,7 @@ An urgent change jumps the line in three steps, and no gate is skipped:
 2. `cl:p1` on the issue ranks it first by [issue priority](#start-order) on every machine that watches the repository.
 3. `cl:uncapped`, which only you set, lifts the task's usage caps, so a long run is not stopped at one; the stall check still applies ([Stall and usage cap](#stall-and-usage-cap)).
 
-Its pull request still runs every review, check and merge rule; the worker cap, the repository's limits and its pause still apply.
+Its pull request still runs every review, check and merge rule; the worker cap, the repository's limits and its [work mode](config.md#work-mode) still apply.
 
 ## Ready issues
 
