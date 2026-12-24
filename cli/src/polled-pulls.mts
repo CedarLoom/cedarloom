@@ -21,7 +21,7 @@ export type Pr = { number: number; url: string; state: string; isDraft: boolean;
 // reviewBots: the review bots' logins of its config (reviewBots.logins).
 export type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; ownerPaths?: Record<string, OwnerList>; reviewBots?: string[]; prs: PolledPr[] };
 // title and author: '' and null where the entry holds none.
-export type PolledPr = Pr & { title: string; author: { login: string } | null };
+type PolledPr = Pr & { title: string; author: { login: string } | null };
 type OwnerList = { level: string; allow: string[]; block: string[] };
 export type PolledPulls = { owners: Set<string>; fresh: Map<string, PolledBucket>; known: string[] };
 const pullsFile = () => join(stateFolder(), 'pulls.json');
