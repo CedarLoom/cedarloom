@@ -383,7 +383,7 @@ export const useEvents = ({ client, clone }: Data) =>
     client.GET('/api/triggers/events', { params: { query: cloneQuery(clone) } }),
   ).answered;
 
-// The valid flows and chains; one that a trigger's form wrote is that trigger's alone.
+// The valid flows and chains a trigger runs: none of the project's, and one that a trigger's form wrote is that trigger's alone.
 const useFlows = ({ client, clone }: Data): Flows => {
   const list = dataOf(
     useAnswer(['flows', 'list', clone ?? null], () =>
@@ -391,7 +391,7 @@ const useFlows = ({ client, clone }: Data): Flows => {
     ).answered,
   );
   return {
-    flows: (list?.templates ?? []).flatMap((f) => ('error' in f || isStepFlow(f.id) ? [] : [f])),
+    flows: (list?.templates ?? []).flatMap((f) => ('error' in f || f.layer === 'project' || isStepFlow(f.id) ? [] : [f])),
     chains: (list?.chains ?? []).flatMap((f) => ('error' in f ? [] : [f])),
   };
 };

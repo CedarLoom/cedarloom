@@ -56,7 +56,7 @@ const io = (events: EventMatch[] | ((repo: string) => EventMatch[]), { issue = {
       start: (s) => {
         if (start) start(s);
         starts.push(s);
-        appendEvent(s.runId!, { event: 'run.started', repo: s.repo, template: s.template, risk: s.risk, issue: s.issue, pr: null, branch: s.branch, taskKeys: s.taskKeys, ...(s.tracker ? { tracker: s.tracker, ...(s.key ? { key: true } : {}) } : {}), trigger: s.trigger!.name, dedupKey: s.trigger!.dedupKey, ...(s.chain ? { parentRunId: s.chain.parentRunId, chainDepth: s.chain.depth } : {}) }, { at: clock.toISOString() });
+        appendEvent(s.runId!, { event: 'run.started', repo: s.repo, template: s.template, risk: s.risk, issue: s.issue, pr: null, branch: s.branch, taskKeys: s.taskKeys, ...(s.tracker ? { tracker: s.tracker, ...(s.key ? { key: true } : {}) } : {}), trigger: s.trigger!.name, dedupKey: s.trigger!.dedupKey, triggerEvent: s.trigger!.event, ...(s.chain ? { parentRunId: s.chain.parentRunId, chainDepth: s.chain.depth } : {}) }, { at: clock.toISOString() });
       },
     },
   };
@@ -142,7 +142,7 @@ test('trigger runner pull request: a pull request event\'s run continues its hea
   }
 });
 
-test('trigger runner past pull request: a merged one starts a run on a branch of its own, with its description only from an author with write access, and one a stranger closed or its own run opened starts nothing', () => {
+test('trigger runner past pull request: a merged one starts a run on a branch of its own, with its description only from an author with write access, and one a stranger closed starts nothing', () => {
   const cfg = configure({ after: { enabled: true, trigger: 'pr.merged', flow: 'builtin/implement-review' }, gone: { enabled: true, trigger: 'pr.closed', flow: 'builtin/implement-review' } });
   const stranger = { author: { login: 'stranger' }, isCrossRepository: true };
   const p = poll();
@@ -151,8 +151,6 @@ test('trigger runner past pull request: a merged one starts a run on a branch of
     [{ state: 'MERGED', ...stranger }, [['cedarloom/after-9', ''], ['cedarloom/gone-9', '']]],
     [{ state: 'CLOSED', ...stranger }, []],
     [{ state: 'OPEN' }, []],
-    // The pull request a run of `after` opened starts `gone` alone, never `after` again.
-    [{ state: 'MERGED', headRefName: 'cedarloom/after-8' }, [['cedarloom/gone-9', 'A change.\n']]],
   ];
   fire(cfg, p, T(0), io([]).io);
   cases.forEach(([pull, want], i) => {
@@ -160,6 +158,41 @@ test('trigger runner past pull request: a merged one starts a run on a branch of
     fire(cfg, p, T(10 + i), given);
     assert.deepEqual(starts.map((s) => [s.branch, s.body]), want, JSON.stringify(pull));
   });
+});
+
+test('trigger runner past pull request loop: one that a run of any pr.merged trigger opened, itself or through a run after it, or whose run has no record, starts none of them', () => {
+  const merged = { enabled: true, trigger: 'pr.merged', flow: 'builtin/implement-review' };
+  const cfg = configure({ one: merged, two: merged, next: { enabled: true, trigger: 'run.ended', flow: 'builtin/implement-review' }, ticket: { enabled: true, trigger: 'issue.opened', flow: 'builtin/implement-review' } });
+  const p = poll();
+  // The poll at `minute`, where pull request n from a branch was merged.
+  const merge = (n: number, minute: number, headRefName: string) => {
+    const { starts, io: given } = io([], { pull: { state: 'MERGED', headRefName } });
+    const lines = fire(cfg, p, T(minute), { ...given, events: (_capability, _repo, event) => (event === 'pr.merged' ? [pullEvent(n, minute)] : []) });
+    return { starts, lines };
+  };
+  fire(cfg, p, T(0), io([]).io);
+  // A person's pull request starts both.
+  const first = merge(50, 1, 'feat/50-x');
+  assert.deepEqual(first.starts.map((s) => s.branch), ['cedarloom/one-50', 'cedarloom/two-50']);
+  // The pull request of a run of `one` starts neither.
+  const second = merge(51, 2, 'cedarloom/one-50');
+  assert.deepEqual(second.starts, []);
+  assert.equal(second.lines.filter((l) => /no run: flow run flow-\S+ opened it, which trigger one started on pr\.merged/.test(l)).length, 2, second.lines.join('\n'));
+  // Nor does that of the run that `next` starts after it.
+  endRun(first.starts[0]!.runId!, 'done');
+  const chained = io([]);
+  fire(cfg, p, T(3), chained.io);
+  assert.deepEqual(chained.starts.map((s) => s.trigger!.name), ['next']);
+  const third = merge(52, 4, chained.starts[0]!.branch);
+  assert.deepEqual(third.starts, []);
+  // Without a record the branch decides; a run that another event started has one, so its pull request starts both.
+  const gone = merge(53, 5, 'cedarloom/deleted-7');
+  assert.deepEqual(gone.starts, []);
+  const issue = io([]);
+  fire(cfg, p, T(6), { ...issue.io, events: (_capability, _repo, event) => (event === 'issue.opened' ? [issueEvent(7, 6)] : []) });
+  assert.deepEqual(issue.starts.map((s) => s.branch), ['cedarloom/ticket-7']);
+  const last = merge(54, 7, 'cedarloom/ticket-7');
+  assert.deepEqual(last.starts.map((s) => s.branch), ['cedarloom/one-54', 'cedarloom/two-54']);
 });
 
 test('trigger runner same second: an event held after another of the same second started fires once the hold lifts', () => {
