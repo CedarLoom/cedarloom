@@ -172,7 +172,7 @@ function pullHold(p: PullPoll): PullHold {
   const heldBy = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? (lead ? `a session works on its branch in ${lead}; no follow-up or merge until no process has worked there for ${WORKTREE_MINUTES} minutes` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names, release);
   // An approval, and the unresolved review threads of an approved head, change nothing GitHub shows on the pull request, so both are
   // part of the state a cached skip holds for. A head without an approval reads no threads for it.
-  const state = JSON.stringify([capRaised, redo, approvedHead, ...(approvedHead && !heldBy ? [openThreads().map((t) => t.id).sort()] : []), pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.branchRules, cfg.flow.followUps, careHeld?.why, cfg.flow.triggers[CARE_TRIGGER]?.flow, running, waits, repoBot, release && [release.provider.name, release.passes], paused]);
+  const state = JSON.stringify([capRaised, redo, approvedHead, ...(approvedHead && !heldBy ? [openThreads().map((t) => t.id).sort()] : []), pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.branchRules, cfg.flow.followUps, careHeld?.why, cfg.flow.triggers[CARE_TRIGGER]?.flow, running, waits, repoBot, release && [release.provider.name, release.passes], paused, pr.headRefOid, levelFor(cfg.answers, 'questions')]);
   const skipped = heldBy ?? (quiet?.state === state ? quiet.reason : null);
   return { running, waiting, waits, releaseFor, release, newest, stage, capRaised, redo, openThreads, state, skipped };
 }
@@ -227,7 +227,8 @@ export function pollPull(r: RepoPoll, pr: Pr) {
     postFindings(repo, pr, cfg, poll);
     const h = pullHold(p);
     // A real conflict that waits for CARE_TRIGGER, with nothing changed and its line still the last one: no read and no merge in code again.
-    const kept = h.skipped === null ? poll.conflicts?.get(at) : undefined;
+    // The list, and so the state, holds the first 100 checks only.
+    const kept = h.skipped === null && pr.checks.length < 100 ? poll.conflicts?.get(at) : undefined;
     if (kept && kept.state === h.state && kept.line === poll.seen.get(at)) {
       poll.handled.push({ repo, number: pr.number });
       return;

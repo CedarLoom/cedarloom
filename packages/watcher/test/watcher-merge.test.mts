@@ -1331,7 +1331,7 @@ test('watcher merge: a real conflict that waits while pull-requests is off is no
     git(clone, 'update-ref', '-d', ref);
     const { gh } = gate([11], { conflict: true, built: false, conclusion, config: { flow: OFF }, m });
     assert.equal(notes.get('o/a#11')?.hold, 'owner');
-    assert.match(m.seen.get('o/a#11'), /^waits for you at /);
+    assert.match(m.seen.get('o/a#11')!, /^waits for you at /);
     return [gh.some((c) => c.includes('issues/11/comments')), git(clone, 'for-each-ref', ref) !== ''];
   };
   assert.deepEqual([poll(), poll(), poll(''), poll('')], [[true, true], [false, false], [true, true], [false, false]]);
