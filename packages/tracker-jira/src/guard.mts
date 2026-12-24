@@ -3,6 +3,7 @@
 // guard cannot read (a REST transition id) counts as one that may close the work item as Won't Do.
 import { type ApiRequest, decode, holdsOwnerLabel, optionValues, ownerLabel, positionals, riskLabelIn } from '@cedarloom/config/guard-calls';
 import { FILLED } from '@cedarloom/config/guard-names';
+import { commandIn, commands, type Patterns, routeIn, routes } from '@cedarloom/config/guard-patterns';
 import { type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
 
 // What each rule says, by its id (packages/guard/src/texts.mts).
@@ -13,6 +14,23 @@ export const TEXTS: RuleTexts<'jira'> = {
   'jira-body': { description: 'a Jira work item description edit that may drop Done when items', reason: 'Ask the owner: they edit it on Jira, or the owner sets actions.removals to notify or allow in the user config.', match: "A write of a work item's description" },
   'jira-owner-label': { ...SHARED.ownerLabel, reason: `${SHARED.ownerLabel.reason} \`cedarloom issue edit <KEY-n> --add-label <name>\` adds a label and keeps the others.`, match: "A label change that names an owner's label, may name one, or may take a risk label away" },
 };
+
+// The patterns of each rule. Every call one matches is refused; what else a rule refuses is read by the code of its judge below.
+export const PATTERNS = {
+  'jira-admin': [
+    ...commands(
+      'acli admin user', 'acli jira project create', 'acli jira project update', 'acli jira project delete', 'acli jira project archive', 'acli jira project restore',
+      'acli jira field create', 'acli jira field delete', 'acli jira field cancel-delete', 'acli jira filter change-owner',
+    ),
+    // Projects, schemes, workflows, roles, groups, users, fields, webhooks and the site's settings.
+    ...routes(
+      'rest/api/*/project/**', 'rest/api/*/projectcategory/**', 'rest/api/*/permissionscheme/**', 'rest/api/*/notificationscheme/**', 'rest/api/*/issuesecurityschemes/**',
+      'rest/api/*/workflow/**', 'rest/api/*/workflows/**', 'rest/api/*/workflowscheme/**', 'rest/api/*/role/**', 'rest/api/*/group/**', 'rest/api/*/user/**', 'rest/api/*/webhook/**',
+      'rest/api/*/field/**', 'rest/api/*/fieldconfiguration/**', 'rest/api/*/screens/**', 'rest/api/*/issuetype/**', 'rest/api/*/issuetypescheme/**',
+      'rest/api/*/status/**', 'rest/api/*/statuses/**', 'rest/api/*/resolution/**', 'rest/api/*/priority/**', 'rest/api/*/application-properties/**', 'rest/api/*/settings/**',
+    ),
+  ],
+} satisfies Patterns<'jira'>;
 
 // Whether a value is one the guard cannot read: filled in by the shell.
 const unread = (value: string) => /[$`]/.test(value) || value.includes(FILLED);
@@ -41,9 +59,6 @@ const strings = (value: unknown): string[] => typeof value === 'string' ? [value
 
 // Whether label values name an owner's label or one the guard cannot read.
 const labelsRefused = (values: string[]) => values.some(unread) || ownerLabel(values);
-// Top-level resources below rest/api/<version> whose writes change projects, schemes, workflows, roles, groups, users, fields,
-// webhooks or the site's settings.
-const ADMIN = new Set(['project', 'projectcategory', 'permissionscheme', 'notificationscheme', 'issuesecurityschemes', 'workflow', 'workflows', 'workflowscheme', 'role', 'group', 'user', 'webhook', 'field', 'fieldconfiguration', 'screens', 'issuetype', 'issuetypescheme', 'status', 'statuses', 'resolution', 'priority', 'application-properties', 'settings']);
 
 // The rule of a request to Jira's REST API, or null. endpoint: the path from rest/api/<version> on; own: the body's raw text,
 // read for labels, descriptions and link types.
@@ -88,7 +103,7 @@ export function jiraApiCategory({ method, endpoint, fields, input, own }: ApiReq
     try { type = typed === undefined ? undefined : (JSON.parse(typed) as { name?: unknown } | null)?.name; } catch { type = undefined; }
     if (input || typeof type !== 'string' || closing([type])) return 'jira-removal';
   }
-  return ADMIN.has(resource) ? 'jira-admin' : null;
+  return routeIn(PATTERNS['jira-admin'], method, ['rest', 'api', 'latest', ...parts]) ? 'jira-admin' : null;
 }
 
 // The endpoint of a request to a path as written and its query string where it is Jira's REST API, else null: from rest/api/2, 3 or
@@ -109,7 +124,7 @@ function acliJudge({ words, help, rest }: ReturnType<typeof positionals>, _comma
   const values = (short: string, long: string) => optionValues(rest, short, long, BOOLS);
   if (help.size) return null;
   if (group === 'auth' && sub !== 'status') return 'jira-token';
-  if (product === 'admin' && group === 'user') return 'jira-admin';
+  if (commandIn(PATTERNS['jira-admin'], ['acli', ...words])) return 'jira-admin';
   if (product !== 'jira') return null;
   if (group === 'workitem') {
     // A work item definition from a file may carry labels; --generate-json only writes a template.
@@ -127,7 +142,7 @@ function acliJudge({ words, help, rest }: ReturnType<typeof positionals>, _comma
     if (sub === 'edit' && (values('d', 'description').length || values('', 'description-file').length)) return 'jira-body';
     return null;
   }
-  return (group === 'project' && ['create', 'update', 'delete', 'archive', 'restore'].includes(sub)) || (group === 'field' && ['create', 'delete', 'cancel-delete'].includes(sub)) || (group === 'filter' && sub === 'change-owner') ? 'jira-admin' : null;
+  return null;
 }
 
 // The rule of one acli call (its words after acli), or null. It refuses what either reading refuses, as gh's judge does.
