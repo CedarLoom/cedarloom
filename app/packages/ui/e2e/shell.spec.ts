@@ -208,7 +208,7 @@ test.describe('the usage chip in UTC', () => {
 });
 
 const gate = (id: string, percent: number, limit: number, state = 'ok') => ({ id, percent, limit, state });
-const machineChip = (page: Page) => page.getByRole('region', { name: 'Status' }).locator('.top-machine > a');
+const machineChip = (page: Page) => page.getByRole('region', { name: 'Status' }).locator('a.top-machine');
 // The width of the computer chip while the server answers with `gates`, once it shows `label` in `tone`.
 const chipWidth = async (page: Page, gates: unknown[], label: string, tone: string) => {
   await page.unrouteAll();

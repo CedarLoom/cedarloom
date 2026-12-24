@@ -84,7 +84,9 @@ test('cli restart: an update to another version restarts the app, keeps the bann
     'Restarting CedarLoom at 0.13.0. This page reconnects by itself.',
   );
   // The harness answers no watcher read, as an app that restarts: the bar says so before the screenshot.
-  await expect(page.getByRole('region', { name: 'Status' }).getByRole('link', { name: /^App offline/ })).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Status' }).getByRole('link', { name: /lost its connection to the app/ }),
+  ).toBeVisible();
   await inBothSchemes(page, 'cli-restarting');
   expect(exchanged).toEqual([]);
   restarted = true;
@@ -161,7 +163,7 @@ test('an update from a fix button or from the command palette runs Update CedarL
     .getByRole('main')
     .getByRole('table')
     .first()
-    .getByRole('row', { name: /^plugin/ });
+    .getByRole('row', { name: /^CedarLoom plugin/ });
   await row.getByRole('button', { name: 'Update CedarLoom' }).click();
   await expect(row).toContainText(STEP);
   restart = { kind: 'restarting', version: '0.13.0', step: STEP, token: 't'.repeat(43), proof: PROOF };
