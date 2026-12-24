@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "builtin/triage",
+  "name": "Triage",
+  "description": "Gives each open ticket without a risk or priority label the missing one. A script lists the tickets, one model call without tools judges up to 20 of them, and a script checks its answer and sets the labels. It asks nothing, changes no text and starts no work; a ticket too thin to build from gets no label and is listed.",
+  "entry": "triage",
+  "steps": [
+    {"id": "triage", "kind": "script", "writeAccess": "read-only", "script": "triage", "transitions": {"ok": "done", "fail": "failed"}},
+    {"id": "done", "kind": "end", "writeAccess": "read-only", "outcome": "done"},
+    {"id": "failed", "kind": "end", "writeAccess": "read-only", "outcome": "failed"}
+  ]
+}
