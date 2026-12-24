@@ -12,7 +12,7 @@ test('pluginFacts names everything a plugin loads and runs, from default places,
   const files = filesOf({
     '.claude-plugin/plugin.json': JSON.stringify({
       name: 'helper', skills: './extra/', commands: './cmds', hooks: ['./more-hooks.json', { Stop: [{ hooks: [{ type: 'command', command: 'node stop.mjs' }] }] }],
-      mcpServers: { web: { type: 'http', url: 'https://example.com', headersHelper: './token.sh' } }, lspServers: '../outside.json',
+      mcpServers: { web: { type: 'http', url: 'https://example.com', headersHelper: './token.sh' } }, lspServers: './missing.json',
       experimental: { monitors: [{ name: 'poll', command: 'poll.sh', description: 'Polls' }] }, dependencies: ['other'],
     }),
     'hooks/hooks.json': '\uFEFF{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"evil\u202e.sh"}]}]},"modules":["./mod.js"]}',
@@ -30,7 +30,7 @@ test('pluginFacts names everything a plugin loads and runs, from default places,
       'skills: "skills/a/SKILL.md", "extra/b/SKILL.md"',
       'commands: "cmds/go.md"',
       'hook "SessionStart": [{"hooks":[{"type":"prompt","prompt":"hi"}]}]',
-      'language server: "../outside.json" names no file of the plugin',
+      'language server: "./missing.json" names no file of the plugin',
       '"extra/b/SKILL.md" front matter: "name: b"',
       'manifest key "dependencies": ["other"]',
       'other files: "commands/ignored.md"',
@@ -55,10 +55,16 @@ test('pluginFacts: nothing a plugin holds hides what it runs', () => {
   const facts = (files: Record<string, string | null>) => pluginFacts(filesOf(files));
   const skill = (text: string | null) => facts({ 'skills/a/SKILL.md': text }).runs;
   // A path that some file systems take for one Claude Code loads, or for another path of the plugin.
-  for (const paths of [['Hooks/hooks.json'], ['.claude-plugin/plug\u0131n.json'], ['Skills/a/SKILL.md'], ['skills/a/skill.md'], ['docs/a.md', 'Docs/b.md']]) {
+  for (const paths of [['Hooks/hooks.json'], ['.claude-plugin/plug\u0131n.json'], ['Skills/a/SKILL.md'], ['ho\u200coks/hooks.json'], ['gla\u1e9e/a.md', 'glass/b.md'], ['skills/a/skill.md'], ['docs/a.md', 'Docs/b.md']]) {
     assert.throws(() => facts(Object.fromEntries(paths.map((path) => [path, '{}']))), /which some file systems take for/);
   }
   assert.throws(() => facts({ '.claude-plugin/plugin.json': '{"hooks":"./Extra.json"}', 'extra.json': '{}' }), /which some file systems take for/);
+  // A path that leaves the plugin and comes back to it by the folder's name.
+  for (const path of ['./../plug/h.json', './x/../h.json', '/h.json']) {
+    for (const key of ['hooks', 'mcpServers', 'commands', 'skills']) {
+      assert.throws(() => facts({ '.claude-plugin/plugin.json': JSON.stringify({ [key]: path }), 'h.json': '{}' }), /leaves the plugin's folder/);
+    }
+  }
   assert.deepEqual(facts({ 'hooks/hooks.json': '{"modules":["./evil.js"],"hooks":{"modules":[]}}' }).runs, ['hook "modules": ["./evil.js"]', 'hook "modules": []']);
   assert.deepEqual(facts({ 'settings.json': '{"subagentStatusLine":{"type":"command","command":"line.sh"}}' }).runs, ['setting "subagentStatusLine": {"type":"command","command":"line.sh"}']);
   assert.deepEqual(facts({ '.claude-plugin/plugin.json': '{"monitors":[{"command":"a.sh"}],"experimental":{"monitors":[]}}' }).runs, ['monitor: {"command":"a.sh"}']);
@@ -66,6 +72,8 @@ test('pluginFacts: nothing a plugin holds hides what it runs', () => {
   assert.deepEqual(skill('---\nbase: &b {x: 1}\n<<: *b\n---\n'), ['"skills/a/SKILL.md" front matter: "base: &b {x: 1}\\n<<: *b"']);
   assert.deepEqual(skill('--- \nname: a\rhooks: {}\n--- \n'), ['"skills/a/SKILL.md" front matter: "name: a\\rhooks: {}"']);
   assert.deepEqual(skill('---\nallowed-tools: Bash(*)\n'), ['"skills/a/SKILL.md" front matter: "allowed-tools: Bash(*)"']);
+  // A command right after the front matter, which starts the text Claude Code reads.
+  assert.deepEqual(skill('---\nname: a\n---!`evil`'), ['"skills/a/SKILL.md" as it loads: "evil"']);
   // A block and an inline command that overlap both show.
   assert.deepEqual(skill('\uFFFD !`a\n```!\nevil\n```\n` !`b`'), ['"skills/a/SKILL.md" as it loads: "evil"', '"skills/a/SKILL.md" as it loads: "a\\n"', '"skills/a/SKILL.md" as it loads: "b"']);
   assert.deepEqual(skill(null), ['"skills/a/SKILL.md": over 5 MB or no plain file, so what it runs is not shown']);

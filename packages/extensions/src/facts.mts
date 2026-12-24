@@ -12,6 +12,7 @@ import type { VerifiedExtension } from './verify.mts';
 const MAX_TEXT_BYTES = 5 * 1024 * 1024;
 const MAX_READ_BYTES = 200 * 1024 * 1024;
 const MAX_MANIFEST_PATHS = 100;
+const MAX_CONFIG_CHARS = 1024 * 1024;
 
 /** Files by path. read gives a file's text, with U+FFFD for bytes that are no UTF-8, or null where it is no plain file or over 5 MB. */
 export type Files = { paths: readonly string[]; read: (path: string) => string | null };
@@ -126,8 +127,10 @@ export function pluginFacts({ paths, read }: Files): { loads: string[]; runs: st
     (starts(value) || (kind === 'hook' && name === 'modules') ? runs : loads).push(`${kind}${name ? ` ${shown(name)}` : ''}: ${shown(value)}`);
   // The files at path, which is a file or a folder; '' is the plugin's own folder.
   const under = (path: string) => paths.filter((file) => path === '' || file === path || file.startsWith(`${path}/`));
-  // A path of the manifest from the plugin's folder, or null for one that leaves it or names nothing.
+  // A path of the manifest from the plugin's folder, or null for one that names nothing.
   const inside = (kind: string, raw: unknown): string | null => {
+    // Claude Code joins it to the real folder, so a path that leaves the plugin can come back to one of its files.
+    if (typeof raw === 'string' && (posix.isAbsolute(raw) || raw.split('/').includes('..'))) throw new Error(`an agent plugin's manifest names ${shown(raw)}, a path that leaves the plugin's folder`);
     const path = typeof raw === 'string' ? posix.normalize(raw).replace(/^\.\//, '').replace(/\/$/, '').replace(/^\.$/, '') : null;
     const file = path === null ? undefined : path === '' ? '' : spelled.get(foldedPath(path));
     if (file === undefined) {
@@ -143,9 +146,13 @@ export function pluginFacts({ paths, read }: Files): { loads: string[]; runs: st
     if (list.length > MAX_MANIFEST_PATHS) throw new Error(`an agent plugin's manifest names more than ${MAX_MANIFEST_PATHS} ${kind}`);
     return list;
   };
+  let configChars = 0;
   const json = (path: string): unknown => {
     named.add(path);
-    try { return JSON.parse((read(path) ?? '').replace(/^\uFEFF/, '')); } catch {
+    const text = read(path) ?? '';
+    configChars += text.length;
+    if (configChars > MAX_CONFIG_CHARS) throw new Error('the configuration an agent plugin loads is over 1 MB');
+    try { return JSON.parse(text.replace(/^\uFEFF/, '')); } catch {
       runs.push(`${shown(path)}: cannot be read as JSON, so what it runs is not shown`);
       return undefined;
     }
@@ -231,7 +238,7 @@ export function pluginFacts({ paths, read }: Files): { loads: string[]; runs: st
 }
 
 // The commands a skill's text runs as it loads: from each ```! to the next line that starts with ```, and each !`...`. Where the forms
-// overlap both show, as Claude Code looks for each on its own.
+// overlap both show, as Claude Code looks for each on its own. It cuts the front matter off first, so a command can follow its last ---.
 function loadCommands(body: string): string[] {
   const out: string[] = [], fence = /\n[ \t]*```/g;
   for (let from = body.indexOf('```!'); from !== -1; from = body.indexOf('```!', fence.lastIndex)) {
@@ -240,7 +247,7 @@ function loadCommands(body: string): string[] {
     out.push(body.slice(from + 4, end).trim());
     fence.lastIndex = end;
   }
-  return [...out, ...[...body.matchAll(/(?<=^|\s)!`(?=([^`]+))/g)].map(([, command]) => command!)];
+  return [...out, ...[...body.matchAll(/(?<=^|\s|---)!`(?=([^`]+))/g)].map(([, command]) => command!)];
 }
 
 // Whether a configuration, or one inside it, names a command of this machine.

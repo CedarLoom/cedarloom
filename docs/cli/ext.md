@@ -29,7 +29,7 @@ Prints the installed extension's `source`, pinned `commit`, description, every c
 - For a fetched update it lists the files added, changed and removed since the approved commit.
 - These are facts of the files, not a verdict: what a program or a text does is yours to judge.
 - With `--dry-run`, prints the same and approves nothing. The app shows this text before it asks for the id.
-- Refuses an extension whose folder in the store does not hold its commit, which `ext update` fetches again, and one whose review would be longer than 1 MB or read more than 200 MB. An agent plugin with a path that some file systems take for another one, as `Hooks/` for `hooks/`, or with more than 100 paths under one key of its manifest, is refused too.
+- Refuses an extension whose folder in the store does not hold its commit, which `ext update` fetches again, and one whose review would be longer than 1 MB or read more than 200 MB. An agent plugin with a path that some file systems take for another one, as `Hooks/` for `hooks/`, with a manifest path that is absolute or has a `..` in it, with more than 100 paths under one key of its manifest, or with more than 1 MB of configuration, is refused too.
 - Prints a warning that CedarLoom did not review the code, and requires typing `<id>` back on a TTY or passing `--confirm <id>`.
 - With `--commit <sha>`, a full 40- or 64-character hex commit id, approves only that commit, such as the one `ext add` printed; where another one waits it exits 1 and approves nothing. The app passes the commit it showed.
 - Refused by the guard in agent sessions so only the owner approves outside code.

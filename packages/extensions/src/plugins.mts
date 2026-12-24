@@ -15,8 +15,8 @@ import { gitStderr, recordsIn, type VerifiedExtension, verifyApprovedFolder, ver
 
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
 
-/** A path as a file system that ignores letter case and Unicode form, such as a Mac's, compares it. */
-export const foldedPath = (path: string): string => path.normalize('NFC').toUpperCase().toLowerCase().normalize('NFC');
+/** A path as a file system that ignores letter case, Unicode form and characters that show as nothing, such as a Mac's, compares it. */
+export const foldedPath = (path: string): string => path.replace(/\p{Default_Ignorable_Code_Point}/gu, '').normalize('NFC').toLowerCase().toUpperCase().toLowerCase().normalize('NFC');
 
 export function verifyPluginDir(
   id: string,
