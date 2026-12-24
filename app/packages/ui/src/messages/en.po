@@ -2701,7 +2701,7 @@ msgstr "The watcher watches no repository yet."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chains-label"
-msgstr "Flow chains"
+msgstr "Chains"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chain-links"
@@ -2740,12 +2740,12 @@ msgid "ui.flows.chain.missing"
 msgstr "Not available"
 
 #. js-lingui-explicit-id
-msgid "ui.flows.chain.steps"
-msgstr "Steps of {flow}, in order"
+msgid "ui.flows.chain.stages"
+msgstr "Stages of {flow}, in order"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chain.next"
-msgstr "When a run of {flow} ends done or merged, the next flow starts on each issue the run filed, or on its own issue if it filed none."
+msgstr "starts for each ticket it filed, else for its own"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chain.moved"
@@ -2765,7 +2765,7 @@ msgstr "A chain runs two or three flows."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chain.delete-title"
-msgstr "Delete flow chain"
+msgstr "Delete chain"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chain.delete-confirm"
@@ -2789,11 +2789,11 @@ msgstr "{kind, select, chains {Chains} triggers {Triggers} defaults {Defaults} o
 
 #. js-lingui-explicit-id
 msgid "ui.flows.empty"
-msgstr "No flow templates found."
+msgstr "No flows found."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.list-label"
-msgstr "Flow templates"
+msgstr "Flows"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.invalid"
@@ -2805,7 +2805,7 @@ msgstr "{layer, select, builtin {Built-in} user {User} project {Project} other {
 
 #. js-lingui-explicit-id
 msgid "ui.flows.tab"
-msgstr "{tab, select, diagram {Diagram} definition {Definition} other {{tab}}}"
+msgstr "{tab, select, overview {Overview} steps {Steps} definition {Definition} other {{tab}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.needs-you"
@@ -2864,6 +2864,26 @@ msgid "ui.flows.running"
 msgstr "{count} running"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.overview-label"
+msgstr "Overview of {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.tasks-read"
+msgstr "{count, plural, =0 {no task} one {# task} other {# tasks}}{stuck, plural, =0 {} other {, # stuck}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.branches-shown"
+msgstr "{open, select, true {Fold} other {Show all}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.stage-steps"
+msgstr "{count, plural, one {# step} other {# steps}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.flows"
+msgstr "{count, plural, one {# flow} other {# flows}}"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.tasks"
 msgstr "{count, plural, one {# task} other {# tasks}}"
 
@@ -2889,7 +2909,7 @@ msgstr "Active runs"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.no-valid"
-msgstr "No valid flow template to display."
+msgstr "No valid flow to show."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.local"
@@ -2909,11 +2929,11 @@ msgstr "Delete"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.delete-title"
-msgstr "Delete flow template"
+msgstr "Delete flow"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.delete-confirm"
-msgstr "{scope, select, user {Delete the template {id} from your user folder?} other {Delete the template {id} from this repository's project folder?}} It cannot be undone."
+msgstr "{scope, select, user {Delete the flow {id} from your user folder?} other {Delete the flow {id} from this repository's project folder?}} It cannot be undone."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.preview"
@@ -2929,7 +2949,7 @@ msgstr "Save"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.unchanged"
-msgstr "No changes from the saved template."
+msgstr "No changes from the saved flow."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.added"
@@ -2949,7 +2969,7 @@ msgstr "Step and flow settings"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.readonly"
-msgstr "Built-in templates are read-only."
+msgstr "Built-in flows are read-only."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.remove-step"
@@ -3001,7 +3021,7 @@ msgstr "First step"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.branch-steps"
-msgstr "{count, plural, one {# step, edited in the Definition tab} other {# steps, edited in the Definition tab}}"
+msgstr "Steps of branch {n}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.merge-from"
@@ -3093,7 +3113,7 @@ msgstr "Step ID"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.template-id"
-msgstr "Template ID"
+msgstr "Flow ID"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.id-invalid"
@@ -3854,7 +3874,7 @@ msgstr "Command"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.command-project"
-msgstr "A project template runs no command: a cloned repository would choose it."
+msgstr "A flow of a project runs no command: a cloned repository would choose it."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.program"

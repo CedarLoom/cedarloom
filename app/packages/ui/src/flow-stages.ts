@@ -1,5 +1,5 @@
 import { Graph, layout } from '@dagrejs/dagre';
-import { type FlowStep, stepField, transitionsOf } from './flow-step.ts';
+import { type FlowStep, stepField, stepName, transitionsOf } from './flow-step.ts';
 import { text } from './message.ts';
 
 /** The lines from one step to another: every outcome that leads there. */
@@ -30,6 +30,24 @@ export const linksOf = (steps: readonly FlowStep[]): StepLink[] => {
   });
 };
 
+/** A way from a step that is not the one to the next step: back to an earlier one, or past the next ones. */
+export interface StepWay extends StepLink {
+  back: boolean;
+}
+
+/** The ways back and past the next step among `ordered` steps, by the step they leave. */
+export const waysOf = (ordered: readonly FlowStep[]): Map<string, StepWay[]> => {
+  const place = new Map(ordered.map((step, index) => [step.id, index]));
+  const ways = linksOf(ordered).flatMap((link): StepWay[] => {
+    const ahead = (place.get(link.to) ?? 0) - (place.get(link.from) ?? 0);
+    return ahead === 1 ? [] : [{ ...link, back: ahead <= 0 }];
+  });
+  return Map.groupBy(ways, (way) => way.from);
+};
+
+/** A way in words: its outcomes, and the step it leads to. */
+export const wayText = (link: StepLink): string => `${link.outcomes.join(', ')}: ${stepName(link.to)}`;
+
 // dagre turns around the lines that lead back to a step still on its walk. It walks a step's lines as they were added, so the
 // longest way goes first: through findings and their fix, then ok, and last approved, which skips what the others pass.
 const WALK = ['findings', 'rejected', 'escalated', 'retry', 'fail', 'ok', 'approved'];
@@ -42,8 +60,8 @@ const reachedFrom = (entry: string, links: readonly StepLink[]): Set<string> => 
   return reached;
 };
 
-// The steps in the order a run that takes the longest way meets them; steps no run reaches come last.
-const inOrder = (steps: readonly FlowStep[], entry: string): FlowStep[] => {
+/** `steps` in the order a run that takes the longest way meets them; steps no run reaches come last. */
+export const inOrder = (steps: readonly FlowStep[], entry: string): FlowStep[] => {
   const links = linksOf(steps);
   const reached = reachedFrom(entry, links);
   const graph = new Graph();
