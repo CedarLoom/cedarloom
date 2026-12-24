@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { initRepo } from '../../shared/test/git-repo.mts';
+import type { Memory, Poll, Queuing } from '../src/common.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'dequeue-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
+process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(root, 'data') });
@@ -21,8 +22,8 @@ initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/a.git');
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const head = '{"target":{"oid":"' + 'd'.repeat(40) + '","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[{"oid":"' + 'd'.repeat(40) + '","author":{"email":"me@example.com"}}]}}}';
-const issue = (state, labels = [], prs = []) => `echo '${JSON.stringify({ data: { repository: { issue: { state, labels: { nodes: labels.map((name) => ({ name })) }, closedByPullRequestsReferences: { nodes: prs.map(([number, headRefOid]) => ({ number, state: 'MERGED', headRefName: 'x', headRefOid, isCrossRepository: false })) } } } } })}'`;
-const event = (e) => `echo '${JSON.stringify({ label: null, actor: 'me', ...e })}'`;
+const issue = (state: string, labels: string[] = [], prs: [number, string][] = []) => `echo '${JSON.stringify({ data: { repository: { issue: { state, labels: { nodes: labels.map((name) => ({ name })) }, closedByPullRequestsReferences: { nodes: prs.map(([number, headRefOid]) => ({ number, state: 'MERGED', headRefName: 'x', headRefOid, isCrossRepository: false })) } } } } })}'`;
+const event = (e: object) => `echo '${JSON.stringify({ label: null, actor: 'me', ...e })}'`;
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
@@ -48,20 +49,24 @@ case "$*" in
   *) echo '[]' ;;
 esac
 `, { mode: 0o755 });
-process.env.PATH = `${bin}:${process.env.PATH}`;
-mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ sandbox: 'none', watch: { repos: { 'o/a': { path: clone }, 'o/gone': {}, 'o/down': {} } }, flow: { triggers: { implement: { enabled: false }, shape: { enabled: false } } } }));
+process.env['PATH'] = `${bin}:${process.env['PATH']}`;
+mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ sandbox: 'none', watch: { repos: { 'o/a': { path: clone }, 'o/gone': {}, 'o/down': {} } }, flow: { triggers: { implement: { enabled: false }, shape: { enabled: false } } } }));
 
 const { endUnpolled, pollDequeued } = await import('../src/dequeue.mts');
 const { cycle } = await import('../src/poll/cycle.mts');
 const { startAll } = await import('../src/starts.mts');
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
+const { resolveConfig } = await import('@cedarloom/config/config');
+const memory = (): Memory => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
+// A poll of no repository, with the given fields.
+const pollOf = (over: Partial<Poll> = {}): Poll => ({ ...memory(), begun: 0, cfg: resolveConfig({ project: null, repo: 'o/a' }), configs: new Map(), runFiles: new Map(), jobs: [], caps: {}, takes: { claims: {}, runs: [], partial: false, unreadable: [], allUnreadable: false }, appBot: null, running: new Set(), waiting: new Map(), aside: new Map(), merging: new Set(), redWaits: new Set(), starts: [], hostWaits: new Set(), committed: new Map(), unguarded: new Map(), queued: new Map(), started: {}, handled: [], pulls: new Map(), serverPools: {}, ...over });
 const file = join(dir, 'tasks.jsonl');
-const queued = (n) => ({ event: 'queued', at: '2026-12-01T08:00:00.000Z', repo: 'o/a', issue: n, pr: null });
-const write = (events) => writeFileSync(file, events.map((e) => JSON.stringify(e)).join('\n'));
-const events = () => readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-const quiet = (run) => { const { log } = console; console.log = () => {}; try { run(); } finally { console.log = log; } };
-const left = () => events().filter((e) => e.event === 'dequeued').map((e) => [e.issue, e.state, e.closedBy, e.at]).sort((a, b) => a[0] - b[0]);
+const queued = (n: number) => ({ event: 'queued', at: '2026-12-01T08:00:00.000Z', repo: 'o/a', issue: n, pr: null });
+const write = (events: object[]) => writeFileSync(file, events.map((e) => JSON.stringify(e)).join('\n'));
+type Row = { event: string; repo: string; issue: number; state?: string; closedBy?: number | null; at: string };
+const events = (): Row[] => readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const quiet = (run: () => void) => { const { log } = console; console.log = () => {}; try { run(); } finally { console.log = log; } };
+const left = () => events().filter((e) => e.event === 'dequeued').map((e) => [e.issue, e.state, e.closedBy, e.at]).sort((a, b) => Number(a[0]) - Number(b[0]));
 
 test('queued tasks: a held issue that closed or lost its ready label leaves the queue, one still ready or unread stays, and one made ready again is queued again', () => {
   write([1, 2, 3, 4, 5, 6, 7, 8].map(queued));
@@ -76,25 +81,25 @@ test('queued tasks: a held issue that closed or lost its ready label leaves the 
     [8, 'closed', null, '2026-12-01T10:00:00.000Z'],
   ]);
   // The start order holds #3 again in the same watcher run.
-  const start = { repo: 'o/a', work: 'ready', at: 'o/a#3', number: 3, title: 't', tier: 2, age: '2026-11-01T00:00:00Z', run: (hold) => hold('held: x') };
-  quiet(() => startAll({ ...kept, jobs: [], starts: [start] }));
+  const start: Queuing = { repo: 'o/a', work: 'ready', at: 'o/a#3', number: 3, title: 't', priority: 'normal', tier: 2, age: '2026-11-01T00:00:00Z', run: (hold) => hold('held: x') };
+  quiet(() => startAll(pollOf({ ...kept, starts: [start] })));
   assert.deepEqual(events().filter((e) => e.issue === 3).map((e) => e.event), ['queued', 'dequeued', 'queued']);
 });
 
 test('queued tasks: one read of a repository reads at most 20 issues, and the next ones go on', () => {
   write(Array.from({ length: 45 }, (_, i) => queued(100 + i)));
-  const counts = [1, 2, 3].map(() => { quiet(() => pollDequeued('o/a', { jobs: [], seen: new Map(), starts: [] })); return left().length; });
+  const counts = [1, 2, 3].map(() => { quiet(() => pollDequeued('o/a', pollOf())); return left().length; });
   assert.deepEqual(counts, [20, 40, 45]);
 });
 
 test("queued tasks: an unlabelled issue the owner's queue holds, as an entry or its blocker, stays until the queue is empty", () => {
   write([queued(9)]);
-  const round = (queue) => { writeFileSync(join(dir, 'queue.json'), JSON.stringify(queue)); quiet(() => pollDequeued('o/a', { jobs: [], seen: new Map(), starts: [] })); return left().map(([n, state]) => [n, state]); };
+  const round = (queue: string[]) => { writeFileSync(join(dir, 'queue.json'), JSON.stringify(queue)); quiet(() => pollDequeued('o/a', pollOf())); return left().map(([n, state]) => [n, state]); };
   assert.deepEqual([round(['o/a#9']), round(['o/a#10']), round([])], [[], [], [[9, 'stopped']]]);
 });
 
 test('queued tasks: those of a repository that is not watched or that its host no longer finds stop; those of one that did not answer, of an owner not listed yet or with a job stay', () => {
-  const of = (repo) => ({ ...queued(1), repo });
+  const of = (repo: string) => ({ ...queued(1), repo });
   const stopped = () => events().filter((e) => e.event === 'dequeued').map((e) => [e.repo, e.state]).sort((a, b) => String(a).localeCompare(String(b)));
   write(['o/dropped', 'o/gone', 'o/down'].map(of));
   const kept = memory();
@@ -102,11 +107,13 @@ test('queued tasks: those of a repository that is not watched or that its host n
   quiet(() => cycle(kept));
   assert.deepEqual(stopped(), [['o/dropped', 'stopped'], ['o/gone', 'stopped']]);
   // Watched again, the start order holds the issue again.
-  const start = { repo: 'o/dropped', work: 'ready', at: 'o/dropped#1', number: 1, title: 't', tier: 2, age: '2026-11-01T00:00:00Z', run: (hold) => hold('held: x') };
-  quiet(() => startAll({ ...kept, jobs: [], starts: [start] }));
+  const start: Queuing = { repo: 'o/dropped', work: 'ready', at: 'o/dropped#1', number: 1, title: 't', priority: 'normal', tier: 2, age: '2026-11-01T00:00:00Z', run: (hold) => hold('held: x') };
+  quiet(() => startAll(pollOf({ ...kept, starts: [start] })));
   assert.deepEqual(events().filter((e) => e.repo === 'o/dropped').map((e) => e.event), ['queued', 'dequeued', 'queued']);
   write(['p/a', 'q/a', 'r/a'].map(of));
-  const poll = { ...memory(), jobs: [{ repo: 'r/a', issue: 1 }], discovered: new Map([['q', { at: 0, listed: [] }]]), cfg: { watch: { owners: { p: {}, q: {} } } } };
+  const job = { job: 'j', sessionProvider: 'claude', repo: 'r/a', issue: 1, branch: 'b', started: '2026-12-01T08:00:00.000Z' };
+  const { cfg } = pollOf();
+  const poll = pollOf({ jobs: [job], discovered: new Map([['q', { at: 0, listed: [] }]]), cfg: { ...cfg, watch: { ...cfg.watch, owners: { p: {}, q: {} } } } });
   quiet(() => endUnpolled([], [], poll));
   assert.deepEqual(stopped(), [['q/a', 'stopped']]);
 });

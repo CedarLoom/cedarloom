@@ -4,15 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { installSessionProvider, linkGit } from '../../shared/test/ext-provider.mts';
+import { memory } from './poll-memory.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-enabled-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
+process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
-mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 // acme is switched off but acme/api switched back on, beta is on but beta/off switched off, and o/off is a switched-off repository.
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: {
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: {
   owners: { acme: { enabled: false, repos: { 'acme/api': { enabled: true } } }, beta: { repos: { 'beta/off': { enabled: false } } } },
   repos: { 'o/off': { enabled: false }, 'o/on': {} },
 } }));
@@ -30,7 +31,7 @@ case "$*" in
 esac
 `, { mode: 0o755 });
 linkGit(bin);
-process.env.PATH = bin;
+process.env['PATH'] = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data'), CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
 
 // A session provider that logs each call; every job has ended and each cleanup removes its job.
@@ -45,10 +46,8 @@ const { cycle } = await import('../src/poll/cycle.mts');
 test('watcher poll: a switched-off repository is not polled, a switched-on one under a switched-off owner is, and the switched-off one\'s merged pull request frees its job', () => {
   writeFileSync(calls, '');
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'j', sessionProvider: providerScript, repo: 'o/off', branch: 'feat/5-x', issue: 5, pr: 7, started: '2026-12-09T00:00:00Z', handled: true }]));
-  const listed = (name) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE' });
-  const memory = { scoped: new Map(), refused: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(),
-    discovered: new Map([['beta', { at: Date.now(), listed: [listed('beta/app'), listed('beta/off')] }]]) };
-  const { repos } = cycle(memory);
+  const listed = (name: string) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE' });
+  const { repos } = cycle({ ...memory(), discovered: new Map([['beta', { at: Date.now(), listed: [listed('beta/app'), listed('beta/off')] }]]) });
   assert.deepEqual(repos.map(([repo]) => repo).sort(), ['acme/api', 'beta/app', 'o/on']);
   assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n').filter((line) => line.startsWith('cleanup ')), ['cleanup j']);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);

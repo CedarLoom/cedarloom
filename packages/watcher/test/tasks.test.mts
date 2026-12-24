@@ -7,20 +7,30 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { breakdown } from '../src/breakdown.mts';
 import { causesOf } from '../src/records/cause.mts';
+import type { FollowUp, Text } from '../src/records/pull-request.mts';
+import type { Status } from '@cedarloom/contracts/session';
+import type { Job } from '../src/common.mts';
+import type { EndedStep, ScorePart } from '../src/tasks.mts';
+import type { Calls, Event, Outcome, Reason, Tokens } from '@cedarloom/shared/task-record';
 import { reasonOf } from '../src/starts.mts';
 import { quick } from '../../shared/test/quick.mts';
 import { closing, fixesAfter, fold, medians, modelMismatch, reverts, score, scoreParts, tokenParts, tokensOf, waits } from '../src/tasks.mts';
 
 const SCRIPT = fileURLToPath(new URL('../src/tasks.mts', import.meta.url));
 const SCAN = fileURLToPath(new URL('../../monitor/src/scan.mts', import.meta.url));
-const t = (hhmm) => `2026-12-01T${hhmm}:00.000Z`;
+const t = (hhmm: string) => `2026-12-01T${hhmm}:00.000Z`;
+type Closed = Extract<Event, { event: 'closed' }>;
+// A worker's ended event, and a token row of one, for fold(): what a test leaves out holds nothing.
+const endedStep = (e: Pick<EndedStep, 'at' | 'repo' | 'issue' | 'pr' | 'job' | 'kind' | 'start'> & Partial<EndedStep>): EndedStep => ({ event: 'ended', exitAt: null, active: 0, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: null, sessionProvider: 'plain', agent: 'claude', model: null, effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: null, ...e });
+const tokenRow = (over: Partial<Tokens> = {}): Tokens => ({ agent: 'claude', model: 'opus', account: null, subagent: false, reviewer: false, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, ...over });
+const closedEvent = (pr: number, mergeCommit: string, at: string): Closed & { mergeCommit: string } => ({ event: 'closed', at, repo: 'acme/widget', issue: pr - 10, pr, state: 'merged', mergeCommit, pushed: at, opened: at, ci: [], reviews: [], questions: 0, owner: [] });
 
 test('tasks: one record per task from its queue to its merge, a pull request\'s events joined to its issue\'s, --since leaving out older ends', () => {
   const tokens = [{ agent: 'claude', model: 'claude-opus-5-5', account: 'ba36a4edd92d', subagent: false, input_tokens: 100, output_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 1000 }];
-  const run = (sha, created, updated, conclusion, status = 'completed') => ({ headSha: sha, createdAt: `2026-12-01T${created}:00Z`, updatedAt: `2026-12-01T${updated}:00Z`, status, conclusion });
-  const text = (kind, at, body, state) => ({ kind, author: 'someone', association: 'OWNER', body, at: `2026-12-01T${at}:00Z`, ...(state ? { state } : {}) });
-  const label = (event, name, at) => ({ event, label: name, at: `2026-12-01T${at}:00Z` });
-  const closed = closing({ needsHuman: 'cl:needs-human',
+  const run = (sha: string, created: string, updated: string, conclusion: string | null, status = 'completed') => ({ headSha: sha, createdAt: `2026-12-01T${created}:00Z`, updatedAt: `2026-12-01T${updated}:00Z`, status, conclusion });
+  const text = (kind: Text['kind'], at: string, body: string, state?: string): Text => ({ url: '', kind, author: 'someone', association: 'OWNER', body, at: `2026-12-01T${at}:00Z`, ...(state ? { state } : {}) });
+  const label = (event: 'labeled' | 'unlabeled', name: string, at: string) => ({ event, label: name, at: `2026-12-01T${at}:00Z` });
+  const closed = closing({ needsHuman: 'cl:needs-human', mergeCommit: null,
     repo: 'o/r', issue: null, pr: 9, state: 'merged', opened: '2026-12-01T10:50:00Z', at: '2026-12-01T14:00:00Z',
     // Head a: one run red, so its round is red; head b green; head c still runs, so it is no round.
     runs: [run('a', '10:45', '10:55', 'success'), run('a', '10:50', '11:05', 'failure'), run('b', '13:00', '13:10', 'success'), run('c', '13:30', '13:40', null, 'in_progress')],
@@ -30,7 +40,7 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
       text('review', '13:21', '', 'COMMENTED'),
       text('comment', '11:30', 'CedarLoom follow-up question:\n\n> why?'),
       // A pending review, which has no submit time, is no round.
-      { kind: 'review', author: 'me', association: 'OWNER', body: '1. **Blocking: q** r', at: null, state: 'PENDING' },
+      Object.assign(text('review', '00:00', '1. **Blocking: q** r', 'PENDING'), { author: 'me', at: null }),
     ],
     labels: [label('labeled', 'cl:session', '10:00'), label('labeled', 'cl:needs-human', '11:30'), label('unlabeled', 'cl:needs-human', '12:20'), label('labeled', 'cl:needs-human', '13:50')],
   });
@@ -41,7 +51,7 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
     { event: 'ended', at: t('13:00'), repo: 'o/r', issue: null, pr: 9, job: 'f1', kind: 'follow-up', start: t('12:30'), outcome: null, sessionProvider: 'plain', agent: 'codex', effort: null, tokens: 'unreadable' },
     closed,
     // Issue 6's pull request closed unmerged, then a new claim's worker failed: that attempt decides.
-    { ...closing({ needsHuman: 'cl:needs-human', repo: 'o/r', issue: 6, pr: 12, state: 'closed', opened: '2026-12-01T08:00:00Z', at: '2026-12-01T09:00:00Z', runs: [], texts: [], labels: [] }) },
+    { ...closing({ needsHuman: 'cl:needs-human', mergeCommit: null, repo: 'o/r', issue: 6, pr: 12, state: 'closed', opened: '2026-12-01T08:00:00Z', at: '2026-12-01T09:00:00Z', runs: [], texts: [], labels: [] }) },
     { event: 'claimed', at: t('10:00'), repo: 'o/r', issue: 6, pr: null },
     { event: 'ended', at: t('12:00'), repo: 'o/r', issue: 6, pr: null, job: 'b2', kind: 'build', start: t('10:00'), outcome: 'failed', sessionProvider: 'plain', agent: 'claude', tokens: 'unreadable' },
     // Issue 7's worker failed, then the owner's retry claimed it again: the task is open again.
@@ -98,28 +108,30 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
 });
 
 test('tasks: a fix job that stopped at its usage limit before its pull request and the run that continued it are one task', () => {
-  const end = (job, at, pr, outcome, first) => ({ event: 'ended', at: t(at), repo: 'o/r', issue: null, pr, job, kind: 'fix', start: t('09:00'), outcome, sessionProvider: 'plain', agent: 'claude', tokens: 'unreadable', ...(first ? { first } : {}) });
-  const closed = closing({ needsHuman: 'cl:needs-human', repo: 'o/r', issue: null, pr: 15, state: 'merged', opened: '2026-12-01T11:00:00Z', at: '2026-12-01T12:00:00Z', runs: [], texts: [], labels: [] });
+  const end = (job: string, at: string, pr: number | null, outcome: EndedStep['outcome'], first?: string) => endedStep({ at: t(at), repo: 'o/r', issue: null, pr, job, kind: 'fix', start: t('09:00'), outcome, ...(first ? { first } : {}) });
+  const closed = closing({ needsHuman: 'cl:needs-human', mergeCommit: null, repo: 'o/r', issue: null, pr: 15, state: 'merged', opened: '2026-12-01T11:00:00Z', at: '2026-12-01T12:00:00Z', runs: [], texts: [], labels: [] });
   const tasks = fold([end('a', '10:00', null, 'limit'), end('b', '11:30', 15, null, 'a'), closed]);
   assert.deepEqual(tasks.map((k) => [k.pr, k.outcome, k.jobs.map((j) => j.outcome)]), [[15, 'merged', ['limit', null]]]);
 });
 
 test('tasks: the ended event of a scheduled run, or of a kind no worker has, joins no task', () => {
-  const end = (job, kind, issue) => ({ event: 'ended', at: t('10:00'), repo: 'o/r', issue, pr: null, job, kind, start: t('09:00'), outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable' });
-  const tasks = fold([{ event: 'claimed', at: t('09:00'), repo: 'o/r', issue: 3, pr: null }, end('r1', 'schedule', 3), end('x1', 'other', null)]);
+  const end = (job: string, kind: EndedStep['kind'], issue: number | null) => endedStep({ at: t('10:00'), repo: 'o/r', issue, pr: null, job, kind, start: t('09:00'), model: 'opus', effort: 'high' });
+  // x1 is of a kind no worker has, which Event's type cannot name.
+  const tasks = fold([{ event: 'claimed', at: t('09:00'), repo: 'o/r', issue: 3, pr: null }, end('r1', 'schedule', 3), Object.assign(end('x1', 'build', null), { kind: 'other' })]);
   assert.deepEqual(tasks.map((k) => [k.issue, k.jobs.length]), [[3, 0]]);
 });
 
 // Issue n's task: one build worker from 10:00 to 11:00 with its tokens (input only) and calls, its pull request merged at 11:00 with no
 // CI round, so merged, rounds, owner touches and time each earn their whole weight.
-const merged = (n, input, calls) => [
-  { event: 'ended', at: t('11:00'), repo: 'o/r', issue: n, pr: 100 + n, job: `b${n}`, kind: 'build', start: t('10:00'), outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', sessions: [], calls,
-    tokens: input === null ? null : [{ agent: 'claude', model: 'opus', account: null, subagent: false, input_tokens: input, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }] },
-  closing({ needsHuman: 'cl:needs-human', repo: 'o/r', issue: n, pr: 100 + n, state: 'merged', opened: '2026-12-01T10:30:00Z', at: '2026-12-01T11:00:00Z', runs: [], texts: [], labels: [] }),
+const merged = (n: number, input: number | null, calls: Calls | null): Event[] => [
+  endedStep({ at: t('11:00'), repo: 'o/r', issue: n, pr: 100 + n, job: `b${n}`, kind: 'build', start: t('10:00'), model: 'opus', effort: 'high', sessions: [], calls,
+    tokens: input === null ? 'unreadable' : [tokenRow({ input_tokens: input })] }),
+  closing({ needsHuman: 'cl:needs-human', mergeCommit: null, repo: 'o/r', issue: n, pr: 100 + n, state: 'merged', opened: '2026-12-01T10:30:00Z', at: '2026-12-01T11:00:00Z', runs: [], texts: [], labels: [] }),
 ];
 
 test('tasks: four failed tool calls and one repeated command earn half the efficiency part', () => {
   const [task] = fold(merged(1, null, { failed: 4, repeated: 1 }));
+  assert.ok(task);
   // Merged 40, rounds 10, owner 10, time 10, efficiency 1 - 5/10 = 0.5 of 10; CI and tokens left out: 75 of 80.
   assert.equal(score(task, medians([task]), true), 94);
 });
@@ -138,19 +150,19 @@ test('tasks: a median of zero tokens earns a job with tokens no part, and a job 
 
 test('tasks: with the scores switch off, the scan counts no repeated tool calls and a task score has no efficiency part', () => {
   const home = mkdtempSync(join(tmpdir(), 'scores-'));
-  const config = (scores) => {
+  const config = (scores: boolean) => {
     mkdirSync(join(home, `config-${scores}`, 'cedarloom'), { recursive: true });
     writeFileSync(join(home, `config-${scores}`, 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { scores } }));
     return { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, `config-${scores}`), XDG_STATE_HOME: join(home, 'state'), CLAUDE_CONFIG_DIR: join(home, 'claude'), CODEX_HOME: join(home, 'codex') };
   };
   // A Claude Code session that runs `ls` twice.
   mkdirSync(join(home, 'claude', 'projects', '-w'), { recursive: true });
-  const call = (id) => JSON.stringify({ type: 'assistant', timestamp: '2026-12-01T10:00:00.000Z', cwd: '/w', message: { id, content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'ls' } }] } });
+  const call = (id: string) => JSON.stringify({ type: 'assistant', timestamp: '2026-12-01T10:00:00.000Z', cwd: '/w', message: { id, content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'ls' } }] } });
   writeFileSync(join(home, 'claude', 'projects', '-w', 's1.jsonl'), `${call('a')}\n${call('b')}\n`);
-  const bash = (scores) => {
+  const bash = (scores: boolean) => {
     const r = spawnSync(process.execPath, [SCAN, '--since', 'all', '--json'], { env: config(scores), encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
-    return JSON.parse(r.stdout).usage.map(({ name, count, repeats }) => ({ name, count, repeats }));
+    return JSON.parse(r.stdout).usage.map(({ name, count, repeats }: { name: string; count: number; repeats?: number }) => ({ name, count, repeats }));
   };
   assert.deepEqual(bash(true), [{ name: 'Bash', count: 2, repeats: 1 }]);
   assert.deepEqual(bash(false), [{ name: 'Bash', count: 2, repeats: undefined }]);
@@ -164,7 +176,7 @@ test('tasks: with the scores switch off, the scan counts no repeated tool calls 
 
 test('tasks: ended subagent types: the token rows of a job with review and research subagents, and a Codex one, hold each under its type', () => {
   const home = mkdtempSync(join(tmpdir(), 'types-'));
-  const line = (input, model = 'claude-opus-5-5') => `${JSON.stringify({ type: 'assistant', timestamp: '2026-12-01T10:00:00.000Z', cwd: '/w', message: { id: `m${input}`, model, content: [], usage: { input_tokens: input, output_tokens: 1 } } })}\n`;
+  const line = (input: number, model = 'claude-opus-5-5') => `${JSON.stringify({ type: 'assistant', timestamp: '2026-12-01T10:00:00.000Z', cwd: '/w', message: { id: `m${input}`, model, content: [], usage: { input_tokens: input, output_tokens: 1 } } })}\n`;
   const subagents = join(home, 'claude', 'projects', '-w', 's1', 'subagents');
   mkdirSync(subagents, { recursive: true });
   writeFileSync(join(home, 'claude', 'projects', '-w', 's1.jsonl'), line(100));
@@ -176,13 +188,13 @@ test('tasks: ended subagent types: the token rows of a job with review and resea
   writeFileSync(join(subagents, 'agent-c.jsonl'), line(40));
   const codex = join(home, 'codex', 'sessions', '2026', '12', '01');
   mkdirSync(codex, { recursive: true });
-  const rollout = (id, payload, input) => [{ type: 'session_meta', payload: { id, cwd: '/w', ...payload } }, { type: 'token_usage_record', payload: { model: 'gpt-x', response_id: `r-${id}`, usage: { input_tokens: input, output_tokens: 1 } } }].map((l) => `${JSON.stringify({ timestamp: '2026-12-01T10:00:00.000Z', ...l })}\n`).join('');
+  const rollout = (id: string, payload: object, input: number) => [{ type: 'session_meta', payload: { id, cwd: '/w', ...payload } }, { type: 'token_usage_record', payload: { model: 'gpt-x', response_id: `r-${id}`, usage: { input_tokens: input, output_tokens: 1 } } }].map((l) => `${JSON.stringify({ timestamp: '2026-12-01T10:00:00.000Z', ...l })}\n`).join('');
   writeFileSync(join(codex, 'rollout-1.jsonl'), rollout('c1', {}, 50));
   writeFileSync(join(codex, 'rollout-2.jsonl'), rollout('c2', { source: { subagent: { thread_spawn: { parent_thread_id: 'c1', agent_role: 'verify' } } } }, 60));
   const r = spawnSync(process.execPath, [SCAN, '--since', 'all', '--json'], { env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), CLAUDE_CONFIG_DIR: join(home, 'claude'), CODEX_HOME: join(home, 'codex') }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  const rows = tokensOf(JSON.parse(r.stdout).tokens.map((row) => ({ ...row, reviewer: false })));
-  assert.deepEqual(rows.map((row) => [row.agent, row.model, row.subagent, row.subagent_type, row.input_tokens]).sort((a, b) => a[4] - b[4]), [
+  const rows = tokensOf(JSON.parse(r.stdout).tokens.map((row: Tokens) => ({ ...row, reviewer: false })));
+  assert.deepEqual(rows.map((row) => [row.agent, row.model, row.subagent, row.subagent_type, row.input_tokens] as const).sort((a, b) => a[4] - b[4]), [
     ['claude', 'claude-opus-5-5', true, 'review', 10],
     ['claude', 'claude-opus-5-5', true, 'research', 20],
     ['claude', 'claude-haiku-5-5', true, 'research', 30],
@@ -194,31 +206,32 @@ test('tasks: ended subagent types: the token rows of a job with review and resea
 });
 
 test('tasks: breakdown: a reviewer subagent inside a build counts as the review step, and a review-caused follow-up as rework of the step that found it', () => {
-  const row = (fresh, over = {}) => ({ agent: 'claude', model: 'claude-opus-5-5', account: null, subagent: false, reviewer: false, input_tokens: fresh, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 1000, ...over });
-  const end = (job, kind, from, to, over) => ({ event: 'ended', at: t(to), repo: 'o/r', issue: 5, pr: 9, job, kind, start: t(from), outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', ...over });
-  const flow = { flow: 'builtin/implement-review', risk: 'elevated' };
+  const row = (fresh: number, over: Partial<Tokens> = {}) => tokenRow({ model: 'claude-opus-5-5', input_tokens: fresh, cache_read_input_tokens: 1000, ...over });
+  const end = (job: string, kind: EndedStep['kind'], from: string, to: string, over: Partial<EndedStep>) => endedStep({ at: t(to), repo: 'o/r', issue: 5, pr: 9, job, kind, start: t(from), model: 'opus', ...over });
+  const flow = { flow: 'builtin/implement-review', risk: 'elevated' as const };
   const [task] = fold([
     end('b', 'build', '09:00', '10:00', { ...flow, step: 'build', tokens: [row(500), row(100, { subagent: true, subagent_type: 'cedarloom:review' }), row(50, { subagent: true, subagent_type: 'Explore' }), row(50, { agent: 'codex', model: 'gpt-6.2-sol', reviewer: true })],
       reviews: [{ reviewer: 'claude opus high', raised: 4, taken: 1 }, { reviewer: 'codex', raised: 2, taken: 0 }] }),
     end('s', 'review', '10:10', '10:20', { ...flow, step: 'security', tokens: [row(100)], reviews: [{ reviewer: 'claude', raised: null, taken: 2 }] }),
     end('f', 'follow-up', '10:30', '10:50', { causes: [{ kind: 'review', names: [] }], tokens: [row(100)] }),
     end('c', 'follow-up', '11:00', '11:20', { causes: [{ kind: 'checks', names: ['unit'] }, { kind: 'conflict', names: [] }], tokens: [row(100)] }),
-    closing({ needsHuman: 'cl:needs-human', repo: 'o/r', issue: 5, pr: 9, state: 'merged', opened: '2026-12-01T10:00:00Z', at: '2026-12-01T12:00:00Z', runs: [], texts: [], labels: [] }),
+    closing({ needsHuman: 'cl:needs-human', mergeCommit: null, repo: 'o/r', issue: 5, pr: 9, state: 'merged', opened: '2026-12-01T10:00:00Z', at: '2026-12-01T12:00:00Z', runs: [], texts: [], labels: [] }),
   ]);
-  assert.deepEqual(task.jobs[0].tokens.map((r) => [r.step, r.role]), [['build', 'main'], ['review', 'reviewer'], ['build', 'Explore'], ['review', 'reviewer']]);
+  assert.ok(task);
+  assert.deepEqual(task.jobs[0]!.tokens!.map((r) => [r.step, r.role]), [['build', 'main'], ['review', 'reviewer'], ['build', 'Explore'], ['review', 'reviewer']]);
   // The security review found what the follow-up fixes; the red check is of the follow-up's own change.
   assert.deepEqual(task.jobs.slice(2).map((j) => [j.flow, j.causes[0], j.causedBy]), [['builtin/implement-review', { kind: 'review', names: ['claude'] }, 'security'], ['builtin/implement-review', { kind: 'checks', names: ['unit'] }, 'follow-up']]);
   const b = breakdown([task]);
   assert.deepEqual(b.steps.map((s) => [s.step, s.fresh.mean, s.fresh.share, s.all.mean]), [['build', 550, 0.55, 2550], ['follow-up', 200, 0.2, 2200], ['review', 150, 0.15, 2150], ['security', 100, 0.1, 1100]]);
   assert.deepEqual(b.rework.map((r) => [r.by, r.jobs, r.fresh]), [['security', 1, 100], ['follow-up', 1, 100]]);
   // Of claude's 3 taken findings on 200 fresh tokens one verdict names no raised count, which the take rate leaves out.
-  assert.deepEqual(b.reviewers.map((r) => [r.reviewer, r.use.fresh.mean, r.raised, r.taken, r.rejected, r.takeRate, r.takenPer100k]), [['claude claude-opus-5-5', 200, 4, 3, 3, 0.25, 1500], ['codex gpt-6.2-sol', 50, 2, 0, 2, 0, 0]]);
+  assert.deepEqual(b.reviewers.map((r) => [r.reviewer, r.use!.fresh.mean, r.raised, r.taken, r.rejected, r.takeRate, r.takenPer100k]), [['claude claude-opus-5-5', 200, 4, 3, 3, 0.25, 1500], ['codex gpt-6.2-sol', 50, 2, 0, 2, 0, 0]]);
   assert.deepEqual(b.merged, [{ flow: 'builtin/implement-review', model: 'opus', risk: 'elevated', tasks: 1, reverted: 0, fixedAfter: 0, hours: 3, retries: 0, questions: 0 }]);
 });
 
 test('tasks: breakdown: a run whose sessions the run that continued it read again counts once, and a task without a worker is not unread', () => {
-  const rows = (fresh) => [{ agent: 'claude', model: 'claude-opus-5-5', account: null, subagent: false, reviewer: false, input_tokens: fresh, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }];
-  const end = (issue, job, to, over) => ({ event: 'ended', at: t(to), repo: 'o/r', issue, pr: null, job, kind: 'build', start: t('09:00'), outcome: null, sessionProvider: 'plain', agent: 'claude', ...over });
+  const rows = (fresh: number) => [tokenRow({ model: 'claude-opus-5-5', input_tokens: fresh })];
+  const end = (issue: number, job: string, to: string, over: Partial<EndedStep>) => endedStep({ at: t(to), repo: 'o/r', issue, pr: null, job, kind: 'build', start: t('09:00'), ...over });
   const { tasks, unread, steps } = breakdown(fold([
     // One worktree: the second scan holds the first run's 1000 too.
     end(5, 'a', '10:00', { outcome: 'limit', tokens: rows(1000), sessions: ['s1'] }), end(5, 'b', '12:00', { first: 'a', tokens: rows(1500), sessions: ['s1', 's2'] }),
@@ -230,9 +243,9 @@ test('tasks: breakdown: a run whose sessions the run that continued it read agai
 });
 
 test('tasks: the causes of a follow-up: a review, red checks before the conflict that rides along, a review bot apart from a person', () => {
-  const text = (author) => ({ kind: 'comment', author, association: 'NONE', body: 'x', at: t('10:00'), url: 'u' });
-  const f = (over) => ({ n: 1, of: 3, head: 'a', reasons: [], failed: [], texts: [], ...over });
-  const kinds = (d) => causesOf(d, ['bugbot[bot]']).map((c) => [c.kind, ...c.names]);
+  const text = (author: string): Text => ({ kind: 'comment', author, association: 'NONE', body: 'x', at: t('10:00'), url: 'u' });
+  const f = (over: Partial<Extract<FollowUp, { n: number }>>): FollowUp => ({ n: 1, of: 3, head: 'a', reasons: [], failed: [], texts: [], ...over });
+  const kinds = (d: FollowUp) => causesOf(d, ['bugbot[bot]']).map((c) => [c.kind, ...c.names]);
   assert.deepEqual(kinds(f({ review: true, texts: [text('me')] })), [['review']]);
   assert.deepEqual(kinds(f({ reasons: ['a merge conflict with main'], failed: ['unit\u001b[2J', 'lint'] })), [['checks', 'lint', 'unit [2J'], ['conflict']]);
   assert.deepEqual(kinds(f({ texts: [text('app/bugbot'), text('owner')] })), [['review bot', 'bugbot[bot]'], ['owner']]);
@@ -240,7 +253,7 @@ test('tasks: the causes of a follow-up: a review, red checks before the conflict
 });
 
 test('tasks: modelMismatch: main-session rows on another model than the pin set it; subagent and reviewer rows on their own models do not', () => {
-  const row = (model, subagent = false, reviewer = false) => ({ agent: 'claude', model, account: null, subagent, reviewer, input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 });
+  const row = (model: string, subagent = false, reviewer = false) => tokenRow({ model, subagent, reviewer, input_tokens: 1, output_tokens: 1 });
   assert.equal(modelMismatch('opus', [row('claude-opus-5-5'), row('claude-haiku-5-5', true), row('gpt-x', false, true)]), false);
   assert.equal(modelMismatch('claude-opus-5-5[1m]', [row('claude-opus-5-5')]), false);
   assert.equal(modelMismatch('opus[a][1m]', [row('opus')]), true);
@@ -256,20 +269,22 @@ test('tasks: modelMismatch: main-session rows on another model than the pin set 
 });
 
 test('tasks: a build span ends at exitAt, when the worker exited, not when the watcher found it', () => {
-  const ended = { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), exitAt: t('10:40'), outcome: 'failed', sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null };
-  assert.equal(fold([ended])[0].phases.build.end, t('10:40'));
+  const ended = endedStep({ at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), exitAt: t('10:40'), outcome: 'failed', model: 'opus', effort: 'high' });
+  assert.equal(fold([ended])[0]!.phases.build!.end, t('10:40'));
 });
 
 test('tasks: a task counts its cache reads apart and sums subagent rows apart from main sessions', () => {
-  const row = (subagent, input, output, write, read) => ({ agent: 'claude', model: 'opus', account: null, subagent, input_tokens: input, output_tokens: output, cache_creation_input_tokens: write, cache_read_input_tokens: read });
-  const end = (job, tokens) => ({ event: 'ended', at: t('11:00'), repo: 'o/r', issue: 4, pr: null, job, kind: 'build', start: t('10:00'), outcome: 'failed', sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens, sessions: [], calls: null });
+  const row = (subagent: boolean, input: number, output: number, write: number, read: number) => tokenRow({ subagent, input_tokens: input, output_tokens: output, cache_creation_input_tokens: write, cache_read_input_tokens: read });
+  const end = (job: string, tokens: Tokens[]) => endedStep({ at: t('11:00'), repo: 'o/r', issue: 4, pr: null, job, kind: 'build', start: t('10:00'), outcome: 'failed', model: 'opus', effort: 'high', tokens, sessions: [] });
   const [task] = fold([end('b1', [row(false, 100, 20, 5, 3000), row(true, 40, 8, 2, 900)]), end('b2', [row(true, 10, 1, 0, 100)])]);
-  assert.deepEqual(tokenParts(task), { main: 125, subagents: 61, cacheReads: 4000 });
+  assert.deepEqual(tokenParts(task!), { main: 125, subagents: 61, cacheReads: 4000 });
 });
 
+type ReasonCase = [Partial<Job> & { red?: string }, Outcome | null, Status, Reason | null];
+
 test('tasks: failure reason classes: a failed or refused job takes the class of its exit path', () => {
-  const gaveUp = (reason, more = {}) => ({ status: 'failed', result: { question: null, reason, ...more } });
-  for (const [job, outcome, s, reason] of [
+  const gaveUp = (reason: string, more = {}): Status => ({ status: 'failed', result: { question: null, reason, ...more } });
+  const cases: ReasonCase[] = [
     [{}, 'refused', { status: 'failed', result: null, reason: 'the model declined the task', refused: true }, { class: 'refused', text: 'the model declined the task' }],
     [{}, 'refused', { status: 'failed', result: null, refused: true }, { class: 'refused', text: 'its agent refused the work' }],
     [{ red: 'abc1234' }, 'failed', { status: 'done', result: { question: null, reason: null, rerun: 'the macOS runner was never acquired' } }, { class: 'rerun', text: 'asked for a rerun: the macOS runner was never acquired' }],
@@ -277,38 +292,40 @@ test('tasks: failure reason classes: a failed or refused job takes the class of 
     [{ pr: 7, followUp: true, conflict: true }, 'failed', gaveUp('The base rewrote the parser; both sides cannot be kept.'), { class: 'conflict', text: 'The base rewrote the parser; both sides cannot be kept.' }],
     [{ pr: 7, followUp: true }, 'failed', gaveUp('CI did not run: the pull request conflicts with main.'), { class: 'conflict', text: 'CI did not run: the pull request conflicts with main.' }],
     [{}, 'failed', gaveUp('The acceptance criteria are conflicting.'), { class: 'other', text: 'The acceptance criteria are conflicting.' }],
-  ]) assert.deepEqual(reasonOf(job, outcome, s), reason, JSON.stringify({ job, outcome, s }));
+  ];
+  for (const [job, outcome, s, reason] of cases) assert.deepEqual(reasonOf(job, outcome, s), reason, JSON.stringify({ job, outcome, s }));
 });
 
 test('tasks: ended reason: a job that failed, stopped or was capped records why, its task record keeps it', () => {
-  const noResult = { status: 'failed', result: null, reason: 'the worker ended without .cedarloom/result.json' };
-  const gaveUp = (reason) => ({ status: 'failed', result: { question: null, reason } });
-  const stop = { status: 'stopped', result: null };
-  for (const [job, outcome, s, reason] of [
+  const noResult: Status = { status: 'failed', result: null, reason: 'the worker ended without .cedarloom/result.json' };
+  const gaveUp = (reason: string): Status => ({ status: 'failed', result: { question: null, reason } });
+  const stop: Status = { status: 'stopped', result: null };
+  const cases: ReasonCase[] = [
     [{}, 'failed', noResult, { class: 'no result', text: 'the worker ended without .cedarloom/result.json' }],
     [{ pr: 7, followUp: true }, 'failed', gaveUp('Checks stay red after three rounds: the e2e job fails on main too.'), { class: 'checks red', text: 'Checks stay red after three rounds: the e2e job fails on main too.' }],
     [{}, 'failed', gaveUp('The spec names a file that does not exist.'), { class: 'other', text: 'The spec names a file that does not exist.' }],
     [{}, 'failed', gaveUp('I could not check the spec, the build failed.'), { class: 'other', text: 'I could not check the spec, the build failed.' }],
     [{}, 'failed', gaveUp('Checks passed; the reviewer found a failing assertion.'), { class: 'other', text: 'Checks passed; the reviewer found a failing assertion.' }],
-    [{ outOfTime: true, schedule: 'maintain', hours: 3 }, 'timed out', stop, { class: 'out of time', text: 'stopped after 3 hours of active time' }],
+    [{ outOfTime: true, schedule: 'analyze', hours: 3 }, 'timed out', stop, { class: 'out of time', text: 'stopped after 3 hours of active time' }],
     [{ outOfTime: true, capped: { metric: 'tokens', cap: 4000 } }, 'capped', stop, { class: 'cap', text: 'stopped after its usage cap of 4000 tokens' }],
     [{ stopped: true }, 'stopped', stop, { class: 'stopped', text: 'stopped by cedarloom stop' }],
     [{ pr: 7 }, null, gaveUp('Done: checks green, handed to the watcher.'), null],
     [{}, 'question', { status: 'done', result: { question: { text: 'Which file?', options: { A: { label: 'Edit index' }, B: { label: 'Edit config' } }, recommended: 'A', why: 'Owns the setting.' }, reason: null } }, null],
-  ]) assert.deepEqual(reasonOf(job, outcome, s), reason, JSON.stringify({ job, outcome }));
-  const ended = { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), exitAt: null, outcome: 'failed', sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null, reason: { class: 'no result', text: 'the worker ended without .cedarloom/result.json' } };
-  assert.deepEqual(fold([ended])[0].jobs[0].reason, { class: 'no result', text: 'the worker ended without .cedarloom/result.json' });
+  ];
+  for (const [job, outcome, s, reason] of cases) assert.deepEqual(reasonOf(job, outcome, s), reason, JSON.stringify({ job, outcome }));
+  const ended = endedStep({ at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), outcome: 'failed', model: 'opus', effort: 'high', reason: { class: 'no result', text: 'the worker ended without .cedarloom/result.json' } });
+  assert.deepEqual(fold([ended])[0]!.jobs[0]!.reason, { class: 'no result', text: 'the worker ended without .cedarloom/result.json' });
 });
 
 test('tasks: job effort: a task record\'s job lists the effort and the CedarLoom version of its ended event', () => {
-  const ended = { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), exitAt: null, outcome: 'failed', sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', version: '0.37.0', tokens: 'unreadable', sessions: 'unreadable', calls: null };
-  const [job] = fold([ended])[0].jobs;
-  assert.deepEqual([job.effort, job.version], ['high', '0.37.0']);
+  const ended = endedStep({ at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), outcome: 'failed', model: 'opus', effort: 'high', version: '0.37.0' });
+  const [job] = fold([ended])[0]!.jobs;
+  assert.deepEqual([job!.effort, job!.version], ['high', '0.37.0']);
 });
 
 test('tasks: task waits: tasks --json gives a task\'s hours queued, on the owner, in CI and at a usage limit; a job\'s owner wait counts where no cl:needs-human span covers it at the same time', () => {
-  const at = (hhmm) => `2026-12-01T${hhmm}:00Z`;
-  const closed = closing({ needsHuman: 'cl:needs-human',
+  const at = (hhmm: string) => `2026-12-01T${hhmm}:00Z`;
+  const closed = closing({ needsHuman: 'cl:needs-human', mergeCommit: null,
     repo: 'o/r', issue: 5, pr: 9, state: 'merged', opened: at('12:00'), at: at('15:00'),
     runs: [{ headSha: 'a', createdAt: at('12:00'), updatedAt: at('12:30'), status: 'completed', conclusion: 'failure' }, { headSha: 'b', createdAt: at('13:00'), updatedAt: at('13:20'), status: 'completed', conclusion: 'success' }],
     texts: [],
@@ -327,33 +344,33 @@ test('tasks: task waits: tasks --json gives a task\'s hours queued, on the owner
   assert.equal(r.status, 0, r.stderr);
   // Queued 08:00 to 10:00; owner: the spans 11:00 to 11:30 and 14:00 to 15:00, and the job's wait from 10:45 to 11:30, 15 minutes outside
   // them; CI 30 and 20 minutes.
-  assert.deepEqual(JSON.parse(r.stdout).map((k) => k.waits), [{ queue: 2, owner: 1.75, ci: 0.83, limit: 0.5 }]);
+  assert.deepEqual(JSON.parse(r.stdout).map((k: { waits: object }) => k.waits), [{ queue: 2, owner: 1.75, ci: 0.83, limit: 0.5 }]);
 });
 
 test('tasks: owner wait overlap: a job\'s owner wait counts in full where a cl:needs-human span in its run does not cover it at the same time', () => {
   // The worker waited for the owner from 10:00 to 11:00 without the label; the owner set cl:needs-human from 12:00 to 13:00.
-  const ended = { event: 'ended', at: t('13:30'), repo: 'o/r', issue: 4, pr: 8, job: 'b4', kind: 'build', start: t('09:00'), exitAt: t('13:30'), active: 150, waits: { owner: 60, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [{ from: t('10:00'), to: t('11:00') }], outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null };
-  const closed = closing({ needsHuman: 'cl:needs-human', repo: 'o/r', issue: 4, pr: 8, state: 'merged', opened: t('09:30'), at: t('14:00'), runs: [], texts: [], labels: [{ event: 'labeled', label: 'cl:needs-human', at: t('12:00') }, { event: 'unlabeled', label: 'cl:needs-human', at: t('13:00') }] });
+  const ended = endedStep({ at: t('13:30'), repo: 'o/r', issue: 4, pr: 8, job: 'b4', kind: 'build', start: t('09:00'), exitAt: t('13:30'), active: 150, waits: { owner: 60, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [{ from: t('10:00'), to: t('11:00') }], model: 'opus', effort: 'high' });
+  const closed = closing({ needsHuman: 'cl:needs-human', mergeCommit: null, repo: 'o/r', issue: 4, pr: 8, state: 'merged', opened: t('09:30'), at: t('14:00'), runs: [], texts: [], labels: [{ event: 'labeled', label: 'cl:needs-human', at: t('12:00') }, { event: 'unlabeled', label: 'cl:needs-human', at: t('13:00') }] });
   const [task] = fold([{ event: 'claimed', at: t('09:00'), repo: 'o/r', issue: 4, pr: null }, ended, closed]);
-  assert.equal(waits(task, t('14:00')).owner, 2);
+  assert.equal(waits(task!, t('14:00')).owner, 2);
 });
 
 test('tasks: score waits once: a job\'s owner wait during a CI round leaves that hour out of the time to merge once', () => {
   // Claimed 09:00, merged 14:00; the worker waited for the owner from 10:00 to 11:00, without the label, while CI ran.
-  const ended = { event: 'ended', at: t('13:30'), repo: 'o/r', issue: 3, pr: 6, job: 'b3', kind: 'build', start: t('09:00'), exitAt: t('13:30'), active: 210, waits: { owner: 60, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [{ from: t('10:00'), to: t('11:00') }], outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null };
-  const closed = closing({ needsHuman: 'cl:needs-human', repo: 'o/r', issue: 3, pr: 6, state: 'merged', opened: t('09:50'), at: t('14:00'), runs: [{ headSha: 'a', createdAt: t('10:00'), updatedAt: t('11:00'), status: 'completed', conclusion: 'success' }], texts: [], labels: [] });
+  const ended = endedStep({ at: t('13:30'), repo: 'o/r', issue: 3, pr: 6, job: 'b3', kind: 'build', start: t('09:00'), exitAt: t('13:30'), active: 210, waits: { owner: 60, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [{ from: t('10:00'), to: t('11:00') }], model: 'opus', effort: 'high' });
+  const closed = closing({ needsHuman: 'cl:needs-human', mergeCommit: null, repo: 'o/r', issue: 3, pr: 6, state: 'merged', opened: t('09:50'), at: t('14:00'), runs: [{ headSha: 'a', createdAt: t('10:00'), updatedAt: t('11:00'), status: 'completed', conclusion: 'success' }], texts: [], labels: [] });
   const tasks = fold([{ event: 'claimed', at: t('09:00'), repo: 'o/r', issue: 3, pr: null }, ended, closed]);
   // Merged 40, first CI green 10, rounds 10, owner touches 10, 4 hours to merge 8.75 of 10; tokens and efficiency left out: of 80.
   assert.deepEqual(tasks.map((k) => score(k, medians(tasks), true)), [98]);
 });
 
 test('tasks: score leaves out waits: a task that queued a day and whose worker waited a day on the owner scores as one that did neither', () => {
-  const day = (d, hhmm) => `2026-12-0${d}T${hhmm}:00.000Z`;
-  const task = (n, queued, end, owner) => [
-    ...(queued ? [{ event: 'queued', at: day(1, '08:00'), repo: 'o/r', issue: n, pr: null }] : []),
+  const day = (d: number, hhmm: string) => `2026-12-0${d}T${hhmm}:00.000Z`;
+  const task = (n: number, queued: boolean, end: string, owner: boolean): Event[] => [
+    ...(queued ? [{ event: 'queued' as const, at: day(1, '08:00'), repo: 'o/r', issue: n, pr: null }] : []),
     { event: 'claimed', at: day(2, '08:00'), repo: 'o/r', issue: n, pr: null },
-    { event: 'ended', at: end, repo: 'o/r', issue: n, pr: 100 + n, job: `b${n}`, kind: 'build', start: day(2, '08:00'), exitAt: end, active: 60, waits: { owner: owner ? 1440 : 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: owner ? [{ from: day(2, '08:30'), to: day(3, '08:30') }] : [], outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null },
-    closing({ needsHuman: 'cl:needs-human', repo: 'o/r', issue: n, pr: 100 + n, state: 'merged', opened: end, at: new Date(Date.parse(end) + 30 * 60_000).toISOString(), runs: [], texts: [], labels: [] }),
+    endedStep({ at: end, repo: 'o/r', issue: n, pr: 100 + n, job: `b${n}`, kind: 'build', start: day(2, '08:00'), exitAt: end, active: 60, waits: { owner: owner ? 1440 : 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: owner ? [{ from: day(2, '08:30'), to: day(3, '08:30') }] : [], model: 'opus', effort: 'high' }),
+    closing({ needsHuman: 'cl:needs-human', mergeCommit: null, repo: 'o/r', issue: n, pr: 100 + n, state: 'merged', opened: end, at: new Date(Date.parse(end) + 30 * 60_000).toISOString(), runs: [], texts: [], labels: [] }),
   ];
   const tasks = fold([...task(1, true, day(3, '09:00'), true), ...task(2, false, day(2, '09:00'), false)]);
   // Merged 40, rounds 10, owner touches 10, 1.5 hours to merge 9.79 of 10; CI, tokens and efficiency left out: of 70.
@@ -361,13 +378,14 @@ test('tasks: score leaves out waits: a task that queued a day and whose worker w
 });
 
 test('tasks: a held issue that left the queue ends without a score, and one held again waits from then on', () => {
-  const at = (event, n, hhmm, more = {}) => ({ event, at: t(hhmm), repo: 'o/r', issue: n, pr: null, ...more });
+  const queued = (n: number, hhmm: string): Event => ({ event: 'queued', at: t(hhmm), repo: 'o/r', issue: n, pr: null });
+  const dequeued = (n: number, hhmm: string, state: 'closed' | 'stopped', closedBy: number | null = null): Event => ({ event: 'dequeued', at: t(hhmm), repo: 'o/r', issue: n, pr: null, state, closedBy });
   const tasks = fold([
-    at('queued', 1, '08:00'), at('queued', 1, '09:00'), at('dequeued', 1, '10:00', { state: 'closed', closedBy: 70 }),
-    at('queued', 2, '08:00'), at('dequeued', 2, '09:00', { state: 'stopped' }),
-    at('queued', 3, '08:00'), at('dequeued', 3, '09:00', { state: 'stopped' }), at('queued', 3, '12:00'),
+    queued(1, '08:00'), queued(1, '09:00'), dequeued(1, '10:00', 'closed', 70),
+    queued(2, '08:00'), dequeued(2, '09:00', 'stopped'),
+    queued(3, '08:00'), dequeued(3, '09:00', 'stopped'), queued(3, '12:00'),
     // The watcher's own follow-up on #70, which it did not build, stays a task of its own.
-    { event: 'ended', at: t('09:30'), repo: 'o/r', issue: null, pr: 70, job: 'f1', kind: 'follow-up', start: t('09:10'), outcome: null, tokens: 'unreadable' },
+    endedStep({ at: t('09:30'), repo: 'o/r', issue: null, pr: 70, job: 'f1', kind: 'follow-up', start: t('09:10') }),
   ]);
   assert.deepEqual(tasks.map((k) => [k.issue, k.pr, k.outcome, k.end, k.phases.queued, k.jobs.length]), [
     [1, 70, 'closed', t('10:00'), { start: t('08:00'), end: t('10:00') }, 0],
@@ -379,8 +397,8 @@ test('tasks: a held issue that left the queue ends without a score, and one held
 });
 
 test('tasks: a revert is a commit after the merge that names the merge commit, or whose subject is Revert and the merge subject, squash-merged too; the first one counts', () => {
-  const closed = (pr, mergeCommit) => ({ event: 'closed', at: '2026-11-01T12:00:00.000Z', repo: 'acme/widget', issue: pr - 10, pr, state: 'merged', mergeCommit });
-  const commit = (oid, at, subject, body = '') => ({ oid, at, subject, body });
+  const closed = (pr: number, mergeCommit: string) => closedEvent(pr, mergeCommit, '2026-11-01T12:00:00.000Z');
+  const commit = (oid: string, at: string, subject: string, body = '') => ({ oid, at, subject, body });
   const found = reverts([
     { closed: closed(11, 'aaa'), subject: 'feat: widgets' },
     { closed: closed(12, 'bbb'), subject: 'fix: parser' },
@@ -402,7 +420,7 @@ test('tasks: a revert is a commit after the merge that names the merge commit, o
 });
 
 test('tasks: bot threads of a task: those of each merged pull request of a reopened issue, the last closed event of each', () => {
-  const merged = (pr, at, bots) => ({ event: 'closed', at, repo: 'o/r', issue: 7, pr, state: 'merged', pushed: at, opened: at, ci: [], reviews: [], questions: 0, owner: [], mergeCommit: `m${pr}`, bots });
+  const merged = (pr: number, at: string, bots?: Closed['bots']): Event => ({ event: 'closed', at, repo: 'o/r', issue: 7, pr, state: 'merged', pushed: at, opened: at, ci: [], reviews: [], questions: 0, owner: [], mergeCommit: `m${pr}`, ...(bots ? { bots } : {}) });
   const [task] = fold([
     { event: 'claimed', at: t('09:00'), repo: 'o/r', issue: 7, pr: null },
     merged(21, t('10:00'), [{ bot: 'a[bot]', addressed: true }]),
@@ -416,12 +434,12 @@ test('tasks: bot threads of a task: those of each merged pull request of a reope
     // A historical or unread closed event without bots contributes none.
     merged(24, t('14:00'), undefined),
   ]);
-  assert.deepEqual(task.bots, [{ bot: 'a[bot]', addressed: false }, { bot: 'c[bot]', addressed: true }]);
+  assert.deepEqual(task!.bots, [{ bot: 'a[bot]', addressed: false }, { bot: 'c[bot]', addressed: true }]);
 });
 
 test('tasks: fixed after merge: the first commit the log lists after the merge within 14 days that changes a file of the merge, a lockfile aside, fixes it; the fold reads it', () => {
-  const closed = (pr, mergeCommit) => ({ event: 'closed', at: '2026-11-01T12:00:00.000Z', repo: 'acme/widget', issue: pr - 10, pr, state: 'merged', mergeCommit });
-  const commit = (oid, at, files) => ({ oid, at, files });
+  const closed = (pr: number, mergeCommit: string) => closedEvent(pr, mergeCommit, '2026-11-01T12:00:00.000Z');
+  const commit = (oid: string, at: string, files: string[]) => ({ oid, at, files });
   // The log, newest first.
   const found = fixesAfter([closed(11, 'aaa'), closed(12, 'bbb'), closed(13, 'ccc'), closed(14, 'ddd')], [
     // Day 15 after its merge: none.
@@ -445,8 +463,8 @@ test('tasks: fixed after merge: the first commit the log lists after the merge w
 });
 
 test('tasks: task score parts: tasks --json includes each score component with points summing to score and reasons for deductions', () => {
-  const at = (hhmm) => `2026-12-01T${hhmm}:00Z`;
-  const closed = closing({ needsHuman: 'cl:needs-human',
+  const at = (hhmm: string) => `2026-12-01T${hhmm}:00Z`;
+  const closed = closing({ needsHuman: 'cl:needs-human', mergeCommit: null,
     repo: 'o/r', issue: 12, pr: 22, state: 'merged', opened: at('10:30'), at: at('16:00'),
     runs: [
       { headSha: 'a', createdAt: at('10:30'), updatedAt: at('11:00'), status: 'completed', conclusion: 'failure' },
@@ -455,7 +473,7 @@ test('tasks: task score parts: tasks --json includes each score component with p
     texts: [],
     labels: [{ event: 'labeled', label: 'cl:needs-human', at: at('13:00') }, { event: 'unlabeled', label: 'cl:needs-human', at: at('14:00') }],
   });
-  const tok = (n) => [{ agent: 'claude', model: 'opus', account: null, subagent: false, input_tokens: n, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }];
+  const tok = (n: number) => [tokenRow({ input_tokens: n })];
   const events = [
     { event: 'claimed', at: at('10:00'), repo: 'o/r', issue: 12, pr: null },
     { event: 'ended', at: at('10:30'), repo: 'o/r', issue: 12, pr: 22, job: 'b12', kind: 'build', start: at('10:00'), exitAt: at('10:30'), active: 30, outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: tok(1000), sessions: ['s1'], calls: { failed: 1, repeated: 2 } },
@@ -472,34 +490,34 @@ test('tasks: task score parts: tasks --json includes each score component with p
   const [done, open] = JSON.parse(r.stdout);
   assert.equal(open.score, null);
   assert.equal(open.scoreParts, null);
-  assert.deepEqual(done.scoreParts.map((p) => p.name), ['merged', 'firstCi', 'rounds', 'ownerTouches', 'time', 'tokens', 'efficiency']);
-  assert.deepEqual(done.scoreParts.map((p) => p.weight), [40, 10, 10, 10, 10, 10, 10]);
-  const sum = done.scoreParts.reduce((s, p) => s + (p.points ?? 0), 0);
+  assert.deepEqual(done.scoreParts.map((p: ScorePart) => p.name), ['merged', 'firstCi', 'rounds', 'ownerTouches', 'time', 'tokens', 'efficiency']);
+  assert.deepEqual(done.scoreParts.map((p: ScorePart) => p.weight), [40, 10, 10, 10, 10, 10, 10]);
+  const sum = done.scoreParts.reduce((s: number, p: ScorePart) => s + (p.points ?? 0), 0);
   assert.ok(Math.abs(sum - done.score) <= 1, `sum ${sum} did not match score ${done.score}`);
-  const byName = Object.fromEntries(done.scoreParts.map((p) => [p.name, p]));
-  assert.equal(byName.merged.points, 40);
-  assert.equal(byName.merged.reason, null);
-  assert.equal(byName.firstCi.points, 0);
-  assert.equal(byName.firstCi.reason, 'first CI round was red');
-  assert.equal(byName.rounds.values.rounds, 1);
-  assert.equal(byName.rounds.reason, '1 follow-up or conflict round');
-  assert.equal(byName.ownerTouches.values.touches, 1);
-  assert.equal(byName.ownerTouches.reason, '1 owner touch');
-  assert.equal(byName.time.values.hours, 4);
-  assert.equal(byName.tokens.values.tokens, 1500);
-  assert.equal(byName.tokens.values.median, 1500);
-  assert.equal(byName.efficiency.values.failed, 1);
-  assert.equal(byName.efficiency.values.repeated, 3);
-  assert.equal(byName.efficiency.reason, '1 failed and 3 repeated tool calls');
+  const byName = Object.fromEntries<ScorePart>(done.scoreParts.map((p: ScorePart) => [p.name, p]));
+  assert.equal(byName['merged']!.points, 40);
+  assert.equal(byName['merged']!.reason, null);
+  assert.equal(byName['firstCi']!.points, 0);
+  assert.equal(byName['firstCi']!.reason, 'first CI round was red');
+  assert.equal(byName['rounds']!.values['rounds'], 1);
+  assert.equal(byName['rounds']!.reason, '1 follow-up or conflict round');
+  assert.equal(byName['ownerTouches']!.values['touches'], 1);
+  assert.equal(byName['ownerTouches']!.reason, '1 owner touch');
+  assert.equal(byName['time']!.values['hours'], 4);
+  assert.equal(byName['tokens']!.values['tokens'], 1500);
+  assert.equal(byName['tokens']!.values['median'], 1500);
+  assert.equal(byName['efficiency']!.values['failed'], 1);
+  assert.equal(byName['efficiency']!.values['repeated'], 3);
+  assert.equal(byName['efficiency']!.reason, '1 failed and 3 repeated tool calls');
   // Omitted parts when CI/tokens/calls are absent scale remaining maxPoints to 100.
   const sparse = fold([
     { event: 'claimed', at: at('10:00'), repo: 'o/r', issue: 99, pr: null },
-    closing({ needsHuman: 'cl:needs-human', repo: 'o/r', issue: 99, pr: 199, state: 'closed', opened: at('10:10'), at: at('10:20'), runs: [], texts: [], labels: [] }),
-  ])[0];
-  const sparseParts = scoreParts(sparse, new Map(), false);
+    closing({ needsHuman: 'cl:needs-human', mergeCommit: null, repo: 'o/r', issue: 99, pr: 199, state: 'closed', opened: at('10:10'), at: at('10:20'), runs: [], texts: [], labels: [] }),
+  ])[0]!;
+  const sparseParts = scoreParts(sparse, new Map(), false)!;
   const sparseSum = sparseParts.reduce((s, p) => s + (p.points ?? 0), 0);
-  assert.ok(Math.abs(sparseSum - score(sparse, new Map(), false)) <= 1);
-  assert.equal(sparseParts.find((p) => p.name === 'firstCi').points, null);
-  assert.equal(sparseParts.find((p) => p.name === 'firstCi').maxPoints, 0);
-  assert.equal(sparseParts.find((p) => p.name === 'efficiency').reason, 'features.scores is off');
+  assert.ok(Math.abs(sparseSum - score(sparse, new Map(), false)!) <= 1);
+  assert.equal(sparseParts.find((p) => p.name === 'firstCi')!.points, null);
+  assert.equal(sparseParts.find((p) => p.name === 'firstCi')!.maxPoints, 0);
+  assert.equal(sparseParts.find((p) => p.name === 'efficiency')!.reason, 'features.scores is off');
 });

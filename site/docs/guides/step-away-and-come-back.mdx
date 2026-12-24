@@ -1,0 +1,118 @@
+---
+slug: /guides/step-away-and-come-back
+title: Step away and come back
+description: Let your sessions work without you, and answer all their questions in one go when you return.
+---
+
+# Step away and come back
+
+At the end, your sessions worked while you were gone, and you answered all their questions with one message.
+
+## Before you start
+
+You need:
+
+- Claude Code with CedarLoom, as in [Your first change with CedarLoom](/guides/your-first-change)
+- a project on GitHub, such as `trail-notes`
+
+The commands below are for Claude Code. In other agents they look different: [Use another agent](/guides/use-another-agent).
+
+## Step 1: Give Claude something to do
+
+In the project folder, start from the newest main branch:
+
+```sh
+git switch main
+git pull
+claude
+```
+
+Then hand over a task:
+
+```text
+/workflow Add an option --json that prints the trails as JSON. Open a pull request.
+```
+
+Some choices are open here. Should the total be part of the JSON, for example?
+
+Away mode stops Claude's questions, not its requests for permission to run a command. A session that waits for a permission waits until you return. So choose a [permission mode](https://code.claude.com/docs/en/permission-modes) that allows the commands you trust, before you leave.
+
+## Step 2: Go away
+
+Open a second terminal in the project folder, start `claude` there and type how long you are gone:
+
+```text
+/away 2h
+```
+
+You should see a line that starts with `Away until` and a time. You can also type `/away 30` for 30 minutes, `/away until 07:30`, or only `/away` until you come back.
+
+This counts for every session on this computer, the one with your task and the watcher's workers included.
+
+## Step 3: Know what happens meanwhile
+
+While you are away, a session:
+
+- does not ask you anything in the terminal
+- takes a choice by itself when it is safe and easy to undo. The watcher's workers ask you about these too, unless you change that (step 6)
+- writes every other question down, with the options and its recommendation, and goes on with the work that does not depend on it
+
+A question becomes an issue with the label `cl:needs-decision`, unless the task says where questions go. A worker's question stands on its pull request or issue, with the label `cl:needs-human`. In a public repository these are public too.
+
+## Step 4: Come back
+
+Type this in the session where you went away:
+
+```text
+/away off
+```
+
+Claude reads all open questions and shows them in one message. First it says what ran while you were gone. Then come the questions. One of them could look like this:
+
+```text
+1. you/trail-notes#6: Should --json include the total?
+   a) Only the list of trails (recommended): easy to extend later
+   b) An object with the trails and the total
+   If open: the pull request waits.
+```
+
+If your time is up before you return, you do not need the command. The same message comes with the next thing you type in that session.
+
+## Step 5: Answer in one go
+
+Reply with the number of each question and your choice. For a message with four questions, this could be:
+
+```text
+1 a, 2 rec, 3 b with a short note in the README, 4 defer
+```
+
+- `1 a` takes option a of question 1.
+- `2 rec` takes the recommendation.
+- `3 b with a short note in the README` takes option b and adds your words.
+- `4 defer` sets the question aside. An issue is not asked again until you remove its label `cl:deferred`. A worker's question comes back the next time.
+
+`all recommended` takes every recommendation. A question you leave out stays open.
+
+Claude writes each answer on GitHub and ends with a count: answered, set aside, still open. For a worker's question, the watcher then continues the work.
+
+## Step 6: See what was decided without you
+
+By default, the watcher's workers ask you about every open choice. If you let them decide small things with the setting [`needsHuman`](/reference/watcher/config#needs-human), this shows what they chose:
+
+```sh
+cedarloom choices
+```
+
+Each line names a task and the choice. If there are none, you see `no defaults taken`. If you disagree, reply on the pull request before you merge it.
+
+In depth: [Questions and away](/reference/questions).
+
+## If it does not work
+
+- **`The away command read no span in "..."`**: write the time in one of the forms of step 2.
+- **A session waits although you are away.** It probably asks for permission to run a command. Answer it, and choose a permission mode that fits before you go next time.
+- **`/away off` changes nothing and names a reason.** It works only in a session where a person types, not in one that a script started.
+
+## Next
+
+[When a check turns red](/guides/when-a-check-turns-red): what the watcher repairs without you.

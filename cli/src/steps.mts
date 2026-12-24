@@ -1,4 +1,5 @@
 // The owner's open steps across the watched repositories: pull requests to merge or to look at, owner issues and the machine's own.
+import { isAbsolute } from 'node:path';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { Usage } from './arguments.mts';
@@ -19,6 +20,14 @@ export type Step = { kind: string; target: string; reason: string; command?: str
 // When a step last asked for the owner, where its read gives a time, and the open question of its issue or pull request.
 type Asked = { at?: string; question?: OpenQuestion };
 type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[] | null>; page?: (target: string) => Promise<string | null>; sensitive?: (target: string) => Promise<string[]>; createdAt?: (target: string) => Promise<string | null>; asked?: (target: string) => Promise<Asked> };
+
+// The page of the watcher's note key: of a config file it cannot read, whose errors may quote an example link, the page on the config; of a
+// red fix, the last link, as its worker's words come before the checks page; else the first link. A line without a link gets the page on the config too.
+const CONFIG_PAGE = 'https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md';
+function notePage(key: string, text: string): string {
+  const links = isAbsolute(key) ? [] : text.match(/https?:\/\/[^\s,<>"`{}|\\^]+/g) ?? [];
+  return links.at(key.endsWith(' red fix') ? -1 : 0) ?? CONFIG_PAGE;
+}
 
 // Why the watcher waits for the owner's start, by its status; null while it runs.
 export function watcherStep(status: Doc): string | null {
@@ -91,11 +100,10 @@ export const TODO_KINDS: Kind[] = [
     asked: (t) => readAsked(t),
   },
   {
-    // A step the running watcher left to the owner (its note held for the owner), as a failed push-only run on a default branch, with
-    // the first page its line links.
+    // A step the running watcher left to the owner (its note held for the owner), as a failed push-only run on a default branch.
     id: 'owner', targets: async () => [...watcherNotes().values()].filter((n) => n.hold === 'owner').map((n) => n.key),
     open: async (t) => { const n = watcherNotes().get(t.toLowerCase()); return n?.hold === 'owner' ? n.text : null; },
-    page: async (t) => /https:\/\/[^\s,]+/.exec(watcherNotes().get(t.toLowerCase())?.text ?? '')?.[0] ?? '',
+    page: async (t) => notePage(t, watcherNotes().get(t.toLowerCase())?.text ?? ''),
     asked: async (t) => askedAt(watcherNotes().get(t.toLowerCase())?.at),
   },
   {
