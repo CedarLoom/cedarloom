@@ -13,19 +13,16 @@ import { DEFAULT_STEP_SKILL, formatSkillBrief, resolveStepSkill, validateSkillNa
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
-import { authorLogin, writers } from '@cedarloom/shared/precheck';
-import { QUESTION, QUESTION_SHAPE } from '@cedarloom/shared/question';
+import { writers } from '@cedarloom/shared/precheck';
+import { QUESTION_SHAPE } from '@cedarloom/shared/question';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { byAgent } from '@cedarloom/shared/thread';
-import { type Candidate, committedConfig, type Job, message, note, ownRepository, type Poll, repositoryOf, trackerOf, WORKER } from '../common.mts';
+import { type Candidate, committedConfig, type Job, message, note, type Poll, repositoryOf, trackerOf, WORKER } from '../common.mts';
 import { issueTrust, UNTRUSTED } from '../issue-trust.mts';
 import { hostedCandidates } from '../model-servers.mts';
 import { refOf } from '../queue.mts';
 import { threadText, workerRules } from '../ready.mts';
-import type { Text } from '../records/pull-request.mts';
-import { replies } from '../watch.mts';
-import { decisionIssue, decisionStateOf, owesDecisionRecord } from './decisions.mts';
+import { decisionIssue, decisionStateOf, owesDecisionRecord, questionOn } from './decisions.mts';
 import { DRAFT_BRIEF_MAX, draftBriefLines, runDraft, writesDraft } from './draft.mts';
 import { bodyOf, closingOf, issueHome, issueSize, issuesOf, runSandbox, runStart, TEXT, unbuilt } from './facts.mts';
 import { type AgentStep, mergeTargetsOf, type Place, planStep } from './places.mts';
@@ -209,12 +206,9 @@ export function answered(job: Job, state: RunState, poll: Poll, repos: [string, 
   if (state.issue === null) return false;
   try {
     if (!repos.some(([r]) => sameRepo(r, repo))) return false;
-    const { trustedAuthors, resumeOnReply } = defaultConfig(poll, repo);
+    const { trustedAuthors, providers, resumeOnReply } = defaultConfig(poll, repo);
     if (!resumeOnReply) return false;
-    const self = authorLogin(poll.self ||= ownRepository().login());
-    const posts: Text[] = trackerOf(repo).comments(repo, state.issue, false).map((c) => ({ ...c, kind: 'comment', body: c.body ?? '' }));
-    const question = posts.filter((t) => authorLogin(t.author) === self && byAgent(t.body) && t.body.startsWith(QUESTION)).at(-1);
-    return question !== undefined && replies(posts, { writes: writers((login) => repositoryOf(repo).permission(repo, login)), trustedAuthors, reviewBots: [] }, question).length > 0;
+    return (questionOn(repo, state.issue, { trustedAuthors, providers }, poll)?.replies.length ?? 0) > 0;
   } catch (e) {
     note(poll, `${repo} flow run ${state.runId}`, `worker ${job.job} waits for its answer: the issue was not read: ${message(e)}`, 'warn');
     return false;
@@ -234,9 +228,9 @@ export function threadOf(state: RunState, cfg: Resolved, appBot: string | null |
     for (const n of issuesOf(state)) {
       const item = trackerOf(home).read(home, n, true);
       if (trust.waits(item)) return { hold: 'a bot wrote or edited its issue, and the GitHub App bot login was not read this poll' };
-      if (!trust.issue(item)) return { fail: `the text of its issue does not count: ${UNTRUSTED}${state.batch === null ? '' : ` (${refOf(home, n, state.key)})`}` };
+      if (!trust.counts(item)) return { fail: `the text of its issue does not count: ${UNTRUSTED}${state.batch === null ? '' : ` (${refOf(home, n, state.key)})`}` };
       ticket ??= { title: item.title, body: item.body };
-      const text = threadText(item, trackerOf(home).comments(home, n, false), trust.post);
+      const text = threadText(item, trackerOf(home).comments(home, n, false), trust.counts);
       threads.push(state.batch === null ? text : `Issue ${refOf(home, n, state.key)} of the batch:\n\n${text}`);
     }
     return { thread: threads.join('\n\n'), ticket };

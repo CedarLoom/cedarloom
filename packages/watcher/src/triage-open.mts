@@ -15,6 +15,7 @@ import { report } from '@cedarloom/shared/failure';
 import { help } from '@cedarloom/shared/help';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { type Config, DIR, edited, labelsOf, message, readJson, repoConfig, sameLabel, trackerOf, trackersOf, writeJson } from './common.mts';
+import { appBotOf } from './issue-trust.mts';
 import { priority } from './ready.mts';
 import { MAX_CALL_TICKETS } from './triage.mts';
 import { askTriage, missingLabels, setMissing, ticketOf } from './triage-tickets.mts';
@@ -97,8 +98,8 @@ async function main(argv: string[]) {
   }
   const cfg = repoConfig(repo)?.cfg;
   if (!cfg) throw new Error(`${repo}: its default branch was not read`);
-  const dryRun = values['dry-run'] === true, tickets: Triaged[] = [];
-  for (let round; (round = await triageOpen(repo, cfg, { done: tickets, dryRun })).length;) tickets.push(...round);
+  const dryRun = values['dry-run'] === true, tickets: Triaged[] = [], appBot = appBotOf(cfg);
+  for (let round; (round = await triageOpen(repo, cfg, { done: tickets, dryRun, appBot })).length;) tickets.push(...round);
   print(tickets, { repo, dryRun, tickets });
 }
 

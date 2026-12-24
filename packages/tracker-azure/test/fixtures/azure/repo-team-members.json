@@ -5,7 +5,7 @@
     "content-type": "application/json"
   },
   "body": {
-    "count": 2,
+    "count": 4,
     "value": [
       {
         "isTeamAdmin": true,
@@ -21,6 +21,22 @@
           "id": "user-guid-2",
           "displayName": "Bob Dev",
           "uniqueName": "bob@example.com"
+        }
+      },
+      {
+        "isTeamAdmin": false,
+        "identity": {
+          "id": "user-guid-3",
+          "displayName": "Rae Reader",
+          "uniqueName": "reader@example.com"
+        }
+      },
+      {
+        "isTeamAdmin": false,
+        "identity": {
+          "id": "user-guid-4",
+          "displayName": "Dee Nied",
+          "uniqueName": "denied@example.com"
         }
       }
     ]

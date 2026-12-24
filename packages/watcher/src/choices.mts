@@ -25,6 +25,7 @@ const KINDS = {
   'left open': ['critical', 'elevated', 'leave the pull request open without the needs-human label'],
   'issue open': ['critical', 'elevated', 'leave the issue open without the needs-human label'],
   'outside threads': ['critical', 'critical', 'leave the pull request open without the needs-human label'],
+  'edited texts': ['critical', 'critical', 'leave the pull request open without the needs-human label'],
   merge: ['critical', 'critical', 'merge'],
   'sensitive merge': ['critical', 'critical', 'merge'],
   'owner-path merge': ['critical', 'critical', 'merge'],
@@ -51,6 +52,7 @@ const ROWS: Record<keyof typeof KINDS, readonly [Action, Risk]> = {
   'left open': ['questions', 'critical'],
   'issue open': ['questions', 'critical'],
   'outside threads': ['questions', 'critical'],
+  'edited texts': ['questions', 'critical'],
   merge: ['merge', 'critical'],
   'sensitive merge': ['sensitivePaths', 'critical'],
   // Its action is the owner-only kind the merge was taken past (Taken.action); the row here stands for kinds not named.
