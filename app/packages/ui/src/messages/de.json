@@ -3545,7 +3545,7 @@
         }
       ]
     ],
-    "ui.settings.triggers-link": ["Trigger auf der Seite „Trigger“ bearbeiten"],
+    "ui.settings.triggers-link": ["Auslöser auf der Seite „Auslöser“ bearbeiten"],
     "ui.settings.unavailable": [
       "Die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository: Wählen Sie eines mit Klon."
     ],

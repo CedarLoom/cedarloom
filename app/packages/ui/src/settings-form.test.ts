@@ -7,7 +7,10 @@ import { renderView } from './render-view.ts';
 import { SettingsForm } from './settings-form.tsx';
 
 const client = createClient<paths>({ baseUrl: 'http://127.0.0.1:1' });
-const trigger: SchemaNode = { type: 'object', properties: { enabled: { type: 'boolean' } } };
+const trigger: SchemaNode = {
+  type: 'object',
+  properties: { enabled: { type: 'boolean' }, waitHours: { type: 'integer' } },
+};
 const schema: SchemaNode = {
   type: 'object',
   properties: {
@@ -47,3 +50,7 @@ it.each(['flow', 'flow.triggers.shape.enabled'])(
     expect(html).not.toContain('aria-label="flow.triggers.shape.enabled"');
   },
 );
+
+it('the flow settings keep the wait of a trigger, which the Triggers page does not edit', async () => {
+  expect(await render('flow.triggers')).toContain('aria-label="flow.triggers.shape.waitHours"');
+});

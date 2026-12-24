@@ -3,7 +3,7 @@ import { Button, Collapse, Group, MultiSelect, Select, Stack, TagsInput, Text, T
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { cloneQuery, configKey } from './config-clone.ts';
-import { dataOf, useAnswer } from './load.tsx';
+import { dataOf, Failed, failureOf, useAnswer } from './load.tsx';
 import { language, text } from './message.ts';
 import type { MessagePlaceholders } from './messages/catalog.ts';
 import { CandidateList } from './role-candidates.tsx';
@@ -198,6 +198,7 @@ export const ModelsField = ({
   const { answered } = useAnswer(configKey('agents', clone), () =>
     client.GET('/api/agents', { params: { query: cloneQuery(clone) } }),
   );
+  const failed = failureOf(answered);
   const { agents, knownModels } = dataOf(answered) ?? { agents: KnownAgent.options, knownModels: {} };
   return (
     <Stack gap={4}>
@@ -207,6 +208,7 @@ export const ModelsField = ({
       <Text size="xs" c="dimmed">
         {text('ui.triggers.field.models-hint')}
       </Text>
+      {failed !== null && <Failed message={failed} focus={false} />}
       <CandidateList
         idPrefix="trigger-models"
         candidates={draft.models}

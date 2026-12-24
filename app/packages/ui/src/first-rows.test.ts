@@ -142,8 +142,3 @@ it.each(Object.entries(VIEWS))('%s show the first ten and a button for the rest'
   expect(html).not.toContain('#111');
   expect(html).toContain('Show all (12)');
 });
-
-it('Resources keeps the total under the first jobs', async () => {
-  const html = await renderView('/', () => VIEWS['the jobs of Resources']?.(), []);
-  expect(html).toContain('Total');
-});

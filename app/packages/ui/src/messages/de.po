@@ -4037,7 +4037,7 @@ msgstr "Modelle im Tab „Agenten“ bearbeiten"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.triggers-link"
-msgstr "Trigger auf der Seite „Trigger“ bearbeiten"
+msgstr "Auslöser auf der Seite „Auslöser“ bearbeiten"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.share"

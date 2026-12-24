@@ -310,10 +310,10 @@ const ResolvedRows = ({ shown, step }: { shown: InspectorProps['shown']; step: F
   );
 };
 
-// What the step resolves to and runs, shown for every template.
 // How many tasks of a step show before Show all.
 const FIRST = 10;
 
+// What the step resolves to and runs, shown for every template.
 const StepFacts = (p: InspectorProps & { step: FlowStep }): ReactNode => {
   return (
     <>
