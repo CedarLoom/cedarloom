@@ -86,8 +86,8 @@ const checkItems = (setup: SetupChecks, status: 'fail' | 'warn', stopped: boolea
         : amber('attention.check-warned', { check: id, detail: text }),
     );
 
-// The checks of cedarloom health with `status`, with when it last changed; the watcher checks repeat a stopped or stale watcher.
-const WATCHER_CHECKS: ReadonlySet<string> = new Set(['watcher-alive', 'watcher-poll-age']);
+// The checks of cedarloom health with `status`, with when it last changed; the watcher checks repeat a stopped or silent watcher.
+const WATCHER_CHECKS: ReadonlySet<string> = new Set(['watcher-alive', 'watcher-poll-age', 'watcher-poll-duration']);
 const healthItems = (health: HealthReport | null, status: 'fail' | 'warn', repeated: boolean): Finding[] =>
   (health?.checks ?? [])
     .filter((check) => check.status === status && !(repeated && WATCHER_CHECKS.has(check.id)))
@@ -155,9 +155,9 @@ const restartItems = (runs: WatcherRuns | null, now: number): Finding[] => {
   return restart === null ? [] : [amber('attention.watcher-restarted', restart)];
 };
 
-// A sign of life within the limit settles it, so health's poll age check says nothing beside it.
-const saysWatcher = ({ overview, thresholds }: AttentionReads, watcher: Finding[]): boolean =>
-  watcher.length > 0 || (thresholds !== null && Boolean(overview?.health.beat));
+// The sign of life alone decides, so health's checks of the last poll say nothing beside it.
+const saysWatcher = (overview: AttentionReads['overview'], watcher: Finding[]): boolean =>
+  watcher.length > 0 || Boolean(overview?.health.beat);
 
 // A job the watcher set aside past its wait limit, which cedarloom's list marks waited out: its work stays until the owner
 // looks. Its row links its first issue or pull request, the one a worker's job has.
@@ -199,7 +199,7 @@ export const attentionItems = (reads: AttentionReads, now: number): Finding[] =>
   const { overview, setup, health, tasks, steps, thresholds, runs } = reads;
   const stopped = overview !== null && !overview.health.running;
   const watcher = overview === null ? [] : watcherItems(overview, thresholds, now);
-  const aboutWatcher = saysWatcher(reads, watcher);
+  const aboutWatcher = saysWatcher(overview, watcher);
   return [
     ...watcher,
     ...(tasks === null || thresholds === null ? [] : gaveUp(tasks, thresholds, now)),

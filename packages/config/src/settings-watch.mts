@@ -18,7 +18,7 @@ const LOG_LEVEL: LogLevel = 'info';
 const SCHEDULE_HOURS = 8;
 // The hours a pull request with cl:session and no worker on it stays unchanged, or an issue claim goes without a heartbeat, before the watcher removes the label.
 const SESSION_HOURS = 2;
-// When the app's Home marks the watcher's last poll red (older than these minutes), a task that gave up red (within these hours)
+// When the app's Home marks the watcher red (no sign of life for these minutes), a task that gave up red (within these hours)
 // and an account amber (within these points of its usage line).
 const APP_THRESHOLDS = { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 };
 type AppThresholds = typeof APP_THRESHOLDS;

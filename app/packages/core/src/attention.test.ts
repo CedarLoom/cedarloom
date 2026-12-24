@@ -274,6 +274,20 @@ const shown = (app: object) => ({
   app: { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5, ...app },
 });
 
+// A last poll 40 minutes ago and a sign of life `beat` minutes ago, with the health checks of the last poll beside them.
+const signed = (beat: number, began: string | null): AttentionReads => {
+  const overview = {
+    health: { ...health, polled: ago(40), began, beat: ago(beat) },
+    pullRequests: [],
+    inProgress: [],
+  };
+  return {
+    ...polled(40, shown({})),
+    overview,
+    health: healthOf(checkOf('watcher-poll-age', 'warn', 40, 15), checkOf('watcher-poll-duration', 'fail', 900, 120)),
+  };
+};
+
 describe('attention thresholds', () => {
   it('keeps a 20-minute-old poll calm with app.stalePollMinutes at 30, and marks it red at 31 minutes', () => {
     const config = shown({ stalePollMinutes: 30 });
@@ -285,16 +299,9 @@ describe('attention thresholds', () => {
   });
 
   it('marks a round or an old last poll red only once the sign of life is past the limit', () => {
-    const signed = (beat: number, began: string | null): AttentionReads => {
-      const overview = {
-        health: { ...health, polled: ago(40), began, beat: ago(beat) },
-        pullRequests: [],
-        inProgress: [],
-      };
-      return { ...polled(40, shown({})), overview, health: healthOf(checkOf('watcher-poll-age', 'warn', 40, 15)) };
-    };
     expect(attentionItems(signed(1, ago(35)), NOW)).toEqual([]);
     expect(attentionItems(signed(1, null), NOW)).toEqual([]);
+    expect(attentionItems({ ...signed(1, ago(35)), thresholds: null }, NOW)).toEqual([]);
     expect(attentionItems(signed(11, ago(35)), NOW)).toEqual([
       { code: 'attention.round-long', severity: 'error', params: { minutes: 35, limit: 10 } },
     ]);
