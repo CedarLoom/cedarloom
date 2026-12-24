@@ -1242,6 +1242,7 @@ describe('the kaizen routes', () => {
     const estimate = {
       task: 'acme/site#7',
       jobs: [{ job: 'acme-site-7-1', scorers: ['efficiency'], tokens: 14_200 }],
+      unreadable: ['acme-site-7-2'],
       tokens: 14_200,
     };
     const { send, ran } = await served({
@@ -1263,7 +1264,10 @@ describe('the kaizen routes', () => {
 
 describe('the score many routes', () => {
   it('score many: lists the unscored tasks without grading, and grades several tasks in one command', async () => {
-    const unscored = { tasks: [{ task: 'acme/site#7', jobs: [], tokens: 0 }], tokens: 0 };
+    const unscored = {
+      tasks: [{ task: 'acme/site#7', jobs: [], unreadable: ['acme-site-7-1'], tokens: 0 }],
+      tokens: 0,
+    };
     const { send, ran } = await served({
       'cedarloom score --unscored --dry-run --json': JSON.stringify(unscored),
       'cedarloom score acme/site#7 acme/site#9': 'acme/site#7: a: x efficient (1, passed): Clean.\n',
@@ -1431,7 +1435,7 @@ describe('the bench routes', () => {
 describe('the bench run routes', () => {
   it('plans a bench run of the picks with cedarloom bench run --dry-run --json in the clone, starts it there on its own, and starts none while the latest suite run runs', async () => {
     const args =
-      'bench run default --task Fix the parser --config claude:opus:high --effort medium,high --k 2 --mode flow --flow builtin/implement-review';
+      'bench run default --task Fix the parser --config claude:opus:high --effort medium,high --k 2 --mode flow --flow builtin/implement-review --review codex:gpt-5.6:high';
     const plan = {
       suite: 'default',
       tasks: ['acme/app#7'],
@@ -1454,6 +1458,7 @@ describe('the bench run routes', () => {
       k: 2,
       mode: 'flow',
       flow: 'builtin/implement-review',
+      review: 'codex:gpt-5.6:high',
     };
     expect(await send('POST', '/api/bench/plan', picks)).toEqual([200, plan]);
     expect(await send('POST', '/api/bench/run', picks)).toEqual([200, { started: true }]);
@@ -1950,38 +1955,18 @@ describe('the fields of a feature change', () => {
 });
 
 describe('the usage route', () => {
-  it('answers GET /api/usage with each reading of the 24 hours before the last one, each once', async () => {
+  it("answers GET /api/usage with the watcher's readings from before the app started", async () => {
     const window = { pct: 40, resetsAt: null };
-    const reading = (readAt: string, pct: number) =>
-      JSON.stringify({
-        agents: [
-          {
-            agent: 'claude',
-            readAt,
-            accounts: [
-              { account: 2, fiveHour: { ...window, pct }, sevenDay: window, lines: { fiveHour: 95, weekly: 95 } },
-            ],
-          },
-        ],
-      });
-    const { send } = await served({
-      'cedarloom usage --json': [
-        reading('2026-12-13T09:00:00.000Z', 10),
-        reading('2026-12-14T08:00:00.000Z', 20),
-        reading('2026-12-14T08:00:00.000Z', 20),
-        reading('2026-12-14T10:00:00.000Z', 30),
-      ],
-    });
-    await send('GET', '/api/usage');
-    await send('GET', '/api/usage');
-    await send('GET', '/api/usage');
-    const [status, body] = await send('GET', '/api/usage');
-    expect(status).toBe(200);
-    expect(body.past).toEqual([
+    const past = [
       { agent: 'claude', at: '2026-12-14T08:00:00.000Z', fiveHour: [{ account: 2, pct: 20 }] },
       { agent: 'claude', at: '2026-12-14T10:00:00.000Z', fiveHour: [{ account: 2, pct: 30 }] },
-    ]);
-    expect(body.agents[0].accounts[0].fiveHour).toEqual({ pct: 30, resetsAt: null });
+    ];
+    const account = { account: 2, fiveHour: window, sevenDay: window, lines: { fiveHour: 95, weekly: 95 } };
+    const agents = [{ agent: 'claude', readAt: '2026-12-14T10:00:00.000Z', accounts: [account] }];
+    const { send } = await served({ 'cedarloom usage --json --since 24h': [JSON.stringify({ agents, past })] });
+    const [status, body] = await send('GET', '/api/usage');
+    expect(status).toBe(200);
+    expect(body.past).toEqual(past);
   });
 });
 

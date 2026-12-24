@@ -1,7 +1,7 @@
 // The code of the thread http.mts sends its requests from.
 import type { MessagePort } from 'node:worker_threads';
 
-export type HttpRequest = { method: string; url: string; headers: Record<string, string>; body?: string };
+export type HttpRequest = { method: string; url: string; headers: Record<string, string>; body?: string | Uint8Array<ArrayBuffer> };
 // response: the JSON text of an HttpResponse (http.mts).
 export type Answer = { response: string } | { error: string };
 export type WorkerData = { port: MessagePort; done: Int32Array };

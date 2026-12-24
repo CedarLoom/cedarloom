@@ -1,0 +1,98 @@
+import { type FlowStep, isBranch, transitionsOf } from './flow-step.ts';
+import type { components } from './openapi.d.ts';
+
+export type FlowRun = components['schemas']['RunList']['runs'][number];
+
+/** How a running task stands at its step, the one that needs someone first. */
+export const TASK_MARKS = ['stuck', 'again', 'running'] as const;
+export type TaskMark = (typeof TASK_MARKS)[number];
+
+// A step that has run this long counts as stuck.
+const STUCK_MS = 12 * 3_600_000;
+
+const templateRuns = (runs: readonly FlowRun[], templateId: string): FlowRun[] =>
+  runs.filter((run) => run.template === templateId && (run.status === undefined || run.status === 'open'));
+
+const branchesOf = (step: FlowStep): readonly { steps: FlowStep[] }[] =>
+  Array.isArray(step['branches']) ? step['branches'].filter(isBranch) : [];
+
+const holds = (step: FlowStep, id: string): boolean =>
+  branchesOf(step).some((branch) => branch.steps.some((inner) => inner.id === id || holds(inner, id)));
+
+// The step of the flow itself a run is at: the one its agent runs, else the last it started; a branch's step counts for its
+// parallel step.
+const stepOf = (run: FlowRun, steps: readonly FlowStep[]): string | undefined => {
+  const id = run.step ?? run.steps?.at(-1)?.step;
+  if (id === undefined) return undefined;
+  return (steps.find((step) => step.id === id) ?? steps.find((step) => holds(step, id)))?.id;
+};
+
+/** Groups the active runs of `templateId` by the step of `steps` they are at. */
+export const runsByStep = (
+  runs: readonly FlowRun[],
+  templateId: string,
+  steps: readonly FlowStep[],
+): Map<string, FlowRun[]> => {
+  const map = new Map<string, FlowRun[]>();
+  for (const run of templateRuns(runs, templateId)) {
+    const step = stepOf(run, steps);
+    if (step !== undefined) map.set(step, [...(map.get(step) ?? []), run]);
+  }
+  return map;
+};
+
+/** Counts open owner gates on runs of `templateId`. */
+export const openGateCount = (runs: readonly FlowRun[], templateId: string): number =>
+  templateRuns(runs, templateId).reduce((sum, run) => sum + ownerGates(run), 0);
+
+const ownerGates = (run: FlowRun): number =>
+  Object.values(run.gates).filter((gate) => gate.kind === 'owner' && gate.status === 'open').length;
+
+const markOf = (run: FlowRun, now: number): TaskMark => {
+  if (run.waiting?.kind === 'question' || ownerGates(run) > 0) return 'stuck';
+  const last = run.steps?.at(-1);
+  if (run.steps === undefined || last === undefined) return 'running';
+  if (last.endedAt === null && now - Date.parse(last.startedAt) > STUCK_MS) return 'stuck';
+  return run.steps.filter((step) => step.step === last.step).length > 1 ? 'again' : 'running';
+};
+
+/** The marks of `runs`: stuck ones first, then those on another try. */
+export const marksOf = (runs: readonly FlowRun[], now: number): TaskMark[] =>
+  runs.map((run) => markOf(run, now)).toSorted((a, b) => TASK_MARKS.indexOf(a) - TASK_MARKS.indexOf(b));
+
+const targetsOf = (byId: ReadonlyMap<string, FlowStep>, id: string): [string, string][] => {
+  const step = byId.get(id);
+  return step === undefined ? [] : transitionsOf(step);
+};
+
+// The lines a run took from one step it ran to the next: the line between them, else the way through the steps its risk level
+// leaves out, which pass a run on by approved, else ok (packages/flow/src/flow-plan.mts).
+const wayBetween = (byId: ReadonlyMap<string, FlowStep>, from: string, to: string): string[] => {
+  const targets = targetsOf(byId, from).map(([, target]) => target);
+  if (targets.includes(to)) return [`${from}:${to}`];
+  for (const first of targets) {
+    const way = [`${from}:${first}`];
+    const seen = new Set<string>();
+    let at = first;
+    while (at !== to && !seen.has(at)) {
+      seen.add(at);
+      const on = Object.fromEntries(targetsOf(byId, at));
+      const next = on['approved'] ?? on['ok'];
+      if (next === undefined) break;
+      way.push(`${at}:${next}`);
+      at = next;
+    }
+    if (at === to) return way;
+  }
+  return [];
+};
+
+/** The lines, as `from:to`, the active runs took to where they are. */
+export const takenLines = (steps: readonly FlowStep[], runsMap: ReadonlyMap<string, FlowRun[]>): Set<string> => {
+  const byId = new Map(steps.map((step) => [step.id, step]));
+  const lines = [...runsMap.values()].flat().flatMap((run) => {
+    const ran = (run.steps ?? []).map(({ step }) => step).filter((id) => byId.has(id));
+    return ran.slice(1).flatMap((id, index) => wayBetween(byId, ran[index] ?? '', id));
+  });
+  return new Set(lines);
+};

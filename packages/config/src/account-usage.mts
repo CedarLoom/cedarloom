@@ -7,7 +7,9 @@ import { type Account, type AgentUsage, type Lines, type Window, type Windows } 
 // A worker started now must be able to finish within this look-ahead; a reading older than STALE_S does not count.
 export const LOOK_AHEAD_MS = 2 * 3_600_000;
 const STALE_S = 15 * 60;
-const BURN_KEPT = 200, BURN_MIN = 5, PAIR_MIN_MS = 10 * 60_000, PAIR_MAX_MS = 60 * 60_000;
+// The least time between two kept readings of an agent.
+export const PAIR_MIN_MS = 10 * 60_000;
+const BURN_KEPT = 200, BURN_MIN = 5, PAIR_MAX_MS = 60 * 60_000;
 const LOGIN = ['relogin_required', 'no_credentials'];
 
 // A model on an agent, as a role's candidate names it.
@@ -193,10 +195,15 @@ export function usageNumbers(usage: Usage): string[] {
   return usage.agents.map((h) => `${h.agent} usage by ${h.reader}: ${h.state === 'unknown' ? `unknown (${h.why})` : h.accounts.map((a) => `${a.active ? '*' : ''}${a.id} ${a.status === 'ok' ? `${windows(a)}${a.age > STALE_S ? ' stale' : ''}${a.disabled ? ' off' : ''}` : a.status}`).join(', ') || 'no accounts'}${h.skipped ? ` (session folders not read: ${h.skipped.join('; ')})` : ''}`);
 }
 
+// An account as its number, as `cedarloom doctor` gives it, else as its place in the reading, since another reader's id can name a person.
+const numbered = (id: string, i: number) => (/^\d+$/.test(id) ? Number(id) : i + 1);
+// A kept reading of an agent as the watcher's 24-hour history holds it (usage.jsonl): each account's 5-hour use in percent.
+export type PastUsage = { agent: Agent; at: string; fiveHour: { account: number; pct: number }[] };
+export const pastUsage = (agent: Agent, reading: Snapshot): PastUsage => ({ agent, at: new Date(reading.at).toISOString(), fiveHour: Object.entries(reading.accounts).map(([id, a], i) => ({ account: numbered(id, i), pct: a.p5 })) });
+
 // The usage report of `cedarloom usage`: per agent with a kept reading in samples, its time and each account's 5-hour and 7-day use
 // in percent and reset time, with the lines in force: the account's own where its reader gave them, else the agent's of the
-// user config (lines, with the layer that set them). An account shows as its number, as `cedarloom doctor` gives it, else
-// as its place in the reading, since another reader's id can name a person. Times are ISO 8601 in UTC.
+// user config (lines, with the layer that set them). Times are ISO 8601 in UTC.
 type ReportWindow = { pct: number; resetsAt: string | null };
 type UsageReport = { agents: { agent: Agent; readAt: string; accounts: { account: number; fiveHour: ReportWindow; sevenDay: ReportWindow; lines: Lines & { from: 'account' | 'user' | 'default' } }[] }[] };
 export function usageReport(samples: UsageSamples | null, lines: Record<Agent, Lines & { layer: 'user' | 'default' }>): UsageReport {
@@ -206,7 +213,7 @@ export function usageReport(samples: UsageSamples | null, lines: Record<Agent, L
     if (!reading) return [];
     const { fiveHour, weekly, layer } = lines[agent];
     return [{ agent, readAt: iso(reading.at) as string, accounts: Object.entries(reading.accounts).map(([id, a], i) => ({
-      account: /^\d+$/.test(id) ? Number(id) : i + 1,
+      account: numbered(id, i),
       fiveHour: { pct: a.p5, resetsAt: iso(a.r5) },
       sevenDay: { pct: a.p7, resetsAt: iso(a.r7) },
       lines: a.lines ? { ...a.lines, from: 'account' as const } : { fiveHour, weekly, from: layer },

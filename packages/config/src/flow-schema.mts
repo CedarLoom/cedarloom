@@ -58,6 +58,7 @@ export type ValidateFlowOptions = {
   modelFloor?: ModelFloor | undefined;
 };
 const SINGLE_LINE = /^[^\r\n]+$/;
+const MAX_STAGE = 40;
 const SCRIPT_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
 const END_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
 const PARALLEL_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
@@ -275,9 +276,21 @@ function validateStepModel(raw: Record<string, unknown>, at: string): { modelRol
   return { ...(modelRole !== undefined ? { modelRole: modelRole as ModelRole } : {}), ...own };
 }
 
+// A step with its stage, the name of the part of the flow it is shown in, which no run reads (runHashOf).
 function validateStep(raw: unknown, idx: number, prefix: string, depth: number, stepBudget: { remaining: number }): FlowStep {
   const at = `${prefix}steps[${idx}]`;
   if (!isObject(raw)) throw new FlowValidationError(`${at}: must be an object`);
+  const { stage, ...rest } = raw;
+  const step = validateStepKind(rest, at, prefix, depth, stepBudget);
+  if (stage === undefined) return step;
+  if (depth > 0 || step.kind === 'end') throw new FlowValidationError(`${at}.stage: an end step and a step of a parallel branch take no stage`);
+  if (typeof stage !== 'string' || stage.trim().length === 0 || codePointLength(stage) > MAX_STAGE || !SINGLE_LINE.test(stage)) {
+    throw new FlowValidationError(`${at}.stage: must be one non-empty line of 1..${MAX_STAGE} characters`);
+  }
+  return { ...step, stage };
+}
+
+function validateStepKind(raw: Record<string, unknown>, at: string, prefix: string, depth: number, stepBudget: { remaining: number }): FlowStep {
   const id = raw['id'];
   if (typeof id !== 'string' || !STEP_ID.test(id)) throw new FlowValidationError(`${at}.id: invalid step id`);
   const kind = raw['kind'];
