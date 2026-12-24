@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { target, accessible, HASH, type Reply, type Answers, viewWith } from './fixtures.ts';
+import { target, accessible, HASH, inBothSchemes, type Reply, type Answers, viewWith } from './fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -511,6 +511,7 @@ test('flow chain: the flows list shows Full with the flows it runs in order, eac
     .getByRole('group', { name: 'Flows Full runs, in order' });
   await expect(links.getByRole('button')).toHaveText(['Quick', 'Implement with review']);
   await accessible(page);
+  await inBothSchemes(page, 'flow-chain');
   await links.getByRole('button', { name: 'Implement with review' }).press('Enter');
   await expect(page).toHaveURL(/id=builtin%2Fimplement-review|id=builtin\/implement-review/);
 });
