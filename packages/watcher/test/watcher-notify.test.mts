@@ -59,7 +59,7 @@ test('watcher heartbeat keeps the last ping: its time and whether it was sent in
   assert.ok(!Number.isNaN(Date.parse(last().at)));
 });
 
-test('notify test: every configured place gets the test notice as one object, and a failed one is shown with why', (t) => {
+test('notify test: every configured place gets the test notice as one object, and a failed one is shown with why', () => {
   const got = join(root, 'command.json');
   const program = join(root, 'relay');
   writeFileSync(program, `#!/bin/sh\n/bin/cat > '${got}'\nexit 3\n`);

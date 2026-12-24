@@ -129,7 +129,7 @@ A machine incident is reported by the machine itself, so a crashed watcher, a sl
 
 ## The notice
 
-A command and an extension's notify provider get each notice as one JSON object:
+A notice goes out only: answers are given on the ticket ([0024](../decisions/0024-answers-on-the-ticket.md)). A command and an extension's notify provider get each notice as one JSON object:
 
 | Field | Holds |
 |---|---|
