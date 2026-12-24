@@ -29,7 +29,7 @@ const run = (name, conclusion) => ({ name, workflow: 'ci', state: conclusion ? '
 const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', checks: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
 const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'], reviewBots: ['rabbit[bot]'] };
 const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, editors: [], body, at, ...(state ? { state } : {}) });
-const ctx = (over = {}) => ({ threads: () => [], rules: () => ({ violations: [], unchecked: [] }), texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], fixBots: () => true, followUps: 2, labels: LABELS, ...over });
+const ctx = (over = {}) => ({ threads: () => [], rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], fixBots: () => true, followUps: 2, labels: LABELS, ...over });
 const red = { checks: [run('checks', 'FAILURE')] };
 const [PLEASE, CHANGESETS] = RELEASE_PROVIDERS;
 // What a release pull request is to actions.release: of provider, the owner's or passed.
@@ -522,15 +522,24 @@ test('watch: bot threads not fixed: with fix off for the pull request\'s risk cl
 test('watch: a blocked pull request with an unsigned commit on a base that requires signatures gets a counted re-sign follow-up, within the cap', () => {
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
   const broken = [{ rule: 'signedCommits', at: 'aaaaaaa', text: 'no verified signature', by: 'worker' }];
-  const rules = () => ({ violations: broken, unchecked: [] });
+  const rules = () => ({ violations: broken, unchecked: [], hidden: [] });
   const d = decide(blocked, ctx({ rules }));
   assert.deepEqual([d.action, d.n, d.reasons], ['follow-up', 1, ['unsigned commits']]);
   const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: unsigned commits. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
   assert.equal(decide(blocked, ctx({ rules, texts: [1, 2, 3, 4, 5, 6].map(count) })).action, 'needs-human');
 });
 
+test('watch: a blocked pull request with more commits than the host lists gets a worker that reads the rest for a signature, once nothing else holds it', () => {
+  const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' }), unchecked = ['signedCommits: the commits after the first 250'];
+  const rules = (...held) => (part) => ({ violations: part === 'gate' ? held : [], unchecked: part === 'commits' ? unchecked : [], hidden: [] });
+  const d = decide(blocked, ctx({ rules: rules() }));
+  assert.deepEqual([d.action, d.reasons], ['follow-up', ['unsigned commits']]);
+  assert.match(brief({ repo: 'o/r', labels: LABELS, facts, pr: blocked, ...d }), /^> signedCommits: the commits the host does not list: /m);
+  assert.equal(decide(blocked, ctx({ rules: rules({ rule: 'requiredChecks', at: 'x', text: 'not reported', by: 'check' }) })).action, 'wait');
+});
+
 // What of the base's rules a pull request breaks, by the part asked for.
-const breaks = (part, ...list) => (asked) => ({ violations: asked === part ? list.map(([rule, by]) => ({ rule, at: 'x', text: 'broken', by })) : [], unchecked: [] });
+const breaks = (part, ...list) => (asked) => ({ violations: asked === part ? list.map(([rule, by]) => ({ rule, at: 'x', text: 'broken', by })) : [], unchecked: [], hidden: [] });
 const RULES_LEFT = 'CedarLoom leaves these branch rules to you at';
 
 test('watch: a commit rule the host does not tell of starts a follow-up in place of the merge, and its brief rewrites the commits', () => {
@@ -566,8 +575,10 @@ test('watch: the label set for a rule left to the owner goes once the rule is me
   assert.equal(decide(labelled, ctx(at('2026-12-01T12:00:00Z'))).action, 'skip');
   // Rules nobody could read, or a named rule nobody could judge, are not met.
   const named = [say('me', 'OWNER', `${RULES_LEFT} ${HEAD}. No worker can meet them:\n\n> approvals: reviews: 0 of 1${AGENT}`, '2026-12-01T11:00:00Z')];
-  for (const gap of [{ unread: true, unchecked: ['the branch rules of main: not readable'] }, { unread: false, unchecked: ['codeOwners, approvals: the host does not say'] }]) assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), texts: named, rules: () => ({ violations: [], ...gap }) })).action, 'wait');
-  assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), texts: named, rules: () => ({ violations: [], unread: false, unchecked: ['codeOwners: the host does not say'] }) })).action, 'lift');
+  for (const gap of [{ hidden: ['approvals'], unchecked: ['classic branch protection of main: not readable'] }, { hidden: [], unchecked: ['codeOwners, approvals: the host does not say'] }]) assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), texts: named, rules: () => ({ violations: [], ...gap }) })).action, 'wait');
+  assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), texts: named, rules: () => ({ violations: [], hidden: ['codeOwners'], unchecked: ['codeOwners: the host does not say'] }) })).action, 'lift');
+  // A review bot's open thread holds it, with a wait: GitHub may show no change of the pull request once the thread is resolved.
+  assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), fixBots: () => false, threads: () => [{ id: 'PRRT_1', comment: '41', bot: true, author: 'linter[bot]', path: 'src/a.ts', url: 'u', body: 'x' }], trust: { ...trust, reviewBots: ['linter[bot]'] } })).action, 'wait');
 });
 
 test('watch: a required check that has not reported an hour after the head was seen goes to the owner', () => {
@@ -577,7 +588,7 @@ test('watch: a required check that has not reported an hour after the head was s
 });
 
 test('watch: at needsHuman never, the text of a broken rule is quoted as data in the comment', () => {
-  const rules = (part) => ({ violations: part === 'gate' ? [{ rule: 'branchPattern', at: 'feat/x', text: 'see @someone', by: 'owner' }] : [], unchecked: [] });
+  const rules = (part) => ({ violations: part === 'gate' ? [{ rule: 'branchPattern', at: 'feat/x', text: 'see @someone', by: 'owner' }] : [], unchecked: [], hidden: [] });
   const { comment } = decide(pr(), ctx({ needsHuman: 'never', rules }));
   assert.match(comment, /^```+\w*\nbranchPattern: feat\/x: see @someone\n```+$/m);
   assert.equal(comment.split('@someone').length, 2);

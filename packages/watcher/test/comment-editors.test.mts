@@ -21,7 +21,7 @@ const pr = (labels: string[] = []): Pr => ({
   checks: [{ name: 'checks', workflow: 'ci', state: 'completed', conclusion: 'SUCCESS', runId: null, startedAt: '2026-12-01T10:00:00Z', completedAt: '2026-12-01T10:05:00Z', url: '', by: null }],
 });
 const context = (texts: Text[], over: Partial<Context> = {}): Context => ({
-  threads: () => [], rules: () => ({ violations: [], unchecked: [], unread: false }), texts, trust: { writes: (login) => login === 'collab', trustedAuthors: [], reviewBots: [] }, headDate: '2026-12-01T09:00:00Z', sessionEnd: null,
+  threads: () => [], rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts, trust: { writes: (login) => login === 'collab', trustedAuthors: [], reviewBots: [] }, headDate: '2026-12-01T09:00:00Z', sessionEnd: null,
   running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, labels: LABELS, resume: false, merge: true, paused: false, defaultBranch: 'main', defaultHead: null, redFixes: [],
   contains: () => true, self: 'me', codeOwners: [], fixBots: () => true, followUps: 2, ...over,
 });

@@ -65,6 +65,8 @@ export const startedLine = (f: FollowUp, files: string[]) => `${'n' in f ? `foll
 export const conflicted = (reasons: string[]) => reasons.some((r) => r.startsWith('a merge conflict'));
 // The reason for a commit of the pull request without a verified signature on a base whose rules require signed commits; its worker re-signs.
 export const UNSIGNED = 'unsigned commits';
+// Where a commit without a signature may be, on a pull request with more commits than its host lists.
+export const UNLISTED = 'the commits the host does not list';
 // Before the names of the other branch rules its commits break, which its worker mends.
 export const RULES_BROKEN = 'broken branch rules:';
 // The comment with which the watcher hands a pull request to the owner when its safety stop ends the follow-ups.

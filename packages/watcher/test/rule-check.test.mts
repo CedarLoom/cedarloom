@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -17,6 +18,7 @@ case "$*" in
   "api user "*) echo me ;;
   *pulls/7/commits*verification*) echo false ;;
   *pulls/7/commits*) echo ${HEAD} ;;
+  *pulls/7/files*) printf 'big.bin\\nsmall.txt\\n' ;;
   *commits/${HEAD}*) echo '{"message":"two","date":"2026-12-01T10:00:00Z"}' ;;
   *) echo "unexpected: $*" >&2; exit 1 ;;
 esac
@@ -32,7 +34,7 @@ const none: OwnBranchRules = { off: [], add: {} };
 const pr = { number: 7, headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isCrossRepository: false, reviewDecision: '' };
 const starts = (pattern: string): Partial<BranchRules> => ({ commitPattern: [{ operator: 'starts_with', pattern, negate: false }] });
 // A pull request with the parts of its poll that the check reads.
-const pull = (r: object, of: object = pr) => ({ r: { repo: 'o/r', ownOf: () => none, ...r }, pr: of }) as unknown as Pull;
+const pull = (r: object, of: object = pr) => ({ r: { repo: 'o/r', cfg: { branchRules: none }, ownOf: () => none, ...r }, pr: of }) as unknown as Pull;
 const check = (host: Partial<BranchRules>, { own = none, clean = true, of = pr, poll = {} } = {}) => ruleCheck(pull({ poll, rulesOf: () => ({ ...noRules(), ...host }), ownOf: () => own }, of), 'commits', clean).violations.map((v) => v.rule);
 
 test('rule check: where the host would merge, a rule its state tells is checked only from the setting', () => {
@@ -52,9 +54,40 @@ test('rule check: a head that moved while its commits were read waits for the ne
   assert.throws(() => check(starts('two'), { of: { ...pr, headRefOid: 'c'.repeat(40) } }), /wait: the head moved from c{40}/);
 });
 
-test('rule check: rules that cannot be read are a gap', () => {
-  const found = ruleCheck(pull({ poll: { seen: new Map() }, rulesOf: () => { throw new Error('HTTP 502'); } }), 'commits', true);
-  assert.deepEqual([found.violations, found.unread, found.unchecked], [[], true, ['the branch rules of main: not readable']]);
+test('rule check: rules that cannot be read are a gap, and hide each rule nothing else names', () => {
+  const failed = () => { throw new Error('HTTP 502'); }, poll = { seen: new Map() };
+  const found = ruleCheck(pull({ poll, rulesOf: failed }), 'commits', true);
+  assert.deepEqual([found.violations, found.unchecked], [[], ['the branch rules of main: not readable']]);
+  const hidden = (r: object) => ruleCheck(pull({ poll, ...r }), 'commits', false).hidden.filter((name) => ['approvals', 'signedCommits'].includes(name)).sort();
+  assert.deepEqual(hidden({ rulesOf: failed }), ['approvals', 'signedCommits']);
+  // One source alone unread: a rule another source names is judged.
+  assert.deepEqual(hidden({ rulesOf: () => ({ ...noRules(), signedCommits: true, unread: ['classic branch protection'] }) }), ['approvals']);
+  assert.deepEqual(hidden({ rulesOf: noRules }), []);
+});
+
+test('rule check: without the rules a refused merge named, those of the setting still count', () => {
+  const own: OwnBranchRules = { off: [], add: { signedCommits: true } };
+  const found = ruleCheck(pull({ poll: { seen: new Map() }, cfg: { branchRules: own }, rulesOf: noRules, ownOf: () => { throw new Error('not JSON'); } }), 'commits', true);
+  assert.deepEqual([found.violations.map((v) => v.rule), found.unchecked], [['signedCommits'], ['the rules a refused merge named of main: not readable']]);
+});
+
+test('rule check: a file larger than the setting allows breaks its limit, by its size at the head', () => {
+  const origin = join(root, 'origin'), clone = join(root, 'clone');
+  const git = (...args: string[]) => execFileSync('git', ['-C', origin, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  mkdirSync(origin);
+  git('init', '--quiet', '-b', 'main');
+  git('commit', '--quiet', '--allow-empty', '-m', 'one');
+  execFileSync('git', ['clone', '--quiet', origin, clone]);
+  git('switch', '--quiet', '-c', 'feat/x');
+  writeFileSync(join(origin, 'big.bin'), 'x'.repeat(11));
+  writeFileSync(join(origin, 'small.txt'), 'x'.repeat(10));
+  git('add', '.');
+  git('commit', '--quiet', '-m', 'two');
+  const head = git('rev-parse', 'HEAD');
+  writeFileSync(join(bin, 'gh'), readFileSync(join(bin, 'gh'), 'utf8').replaceAll(HEAD, head));
+  const own: OwnBranchRules = { off: [], add: { pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: 10 } } };
+  const found = ruleCheck(pull({ poll: {}, rulesOf: noRules, ownOf: () => own, clone: () => clone }, { ...pr, headRefOid: head }), 'commits', true);
+  assert.deepEqual([found.violations.map((v) => `${v.rule} ${v.at}`), found.unchecked], [['pathLimits big.bin'], []]);
 });
 
 test('merge message: the usual one where the rules take it, else the first that fits', () => {

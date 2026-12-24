@@ -122,8 +122,9 @@ function reviews(provider: RepositoryProvider, repo: string, pr: Pick<PullReques
 }
 
 // Pull request pr of repo against host, the rules of its base, and own. The branch name and path limits of the host were judged at the
-// push, so only own's are checked here. Each read is made for a rule in force alone, and for one of only, where it is given.
-export function checkPull(provider: RepositoryProvider, repo: string, pr: Pick<PullRequest, 'number' | 'isCrossRepository' | 'headRefName' | 'headRefOid' | 'baseRefName' | 'reviewDecision'>, host: BranchRules, own: OwnBranchRules, github = namesOf(repo).repository === 'github', only: readonly BranchRuleName[] = BRANCH_RULE_NAMES): Checked {
+// push, so only own's are checked here. Each read is made for a rule in force alone, and for one of only, where it is given. size: a file's
+// bytes at the head, which no host's list of a pull request's files tells.
+export function checkPull(provider: RepositoryProvider, repo: string, pr: Pick<PullRequest, 'number' | 'isCrossRepository' | 'headRefName' | 'headRefOid' | 'baseRefName' | 'reviewDecision'>, host: BranchRules, own: OwnBranchRules, github = namesOf(repo).repository === 'github', only: readonly BranchRuleName[] = BRANCH_RULE_NAMES, size?: (path: string) => number): Checked {
   const none = noRules(), whole = inForce({ ...host, branchPattern: none.branchPattern, pathLimits: none.pathLimits }, own);
   const rules: BranchRules = { ...whole, ...Object.fromEntries(BRANCH_RULE_NAMES.filter((name) => !only.includes(name)).map((name) => [name, none[name]])) };
   const out: Checked = { violations: [], unchecked: gaps(pr.baseRefName, host) };
@@ -138,9 +139,10 @@ export function checkPull(provider: RepositoryProvider, repo: string, pr: Pick<P
   if (rules.linearHistory && landsAll(whole)) out.violations.push(...merges(shas().map((sha) => ({ sha, message: '', signed: true, parents: provider.commitParents(repo, sha).length }))));
   // GitHub lists a pull request's first 250 commits only, and Azure DevOps is read by its first page.
   const most = github ? 250 : 100;
-  // Commits are read by number: without the judged head among them they are another head's.
-  if (read && read.length < most && !read.includes(pr.headRefOid)) throw new HeadMoved(`the head moved from ${pr.headRefOid} while its commits were read`);
-  if ((read?.length ?? 0) >= most) out.unchecked.push(`signedCommits, commitPattern and linearHistory: the commits after the first ${most}`);
+  // Commits are read by number, oldest first: unless the judged head ends them they are another head's.
+  if (read && read.length < most && read.at(-1) !== pr.headRefOid) throw new HeadMoved(`the head moved from ${pr.headRefOid} while its commits were read`);
+  const perCommit = [...(rules.signedCommits ? ['signedCommits'] : []), ...(rules.commitPattern.length ? ['commitPattern'] : []), ...(rules.linearHistory && landsAll(whole) ? ['linearHistory'] : [])];
+  if ((read?.length ?? 0) >= most) out.unchecked.push(`${perCommit.join(', ')}: the commits after the first ${most}`);
   if (!rules.queue && rules.mergeMethods !== null && !rules.mergeMethods.includes('squash')) add('mergeMethods', pr.baseRefName, `takes ${rules.mergeMethods.join(' or ') || 'no merge method'} alone, and CedarLoom merges by squash`, 'owner');
   // A queue brings each pull request onto the tip itself.
   if (rules.upToDate && !rules.queue && !['ahead', 'identical'].includes(provider.compareStatus(repo, pr.baseRefName, pr.headRefOid, true))) add('upToDate', short(pr.headRefOid), `does not hold the tip of ${pr.baseRefName}`, 'worker');
@@ -170,9 +172,9 @@ export function checkPull(provider: RepositoryProvider, repo: string, pr: Pick<P
   out.violations.push(...names.violations.map((v): Violation => ({ ...v, by: 'owner' })));
   if (hasLimits(rules.pathLimits)) {
     const paths = provider.pullRequestFiles(repo, pr.number);
-    if (!shas().includes(pr.headRefOid) && shas().length < most) throw new HeadMoved(`the head moved from ${pr.headRefOid} while its files were read`);
+    if (shas().length < most && shas().at(-1) !== pr.headRefOid) throw new HeadMoved(`the head moved from ${pr.headRefOid} while its files were read`);
     // shortcut: a file the pull request removes is listed without a mark, so its extension counts too; read the marks once a removal is refused.
-    files(rules.pathLimits, paths, new Set(), undefined, out);
+    files(rules.pathLimits, paths, new Set(), size, out);
     // GitHub lists a pull request's first 3,000 files only.
     if (paths.length >= 3000) out.unchecked.push('pathLimits: the files after the first 3,000');
   }
@@ -245,7 +247,6 @@ export function checkBranch(project: string, base: { name: string; rules: Branch
   const unpushed = new Set(git('rev-list', ...fresh).split('\n').filter(Boolean).map(short));
   for (const v of out.violations) if (['signedCommits', 'commitPattern', 'linearHistory'].includes(v.rule) && !unpushed.has(v.at)) v.text += PUSHED;
   const judge = (limits: BranchRules['pathLimits'], blobs: Map<string, string[]>) => {
-    if (!hasLimits(limits)) return;
     const names = limits.maxFileSize === null ? [] : [...new Set([...blobs.values()].flat().filter(Boolean))];
     const sizes = names.length ? batch(['cat-file', '--batch-check=%(objectsize)'], `${names.join('\n')}\n`).toString('utf8').split('\n') : [];
     const bytes = new Map(names.map((name, i) => {
@@ -254,7 +255,7 @@ export function checkBranch(project: string, base: { name: string; rules: Branch
     }));
     files(limits, [...blobs.keys()], new Set([...blobs].filter(([, list]) => !list.length).map(([path]) => path)), (path) => Math.max(0, ...blobs.get(path)!.map((blob) => bytes.get(blob) ?? 0)), out);
   };
-  judge(hosts.pathLimits, changedFiles(git, ['log', ...fresh]));
+  if (hasLimits(hosts.pathLimits)) judge(hosts.pathLimits, changedFiles(git, ['log', ...fresh]));
   const added = inForce(none, { off: [], add: own.add }).pathLimits;
   if (hasLimits(added)) judge(added, changedFiles(git, ['diff', git('merge-base', `refs/remotes/origin/${base.name}`, 'HEAD').trim(), 'HEAD']));
   // What a host decides on a pull request it may ask of a push to this branch too, and refuse it.

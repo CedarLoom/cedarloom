@@ -1,11 +1,13 @@
 // How a pull request stands to its base's branch rules (branch-check.mts), for the watcher's decision on it, and the rules a refused merge names.
+import { isDeepStrictEqual } from 'node:util';
 import { keep } from '@cedarloom/config/policy';
 import { type BranchRules, noRules, type RepositoryProvider } from '@cedarloom/contracts/tracker';
-import type { BranchRuleName, RuleSet } from '@cedarloom/contracts/tracker-rules';
+import { BRANCH_RULE_NAMES, type BranchRuleName, inForce, type OwnBranchRules, type RuleSet } from '@cedarloom/contracts/tracker-rules';
+import { hookFreeGit } from '@cedarloom/shared/git';
 import { checkPull, type Checked, HeadMoved } from '../branch-check.mts';
 import { message, note, repositoryOf } from '../common.mts';
 import type { PullPoll } from '../poll/pull-poll.mts';
-import { NextPoll } from './land.mts';
+import { fetchBranches, NextPoll } from './land.mts';
 
 // The rules on what a pull request holds, which a push can mend, and those on its reviews, checks and merge. An outdated branch is the
 // merge step's (merge-pull.mts outdated), so it counts only where the host blocks.
@@ -14,8 +16,8 @@ const PARTS = {
   gate: ['mergeMethods', 'requiredChecks', 'approvals', 'codeOwners', 'lastPushApproval', 'requiredReviewers', 'resolvedThreads', 'branchPattern'],
 } as const satisfies Record<string, BranchRuleName[]>;
 export type RulePart = keyof typeof PARTS;
-// unread: the host's rules could not be read at all.
-export type RuleCheck = Checked & { unread: boolean };
+// hidden: the rules nothing read names while a part of the host's rules is unread, so no one knows whether they are in force.
+export type RuleCheck = Checked & { hidden: BranchRuleName[] };
 // The rules a host's merge state tells: a pull request it would merge meets them, so only those of the setting and of a refused merge are checked there.
 const TOLD: BranchRuleName[] = ['signedCommits', 'requiredChecks', 'approvals', 'codeOwners', 'lastPushApproval', 'requiredReviewers', 'resolvedThreads'];
 
@@ -26,26 +28,43 @@ const reading = (repo: string): RepositoryProvider => {
   const provider = repositoryOf(repo), at = (sha: string) => `${repo.toLowerCase()} ${sha}`;
   return { ...provider, commit: (r, sha) => once(messages, at(sha), () => provider.commit(r, sha)), commitParents: (r, sha) => once(parents, at(sha), () => provider.commitParents(r, sha)) };
 };
+// The bytes of each file at pr's head, from the clone; a submodule holds none.
+function sizesAt(clone: string, pr: PullPoll['pr']): Map<string, number> {
+  const git = hookFreeGit(clone);
+  fetchBranches(git, pr);
+  return new Map(git('ls-tree', '-r', '-l', '-z', pr.headRefOid).split('\0').filter(Boolean).map((entry) => {
+    const tab = entry.indexOf('\t');
+    return [entry.slice(tab + 1), Number(entry.slice(0, tab).trim().split(/\s+/)[3]) || 0];
+  }));
+}
 // What part of pr's base rules it breaks at its head, and what could not be checked. clean: the host would merge it. Rules that cannot
-// be read are such a gap (unread). recent: they are read again where the kept ones are over an hour old. A head whose commits break
+// be read are such a gap (hidden). recent: they are read again where the kept ones are over an hour old. A head whose commits break
 // nothing is read once.
-export function ruleCheck({ r: { repo, poll, rulesOf, ownOf }, pr }: Pick<PullPoll, 'r' | 'pr'>, part: RulePart, clean: boolean, recent = false): RuleCheck {
+export function ruleCheck({ r: { repo, poll, cfg, clone, rulesOf, ownOf }, pr }: Pick<PullPoll, 'r' | 'pr'>, part: RulePart, clean: boolean, recent = false): RuleCheck {
   const base = pr.baseRefName;
-  let host: BranchRules, unread = false;
+  let host: BranchRules, own: OwnBranchRules = cfg.branchRules;
   try { host = rulesOf(base, recent); } catch (e) {
     note(poll, `${repo} ${base} rules`, `not read: ${message(e)}`, 'warn');
     host = { ...noRules(), unread: ['the branch rules'] };
-    unread = true;
   }
-  const own = ownOf(base), rules = clean ? { off: [...own.off, ...TOLD], add: own.add } : own;
+  // Without the rules a refused merge named, the setting's still count.
+  try { own = ownOf(base); } catch (e) {
+    note(poll, `${repo} ${base} learned rules`, `not read: ${message(e)}`, 'warn');
+    host = { ...host, unread: [...host.unread, 'the rules a refused merge named'] };
+  }
+  const rules = clean ? { off: [...own.off, ...TOLD], add: own.add } : own, none = noRules(), known = inForce(host, rules);
+  const hidden = host.unread.length ? BRANCH_RULE_NAMES.filter((name) => !rules.off.includes(name) && isDeepStrictEqual(known[name], none[name])) : [];
   const only: BranchRuleName[] = part === 'gate' && !clean ? [...PARTS.gate, 'upToDate'] : [...PARTS[part]];
+  // A fork's branch is not in the clone, so its sizes stay unchecked.
+  let sizes: Map<string, number> | undefined;
+  const size = pr.isCrossRepository ? undefined : (path: string) => (sizes ??= sizesAt(clone(), pr)).get(path) ?? 0;
   const read = (): RuleCheck => {
-    try { return { ...checkPull(reading(repo), repo, pr, host, rules, undefined, only), unread }; } catch (e) { throw e instanceof HeadMoved ? new NextPoll(`wait: ${e.message}`) : e; }
+    try { return { ...checkPull(reading(repo), repo, pr, host, rules, undefined, only, size), hidden }; } catch (e) { throw e instanceof HeadMoved ? new NextPoll(`wait: ${e.message}`) : e; }
   };
   if (part === 'gate') return read();
   const met = (poll.metRules ??= new Map()), key = `${repo.toLowerCase()} ${pr.headRefOid}`, asked = JSON.stringify([base, host, rules]);
-  const known = met.get(key);
-  if (known?.asked === asked) return { violations: [], unchecked: known.unchecked, unread };
+  const last = met.get(key);
+  if (last?.asked === asked) return { violations: [], unchecked: last.unchecked, hidden };
   const found = read();
   if (!found.violations.length) keep(met, key, { asked, unchecked: found.unchecked });
   return found;

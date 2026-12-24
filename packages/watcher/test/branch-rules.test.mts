@@ -120,7 +120,7 @@ test('branch rules learned: a rule a refusal names is new once, and stays until 
   const file = join(dir, 'branch-rules.json');
   let unread = ['classic branch protection'];
   const host = { cloneUrl: () => 'https://git.example.com/o/r.git', branchRules: () => ({ ...noRules(), unread }) };
-  const learn = (refused) => learnBranchRules(host, 'me', 'o/r', 'main', refused, file);
+  const learn = (refused) => learnBranchRules(host, 'me', 'o/r', 'main', refused, at, file);
   // Without an entry there is nothing to keep it in.
   assert.deepEqual(learn({ signedCommits: true }), []);
   keptBranchRules(host, 'me', 'o/r', 'main', at, file);
@@ -134,6 +134,12 @@ test('branch rules learned: a rule a refusal names is new once, and stays until 
   assert.equal(learned().signedCommits, true);
   unread = [];
   keptBranchRules(host, 'me', 'o/r', 'main', at + 60 * H, file);
+  assert.deepEqual(learned(), {});
+  // A refusal that comes while the host is read is news to that read, though nothing of it is unread.
+  const during = { ...host, branchRules: () => { learnBranchRules(host, 'me', 'o/r', 'main', { signedCommits: true }, at + 91 * H, file); return noRules(); } };
+  keptBranchRules(during, 'me', 'o/r', 'main', at + 90 * H, file);
+  assert.deepEqual(learned(), { signedCommits: true });
+  keptBranchRules(host, 'me', 'o/r', 'main', at + 120 * H, file);
   assert.deepEqual(learned(), {});
 });
 

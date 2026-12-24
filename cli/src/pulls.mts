@@ -225,10 +225,14 @@ export async function backText(repo: string, pr: Pr): Promise<string> {
 }
 export const UNMERGEABLE: Record<string, string> = { DIRTY: 'a merge conflict', BEHIND: 'behind its base', UNSTABLE: 'a failed check', CLEAN: 'a check not green' };
 // What blocks a pull request the host reports BLOCKED: the branch rules it breaks, as the plugin's check script names them, with what it
-// could not check. A read that fails (a plan without rulesets, say) keeps the step, with what was not read.
+// could not check. A read that fails (a plan without rulesets, say) keeps the step, with what was not read, and warns.
 export async function blocked(repo: string, n: number): Promise<string> {
   const out = await scriptGate(() => started(process.execPath, [pluginScript('packages/watcher/src/branch-check.mts'), String(n), '-R', repo, '--json'], { timeout: 120_000, killSignal: 'SIGKILL' }));
-  if (![0, 1, 3].includes(out.status ?? 2) || !out.stdout.trim()) return printable(`blocked, its branch rules not read: ${out.stderr.trim() || 'no answer'}`);
+  if (![0, 1, 3].includes(out.status ?? 2) || !out.stdout.trim()) {
+    const why = printable(`its branch rules not read: ${out.stderr.trim() || 'no answer'}`);
+    warn(`${repo}#${n}: ${why}`);
+    return `blocked, ${why}`;
+  }
   const { violations, unchecked } = JSON.parse(out.stdout) as { violations: { rule: string; at: string; text: string }[]; unchecked: string[] };
   return printable(`blocked: ${[violations.length ? violations.map((v) => `${v.rule}: ${v.at}: ${v.text}`).join('; ') : 'it breaks none of the branch rules CedarLoom checks', ...unchecked.map((u) => `not checked: ${u}`)].join('; ')}`);
 }

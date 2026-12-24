@@ -121,6 +121,9 @@ test('cli: todo names the branch rules a blocked needs-human pull request breaks
   const listed = cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json');
   const reasons = JSON.parse(listed.stdout).steps.filter((s: { kind: string }) => s.kind === 'needs-human').map((s: { reason: unknown }) => s.reason).sort();
   assert.deepEqual(reasons, ['labelled cl:needs-human: blocked, its branch rules not read: gh: Bad Gateway (HTTP 502)', 'labelled cl:needs-human: blocked: approvals: reviews: 0 of 1; not checked: classic branch protection of main: not readable']);
+  // The read that failed makes the answer incomplete.
+  assert.equal(listed.status, 1);
+  assert.match(listed.stderr, /^warning: o\/r#2: its branch rules not read: gh: Bad Gateway \(HTTP 502\)$/m);
 });
 
 test('cli: todo names a host the user config\'s agents name, with its CLI, that lacks the plugin at this version', () => {

@@ -88,6 +88,12 @@ test('branch check of a pull request: approvals are counted by who may write, wh
   assert.deepEqual([found({ codeOwners: true })].map((f) => [f.violations.length, f.unchecked.length]), [[0, 1]]);
 });
 
+test('branch check of a pull request: commits listed after the judged head are another head\'s', () => {
+  const pushed = { pullRequestCommits: () => [FIRST, HEAD, 'c'.repeat(40)] };
+  assert.throws(() => found({ commitPattern: [{ operator: 'starts_with', pattern: 'feat', negate: false }] }, pushed), /the head moved from b{40}/);
+  assert.throws(() => found({}, pushed, { off: [], add: { pathLimits: { paths: ['x'], extensions: [], maxPathLength: null, maxFileSize: null } } }), /the head moved from b{40}/);
+});
+
 test('branch check of a fork\'s pull request: its own runs count', () => {
   const run = { ...check('test', 'SUCCESS'), workflow: 'CI', runId: 5 };
   assert.deepEqual(found({ requiredChecks: ['test'] }, { commitChecks: () => [run] }, none, { ...pr, isCrossRepository: true }), met);
