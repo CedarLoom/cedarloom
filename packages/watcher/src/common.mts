@@ -545,9 +545,9 @@ export type Queued = { number: number; title: string; labels: { name: string }[]
 export type Queuing = Start & { repo: string; at: string; number?: number; title: string; run: (hold: (why: string, notHeld?: null) => void, idle: () => void) => void };
 // A line is logged when it changes, so a wait does not fill the log every poll.
 export const note = (poll: Pick<Memory, 'seen'>, at: string, line: string, level: Level = 'info', hold: Hold | null = null) => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`, level, hold); poll.seen.set(at, line); };
-// A line that says what is held.
 // Whether job's task is taken now, as the poll marked it (markTaken).
 export const isTaken = (job: Pick<Job, 'takenAt' | 'released'>) => job.takenAt !== undefined && job.released === undefined;
+// A line that says what is held.
 export const noteHeld = (poll: Pick<Memory, 'seen'>, at: string, line: string, hold: Hold = 'start', level: Level = 'info') => note(poll, at, line, level, hold);
 export const key = (repo: string, n: number) => `${repo.toLowerCase()}#${n}`;
 // The heads the watcher's conflict follow-ups named on pull request n of repo; null where restarts.json cannot be read, so the

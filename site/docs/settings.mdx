@@ -110,7 +110,7 @@ The memory the capacity check keeps free beside the workers.
     <dt id="host-memory-compressorPct"><code>memory.compressorPct</code></dt>
     <dd>
       <p><strong>Type</strong> integer · <strong>Allowed</strong> 1 to 90 · <strong>Default</strong> <code>25</code></p>
-      <p>On macOS, the percent of total memory occupied by the VM compressor at or above which new starts are held; with no worker running and none starting, one may still start below <code>load.hardPerCore</code>.</p>
+      <p>On macOS, the percent of total memory occupied by the VM compressor at or above which every new start is held.</p>
     </dd>
   </div>
   <div>
@@ -131,7 +131,7 @@ The memory the capacity check keeps free beside the workers.
     <dt id="host-memory-hardMinFreeMiB"><code>memory.hardMinFreeMiB</code></dt>
     <dd>
       <p><strong>Type</strong> integer · <strong>Allowed</strong> 0 to 65536 (at most <code>memory.minFreeMiB</code>) · <strong>Default</strong> <code>16</code></p>
-      <p>The free memory floor in MiB at or below which running follow-ups pause until readings recover, and no worker starts even when none runs.</p>
+      <p>The free memory floor in MiB at or below which running follow-ups pause until readings recover.</p>
     </dd>
   </div>
 </dl>
