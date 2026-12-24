@@ -67,8 +67,8 @@ function json(text: string): unknown {
 }
 const unmarked = (text: string) => text.replace(/^\uFEFF/, '');
 // The text without its comments, a JSON text with each escape read too, also behind a byte order mark: a comment switches nothing. TOML's
-// strings of several lines stand first, as a comment may follow their end.
-const canon = (text: string) => { const value = json(unmarked(text)); return value === undefined ? text.replace(/("{3}(?:\\[^]|(?!"{3})[^\\])*(?:"{3})?|'{3}(?:(?!'{3})[^])*(?:'{3})?|"(?:\\.|[^"\\\n])*"?|'[^'\n]*')|#[^\n]*/g, '$1') : JSON.stringify(value); };
+// strings of several lines stand first, as a comment may follow their end; one may end in two quotes of its own.
+const canon = (text: string) => { const value = json(unmarked(text)); return value === undefined ? text.replace(/("{3}(?:\\[^]|(?!"{3})[^\\])*(?:"{3,5})?|'{3}(?:(?!'{3})[^])*(?:'{3,5})?|"(?:\\.|[^"\\\n])*"?|'[^'\n]*')|#[^\n]*/g, '$1') : JSON.stringify(value); };
 // The entries of OpenCode's plugin list that name CedarLoom.
 const entries = (text: string) => { const list = (json(text) as { plugin?: unknown } | null | undefined)?.plugin; return (Array.isArray(list) ? list : []).map((e) => JSON.stringify(e)).filter((e) => /cedarloom/i.test(e)); };
 function turnsOff(before: string, after: string): boolean {
