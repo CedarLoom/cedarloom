@@ -18,8 +18,6 @@ import { defaultModel } from './settings-models.mts';
 import { type Candidate, described, GRADES, type Reviewer, type Role, rowsOf, withEffort } from './settings-roles.mts';
 import { codeOf, type Env, shown } from './values.mts';
 
-// The plugin's version, the same in every host's bundle (release.json, which the release bumps).
-const PLUGIN_VERSION = (JSON.parse(readFileSync(join(PLUGIN, 'release.json'), 'utf8')) as { version: string }).version;
 const SKILLS_DIR = join(PLUGIN, 'skills');
 
 export const modelOf = (c: Candidate) => [c.model, c.effort].filter(Boolean).join(' ');
@@ -83,7 +81,8 @@ function activeSkills(features: Pick<Features, 'away'>): string[] {
 export function capabilitiesOf(result: Pick<Resolved, 'features' | 'providers'>) {
   return {
     active: true as const,
-    version: PLUGIN_VERSION,
+    // release.json, the same in every host's bundle. Read here, not at import: the packed CLI bundles this module and has no plugin folder.
+    version: (JSON.parse(readFileSync(join(PLUGIN, 'release.json'), 'utf8')) as { version: string }).version,
     features: result.features,
     providers: result.providers,
     skills: activeSkills(result.features),
