@@ -91,12 +91,14 @@ function stopAll(signal: NodeJS.Signals) {
   process.kill(process.pid, signal);
 }
 
-// The output and exit status of file, with a timeout in a process group of its own that ends at that limit: a kill of the program alone
-// leaves one it started, which may hold the output open. Windows has no groups, so there the program alone ends.
-async function toEnd(file: string, args: string[], { input, timeout, killSignal: _killSignal, ...rest }: StartOptions) {
-  const own = Boolean(timeout) && process.platform !== 'win32';
-  const child = spawn(file, args, { windowsHide: true, ...rest, detached: own });
-  const { pid } = child;
+// Whether a start with this time limit gets a process group of its own; Windows has none.
+const grouped = (timeout: number | undefined) => Boolean(timeout) && process.platform !== 'win32';
+// The options of a start, its time limit and input apart.
+const apart = ({ input, timeout, killSignal: _killSignal, ...rest }: StartOptions) => ({ limits: { input, timeout }, options: { windowsHide: true, ...rest, detached: grouped(timeout) } });
+// The output and exit status of a child started with the options of apart, whose group ends at its time limit: a kill of the program
+// alone leaves one it started, which may hold the output open. On Windows the program alone ends.
+async function toEnd(file: string, child: ChildProcess, { input, timeout }: ReturnType<typeof apart>['limits']) {
+  const own = grouped(timeout), { pid } = child;
   if (own && pid) { if (!groups.size) listening(true); groups.add(pid); }
   const timer = timeout ? setTimeout(() => {
     if (own) killGroup(pid); else child.kill('SIGKILL');
@@ -114,11 +116,15 @@ async function toEnd(file: string, args: string[], { input, timeout, killSignal:
 export const started = (file: string, args: string[], options: StartOptions = {}) => {
   const how = invocation(file, args, options.timeout);
   if ('refused' in how) return Promise.resolve(unsafe(file, how.refused));
-  return toEnd(how.file, how.args, { ...unlimited(options, how.supervised), shell: false });
+  const { limits, options: given } = apart(unlimited(options, how.supervised));
+  return toEnd(file, spawn(how.file, how.args, { ...given, shell: false }), limits);
 };
 
 // runLine, without waiting for the child.
-export const startedLine = (line: string, options: StartOptions = {}) => toEnd('/bin/sh', ['-c', line], options);
+export const startedLine = (line: string, options: StartOptions = {}) => {
+  const { limits, options: given } = apart(options);
+  return toEnd('/bin/sh', spawn('/bin/sh', ['-c', line], given), limits);
+};
 
 // Runs each task it is given, at most limit at once, the others waiting in turn.
 export function gate(limit: number) {
