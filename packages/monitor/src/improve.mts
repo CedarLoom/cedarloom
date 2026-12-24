@@ -27,7 +27,8 @@ import type { Text } from '@cedarloom/watcher/watch';
 import { resolveConfig } from '@cedarloom/config/config';
 import { CHILDREN, runChild, type Candidate, type Tokens } from '@cedarloom/watcher/judges';
 import { FAILED_ENDS, failedRows } from './mishap.mts';
-import { condense, transcriptOf } from './score.mts';
+import { condense } from './score.mts';
+import { transcriptOf } from './transcripts.mts';
 import { help } from '@cedarloom/shared/help';
 
 // Where the plan of the proposals goes (plan.mts), labelled where it came from and needsHuman. Labels on a new issue need triage
@@ -204,14 +205,14 @@ function clipTranscript(text: string, max: number): string {
 }
 
 // Enriches job failures with bounded condensed Claude Code transcripts for the grouping child, keeping every existing failure field.
-// shortcut: only Claude Code transcripts are read (as score.mts); other agents' job failures still carry their tasks.jsonl reason.
+// shortcut: only Claude Code transcripts are read ; other agents' job failures still carry their tasks.jsonl reason.
 function withTranscripts(found: Failure[], env: Record<string, string | undefined>): Failure[] {
   const condensed = found.map((f) => {
     const on = f['agent'] ?? DEFAULT_AGENT;
     if (f.source !== 'job' || !isAgent(on) || !HOSTS[on].projectFolders || !Array.isArray(f['sessions'])) return null;
     const ids = [...new Set(f['sessions'].filter((id): id is string => typeof id === 'string'))];
     const parts = ids.flatMap((id) => {
-      const raw = transcriptOf(env, id);
+      const raw = transcriptOf(env, id, on);
       return raw === undefined ? [] : [`session ${id}:\n${condense(raw)}`];
     });
     return parts.length ? parts.join('\n\n') : null;

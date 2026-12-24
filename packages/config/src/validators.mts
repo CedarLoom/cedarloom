@@ -42,7 +42,7 @@ export const validators: Record<string, Validator | undefined> = {
   "worktreesBesideClone": { form: '7cb541e84f226754a46c21c79f131fa2898354e1242456e6fd1c162bce319553', check: validate176 },
   "containerEngine": { form: '3541b71a0c686aa81e732b0615316b520b1dab175c8a77eb90bc43ebadce2fdd', check: validate177 },
   "caps": { form: 'e36c1c6c1a2a36d91ad82a10e0df5776a91421f6b2032e132d2f2423bff0b9cd', check: validate178 },
-  "maxWorkers": { form: 'f7c9255ad6a0b8410f8b75128ed13871bc3b9b6b48842c2b7a23607fda076b74', check: validate181 },
+  "maxWorkers": { form: '7f0e8767488f652292c08c4294e60d8e12853448bd2c764aba5a822b03eae20b', check: validate181 },
   "maxOpenPullRequests": { form: '6d892361aa31ee8d9b24f2664292e55b80ec39d415f24249d2d8cfe58d469b4d', check: validate184 },
   "maxNeedsOwner": { form: '6d892361aa31ee8d9b24f2664292e55b80ec39d415f24249d2d8cfe58d469b4d', check: validate185 },
   "mergeHours": { form: '4a12e7f678110fdeda2938081187cbe2c38581ffd5a89a9e6b437a700ccfd10e', check: validate186 },
@@ -51,9 +51,9 @@ export const validators: Record<string, Validator | undefined> = {
   "watch": { form: '6ba81800512b083f6dcded181e22ee1cf7c8270026d5eb4a6a7c803e8ad45ca4', check: validate191 },
   "app": { form: 'f0aaade8dd1ad50a4e269521e5151d9388eb1c19bf060a12f5fda66fee60c3ac', check: validate192 },
   "priority": { form: '4d415d799e8d8a6fe205d517f6eb0f7e0acae5055e2f23465d4b99211d54d5d9', check: validate196 },
-  "limits": { form: '1f6a8a565f0020628308c94c1a46e9a09b621dc009d0c1030beb5ac475229c59', check: validate197 },
-  "watch.owners": { form: '9309f92e22f41b89a4fbef89d7ad5f004448920cc049046a86b9c1f28a39495e', check: validate200 },
-  "watch.repos": { form: '1dcfd3f95b20e3b9fa510a19bcc499fdf25e8aeb9d2903a0a3a2507e676c4993', check: validate206 },
+  "limits": { form: '5177a88a1847e2bf2cb0d29db4073c88c093c821939279615dc2dd994576cc04', check: validate197 },
+  "watch.owners": { form: 'd743f5b69e387842a0873f68c791e9ebb73a081e2cc9dee8a12c8ad91ab4f974', check: validate200 },
+  "watch.repos": { form: '7f7010191cdf446b929921f40fb975ad74644afb7a26f37e7c47867afb1ec35b', check: validate206 },
   "flow.select": { form: 'c24ed30419ea0bd6ebb69c1f69f350cf28802825383d0244e1d1352a92b90292', check: validate210 },
   "flow.triggers": { form: '88e95e6b743519ab0762bbec5b65b34a5b2eea15b5fc2227ef88f98c48048942', check: validate215 },
 };
@@ -2999,7 +2999,7 @@ vErrors = joined(vErrors, [err0]);
 errors++;
 }
 if((typeof data == "number") && (isFinite(data))){
-if(data > 64 || isNaN(data)){
+if(data > 128 || isNaN(data)){
 const err1 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err1]);
 errors++;
