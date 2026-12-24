@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
@@ -52,7 +53,7 @@ export interface AppIo extends SessionSource {
   version: string;
   /** Opens a file in its default program: the redirect page in the browser. */
   open: (path: string) => void;
-  /** Runs the cedarloom and gh commands in a folder. */
+  /** Runs the cedarloom and git commands in a folder. */
   exec: (cwd: string) => Exec;
   /** Runs a cedarloom command that prints bytes in a folder. */
   execBytes: (cwd: string) => ExecBytes;
@@ -60,7 +61,7 @@ export interface AppIo extends SessionSource {
   spawn: (cwd: string) => Spawn;
   /** Starts a cedarloom command on its own in a folder, past this app's exit. */
   startIn: (cwd: string) => Start;
-  /** The user's home folder, where the cedarloom and gh commands run but in a watched clone. */
+  /** The user's home folder, where the cedarloom and git commands run but in a watched clone. */
   home: string;
   /** The watcher's state folder. */
   watcher: string;
@@ -231,6 +232,7 @@ const machineOf = (io: AppIo, restart: Machine['restart']): Machine => {
     watcher: io.watcher,
     config: io.config,
     now: io.now,
+    answered: new EventEmitter<{ read: [] }>().setMaxListeners(0),
     stored: answerStore({
       folder: join(io.stateDir, 'app-answers'),
       env: io.env,

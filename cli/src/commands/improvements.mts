@@ -8,13 +8,13 @@ import { table } from '../table.mts';
 // The improve script's report: the ranked causes with their issues, the rank's reason under each, then the counts.
 type Improvements = {
   window: { since: string; until: string };
-  causes: { cause: string; score: number; reason: string; issue: { number: number; url: string; state: string } | null }[];
+  causes: { repo: string | null; cause: string; score: number; reason: string; issue: { number: number; url: string; state: string } | null }[];
   counts: { open: number; closed: number };
 };
 function printImprovements(r: Improvements) {
   console.log(`ranked causes from ${r.window.since} to ${r.window.until}${r.causes.length ? '' : ': none'}`);
-  const rows = r.causes.map((c) => [String(c.score), c.cause, c.issue?.state ?? '', c.issue?.url ?? '']);
-  if (rows.length) console.log(`\n${table(['SCORE', 'CAUSE', 'STATE', 'URL'], rows, 1, r.causes.map((c) => c.reason))}`);
+  const rows = r.causes.map((c) => [String(c.score), c.repo ?? '', c.cause, c.issue?.state ?? '', c.issue?.url ?? '']);
+  if (rows.length) console.log(`\n${table(['SCORE', 'PROJECT', 'CAUSE', 'STATE', 'URL'], rows, 2, r.causes.map((c) => c.reason))}`);
   console.log(`\nissues: ${r.counts.open} open, ${r.counts.closed} closed`);
 }
 

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { hooksDisabled } from '@cedarloom/hosts/copilot';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
-import { AGY_INSTALL, agyPlugin, claudeInstall, codexHome, codexInstall, configuredHosts, copilotHome, installedList, installOf, MARKETPLACE, PLUGIN, PLUGIN_AGENTS, pluginAgent, scriptIn, SOURCE, userFile, versionOf } from './plugin.mts';
+import { AGY_INSTALL, agyListed, claudeInstall, codexHome, codexInstall, configuredHosts, copilotHome, installedList, installOf, MARKETPLACE, PLUGIN, PLUGIN_AGENTS, pluginAgent, scriptIn, SOURCE, userFile, versionOf } from './plugin.mts';
 import { onPath, started } from './process.mts';
 import { releasedTag } from './release.mts';
 import { tomlTables } from './skills-bundle.mts';
@@ -53,8 +53,8 @@ const sourceOf = (url: string | undefined, ref: string | undefined) => {
 const versionText = (text: string) => versionOf(text)?.join('.') ?? null;
 // Each agent's CedarLoom config beside the suggested one, read only: the plugin's version against the latest release, its source,
 // whether it and its hooks are on, the features and each model role as the config loader resolves them for this folder. The release,
-// the Codex trust check and the loaders run at once; each installed agent's rows wait for the reads they need.
-export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<AgentName, string>> }> {
+// the Codex trust check, the list of Antigravity's plugins (agyPlugins) and the loaders run at once; each installed agent's rows wait for the reads they need.
+export async function compare(agyPlugins = agyListed()): Promise<{ rows: Row[]; folders: Partial<Record<AgentName, string>> }> {
   const rows: Row[] = [];
   const agentRows: Promise<Row[]>[] = [];
   // Each installed agent's plugin folder, in the order of the agents below.
@@ -120,7 +120,7 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     }));
   }
 
-  const agy = agyPlugin();
+  const agy = (await agyPlugins).find((p) => p['name'] === PLUGIN);
   if (!agy) absent('antigravity', AGY_INSTALL);
   else {
     installedAgents.push('antigravity');

@@ -128,12 +128,13 @@ export type ScoreUnscored = z.infer<typeof ScoreUnscored>;
 
 /**
  * `cedarloom improvements --json`: the kaizen skill's causes, ranked by score (runs times severity), each with whether it
- * yields a proposal and why, and its issue (null before it is filed); and the issues counted by state.
+ * yields a proposal and why, the project whose failures it explains (null for the plugin's own) and its issue (null before it is filed); and the issues counted by state.
  */
 export const Improvements = z.object({
   window: Window,
   causes: z.array(
     z.object({
+      repo: RepoName.nullable(),
       cause: z.string(),
       surface: z.string(),
       runs: z.int().nonnegative(),

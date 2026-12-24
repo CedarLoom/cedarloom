@@ -6,13 +6,16 @@ import { command } from '../command.mts';
 import { type WatchEdit } from '../config-edit.mts';
 import { write } from '../config-write.mts';
 import { configIn, configsOf, resolved, watcherAsync } from '../plugin.mts';
+import { readPolledPulls } from '../polled-pulls.mts';
 import { cedarloomFiles, watchedRepos } from '../repositories.mts';
+import { reads, takeStored } from '../stored.mts';
 
 // watch list: each watched repository, by name, with its work mode and whether the watcher merges there, as mergeOn reads it:
 // each default branch's cedarloom.json, read at once, then one loader process for all of them.
 async function watchList(json: boolean) {
+  takeStored();
   const cfg = resolved();
-  const names = (await watchedRepos(cfg)).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  const names = (await watchedRepos(cfg, readPolledPulls())).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
   // Where the watcher works in each, as its clones command names it, read beside the host's files.
   const folders = json ? watcherAsync<Record<string, { clone: string; cloned: boolean }>>('clones', JSON.stringify(names)) : undefined;
   folders?.catch(() => { /* thrown where it is awaited, after a file not read */ });
@@ -21,7 +24,7 @@ async function watchList(json: boolean) {
   const repos = names.map((repo) => ({ repo, workMode: modeOf(cfg.watch, repo), merge: configIn(configs, repo).merge }));
   if (folders) {
     const at = await folders;
-    return console.log(JSON.stringify({ repos: repos.map((r) => ({ ...r, ...at[r.repo] })) }, null, 2));
+    return console.log(JSON.stringify({ repos: repos.map((r) => ({ ...r, ...at[r.repo] })), reads: reads() }, null, 2));
   }
   const width = Math.max(0, ...repos.map((r) => r.repo.length));
   for (const r of repos) console.log(`${r.repo.padEnd(width)}  ${r.workMode.padEnd(5)}  merge ${r.merge ? 'on' : 'off'}`);

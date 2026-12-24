@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
-import type { RepositoryProvider } from '@cedarloom/contracts/tracker';
+import { asOneComment, type RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { httpError, uploadBelow, uploadImages } from '@cedarloom/providers/tracker/http';
 import { azureLinks, originFromCwd } from './links.mts';
 import { API_VERSION, type AzureApi, type AzurePr, type AzureThread, enc, isSystemComment, NIL_GUID, targetOf, validateId, validateSha } from './repository-api.mts';
@@ -32,6 +32,8 @@ export const azureWrites = (api: AzureApi) => {
         (body) => { reqJson('PATCH', `${pr}?api-version=${API_VERSION}`, { body: { description: body } }); });
     },
     stackPullRequest: () => { throw new Error('Azure DevOps has no stacked pull requests'); },
+    pageReads: () => { throw new Error('the Azure DevOps provider reads no page data in one call'); },
+    projectFacts: () => { throw new Error('the Azure DevOps provider reads no project facts'); },
     mergeStack: () => { throw new Error('Azure DevOps has no stacked pull requests'); },
 
     editPullRequestBody: (repo, n, body) => {
@@ -122,6 +124,7 @@ export const azureWrites = (api: AzureApi) => {
       }
     },
 
+    reviewPullRequest(repo, n, _head, body, comments) { this.commentPullRequest!(repo, n, asOneComment(body, comments)); },
     replyInThread: (repo, n, comment, body) => {
       const resolved = repo ?? originFromCwd();
       const t = targetOf(resolved);

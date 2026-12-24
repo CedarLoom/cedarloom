@@ -6,7 +6,7 @@ import type { RunState } from '@cedarloom/flow/journal';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { BotThread, Event } from '@cedarloom/shared/task-record';
-import { cleaned, type Cleaned, DIR, HOUR, type Job, key, labelsOf, log, message, missingJob, note, type Poll, readJson, record, repositoryOf, task, TASKS, writeJobs, writeJson } from '../common.mts';
+import { cleaned, type Cleaned, DIR, HOUR, isTaken, type Job, key, labelsOf, log, message, missingJob, note, type Poll, readJson, record, repositoryOf, task, TASKS, writeJobs, writeJson } from '../common.mts';
 import { closeOutside, labelEvents, texts } from '../ends.mts';
 import { comparedSince } from '../merge/review-gate.mts';
 import { isFlowRun, stackParent } from '../runs/facts.mts';
@@ -14,7 +14,7 @@ import { ended, endWaits, provider } from '../starts.mts';
 import { botThreads, closing, FIX_DAYS, fixesAfter, read as readTasks, REVERT_DAYS, reverts } from '../tasks.mts';
 import { flowRunsOf, runsOf } from './flow-runs.mts';
 import type { Pr } from './pull-request.mts';
-import { prTaken } from './takes.mts';
+import { closedTakes, releaseClosed } from './takes.mts';
 
 // The commits that wrote the lines commit changed or removed in file, against its first parent: blame names them, along first parents,
 // so a merge commit stands for its branch. Lines written before since count for the last commit before it. Lines commit only added
@@ -102,6 +102,7 @@ function closeTask(repo: string, n: number, issue: number | null): Event {
 // which salvages that work daysKept days after the close. A job it kept (cleanupKept) is left to that cleanup and `cedarloom clean`,
 // with no read of its pull request. A job it drops leaves jobs.json at once, so a worker without a sandbox among
 // them is recorded (common.mts UNSANDBOXED) before this poll reads any owner gate approval.
+// A person's take of it ends too: its claim is released and its job handled, with no stop, as the take stopped its worker.
 export function retireClosed(repo: string, prs: Pick<Pr, 'number'>[], poll: Poll) {
   const ofRepo = (j: Job) => sameRepo(j.repo, repo);
   const drop = (job: Job) => { poll.jobs.splice(poll.jobs.indexOf(job), 1); writeJobs(poll.jobs); };
@@ -109,11 +110,12 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number'>[], poll: Poll
   for (const at of poll.reviewsAsked.keys()) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) poll.reviewsAsked.delete(at);
   for (const kept of [poll.enqueued, poll.stale, poll.conflicts, poll.left, poll.stopped]) for (const at of kept?.keys() ?? []) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) kept?.delete(at);
   for (const job of poll.jobs.filter((j): j is Job & { pr: number } => j.pr !== undefined && ofRepo(j) && !open.has(j.pr) && !j.cleanupKept)) {
-    // A person took it: no stop, closed event or cleanup until its handback.
-    if (prTaken(poll, repo, job.pr, job.branch)) continue;
     try {
       const { state } = repositoryOf(repo).pullRequest(repo, job.pr);
       if (state === 'OPEN') continue;
+      const takes = closedTakes(poll, repo, job.pr, job.branch);
+      if (takes === null) continue;
+      const take = takes.find((r) => r.jobId === job.job);
       // The task's events first, so its jobs leave jobs.json only once they are written; a failed read or write keeps them for the next poll.
       const same = poll.jobs.filter((j) => ofRepo(j) && j.pr === job.pr);
       if (!same.some((j) => j.closed)) {
@@ -124,8 +126,10 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number'>[], poll: Poll
       // A stopped worker frees its slot for the starts later in this poll. A handled job holds none: a running follow-up on the same pull
       // request holds that key.
       const slot = key(repo, job.pr);
-      if (!job.handled && poll.running.has(slot)) { provider(job.sessionProvider, 'stop', job.job); delete job.paused; endWaits(job, Date.now()); poll.running.delete(slot); }
+      if (!job.handled && poll.running.has(slot)) { if (!take) provider(job.sessionProvider, 'stop', job.job); delete job.paused; endWaits(job, Date.now()); poll.running.delete(slot); }
       ended(job, job.handled ? null : 'stopped', { status: 'stopped', result: null, reason: `its pull request ${state.toLowerCase()} while it ran` }, true);
+      if (take) releaseClosed(poll, take);
+      if (isTaken(job)) { job.released = new Date().toISOString(); job.handled = true; writeJobs(poll.jobs); }
       const out = provider(job.sessionProvider, 'cleanup', job.job) as Cleaned;
       if (out.removed) drop(job);
       else job.cleanupKept = true;

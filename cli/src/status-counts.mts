@@ -1,4 +1,4 @@
-// The counts of the status line: read live, or as status last stored them.
+// The counts of the status line: read now, or as status last stored them.
 import { type SpawnSyncOptions } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,6 +8,7 @@ import { pluginScript, stateFolder } from './plugin.mts';
 import { run } from './process.mts';
 import { startOrder, whatOf } from './starts.mts';
 import { openSteps, TODO_KINDS, watcherStep } from './steps.mts';
+import { takeStored } from './stored.mts';
 import { type Doc, warn } from './values.mts';
 import { watcherNotes } from './watcher-state.mts';
 
@@ -24,44 +25,51 @@ export type Counts = { at: string; running: number; steps: number; next: string 
 // The watcher script's status with the count of the workers that run, null when it was not read.
 export type Watched = Doc & { runningWorkers: number | null };
 
-// The counts read live beside the watcher's status, and with print their count line; null when the workers or a step were not read, as they then undercount. Such counts replace
+// The count line of counts, printed from a copy.
+function printLine(counts: Counts) {
+  const scratch = mkdtempSync(join(tmpdir(), 'cedarloom-')), copy = join(scratch, 'status-line.json');
+  let line: ReturnType<typeof statusPrint>;
+  try { writeFileAtomic(copy, JSON.stringify(counts)); line = statusPrint([copy]); } finally { rmSync(scratch, { recursive: true, force: true }); }
+  if (line.status !== 0) throw new Error(line.stderr || 'the plugin\'s status line failed');
+  process.stdout.write(line.stdout);
+}
+
+// The counts, read as todo lists the steps beside the watcher's status, and with print their count line; null when the workers or a step were not read, as they then undercount. Such counts replace
 // no earlier ones, which then show their age.
 export async function liveCounts(print: boolean, watched: Watched): Promise<Counts | null> {
   const running = watched.runningWorkers;
   if (running === null) return null;
   const next = startOrder().find((r) => r.held !== null);
+  takeStored();
   let notRead = 0;
   const kinds = TODO_KINDS.map((k) => (k.id === 'watcher' ? { ...k, open: async () => watcherStep(watched) } : k));
   const steps = await openSteps((text) => { notRead += 1; warn(text); }, false, kinds);
   const summary = { at: new Date().toISOString(), running, steps: steps.length, next: next ? whatOf(next) : null, red: [...watcherNotes().values()].filter((n) => n.hold === 'merges').map((n) => `${n.key}: ${n.text}`) };
-  const file = statusFile();
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  // Counts that were not all read replace no file: the line is made from a copy that goes after it.
-  const scratch = notRead && print ? mkdtempSync(join(tmpdir(), 'cedarloom-')) : undefined;
-  const shown = scratch ? join(scratch, 'status-line.json') : file;
-  if (!notRead || scratch) writeFileAtomic(shown, JSON.stringify(summary));
-  let line: ReturnType<typeof statusPrint> | null;
-  try { line = print ? statusPrint([shown]) : null; } finally { if (scratch) rmSync(scratch, { recursive: true, force: true }); }
-  if (line && line.status !== 0) throw new Error(line.stderr || 'the plugin\'s status line failed');
-  if (line) process.stdout.write(line.stdout);
+  // Counts that were not all read replace no file.
+  if (!notRead) {
+    mkdirSync(dirname(statusFile()), { recursive: true, mode: 0o700 });
+    writeFileAtomic(statusFile(), JSON.stringify({ ...summary, watcher: watched['running'] === true }));
+  }
+  if (print) printLine(summary);
   return notRead ? null : summary;
 }
 
-// The stored counts while they are younger than STATUS_TTL by their own time, not the file's, which statusline moves when it starts a
-// refresh; null when they are older or missing.
-export function storedCounts(): Counts | null {
+// The stored counts of a running watcher while they are younger than STATUS_TTL by their own time, not the file's, which statusline moves
+// when it starts a refresh; of a stopped one at any age, with the workers that run now and its own step, which counts read while it
+// ran (watcher) lack. null when there are none.
+export function storedCounts(watched: Watched): Counts | null {
   try {
-    const counts = JSON.parse(readFileSync(statusFile(), 'utf8')) as Counts;
+    const { watcher, ...counts } = JSON.parse(readFileSync(statusFile(), 'utf8')) as Counts & { watcher?: boolean };
     const age = Date.now() - Date.parse(counts.at);
-    return age >= 0 && age < STATUS_TTL ? counts : null;
+    if (!(age >= 0)) return null;
+    if (watched['running'] === true) return age < STATUS_TTL ? counts : null;
+    return { ...counts, running: watched.runningWorkers ?? counts.running, steps: counts.steps + (watcher ? 1 : 0) };
   } catch { return null; }
 }
 
-// The stored count line while its counts are fresh (storedCounts); false when they are not or it is not printed.
-export function storedLine(): boolean {
-  if (!storedCounts()) return false;
-  const line = statusPrint([]);
-  if (line.status !== 0) return false;
-  process.stdout.write(line.stdout);
-  return true;
+// The count line of the stored counts (storedCounts); false when there are none or it is not printed.
+export function storedLine(watched: Watched): boolean {
+  const counts = storedCounts(watched);
+  try { if (counts) printLine(counts); } catch { return false; }
+  return counts !== null;
 }

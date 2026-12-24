@@ -81,5 +81,19 @@
       "cap": null,
       "workers": []
     }
+  ],
+  "needsHuman": [
+    {
+      "repo": "acme/site",
+      "number": 31,
+      "title": "Rename the export command",
+      "url": "https://github.com/acme/site/pull/31"
+    }
+  ],
+  "reads": [
+    {
+      "repo": "acme/site",
+      "at": "2026-12-10T11:58:00.000Z"
+    }
   ]
 }

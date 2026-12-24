@@ -13,7 +13,7 @@ export const PROCESSORS = ['arm64', 'x64', OTHER] as const;
 export const AGENT_NAMES = [...AGENTS, OTHER] as const;
 
 // The shipped flows and their steps (plugins/cedarloom/skills/workflow/assets/flows); a job of a chain has the chain's name and its flow's step.
-const IMPLEMENT_REVIEW = ['ready', 'classify', 'spec', 'build', 'stale', 'behavior', 'review', 'security', 'security-findings', 'fix', 'recheck', 'stale-again', 'gate', 'merge', 'merged', 'stopped', 'failed', 'escalated', 'not-ready', 'already-done'] as const;
+const IMPLEMENT_REVIEW = ['ready', 'classify', 'spec', 'build', 'stale', 'behavior', 'review', 'security', 'security-findings', 'fix', 'recheck', 'gate', 'merge', 'merged', 'stopped', 'failed', 'escalated', 'not-ready', 'already-done'] as const;
 const SHAPE = ['plan', 'refine', 'split', 'ready', 'approve', 'file', 'done', 'stopped', 'failed', 'unready'] as const;
 export const FLOW_STEPS = {
   'builtin/backlog': ['groom', 'done', 'failed'],
@@ -33,7 +33,7 @@ export const STEPS = [...new Set<string>([...Object.values(FLOW_STEPS).flat(), .
 
 // done: the job ended well, null in its event.
 export const RESULTS = ['done', 'merged', 'closed', 'failed', 'question', 'refused', 'stopped', 'timed out', 'stalled', 'capped', 'limit', 'taken', OTHER] as const;
-export const CAUSES = ['no result', 'job folder gone', 'refused', 'rerun', 'github 5xx', 'conflict', 'checks red', 'out of time', 'cap', 'stopped', OTHER] as const;
+export const CAUSES = ['no result', 'job folder gone', 'refused', 'rerun', 'github 5xx', 'branch moved', 'conflict', 'checks red', 'out of time', 'cap', 'stopped', OTHER] as const;
 export const HOLDS = ['blocked', 'starts after', 'red branch', 'rate limit', 'paused', 'conflict follow-up', 'machine', 'usage', 'worker cap', 'limit', OTHER] as const;
 // The action settings the action log files a refused call under.
 export const REFUSED = ['merge', 'release', 'dispatch', 'dependencies', 'configEdits', 'removals', 'ready', 'ownerLabels', 'unclassified', OTHER] as const;

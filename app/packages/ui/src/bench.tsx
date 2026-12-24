@@ -16,7 +16,7 @@ const BenchPage = ({ client, watched }: { client: Api; watched: WatchedRepos }):
   const read = useAnswer(['bench', 'runs'], () => client.GET('/api/bench/runs'), EVERY_MS);
   const [ready, setReady] = useState(false);
   if (read.answered !== null && !ready) setReady(true);
-  if (!ready) return <Pending reads="list" />;
+  if (!ready) return <Pending reads={undefined} />;
   const latest = dataOf(read.answered)?.runs[0] ?? null;
   const clones = (dataOf(watched.answered)?.repos ?? []).filter(({ clone }) => clone !== null).map(({ repo }) => repo);
   return (
