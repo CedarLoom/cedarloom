@@ -1,5 +1,5 @@
 import { WorkMode } from '@cedarloom/core';
-import { Button, Menu, Stack, Text } from '@mantine/core';
+import { Button, Loader, Menu, Stack, Text } from '@mantine/core';
 import { Ban, ChevronDown, Eye, Hammer, type LucideIcon, Wrench } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { SentAnswer } from './action.tsx';
@@ -43,6 +43,9 @@ export const WorkModeControl = ({
   const change = useRequest(async (next: WorkMode) =>
     accepted(await client.POST('/api/watcher/mode', { body: { repo, workMode: next } })),
   );
+  const pick = (next: WorkMode): void => {
+    if (!change.sending) void change.send(next).then((answered) => answered && done());
+  };
   const Current = ICONS[mode];
   return (
     <Stack gap={4} align="flex-start">
@@ -51,8 +54,9 @@ export const WorkModeControl = ({
           <Button
             size="compact-xs"
             variant="default"
-            loading={change.sending}
-            leftSection={<Current size={12} aria-hidden />}
+            // Not `loading`, which disables the button: the closing menu could not give it the focus back.
+            aria-busy={change.sending}
+            leftSection={change.sending ? <Loader size={12} aria-hidden /> : <Current size={12} aria-hidden />}
             rightSection={<ChevronDown size={12} aria-hidden />}
             aria-label={text('ui.work-mode.button', { mode, repo })}
           >
@@ -60,7 +64,7 @@ export const WorkModeControl = ({
           </Button>
         </Menu.Target>
         <Menu.Dropdown>
-          <Modes mode={mode} pick={(next) => void change.send(next).then((answered) => answered && done())} />
+          <Modes mode={mode} pick={pick} />
         </Menu.Dropdown>
       </Menu>
       <SentAnswer failed={change.error} />
