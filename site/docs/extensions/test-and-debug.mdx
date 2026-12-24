@@ -1,0 +1,138 @@
+---
+slug: /extensions/test-and-debug
+title: Test and debug an extension
+sidebar_label: Test and debug
+description: Try an extension on your own computer, test its programs, and find out what an error means.
+---
+
+# Test and debug an extension
+
+After this page, you can try a change in seconds, and you know what to do about each common error.
+
+## Run the program by itself
+
+Most mistakes are in the program, and you need no CedarLoom to find them. CedarLoom starts the program like this:
+
+- the program of `argv`, with the other words of `argv` as arguments, in the extension's folder
+- the settings as one JSON object on standard input
+- for a command with `repos`, an action with `input` or `row`, or a provider, one more argument at the end; it is JSON
+- for a check, the path of a file with JSON as the last argument
+
+In JavaScript, a program reads both like this:
+
+```js
+import { readFileSync } from 'node:fs';
+
+const settings = JSON.parse(readFileSync(0, 'utf8'));
+const given = JSON.parse(process.argv.at(-1));
+```
+
+To run it yourself, do the same:
+
+```sh
+echo '{"date":"2027-01-31"}' | bin/countdown.mjs
+```
+
+An action that takes an input:
+
+```sh
+echo '{}' | bin/note.mjs '"Ask for a second review"'
+```
+
+The program prints its answer to standard output, as one JSON value and nothing else. Write messages for yourself to standard error. In JavaScript, that is `console.error`, not `console.log`.
+
+## Keep data
+
+Never write into the extension's own folder. CedarLoom compares it with the approved commit before each run, and one changed or new file stops every program of the extension.
+
+Use a folder of your own below the home folder, such as `~/.local/share/countdown`, and create it when it is missing. Name it in your README: `cedarloom ext remove` does not delete it.
+
+## Write a test
+
+Test the program the way CedarLoom uses it: JSON in, JSON out. The [example](https://github.com/CedarLoom/extension-example) does this in `test/countdown.test.mjs`, with the test runner of Node.js:
+
+```sh
+node --test
+```
+
+## Try it in CedarLoom
+
+Use a terminal of your own. In a session of an agent, CedarLoom refuses `ext approve`, `ext set`, `ext grant` and `ext run --confirm`, because these are your decisions.
+
+CedarLoom runs the approved commit, not the files in your folder. After each change:
+
+```sh
+git commit -am "Try something"
+cedarloom ext update countdown
+cedarloom ext approve countdown
+cedarloom ext run countdown days-left
+```
+
+Three commands show what the app would do:
+
+| Command | What it shows |
+|---|---|
+| `cedarloom ext run <id> <command>` | The checked answer of a command |
+| `cedarloom ext run <id> <action> --confirm` | The answer of an action; `--confirm` stands for the click on Run. Add `--input <JSON>` and `--row <JSON>` where the action takes them. A text needs its double quotes: `--row '"North"'` |
+| `cedarloom ext view <id> <view>` | The data a view draws |
+
+`cedarloom ext list` shows what is installed, and whether it is approved. Every option is in [`cedarloom ext`](../../../docs/cli/ext.md).
+
+CedarLoom keeps what is installed, approved and set in its [state folder](/extensions/reference#files). To try things without touching yours, use an empty one in one terminal:
+
+```sh
+export CEDARLOOM_STATE_DIR="$(mktemp -d)"
+```
+
+All `cedarloom` commands in this terminal, and the app you start there, then use that folder.
+
+## What an error means
+
+### While you add or update
+
+| Message | What to do |
+|---|---|
+| `invalid git URL` | Use an address that starts with `https://`, `ssh://` or `file://`, without a password in it. For a folder, that is `"file://$PWD"`. |
+| `must be a regular file at the repository root` | The commit has no `cedarloom-extension.json`. Commit it, at the top of the repository. |
+| `invalid JSON` | The manifest has a typing mistake, often a missing or extra comma. The message names the place. The mistake is there or just before it. |
+| `author: not a key here` | The manifest has a key CedarLoom does not know. Remove it. A key that starts with `//` is a comment and allowed. |
+| `views[0].kind: must be one of ...` | The path names the entry, counted from 0. The [reference](/extensions/reference#keys-of-each-list) has the rule of each key. |
+| `is in the store already` | It is installed. Use `cedarloom ext update <id>`. The message suggests `ext remove`, but that also deletes the settings. |
+| `is already at ...` | There is no new commit. Commit your change first. |
+
+### While it runs
+
+| Message | What to do |
+|---|---|
+| `is not approved at commit ...` | Run `cedarloom ext approve <id>`. |
+| `runs only on the owner's confirmation` | You ran an action. Add `--confirm`. |
+| `could not start: ... EACCES` | The program may not be started. Run `chmod +x bin/countdown.mjs` and commit. |
+| `spawn ENOEXEC` | The first line of the program must name its language, such as `#!/usr/bin/env node`. |
+| `failed (exit 127)` | The language in the first line is not installed, or not on `PATH`. |
+| `is not a tracked regular file in approved commit` | `argv` names a file that is not in the commit. Check the path, and add the file with `git add`. |
+| `output is not valid JSON` | The program printed something besides its answer. Send messages to standard error. |
+| `output failed schema` | The answer does not match `output` in the manifest. The lines below name the place, where `$` is the whole answer. |
+| `failed (exit 1): ...` | The program ended with an error. The text after the colon is what it wrote to standard error. |
+| `timed out` | The program ran longer than 30 seconds. Make it faster, or make it an [action that takes longer](/extensions/where-to-hook-in#actions-that-take-longer). |
+| `extension store folder differs from approved commit` | A file in CedarLoom's copy of the extension was changed or added, often by the extension's own program: see [Keep data](#keep-data). Run `cedarloom ext remove <id>` and add it again. |
+| `settings.json: ... failed schema` | A new version changed the rule of a setting. Set a new value with `cedarloom ext set`. |
+
+### In the app
+
+- **The view does not show.** The extension is not approved, or its `slot` is on another page. `cedarloom ext list` says which. An action with `when` shows only where each field matches.
+- **The view shows an error.** Run `cedarloom ext view <id> <view>`: it prints the same error. If it prints data, compare the data with [what the kind takes](/extensions/reference#view-data).
+- **The view shows old data.** A view with `refresh` shows the last answer until the next refresh. `cedarloom ext run` always runs the program.
+
+## A program that works for you, but not in CedarLoom
+
+CedarLoom starts the program with only a [few environment variables](/extensions/reference#limits-of-a-run). A token or a path from your shell's start files is missing. Try it that way:
+
+```sh
+echo '{}' | env -i PATH="$PATH" HOME="$HOME" bin/countdown.mjs
+```
+
+If the program needs a login, let it use a tool that keeps its own, such as `gh`. A setting cannot hold a secret.
+
+## Next
+
+[Publish and update](/extensions/publish-and-update): give the extension to others.

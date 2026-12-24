@@ -1,0 +1,122 @@
+---
+slug: /extensions/publish-and-update
+title: Publish and update an extension
+sidebar_label: Publish and update
+description: Give your extension to others, know what they see before they approve it, and ship a new version.
+---
+
+# Publish and update an extension
+
+After this page, other people can install your extension, and you know what happens on their computer when you change it.
+
+## Publish it
+
+An extension is a Git repository. There is no upload and no registration.
+
+1. Push the repository to a place others can read, such as GitHub. The manifest must be at the top of the repository.
+2. Write in its README what it does, what it reads, and what it sends where. People decide on that text and on your code.
+3. Give them this command, with your address and `id`:
+
+```sh
+cedarloom ext add https://github.com/you/countdown.git --id countdown
+```
+
+`--id` is a safety net: if the repository holds another extension, nothing is installed.
+
+A private repository works, too. Git signs in on their computer as it always does.
+
+## What people see
+
+In the terminal, `cedarloom ext approve countdown` prints where the extension comes from, its exact commit and everything it adds. Then it asks them to type its name:
+
+```text
+countdown 1.0.0
+Source: https://github.com/you/countdown.git
+Commit: 016bb23e71c23113950850971523e6d92212cd0f
+Description: Shows on Home how many days are left until a date.
+Contributions:
+  commands: days-left (bin/countdown.mjs) - Print the days left until the date.
+  views: countdown (stat -> days-left, slot home.widgets)
+  settings: date - The date to count down to, as year-month-day.
+Characters a reader does not see: none
+WARNING: countdown is outside code. Only approve code you have reviewed.
+Type "countdown" to approve:
+```
+
+Your descriptions stand in this list, so write them for a person who has never seen your code.
+
+CedarLoom adds what it finds in your files:
+
+- **Flows:** which steps change files, which steps review or that none does, every file of the skills they use, and each step as you wrote it.
+- **Agent plugins:** everything Claude Code loads of the plugin, with the front matter of each skill as you wrote it. What starts a command on their computer comes last, such as hooks and MCP servers, with the whole command.
+- **Characters a reader does not see**, such as zero-width ones, with the file and the line.
+- **After an update:** each file that you added, changed or removed.
+
+These are facts, not a verdict. `cedarloom ext approve countdown --dry-run` prints the same text and approves nothing, so you can read it before you publish.
+
+An agent plugin cannot be approved while:
+
+- two of its paths differ only in upper and lower case, or one looks like a folder Claude Code loads, such as `Hooks/` for `hooks/`;
+- a path in its `plugin.json` is absolute or has a `..` in it.
+
+[`cedarloom ext approve`](../../../docs/cli/ext.md) has every rule and limit.
+
+In the app, Plugins has the tab Add from URL. It only installs. The tab Installed shows each extension with Approve, Update and Remove, and Approve shows the text above before it asks for the name.
+
+![The tab Installed of Plugins with an extension that waits for approval](../../../app/docs/screenshots/extension-installed-light.png#gh-light-mode-only)![The tab Installed of Plugins with an extension that waits for approval](../../../app/docs/screenshots/extension-installed-dark.png#gh-dark-mode-only)
+
+A repository can ask for your extension: `"extensions": ["https://github.com/you/countdown.git"]` in its `cedarloom.json`. That installs nothing. `cedarloom doctor` and `cedarloom setup` tell each person that it is missing.
+
+## Ship a new version
+
+People stay on the commit they approved. Nothing updates by itself.
+
+1. Raise `version` in the manifest. It is only a text for people; CedarLoom goes by the commit.
+2. Commit and push to the default branch of the repository.
+3. Tell people to update:
+
+```sh
+cedarloom ext update countdown
+cedarloom ext approve countdown
+```
+
+What happens on their computer:
+
+- The commit they approved stays in use until they approve the new one. `cedarloom ext list` and the app name the one that waits.
+- `ext approve` shows them which files changed.
+- Their settings stay.
+- A run that follows a flow of yours, or uses one of its skills, ends as failed once they approve the new commit. The next run follows the new version.
+- Actions they let run without asking ask again.
+
+Take care of three things:
+
+- **Keep the `id`.** Another `id` is another extension, and `ext update` refuses it.
+- **Keep the settings you have.** If a stored value no longer passes its `schema`, or its setting is gone, the programs do not run until the person sets a new value, or removes the extension and adds it again.
+- **Keep old commits on a branch or a tag.** CedarLoom installs only a commit that a branch or a tag holds.
+
+To give people one exact version, name its commit. It must be the full id, as `git rev-parse HEAD` prints it:
+
+```sh
+cedarloom ext add https://github.com/you/countdown.git --commit 016bb23e71c23113950850971523e6d92212cd0f
+```
+
+## Stop the app from asking each time
+
+The app asks before each run of an action. A person who trusts an action can tick **Do not ask again for this action** in that dialog.
+
+- It works for actions without `input` and `timeout`.
+- It holds for the approved commit. After an update, the app asks again.
+- In the terminal, `cedarloom ext grant <id> <action>` does the same, and `cedarloom ext revoke <id> <action>` takes it back. In the app, Plugins, Installed lists each such action with Revoke.
+- An extension cannot ask for it, and an agent cannot do it for the person.
+
+## Remove it
+
+```sh
+cedarloom ext remove countdown
+```
+
+This deletes CedarLoom's copy, the settings and the saved answers of the views. It does not touch files your programs wrote elsewhere, so say in your README where those are.
+
+## Next
+
+[Reference](/extensions/reference): every key and every limit.

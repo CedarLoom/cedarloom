@@ -75,7 +75,7 @@ A model server serves one open model on a GPU machine while routine jobs use it,
 
 ### Extension model servers
 
-The user config's `modelServers` maps an OpenCode provider id to the model server of an approved extension, `<extension id>/<provider>` ([Extensions](../../site/docs/extensions.mdx)). Only the user config sets it:
+The user config's `modelServers` maps an OpenCode provider id to the model server of an approved extension, `<extension id>/<provider>` ([Extensions](../../site/docs/extensions/where-to-hook-in.mdx#providers)). Only the user config sets it:
 
 ```json
 { "modelServers": { "gpu": "gpu-ext/vllm" } }
@@ -93,7 +93,7 @@ The extension's provider declares the `model` capability and keeps core's schema
 
 ## Extension batch providers
 
-An approved extension may provide a batch provider: its manifest declares it with `"capability": "batch"` ([Extensions](../../site/docs/extensions.mdx)), and a judge candidate names it as `{ "agent": "opencode", "model": "<extension id>/<provider>/<Hugging Face repo id>" }`. A four-part model counts as one only where an installed extension's manifest declares that batch provider, so a hosted OpenCode model of four parts stays no batch judge. The judge then sends all of a pass's prompts to its `run` subcommand at once ([Monitor](../monitor.md#rubric-scores)). Core checks what `run` takes and prints against its schema, `packages/providers/src/batch/extension.schema.json`, published as `cli/contract/providers/batch.schema.json`:
+An approved extension may provide a batch provider: its manifest declares it with `"capability": "batch"` ([Extensions](../../site/docs/extensions/where-to-hook-in.mdx#providers)), and a judge candidate names it as `{ "agent": "opencode", "model": "<extension id>/<provider>/<Hugging Face repo id>" }`. A four-part model counts as one only where an installed extension's manifest declares that batch provider, so a hosted OpenCode model of four parts stays no batch judge. The judge then sends all of a pass's prompts to its `run` subcommand at once ([Monitor](../monitor.md#rubric-scores)). Core checks what `run` takes and prints against its schema, `packages/providers/src/batch/extension.schema.json`, published as `cli/contract/providers/batch.schema.json`:
 
 | Subcommand | Argument | Prints |
 |---|---|---|

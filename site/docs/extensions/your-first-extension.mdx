@@ -1,0 +1,195 @@
+---
+slug: /extensions/your-first-extension
+title: Your first extension
+description: From the example repository to a number on the Home page of the CedarLoom app, step by step.
+---
+
+import {ExampleFile} from '@site/src/components/ExtensionReference';
+
+# Your first extension
+
+At the end, an extension of yours shows on the Home page of the CedarLoom app how many days are left until a date. You have also changed it once, so you know how every change goes.
+
+## Before you start
+
+You need:
+
+- CedarLoom, as in [Your first change with CedarLoom](/guides/your-first-change)
+- the `cedarloom` command: `npm install --global @cedarloom/cli`
+- Node.js 26 or newer, which the app needs, and Git
+- a terminal of your own: CedarLoom refuses steps 5 and 6 when an agent runs them
+
+## Step 1: Get the example
+
+[CedarLoom/extension-example](https://github.com/CedarLoom/extension-example) is a small, complete extension. Copy it to your computer:
+
+```sh
+git clone https://github.com/CedarLoom/extension-example.git countdown
+cd countdown
+```
+
+Stay in this folder for all steps. Three files matter: the program `bin/countdown.mjs`, its test `test/countdown.test.mjs` and the manifest `cedarloom-extension.json`.
+
+## Step 2: Run the program
+
+An extension's program is a normal program. Run it without CedarLoom first. It reads the settings as JSON and prints JSON:
+
+```sh
+echo '{"date":"2027-01-31"}' | bin/countdown.mjs
+```
+
+You should see one line. The number depends on today's date:
+
+```text
+{"stats":[{"label":"Days left","value":38,"detail":"until 2027-01-31"}]}
+```
+
+This is the whole program:
+
+<ExampleFile name="bin/countdown.mjs" />
+
+Run its test, too:
+
+```sh
+node --test
+```
+
+You should see `pass 2` and `fail 0` near the end.
+
+## Step 3: Read the manifest
+
+The manifest, `cedarloom-extension.json`, tells CedarLoom what the extension adds:
+
+<ExampleFile name="cedarloom-extension.json" />
+
+From top to bottom:
+
+- `id` is the name of the extension in every command.
+- `commands` holds one command, `days-left`. `argv` is the program to run. `output` describes the JSON it prints, as a [JSON Schema](https://json-schema.org/learn/getting-started-step-by-step). CedarLoom refuses any other answer.
+- `views` holds one view. It draws the answer of `days-left` as a `stat`, a big number with a label. Its `slot` puts it on Home.
+- `settings` holds one setting, `date`, and what a value must look like.
+
+## Step 4: Install it
+
+CedarLoom installs an extension from a Git repository. The folder you cloned is one:
+
+```sh
+cedarloom ext add "file://$PWD"
+```
+
+You should see one line with the commit, the exact version of the code:
+
+```text
+countdown 1.0.0 at 016bb23e71c23113950850971523e6d92212cd0f from file:///home/you/countdown: added, not approved; nothing of it runs until it is approved
+```
+
+If the path of your folder has a space in it, write `%20` for the space.
+
+## Step 5: Approve it
+
+An extension runs as you, so CedarLoom asks before it runs any code:
+
+```sh
+cedarloom ext approve countdown
+```
+
+It lists what the extension adds. Type `countdown` to approve:
+
+```text
+countdown 1.0.0
+Source: file:///home/you/countdown
+Commit: 016bb23e71c23113950850971523e6d92212cd0f
+Description: Shows on Home how many days are left until a date.
+Contributions:
+  commands: days-left (bin/countdown.mjs) - Print the days left until the date.
+  views: countdown (stat -> days-left, slot home.widgets)
+  settings: date - The date to count down to, as year-month-day.
+Characters a reader does not see: none
+WARNING: countdown is outside code. Only approve code you have reviewed.
+Type "countdown" to approve: countdown
+Approved countdown at 016bb23e71c23113950850971523e6d92212cd0f.
+```
+
+## Step 6: Set the date and run it
+
+The value is JSON, so a text needs double quotes inside the single ones:
+
+```sh
+cedarloom ext set countdown date '"2027-01-31"'
+cedarloom ext run countdown days-left
+```
+
+You should see:
+
+```text
+Set countdown.date.
+{
+  "stats": [
+    {
+      "label": "Days left",
+      "value": 38,
+      "detail": "until 2027-01-31"
+    }
+  ]
+}
+```
+
+This is what the app gets, too.
+
+## Step 7: See it in the app
+
+Start the app:
+
+```sh
+npx @cedarloom/app
+```
+
+It opens in your browser. Scroll to the end of Home. You should see the section `countdown` with your number.
+
+![The end of Home with the section countdown, which shows the days left](../../../app/docs/screenshots/extension-home-light.png#gh-light-mode-only)![The end of Home with the section countdown, which shows the days left](../../../app/docs/screenshots/extension-home-dark.png#gh-dark-mode-only)
+
+You can also set the date here: open Settings, then the tab Extensions.
+
+## Step 8: Change it
+
+CedarLoom runs the commit you approved, not the files in your folder. So every change goes the same way: commit, update, approve.
+
+In `bin/countdown.mjs`, change the two texts `Days left` to `Days to go`. Then:
+
+```sh
+node --test
+git commit -am "Say days to go"
+cedarloom ext update countdown
+cedarloom ext approve countdown
+```
+
+`ext update` should print the new commit:
+
+```text
+countdown 1.0.0 at b948f3c3fb5eee6eeed1274d2c561918870d22df waits for approval: 016bb23e71c23113950850971523e6d92212cd0f stays in use until you run cedarloom ext approve countdown
+```
+
+Reload Home in the browser. The label now says `Days to go`. Your date is still set.
+
+## Make it your own
+
+1. On GitHub, open [the example](https://github.com/CedarLoom/extension-example) and choose **Use this template** to get a repository of your own. Clone it.
+2. In the manifest, change `id`, `version` and `description`. The `id` must be a name no other extension of yours has.
+3. Change the program, the command and the view to what you want to show.
+4. Install and approve it as in steps 4 and 5.
+
+To remove the example, run `cedarloom ext remove countdown`.
+
+## If it does not work
+
+- **`git commit` says `Please tell me who you are`.** Git does not know your name yet. Run the two commands it prints, then commit again.
+- **`countdown is in the store already`.** You installed it before. Run `cedarloom ext update countdown` instead.
+- **`countdown is already at ...` after a change.** The change is not committed.
+- **`value must be valid JSON`.** The quotes around the date are missing: `'"2027-01-31"'`.
+- **Home shows no countdown.** Run `cedarloom ext list`. The line of `countdown` must say `approved`.
+
+More messages and their meaning: [Test and debug](/extensions/test-and-debug#what-an-error-means).
+
+## Next
+
+[Where to hook in](/extensions/where-to-hook-in): everything else an extension can add.

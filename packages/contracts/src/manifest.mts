@@ -1,4 +1,4 @@
-// The check of an extension's cedarloom-extension.json against the contract of site/docs/extensions.mdx: its keys, its id, each
+// The check of an extension's cedarloom-extension.json against the contract of site/docs/extensions/reference.mdx: its keys, its id, each
 // contribution point's entries, and settings[].schema / actions[].input JSON Schemas (output schemas are checked at ext run).
 import { EXTENSION_PROVIDER, ID, NAME } from './names.mts';
 import { escaped } from '@cedarloom/shared/child';
@@ -177,6 +177,35 @@ const RULES: Record<string, [Rule, string]> = {
   row: [(v, m, e) => descriptionRule(v) && tableViews(m).has(own(e, 'view') as string), 'must name a column of a table view: the action\'s view must be of kind table, and the column 1 to 300 characters with no control or format characters'],
 };
 
+// The rules of the keys the check below reads itself, by point and key.
+const NAME_RULE = 'must be 1 to 64 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen';
+const TOP_RULES = {
+  id: 'must be 2 to 64 lower-case letters, digits and hyphens, starting with a letter, not ending with a hyphen, and neither a device name such as con nor builtin',
+  version: 'must be 1 to 64 non-whitespace printable ASCII characters',
+  description: RULES['description']![1],
+};
+const KEY_RULES: Record<string, string> = {
+  'commands.repos': 'must be true, or left out',
+  'views.slot': `must be one of ${VIEW_SLOTS.join(', ')}`,
+  'views.refresh': `must be a whole number of minutes from ${REFRESH_MINUTES[0]} to ${REFRESH_MINUTES[1]}`,
+  'actions.slot': `must be one of ${SLOT_IDS.join(', ')}`,
+  'actions.timeout': `must be a whole number of seconds from ${ACTION_TIMEOUT_SECONDS[0]} to ${ACTION_TIMEOUT_SECONDS[1]}`,
+  'actions.reply': 'must be a JSON Schema object',
+  'settings.slot': `must be one of ${SETTING_SLOTS.join(', ')}`,
+};
+
+// The contract as data, for the reference on the docs site (.github/scripts/extension-docs.mjs): each key with its rule as the errors say it.
+export const CONTRACT = {
+  top: TOP_RULES,
+  points: Object.fromEntries((Object.entries(POINTS) as [keyof typeof POINTS, readonly string[]][]).map(([point, keys]) => [point, [
+    { key: 'name', required: true, rule: NAME_RULE },
+    ...[...keys, ...(OPTIONAL_POINTS[point] ?? [])].map((key) => ({ key, required: keys.includes(key), rule: KEY_RULES[`${point}.${key}`] ?? RULES[key]?.[1] ?? '' })),
+  ]])),
+  slots: UI_SLOTS as Record<string, SlotSpec>,
+  when: Object.fromEntries(Object.entries(WHEN_VALUE_RULES).map(([key, [, rule]]) => [key, rule])),
+  maxWhenValues: MAX_WHEN_VALUES,
+};
+
 const shown = (key: string) => escaped(key.length > 60 ? `${key.slice(0, 60)}...` : key);
 const unknown = (o: Record<string, unknown>, allowed: readonly string[], at: string) =>
   Object.keys(o).filter((k) => !k.startsWith('//') && !allowed.includes(k)).map((k) => `${at}${shown(k)}: not a key here`);
@@ -231,11 +260,10 @@ export function manifestErrors(manifest: unknown): string[] {
   if (!isObject(manifest)) return ['the manifest must be a JSON object'];
   const errors = unknown(manifest, ['id', 'version', 'description', ...Object.keys(POINTS)], '');
   const id = own(manifest, 'id');
-  if (typeof id !== 'string' || !ID.test(id)) errors.push('id: must be 2 to 64 lower-case letters, digits and hyphens, starting with a letter, not ending with a hyphen, and no device name such as con');
-  else if (id === 'builtin') errors.push('id: builtin names the flow templates that ship with CedarLoom');
+  if (typeof id !== 'string' || !ID.test(id) || id === 'builtin') errors.push(`id: ${TOP_RULES.id}`);
   const version = own(manifest, 'version');
-  if (typeof version !== 'string' || !VERSION.test(version)) errors.push('version: must be 1 to 64 non-whitespace printable ASCII characters');
-  if (!descriptionRule(own(manifest, 'description'))) errors.push('description: must be one non-blank line of 1 to 300 characters with no control or format characters');
+  if (typeof version !== 'string' || !VERSION.test(version)) errors.push(`version: ${TOP_RULES.version}`);
+  if (!descriptionRule(own(manifest, 'description'))) errors.push(`description: ${TOP_RULES.description}`);
   const commandNames = validNames(own(manifest, 'commands'));
   for (const [point, keys] of Object.entries(POINTS) as [keyof typeof POINTS, readonly string[]][]) {
     const list = own(manifest, point);
@@ -249,7 +277,7 @@ export function manifestErrors(manifest: unknown): string[] {
       if (!isObject(entry)) { errors.push(`${point}[${i}]: must be an object`); return; }
       errors.push(...unknown(entry, ['name', ...keys, ...optKeys], at));
       const name = own(entry, 'name');
-      if (typeof name !== 'string' || !NAME.test(name)) errors.push(`${at}name: must be 1 to 64 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen`);
+      if (typeof name !== 'string' || !NAME.test(name)) errors.push(`${at}name: ${NAME_RULE}`);
       else if (seen.has(name)) errors.push(`${at}name: ${name} comes twice in ${point}`);
       else {
         seen.add(name);
@@ -269,16 +297,16 @@ export function manifestErrors(manifest: unknown): string[] {
       }
       if (point === 'commands') {
         const repos = own(entry, 'repos');
-        if (repos !== undefined && repos !== true) errors.push(`${at}repos: must be true, or left out`);
+        if (repos !== undefined && repos !== true) errors.push(`${at}repos: ${KEY_RULES['commands.repos']}`);
       } else if (point === 'views') {
         const refresh = own(entry, 'refresh');
         if (refresh !== undefined && !(Number.isInteger(refresh) && (refresh as number) >= REFRESH_MINUTES[0] && (refresh as number) <= REFRESH_MINUTES[1])) {
-          errors.push(`${at}refresh: must be a whole number of minutes from ${REFRESH_MINUTES[0]} to ${REFRESH_MINUTES[1]}`);
+          errors.push(`${at}refresh: ${KEY_RULES['views.refresh']}`);
         }
         const slot = own(entry, 'slot');
         if (slot !== undefined) {
           if (!isUiSlot(slot) || UI_SLOTS[slot].viewKinds.length === 0) {
-            errors.push(`${at}slot: must be one of ${VIEW_SLOTS.join(', ')}`);
+            errors.push(`${at}slot: ${KEY_RULES['views.slot']}`);
           } else {
             const spec: SlotSpec = UI_SLOTS[slot];
             const kind = own(entry, 'kind');
@@ -290,7 +318,7 @@ export function manifestErrors(manifest: unknown): string[] {
       } else if (point === 'settings') {
         const slot = own(entry, 'slot');
         if (slot !== undefined) {
-          if (!isUiSlot(slot) || !UI_SLOTS[slot].settings) errors.push(`${at}slot: must be one of ${SETTING_SLOTS.join(', ')}`);
+          if (!isUiSlot(slot) || !UI_SLOTS[slot].settings) errors.push(`${at}slot: ${KEY_RULES['settings.slot']}`);
         }
       } else if (point === 'actions') {
         const viewVal = own(entry, 'view');
@@ -309,7 +337,7 @@ export function manifestErrors(manifest: unknown): string[] {
           if (!valid(viewVal, manifest, entry)) errors.push(`${at}view: ${rule}`);
         }
         if (hasSlot && !validSlot) {
-          errors.push(`${at}slot: must be one of ${SLOT_IDS.join(', ')}`);
+          errors.push(`${at}slot: ${KEY_RULES['actions.slot']}`);
         }
         const whenVal = own(entry, 'when');
         if (whenVal !== undefined) {
@@ -348,12 +376,12 @@ export function manifestErrors(manifest: unknown): string[] {
         }
         const timeoutVal = own(entry, 'timeout');
         if (timeoutVal !== undefined && !(Number.isInteger(timeoutVal) && (timeoutVal as number) >= ACTION_TIMEOUT_SECONDS[0] && (timeoutVal as number) <= ACTION_TIMEOUT_SECONDS[1])) {
-          errors.push(`${at}timeout: must be a whole number of seconds from ${ACTION_TIMEOUT_SECONDS[0]} to ${ACTION_TIMEOUT_SECONDS[1]}`);
+          errors.push(`${at}timeout: ${KEY_RULES['actions.timeout']}`);
         }
         const replyVal = own(entry, 'reply');
         if (replyVal !== undefined) {
           if (timeoutVal === undefined) errors.push(`${at}reply: requires timeout`);
-          if (!isObject(replyVal)) errors.push(`${at}reply: must be a JSON Schema object`);
+          if (!isObject(replyVal)) errors.push(`${at}reply: ${KEY_RULES['actions.reply']}`);
           else {
             for (const err of schemaErrors(replyVal)) errors.push(`${at}reply: ${err}`);
             const secret = secretReplyError(replyVal);
