@@ -9,6 +9,7 @@ import { FRONT_MATTER } from '@cedarloom/shared/front-matter';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { extensionOf, STEP_SKILL } from '@cedarloom/config/flow';
 import { approvedSkillFolder } from '@cedarloom/extensions/flows';
+import { GitFailed } from '@cedarloom/extensions/verify';
 import { externalSkillRoots, MAX_SKILL_BYTES, SKILL_NAME } from '@cedarloom/shared/skills';
 import { userFolder } from '@cedarloom/shared/state';
 
@@ -152,7 +153,7 @@ export function resolveStepSkill(stepSkill: string | undefined, opts: SkillResol
 
   if (extensionOf(skill) !== null) {
     let folder: string;
-    try { folder = approvedSkillFolder(skill, env); } catch (e) { throw new SkillResolutionError((e as Error).message); }
+    try { folder = approvedSkillFolder(skill, env); } catch (e) { throw e instanceof GitFailed ? e : new SkillResolutionError((e as Error).message); }
     const found = readSkillFileStrict(folder, skill, 'extension');
     if (found === null) throw new SkillNotFoundError(skill);
     return found;

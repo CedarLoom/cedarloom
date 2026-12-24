@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { configFacts } from '@cedarloom/config/config';
 import { type FlowStep, FlowValidationError, isAgentStep, namedOutputs, whenOf } from '@cedarloom/config/flow';
 import type { Status } from '@cedarloom/contracts/session';
+import { GitFailed } from '@cedarloom/extensions/verify';
 import { DECISION_CHANGE_QUESTION, isApprovedDecisionAnswer } from '@cedarloom/flow/decisions';
 import { advanceFlow, type LeafFlowStep, STEP_PENDING } from '@cedarloom/flow/flow-exec';
 import { appendEvent, listRuns, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
@@ -334,7 +335,10 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         // The step's own outputs folder, made anew: only the outputs its text names are copied in (valueOf).
         rmSync(outputs, { recursive: true, force: true });
         text = briefOf(p, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage) : '', asks, hands ? handOffBranch(runId) : null, outputs, canRead);
-      } catch (e) { return fail(message(e)); }
+      } catch (e) {
+        if (e instanceof GitFailed) return hold(`${what} waits for its worker: ${message(e)}`);
+        return fail(message(e));
+      }
       let pushed = false;
       try {
         recordStart(p);

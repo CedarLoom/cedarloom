@@ -47,7 +47,7 @@ function unsupported(step: FlowStep, inBranch: boolean, sandbox: string | null):
   return null;
 }
 
-// The plan of template, a builtin, user or project one (the worktree's, held to the config's gates and the watcher's points: it may only add or tighten steps), for a run of repo at risk under project's config, refused where entry names no step of
+// The plan of template, a builtin, extension, user or project one (the worktree's, held to the config's gates and the watcher's points: it may only add or tighten steps), for a run of repo at risk under project's config, refused where entry names no step of
 // it, where the runner cannot run a step of it, or where a script or agent step has no transition for an outcome its script or worker
 // gives. Of the worktree it reads the project config alone: a worker of the run writes the rest, as its git folder.
 export function planOf(template: string, project: string, repo: string, risk: Risk, entry: string | undefined, sandbox: string | null, instructions = false): { plan: FlowPlan; planHash: string; layer: FlowLayer; instructions: InstructionFile[] } {

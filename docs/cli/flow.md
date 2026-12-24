@@ -2,7 +2,7 @@
 
 ## `cedarloom flow list [--json]`
 
-Lists every flow template (`*.flow.json`, [ADR 0013](../decisions/0013-flow-templates-and-run-journal.md)) with its layer, file and `planHash`, then every flow chain of the builtin and user folders (`*.chain.json`, [Flow chains](../workflow.md#flow-chains)) with its layer, file and the flows it runs (`chains`), or why one is invalid, and exits 1 when one is. Each `flow` command runs the plugin's `packages/flow/src/flows.mts` as a child process. Templates live in four places:
+Lists every flow template (`*.flow.json`, [ADR 0013](../decisions/0013-flow-templates-and-run-journal.md)) with its layer, file and `planHash`, then every flow chain of the builtin and user folders (`*.chain.json`, [Flow chains](../workflow.md#flow-chains)) with its layer, file and the flows it runs (`chains`), or why one is invalid, and exits 1 when one is. Extensions whose records cannot be read show as one invalid entry, `extensions`. Each `flow` command runs the plugin's `packages/flow/src/flows.mts` as a child process. Templates live in four places:
 
 - builtin: the plugin's `skills/workflow/assets/flows/<name>.flow.json`, id `builtin/<name>`, read-only;
 - extension: `flows/<name>.flow.json` of an approved extension, or of a switched-on one that ships with CedarLoom, id `<extension id>/<name>`, read-only ([Flows](../../site/docs/extensions.mdx#flows)), its gates held to the user config's as a user template's are;

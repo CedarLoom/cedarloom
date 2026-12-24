@@ -2,18 +2,19 @@
 // extension that ships with CedarLoom and one from outside: a template names its own extension's skills alone, and both are read only
 // from the folder of an extension that may run, checked at each read.
 import { lstatSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { builtInFolder, isBuiltIn } from '@cedarloom/contracts/built-in';
 import { manifestErrors } from '@cedarloom/contracts/manifest';
 import { isObject } from '@cedarloom/contracts/schema';
 import { resolveConfig } from '@cedarloom/config/config';
 import { extensionOf, type FlowTemplate, MAX_FLOW_BYTES, stepSkillsOf, validateFlowTemplate } from '@cedarloom/config/flow';
+import { REVIEWS } from '@cedarloom/config/model-override';
 import { MAX_SKILL_BYTES } from '@cedarloom/shared/skills';
 import { shown } from './facts.mts';
 import { verifyPluginDir } from './plugins.mts';
 import { approvedExtension } from './run.mts';
 import { isApproved, own, storeDir } from './store.mts';
-import { readRegularJsonFile, recordsIn, type VerifiedExtension } from './verify.mts';
+import { GitFailed, readRegularJsonFile, recordsIn, type VerifiedExtension } from './verify.mts';
 
 const nameOf = (id: string) => id.slice(id.indexOf('/') + 1);
 const flowNames = (manifest: Record<string, unknown>): string[] => {
@@ -26,8 +27,9 @@ function skillFolder(skill: string, verified: VerifiedExtension): string {
   const folder = verifyPluginDir(extensionOf(skill)!, verified, `skills/${nameOf(skill)}`, 'skill folder');
   // The names as the folder holds them: a file system that ignores letter case would open skill.md too.
   if (!readdirSync(folder).includes('SKILL.md')) throw new Error(`skill ${skill}: its folder holds no SKILL.md`);
-  const { size } = lstatSync(join(folder, 'SKILL.md'));
-  if (size > MAX_SKILL_BYTES) throw new Error(`skill ${skill}: its SKILL.md is over ${MAX_SKILL_BYTES} bytes`);
+  const st = lstatSync(join(folder, 'SKILL.md'));
+  if (!st.isFile()) throw new Error(`skill ${skill}: its SKILL.md is no file`);
+  if (st.size > MAX_SKILL_BYTES) throw new Error(`skill ${skill}: its SKILL.md is over ${MAX_SKILL_BYTES} bytes`);
   return folder;
 }
 
@@ -44,6 +46,7 @@ function templateOf(id: string, verified: VerifiedExtension, env: NodeJS.Process
     for (const skill of stepSkillsOf(template.steps)) skillFolder(skill, verified);
     return template;
   } catch (e) {
+    if (e instanceof GitFailed) throw e;
     throw new Error(`${file}: ${(e as Error).message}`);
   }
 }
@@ -62,36 +65,42 @@ export function approvedFlows(env: NodeJS.ProcessEnv): { id: string; folder: str
   });
 }
 
-/** The template id of an extension that may run, null where the extension ships none of the name. */
-export function approvedTemplate(id: string, env: NodeJS.ProcessEnv): FlowTemplate | null {
+// The extension and the commit a run is bound to.
+const boundTo = (id: string, { commit }: VerifiedExtension) => `${id} ${commit}`;
+
+/** The template id of an extension that may run, with that extension's commit, null where the extension ships none of the name. */
+export function approvedTemplate(id: string, env: NodeJS.ProcessEnv): { template: FlowTemplate; commit: string } | null {
   const verified = approvedExtension(extensionOf(id)!, env);
-  return flowNames(verified.manifest).includes(nameOf(id)) ? templateOf(id, verified, env) : null;
+  return flowNames(verified.manifest).includes(nameOf(id)) ? { template: templateOf(id, verified, env), commit: boundTo(extensionOf(id)!, verified) } : null;
 }
 
 /** The folder of a skill <extension id>/<skill>, of an extension that may run. */
 export const approvedSkillFolder = (skill: string, env: NodeJS.ProcessEnv): string => skillFolder(skill, approvedExtension(extensionOf(skill)!, env));
 
-/** The commits of the extensions that names, of templates and skills, belong to, each of which must run: they end a run once one changes. */
-export const approvedCommits = (names: readonly string[], env: NodeJS.ProcessEnv): string[] =>
-  [...new Set(names.flatMap((name) => extensionOf(name) ?? []))].sort().map((id) => `${id} ${approvedExtension(id, env).commit}`);
+/** The commits of the extensions that skills belong to, as approvedTemplate gives them, each of which must run: they end a run once one changes. */
+export const approvedCommits = (skills: readonly string[], env: NodeJS.ProcessEnv): string[] =>
+  [...new Set(skills.flatMap((skill) => extensionOf(skill) ?? []))].sort().map((id) => boundTo(id, approvedExtension(id, env)));
 
 // The steps of a template, those of parallel branches after theirs, under the branch's name.
 const stepsOf = (steps: FlowTemplate['steps'], prefix = ''): { at: string; step: FlowTemplate['steps'][number] }[] =>
   steps.flatMap((step) => [{ at: `${prefix}${step.id}`, step }, ...(step.kind === 'parallel' ? step.branches.flatMap((b) => stepsOf(b.steps, `${prefix}${step.id}/${b.id}/`)) : [])]);
 
-/** What ext approve shows of the flows a verified extension ships: write access, skills, whether it skips reviews, and each step as it is written. */
+/** What ext approve shows of the flows a verified extension ships: write access, skills with their files, whether it skips reviews, and each step as it is written. */
 export function flowFacts(verified: VerifiedExtension, env: NodeJS.ProcessEnv): string[] {
   return templatesOf(verified, env).flatMap((template) => {
     const steps = stepsOf(template.steps), skills = [...new Set(stepSkillsOf(template.steps))];
-    const writing = steps.filter(({ step }) => step.writeAccess === 'workspace').map(({ at }) => shown(at));
+    const named = (pick: (step: FlowTemplate['steps'][number]) => boolean) => steps.filter(({ step }) => pick(step)).map(({ at }) => shown(at)).join(', ');
+    const writing = named((step) => step.writeAccess === 'workspace'), reviewing = named((step) => 'role' in step && REVIEWS.has(step.role ?? ''));
+    const filesOf = (skill: string) => readdirSync(skillFolder(skill, verified), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => shown(relative(verified.realFolder, join(e.parentPath, e.name)))).sort();
     return [
       `Flow ${shown(template.id)}, ${shown(template.name)}: ${shown(template.description)}`,
-      `  reviews: ${template.noReviews ? 'skipped, as the flow runs none at any risk class' : 'as its steps give them'}`,
-      `  writes the workspace: ${writing.length ? `step ${writing.join(', ')}` : 'no step'}`,
-      `  skills: ${skills.length ? skills.map((skill) => `${shown(skill)} from ${shown(`skills/${nameOf(skill)}/SKILL.md`)}`).join(', ') : 'none of its own'}`,
+      `  reviews: ${template.noReviews ? 'skipped, as the flow runs none at any risk class' : reviewing ? `step ${reviewing}` : 'no step reviews'}`,
+      `  writes the workspace: ${writing ? `step ${writing}` : 'no step'}`,
+      ...(skills.length ? skills.map((skill) => `  skill ${shown(skill)}, whose files a worker is told of: ${filesOf(skill).join(', ')}`) : ['  skills: none of its own']),
       ...(template.gates ? [`  gates: ${shown(template.gates)}`] : []),
       ...(template.followUps === undefined ? [] : [`  follow-ups: ${template.followUps}`]),
-      ...steps.filter(({ step }) => step.kind !== 'end').map(({ at, step }) => {
+      `  starts at step ${shown(template.entry)}`,
+      ...steps.map(({ at, step }) => {
         // A parallel step's branches show as steps of their own.
         const { id: _, ...rest } = step;
         return `  step ${shown(at)}: ${shown('branches' in rest ? { ...rest, branches: rest.branches.map((b) => b.id) } : rest)}`;

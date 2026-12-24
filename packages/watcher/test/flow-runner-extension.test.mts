@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gitProgram } from '@cedarloom/shared/git';
+import { readJournal, reduceRun } from '@cedarloom/flow/journal';
+import { runsNoReviews } from '../src/runs/facts.mts';
 import { advanceFlowRun, end, jobs, poll, root, start, startFlowRun, starts } from './flow-runner-env.mts';
 
 const EXT = fileURLToPath(new URL('../../extensions/src/ext.mts', import.meta.url));
@@ -17,7 +19,7 @@ test('extension flow: a worker gets the skill of the approved commit, and a run 
   for (const folder of ['flows', join('skills', 'look')]) mkdirSync(join(repo, folder), { recursive: true });
   execFileSync(gitProgram()!, ['init', '-q', '-b', 'main', repo]);
   writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify({ id: 'acme', version: '1.0.0', description: 'Test extension.', flows: [{ name: 'audit' }] }));
-  writeFileSync(join(repo, 'flows', 'audit.flow.json'), JSON.stringify({ schemaVersion: 1, id: 'acme/audit', name: 'Audit', description: 'Audits.', entry: 'look', steps: [
+  writeFileSync(join(repo, 'flows', 'audit.flow.json'), JSON.stringify({ schemaVersion: 1, id: 'acme/audit', name: 'Audit', description: 'Audits.', entry: 'look', noReviews: true, steps: [
     { id: 'look', kind: 'skill', writeAccess: 'read-only', skill: 'acme/look', agent: 'claude', model: 'opus', effort: 'medium', transitions: { ok: 'done', fail: 'failed' } }, end('done', 'done'), end('failed', 'failed'),
   ] }));
   publish('Look at version one.\n');
@@ -32,9 +34,13 @@ test('extension flow: a worker gets the skill of the approved commit, and a run 
   assert.match(readFileSync(join(root, `brief-${job.job}`), 'utf8'), /Skill: acme\/look \(layer: extension,[\s\S]*Look at version one\./);
 
   const second = startFlowRun(start('acme/audit', { branch: 'cedarloom/2-x', issue: 2 }));
+  const run = reduceRun(second, readJournal(second).events);
+  assert.equal(runsNoReviews(run), true);
   publish('Look at version two.\n');
   ext('update', 'acme');
   ext('approve', 'acme', '--confirm', 'acme');
+  // The version approved since does not take the review from a pull request of the older one.
+  assert.equal(runsNoReviews(run), false);
   const ended = await advanceFlowRun(second);
   assert.deepEqual([ended.status, ended.outcome, ended.steps.length, starts().length], ['ended', 'failed', 0, 1]);
 });

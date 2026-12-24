@@ -11,7 +11,7 @@ import { ID, parseUrl } from '@cedarloom/contracts/names';
 import { isObject } from '@cedarloom/contracts/schema';
 import { isBuiltIn } from '@cedarloom/contracts/built-in';
 import { verifyBuiltIn } from './built-in.mts';
-import { gitStderr, recordsIn, type VerifiedExtension, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
+import { gitError, recordsIn, type VerifiedExtension, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
 
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
 
@@ -50,7 +50,7 @@ export function verifyPluginDir(
   try {
     treeOut = localGit('ls-tree', '-r', '-z', approvedCommit);
   } catch (e) {
-    throw new Error(`${id}: cannot inspect ${what} ${escaped(relPath)} in approved commit: ${gitStderr(e)}`);
+    throw gitError(`${id}: cannot inspect ${what} ${escaped(relPath)} in approved commit`, e);
   }
   const prefix = `${relPath}/`, foldedPrefix = foldedPath(prefix);
   let regularCount = 0;

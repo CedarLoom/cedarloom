@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { GitFailed } from '../../extensions/src/verify.mts';
 import { FlowNotFoundError, loadFlowById } from '../src/flows.mts';
 import { resolveStepSkill } from '../src/skill-resolve.mts';
 
@@ -33,6 +34,7 @@ function acme(t: TestContext) {
   write('cedarloom-extension.json', JSON.stringify({ id: 'acme', version: '1.0.0', description: 'Test extension.', flows: [{ name: 'clean' }] }));
   write('flows/clean.flow.json', JSON.stringify(flow()));
   write('skills/tidy/SKILL.md', '---\nname: tidy\n---\nVersion one.\n');
+  write('skills/tidy/scripts/fix.sh', 'true\n');
   commit();
   const ext = (...args: string[]) => spawnSync(process.execPath, [EXT, ...args], { env, encoding: 'utf8' });
   const ok = (...args: string[]) => { const r = ext(...args); assert.equal(r.status, 0, r.stderr); return r.stdout; };
@@ -65,11 +67,19 @@ test('a flow of an extension loads from the approved commit alone, and its appro
   ok('add', url);
   assert.throws(() => load(), FlowNotFoundError);
   const review = ok('approve', 'acme', '--confirm', 'acme');
-  for (const line of ['Flow "acme/clean", "Clean": "Tidies the code."', '  reviews: skipped, as the flow runs none at any risk class', '  writes the workspace: step "tidy"', '  skills: "acme/tidy" from "skills/tidy/SKILL.md"']) assert.ok(review.split('\n').includes(line), `${line} is not in\n${review}`);
+  for (const line of ['Flow "acme/clean", "Clean": "Tidies the code."', '  reviews: skipped, as the flow runs none at any risk class', '  writes the workspace: step "tidy"', '  skill "acme/tidy", whose files a worker is told of: "skills/tidy/SKILL.md", "skills/tidy/scripts/fix.sh"', '  step "failed": {"kind":"end","writeAccess":"read-only","outcome":"failed"}']) assert.ok(review.split('\n').includes(line), `${line} is not in\n${review}`);
   const first = load();
   assert.deepEqual([first.layer, first.template.steps[0]?.id], ['extension', 'tidy']);
-  const listed = JSON.parse(spawnSync(process.execPath, [FLOWS, 'list', '--json'], { cwd: root, env, encoding: 'utf8' }).stdout) as { templates: { id: string; layer: string }[] };
-  assert.deepEqual(listed.templates.filter((f) => f.layer === 'extension').map((f) => f.id), ['acme/clean']);
+  const list = () => (JSON.parse(spawnSync(process.execPath, [FLOWS, 'list', '--json'], { cwd: root, env, encoding: 'utf8' }).stdout) as { templates: { id: string; layer: string }[] }).templates;
+  assert.deepEqual(list().filter((f) => f.layer === 'extension').map((f) => f.id), ['acme/clean']);
+
+  // A git that fails is no change of the extension, which would end its runs for good.
+  mkdirSync(join(root, 'bin'));
+  writeFileSync(join(root, 'bin', 'git'), '#!/bin/sh\necho "cannot fork" >&2\nexit 128\n');
+  chmodSync(join(root, 'bin', 'git'), 0o755);
+  const broken = { ...env, PATH: `${join(root, 'bin')}:${process.env['PATH']}` };
+  assert.throws(() => loadFlowById('acme/clean', { project: null, env: broken, owner: true }), GitFailed);
+  assert.throws(() => resolveStepSkill('acme/tidy', { env: broken }), GitFailed);
 
   // A user's copy names the extension's skill, and is bound to its commit too.
   mkdirSync(join(root, 'config', 'cedarloom', 'flows'), { recursive: true, mode: 0o700 });
@@ -89,6 +99,10 @@ test('a flow of an extension loads from the approved commit alone, and its appro
 
   appendFileSync(join(store, 'acme', 'skills', 'tidy', 'SKILL.md'), 'Changed in place.\n');
   for (const read of [() => load(), () => load('clean-copy'), () => resolveStepSkill('acme/tidy', { env })]) assert.throws(read, /differs from approved commit/);
+  const records = readFileSync(join(store, 'extensions.json'), 'utf8');
+  writeFileSync(join(store, 'extensions.json'), '{');
+  assert.deepEqual([list().some((f) => f.id === 'builtin/implement'), list().filter((f) => f.layer === 'extension').map((f) => f.id)], [true, ['extensions']]);
+  writeFileSync(join(store, 'extensions.json'), records);
   ok('remove', 'acme');
   assert.throws(() => load(), FlowNotFoundError);
   assert.throws(() => load('clean-copy'), /acme is not in the store/);

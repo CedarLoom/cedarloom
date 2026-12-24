@@ -29,10 +29,11 @@ import { modelFloors, projectFolder, Refused, resolveConfig } from '@cedarloom/c
 import { extensionChecks } from './point-step.mts';
 import { type AgentFlowStep, type MergeFlowStep, type FlowChain, type FlowFloor, type FlowLayer, type ModelFloor, type FlowTemplate, validateChain, deleteFlowTemplate, extensionOf, loadFlowTemplate, stepSkillsOf, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, FlowPlanHashMismatchError, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder, RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf } from '@cedarloom/config/flow';
 import { approvedCommits, approvedFlows, approvedTemplate } from '@cedarloom/extensions/flows';
+import { GitFailed } from '@cedarloom/extensions/verify';
 import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
 import { help } from '@cedarloom/shared/help';
 import { resolvableSkills, resolveStepSkill } from './skill-resolve.mts';
-import { userFolder } from '@cedarloom/shared/state';
+import { stateFolder, userFolder } from '@cedarloom/shared/state';
 import { escaped, printableJson } from '@cedarloom/shared/child';
 import { type Coded, Failure, report } from '@cedarloom/shared/failure';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
@@ -100,11 +101,12 @@ const checks = (layer: FlowLayer, w: Where) => {
 
 // A template file loaded and checked for its layer; its id must be the one its file name gives. A builtin one is the plugin's install,
 // trusted as the plugin is: its folder may belong to another account (a system-wide install), which the folder checks would refuse.
-function load(f: Found, w: Where): { template: FlowTemplate; planHash: string } {
+// commit: the extension and commit an extension's template was read at.
+function load(f: Found, w: Where): { template: FlowTemplate; planHash: string; commit?: string } {
   if (f.layer === 'extension') {
-    const template = ofExtension(() => approvedTemplate(f.id, w.env));
-    if (template === null) throw new FlowNotFoundError(`flow template ${f.id}: not found`);
-    return { template, planHash: planHashOf(template) };
+    const read = ofExtension(() => approvedTemplate(f.id, w.env));
+    if (read === null) throw new FlowNotFoundError(`flow template ${f.id}: not found`);
+    return { ...read, planHash: planHashOf(read.template) };
   }
   const loaded = f.layer === 'builtin' ? validateFlowTemplate(readTemplateFile(f.file, true), { layer: 'builtin' }) : null;
   const { template, planHash } = loaded === null ? loadFlowTemplate(f.file, { ...checks(f.layer, w), rootDir: rootOf(f, w) }) : { template: loaded, planHash: planHashOf(loaded) };
@@ -113,9 +115,9 @@ function load(f: Found, w: Where): { template: FlowTemplate; planHash: string } 
 }
 
 // What read gives of an extension. One that is not approved, off, changed or removed refuses the flow, which ends its runs; a refused user
-// config is no fault of the extension's.
+// config is no fault of the extension's, nor is a git that failed.
 function ofExtension<T>(read: () => T): T {
-  try { return read(); } catch (e) { throw e instanceof Refused ? e : new FlowValidationError((e as Error).message); }
+  try { return read(); } catch (e) { throw e instanceof Refused || e instanceof GitFailed ? e : new FlowValidationError((e as Error).message); }
 }
 
 // Where a template of layer in folder reads its instruction files: below the repository top for a project one, below its own folder for
@@ -146,7 +148,11 @@ export class FlowNotFoundError extends Error {}
 function findFlow(id: string, w: Where, owner = false): Found {
   if (extensionOf(id) !== null) {
     const shipped = extensionFiles(w).find((f) => f.id === id);
-    if (!shipped) throw new FlowNotFoundError(`flow template ${id}: no approved extension ships it`);
+    if (!shipped) {
+      // Throws a refused user config, under which an extension that ships with CedarLoom counts as off.
+      configOf('extension', w);
+      throw new FlowNotFoundError(`flow template ${id}: no approved extension ships it`);
+    }
     return shipped;
   }
   const found = templateFiles({ ...w, project: null }).find((f) => f.id === id) ?? (owner || w.project === null ? undefined : templateFiles(w).find((f) => f.id === id));
@@ -156,21 +162,22 @@ function findFlow(id: string, w: Where, owner = false): Found {
 
 // The template of id as a run takes it: found as findFlow finds it, checked for its
 // layer as load checks it (a project one with its folder refusing links, held to the watcher's points and the config's model roles).
-// project: the repository top, null outside one. owner: the builtin and user templates alone, for a pick of the owner's config.
+// project: the repository top, null outside one. owner: the builtin, extension and user templates alone, for a pick of the owner's config.
 // instructions: also read the instruction files its steps name, as a run's start records them; a later read of the template reads none,
 // so a file changed or removed since changes no run. Its planHash also covers the commit of each extension the template or a skill of its steps
 // comes from, so the run ends once one is changed, removed or no longer approved.
 export function loadFlowById(id: string, opts: { project: string | null; env?: NodeJS.ProcessEnv | undefined; owner?: boolean; instructions?: boolean }): { template: FlowTemplate; planHash: string; layer: FlowLayer; instructions: InstructionFile[] } {
   const w = { project: opts.project, env: opts.env ?? process.env };
   const found = findFlow(id, w, opts.owner);
-  const loaded = load(found, w);
-  const commits = ofExtension(() => approvedCommits([id, ...stepSkillsOf(loaded.template.steps)], w.env));
+  const { commit, ...loaded } = load(found, w);
+  // An extension's template names no other's skill.
+  const commits = commit !== undefined ? [commit] : ofExtension(() => approvedCommits(stepSkillsOf(loaded.template.steps), w.env));
   const planHash = commits.length ? createHash('sha256').update([loaded.planHash, ...commits].join('\n')).digest('hex') : loaded.planHash;
   return { ...loaded, planHash, layer: found.layer, instructions: opts.instructions ? readInstructionFiles(loaded.template, instructionFolder(found.layer, found.folder, w)) : [] };
 }
 
 // The template of id a run is picked for, as loadFlowById finds it, but the project's file from the repository's commit at.ref and not its
-// folder: a builtin or user template of the id first, else the file at that commit, which at.fetch brings up to date first. It is a plain file
+// folder: a builtin, extension or user template of the id first, else the file at that commit, which at.fetch brings up to date first. It is a plain file
 // of at most MAX_FLOW_BYTES (a link, or a folder in its place, is refused), held to at.flow, the config's gates, at.modelFloor and the
 // watcher's points, so it may only add or tighten steps. Its instruction files are checked where the run starts, from the worktree.
 export function loadFlowAtRef(id: string, at: { git: (...args: string[]) => string; ref: string; flow: FlowFloor; modelFloor: ModelFloor; fetch?: () => void }, env: NodeJS.ProcessEnv = process.env): { template: FlowTemplate; planHash: string } {
@@ -195,7 +202,7 @@ export function loadFlowAtRef(id: string, at: { git: (...args: string[]) => stri
   return { template, planHash: planHashOf(template) };
 }
 
-// A chain file loaded and checked: its id the one its file name gives and no template's, and each link a builtin or user template that
+// A chain file loaded and checked: its id the one its file name gives and no template's, and each link a builtin, extension or user template that
 // loads, no chain.
 function loadChain(f: Found, w: Where): FlowChain {
   const chain = validateChain(readTemplateFile(f.file, f.layer === 'builtin'), f.layer);
@@ -308,9 +315,15 @@ function main(argv: string[], out: (text: string) => void): number {
   const print = (json: unknown, lines: string[]) => out(values.json ? printableJson(json) : lines.map((l) => escaped(l)).join('\n'));
   switch (sub) {
     case 'list': {
-      const listed = [...templateFiles(w), ...extensionFiles(w)].map((f) => {
+      let shipped: Found[], unread: { id: string; layer: FlowLayer; file: string; error: string }[] = [];
+      // One entry stands for the extensions where their records cannot be read, so the other flows still list.
+      try { shipped = extensionFiles(w); } catch (e) {
+        shipped = [];
+        unread = [{ id: 'extensions', layer: 'extension', file: join(stateFolder(w.env), 'extensions', 'extensions.json'), error: (e as Error).message }];
+      }
+      const listed = [...[...templateFiles(w), ...shipped].map((f) => {
         try { const { template, planHash } = load(f, w); return { id: f.id, name: template.name, layer: f.layer, file: f.file, planHash }; } catch (e) { return { id: f.id, layer: f.layer, file: f.file, error: (e as Error).message }; }
-      });
+      }), ...unread];
       const chains = chainFiles(w).map((f) => {
         try { const c = loadChain(f, w); return { id: f.id, name: c.name, layer: f.layer, file: f.file, chain: c.chain }; } catch (e) { return { id: f.id, layer: f.layer, file: f.file, error: (e as Error).message }; }
       });
@@ -318,8 +331,9 @@ function main(argv: string[], out: (text: string) => void): number {
       return [...listed, ...chains].some((t) => 'error' in t) ? 1 : 0;
     }
     case 'catalog': {
-      // Of an extension, the skills its flows name; those of one that does not load are left out.
-      const shipped = extensionFiles(w).flatMap((f) => { try { return stepSkillsOf(load(f, w).template.steps); } catch (e) { if (e instanceof FlowValidationError) return []; throw e; } });
+      // Of an extension, the skills its flows name; those that do not load are left out, as list says why.
+      let shipped: string[] = [];
+      try { shipped = extensionFiles(w).flatMap((f) => { try { return stepSkillsOf(load(f, w).template.steps); } catch { return []; } }); } catch { /* the records cannot be read */ }
       const skills = [...resolvableSkills({ ...(w.project === null ? {} : { projectRoot: w.project }), env: w.env }), ...[...new Set(shipped)].sort().map((name) => ({ name, layer: 'extension' as const }))];
       const scripts = STATIC_SCRIPT_IDS.map((id) => ({ id, writeAccess: STATIC_SCRIPTS[id].requiredWriteAccess, watcherSafe: STATIC_SCRIPTS[id].watcherSafe }));
       // An instruction file that cannot be read as a step would read it is left out.
