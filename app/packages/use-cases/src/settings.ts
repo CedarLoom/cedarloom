@@ -17,7 +17,7 @@ import {
   SchemaNode,
   type SettingSet,
   type SettingsRead,
-  type SettingValues,
+  SettingValues,
   settingRefusal,
   valueRefusal,
   partRefusal,
@@ -155,8 +155,9 @@ export const scopeSettings = async (
 
 // The value in effect of each key config show names a layer for that a repository's config may set, from what it prints; a key
 // it prints in another form has none.
-const valuesInEffect = (schema: SchemaNode, { sources, ...shown }: z.infer<typeof ConfigFiles>): SettingValues =>
-  Object.fromEntries(
+const valuesInEffect = (schema: SchemaNode, { sources, ...rest }: z.infer<typeof ConfigFiles>): SettingValues => {
+  const shown = SettingValues.parse(rest);
+  return Object.fromEntries(
     Object.keys(sources).flatMap((key) => {
       const path = key.split('.');
       if (!(schema.properties?.[path[0] ?? '']?.['x-scopes'] ?? []).includes('owner')) return [];
@@ -167,6 +168,7 @@ const valuesInEffect = (schema: SchemaNode, { sources, ...shown }: z.infer<typeo
       return value === undefined || value === null ? [] : [[key, value]];
     }),
   );
+};
 
 /**
  * The Settings view's read: cedarloom's config schema, and each scope's settings from the files `cedarloom config show` names,
