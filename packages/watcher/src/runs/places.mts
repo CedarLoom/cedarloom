@@ -89,7 +89,7 @@ function checkedSide(side: string, own: boolean) {
 // Refuses the git folder of a repository of its own, which a worker can write, where git could read or write another repository
 // through it: a link anywhere in it (objects/pack or packed-refs naming another repository's), a commondir, or objects/info's
 // alternates or http-alternates. A fetch from or into it would read or write that repository.
-function ownGit(gitDir: string, what: string) {
+export function ownGit(gitDir: string, what: string) {
   const refuse = (why: string) => { throw new FlowValidationError(`${what} could reach another repository: ${why}`); };
   if (!lstatSync(gitDir, { throwIfNoEntry: false })?.isDirectory()) refuse('its .git is no folder');
   for (const name of ['commondir', join('objects', 'info', 'alternates'), join('objects', 'info', 'http-alternates')]) {

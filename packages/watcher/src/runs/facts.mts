@@ -9,6 +9,7 @@ import type { OwnerPaths } from '@cedarloom/config/config';
 import { type Flow, type FlowStep, type Gate, GATE_FIELDS, type TransitionOutcome } from '@cedarloom/config/flow';
 import type { RunModels } from '@cedarloom/config/model-override';
 import { blockedPaths } from '@cedarloom/contracts/owner-paths';
+import type { TriggerKind } from '@cedarloom/contracts/trigger-events';
 import { GitFailed } from '@cedarloom/extensions/verify';
 import { DECISION_FILE, type DecisionGroup, type DecisionRecord, type DecisionStart } from '@cedarloom/flow/decisions';
 import type { LeafFlowStep } from '@cedarloom/flow/flow-exec';
@@ -180,7 +181,7 @@ export function recordJson(runId: string, name: string, kind: string, step: stri
 }
 
 // Hooks of a run's advance: ended gets the state of a run that ended; untrusted says why a gate's decision in the journal may not be the
-// owner's alone (a worker that could write the journal ran without a sandbox since the run started), or null. A run with no forge, as a
+// owner's alone (a worker that could write the journal ran without a sandbox since the run started), or null (trust.mts). A run with no forge, as a
 // bench flow run: pullRequest decides each step that reads the run's pull request in place of its push and checks, and approve each
 // owner gate in place of its owner. appBot: the App bot's login, null without one, undefined while unread.
 export type FlowHooks = {
@@ -224,9 +225,9 @@ export type FlowStart = {
   // Whether branch is on origin: the run then continues it from its head, fetched.
   continues?: boolean | undefined;
   // The run's id (newFlowRunId), where the caller names it before the start; a new one otherwise. trigger: the flow trigger that started
-  // it and the key of the event it fired on (trigger-runner.mts), which its run.started records.
+  // it, the event it fired on and that event's key (trigger-runner.mts), which its run.started records.
   runId?: string | undefined;
-  trigger?: { name: string; dedupKey: string } | undefined;
+  trigger?: { name: string; event: TriggerKind; dedupKey: string } | undefined;
   // The run this one follows, where a run.ended trigger chains it (trigger-runner.mts), and its depth in the chain, from 1.
   chain?: { parentRunId: string; depth: number } | undefined;
   // Where the run is a link of a flow chain: the chain's id and the flows still to run after this one. A start that names a chain as its

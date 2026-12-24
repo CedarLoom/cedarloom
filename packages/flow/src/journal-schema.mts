@@ -3,6 +3,7 @@ import { TEMPLATE_ID, TRANSITION_OUTCOMES } from '@cedarloom/config/flow';
 import { OVERRIDE_SOURCES, OVERRIDE_STEPS } from '@cedarloom/config/model-override';
 import { isFindingList, REVIEWER, VERDICT_VALUES as VERDICTS } from '@cedarloom/config/verdict';
 import { REPO_NAME, TRACKER_KEY } from '@cedarloom/contracts/names';
+import { TRIGGER_EVENTS } from '@cedarloom/contracts/trigger-events';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { checkFiled, isPosInt, TRIGGER_NAME } from '@cedarloom/shared/run-files';
 import {
@@ -295,6 +296,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (raw['trigger'] !== undefined && (typeof raw['trigger'] !== 'string' || !TRIGGER_NAME.test(raw['trigger']))) throw new Error('run.started.trigger must be a trigger name');
       if (raw['dedupKey'] !== undefined && (typeof raw['dedupKey'] !== 'string' || !DEDUP_KEY.test(raw['dedupKey']))) throw new Error('run.started.dedupKey must be 1 to 256 printable ASCII characters without a space');
       if ((raw['trigger'] === undefined) !== (raw['dedupKey'] === undefined)) throw new Error('run.started.trigger and run.started.dedupKey go together');
+      if (raw['triggerEvent'] !== undefined && (raw['trigger'] === undefined || typeof raw['triggerEvent'] !== 'string' || !Object.hasOwn(TRIGGER_EVENTS, raw['triggerEvent']))) throw new Error('run.started.triggerEvent must be a trigger event, with a trigger');
       if (raw['parentRunId'] !== undefined && (typeof raw['parentRunId'] !== 'string' || !RUN_ID.test(raw['parentRunId']))) throw new Error('run.started.parentRunId must be a run id');
       const depth = raw['chainDepth'];
       if (depth !== undefined && !(isNonNegInt(depth) && depth <= MAX_CHAIN_DEPTH)) throw new Error(`run.started.chainDepth must be an integer from 0 to ${MAX_CHAIN_DEPTH}`);

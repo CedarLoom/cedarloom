@@ -43,7 +43,7 @@ export const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
 // The features each hook (scores: the usage scan and the task score; judge: the rubric scorers of score.mts; bench: bench.mts;
 // kaizen: the kaizen skill's improvement step) checks first, with their defaults and whether they call a model, as config show's
 // featureDetails gives them; parts: the sub switches of what the watcher starts by itself with the feature on, each off by default
-// (bench.auto: its leftover and new-model bench runs; scoring.auto: its leftover scoring batches); the schema's features are the ones that call none (.github/scripts/skills-doc.mjs checks it). A project
+// (scoring.auto: its leftover scoring batches); the schema's features are the ones that call none (.github/scripts/skills-doc.mjs checks it). A project
 // config may turn a feature on, never off: a cloned repository must not weaken a check or what the owner set on this machine. A feature
 // that calls a model spends this machine's usage: only the user or local config sets it; one with userOnly, what it does on this
 // machine, only the user config. cswap and ponytail switch the extensions that ship with CedarLoom (packages/extensions/src/built-in.mts).
@@ -53,7 +53,7 @@ export const FEATURES = {
   away: { default: true, model: false },
   scores: { default: true, model: false },
   judge: { default: false, model: true, parts: ['scoring.auto'] },
-  bench: { default: false, model: true, parts: ['bench.auto'] },
+  bench: { default: false, model: true },
   kaizen: { default: false, model: true, userOnly: 'files issues' },
   cswap: { default: false, model: false, userOnly: 'runs an extension' },
   ponytail: { default: false, model: false, userOnly: 'runs an extension' },

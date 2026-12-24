@@ -16,8 +16,9 @@
 import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { configFacts } from '@cedarloom/config/config';
-import { type FlowStep, FlowValidationError, isAgentStep, namedOutputs, whenOf } from '@cedarloom/config/flow';
+import { BRANCH_SUCCESS_OUTCOMES, type FlowStep, FlowValidationError, isAgentStep, namedOutputs, whenOf } from '@cedarloom/config/flow';
 import type { Status } from '@cedarloom/contracts/session';
+import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
 import { GitFailed } from '@cedarloom/extensions/verify';
 import { DECISION_CHANGE_QUESTION, isApprovedDecisionAnswer } from '@cedarloom/flow/decisions';
 import { advanceFlow, type LeafFlowStep, STEP_PENDING } from '@cedarloom/flow/flow-exec';
@@ -39,6 +40,7 @@ import { runGate, runScript } from './runs/scripts.mts';
 import { Skipped, skipWhy } from './runs/skips.mts';
 import { flowStepEnded, recordStart } from './runs/step-ends.mts';
 import { recordRead, writeTicket } from './runs/ticket.mts';
+import { failsAt, forgeHolds, topStep } from './runs/trust.mts';
 import { runTriage } from './runs/triage.mts';
 import { admitted, capabilitiesOf, endWaits, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 
@@ -90,6 +92,14 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
         started(runId, step, place);
         throw e;
       }
+    };
+    // An untrusted run ends well only while the forge gives each checks, review and merged gate it passed (trust.mts).
+    const endsNow = (outcome: TerminalOutcome, id: string) => {
+      const now = reduceRun(runId, readJournal(runId).events), why = BRANCH_SUCCESS_OUTCOMES.has(outcome) ? hooks.untrusted?.(now) : null;
+      if (!why) return true;
+      const fails = failsAt(now, plan, why, true);
+      if (fails) throw new FlowValidationError(fails);
+      return forgeHolds(now, plan, id);
     };
     const out = await advanceFlow(plan, {
       completed: completedOf(state),
@@ -155,13 +165,18 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
         started(runId, step, place);
         // An agent step waits for its worker, which the next poll starts (queueFlowSteps) and whose end records the step's (flowStepEnded).
         if (isAgentStep(step)) return STEP_PENDING;
+        // An untrusted run with a gate a person decides fails at its first gate, before that gate pushes, and the journal's word that a
+        // gate the forge decides passed runs nothing (trust.mts). A merged gate asks for no earlier one: it waits for the forge's own merge.
+        const why = hooks.untrusted?.(now);
+        if (why) {
+          const fails = step.kind === 'gate' ? failsAt(now, plan, why) : null;
+          if (fails) throw new FlowValidationError(fails);
+          if (!(step.kind === 'gate' && step.gateKind === 'merged') && !forgeHolds(now, plan, topStep(step.id, place))) return STEP_PENDING;
+        }
         if (step.kind === 'script' && step.script === 'triage') return runTriage(runId, now, step.id, hooks.appBot);
         if (step.kind === 'script' && step.script === 'write-ticket') return writeTicket(now, step.id);
         if (onPr && hooks.pullRequest) return hooks.pullRequest(now, step);
         if (onPr) {
-          // A gate's decision is checked first, so a run that would fail at its gate pushes nothing.
-          const why = step.kind === 'gate' ? hooks.untrusted?.(now) : null;
-          if (why) throw new FlowValidationError(`gate ${step.id}: ${why}, so its decision would not be the owner's alone`);
           const decisionCheck = checkDecisionChange(runId, now, flowWorktree(runId), step.id, hooks);
           if (decisionCheck === 'pending') return STEP_PENDING;
           if (decisionCheck === 'rejected') throw new FlowValidationError('the owner kept the existing group decision');
@@ -182,7 +197,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
     });
     if (settled === 'returned') endFlowRun(runId, 'done', undefined, hooks);
     // A run that ends not ready says what the ready check found, which `cedarloom run show` prints.
-    else if (out.status === 'done') endFlowRun(runId, out.terminalOutcome, out.terminalOutcome === 'not-ready' ? reduceRun(runId, readJournal(runId).events).steps.at(-1)?.reason : undefined, hooks);
+    else if (out.status === 'done' && endsNow(out.terminalOutcome, out.terminalStepId)) endFlowRun(runId, out.terminalOutcome, out.terminalOutcome === 'not-ready' ? reduceRun(runId, readJournal(runId).events).steps.at(-1)?.reason : undefined, hooks);
   } catch (e) {
     const now = reduceRun(runId, readJournal(runId).events);
     // A step that threw in a parallel branch or as a fanOut target fails its branch or target alone (packages/flow/src/flow-exec.mts).
@@ -243,14 +258,24 @@ function retireFlowJobs(poll: Poll) {
 // worker cannot start: its brief or candidates cannot be made, or its start fails other than by an agent's refusal (exit 3, which tries
 // the next candidate), a continue whose old processes may still run (exit 4) or a take.
 export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][], hooks: FlowHooks) {
-  const pending: (AgentStep & { asked?: Job })[] = [];
+  let pending: (AgentStep & { asked?: Job })[] = [];
   for (const state of openFlowRuns()) {
     if (state.questions[DECISION_CHANGE_QUESTION]?.status === 'open') continue;
     try {
       for (const p of agentStepsOf(state)) {
         // The newest: a worker that continues an asked one comes after it.
         const linked = poll.jobs.findLast((j) => samePlace(j, p));
-        if (!linked) pending.push(p);
+        // A start behind a gate the forge decides, which a worker outside a sandbox could have written, waits for the forge's word.
+        // One a gate can pass no more ends the run, which waits for this start alone.
+        let holds = true;
+        if (!linked && hooks.untrusted?.(state)) try { holds = forgeHolds(state, runPlan(state), topStep(p.step.id, p.place)); } catch (e) {
+          if (!(e instanceof FlowValidationError)) throw e;
+          pending = pending.filter((q) => q.state.runId !== state.runId);
+          endFlowRun(state.runId, 'failed', e.message, hooks);
+          break;
+        }
+        if (!holds) noteHeld(poll, `${state.repo} flow run ${state.runId}`, `step ${placeName(p.step.id, p.place)} waits for its worker: a gate before it does not pass at the forge now`);
+        else if (!linked) pending.push(p);
         else if (linked.asked && !linked.handled && !isTaken(linked) && answered(linked, p.state, poll, repos)) pending.push({ ...p, asked: linked });
         else if (linked.handled && linked.cancelled) stopFlowRun(state.runId, hooks);
         else if (linked.handled) failStep(p, `its worker ${linked.job} ended without its end recorded`);

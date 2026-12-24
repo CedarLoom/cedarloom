@@ -15,6 +15,7 @@ import { resolveDecisionStart } from './decisions.mts';
 import { endFlowRun, removeWorktree } from './end.mts';
 import { BATCH_ISSUES, type FlowHooks, type FlowStart, flowWorktree, isFlowRun, ISSUE_BODY, newFlowRunId, reviewConfigOf, START, treeOf } from './facts.mts';
 import { comparesBase, INSTRUCTIONS, planOf } from './plan.mts';
+import { unpassable } from './trust.mts';
 const { sandboxOrigin } = workerTools;
 
 // Makes tree the run's worktree at the fetched base of clone, or at the fetched head of branch where given: a linked worktree of clone, or
@@ -82,6 +83,13 @@ export function startFlowRun(given: FlowStart, hooks: FlowHooks = {}): string {
     // A ticket without a risk label gets its class from the run's triage step (class.mts settleTicket); a batch and a run that follows
     // another keep their own.
     unclassed = start.issue !== null && !start.batch && !start.chain && labelRisk(start.labels, [labelsOf(start.repo).risk]) === null && plan.steps.some((s) => s.kind === 'script' && s.script === 'triage');
+    // A run whose workers run outside a sandbox passes no owner or spec gate, so neither it nor a chain with such a flow starts;
+    // hooks.approve answers a gate itself. A run without a class yet is judged at critical, as its gates are (trust.mts gatesHad).
+    if (start.sandbox === 'none' && !hooks.approve) for (const id of [start.template, ...(start.links?.next ?? [])]) {
+      const step = id === start.template ? start.step : undefined, at = planOf(id, tree, start.repo, unclassed ? 'critical' : start.risk, step, start.sandbox).plan;
+      const why = unpassable(at, step ?? at.entry);
+      if (why) throw new FlowValidationError(why);
+    }
     baseTree = comparesBase(plan.steps) ? treeOf(start.clone, head) : null;
   } catch (e) {
     removeWorktree(tree);
@@ -89,7 +97,7 @@ export function startFlowRun(given: FlowStart, hooks: FlowHooks = {}): string {
   }
   // A start the journal refuses leaves no worktree behind.
   try {
-    appendEvent(runId, { event: 'run.started', repo: start.repo, template: start.template, risk: unclassed ? null : start.risk, issue: start.issue, ...(start.tracker === undefined ? {} : { tracker: start.tracker, ...(start.key ? { key: true as const } : {}) }), ...(start.queued ? { queued: true as const } : {}), ...(start.retry ? { retry: true as const } : {}), ...(start.batch ? { batch: { issues: start.batch.issues.map((i) => i.number), hardFiles: start.batch.hardFiles } } : {}), pr: null, branch: start.branch, taskKeys: start.taskKeys, planHash, ...(start.step === undefined ? {} : { entry: start.step }), ...(start.trigger === undefined ? {} : { trigger: start.trigger.name, dedupKey: start.trigger.dedupKey }), ...(start.chain === undefined ? {} : { parentRunId: start.chain.parentRunId, chainDepth: start.chain.depth }), ...(start.links === undefined ? {} : { chainOf: start.links.of, ...(start.links.next.length ? { next: start.links.next } : {}) }), ...(start.models && Object.keys(start.models).length ? { models: start.models } : {}) });
+    appendEvent(runId, { event: 'run.started', repo: start.repo, template: start.template, risk: unclassed ? null : start.risk, issue: start.issue, ...(start.tracker === undefined ? {} : { tracker: start.tracker, ...(start.key ? { key: true as const } : {}) }), ...(start.queued ? { queued: true as const } : {}), ...(start.retry ? { retry: true as const } : {}), ...(start.batch ? { batch: { issues: start.batch.issues.map((i) => i.number), hardFiles: start.batch.hardFiles } } : {}), pr: null, branch: start.branch, taskKeys: start.taskKeys, planHash, ...(start.step === undefined ? {} : { entry: start.step }), ...(start.trigger === undefined ? {} : { trigger: start.trigger.name, dedupKey: start.trigger.dedupKey, triggerEvent: start.trigger.event }), ...(start.chain === undefined ? {} : { parentRunId: start.chain.parentRunId, chainDepth: start.chain.depth }), ...(start.links === undefined ? {} : { chainOf: start.links.of, ...(start.links.next.length ? { next: start.links.next } : {}) }), ...(start.models && Object.keys(start.models).length ? { models: start.models } : {}) });
   } catch (e) {
     removeWorktree(tree);
     throw e;

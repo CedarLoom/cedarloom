@@ -280,10 +280,13 @@ export function checkDecisionChange(runId: string, state: RunState, tree: string
   const dec = decisionStateOf(state);
   if (!dec || dec.target !== 'repo' || !dec.existing) return 'ok';
   const asked = state.questions[DECISION_CHANGE_QUESTION];
-  if (asked) {
-    if (asked.status === 'open') return 'pending';
+  const trusted = () => {
     const why = hooks.untrusted?.(state);
     if (why) throw new FlowValidationError(`decision change: ${why}, so its decision would not be the owner's alone`);
+  };
+  if (asked) {
+    if (asked.status === 'open') return 'pending';
+    trusted();
     return isApprovedDecisionAnswer(asked.answer) ? 'ok' : 'rejected';
   }
   const rawNote = typeof changeNote === 'string' ? changeNote.trim() : '';
@@ -299,6 +302,8 @@ export function checkDecisionChange(runId: string, state: RunState, tree: string
   }
   if (!changed) return 'ok';
   if (!needsDecisionAsk(dec.ask, state.risk ?? 'critical')) return 'ok';
+  // No answer would count, so none is asked for.
+  trusted();
   const prompt = `Change settled group decision record ${dec.existing.path}${cleanNote ? `: ${cleanNote}` : ''}?`;
   appendEvent(runId, {
     event: 'question.asked',

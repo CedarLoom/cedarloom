@@ -1,9 +1,10 @@
 // The ready issues of a repository (pollIssues): the flow runs it queues for them, and the comments on ready issues whose body
 // fails the ready spec (readyComments); and its refine and shape issues (pollLabelRuns), each started as a flow run.
+import { FlowValidationError } from '@cedarloom/config/flow';
 import { listRuns, readJournal, reduceRun } from '@cedarloom/flow/journal';
 import { claimOf, staleClaim, staleComment } from '@cedarloom/shared/claim';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { addLabel, branchKey, type Config, dropLabel, homeOf, key, labelsOf, log, message, note, type Poll, type Queued, record, sameLabel, trackerOf } from './common.mts';
+import { addLabel, branchKey, type Config, dropLabel, homeOf, key, labelsOf, log, message, note, noteHeld, type Poll, type Queued, record, sameLabel, trackerOf } from './common.mts';
 import { labelTimes } from './ends.mts';
 import { issueTrust, NO_LABELER } from './issue-trust.mts';
 import type { Pr } from './records/pull-request.mts';
@@ -12,7 +13,7 @@ import { isFlowRun, issueHome, openFlowRuns, runFilesOf } from './runs/facts.mts
 import { startFlowRun } from './runs/start.mts';
 import { TRIAGE_QUESTION } from './runs/triage.mts';
 import { chainHeld } from './select/chains.mts';
-import { textToOwner, createLabels, labelerOf, type LabelRun, labelRunBranch, labelRunOf, takenIn, taskRisk } from './select/issue-reads.mts';
+import { textToOwner, createLabels, labelerOf, labelledIssues, type LabelRun, labelRunBranch, labelRunOf, takenIn, taskRisk } from './select/issue-reads.mts';
 import { pollTracker } from './select/ready-issues.mts';
 
 export { flowEnded, flowHooks, settleFlowRuns } from './runs/ended.mts';
@@ -44,7 +45,7 @@ export function pollLabelRuns(role: LabelRun, repo: string, clone: () => string,
   createLabels(repo, [[label, role === 'refine' ? 'A CedarLoom run refines its text, then takes this label off' : 'Shaped by a CedarLoom flow run']], poll);
   const taken = takenIn(repo);
   // shortcut: the newest 100 such issues only; page through gh api once a repository keeps more.
-  const issues = trackerOf(repo).list(repo, { state: 'open', label, limit: 100 })
+  const issues = labelledIssues(repo, label)
     .filter((i) => !taken.has(i.number) && !i.labels.some((l) => held.some((name) => sameLabel(l.name, name))));
   if (!issues.length) return note(poll, `${repo} ${role} issues`, 'none');
   const labeler = labelerOf(repo, label, poll);
@@ -65,7 +66,13 @@ export function pollLabelRuns(role: LabelRun, repo: string, clone: () => string,
       continue;
     }
     const branch = labelRunBranch(role, n);
-    const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk: taskRisk(repo, has), labels: has, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox, files: [], config: cfg }, flowHooks);
+    let runId: string;
+    // A flow that cannot run here holds this issue alone, its label kept.
+    try { runId = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk: taskRisk(repo, has), labels: has, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox, files: [], config: cfg }, flowHooks); } catch (e) {
+      if (!(e instanceof FlowValidationError)) throw e;
+      noteHeld(poll, at, `no ${role} run: not started: ${e.message}`);
+      continue;
+    }
     const run = reduceRun(runId, readJournal(runId).events);
     if (run.status === 'ended') { note(poll, at, `no ${role} run: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`); continue; }
     record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, at);
@@ -105,7 +112,7 @@ export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
   const tracked = (n: number) => poll.jobs.some((j) => !j.handled && j.issue === n && sameRepo(homeOf(j), repo))
     || open.some((r) => (r.issue === n || r.batch?.issues.includes(n)) && sameRepo(issueHome(r), repo)) || chained.has(n)
     || Object.hasOwn(poll.takes.claims, key(repo, n));
-  for (const { number: n } of tracker.list(repo, { state: 'open', label: names.session, limit: 100 })) {
+  for (const { number: n } of labelledIssues(repo, names.session)) {
     if (tracked(n)) continue;
     try {
       const labelled = labelTimes(repo, n, true)('labeled', names.session);
