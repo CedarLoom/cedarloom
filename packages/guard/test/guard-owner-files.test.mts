@@ -111,6 +111,18 @@ test('guard: a write of the hooks\' compiled code is refused through the XDG var
   }
 });
 
+test('guard: the watcher\'s usage caps and its record of the last worker without a sandbox are owner files, its other state is not', async (t) => {
+  const { state, write, shell } = owner(t, false);
+  for (const name of ['caps.json', 'unsandboxed.json']) {
+    const file = join(state, 'watcher', name);
+    assert.match(await write(file) ?? '', REFUSED, name);
+    for (const command of [`echo '{}' > ~/.local/state/cedarloom/watcher/${name}`, `cd ~/.local/state/cedarloom/watcher && rm ${name}`, `cp x "$XDG_STATE_HOME/cedarloom/watcher/${name}"`]) assert.match(await shell(command) ?? '', REFUSED, command);
+    assert.equal(await shell(`cat ~/.local/state/cedarloom/watcher/${name}`), null, name);
+  }
+  assert.equal(await write(join(state, 'watcher', 'notes.json')), null);
+  assert.equal(await shell('tail -n 20 ~/.local/state/cedarloom/watcher/watcher.log > last.txt'), null);
+});
+
 test('guard: a file tool\'s path in OpenCode\'s local environment is judged as the file of this machine', async (t) => {
   const { files, ask, home } = owner(t, false);
   for (const path of [`local:${files[0]}`, 'local:~/.config/cedarloom/cedarloom.json', `local:${files[2]}`]) {
