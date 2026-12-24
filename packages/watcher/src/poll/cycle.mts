@@ -23,7 +23,7 @@ import { pollLeftover } from '../runs.mts';
 import { clearEndedRuns } from '../runs/end.mts';
 import { flowHooks, settleFlowRuns } from '../runs/ended.mts';
 import { ALERT_POLL } from '../select/alert-runs.mts';
-import type { HostAnswers } from '../stored.mts';
+import type { HostAnswers } from '@cedarloom/contracts/tracker';
 import { expireRefusals, NO_RESULT_ENDS, QUEUE_READ, readCaps, scopesNow, startAll, workersByAgent } from '../starts.mts';
 import { pollJobs } from './job-poll.mts';
 import { crashed, type JobsPoll } from './jobs.mts';

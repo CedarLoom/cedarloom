@@ -1,7 +1,7 @@
 // What a poll leaves for the cedarloom command: pulls.json, notes.json and heartbeat.json.
 import { notifyUrl, send } from '@cedarloom/providers/notify/registry';
 import { type Config, HEARTBEAT, log, type Memory, message, notes, NOTES, type PolledEntry, type PolledRepo, PULLS, readJson, writeJson } from '../common.mts';
-import type { HostAnswer, HostAnswers } from '../stored.mts';
+import type { HostAnswer, HostAnswers } from '@cedarloom/contracts/tracker';
 import type { Pr } from './pull-request.mts';
 
 // With notify.heartbeat in the user config, one GET to that URL after a finished poll, to `<url>/fail` while a machine incident is

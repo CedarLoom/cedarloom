@@ -330,6 +330,12 @@ export type PageRead = {
   facts?: ProjectFacts;
   file?: string | null | false;
 };
+// The host's answers the watcher keeps in pulls.json for what is only shown (packages/watcher/src/records/page-answers.mts): each under the call that gives
+// it, so the cedarloom command takes one in place of the same call.
+// of: the state of what it depends on as it was read; a poll that finds it unchanged keeps the answer.
+export type HostAnswer = { at: string; value: unknown; of?: string };
+export type HostAnswers = Record<string, HostAnswer>;
+export const answerKey = (capability: string, operation: string, args: unknown[]) => `${capability} ${operation} ${JSON.stringify(args)}`;
 // A pull request found by its state, head or author: url its page; closedAt null while open.
 export type PullRequestRef = { number: number; title: string; url: string; headRefName: string; headRefOid: string; isCrossRepository: boolean; labels: { name: string }[]; createdAt: string; closedAt: string | null };
 

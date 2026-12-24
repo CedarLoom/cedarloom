@@ -2,7 +2,7 @@
 // answered from there. A command that decides or changes something never calls takeStored, so its calls reach the host.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type HostAnswer, answerKey } from '@cedarloom/watcher/stored';
+import { answerKey, type HostAnswer } from '@cedarloom/contracts/tracker';
 import { type Capability, changedAt } from './host.mts';
 import { hostEach, stateFolder } from './plugin.mts';
 import { LOCAL_TTL, PULLS_TTL } from './polled-pulls.mts';

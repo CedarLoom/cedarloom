@@ -1,13 +1,12 @@
 // The host's answers for what the pages and the listing commands show of a repository beside its open pull requests, kept in pulls.json
-// (stored.mts). No decision of the watcher reads them. An answer carries the time it was last known to hold: that of its read, or of a
+// (HostAnswer in contracts/tracker). No decision of the watcher reads them. An answer carries the time it was last known to hold: that of its read, or of a
 // later poll that saw nothing it depends on change.
 import { createHash } from 'node:crypto';
 import { REPOSITORY } from '@cedarloom/hosts/host';
-import type { PageAsk, PageRead } from '@cedarloom/contracts/tracker';
+import { answerKey, type HostAnswers, type PageAsk, type PageRead } from '@cedarloom/contracts/tracker';
 import { openQuestion } from '@cedarloom/shared/question';
 import { checkedPull } from '../branch-check.mts';
 import { HOUR, labelsOf, log, message, namesOf, note, notes, ownRepository, type Poll, readJson, READY, repositoryOf, sameLabel, trackerOf } from '../common.mts';
-import { type HostAnswers, answerKey } from '../stored.mts';
 import type { Pr } from './pull-request.mts';
 import { readPulls } from './pulls.mts';
 
@@ -20,7 +19,7 @@ const PART = 20;
 function shownItems(repo: string, poll: Poll, ready: Record<string, { issues?: { number: number }[] }>): number[] {
   const at = `${repo.toLowerCase()}#`;
   const held = [...notes.values()].filter((n) => n.hold !== null && n.key.toLowerCase().startsWith(at)).map((n) => Number(n.key.slice(at.length)));
-  const jobs = poll.jobs.flatMap((j) => (!j.handled && j.repo.toLowerCase() === repo.toLowerCase() ? [j.issue, j.pr] : []));
+  const jobs = poll.jobs.flatMap((j) => (!j.handled && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() ? [j.issue, j.pr] : []));
   const listed = (ready[repo.toLowerCase()]?.issues ?? []).map((i) => i.number);
   return [...new Set([...held, ...jobs, ...listed])].filter((n): n is number => Number.isInteger(n) && (n as number) > 0);
 }

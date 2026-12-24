@@ -13,7 +13,7 @@ import { type Notice, notice } from '@cedarloom/contracts/notify';
 import { type Agent } from '@cedarloom/hosts/registry';
 import { type Lines } from '@cedarloom/hosts/agent/contract';
 import type { SessionLink } from '@cedarloom/contracts/session';
-import { type Check, type CheckState, type OwnedRepository, type StoppedJob } from '@cedarloom/contracts/tracker';
+import { type Check, type CheckState, type HostAnswers, type OwnedRepository, type StoppedJob } from '@cedarloom/contracts/tracker';
 import type { OwnBranchRules } from '@cedarloom/contracts/tracker-rules';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { type Flow } from '@cedarloom/config/flow';
@@ -30,7 +30,6 @@ import { logger, parsed as parsedLine, type Level, type LogLevel } from '@cedarl
 import { agentPost } from '@cedarloom/shared/thread';
 import { levelFor, Refused, resolveConfig, type Action, type Answers, type DecisionTarget, type ReviewFindings, type OwnerPaths, type ActionScope, type Scoped, type Grades, type Labels, type Reviewer as ConfigReviewer, type TrackerEntry } from '@cedarloom/config/config';
 import type { DiskUse } from './disk-use.mts';
-import type { HostAnswers } from './stored.mts';
 import { type Pull } from './events.mts';
 import { type Incident } from './machine.mts';
 import { type Limits, type Mode, modeOf, type Priority, type Scope, type Source, type Start, type Watch } from '@cedarloom/shared/order';
@@ -527,7 +526,7 @@ const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'] as co
 // handled: the open pull requests this cycle did not skip or merge, or failed to read, which the change probe reads
 // (events.mts).
 // Per repository in pulls.json: when it was polled and, when its config was read, the fields cedarloom todo reads of it.
-// answers: the host's answers the pages need of it (stored.mts).
+// answers: the host's answers the pages need of it (HostAnswer in contracts/tracker).
 export type PolledEntry = { polled: string; merge?: boolean; sensitivePaths?: string[]; ownerPaths?: OwnerLists; reviewBots?: string[]; answers?: HostAnswers };
 export type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
 // caps: the owner's caps this poll read (caps.mts). begun: when this poll began. pulls: each repository read this poll, for pulls.json.
