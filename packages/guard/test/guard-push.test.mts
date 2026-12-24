@@ -68,3 +68,10 @@ test('guard push: where the host\'s shell keeps its folder, a bare name that is 
   for (const command of ['git push', 'git push -u origin topic', 'git push origin HEAD', 'git push origin HEAD:refs/heads/new', 'git push origin HEAD:new', 'git switch -c feat/a && git push -u origin feat/a', 'git checkout -q -b new && git commit --allow-empty -m "a; b" && git push -u origin new 2>&1 | tail -1', 'git checkout -b new && git add -A && git commit -m "$(cat <<\'EOF\'\nfeat: a push\n\nb; c\nEOF\n)" && git push -u origin new && gh pr create --body "$(date)"', ...[' || echo "push failed"', '; echo "push done"', '; printf "exit %s, push" "$?"', '; echo "exit $?"', '; rm -f "$TMPDIR/a"', '; ls "$X" | grep "git push"', '; git stash push', ' && cd .. && npm test', ' && git -C .. log -1'].map((after) => `git checkout -b new && git push -u origin new${after}`), ...['cd "$(git rev-parse --show-toplevel)" && ', '[ -n "$X" ] && ', 'node --test test/push.test.mjs && ', 'sed -i "" "s/a/b/" src/git-push.mts && ', 'cat > a.md <<\'EOF\'\nRun git push.\nEOF\n'].map((before) => `${before}git checkout -b new && git push -u origin new`), 'git branch -M trunk && git push -u origin trunk', 'git push origin topic~1:topic', `git push origin ${'a'.repeat(40)}:topic`, `cd ${session} && git push origin v1.0.0`, `git -C ${session} push origin v1.0.0`]) assert.equal(await decide(session, command, kept), null, command);
   assert.equal(await decide(session, 'git push origin v1.0.0'), null);
 });
+
+test('guard push: each command reads the settings of its repository anew', async () => {
+  const changed = repository();
+  assert.equal(await decide(changed, 'git push origin main'), null);
+  execFileSync('git', ['-C', changed, 'config', 'push.followTags', 'true']);
+  assert.match(await decide(changed, 'git push origin main') ?? '', RELEASE);
+});
