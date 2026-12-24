@@ -39,6 +39,8 @@ interface Reads<T> {
   loaded: boolean;
   /** The error of a read that threw in the background, after the first answer or a change, for the next request to throw. */
   thrown: { error: unknown } | undefined;
+  /** Takes the error of a read a change retired, which must not overwrite `thrown`. */
+  retiredLog: ((error: unknown) => void) | undefined;
 }
 
 const noReads = <T>(): Reads<T> => ({
@@ -49,6 +51,7 @@ const noReads = <T>(): Reads<T> => ({
   generation: 0,
   loaded: false,
   thrown: undefined,
+  retiredLog: undefined,
 });
 
 // The server's error handler logs it, which the refusal api.internal points to.
@@ -108,6 +111,7 @@ const retire = <T>(reads: Reads<T>, stored: StoredAnswer<T>, log: (error: unknow
   reads.generation += 1;
   reads.running = undefined;
   reads.loaded = true;
+  reads.retiredLog = log;
   stored.drop();
   logThrown(reads, log);
 };
@@ -134,14 +138,12 @@ export const lastAnswer = <T>(
 ): Remembered<T> => {
   const reads = noReads<T>();
   const fresh = freshRead(reads, read, now, stored);
-  // Logger set by reset and renew so a retired in-flight background read that later rejects is logged rather than overwriting thrown.
-  let retiredLog: ((error: unknown) => void) | undefined;
   // A read after the last answer, whose refusal or error shows with it.
   const after = (): Promise<unknown> => {
     const current = reads.generation;
     return fresh().catch((error: unknown) => {
       if (reads.generation === current) reads.thrown = { error };
-      else retiredLog?.(error);
+      else reads.retiredLog?.(error);
     });
   };
   const ageOf = (at: number): number => Math.floor((now() - at) / 1000);
@@ -149,7 +151,12 @@ export const lastAnswer = <T>(
     rethrow(reads);
     load(reads, now, stored);
     const due = reads.running === undefined && now() - reads.ended >= minAge;
-    if (reads.last === undefined) return first(reads, due, fresh);
+    if (reads.last === undefined) {
+      const { generation } = reads;
+      const kept = await first(reads, due, fresh);
+      // A change meanwhile retired that read, so its answer may be the state before the change.
+      return reads.generation === generation ? kept : answer(maxAge);
+    }
     if (ageOf(reads.last.at) > maxAge && (due || reads.running !== undefined)) {
       // An answer older than the request takes waits for the read that renews it, whose error throws here, and for the one
       // that a change meanwhile started in its place.
@@ -166,12 +173,10 @@ export const lastAnswer = <T>(
   };
   return Object.assign(answer, {
     renew: async (log: (error: unknown) => void): Promise<void> => {
-      retiredLog = log;
       retire(reads, stored, log);
       await after();
     },
     reset: (log: (error: unknown) => void): void => {
-      retiredLog = log;
       retire(reads, stored, log);
       reads.last = undefined;
       reads.failure = null;

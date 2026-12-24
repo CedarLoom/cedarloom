@@ -331,12 +331,16 @@ describe('a read that a failure or a change ends', () => {
 });
 
 describe('a request whose read a change interrupts', () => {
-  it('a read of the projects that a pause interrupts takes the list read after the pause', async () => {
+  it.each([
+    ['the first list', 0],
+    ['a list a minute old', 61_000],
+  ])('a read of the projects that a pause interrupts takes the list read after the pause, with %s', async (_, age) => {
     const before = Promise.withResolvers<string>();
-    const lists: (string | Promise<string>)[] = [IN_APP[LIST], before.promise, JSON.stringify({ repos: [] })];
+    const all = [IN_APP[LIST], before.promise, JSON.stringify({ repos: [] })];
+    const lists = age === 0 ? all.slice(1) : all;
     const { send, later } = await served({ [LIST]: lists, 'cedarloom pause acme/app': 'paused\n' });
-    await send('GET', '/api/watcher/repos');
-    later(61_000);
+    if (age > 0) await send('GET', '/api/watcher/repos');
+    later(age);
     const projects = send('GET', '/api/projects');
     await expect.poll(() => lists.length).toBe(1);
     await send('POST', '/api/watcher/pause', { repo: 'acme/app' });
