@@ -34,6 +34,6 @@ test('copilot adapter: a refusal is passed on with and without a rule id, and sa
     return permissionDecisionReason!.includes('start it with cd');
   };
   for (const reason of [undefined, 'refused', 'refused a push it cannot read', 'refused [github-merge]', '[guard-files] is not at the end']) assert.equal(answered(reason), false, reason);
-  for (const reason of ['x [git-push-unread]', 'x [guard-files]', 'x [guard-switch]', 'x [owner-files]', 'could not check this command (more than 9 paths), so it is refused. [guard-error]']) assert.equal(answered(reason), true, reason);
+  for (const reason of ['x [git-push-unread]', 'x [guard-files]', 'x [guard-switch]', 'x [guard-shell]', 'x [owner-files]', 'could not check this command (more than 9 paths), so it is refused. [guard-error]']) assert.equal(answered(reason), true, reason);
   assert.equal(answered('x [guard-files]', 'edit'), false);
 });

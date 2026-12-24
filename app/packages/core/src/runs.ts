@@ -153,6 +153,18 @@ export const RunShow = z.object({
         // the verdict of a flow point step, which counts none.
         findings: FindingCounts.optional(),
         raised: FindingCounts.optional(),
+        // The findings the counts count, at most 50 of them; only `run show` gives them.
+        items: z
+          .array(
+            z.object({
+              severity: z.string(),
+              file: z.string(),
+              line: z.int().positive().nullable(),
+              text: z.string(),
+              taken: z.boolean(),
+            }),
+          )
+          .optional(),
       }),
     ),
     artifacts: z.array(

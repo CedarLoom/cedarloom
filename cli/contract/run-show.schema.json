@@ -403,6 +403,45 @@
                   "important",
                   "minor"
                 ]
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "severity": {
+                      "type": "string"
+                    },
+                    "file": {
+                      "type": "string"
+                    },
+                    "line": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "taken": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "severity",
+                    "file",
+                    "line",
+                    "text",
+                    "taken"
+                  ]
+                }
               }
             },
             "required": [

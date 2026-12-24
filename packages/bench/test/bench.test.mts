@@ -177,8 +177,9 @@ if (n === 1) {
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'add done']);
   writeFileSync('.cedarloom/pull-request.json', JSON.stringify({ title: 'Add done', fields: { summary: 'Adds done.', changes: [{ before: 'No done.', after: 'done.' }], closes: ['none'], done: [{ status: 'met', item: 'done', evidence: 'test -f done' }], risk: 'Low: one file.', merge: ['Alignment: low - as asked.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - the check fails.'] } }));
 } else if (n !== 3) {
-  const found = n === 2 ? '0,1,0' : '0,0,0';
-  execFileSync(process.execPath, [process.env.REVIEW_MTS, 'verdict', 'origin/main', '--risk', 'elevated', '--reviewer', 'fake', '--findings', found, '--raised', found]);
+  const found = require('node:path').join(require('node:os').tmpdir(), 'findings-' + process.pid + '.json');
+  writeFileSync(found, JSON.stringify(n === 2 ? [{ id: 'fake-1', severity: 'Important', file: 'done', line: 1, text: 'not done', taken: true }] : []));
+  execFileSync(process.execPath, [process.env.REVIEW_MTS, 'verdict', 'origin/main', '--risk', 'elevated', '--reviewer', 'fake', '--findings', found]);
 }
 writeFileSync('.cedarloom/result.json', JSON.stringify({ summary: 'session ' + n }));
 process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: 'bench-' + n, plugins: [{ name: 'cedarloom' }] }) + '\n');

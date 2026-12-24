@@ -130,7 +130,8 @@ export async function run(level: LogLevel) {
       const due = asked ? 'asked' : cleanupDue(memory.cleaned, cfg.watch.cleanupTime, Date.now(), freeAt(homedir()), DISK_FLOOR);
       if (due) {
         memory.cleaned = Date.now();
-        try { cleanup(repos, cfg.daysKept, cfg.monitor.scripts, cfg.containerEngine, due); } catch (e) { log(`cleanup failed: ${message(e)}`, 'error'); }
+        // Not awaited: it ends by measuring the disk, which can take minutes.
+        void cleanup(repos, cfg.daysKept, cfg.monitor.scripts, cfg.containerEngine, due).catch((e) => log(`cleanup failed: ${message(e)}`, 'error'));
         if (cfg.monitor.issues && due !== 'low disk') try { log(`health notices: ${fileHealthIssues(cfg, memory)}`); } catch (e) { log(`health notices not filed: ${message(e)}`, 'warn'); }
         try {
           const gone = retain(DIR, join(DIR, '..'), new Date(Date.now() - cfg.watch.logDays * 24 * HOUR).toISOString());
