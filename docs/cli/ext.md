@@ -64,12 +64,12 @@ Runs a command or action declared in the approved extension's `cedarloom-extensi
 - Passes only an allowlist of environment variables (`PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TZ`, plus `GIT_TERMINAL_PROMPT=0`); no GitHub, agent or provider tokens are forwarded.
 - Passes the extension's validated settings from `$XDG_STATE_HOME/cedarloom/extensions/settings.json` (or `{}` when unset) as JSON on stdin.
 - Runs the process in its own process group, kills the group when the command finishes, times out (30 seconds) or exceeds the stdout cap (1 MiB), or when `ext run` gets `SIGINT`, `SIGTERM` or `SIGHUP`, and refuses non-JSON or schema-failing output.
-- An action that declares `timeout` (1 to 3600 seconds) runs up to it and prints JSON lines as they come: `{"progress": text}`, `{"ask": text}` and, last, `{"output": value}`, its checked output. Where it declares `reply`, each line on standard input must be JSON that passes `reply`, and is passed on to it ([Long-running actions](../../site/docs/extensions.mdx#long-running-actions)).
+- An action that declares `timeout` (1 to 3600 seconds) runs up to it and prints JSON lines as they come: `{"progress": text}`, `{"ask": text}` and, last, `{"output": value}`, its checked output. Where it declares `reply`, each line on standard input must be JSON that passes `reply`, and is passed on to it ([Long-running actions](../../site/docs/extensions/reference.mdx#long-running-actions)).
 - These limits are not a sandbox: the process runs as you, with your files and your network.
 
 ## `cedarloom ext view <id> <view> [--json]`
 
-Prints the data of a view of an approved extension as `ext run` prints its command's output, for the app to draw ([Scheduled refreshes](../../site/docs/extensions.mdx#scheduled-refreshes)).
+Prints the data of a view of an approved extension as `ext run` prints its command's output, for the app to draw ([Scheduled refreshes](../../site/docs/extensions/reference.mdx#scheduled-refreshes)).
 
 - For a view with `refresh`, it prints the output the watcher's last refresh kept in `$XDG_STATE_HOME/cedarloom/extension-views/<id>/<view>.json` while that is younger than twice the interval and of the approved commit and settings that are current.
 - Otherwise, and for a view without `refresh`, it runs the view's command at once with the `ext run` checks and limits, holding the store's lock, and waits up to 45 seconds for a change of the store or a refresh to finish; a view with `refresh` keeps that output.
