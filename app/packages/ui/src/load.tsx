@@ -8,12 +8,13 @@ import { relativeText, useNow } from './when.tsx';
 
 export type Answer<T> = { response: Response } & ({ data: T; error?: never } | { data?: never; error: Refusal });
 
-// An answer the server gave from memory: when its read ended, when it arrived and, when the read after it failed, why.
+// An answer the server gave from memory: when its read ended, when it arrived, when the read after it failed, why, and whether a newer one is being read.
 interface Kept {
   at: number;
   arrived: number;
   failure: string | null;
   refusal: Refusal | null;
+  reading: boolean;
 }
 
 // The refusal the server sent as URI-encoded JSON; one that does not decode is none.
@@ -36,7 +37,7 @@ const keptOf = ({ headers }: Response, arrived: number): Kept | null => {
   if (age === null || !/^\d+$/.test(age)) return null;
   const header = headers.get('cedarloom-failure');
   const { failure, refusal } = header === null ? { failure: null, refusal: null } : keptFailure(header);
-  return { at: arrived - Number(age) * 1000, arrived, failure, refusal };
+  return { at: arrived - Number(age) * 1000, arrived, failure, refusal, reading: headers.has('cedarloom-reading') };
 };
 
 /** An answer as it arrived, with its age when it came from the server's memory. */
@@ -74,11 +75,16 @@ export interface Asked<T> {
 /** An answer as it shows, and how to ask for it again while it stays. */
 export type Renewed<T> = Asked<T> & { refresh: () => void };
 
+// How long until a page asks again for an answer the server is reading anew.
+// shortcut: a timer while that read runs, an event of the server once the watcher's store sends one.
+const READING_MS = 3000;
+
 /**
  * The answer of `request` under `queryKey` in the cache the views share, sent unless `request` is null: a view that
  * mounts shows the answer of the same key at once and asks again in the background, and views that ask at once share
  * one request. With `every`, it asks again every that many milliseconds while the page is visible, and once the page
- * shows when it was due. `refresh` asks at once while the answer stays; `again` drops it and asks at once.
+ * shows when it was due. While the server reads a newer answer than the one it gave, it asks again until that one arrives.
+ * `refresh` asks at once while the answer stays; `again` drops it and asks at once.
  */
 export const useAnswer = <T,>(
   queryKey: QueryKey,
@@ -92,7 +98,7 @@ export const useAnswer = <T,>(
     enabled: request !== null,
     ...(request !== null && { queryFn: async (): Promise<Received<T>> => received(await request()) }),
     staleTime: every ?? 0,
-    refetchInterval: every ?? false,
+    refetchInterval: ({ state }) => (state.data?.kept?.reading === true ? READING_MS : (every ?? false)),
     refetchOnWindowFocus: every !== undefined,
   });
   return {
@@ -100,6 +106,32 @@ export const useAnswer = <T,>(
     again: () => void queries.resetQueries({ queryKey, exact: true }),
     refresh: query.refetch,
   };
+};
+
+/** A list's answer: until all of it arrives, `partial`, its rows with details still to come; `first`, the rows this view showed before it, for a list that keeps their order. */
+export type RowsFirst<T> = Renewed<T> & { partial: boolean; first: T | null };
+
+interface RowsReads<T> {
+  request: () => Promise<Answer<T>>;
+  rows: () => Promise<Answer<T>>;
+  some: (data: T) => boolean;
+  every?: number;
+}
+
+/**
+ * The answer of `request`, as `useAnswer` gives it, and until it arrives that of `rows`, which reads only local files. Rows
+ * that fail to load, or hold none by `some`, show as not there yet: `request` reads the same and says why it fails.
+ */
+export const useRowsFirst = <T,>(queryKey: QueryKey, { request, rows, some, every }: RowsReads<T>): RowsFirst<T> => {
+  const all = useAnswer(queryKey, request, every);
+  const local = useAnswer(['rows', ...queryKey], all.answered === null ? rows : null);
+  const [first, setFirst] = useState<T | null>(null);
+  const early = all.answered === null ? dataOf(local.answered) : null;
+  if (early === null || !some(early)) return { ...all, partial: false, first };
+  // An answer with an age is the whole one the server kept.
+  const partial = local.answered !== 'unreachable' && local.answered?.kept === null;
+  if (partial && first === null) setFirst(early);
+  return { ...all, answered: local.answered, partial, first };
 };
 
 /** The data of an answer that arrived without a refusal, else null. */
@@ -161,7 +193,7 @@ interface Placed {
  * An answer: `pending`, by default a loader that names what it `reads` when slow, until it arrives, then its data or
  * its refusal, or an alert with Try again when the server cannot be reached or answers with neither, placed by `failed`;
  * with `focus`, the alert takes the focus. Data from the server's memory shows its age, in an amber note when the read
- * after it failed.
+ * after it failed; `partial` data says in the same place what it still reads.
  */
 export const Shown = <T,>({
   answered,
@@ -169,27 +201,57 @@ export const Shown = <T,>({
   children,
   focus = false,
   reads,
+  partial,
   pending = <Pending reads={reads} />,
   failed = (alert) => alert,
 }: Placed &
   Asked<T> & {
+    partial?: boolean;
     children: (data: T) => ReactNode;
   }): ReactNode => {
   if (answered === null) return inPlace(pending);
-  if (answered === 'unreachable')
-    return inPlace(failed(<Failed message={text('ui.unreachable')} focus={focus} again={again} />));
+  const alert = <FailedAnswer answered={answered} again={again} focus={focus} />;
+  if (answered === 'unreachable') return inPlace(failed(alert));
   const { answer: shown, kept } = answered;
-  if (!shown.response.ok || shown.data === undefined) {
-    const parsed = Refusal.safeParse(shown.error);
-    const action = parsed.success ? <RefusalAction refusal={parsed.data} /> : undefined;
-    return inPlace(failed(<Failed message={refusalText(shown.error)} focus={focus} again={again} action={action} />));
-  }
+  if (!shown.response.ok || shown.data === undefined) return inPlace(failed(alert));
   // The same tree with and without the age, so the data's views keep their state when it shows.
   return (
     <>
-      {kept !== null && <Age kept={kept} />}
+      <Note kept={kept} partial={partial} reads={reads} />
       {children(shown.data)}
     </>
+  );
+};
+
+/** The alert of an answer that failed, with what its refusal offers and Try again; nothing for another. */
+export const FailedAnswer = ({ answered, again, focus = false }: Asked<unknown> & { focus?: boolean }): ReactNode => {
+  const message = failureOf(answered);
+  if (message === null) return null;
+  const parsed = Refusal.safeParse(answered === null || answered === 'unreachable' ? null : answered.answer.error);
+  const action = parsed.success ? <RefusalAction refusal={parsed.data} /> : undefined;
+  return <Failed message={message} focus={focus} again={again} action={action} />;
+};
+
+/** `children` once every read answered, one loader until then, and an alert for each failure, whose Try again asks each read it stopped. */
+export const Answers = ({ asked, children }: { asked: readonly Asked<unknown>[]; children: ReactNode }): ReactNode => {
+  if (asked.some(({ answered }) => answered === null)) return <Pending reads={undefined} />;
+  const failures = Map.groupBy(
+    asked.filter(({ answered }) => failureOf(answered) !== null),
+    ({ answered }) => failureOf(answered),
+  );
+  return (
+    <Stack gap="md">
+      {[...failures].map(([message, reads]) => (
+        <FailedAnswer
+          key={message}
+          answered={reads[0]?.answered ?? null}
+          again={() => {
+            for (const { again } of reads) again();
+          }}
+        />
+      ))}
+      {children}
+    </Stack>
   );
 };
 
@@ -210,6 +272,24 @@ export const Load = <T,>({
     {children}
   </Shown>
 );
+
+// The line above data: what `partial` rows still wait for or, in its place and as high, the age of an answer from memory.
+const Note = ({
+  kept,
+  partial = false,
+  reads,
+}: {
+  kept: Kept | null;
+  partial: boolean | undefined;
+  reads: Reads | undefined;
+}): ReactNode => {
+  if (!partial) return kept !== null && <Age kept={kept} />;
+  return (
+    <Text size="sm" c="dimmed" mb="md" role="status">
+      {reads === undefined ? text('ui.loading') : text('ui.reading', { reads })}
+    </Text>
+  );
+};
 
 // How old an answer from memory is; amber when the read after it failed.
 const Age = ({ kept }: { kept: Kept }): ReactNode => {

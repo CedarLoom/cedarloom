@@ -9,6 +9,8 @@ import type { OwnerPaths } from '@cedarloom/config/config';
 import { type Flow, type FlowStep, type Gate, GATE_FIELDS, type TransitionOutcome } from '@cedarloom/config/flow';
 import type { RunModels } from '@cedarloom/config/model-override';
 import { blockedPaths } from '@cedarloom/contracts/owner-paths';
+import type { TriggerKind } from '@cedarloom/contracts/trigger-events';
+import { GitFailed } from '@cedarloom/extensions/verify';
 import { DECISION_FILE, type DecisionGroup, type DecisionRecord, type DecisionStart } from '@cedarloom/flow/decisions';
 import type { LeafFlowStep } from '@cedarloom/flow/flow-exec';
 import { loadFlowById } from '@cedarloom/flow/flows';
@@ -26,7 +28,7 @@ export const ISSUE_BODY = 'issue-body';
 export const DRAFTS = 'drafts';
 // The other issues of a batch run, each with its title and body as the start read them.
 export const BATCH_ISSUES = 'batch-issues';
-// The kind of the record of a head the run's gates judged to stand by its verdicts (restand), named after that head.
+// The kind of the record of a head the run's merged gate judged to stand by its verdicts (restand), named after that head.
 export const HEAD_JUDGED = 'head-judged';
 // The longest text.mts runs on a step's end, which blocks the poll.
 export const TEXT_MS = 60_000;
@@ -119,6 +121,8 @@ export function alertsOf(state: RunState): { alerts: string[]; retries: number |
 // shortcut: the listing is held whole, up to sh's 64 MiB of output (about 700,000 files); stream it for larger trees.
 export const treeOf = (project: string, commit: string) => createHash('sha256').update(hookFreeGit(project)('-c', 'core.quotePath=true', 'ls-tree', '-r', '-t', '--full-tree', commit)).digest('hex');
 export const runSandbox = (state: RunState) => runStart(state).sandbox;
+// The first entry of a run's journal, which no later one changes; undefined without one.
+export const startedOf = (runId: string) => readJournal(runId).events.find((e) => e.event === 'run.started');
 // The drafts the run's newest step with drafts left; none without one.
 export function runDrafts(state: RunState): unknown[] {
   const art = state.artifacts.filter((a) => a.kind === DRAFTS).at(-1);
@@ -152,9 +156,14 @@ export const closingOf = (state: RunState, issue: number) => (state.tracker === 
 export const run = promisify(execFile);
 
 export const isFlowRun = (runId: string) => runId.startsWith('flow-');
-// Whether the run, or the pick for a pull request without one, follows a builtin or user template that runs no review at any class (noReviews): the review gate and the review follow-up skip its pull request. A template that does not load keeps the gate.
-export const runsNoReviews = ({ template }: Pick<RunState, 'template'>): boolean => {
-  try { return loadFlowById(template ?? '', { project: null, owner: true }).template.noReviews === true; } catch { return false; }
+// Whether the run follows a builtin, extension or user template that runs no review at any class (noReviews): the review gate and the review
+// follow-up skip its pull request. A template that does not load keeps the gate, and so does an extension's whose commit is another one than
+// the run followed: approving a version that skips reviews takes none from an older pull request.
+export const runsNoReviews = ({ template, planHash }: Pick<RunState, 'template' | 'planHash'>): boolean => {
+  try {
+    const now = loadFlowById(template ?? '', { project: null, owner: true });
+    return now.template.noReviews === true && (now.layer !== 'extension' || now.planHash === planHash);
+  } catch { return false; }
 };
 // The run's worktree, beside the runs folder, so a worker in it never reaches the run's journal.
 export const flowWorktree = (runId: string) => join(dirname(runsRoot()), 'flow-worktrees', runId);
@@ -174,7 +183,7 @@ export function recordJson(runId: string, name: string, kind: string, step: stri
 }
 
 // Hooks of a run's advance: ended gets the state of a run that ended; untrusted says why a gate's decision in the journal may not be the
-// owner's alone (a worker that could write the journal ran without a sandbox since the run started), or null. A run with no forge, as a
+// owner's alone (a worker that could write the journal ran without a sandbox since the run started), or null (trust.mts). A run with no forge, as a
 // bench flow run: pullRequest decides each step that reads the run's pull request in place of its push and checks, and approve each
 // owner gate in place of its owner. appBot: the App bot's login, null without one, undefined while unread.
 export type FlowHooks = {
@@ -218,9 +227,9 @@ export type FlowStart = {
   // Whether branch is on origin: the run then continues it from its head, fetched.
   continues?: boolean | undefined;
   // The run's id (newFlowRunId), where the caller names it before the start; a new one otherwise. trigger: the flow trigger that started
-  // it and the key of the event it fired on (trigger-runner.mts), which its run.started records.
+  // it, the event it fired on and that event's key (trigger-runner.mts), which its run.started records.
   runId?: string | undefined;
-  trigger?: { name: string; dedupKey: string } | undefined;
+  trigger?: { name: string; event: TriggerKind; dedupKey: string } | undefined;
   // The run this one follows, where a run.ended trigger chains it (trigger-runner.mts), and its depth in the chain, from 1.
   chain?: { parentRunId: string; depth: number } | undefined;
   // Where the run is a link of a flow chain: the chain's id and the flows still to run after this one. A start that names a chain as its
@@ -246,8 +255,10 @@ export const newFlowRunId = () => `flow-${Date.now()}-${randomBytes(4).toString(
 export class Unread extends Error {}
 export type Pushed = Extract<JournalEvent, { event: 'pr.pushed' }>;
 export const lastPush = (runId: string) => readJournal(runId).events.findLast((e): e is Pushed => e.event === 'pr.pushed');
+// Throws e on where it is a failed git of an extension's store: that says nothing of the run, so no catch takes it for the end of a step.
+export const rethrowGit = (e: unknown): void => { if (e instanceof GitFailed) throw e; };
 export const read = <T,>(what: string, f: () => T): T => { try { return f(); } catch (e) { throw new Unread(`${what} not read: ${message(e)}`); } };
-// The head the run's gates last judged to stand (restand), which the poll merges the run's pull request at; null before one did. A head
+// The head the run's merged gate last judged to stand (restand), which the poll merges the run's pull request at; null before one did. A head
 // the run's pull request holds in its place, as a follow-up left it, the poll leaves to the run, which judges it or reviews it again.
 export const mergeHead = (state: Pick<RunState, 'artifacts'>): string | null => state.artifacts.findLast((a) => a.kind === HEAD_JUDGED)?.name.slice(HEAD_JUDGED.length + 1) ?? null;
 

@@ -1,10 +1,11 @@
 import './top-bar.css';
-import type { AttentionThresholds, SetupChecks, UsageReport, WatcherRuns } from '@cedarloom/core';
+import type { AccountsReport, AttentionThresholds, SetupChecks, UsageShows, WatcherRuns } from '@cedarloom/core';
 import { Anchor, Drawer, Group, Loader, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from '@tanstack/react-router';
 import { Bell, Play, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { accountText, noWindows, windowText } from './account-text.ts';
 import type { Api } from './api.ts';
 import { AttentionFailures, GroupChips, Problems, useAttention, useAttentionCount } from './attention.tsx';
 import { NeverBanner } from './never-banner.tsx';
@@ -20,7 +21,7 @@ import { OwnerRepoList } from './owner-list.tsx';
 import { clockText } from './task-format.ts';
 import { TopChip } from './top-chip.tsx';
 import { type ShownVendor, USAGE_TONE, UsageCard } from './usage-card.tsx';
-import { useUsage } from './usage-lines.tsx';
+import { useAccounts } from './use-accounts.ts';
 import { usageText, useUsageShows } from './usage-shows.tsx';
 import { type VendorUsage, vendorUsage } from './vendor-usage.ts';
 import type { WatchedRepos } from './watched-repos.ts';
@@ -151,26 +152,38 @@ const WatcherHint = ({ client, watched }: { client: Api; watched: WatchedRepos }
 // Agent names are proper nouns in every language.
 const nameOf = (agent: string): string => `${agent.charAt(0).toUpperCase()}${agent.slice(1)}`;
 
-// The free state's argument: no while the agent may run, near close to a line, else its reset time, or limited
-// without one.
-const untilOf = (tone: VendorUsage['tone'], until: string | null, now: number): string => {
+// The free state's argument: no while the agent may run, near close to a line, its reset time, limited without one, keys
+// where every account pays per use, or unknown without a reading.
+const untilOf = ({ tone, until, accounts }: VendorUsage, now: number): string => {
+  if (tone === 'unknown')
+    return accounts.length > 0 && accounts.every(({ kind }) => kind === 'api-key') ? 'keys' : 'unknown';
   if (tone !== 'limited') return tone === 'ok' ? 'no' : 'near';
   return until === null ? 'limited' : clockText(until, now);
 };
 
-// Agents by their tone, the most constrained first.
-const RANK: Record<VendorUsage['tone'], number> = { limited: 0, near: 1, ok: 2 };
+// Agents by their tone, the most constrained first, those without a reading last.
+const RANK: Record<VendorUsage['tone'], number> = { limited: 0, near: 1, ok: 2, unknown: 3 };
 
-// The agents with any use in a window, each with its free state; a reading past every reset holds none, so it shows nothing.
-const shownVendors = (usage: UsageReport, nearPoints: number, now: number): ShownVendor[] =>
-  vendorUsage(usage, nearPoints, now)
-    .filter(({ accounts }) => accounts.some(({ fiveHour, sevenDay }) => fiveHour.pct > 0 || sevenDay.pct > 0))
-    .map((vendor) =>
-      Object.assign(vendor, {
-        state: text('ui.top.free', { name: nameOf(vendor.agent), until: untilOf(vendor.tone, vendor.until, now) }),
-        numbers: IN_NUMBERS.has(vendor.agent),
-      }),
-    );
+// Each agent of the user config with its state.
+const shownVendors = (usage: AccountsReport, nearPoints: number, now: number): ShownVendor[] =>
+  vendorUsage(usage, nearPoints, now).map((vendor) =>
+    Object.assign(vendor, {
+      state: text('ui.top.free', { name: nameOf(vendor.agent), until: untilOf(vendor, now) }),
+    }),
+  );
+
+// What a screen reader hears of an agent: its state, then each account's windows, or why there are none.
+const spoken = ({ agent, state, why, accounts }: ShownVendor, shows: UsageShows): string[] => [
+  why === null ? state : `${state}: ${why}`,
+  ...accounts.flatMap((usage) => {
+    const account = accountText(usage);
+    if (usage.windows.length === 0) return [`${text('ui.usage.series', { agent, account })}: ${noWindows(usage)}`];
+    return usage.windows.map(({ window, pct, line }) => {
+      const value = text('ui.usage.value', { use: usageText(pct, shows), line: usageText(line, shows, 1) });
+      return `${text('ui.usage.meter', { agent, account, window })}: ${value}`;
+    });
+  }),
+];
 
 /**
  * One usage chip of a fixed width for every agent: the most constrained agent, the first on a tie; its tooltip holds a
@@ -179,45 +192,31 @@ const shownVendors = (usage: UsageReport, nearPoints: number, now: number): Show
 const UsageGauge = ({ client }: { client: Api }): ReactNode => {
   const now = useNow();
   const shows = useUsageShows();
-  const usage = dataOf(useUsage(client).answered);
+  const usage = dataOf(useAccounts(client).answered);
   const thresholds = dataOf(useAnswer(['thresholds'], () => client.GET('/api/thresholds')).answered);
   const vendors = usage === null || thresholds === null ? [] : shownVendors(usage, thresholds.usageNearPoints, now);
   const shown = vendors.toSorted((a, b) => RANK[a.tone] - RANK[b.tone])[0];
   if (shown === undefined) return <span className="top-usage" aria-hidden />;
-  const { agent, best, tone, state, numbers } = shown;
-  const lines = vendors.flatMap((vendor) => [
-    vendor.state,
-    ...vendor.accounts.flatMap(({ account, fiveHour, sevenDay }) =>
-      (['fiveHour', 'sevenDay'] as const).map((window) => {
-        const { pct, line } = window === 'fiveHour' ? fiveHour : sevenDay;
-        const value = text('ui.usage.value', { use: usageText(pct, shows), line: usageText(line, shows, 1) });
-        return `${text('ui.usage.meter', { agent: vendor.agent, account, window })}: ${value}`;
-      }),
-    ),
-  ]);
+  const { agent, best, tone, state } = shown;
+  const uses = best?.windows.map((use) => windowText(use, shows));
   return (
     <TopChip
       tone={USAGE_TONE[tone]}
-      label={
-        numbers
-          ? text('ui.top.usage', {
-              name: nameOf(agent),
-              five: usageText(best.fiveHour.pct, shows),
-              week: usageText(best.sevenDay.pct, shows),
-            })
-          : state
-      }
+      label={uses !== undefined && IN_NUMBERS.has(agent) ? `${nameOf(agent)} ${uses.join(' · ')}` : state}
       tip={<UsageCard vendors={vendors} />}
       tipWidth={560}
       position="bottom-end"
       tipClass="usage-card"
+      interactive
       link={{ to: '/cost', search: { tab: 'usage' } }}
       className="top-usage"
     >
       <VisuallyHidden>
-        {lines.map((line) => (
-          <span key={line}>{`${line}. `}</span>
-        ))}
+        {vendors
+          .flatMap((vendor) => spoken(vendor, shows))
+          .map((line) => (
+            <span key={line}>{`${line}. `}</span>
+          ))}
       </VisuallyHidden>
     </TopChip>
   );

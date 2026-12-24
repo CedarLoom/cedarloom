@@ -514,11 +514,11 @@ void test('config: feature keys, feature set: each feature and the mode come fro
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-void test('config: bench key: suites, k, maxTokens and auto come from the last of the user and local config, with their defaults; a project config may not set it', () => {
+void test('config: bench key: suites, k and maxTokens come from the last of the user and local config, with their defaults; a project config may not set it', () => {
   const resolved = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).bench;
-  assert.deepEqual(resolved(undefined, undefined), { suites: ['default'], k: 3, maxTokens: null, auto: false, retainTrials: 100 });
-  assert.deepEqual(resolved({ bench: { suites: ['web', 'api'], maxTokens: 5000000, auto: true } }), { suites: ['web', 'api'], k: 3, maxTokens: 5000000, auto: true, retainTrials: 100 });
-  assert.deepEqual(resolved({ bench: { suites: ['web'], k: 5 }, repos: { 'owner/repo': { bench: { k: 1 } } } }), { suites: ['web'], k: 1, maxTokens: null, auto: false, retainTrials: 100 });
+  assert.deepEqual(resolved(undefined, undefined), { suites: ['default'], k: 3, maxTokens: null, retainTrials: 100 });
+  assert.deepEqual(resolved({ bench: { suites: ['web', 'api'], maxTokens: 5000000 } }), { suites: ['web', 'api'], k: 3, maxTokens: 5000000, retainTrials: 100 });
+  assert.deepEqual(resolved({ bench: { suites: ['web'], k: 5 }, repos: { 'owner/repo': { bench: { k: 1 } } } }), { suites: ['web'], k: 1, maxTokens: null, retainTrials: 100 });
   for (const [files, message] of [
     [{ project: { bench: { k: 1 } } }, /cedarloom\.json: bench: set it in the user or local config/],
     [{ user: { bench: { k: 0 } } }, /bench\.k: must be a whole number from 1 to 99/],
@@ -527,7 +527,6 @@ void test('config: bench key: suites, k, maxTokens and auto come from the last o
     [{ user: { bench: { suites: ['../web'] } } }, /bench\.suites: must be a non-empty list of suite names/],
     [{ user: { bench: { maxTokens: 0 } } }, /bench\.maxTokens: must be a whole number of tokens above 0/],
     [{ user: { bench: { budget: 1 } } }, /bench\.budget: unknown key/],
-    [{ user: { bench: { auto: 'yes' } } }, /bench\.auto: must be true or false/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
@@ -543,12 +542,11 @@ void test('config: alerts.enabled is on by default, off once any layer turns it 
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-void test('config: bench.auto and scoring.auto, which the watcher reads from the user config, are off by default and refused in a local or project config', () => {
+void test('config: scoring.auto, which the watcher reads from the user config, is off by default and refused in a local or project config', () => {
   const resolved = (user?: object) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' });
-  assert.deepEqual([resolved(undefined).bench.auto, resolved(undefined).scoring.auto], [false, false]);
-  assert.deepEqual([resolved({ bench: { auto: true }, scoring: { auto: true } }).bench.auto, resolved({ scoring: { auto: true } }).scoring.auto], [true, true]);
+  assert.equal(resolved(undefined).scoring.auto, false);
+  assert.equal(resolved({ scoring: { auto: true } }).scoring.auto, true);
   for (const [files, message] of [
-    [{ user: { repos: { 'owner/repo': { bench: { auto: true } } } } }, /bench\.auto: only the user config sets it/],
     [{ user: { repos: { 'owner/repo': { scoring: { auto: true } } } } }, /scoring\.auto: only the user config sets it/],
     [{ project: { scoring: { auto: true } } }, /scoring\.auto: only the user config sets it/],
     [{ user: { scoring: { auto: 1 } } }, /scoring\.auto: must be true or false/],
@@ -824,7 +822,7 @@ void test('config: --json names the files by the layer names default, user, loca
 
 void test('config: --json gives sources per key: the layer that decides each feature and setting, else default, and feature details: each feature with its value, default, layer and model use', () => {
   const at = setup({
-    user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: { enabled: false }, bench: { auto: true }, repos: { 'owner/repo': { features: { scores: false, bench: true }, trustedAuthors: ['app[bot]'], merge: true, labels: { ready: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
+    user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: { enabled: false }, repos: { 'owner/repo': { features: { scores: false, bench: true }, trustedAuthors: ['app[bot]'], merge: true, labels: { ready: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
     project: { features: { rules: true }, trustedAuthors: [], flow: { triggers: { alerts: { enabled: false } } }, merge: true, limits: { maxWorkers: 1 } },
   });
   const printed = spawnSync(process.execPath, [script, '--repository', join(at.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
@@ -836,7 +834,7 @@ void test('config: --json gives sources per key: the layer that decides each fea
     away: { key: 'features.away', value: true, default: true, layer: 'default', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', offWins: false, parts: [] },
     scores: { key: 'features.scores', value: false, default: true, layer: 'local', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', offWins: false, parts: [] },
     judge: { key: 'features.judge', value: true, default: false, layer: 'user', model: true, scopes: ['user', 'owner', 'local'], project: null, offWins: false, parts: [{ key: 'scoring.auto', value: false, default: false, layer: 'default', model: true, scopes: ['user'], project: null, offWins: false }] },
-    bench: { key: 'features.bench', value: true, default: false, layer: 'local', model: true, scopes: ['user', 'owner', 'local'], project: null, offWins: false, parts: [{ key: 'bench.auto', value: true, default: false, layer: 'user', model: true, scopes: ['user'], project: null, offWins: false }] },
+    bench: { key: 'features.bench', value: true, default: false, layer: 'local', model: true, scopes: ['user', 'owner', 'local'], project: null, offWins: false, parts: [] },
     kaizen: { key: 'features.kaizen', value: false, default: false, layer: 'default', model: true, scopes: ['user'], project: null, offWins: false, parts: [] },
     cswap: { key: 'features.cswap', value: false, default: false, layer: 'default', model: false, scopes: ['user'], project: null, offWins: false, parts: [] },
     ponytail: { key: 'features.ponytail', value: false, default: false, layer: 'default', model: false, scopes: ['user'], project: null, offWins: false, parts: [] },
@@ -1452,6 +1450,10 @@ void test('config: flow.select takes the rules of every layer, the later layer\'
   assert.deepEqual(resolveConfig(setup({ project: { flow: { select: branch } } })).flow.select, [{ when: {}, template: 'other', layer: 'project' }]);
   // A repository never picks the step a run starts at.
   assert.throws(() => resolveConfig(setup({ project: { flow: { select: [{ when: {}, template: 'mine', step: 'write' }] } } })), /flow\.select\[0\]\.step: only the user's or local config/);
+  // Nor an extension's flow, which the owner's own configs may pick.
+  const outside = { flow: { select: [{ when: {}, template: 'acme/clean' }] } };
+  assert.throws(() => resolveConfig(setup({ project: outside })), /flow\.select\[0\]\.template: only the user's, owner's or local config/);
+  assert.equal(resolveConfig(setup({ user: outside })).flow.select[0]?.template, 'acme/clean');
 });
 
 void test('config: recheckShare tighten only: a project config may lower flow.recheckShare, never raise it', () => {

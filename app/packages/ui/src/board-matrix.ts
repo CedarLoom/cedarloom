@@ -76,7 +76,8 @@ interface NextStart {
 /** Complete data for the Board matrix view in the active repository scope. */
 export interface BoardMatrixData {
   rows: BoardMatrixRow[];
-  totals: Record<TaskState, number>;
+  /** The tasks per state; shipped is null while the merged pull requests are not read. */
+  totals: Record<TaskState, number> | (Record<Exclude<TaskState, 'shipped'>, number> & { shipped: null });
   needsTotal: number;
   stuckTotal: number;
   doneOlder: number;
@@ -313,7 +314,9 @@ const groupByRepo = (tasks: readonly MatrixTask[]): BoardMatrixRow[] => {
     row.cells[task.state].push(task);
     row.total += 1;
   }
-  const sorted = [...rows.values()].toSorted((a, b) => b.total - a.total || a.repo.localeCompare(b.repo));
+  // By the open tasks, so a row keeps its place when the merged ones arrive.
+  const open = ({ total, cells }: BoardMatrixRow): number => total - cells.shipped.length;
+  const sorted = [...rows.values()].toSorted((a, b) => open(b) - open(a) || a.repo.localeCompare(b.repo));
   for (const row of sorted) {
     for (const state of TASK_STATES) row.cells[state].sort(compareTasks);
   }
@@ -363,17 +366,16 @@ export const boardRefs = (
   ];
 };
 
+interface MatrixOptions {
+  queue: Queued;
+  tasks?: readonly Task[] | null;
+  journal?: Journal | null;
+  now: number;
+  keep?: (ref: string) => boolean;
+}
+
 /** Builds the Board repository-by-state matrix in scope at `now`, with every task appearing in exactly one cell. */
-export const boardMatrix = (
-  overview: Watched,
-  options: {
-    queue: Queued;
-    tasks?: readonly Task[] | null;
-    journal?: Journal | null;
-    now: number;
-    keep?: (ref: string) => boolean;
-  },
-): BoardMatrixData => {
+export const boardMatrix = (overview: Watched, options: MatrixOptions): BoardMatrixData => {
   const keep = options.keep ?? (() => true);
   const ready = indexReady(overview);
   const indexes: Indexes = {
@@ -412,4 +414,23 @@ export const boardMatrix = (
     slots: host === undefined ? null : { workers: host.workers, max: overview.health.maxWorkers },
     next: nextStartOf(overview, options.queue, ready, keep),
   };
+};
+
+// The pull requests merged since `since` by the watcher's task records, newest first.
+const mergedOf = (tasks: readonly Task[], since: string): Watched['merged'] =>
+  tasks
+    .flatMap(({ repo, pr, title, outcome, end }) =>
+      outcome === 'merged' && pr !== null && end !== null && Date.parse(end) >= Date.parse(since)
+        ? [{ repo, number: pr, title: title ?? '', url: pageOf(repo, pr), mergedAt: end }]
+        : [],
+    )
+    .toSorted((a, b) => b.mergedAt.localeCompare(a.mergedAt));
+
+/**
+ * The Board's matrix of an overview read from the files of this machine, which holds no merged pull requests: the task
+ * records give theirs, and their total is not known yet.
+ */
+export const partialMatrix = (overview: Watched, options: MatrixOptions): BoardMatrixData => {
+  const data = boardMatrix({ ...overview, merged: mergedOf(options.tasks ?? [], overview.since) }, options);
+  return { ...data, totals: { ...data.totals, shipped: null } };
 };

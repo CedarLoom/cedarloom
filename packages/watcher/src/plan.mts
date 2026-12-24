@@ -369,7 +369,7 @@ export function acceptOwn({ repo, n, gh, trustedAuthors = [], appBot }: { repo: 
 }
 
 // The open plans of repo that carry planAccepted.
-const acceptedPlans = (repo: string, gh: Run) => {
+export const acceptedPlans = (repo: string, gh: Run) => {
   const { labels } = configOf(repo);
   const sources = SOURCES.map((s) => labels[s].toLowerCase());
   return hostsOf(repo, gh).issues.list(repo, { state: 'open', label: labels.planAccepted, limit: 100 }).filter((p) => p.title.startsWith(PREFIX) && p.labels.some((l) => sources.includes(l.name.toLowerCase()))).map((p) => p.number);

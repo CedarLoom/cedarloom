@@ -12,7 +12,16 @@ const checks = [
 
 // The host under its caps; acme/site full with two workers of two, and one open and one starting of three pull requests.
 const overview = {
-  health: { running: true, pid: 4242, polled: null, began: null, ended: null, sessionProvider: 'plain', maxWorkers: 4 },
+  health: {
+    running: true,
+    pid: 4242,
+    polled: null,
+    began: null,
+    beat: null,
+    ended: null,
+    sessionProvider: 'plain',
+    maxWorkers: 4,
+  },
   limits: [
     { name: 'host', workers: 2, open: 3, starting: 1, maxOpenPullRequests: 10 },
     { name: 'repo acme/site', workers: 2, open: 1, starting: 1, maxWorkers: 2, maxOpenPullRequests: 3 },

@@ -1,4 +1,4 @@
-import { type FlowStep, isBranch, transitionsOf } from './flow-step.ts';
+import { branchesOf, type FlowStep, transitionsOf } from './flow-step.ts';
 import type { components } from './openapi.d.ts';
 
 export type FlowRun = components['schemas']['RunList']['runs'][number];
@@ -10,11 +10,11 @@ export type TaskMark = (typeof TASK_MARKS)[number];
 // A step that has run this long counts as stuck.
 const STUCK_MS = 12 * 3_600_000;
 
-const templateRuns = (runs: readonly FlowRun[], templateId: string): FlowRun[] =>
-  runs.filter((run) => run.template === templateId && (run.status === undefined || run.status === 'open'));
+/** Whether the run has not ended. */
+export const isRunning = (run: FlowRun): boolean => run.status === undefined || run.status === 'open';
 
-const branchesOf = (step: FlowStep): readonly { steps: FlowStep[] }[] =>
-  Array.isArray(step['branches']) ? step['branches'].filter(isBranch) : [];
+const templateRuns = (runs: readonly FlowRun[], templateId: string): FlowRun[] =>
+  runs.filter((run) => run.template === templateId && isRunning(run));
 
 const holds = (step: FlowStep, id: string): boolean =>
   branchesOf(step).some((branch) => branch.steps.some((inner) => inner.id === id || holds(inner, id)));
@@ -56,9 +56,21 @@ const markOf = (run: FlowRun, now: number): TaskMark => {
   return run.steps.filter((step) => step.step === last.step).length > 1 ? 'again' : 'running';
 };
 
-/** The marks of `runs`: stuck ones first, then those on another try. */
+/** A running task and how it stands. */
+export interface MarkedTask {
+  run: FlowRun;
+  mark: TaskMark;
+}
+
+/** The tasks of `runs`: stuck ones first, then those on another try. */
+export const tasksOf = (runs: readonly FlowRun[], now: number): MarkedTask[] =>
+  runs
+    .map((run) => ({ run, mark: markOf(run, now) }))
+    .toSorted((a, b) => TASK_MARKS.indexOf(a.mark) - TASK_MARKS.indexOf(b.mark));
+
+/** The marks of `runs`, in the order of `tasksOf`. */
 export const marksOf = (runs: readonly FlowRun[], now: number): TaskMark[] =>
-  runs.map((run) => markOf(run, now)).toSorted((a, b) => TASK_MARKS.indexOf(a) - TASK_MARKS.indexOf(b));
+  tasksOf(runs, now).map(({ mark }) => mark);
 
 const targetsOf = (byId: ReadonlyMap<string, FlowStep>, id: string): [string, string][] => {
   const step = byId.get(id);

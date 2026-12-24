@@ -322,7 +322,7 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   const six = [1, 2, 3, 4, 5, 6].map(count);
   const never = { needsHuman: 'never' as const };
   const more = decide(pr(red), ctx({ texts: six, ...never }));
-  assert.deepEqual([more.action, more.n, more.reasons], ['follow-up', 7, ['CI red: checks', 'CedarLoom took (needsHuman never): one more follow-up instead of asking (the same checks failed after two follow-ups in a row)']]);
+  assert.deepEqual([more.action, more.n, more.of, more.reasons], ['follow-up', 7, 7, ['CI red: checks', 'CedarLoom took (needsHuman never): one more follow-up instead of asking (the same checks failed after two follow-ups in a row)']]);
   const seventh = say('me', 'OWNER', `CedarLoom follow-up 7 of 6 at ${'b'.repeat(40)}: CI red: checks; CedarLoom took (needsHuman never): one more follow-up instead of asking (the same checks failed after two follow-ups in a row). A worker is on it.${AGENT}`, '2026-12-01T17:00:00Z');
   // Its count comment records the default with why (choices.jsonl); one without it records none.
   assert.deepEqual([moreOf(seventh.body), moreOf(six.at(-1)!.body)], ['the same checks failed after two follow-ups in a row', null]);

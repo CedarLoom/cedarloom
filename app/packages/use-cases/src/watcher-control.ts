@@ -2,17 +2,19 @@ import {
   GitHubRepo,
   type CommandOutput,
   type CapChange,
+  type EntryChange,
   type HoldChange,
   type ModelChange,
   ModelChoices,
   ModelOverrides,
-  type Finding,
+  Finding,
   type QuestionAnswer,
   AttentionMarks,
   type AttentionMark,
   type MarkAction,
   type NeedsOwner,
   OwnerSteps,
+  ProjectSettings,
   type ProjectStates,
   PullList,
   PullView,
@@ -25,15 +27,20 @@ import {
   WatcherOverview,
   WatcherRuns,
   WorkMode,
+  valueRefusal,
 } from '@cedarloom/core';
 import { z } from 'zod';
 import { type Exec, stoppedEarly } from './command-runner.ts';
 import type { Opened } from './opened.ts';
+import { configSet } from './settings.ts';
 import { printed, document, whole, partial } from './command-output.ts';
 
+// `local` reads what the watcher's last poll and the other files of this machine hold, without GitHub.
+const jsonOf = (command: string, local: boolean): string[] => [command, '--json', ...(local ? ['--local'] : [])];
+
 /** The steps only the owner can take, from `cedarloom todo --json`; a warning when it could not read them all. */
-export const ownerSteps = (exec: Exec): Promise<Opened<OwnerSteps & { findings: Finding[] }>> =>
-  partial(exec, ['todo', '--json'], OwnerSteps);
+export const ownerSteps = (exec: Exec, local = false): Promise<Opened<OwnerSteps & { findings: Finding[] }>> =>
+  partial(exec, jsonOf('todo', local), OwnerSteps);
 
 type InProgress = WatcherOverview['inProgress'][number];
 
@@ -79,9 +86,12 @@ const overviewRow = (job: ListedJob): InProgress => ({
  * The watcher's health, work, pull requests and starts, from `cedarloom overview --json`, with the jobs it set aside, which
  * only `cedarloom list --json` names; a warning when GitHub was not read or the jobs were not listed.
  */
-export const watcherOverview = async (exec: Exec): Promise<Opened<WatcherOverview & { findings: Finding[] }>> => {
+export const watcherOverview = async (
+  exec: Exec,
+  local = false,
+): Promise<Opened<WatcherOverview & { findings: Finding[] }>> => {
   const [read, listed] = await Promise.all([
-    partial(exec, ['overview', '--json'], WatcherOverview),
+    partial(exec, jsonOf('overview', local), WatcherOverview),
     // A stopped list leaves the overview standing, with a warning.
     whole(exec, 'cedarloom', ['list', '--json'], ListedJobs).catch((error: unknown): Opened<ListedJob[]> => {
       if (!stoppedEarly(error)) throw error;
@@ -99,8 +109,8 @@ export const watcherOverview = async (exec: Exec): Promise<Opened<WatcherOvervie
 };
 
 /** The owner's open pull requests, from `cedarloom pr --json`; a warning when it could not read a part. */
-export const pullList = (exec: Exec): Promise<Opened<PullList & { findings: Finding[] }>> =>
-  partial(exec, ['pr', '--json'], PullList);
+export const pullList = (exec: Exec, local = false): Promise<Opened<PullList & { findings: Finding[] }>> =>
+  partial(exec, jsonOf('pr', local), PullList);
 
 /** The pull request `ref` names, open or not, from `cedarloom pr <ref> --json`; a warning when it could not read a part. */
 export const pullView = (exec: Exec, ref: string): Promise<Opened<PullView & { findings: Finding[] }>> =>
@@ -185,7 +195,8 @@ export type WatchedClone = z.infer<typeof WatchedClone>;
 export const WatchList = z.object({ repos: z.array(WatchedClone) });
 
 /** The watched repositories, each with its clone's path and whether the watcher would work there. */
-export type WatchedClones = z.infer<typeof WatchList> & { findings: Finding[] };
+export const WatchedClones = WatchList.extend({ findings: z.array(Finding) });
+export type WatchedClones = z.infer<typeof WatchedClones>;
 
 /**
  * The repositories the watcher polls, each with its work mode and its clone, from `cedarloom watch list --json`; a
@@ -243,10 +254,8 @@ export const needsOwner = async (exec: Exec, owners: readonly string[]): Promise
 
 // The fields of one repository that the projects read asks GitHub for, once, so each repository adds only its alias.
 const PROJECT_FIELDS =
-  'fragment P on Repository { issues(states: OPEN) { totalCount } latestRelease { tagName publishedAt url } ' +
+  'fragment P on Repository { latestRelease { tagName publishedAt url } ' +
   'defaultBranchRef { name target { ... on Commit { statusCheckRollup { state } } } } ' +
-  'pullRequests(states: MERGED, first: 30, orderBy: {field: UPDATED_AT, direction: DESC}) ' +
-  '{ nodes { number title url mergedAt baseRefName author { login } } } ' +
   // The newest tags, compared with the default branch's head: the commits since the latest release's tag among them.
   'refs(refPrefix: "refs/tags/", first: 10, orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) ' +
   '{ nodes { name compare(headRef: "HEAD") { aheadBy } } } }';
@@ -257,7 +266,6 @@ const ProjectsRead = z.object({
     z.string(),
     z
       .object({
-        issues: z.object({ totalCount: z.int().nonnegative() }),
         latestRelease: z
           .object({
             tagName: z.string(),
@@ -271,18 +279,6 @@ const ProjectsRead = z.object({
             target: z.object({ statusCheckRollup: z.object({ state: CheckState }).nullable().optional() }).nullable(),
           })
           .nullable(),
-        pullRequests: z.object({
-          nodes: z.array(
-            z.object({
-              number: z.int().positive(),
-              title: z.string(),
-              url: z.url({ protocol: /^https$/ }),
-              mergedAt: z.iso.datetime(),
-              baseRefName: z.string(),
-              author: z.object({ login: z.string() }).nullable(),
-            }),
-          ),
-        }),
         refs: z.object({
           nodes: z.array(
             z.object({ name: z.string(), compare: z.object({ aheadBy: z.int().nonnegative() }).nullable() }),
@@ -295,15 +291,6 @@ const ProjectsRead = z.object({
 
 type Found = NonNullable<z.infer<typeof ProjectsRead>['data'][string]>;
 
-// The latest pull request merged into the default branch among the 30 last updated; null when none of them is.
-const latestMergedOf = (found: Found): ProjectStates['projects'][number]['latestMerged'] => {
-  const onDefault = found.pullRequests.nodes.filter((pull) => pull.baseRefName === found.defaultBranchRef?.name);
-  const latest = onDefault.toSorted((a, b) => b.mergedAt.localeCompare(a.mergedAt))[0];
-  if (latest === undefined) return null;
-  const { number, title, url, mergedAt, author } = latest;
-  return { number, title, author: author?.login ?? null, merged: mergedAt, url };
-};
-
 // The commits since the latest release's tag, where it is among the newest tags read.
 const unreleasedOf = (found: Found): number | null =>
   found.refs.nodes.find((tag) => tag.name === found.latestRelease?.tagName)?.compare?.aheadBy ?? null;
@@ -314,14 +301,12 @@ const projectOf = async (
   found: Found,
   clone: Exec | undefined,
 ): Promise<ProjectStates['projects'][number]> => {
-  const { issues, latestRelease: release, defaultBranchRef: branch } = found;
+  const { latestRelease: release, defaultBranchRef: branch } = found;
   return {
     repo,
-    openIssues: issues.totalCount,
     release: release === null ? null : { tag: release.tagName, published: release.publishedAt, url: release.url },
     checks: branch?.target?.statusCheckRollup?.state ?? null,
     defaultBranch: branch?.name ?? null,
-    latestMerged: latestMergedOf(found),
     unreleased: unreleasedOf(found),
     clone: clone === undefined ? null : await cloneState(clone),
   };
@@ -414,3 +399,28 @@ export const watcherCommand = (
   exec: Exec,
   command: readonly ['poll'] | readonly ['mode', string, WorkMode],
 ): Promise<Opened<string>> => printed(exec, 'cedarloom', command);
+
+/** A watched repository's settings, each with its config layer and key, from `cedarloom project`. */
+export const projectSettings = (exec: Exec, repo: string): Promise<Opened<ProjectSettings>> =>
+  whole(exec, 'cedarloom', ['project', repo, '--json'], ProjectSettings);
+
+/**
+ * Sets a setting of a watched repository's own `watch` entry in the user config, or removes it with null, beside the
+ * workMode key `cedarloom project` names. A needsHuman of the whole user config overrides every
+ * entry's, so an entry's own is refused under one.
+ */
+export const entrySet = async (exec: Exec, { repo, setting, value }: EntryChange): Promise<Opened<null>> => {
+  const before = await projectSettings(exec, repo);
+  if (!before.ok) return before;
+  const { workMode, needsHuman } = before.value.settings;
+  const path = [...workMode.key.slice(0, -1), setting];
+  const key = path.join('.');
+  if (setting === 'needsHuman' && value !== null && needsHuman.key[0] !== 'watch')
+    return {
+      ok: false,
+      refusal: { code: 'config.scope', params: { key, scope: 'local', reason: 'overridden', layer: 'user' } },
+    };
+  const tooLong = valueRefusal({ path, value });
+  if (tooLong !== null) return { ok: false, refusal: tooLong };
+  return configSet(exec, 'user', key, JSON.stringify(value));
+};

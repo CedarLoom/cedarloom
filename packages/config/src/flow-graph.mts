@@ -92,7 +92,7 @@ export function reachableIds(byId: ReadonlyMap<string, FlowStep>, entry: string)
 }
 
 // Peak concurrent worker slots demanded by a step or step graph (every parallel branch and fanOut target counts).
-function stepWorkerDemand(step: FlowStep): number {
+export function stepWorkerDemand(step: FlowStep): number {
   switch (step.kind) {
     case 'skill':
     case 'instruction':

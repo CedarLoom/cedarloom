@@ -1,18 +1,21 @@
 // Per-step skill resolver (docs/decisions/0013-flow-templates-and-run-journal.md): resolves step.skill (default "workflow")
 // across project .cedarloom/skills/, user config skills, installed @cedarloom/skills, and core plugin skills, refusing
-// symlinks (fail closed, never silently falling through) and missing skills.
+// symlinks (fail closed, never silently falling through) and missing skills. A skill <extension id>/<name> resolves from that extension alone,
+// while it is approved, or switched on where it ships with CedarLoom.
 import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync, type Stats } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { FRONT_MATTER } from '@cedarloom/shared/front-matter';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
-import { externalSkillRoots, SKILL_NAME } from '@cedarloom/shared/skills';
+import { extensionOf, STEP_SKILL } from '@cedarloom/config/flow';
+import { approvedSkillFolder } from '@cedarloom/extensions/flows';
+import { GitFailed } from '@cedarloom/extensions/verify';
+import { externalSkillRoots, MAX_SKILL_BYTES, SKILL_NAME } from '@cedarloom/shared/skills';
 import { userFolder } from '@cedarloom/shared/state';
 
 export const DEFAULT_STEP_SKILL = 'workflow';
-const MAX_SKILL_BYTES = 256 * 1024;
 
-export type SkillLayer = 'project' | 'user' | 'external' | 'core';
+export type SkillLayer = 'project' | 'user' | 'external' | 'extension' | 'core';
 
 export type SkillResolveOptions = {
   projectRoot?: string | undefined;
@@ -53,7 +56,7 @@ const NOFOLLOW = constants.O_NOFOLLOW ?? 0;
 const NONBLOCK = constants.O_NONBLOCK ?? 0;
 
 export function validateSkillName(skill: string): string {
-  if (typeof skill !== 'string' || !SKILL_NAME.test(skill)) {
+  if (typeof skill !== 'string' || !STEP_SKILL.test(skill)) {
     throw new SkillResolutionError(`invalid skill name: ${String(skill)}`);
   }
   return skill;
@@ -147,6 +150,14 @@ function readSkillFileStrict(skillDir: string, skill: string, layer: SkillLayer)
 export function resolveStepSkill(stepSkill: string | undefined, opts: SkillResolveOptions = {}): ResolvedSkill {
   const skill = validateSkillName(stepSkill ?? DEFAULT_STEP_SKILL);
   const env = opts.env ?? process.env;
+
+  if (extensionOf(skill) !== null) {
+    let folder: string;
+    try { folder = approvedSkillFolder(skill, env); } catch (e) { throw e instanceof GitFailed ? e : new SkillResolutionError((e as Error).message); }
+    const found = readSkillFileStrict(folder, skill, 'extension');
+    if (found === null) throw new SkillNotFoundError(skill);
+    return found;
+  }
 
   // 1. Project layer: <projectRoot>/.cedarloom/skills/<skill>/SKILL.md
   if (opts.projectRoot !== undefined) {

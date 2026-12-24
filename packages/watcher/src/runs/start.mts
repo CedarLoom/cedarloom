@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resolveConfig } from '@cedarloom/config/config';
-import { type FlowLayer, FlowValidationError, type InstructionFile, labelRisk } from '@cedarloom/config/flow';
+import { type FlowLayer, type FlowStep, FlowValidationError, type InstructionFile, labelRisk } from '@cedarloom/config/flow';
 import type { FlowPlan } from '@cedarloom/flow/flow-plan';
 import { loadChainById } from '@cedarloom/flow/flows';
 import { appendEvent, recordArtifact } from '@cedarloom/flow/journal';
@@ -14,14 +14,16 @@ import { SKIPS_CI } from './changes.mts';
 import { resolveDecisionStart } from './decisions.mts';
 import { endFlowRun, removeWorktree } from './end.mts';
 import { BATCH_ISSUES, type FlowHooks, type FlowStart, flowWorktree, isFlowRun, ISSUE_BODY, newFlowRunId, reviewConfigOf, START, treeOf } from './facts.mts';
-import { comparesBase, INSTRUCTIONS, planOf } from './plan.mts';
+import { comparesBase, INSTRUCTIONS, planOf, plansAt, verifyRunnable } from './plan.mts';
+import { unpassable } from './trust.mts';
 const { sandboxOrigin } = workerTools;
 
-// Makes tree the run's worktree at the fetched base of clone, or at the fetched head of branch where given: a linked worktree of clone, or
-// under a sandbox a repository of its own with the origin URL the plain provider gives a sandboxed job clone of clone, which must be
-// HTTPS (runScript), and the objects of the base and branch alone. Gives the base commit the run compares with, where it continues
-// branch the merge base of its head and the base, the head it continues, else null, and under a sandbox that origin.
-function addWorktree(clone: string, base: string, tree: string, sandbox: string, branch?: string): { head: string; continued: string | null; origin: string | null } {
+// Where a run starts: head, the base commit it compares with, where it continues a branch the merge base of its head and the base;
+// continued, the head it continues, else null; refs, the refspecs of the base and branch; and under a sandbox origin, the URL the plain
+// provider gives a sandboxed job clone of clone, which must be HTTPS (runScript).
+type At = { head: string; continued: string | null; refs: string[]; origin: string | null };
+// Fetches the base of clone and branch, where given; gives where a run of them starts.
+function fetchStart(clone: string, base: string, sandbox: string, branch?: string): At {
   const git = hookFreeGit(clone);
   let origin = '';
   if (sandbox !== 'none') {
@@ -39,9 +41,15 @@ function addWorktree(clone: string, base: string, tree: string, sandbox: string,
     const skips = git('rev-list', `${head}..${continued}`).split('\n').filter(Boolean).find((id) => { const c = git('cat-file', 'commit', id); return SKIPS_CI.test(c.slice(c.indexOf('\n\n'))); });
     if (skips !== undefined) throw new FlowValidationError(`its branch ${branch} holds commit ${skips}, which keeps CI from running`);
   }
-  if (sandbox === 'none') {
+  return { head, continued, refs, origin: sandbox === 'none' ? null : origin };
+}
+// Makes tree the run's worktree at the head at gives: a linked worktree of clone, or under a sandbox a repository of its own with at's
+// origin and the objects of the base and branch alone.
+function addWorktree(clone: string, tree: string, { head, continued, refs, origin }: At) {
+  const git = hookFreeGit(clone);
+  if (origin === null) {
     git('worktree', 'add', '--detach', tree, continued ?? head);
-    return { head, continued, origin: null };
+    return;
   }
   const top = git('rev-parse', '--show-toplevel').trim();
   git('init', '--quiet', tree);
@@ -54,8 +62,11 @@ function addWorktree(clone: string, base: string, tree: string, sandbox: string,
     rmSync(tree, { recursive: true, force: true });
     throw e;
   }
-  return { head, continued, origin };
 }
+
+// Whether a run of steps starts without a class: a ticket without a risk label gets its class from the run's triage step (class.mts
+// settleTicket); a batch and a run that follows another keep their own.
+const isUnclassed = (start: FlowStart, steps: readonly FlowStep[]) => start.issue !== null && !start.batch && !start.chain && labelRisk(start.labels, [labelsOf(start.repo).risk]) === null && steps.some((s) => s.kind === 'script' && s.script === 'triage');
 
 // Starts a flow run of start's issue, which advanceFlowRun runs; gives its id. A template it cannot run, or a worktree it cannot add,
 // throws with no run recorded; a run whose issue body or start (START) is not recorded ends failed.
@@ -67,7 +78,20 @@ export function startFlowRun(given: FlowStart, hooks: FlowHooks = {}): string {
   const runId = start.runId ?? newFlowRunId();
   if (!isFlowRun(runId)) throw new Error(`${runId}: not a flow run's id`);
   const tree = flowWorktree(runId);
-  const { head, continued, origin } = addWorktree(start.clone, start.base, tree, start.sandbox, start.continues ? start.branch : undefined);
+  const at = fetchStart(start.clone, start.base, start.sandbox, start.continues ? start.branch : undefined), { head, continued, origin } = at;
+  // A run whose workers run outside a sandbox passes no owner or spec gate, so neither it nor a chain with such a flow starts;
+  // hooks.approve answers a gate itself. The flows are those of the base commit, as the gates such a run is judged by are (trust.mts
+  // plansHad), and a run without a class yet is judged at critical.
+  if (start.sandbox === 'none' && !hooks.approve) {
+    const from = { clone: start.clone, ref: head, repo: start.repo, gates: reviewConfigOf(start.config).gates };
+    const risk = plansAt([start.template], from, start.risk).some((p) => isUnclassed(start, p.steps)) ? 'critical' : start.risk;
+    for (const plan of plansAt([start.template, ...(start.links?.next ?? [])], from, risk)) {
+      verifyRunnable(plan.template, plan.steps, start.sandbox);
+      const why = unpassable(plan, (plan.template === start.template ? start.step : undefined) ?? plan.entry);
+      if (why) throw new FlowValidationError(why);
+    }
+  }
+  addWorktree(start.clone, tree, at);
   let planHash: string, baseTree: string | null, instructions: InstructionFile[], unclassed: boolean;
   try {
     let plan: FlowPlan;
@@ -79,9 +103,7 @@ export function startFlowRun(given: FlowStart, hooks: FlowHooks = {}): string {
       // A branch behind a base that changed them holds the files of its merge base, which changes nothing.
       if (flowsAt('HEAD') !== flowsAt(`refs/remotes/origin/${start.base}`) && flowsAt('HEAD') !== flowsAt(head)) throw new FlowValidationError(`template ${start.template} is a project template, and ${start.branch} changes .cedarloom/flows against ${start.base}`);
     }
-    // A ticket without a risk label gets its class from the run's triage step (class.mts settleTicket); a batch and a run that follows
-    // another keep their own.
-    unclassed = start.issue !== null && !start.batch && !start.chain && labelRisk(start.labels, [labelsOf(start.repo).risk]) === null && plan.steps.some((s) => s.kind === 'script' && s.script === 'triage');
+    unclassed = isUnclassed(start, plan.steps);
     baseTree = comparesBase(plan.steps) ? treeOf(start.clone, head) : null;
   } catch (e) {
     removeWorktree(tree);
@@ -89,7 +111,7 @@ export function startFlowRun(given: FlowStart, hooks: FlowHooks = {}): string {
   }
   // A start the journal refuses leaves no worktree behind.
   try {
-    appendEvent(runId, { event: 'run.started', repo: start.repo, template: start.template, risk: unclassed ? null : start.risk, issue: start.issue, ...(start.tracker === undefined ? {} : { tracker: start.tracker, ...(start.key ? { key: true as const } : {}) }), ...(start.queued ? { queued: true as const } : {}), ...(start.retry ? { retry: true as const } : {}), ...(start.batch ? { batch: { issues: start.batch.issues.map((i) => i.number), hardFiles: start.batch.hardFiles } } : {}), pr: null, branch: start.branch, taskKeys: start.taskKeys, planHash, ...(start.step === undefined ? {} : { entry: start.step }), ...(start.trigger === undefined ? {} : { trigger: start.trigger.name, dedupKey: start.trigger.dedupKey }), ...(start.chain === undefined ? {} : { parentRunId: start.chain.parentRunId, chainDepth: start.chain.depth }), ...(start.links === undefined ? {} : { chainOf: start.links.of, ...(start.links.next.length ? { next: start.links.next } : {}) }), ...(start.models && Object.keys(start.models).length ? { models: start.models } : {}) });
+    appendEvent(runId, { event: 'run.started', repo: start.repo, template: start.template, risk: unclassed ? null : start.risk, issue: start.issue, ...(start.tracker === undefined ? {} : { tracker: start.tracker, ...(start.key ? { key: true as const } : {}) }), ...(start.queued ? { queued: true as const } : {}), ...(start.retry ? { retry: true as const } : {}), ...(start.batch ? { batch: { issues: start.batch.issues.map((i) => i.number), hardFiles: start.batch.hardFiles } } : {}), pr: null, branch: start.branch, taskKeys: start.taskKeys, planHash, ...(start.step === undefined ? {} : { entry: start.step }), ...(start.trigger === undefined ? {} : { trigger: start.trigger.name, dedupKey: start.trigger.dedupKey, triggerEvent: start.trigger.event }), ...(start.chain === undefined ? {} : { parentRunId: start.chain.parentRunId, chainDepth: start.chain.depth }), ...(start.links === undefined ? {} : { chainOf: start.links.of, ...(start.links.next.length ? { next: start.links.next } : {}) }), ...(start.models && Object.keys(start.models).length ? { models: start.models } : {}) });
   } catch (e) {
     removeWorktree(tree);
     throw e;

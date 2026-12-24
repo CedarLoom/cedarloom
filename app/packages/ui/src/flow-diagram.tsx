@@ -1,5 +1,5 @@
 import '@xyflow/react/dist/style.css';
-import { Group, Menu } from '@mantine/core';
+import { Menu } from '@mantine/core';
 import {
   Background,
   type Edge,
@@ -20,7 +20,8 @@ import type { DraftCheck } from './flow-check.ts';
 import { ControlBar, FIT, type HistoryControls, PALETTE_TYPE } from './flow-controls.tsx';
 import { LaneEdge, type LaneEdgeData } from './flow-edge.tsx';
 import { type FlowLayout, layoutFlow, type PlacedEdge, type PlacedStep } from './flow-layout.ts';
-import { type FlowRun, marksOf, takenLines, TASK_MARKS } from './flow-runs.ts';
+import { isBoxOpen, useOpened } from './flow-parts.tsx';
+import { type FlowRun, marksOf, takenLines } from './flow-runs.ts';
 import { allowedOutcomes, checksForStep, type FlowCheck, type FlowStep, transitionsOf } from './flow-step.ts';
 import { text } from './message.ts';
 import { useNow } from './when.tsx';
@@ -29,6 +30,7 @@ interface DiagramProps {
   name: string;
   steps: readonly FlowStep[];
   entry: string;
+  /** The place of the selected step, which may be one in a branch of a parallel step. */
   selectedId: string | undefined;
   checks: readonly FlowCheck[];
   runsMap: ReadonlyMap<string, FlowRun[]>;
@@ -68,7 +70,12 @@ const ariaLabels = () => ({
   'minimap.ariaLabel': text('ui.flows.canvas.minimap'),
 });
 
-const toNodes = (p: DiagramProps, layout: FlowLayout, now: number): CanvasNode[] => [
+const toNodes = (
+  p: DiagramProps,
+  layout: FlowLayout,
+  now: number,
+  setOpen: (place: string, open: boolean) => void,
+): CanvasNode[] => [
   ...layout.stages.map(
     (stage, index): StageNode => ({
       id: `stage:${String(index)}`,
@@ -86,10 +93,10 @@ const toNodes = (p: DiagramProps, layout: FlowLayout, now: number): CanvasNode[]
       data: { stage, running: stage.steps.reduce((sum, id) => sum + (p.runsMap.get(id)?.length ?? 0), 0) },
     }),
   ),
-  ...layout.steps.map((card) => toCard(p, card, now)),
+  ...layout.steps.map((card) => toCard(p, card, now, () => setOpen(card.step.id, card.box === null))),
 ];
 
-const toCard = (p: DiagramProps, card: PlacedStep, now: number): StepCardNode => {
+const toCard = (p: DiagramProps, card: PlacedStep, now: number, onToggle: () => void): StepCardNode => {
   const { id, kind } = card.step;
   const stepChecks = checksForStep(p.checks, card.step);
   const marks = marksOf(p.runsMap.get(id) ?? [], now);
@@ -118,6 +125,9 @@ const toCard = (p: DiagramProps, card: PlacedStep, now: number): StepCardNode =>
       attached: stepChecks.some((c) => c.attached),
       editable: !p.readOnly,
       invalid: id === p.invalidStep,
+      selectedId: p.selectedId,
+      onPick: p.onSelect,
+      onToggle,
     },
   };
 };
@@ -388,8 +398,11 @@ const pageViewOf = (layout: FlowLayout, avail: number) => {
   const wide = layout.width + 2 * PAGE_PAD;
   const zoom = avail > 0 ? Math.min(1, Math.max(PAGE_MIN_ZOOM, avail / wide)) : 1;
   const width = Math.max(avail, wide * zoom);
+  const x = (width - layout.width * zoom) / 2;
   return {
-    view: { x: (width - layout.width * zoom) / 2, y: PAGE_PAD * zoom, zoom },
+    view: { x, y: PAGE_PAD * zoom, zoom },
+    // Where the flow is wider than the page, the cards show first and the lanes on their left are a scroll away.
+    start: width > avail ? x + (layout.stages[0]?.x ?? 0) * zoom - PAGE_PAD : 0,
     width,
     height: (layout.height + 2 * PAGE_PAD) * zoom,
   };
@@ -421,18 +434,11 @@ const keepTab = (event: globalThis.KeyboardEvent): void => {
 };
 
 // Full screen is the zoom and pan canvas over the page, left with Escape; the page view keeps its viewport otherwise.
-const useFullScreen = (flowRef: RefObject<Canvas | null>, page: Viewport, avail: number, opening: () => Viewport) => {
+const useFullScreen = (flowRef: RefObject<Canvas | null>, avail: number, opening: () => Viewport) => {
   const [full, setFull] = useState(false);
-  const { x, y, zoom } = page;
-  // After the canvas has taken its size and React Flow its zoom limits; the page view follows the width it has.
-  useEffect(() => {
-    if (full) return undefined;
-    const frame = requestAnimationFrame(() => void flowRef.current?.setViewport({ x, y, zoom }));
-    return () => cancelAnimationFrame(frame);
-  }, [full, x, y, zoom, flowRef]);
   const openingRef = useRef(opening);
   openingRef.current = opening;
-  // Full screen opens on the flow as it is laid out for the width it then has.
+  // Full screen opens on the flow as it is laid out for the width it then has, once the canvas has taken its size.
   useEffect(() => {
     if (!full) return undefined;
     const frame = requestAnimationFrame(() => void flowRef.current?.setViewport(openingRef.current()));
@@ -453,6 +459,31 @@ const useFullScreen = (flowRef: RefObject<Canvas | null>, page: Viewport, avail:
   return { full, setFull };
 };
 
+// In braces: a new browser's scrollTo returns a promise, which React would call as the effect's cleanup.
+const useScrolledTo = (box: RefObject<HTMLElement | null>, left: number): void =>
+  useLayoutEffect(() => {
+    box.current?.scrollTo({ left });
+  }, [box, left]);
+
+// The height of the sticky top bar, which covers what is scrolled under it.
+const TOP_BAR = 44;
+
+// A step selected before the canvas opened, in the overview or by the address, is scrolled into view once; one that is in view
+// leaves the page where it is.
+const useOpenedAt = (box: RefObject<HTMLElement | null>, stepId: string | undefined): void => {
+  const first = useRef(stepId);
+  useEffect(() => {
+    const id = first.current;
+    if (id === undefined) return undefined;
+    const frame = requestAnimationFrame(() => {
+      const card = box.current?.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
+      const at = card?.getBoundingClientRect();
+      if (at !== undefined && (at.top < TOP_BAR || at.bottom > innerHeight)) card?.scrollIntoView({ block: 'center' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [box]);
+};
+
 const handlersOf = (p: DiagramProps, ev: ReturnType<typeof useCanvasEvents>) => ({
   isValidConnection: (c: { source: string; target: string }) => c.source !== c.target,
   ariaLabelConfig: ariaLabels(),
@@ -465,19 +496,6 @@ const handlersOf = (p: DiagramProps, ev: ReturnType<typeof useCanvasEvents>) => 
   onNodeMouseEnter: (_: unknown, node: { id: string }) => ev.setHovered(node.id),
   onNodeMouseLeave: () => ev.setHovered(null),
 });
-
-// How many tasks run in the flow, and what their squares say.
-const TasksLegend = ({ count }: { count: number }): ReactNode => (
-  <Group gap="sm" className="flows-legend">
-    <span className="flows-card-note">{text('ui.flows.tasks', { count })}</span>
-    {TASK_MARKS.toReversed().map((mark) => (
-      <span key={mark}>
-        <span className="flows-task" data-mark={mark} aria-hidden="true" />
-        {text('ui.flows.mark', { mark })}
-      </span>
-    ))}
-  </Group>
-);
 
 interface CanvasProps {
   p: DiagramProps;
@@ -498,10 +516,10 @@ const FlowCanvas = ({ p, ev, nodes, edges, full, view }: CanvasProps): ReactNode
       edgeTypes={EDGE_TYPES}
       onInit={(flow) => {
         ev.flowRef.current = flow;
-        void flow.setViewport(view);
       }}
       {...CANVAS}
-      {...(full ? {} : PAGE_ONLY)}
+      // Given with the steps, so no frame shows them at another zoom.
+      {...(full ? {} : { ...PAGE_ONLY, viewport: view })}
       {...editingProps(p)}
       {...handlersOf(p, ev)}
     >
@@ -523,26 +541,27 @@ const FlowCanvas = ({ p, ev, nodes, edges, full, view }: CanvasProps): ReactNode
 export const FlowDiagram = (p: DiagramProps): ReactNode => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const avail = useWidth(scrollRef);
+  const selectedStep = p.selectedId?.split('/')[0];
+  const { opened, setOpen } = useOpened();
   const layout = layoutFlow(
-    p.steps,
-    p.entry,
-    !p.readOnly,
+    {
+      steps: p.steps,
+      entry: p.entry,
+      editable: !p.readOnly,
+      isOpen: (step) => isBoxOpen(step, step.id, opened, p.selectedId),
+    },
     avail === 0 ? Number.POSITIVE_INFINITY : avail - 2 * PAGE_PAD,
   );
   const ev = useCanvasEvents(p, layout.edges);
-  const nodes = toNodes(p, layout, useNow());
+  const nodes = toNodes(p, layout, useNow(), setOpen);
   const taken = takenLines(p.steps, p.runsMap);
-  const view = { focus: ev.hovered ?? p.selectedId, selectedEdge: ev.selectedEdge, taken };
+  const view = { focus: ev.hovered ?? selectedStep, selectedEdge: ev.selectedEdge, taken };
   const edges = toEdges(layout.edges, view, !p.readOnly);
   const page = pageViewOf(layout, avail);
-  // Where the flow is wider than the page, the cards show first and the lanes on their left are a scroll away.
-  const start = page.width > avail ? page.view.x + (layout.stages[0]?.x ?? 0) * page.view.zoom - PAGE_PAD : 0;
-  // In braces: a new browser's scrollTo returns a promise, which React would call as the effect's cleanup.
-  useLayoutEffect(() => {
-    scrollRef.current?.scrollTo({ left: start });
-  }, [start]);
-  const opening = () => openingView(layout, p.selectedId, ev.wrapRef.current);
-  const { full, setFull } = useFullScreen(ev.flowRef, page.view, avail, opening);
+  useScrolledTo(scrollRef, page.start);
+  const opening = () => openingView(layout, selectedStep, ev.wrapRef.current);
+  useOpenedAt(ev.wrapRef, selectedStep);
+  const { full, setFull } = useFullScreen(ev.flowRef, avail, opening);
   return (
     // The provider holds the nodes up front, so the controls above the canvas share its store and a server render draws it.
     <ReactFlowProvider initialNodes={nodes} initialEdges={edges} initialWidth={page.width} initialHeight={page.height}>
@@ -557,14 +576,13 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
           onFull={setFull}
           whole={() => wholeView(layout, ev.wrapRef.current)}
         />
-        <TasksLegend count={[...p.runsMap.values()].reduce((sum, runs) => sum + runs.length, 0)} />
         <div className="flows-scroll" ref={scrollRef}>
           <div
             className="flows-canvas"
             ref={ev.wrapRef}
             style={full ? undefined : { width: page.width, height: page.height }}
           >
-            <FlowCanvas p={p} ev={ev} nodes={nodes} edges={edges} full={full} view={full ? opening() : page.view} />
+            <FlowCanvas p={p} ev={ev} nodes={nodes} edges={edges} full={full} view={page.view} />
           </div>
         </div>
       </div>

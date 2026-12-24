@@ -47,6 +47,7 @@ Your descriptions stand in this list, so write them for a person who has never s
 
 CedarLoom adds what it finds in your files:
 
+- **Flows:** which steps change files, which steps review or that none does, every file of the skills they use, and each step as you wrote it.
 - **Agent plugins:** everything Claude Code loads of the plugin, with the front matter of each skill as you wrote it. What starts a command on their computer comes last, such as hooks and MCP servers, with the whole command.
 - **Characters a reader does not see**, such as zero-width ones, with the file and the line.
 - **After an update:** each file that you added, changed or removed.
@@ -84,6 +85,7 @@ What happens on their computer:
 - The commit they approved stays in use until they approve the new one. `cedarloom ext list` and the app name the one that waits.
 - `ext approve` shows them which files changed.
 - Their settings stay.
+- A run that follows a flow of yours, or uses one of its skills, ends as failed once they approve the new commit. The next run follows the new version.
 - Actions they let run without asking ask again.
 
 Take care of three things:

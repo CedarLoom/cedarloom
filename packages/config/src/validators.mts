@@ -10,7 +10,7 @@ export const validators: Record<string, Validator | undefined> = {
   "monitor": { form: 'b82ed0b43da5809f4d6087b4de0cb6e5dec5cdf03d4daaef49fb2bd07ac0322e', check: validate76 },
   "kaizen": { form: 'eb1714ec50ce108a18f533ce23ad438af1ca1fa9ed941c50c5fe46d3bae6ffb8', check: validate77 },
   "scoring": { form: '87a2341f5722e390935a5d3506e5b02d312277f8361946ad123cee00f7f57d59', check: validate78 },
-  "bench": { form: 'f6855a9f52f39a48725a2988da4e60010a442483dec363490dc1dc4a08ce64b4', check: validate79 },
+  "bench": { form: 'e061e3c15d64a9926132523007c200c88372ea4ee45353e0b28996c1328d07b0', check: validate79 },
   "merge": { form: '7cb541e84f226754a46c21c79f131fa2898354e1242456e6fd1c162bce319553', check: validate82 },
   "reviewSpecs": { form: 'bc481abc2d4ebc5c6fa4c2d2c118bf817aab845973199f10ca6d3f9ebbbc70a7', check: validate83 },
   "reviewFindings": { form: 'c19b2a5c4c6983a6ecb8403f125db826800d7c9c898b9da5ad8b2f8787bfc0e8', check: validate84 },
@@ -54,8 +54,8 @@ export const validators: Record<string, Validator | undefined> = {
   "limits": { form: '5177a88a1847e2bf2cb0d29db4073c88c093c821939279615dc2dd994576cc04', check: validate197 },
   "watch.owners": { form: 'd743f5b69e387842a0873f68c791e9ebb73a081e2cc9dee8a12c8ad91ab4f974', check: validate200 },
   "watch.repos": { form: '7f7010191cdf446b929921f40fb975ad74644afb7a26f37e7c47867afb1ec35b', check: validate206 },
-  "flow.select": { form: '2907e04423faa0c3c1ba120fad22faf365575ec9cf1465283251007e32c90c4d', check: validate210 },
-  "flow.triggers": { form: '5ba94c95f9c4ef71bff123e1bd490be569c973b12ceb7d22fd37b0db1399eb42', check: validate215 },
+  "flow.select": { form: 'c24ed30419ea0bd6ebb69c1f69f350cf28802825383d0244e1d1352a92b90292', check: validate210 },
+  "flow.triggers": { form: '88e95e6b743519ab0762bbec5b65b34a5b2eea15b5fc2227ef88f98c48048942', check: validate215 },
 };
 function joined(all, more) {
   if (all === null) return more;
@@ -517,7 +517,7 @@ let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
-if(!((((((key0 === "suites") || (key0 === "k")) || (key0 === "maxTokens")) || (key0 === "auto")) || (key0 === "retainTrials")) || (pattern3.test(key0)))){
+if(!(((((key0 === "suites") || (key0 === "k")) || (key0 === "maxTokens")) || (key0 === "retainTrials")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
 vErrors = joined(vErrors, [err0]);
 errors++;
@@ -597,37 +597,30 @@ vErrors = joined(vErrors, validate80.errors);
 errors = vErrors.length;
 }
 }
-if(data.auto !== undefined && func0.call(data, "auto")){
-if(typeof data.auto !== "boolean"){
-const err9 = {instancePath:instancePath+"/auto",params:{}};
+if(data.retainTrials !== undefined && func0.call(data, "retainTrials")){
+let data4 = data.retainTrials;
+if(!(((typeof data4 == "number") && (!(data4 % 1) && !isNaN(data4))) && (isFinite(data4)))){
+const err9 = {instancePath:instancePath+"/retainTrials",params:{}};
 vErrors = joined(vErrors, [err9]);
 errors++;
 }
-}
-if(data.retainTrials !== undefined && func0.call(data, "retainTrials")){
-let data5 = data.retainTrials;
-if(!(((typeof data5 == "number") && (!(data5 % 1) && !isNaN(data5))) && (isFinite(data5)))){
+if((typeof data4 == "number") && (isFinite(data4))){
+if(data4 > 1000 || isNaN(data4)){
 const err10 = {instancePath:instancePath+"/retainTrials",params:{}};
 vErrors = joined(vErrors, [err10]);
 errors++;
 }
-if((typeof data5 == "number") && (isFinite(data5))){
-if(data5 > 1000 || isNaN(data5)){
+if(data4 < 0 || isNaN(data4)){
 const err11 = {instancePath:instancePath+"/retainTrials",params:{}};
 vErrors = joined(vErrors, [err11]);
-errors++;
-}
-if(data5 < 0 || isNaN(data5)){
-const err12 = {instancePath:instancePath+"/retainTrials",params:{}};
-vErrors = joined(vErrors, [err12]);
 errors++;
 }
 }
 }
 }
 else {
-const err13 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err13]);
+const err12 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err12]);
 errors++;
 }
 validate79.errors = vErrors;
@@ -3544,7 +3537,7 @@ return errors === 0;
 
 const pattern64 = new RegExp("^(?!\\/)[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,200}$", "u");
 const pattern65 = new RegExp("^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,100}$", "u");
-const pattern66 = new RegExp("^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$", "u");
+const pattern66 = new RegExp("^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$", "u");
 
 function validate211(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;

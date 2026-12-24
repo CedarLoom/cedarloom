@@ -104,6 +104,15 @@ writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([{ job: 'b3', sessionPr
 // The user's default bench suite, one task of the clone's repository, which bench run --dry-run plans.
 mkdirSync(join(home, 'config', 'cedarloom', 'bench'), { recursive: true });
 writeFileSync(join(home, 'config', 'cedarloom', 'bench', 'default.json'), JSON.stringify({ name: 'default', configurations: [{ agent: 'claude', model: 'opus', effort: 'high', variant: 'full' }], tasks: [{ title: `${REPO}#2`, repo: REPO, prompt: 'Add a widget.', successCriteria: ['test -f done'], startingRepoRefs: ['main'], tags: ['split:dev'] }] }));
+// Two tries of a bench run of it: one solved with every measure and its files kept, one its usage limit ended.
+const benchRun = '20261201080000000', trial = '20261201081000000-0a1b2c3d';
+const tried = { repo: REPO, suite: 'default', started: '2026-12-01T08:00:00.000Z', planned: 2, k: 2, cells: [], task: `${REPO}#2`, configuration: { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' }, plugin: { version: '1.0.0' }, agentVersion: '2.1.345', capped: false, timedOut: false, account: null, wallMs: 60_000, tokens: { input_tokens: 700, output_tokens: 200, cache_creation_input_tokens: 100, cache_read_input_tokens: 5000 } };
+writeFileSync(join(home, 'state', 'cedarloom', 'bench.jsonl'), jsonl([
+  { ...tried, at: '2026-12-01T08:10:00.000Z', run: 1, solved: true, error: null, checks: [0], before: [false], trial, risk: 'routine', size: 'S', language: 'typescript', models: ['m'], findings: 1, defects: [{ severity: 'minor', text: 'a.ts:1: a slip' }], judge: { score: 0.8, reason: 'It fits.', by: 'codex/m' }, spend: [{ agent: 'claude', model: 'm', tokens: tried.tokens, usd: 0.25 }], waitMs: 20_000, questions: 0, repeats: 1, refused: 0, rounds: 1, scope: { files: 1, added: 3, removed: 1 }, settings: { 'features.rules': false } },
+  { ...tried, at: '2026-12-01T08:20:00.000Z', run: 2, solved: false, error: 'usage limit', failure: 'halt', checks: [], findings: null },
+]));
+mkdirSync(join(home, 'state', 'cedarloom', 'bench-trials', 'default', trial), { recursive: true });
+for (const name of ['diff.patch', 'checks.txt', 'transcript.txt']) writeFileSync(join(home, 'state', 'cedarloom', 'bench-trials', 'default', trial, name), `${name}\n`);
 // Run b3's build worker's output, with a token in its second line.
 mkdirSync(join(home, 'state', 'cedarloom', 'session', 'plain', 'b3'), { recursive: true });
 writeFileSync(join(home, 'state', 'cedarloom', 'session', 'plain', 'b3', 'output.jsonl'), '{"type":"thread.started"}\n{"text":"token ghp_0123456789abcdefghijkl"}\n');
@@ -203,8 +212,7 @@ const DOCUMENTS = [
   ['report', () => ['report', '--json', '--since', '7d']],
   ['doctor', () => ['doctor', '--json'], 1],
   ['usage', () => ['usage', '--json']],
-  ['usage-since', () => ['usage', '--json', '--since', '24h']],
-  ['accounts', () => ['accounts', '--json']],
+  ['accounts-since', () => ['accounts', '--json', '--since', '24h']],
   ['status', () => ['status', '--json'], 1],
   ['resources', () => ['resources', '--json']],
   ['resources-since', () => ['resources', '--json', '--since', '24h']],
@@ -218,6 +226,11 @@ const DOCUMENTS = [
   ['bench-add-dry-run', () => ['bench', 'add', `${REPO}#1`, '--dry-run', '--json']],
   ['bench-run-dry-run', () => ['bench', 'run', '--dry-run', '--json']],
   ['bench-promote', () => ['bench', 'promote', '--json']],
+  ['bench-runs', () => ['bench', 'runs', '--json']],
+  ['bench-show', () => ['bench', 'show', benchRun, '--json']],
+  ['bench-show-try', () => ['bench', 'show', benchRun, '1', '--json']],
+  ['bench-show-try', () => ['bench', 'show', benchRun, '2', '--json']],
+  ['bench-export', () => ['bench', 'export', benchRun]],
   ['ext-add', () => ['ext', 'add', extension, '--json']],
   ['ext-list', () => ['ext', 'list', '--json']],
   ['run-list', () => ['run', 'list', '--json']],
@@ -269,7 +282,7 @@ for (const [name, args, status = 0] of DOCUMENTS) {
     const fits = schema(name);
     assert.ok(fits(JSON.parse(out.stdout)), `cedarloom ${argv.join(' ')}: ${ajv.errorsText(fits.errors)}`);
     // An unreadable journal still fits, with no run, gate or verdict in it to check.
-    if (name === 'accounts') assert.deepEqual(JSON.parse(out.stdout).agents.find((h) => h.agent === 'claude').accounts.map((a) => a.id), ['1']);
+    if (name === 'accounts-since') assert.deepEqual(JSON.parse(out.stdout).agents.find((h) => h.agent === 'claude').accounts.map((a) => a.id), ['1']);
     if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.risk, r.step, Object.keys(r.gates)]).sort(), [['b3', 'routine', 'build', []], ['flow-30', 'routine', null, [`owner-${head}`]]]);
     // A valid and an invalid template both fit: the schema takes either entry.
     if (name === 'flow-list') assert.deepEqual(JSON.parse(out.stdout).templates.filter((t) => t.layer === 'user').map((t) => [t.id, 'error' in t]), [['broken', true], ['triage', false]]);

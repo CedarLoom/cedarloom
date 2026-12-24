@@ -8,6 +8,7 @@ import { admit, capacity, cpuBusy, DEFAULTS, endContainers, estimate, followUpTh
 import type { Candidate, Job } from '../src/common.mts';
 import { pastReadings } from '../src/day-readings.mts';
 import { throttleFollowUps } from '../src/poll/machine-checks.mts';
+import { atWork } from '../src/starts.mts';
 import { readAccount } from '@cedarloom/providers/accounts/run';
 import type { Usage } from '@cedarloom/config/account-usage';
 import type { Account, AgentUsage, Lines, Window } from '@cedarloom/hosts/agent/contract';
@@ -433,6 +434,15 @@ test('host capacity: hard threshold pauses follow-ups and resumes them once read
   assert.deepEqual(calls, [['f1', 'pause'], ['f1', 'resume']]);
   assert.equal(jobs[1]!.paused, undefined);
   assert.deepEqual(jobs[1]!.waited, [{ cause: 'unwatched', from: '2026-12-15T10:05:00.000Z', to: '2026-12-15T10:11:00.000Z' }]);
+});
+
+test('host capacity: a paused follow-up is no worker at work, so a busy processor still allows one start beside it', () => {
+  const job = (over: Partial<Job>): Job => ({ job: 'f1', sessionProvider: 'plain', repo: 'o/r', pr: 2, followUp: true, branch: 'feat/2-b', started: '2026-12-15T10:00:00.000Z', ...over });
+  const limit = (jobs: Job[]) => decide({ machine: machine({ cpu: 0.9 }), working: 1, active: atWork({ jobs, running: new Set(['o/r#2', 'o/r#3']), waiting: new Map() }) }).limit;
+  assert.equal(limit([job({ paused: true })]), 2);
+  assert.equal(limit([job({})]), 1);
+  // A second paused one holds the next start, so no pile of them resumes together.
+  assert.equal(limit([job({ paused: true }), job({ job: 'f2', pr: 3, paused: true })]), 1);
 });
 
 test('host capacity: a follow-up paused 30 minutes resumes under the same pressure and is not paused again', () => {

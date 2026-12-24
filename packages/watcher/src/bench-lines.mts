@@ -46,14 +46,32 @@ export type Tokens = { input_tokens: number; output_tokens: number; cache_creati
 // trial: the folder of its retained diff and transcript (bench.retainTrials), under the suite's folder in bench-trials. scored: per
 // scorer, the key of the checks or the review that graded it (scoreKey); bench rescore grades again where the key differs.
 // steps: a flow run's agent steps in the order they ran, each with the agent and model it ran on and its tokens; none for a replay, one
-// session. risk: its task's risk class (riskOf); a line without one, of a task of unknown risk, reports as unknown.
+// session. risk: its task's risk class (riskOf); a line without one, of a task of unknown risk, reports as unknown. size and language: its
+// task's, by its tags, none without the tag.
+// failure: what ended a run with an error: its worker (crash), its agent's usage limit or sign-in (halt), or the bench, which could not set it up or
+// read it (bench). before: whether each check passed at the task's start. defects: the findings findings counts. judge: the judge's score
+// of a solved run from 0 to 1, why, and who judged. spend: its tokens and list-price dollars per agent and model, reviewers on another CLI included, usd null without
+// a price. waitMs: the time its tools ran. questions: those it asked; repeats: its tool calls equal to an earlier one; refused: its
+// refused tool calls. scope: the files and lines of its final diff. Each is absent where it was not read.
+// content: the hash of what its task was: its start commit, prompt, install commands and checks (contentOf); none where a rescore graded it
+// as another task, or in a clone that lacks a branch or tag the task names.
 // settings: the settings by which the run's user config differed from the owner's, by their paths (changedSettings).
-export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; k: number; cells: { task: string; configuration: Configuration }[]; task: string; heading?: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; agentVersion: string | null; inventory?: string; texts?: string; models?: string[]; reviewModels?: string[]; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number; findings?: number | null; risk?: Risk; contaminated?: true; trial?: string; scored?: Partial<Record<Scorer, string>>; rounds?: number; steps?: StepSpend[]; settings?: Doc };
+export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; k: number; cells: { task: string; configuration: Configuration }[]; task: string; heading?: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; agentVersion: string | null; inventory?: string; texts?: string; models?: string[]; reviewModels?: string[]; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number; findings?: number | null; risk?: Risk; contaminated?: true; trial?: string; scored?: Partial<Record<Scorer, string>>; rounds?: number; steps?: StepSpend[]; settings?: Doc; size?: string; language?: string; failure?: Failure; before?: boolean[]; defects?: Defect[]; judge?: { score: number; reason: string; by: string }; spend?: Spend[]; waitMs?: number; questions?: number; repeats?: number; refused?: number; content?: string; scope?: { files: number; added: number; removed: number } };
+type Failure = 'crash' | 'halt' | 'bench';
+// A finding's severity, as the reviews of the workflow rank them.
+export const SEVERITIES = ['blocking', 'important', 'minor'] as const;
+export type Defect = { severity: (typeof SEVERITIES)[number]; text: string };
+export type Spend = { agent: string; model: string; tokens: Tokens; usd: number | null };
 export type StepSpend = { step: string; agent: Agent; model: string; tokens: Tokens };
 
-// The scorers bench rescore grades again: the task's checks (solved, checks) and the review of the final diff (findings).
-export const SCORERS = ['checks', 'findings'] as const;
+// The scorers bench rescore grades again: the task's checks (solved, checks), the review of the final diff (findings) and the judge's
+// score of a solved run (judge).
+export const SCORERS = ['checks', 'findings', 'judge'] as const;
 export type Scorer = (typeof SCORERS)[number];
+
+// Whether a run counts for its configuration: one its worker crashed counts as unsolved; one its usage limit or the bench ended, or that
+// may have read the answer, counts for nothing.
+export const counts = (r: Run): boolean => r.contaminated !== true && (r.error === null || r.failure === 'crash');
 
 // A version: pull/<n>, or a tag, a branch or a commit id. It starts with a letter or digit, so git never reads it as an option.
 export const VERSION = /^(?:pull\/[1-9]\d{0,9}|[A-Za-z0-9][\w./-]{0,199})$/;
@@ -96,10 +114,18 @@ export const rowOf = (r: Run) => `${labelOf(r.configuration)}${r.models ? ` [${r
 
 // The row of each of runs: rowOf, and, where a configuration that names a reviewer ran under more than one reviewers' model, that
 // model too, so its alias is not pooled either. Until then a run that reached no review stays in the one row.
-export function rowsOf(runs: Run[]): (r: Run) => string {
+// A run that ended with an error before it named a model is of the model its configuration's run before it ran, else the first one's after
+// it, so it counts beside them.
+export function rowsOf(all: Run[]): (r: Run) => string {
+  const ran = Map.groupBy(all.filter((r) => r.models).toSorted((a, b) => a.at.localeCompare(b.at)), (r) => labelOf(r.configuration));
+  const named = (r: Run): Run => {
+    const own = r.error === null || r.models ? undefined : ran.get(labelOf(r.configuration));
+    return own ? { ...r, models: (own.findLast((o) => o.at <= r.at) ?? own[0]!).models! } : r;
+  };
+  const runs = all.map(named);
   const reviews = new Map<string, Set<string>>();
   for (const r of runs) if (r.configuration.review && r.reviewModels) reviews.set(rowOf(r), (reviews.get(rowOf(r)) ?? new Set()).add(r.reviewModels.join('+')));
-  return (r) => ((reviews.get(rowOf(r))?.size ?? 0) > 1 ? `${rowOf(r)} review [${r.reviewModels?.join('+') ?? 'unread'}]` : rowOf(r));
+  return (given) => { const r = named(given), row = rowOf(r); return (reviews.get(row)?.size ?? 0) > 1 ? `${row} review [${r.reviewModels?.join('+') ?? 'unread'}]` : row; };
 }
 
 // What bench promote and critical work's start judge: of each configuration whose counted runs name a model, the runs on the models
@@ -140,10 +166,14 @@ export function changes(runs: Run[]): string[] {
 // The tokens a cap and a cell count: input, output and cache writes.
 export const spent = (t: Tokens) => t.input_tokens + t.output_tokens + t.cache_creation_input_tokens;
 
+// The tokens of a run: those its sessions gave, or the usage scan's where it saw more, as a reviewer on another CLI; null where none was
+// read, as a session uses some unless its worker crashed before its first answer.
+export const tokensOf = (r: Run): number | null => Math.max(spent(r.tokens), (r.spend ?? []).reduce((n, s) => n + spent(s.tokens), 0)) || (r.failure === 'crash' ? 0 : null);
+
 // The 97.5% quantile of Student's t by degrees of freedom, for a two-sided 95% interval: 1 to 30, then 40, 60 and 120. A count
 // between two listed ones, or past 120, takes the lower one's, the wider interval.
 const T975: [number, number][] = [[1, 12.706], [2, 4.303], [3, 3.182], [4, 2.776], [5, 2.571], [6, 2.447], [7, 2.365], [8, 2.306], [9, 2.262], [10, 2.228], [11, 2.201], [12, 2.179], [13, 2.16], [14, 2.145], [15, 2.131], [16, 2.12], [17, 2.11], [18, 2.101], [19, 2.093], [20, 2.086], [21, 2.08], [22, 2.074], [23, 2.069], [24, 2.064], [25, 2.06], [26, 2.056], [27, 2.052], [28, 2.048], [29, 2.045], [30, 2.042], [40, 2.021], [60, 2], [120, 1.98]];
-const t975 = (df: number) => T975.findLast(([at]) => at <= df)![1];
+export const t975 = (df: number) => T975.findLast(([at]) => at <= df)![1];
 
 // The mean of xs, its standard error s / sqrt(n) (s^2 the sample variance, over n - 1) and the 95% interval, mean -/+ t * se with t of
 // n - 1 degrees of freedom; the error and interval are null with fewer than 2 values. flat: every value is the same, so se is 0, but
@@ -158,24 +188,25 @@ function estimate(xs: number[]) {
 // The fewest tasks that the same nonzero difference on each makes separable: the two-sided sign test's p, 2 * 0.5^n, is 0.031 at 6.
 export const SIGN_TASKS = 6;
 
-// The report of bench.jsonl's runs of suite (any without) at or after since, a failed run left out. Per configuration and the models it ran (rowOf): its tasks, runs
+// A task is its repository, a line without one that of its title owner/repo#n, else an unknown one; its suite; and its title.
+export const taskKey = (r: Run) => JSON.stringify([(r.repo ?? ENTRY.exec(r.task)?.[1])?.toLowerCase() ?? null, r.suite, r.task]);
+
+// The report of bench.jsonl's runs of suite (any without) at or after since, those that count (counts). Per configuration and the models it ran (rowOf): its tasks, runs
 // and solve rate, the mean over tasks of each task's solved share, with its standard error clustered by task (each task's share one
 // value) and 95% interval. Per two configurations, on the tasks both ran: the paired difference, the mean of the per-task differences
 // of the shares, with its error and interval; separable when the interval holds no 0. With the same difference on each task the
-// interval has no width, so it is separable only from SIGN_TASKS tasks on. A contaminated run is left out of all of it and counted.
-export function report(all: Run[], suite?: string, since?: string) {
-  const taken = all.filter((r) => r.error === null && (suite === undefined || r.suite === suite) && (since === undefined || r.at >= since));
-  const runs = taken.filter((r) => r.contaminated !== true);
-  const row = rowsOf(runs);
+// interval has no width, so it is separable only from SIGN_TASKS tasks on.
+export function report(all: Run[], suite?: string, since?: string, row = rowsOf(all)) {
+  const taken = all.filter((r) => (suite === undefined || r.suite === suite) && (since === undefined || r.at >= since));
+  const runs = taken.filter(counts);
   const byConfiguration = new Map<string, Map<string, { solved: number; k: number }>>();
-  // Per configuration: its tokens, its valid findings over the runs whose diff was reviewed, and its fix rounds over its flow runs.
-  const sums = new Map<string, { tokens: number; wallMs: number; findings: number; reviewed: number; rounds: number; flowed: number }>();
+  // Per configuration: its tokens, its time, and its fix rounds over its flow runs.
+  const sums = new Map<string, { tokens: number | null; wallMs: number; rounds: number; flowed: number }>();
   for (const r of runs) {
-    const sum = sums.get(row(r)) ?? { tokens: 0, wallMs: 0, findings: 0, reviewed: 0, rounds: 0, flowed: 0 };
-    sums.set(row(r), { tokens: sum.tokens + spent(r.tokens), wallMs: sum.wallMs + r.wallMs, findings: sum.findings + (r.findings ?? 0), reviewed: sum.reviewed + (typeof r.findings === 'number' ? 1 : 0), rounds: sum.rounds + (r.rounds ?? 0), flowed: sum.flowed + (r.rounds === undefined ? 0 : 1) });
+    const used = tokensOf(r), sum = sums.get(row(r)) ?? { tokens: 0, wallMs: 0, rounds: 0, flowed: 0 };
+    sums.set(row(r), { tokens: sum.tokens === null || used === null ? null : sum.tokens + used, wallMs: sum.wallMs + r.wallMs, rounds: sum.rounds + (r.rounds ?? 0), flowed: sum.flowed + (r.rounds === undefined ? 0 : 1) });
     const tasks = byConfiguration.get(row(r)) ?? new Map<string, { solved: number; k: number }>();
-    // A task is its repository, a line without one that of its title owner/repo#n, else an unknown one; its suite; and its title.
-    const task = JSON.stringify([(r.repo ?? ENTRY.exec(r.task)?.[1])?.toLowerCase() ?? null, r.suite, r.task]);
+    const task = taskKey(r);
     const cell = tasks.get(task) ?? { solved: 0, k: 0 };
     tasks.set(task, { solved: cell.solved + (r.solved ? 1 : 0), k: cell.k + 1 });
     byConfiguration.set(row(r), tasks);
@@ -184,8 +215,8 @@ export function report(all: Run[], suite?: string, since?: string) {
   const rates = [...byConfiguration].map(([configuration, tasks]) => {
     const { mean, se, low, high } = estimate([...shares.get(configuration)!.values()]);
     const solved = [...tasks.values()].reduce((n, c) => n + c.solved, 0);
-    const { tokens, wallMs, findings, reviewed, rounds, flowed } = sums.get(configuration)!;
-    return { configuration, tasks: tasks.size, runs: [...tasks.values()].reduce((n, c) => n + c.k, 0), solved, rate: mean, se, low, high, tokensPerSolved: solved ? Math.round(tokens / solved) : null, minutesPerSolved: solved ? Math.round(wallMs / solved / 60_000) : null, findingsPerRun: reviewed ? findings / reviewed : null, roundsPerRun: flowed ? rounds / flowed : null };
+    const { tokens, wallMs, rounds, flowed } = sums.get(configuration)!;
+    return { configuration, tasks: tasks.size, runs: [...tasks.values()].reduce((n, c) => n + c.k, 0), solved, rate: mean, se, low, high, tokensPerSolved: solved && tokens !== null ? Math.round(tokens / solved) : null, minutesPerSolved: solved ? Math.round(wallMs / solved / 60_000) : null, roundsPerRun: flowed ? rounds / flowed : null };
   });
   const labels = [...shares.keys()];
   const differences = labels.flatMap((a, i) => labels.slice(i + 1).flatMap((b) => {
@@ -196,14 +227,16 @@ export function report(all: Run[], suite?: string, since?: string) {
     const separable = low !== null && high !== null && (low > 0 || high < 0) && (!flat || both.length >= SIGN_TASKS);
     return [{ a, b, tasks: both.length, difference: mean, se, low, high, separable }];
   }));
-  return { rates, differences, contaminated: taken.length - runs.length };
+  return { rates, differences };
 }
 
 // The report of each risk class that has runs, and of the runs of unknown risk.
 export function reportByRisk(all: Run[], suite?: string, since?: string) {
+  // One model of a crashed run in each class.
+  const row = rowsOf(all);
   return [...RISKS, 'unknown' as const].flatMap((risk) => {
     const mine = all.filter((r) => (r.risk ?? 'unknown') === risk);
-    return mine.length ? [{ risk, ...report(mine, suite, since) }] : [];
+    return mine.length ? [{ risk, ...report(mine, suite, since, row) }] : [];
   });
 }
 
@@ -228,6 +261,19 @@ export const clears = (low: number, mean: number, tasks: number, margin: number)
 // count as not significantly worse: for bench promote and for critical work's build candidates.
 export const MARGIN = 0.05;
 
+// Whether the measures a line holds are such ones as a run records.
+function measured(r: Doc): boolean {
+  const count = (v: unknown) => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v >= 0);
+  const list = (v: unknown, is: (x: Doc) => boolean) => v === undefined || (Array.isArray(v) && v.every((x) => isObject(x) && is(x)));
+  const [judge, scope, before] = [r['judge'], r['scope'], r['before']];
+  return [r['waitMs'], r['questions'], r['repeats'], r['refused']].every(count) && [r['size'], r['language']].every((v) => v === undefined || typeof v === 'string')
+    && (r['failure'] === undefined || ['crash', 'halt', 'bench'].includes(r['failure'] as Failure)) && (before === undefined || (Array.isArray(before) && before.every((b) => typeof b === 'boolean')))
+    && (judge === undefined || (isObject(judge) && typeof judge['score'] === 'number' && judge['score'] >= 0 && judge['score'] <= 1 && typeof judge['reason'] === 'string' && typeof judge['by'] === 'string'))
+    && (scope === undefined || (isObject(scope) && ['files', 'added', 'removed'].every((k) => scope[k] !== undefined && count(scope[k]))))
+    && list(r['defects'], (d) => SEVERITIES.includes(d['severity'] as Defect['severity']) && typeof d['text'] === 'string')
+    && list(r['spend'], (s) => typeof s['agent'] === 'string' && typeof s['model'] === 'string' && isObject(s['tokens']) && Object.values(s['tokens']).every((n) => typeof n === 'number') && (s['usd'] === null || typeof s['usd'] === 'number'));
+}
+
 // The runs of bench.jsonl in the state folder: each line that parses as a run; none without the file.
 export function benchLines(env: Env): Run[] {
   let source: string;
@@ -240,6 +286,6 @@ export function benchLines(env: Env): Run[] {
     const c = r['configuration'];
     const worker = () => { try { return isObject(c) && !!workerOf({ agent: c['agent'] as string, model: c['model'] as string, effort: c['effort'] as string | undefined }); } catch { return false; } };
     const configured = isObject(c) && typeof c['agent'] === 'string' && typeof c['model'] === 'string' && (c['effort'] === undefined || typeof c['effort'] === 'string') && worker() && VARIANTS.includes(c['variant'] as Variant) && (c['review'] === undefined || reviewerOf(c['review']) !== undefined) && (c['version'] === undefined || (typeof c['version'] === 'string' && VERSION.test(c['version']))) && flowRefusal(c['flow'], c['variant'], c['version']) === undefined && (c['settings'] === undefined || isObject(c['settings'])) && (c['tokenCap'] === undefined || isCap(c['tokenCap']));
-    return typeof r['at'] === 'string' && (r['repo'] === undefined || r['repo'] === null || typeof r['repo'] === 'string') && typeof r['suite'] === 'string' && typeof r['task'] === 'string' && configured && typeof r['solved'] === 'boolean' && isObject(r['tokens']) && ['input_tokens', 'output_tokens', 'cache_creation_input_tokens'].every((k) => typeof (r['tokens'] as Doc)[k] === 'number') && (r['texts'] === undefined || typeof r['texts'] === 'string') && (r['findings'] === undefined || r['findings'] === null || Number.isSafeInteger(r['findings'])) && (r['rounds'] === undefined || (Number.isSafeInteger(r['rounds']) && (r['rounds'] as number) >= 0)) && [r['models'], r['reviewModels']].every((list) => list === undefined || (Array.isArray(list) && list.every((m) => typeof m === 'string' && MODEL_ID.test(m)))) ? [r as Run] : [];
+    return typeof r['at'] === 'string' && (r['repo'] === undefined || r['repo'] === null || typeof r['repo'] === 'string') && typeof r['suite'] === 'string' && typeof r['task'] === 'string' && configured && typeof r['solved'] === 'boolean' && isObject(r['tokens']) && ['input_tokens', 'output_tokens', 'cache_creation_input_tokens'].every((k) => typeof (r['tokens'] as Doc)[k] === 'number') && [r['texts'], r['content']].every((v) => v === undefined || typeof v === 'string') && (r['findings'] === undefined || r['findings'] === null || Number.isSafeInteger(r['findings'])) && (r['rounds'] === undefined || (Number.isSafeInteger(r['rounds']) && (r['rounds'] as number) >= 0)) && [r['models'], r['reviewModels']].every((list) => list === undefined || (Array.isArray(list) && list.every((m) => typeof m === 'string' && MODEL_ID.test(m)))) && measured(r) ? [r as Run] : [];
   });
 }

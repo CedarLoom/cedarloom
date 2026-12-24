@@ -50,10 +50,10 @@ export interface LightReads {
   now: number;
 }
 
-// Starting until the first poll after the start, stale past the poll limit, else running; while a round runs its own age counts.
-const pollLight = ({ started, polled, began }: WatcherRuns, { staleMinutes, now }: LightReads): WatcherLight => {
+// Starting until the first poll after the start, stale once the watcher gave no sign of life within the poll limit, else running.
+const pollLight = ({ started, polled, beat }: WatcherRuns, { staleMinutes, now }: LightReads): WatcherLight => {
   if (polled === null || (started !== null && Date.parse(polled) < Date.parse(started))) return 'starting';
-  return staleMinutes !== null && now - Date.parse(began ?? polled) > staleMinutes * MINUTE ? 'stale' : 'running';
+  return staleMinutes !== null && now - Date.parse(beat ?? polled) > staleMinutes * MINUTE ? 'stale' : 'running';
 };
 
 // Watching while every repository's work mode starts nothing, failing while a check that stops work fails, else by its polls.

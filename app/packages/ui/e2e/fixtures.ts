@@ -76,6 +76,7 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
     'GET /api/attention': () => [200, { marks: [] }],
     'GET /api/cli/compat': () => [200, { status: 'ok', version: '0.12.0', app: '0.12.0' }],
     'GET /api/runs': () => [200, { runs: [], findings: [] }],
+    'GET /api/settings/overrides': () => [200, { overrides: [], findings: [] }],
     ...answers,
   };
   // The page's timing and error reports are answered in the page, so no spec that lists the requests it sent sees them.
@@ -152,6 +153,7 @@ export const overview = {
     pid: 4242,
     polled: '2026-11-19T05:58:00.000Z',
     began: null,
+    beat: null,
     ended: null,
     sessionProvider: 'plain',
     maxWorkers: 'auto',
@@ -256,22 +258,36 @@ export const setup = {
   ],
 };
 export const healthReport = { schema_version: 1, at: '2026-12-20T10:00:00.000Z', checks: [] };
+// An account of cedarloom accounts by its number, with its 5-hour and 7-day use; `extra` replaces fields.
+export const usageAccount = (id: string, fiveHour: number, sevenDay: number, extra: object = {}) => ({
+  id,
+  name: null,
+  active: false,
+  disabled: false,
+  kind: 'subscription',
+  status: 'ok',
+  readAt: '2026-11-19T06:05:00.000Z',
+  fiveHour: { pct: fiveHour, resetsAt: '2026-11-19T08:00:00.000Z' },
+  sevenDay: { pct: sevenDay, resetsAt: '2026-11-22T06:00:00.000Z' },
+  others: [],
+  models: {},
+  lines: { fiveHour: 95, weekly: 95, from: 'default' },
+  ...extra,
+});
+// An agent of cedarloom accounts that the user config lists, with its accounts.
+export const usageAgent = (agent: string, accounts: ReturnType<typeof usageAccount>[], extra: object = {}) => ({
+  agent,
+  provider: 'signed-in',
+  reader: agent,
+  vendor: null,
+  listed: true,
+  state: 'read',
+  accounts,
+  ...extra,
+});
 // An account well under its lines, read twice in the last hours.
 export const usage = {
-  agents: [
-    {
-      agent: 'claude',
-      readAt: '2026-11-19T06:05:00.000Z',
-      accounts: [
-        {
-          account: 1,
-          fiveHour: { pct: 40, resetsAt: '2026-11-19T08:00:00.000Z' },
-          sevenDay: { pct: 60, resetsAt: '2026-11-22T06:00:00.000Z' },
-          lines: { fiveHour: 95, weekly: 95 },
-        },
-      ],
-    },
-  ],
+  agents: [usageAgent('claude', [usageAccount('1', 40, 60)])],
   past: [
     { agent: 'claude', at: '2026-11-19T04:00:00.000Z', fiveHour: [{ account: 1, pct: 20 }] },
     { agent: 'claude', at: '2026-11-19T06:05:00.000Z', fiveHour: [{ account: 1, pct: 40 }] },
@@ -283,6 +299,7 @@ const watcherRuns = {
   started: '2026-11-15T06:00:00.000Z',
   polled: '2026-11-19T05:58:00.000Z',
   began: null,
+  beat: null,
   waiting: 3,
   scopes: [{ name: 'host', workers: 2, room: { limit: 2, limitedBy: 'cpu' } }],
   runs: [
@@ -296,6 +313,7 @@ export const resources = JSON.parse(
   readFileSync(new URL('../../use-cases/src/fixtures/resources.json', import.meta.url), 'utf8'),
 ) as unknown;
 export const dashboards: Answers = {
+  'GET /api/accounts': () => [200, usage],
   'GET /api/health': () => [200, healthReport],
   'GET /api/metrics': () => [200, flow],
   'GET /api/overview': () => [200, overview],
@@ -303,8 +321,21 @@ export const dashboards: Answers = {
   'GET /api/setup': () => [200, setup],
   'GET /api/tasks': () => [200, { tasks: [] }],
   'GET /api/thresholds': () => [200, { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 }],
-  'GET /api/usage': () => [200, usage],
   'GET /api/watcher/runs': () => [200, watcherRuns],
+};
+
+// Neither the page nor a table in it scrolls sideways.
+export const fits = async (page: Page): Promise<void> => {
+  const wide = await page
+    .getByRole('main')
+    .evaluate(
+      (main) =>
+        document.documentElement.scrollWidth > document.documentElement.clientWidth ||
+        [main, ...main.querySelectorAll('*')].some(
+          (box) => box.scrollWidth > box.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(box).overflowX),
+        ),
+    );
+  expect(wide).toBe(false);
 };
 
 // The page in a color scheme passes axe.
@@ -410,6 +441,15 @@ export const boxOf = async (locator: Locator) => {
   if (box === null) throw new Error('expected visible box');
   return box;
 };
+
+// Where each of `rows` starts and how high it is.
+export const placesOf = (rows: Locator) =>
+  rows.evaluateAll((all) =>
+    all.map((row) => {
+      const { top, height } = row.getBoundingClientRect();
+      return [Math.round(top), Math.round(height)];
+    }),
+  );
 
 // Ended runs of two templates, one failed of the first.
 const templateRuns = [

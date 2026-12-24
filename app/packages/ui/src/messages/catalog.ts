@@ -39,7 +39,6 @@ export const MESSAGE_IDS = [
   'ui.agents.order-hint',
   'ui.agents.read-only',
   'ui.agents.remove-agent',
-  'ui.agents.remove-value',
   'ui.agents.reset',
   'ui.agents.reviewer',
   'ui.agents.risk',
@@ -310,15 +309,12 @@ export const MESSAGE_IDS = [
   'ui.factory.title',
   'ui.feature.cancel',
   'ui.feature.change',
-  'ui.feature.confirm',
-  'ui.feature.details',
   'ui.feature.does',
   'ui.feature.enable',
   'ui.feature.off',
   'ui.feature.on',
   'ui.feature.part-on',
   'ui.feature.scope',
-  'ui.feature.scopes',
   'ui.feature.source',
   'ui.filter',
   'ui.filter.all',
@@ -356,6 +352,7 @@ export const MESSAGE_IDS = [
   'ui.flow.tile',
   'ui.flow.waits.totals',
   'ui.flows.active-runs',
+  'ui.flows.branches-shown',
   'ui.flows.canvas.a11y-edge',
   'ui.flows.canvas.a11y-node',
   'ui.flows.canvas.a11y-node-static',
@@ -377,6 +374,7 @@ export const MESSAGE_IDS = [
   'ui.flows.chain.custom-name',
   'ui.flows.chain.delete-confirm',
   'ui.flows.chain.delete-title',
+  'ui.flows.chain.flows',
   'ui.flows.chain.id',
   'ui.flows.chain.limit',
   'ui.flows.chain.missing',
@@ -385,7 +383,7 @@ export const MESSAGE_IDS = [
   'ui.flows.chain.next',
   'ui.flows.chain.readonly',
   'ui.flows.chain.settings',
-  'ui.flows.chain.steps',
+  'ui.flows.chain.stages',
   'ui.flows.chains-label',
   'ui.flows.check.checking',
   'ui.flows.check.idle',
@@ -503,9 +501,12 @@ export const MESSAGE_IDS = [
   'ui.flows.list-label',
   'ui.flows.local',
   'ui.flows.mark',
+  'ui.flows.more-tasks',
   'ui.flows.needs-you',
   'ui.flows.no-valid',
   'ui.flows.node-label',
+  'ui.flows.of-triggers',
+  'ui.flows.overview-label',
   'ui.flows.palette.add',
   'ui.flows.palette.control',
   'ui.flows.palette.label',
@@ -518,11 +519,13 @@ export const MESSAGE_IDS = [
   'ui.flows.running',
   'ui.flows.stage',
   'ui.flows.stage-ends',
+  'ui.flows.stage-steps',
   'ui.flows.step-line',
   'ui.flows.step-line-when',
   'ui.flows.stuck',
   'ui.flows.tab',
   'ui.flows.tasks',
+  'ui.flows.tasks-read',
   'ui.flows.transitions',
   'ui.flows.triggers-link',
   'ui.flows.uses.kind',
@@ -641,6 +644,7 @@ export const MESSAGE_IDS = [
   'ui.nav.open',
   'ui.never',
   'ui.never.detail',
+  'ui.organization.link',
   'ui.overview.health',
   'ui.overview.merged',
   'ui.overview.never',
@@ -691,11 +695,32 @@ export const MESSAGE_IDS = [
   'ui.plugins.url.warning.label',
   'ui.plugins.waiting',
   'ui.priority',
+  'ui.project.back',
+  'ui.project.change',
+  'ui.project.copy',
+  'ui.project.elsewhere',
+  'ui.project.fact',
+  'ui.project.for-every',
+  'ui.project.group',
+  'ui.project.needs',
+  'ui.project.no-clone',
+  'ui.project.nothing',
+  'ui.project.origin',
+  'ui.project.part',
+  'ui.project.place',
+  'ui.project.places',
+  'ui.project.places.about',
+  'ui.project.settings',
+  'ui.project.state',
+  'ui.project.switch',
+  'ui.project.tab',
+  'ui.project.unset',
+  'ui.project.unwatched',
+  'ui.project.waiting',
+  'ui.project.working',
   'ui.projects.clone-branch',
-  'ui.projects.default-branch',
   'ui.projects.empty',
   'ui.projects.fetched',
-  'ui.projects.link',
   'ui.projects.sync',
   'ui.projects.tree',
   'ui.projects.unreleased',
@@ -802,6 +827,8 @@ export const MESSAGE_IDS = [
   'ui.score.open',
   'ui.score.session',
   'ui.score.unreadable',
+  'ui.setting.back',
+  'ui.setting.back.about',
   'ui.settings.all',
   'ui.settings.area',
   'ui.settings.ask',
@@ -811,7 +838,6 @@ export const MESSAGE_IDS = [
   'ui.settings.confirm',
   'ui.settings.confirm-off',
   'ui.settings.confirm-off-action',
-  'ui.settings.decided',
   'ui.settings.default',
   'ui.settings.description',
   'ui.settings.effect',
@@ -826,13 +852,11 @@ export const MESSAGE_IDS = [
   'ui.settings.models-link',
   'ui.settings.no-matches',
   'ui.settings.none',
+  'ui.settings.overridden',
   'ui.settings.part-description',
   'ui.settings.remove',
-  'ui.settings.resolved',
   'ui.settings.save',
   'ui.settings.saved',
-  'ui.settings.scope-note',
-  'ui.settings.scopes',
   'ui.settings.search',
   'ui.settings.search-placeholder',
   'ui.settings.section-count',
@@ -915,7 +939,6 @@ export const MESSAGE_IDS = [
   'ui.top.looking',
   'ui.top.now',
   'ui.top.start',
-  'ui.top.usage',
   'ui.top.watcher',
   'ui.top.what',
   'ui.top.why',
@@ -932,6 +955,8 @@ export const MESSAGE_IDS = [
   'ui.triggers.builtin',
   'ui.triggers.clear-filter',
   'ui.triggers.clone-hint',
+  'ui.triggers.delete-flow',
+  'ui.triggers.delete-flow-hint',
   'ui.triggers.delete-label',
   'ui.triggers.delete-prompt',
   'ui.triggers.deleted',
@@ -941,11 +966,14 @@ export const MESSAGE_IDS = [
   'ui.triggers.err.flow',
   'ui.triggers.err.name',
   'ui.triggers.err.project-empty',
+  'ui.triggers.err.skill',
+  'ui.triggers.err.text',
   'ui.triggers.err.window',
   'ui.triggers.field.active-hours',
   'ui.triggers.field.assignees',
   'ui.triggers.field.authors',
   'ui.triggers.field.branches',
+  'ui.triggers.field.chain-hint',
   'ui.triggers.field.conclusions',
   'ui.triggers.field.count',
   'ui.triggers.field.count-hint',
@@ -957,6 +985,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.filter',
   'ui.triggers.field.flow',
   'ui.triggers.field.here',
+  'ui.triggers.field.instruction',
   'ui.triggers.field.labels',
   'ui.triggers.field.minutes',
   'ui.triggers.field.models',
@@ -971,21 +1000,26 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.query-hint',
   'ui.triggers.field.repeat',
   'ui.triggers.field.reviewers',
+  'ui.triggers.field.run',
   'ui.triggers.field.runs',
   'ui.triggers.field.scope',
+  'ui.triggers.field.skill',
   'ui.triggers.field.state',
   'ui.triggers.field.states',
   'ui.triggers.field.statuses',
   'ui.triggers.field.step',
-  'ui.triggers.field.step-entry',
   'ui.triggers.field.templates',
   'ui.triggers.field.time',
   'ui.triggers.field.timezone',
   'ui.triggers.field.timezone-machine',
   'ui.triggers.field.weekday',
+  'ui.triggers.field.when',
   'ui.triggers.field.window',
   'ui.triggers.field.workflows',
+  'ui.triggers.field.writes',
   'ui.triggers.filtered',
+  'ui.triggers.flow-edited',
+  'ui.triggers.flow-kept',
   'ui.triggers.flow-picked',
   'ui.triggers.inherit',
   'ui.triggers.inherit-time',
@@ -1002,6 +1036,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.mode',
   'ui.triggers.models.add',
   'ui.triggers.narrow-time',
+  'ui.triggers.open-run-hint',
   'ui.triggers.preview.clone',
   'ui.triggers.preview.incomplete',
   'ui.triggers.preview.merges',
@@ -1016,14 +1051,24 @@ export const MESSAGE_IDS = [
   'ui.triggers.repeat.monthly',
   'ui.triggers.repeat.weekdays',
   'ui.triggers.repeat.weekly',
+  'ui.triggers.run',
   'ui.triggers.run-started',
   'ui.triggers.set-time',
+  'ui.triggers.starts-at',
   'ui.triggers.state',
+  'ui.triggers.step-unsaved',
   'ui.triggers.test-blocked',
   'ui.triggers.test-ok',
   'ui.triggers.toggle-aria',
   'ui.triggers.toggled',
+  'ui.triggers.trusted',
+  'ui.triggers.try-label',
+  'ui.triggers.try-prompt',
+  'ui.triggers.try-save-prompt',
   'ui.triggers.unsupported',
+  'ui.triggers.when',
+  'ui.triggers.writes',
+  'ui.triggers.writes-hint',
   'ui.unreachable',
   'ui.uptime.band',
   'ui.uptime.band.planned',
@@ -1042,7 +1087,9 @@ export const MESSAGE_IDS = [
   'ui.usage.line',
   'ui.usage.meter',
   'ui.usage.no-repo',
+  'ui.usage.no-windows',
   'ui.usage.none',
+  'ui.usage.read',
   'ui.usage.resets',
   'ui.usage.section',
   'ui.usage.series',
@@ -1106,7 +1153,6 @@ export interface MessagePlaceholders {
   'ui.agents.order-hint': never;
   'ui.agents.read-only': never;
   'ui.agents.remove-agent': never;
-  'ui.agents.remove-value': never;
   'ui.agents.reset': never;
   'ui.agents.reviewer': 'position';
   'ui.agents.risk': 'risk';
@@ -1388,15 +1434,12 @@ export interface MessagePlaceholders {
   'ui.factory.title': never;
   'ui.feature.cancel': never;
   'ui.feature.change': 'file' | 'key' | 'scope' | 'value';
-  'ui.feature.confirm': 'on';
-  'ui.feature.details': never;
   'ui.feature.does': 'feature';
   'ui.feature.enable': never;
   'ui.feature.off': 'feature';
   'ui.feature.on': 'feature' | 'on';
   'ui.feature.part-on': 'key' | 'on';
   'ui.feature.scope': 'scope';
-  'ui.feature.scopes': 'on';
   'ui.feature.source': 'layer';
   'ui.filter': never;
   'ui.filter.all': never;
@@ -1434,6 +1477,7 @@ export interface MessagePlaceholders {
   'ui.flow.tile': 'tile';
   'ui.flow.waits.totals': 'active' | 'ci' | 'limit' | 'owner' | 'queue' | 'total';
   'ui.flows.active-runs': never;
+  'ui.flows.branches-shown': 'open';
   'ui.flows.canvas.a11y-edge': never;
   'ui.flows.canvas.a11y-node': never;
   'ui.flows.canvas.a11y-node-static': never;
@@ -1455,15 +1499,16 @@ export interface MessagePlaceholders {
   'ui.flows.chain.custom-name': never;
   'ui.flows.chain.delete-confirm': 'id';
   'ui.flows.chain.delete-title': never;
+  'ui.flows.chain.flows': 'count';
   'ui.flows.chain.id': never;
   'ui.flows.chain.limit': never;
   'ui.flows.chain.missing': never;
   'ui.flows.chain.moved': 'at' | 'flow' | 'total';
   'ui.flows.chain.new': never;
-  'ui.flows.chain.next': 'flow';
+  'ui.flows.chain.next': never;
   'ui.flows.chain.readonly': never;
   'ui.flows.chain.settings': never;
-  'ui.flows.chain.steps': 'flow';
+  'ui.flows.chain.stages': 'flow';
   'ui.flows.chains-label': never;
   'ui.flows.check.checking': never;
   'ui.flows.check.idle': never;
@@ -1486,7 +1531,7 @@ export interface MessagePlaceholders {
   'ui.flows.edit.branch-entry': never;
   'ui.flows.edit.branch-id': never;
   'ui.flows.edit.branch-id-invalid': never;
-  'ui.flows.edit.branch-steps': 'count';
+  'ui.flows.edit.branch-steps': 'n';
   'ui.flows.edit.branches': never;
   'ui.flows.edit.changed': never;
   'ui.flows.edit.command-project': never;
@@ -1581,9 +1626,12 @@ export interface MessagePlaceholders {
   'ui.flows.list-label': never;
   'ui.flows.local': never;
   'ui.flows.mark': 'mark';
+  'ui.flows.more-tasks': 'count' | 'step';
   'ui.flows.needs-you': never;
   'ui.flows.no-valid': never;
   'ui.flows.node-label': 'checks' | 'id' | 'kind' | 'runs' | 'stuck';
+  'ui.flows.of-triggers': never;
+  'ui.flows.overview-label': 'name';
   'ui.flows.palette.add': 'kind';
   'ui.flows.palette.control': never;
   'ui.flows.palette.label': never;
@@ -1596,11 +1644,13 @@ export interface MessagePlaceholders {
   'ui.flows.running': 'count';
   'ui.flows.stage': 'stage';
   'ui.flows.stage-ends': never;
+  'ui.flows.stage-steps': 'count';
   'ui.flows.step-line': 'count' | 'step';
   'ui.flows.step-line-when': 'line';
   'ui.flows.stuck': 'count';
   'ui.flows.tab': 'tab';
   'ui.flows.tasks': 'count';
+  'ui.flows.tasks-read': 'count' | 'stuck';
   'ui.flows.transitions': never;
   'ui.flows.triggers-link': never;
   'ui.flows.uses.kind': 'kind';
@@ -1719,6 +1769,7 @@ export interface MessagePlaceholders {
   'ui.nav.open': never;
   'ui.never': never;
   'ui.never.detail': never;
+  'ui.organization.link': 'owner';
   'ui.overview.health': 'item';
   'ui.overview.merged': 'since';
   'ui.overview.never': never;
@@ -1769,11 +1820,32 @@ export interface MessagePlaceholders {
   'ui.plugins.url.warning.label': never;
   'ui.plugins.waiting': 'version';
   'ui.priority': 'priority';
+  'ui.project.back': never;
+  'ui.project.change': 'name';
+  'ui.project.copy': 'value';
+  'ui.project.elsewhere': 'place';
+  'ui.project.fact': 'fact';
+  'ui.project.for-every': never;
+  'ui.project.group': 'group';
+  'ui.project.needs': 'count' | 'questions';
+  'ui.project.no-clone': 'kind';
+  'ui.project.nothing': never;
+  'ui.project.origin': 'origin' | 'owner';
+  'ui.project.part': 'part';
+  'ui.project.place': 'place';
+  'ui.project.places': never;
+  'ui.project.places.about': never;
+  'ui.project.settings': 'kind';
+  'ui.project.state': 'state';
+  'ui.project.switch': 'on';
+  'ui.project.tab': 'tab';
+  'ui.project.unset': never;
+  'ui.project.unwatched': 'repo';
+  'ui.project.waiting': 'count' | 'reason';
+  'ui.project.working': 'count';
   'ui.projects.clone-branch': never;
-  'ui.projects.default-branch': never;
   'ui.projects.empty': never;
   'ui.projects.fetched': never;
-  'ui.projects.link': 'repo' | 'view';
   'ui.projects.sync': 'ahead' | 'behind' | 'sync';
   'ui.projects.tree': 'tree';
   'ui.projects.unreleased': 'count';
@@ -1880,6 +1952,8 @@ export interface MessagePlaceholders {
   'ui.score.open': never;
   'ui.score.session': never;
   'ui.score.unreadable': 'jobs';
+  'ui.setting.back': 'origin';
+  'ui.setting.back.about': 'known' | 'value';
   'ui.settings.all': never;
   'ui.settings.area': 'area';
   'ui.settings.ask': 'effects' | 'key' | 'removed' | 'scope' | 'value';
@@ -1889,12 +1963,11 @@ export interface MessagePlaceholders {
   'ui.settings.confirm': never;
   'ui.settings.confirm-off': 'feature' | 'scope';
   'ui.settings.confirm-off-action': 'feature';
-  'ui.settings.decided': 'layer';
   'ui.settings.default': 'value';
   'ui.settings.description': 'feature';
   'ui.settings.effect': 'effect';
-  'ui.settings.held': 'held';
-  'ui.settings.intro': never;
+  'ui.settings.held': 'held' | 'value';
+  'ui.settings.intro': 'file';
   'ui.settings.list-add': never;
   'ui.settings.list-item': 'key';
   'ui.settings.map-key': 'key';
@@ -1904,13 +1977,11 @@ export interface MessagePlaceholders {
   'ui.settings.models-link': never;
   'ui.settings.no-matches': never;
   'ui.settings.none': never;
+  'ui.settings.overridden': never;
   'ui.settings.part-description': 'part';
   'ui.settings.remove': never;
-  'ui.settings.resolved': 'value';
   'ui.settings.save': never;
   'ui.settings.saved': 'key' | 'removed' | 'scope';
-  'ui.settings.scope-note': 'file' | 'repo' | 'scope';
-  'ui.settings.scopes': never;
   'ui.settings.search': never;
   'ui.settings.search-placeholder': never;
   'ui.settings.section-count': 'set' | 'total';
@@ -1993,7 +2064,6 @@ export interface MessagePlaceholders {
   'ui.top.looking': never;
   'ui.top.now': 'waiting' | 'workers';
   'ui.top.start': never;
-  'ui.top.usage': 'five' | 'name' | 'week';
   'ui.top.watcher': 'state';
   'ui.top.what': 'light';
   'ui.top.why': 'limitedBy';
@@ -2010,6 +2080,8 @@ export interface MessagePlaceholders {
   'ui.triggers.builtin': never;
   'ui.triggers.clear-filter': never;
   'ui.triggers.clone-hint': never;
+  'ui.triggers.delete-flow': 'flow';
+  'ui.triggers.delete-flow-hint': never;
   'ui.triggers.delete-label': 'name';
   'ui.triggers.delete-prompt': 'layer' | 'name';
   'ui.triggers.deleted': 'layer' | 'name';
@@ -2019,11 +2091,14 @@ export interface MessagePlaceholders {
   'ui.triggers.err.flow': never;
   'ui.triggers.err.name': never;
   'ui.triggers.err.project-empty': never;
+  'ui.triggers.err.skill': never;
+  'ui.triggers.err.text': never;
   'ui.triggers.err.window': never;
   'ui.triggers.field.active-hours': never;
   'ui.triggers.field.assignees': never;
   'ui.triggers.field.authors': never;
   'ui.triggers.field.branches': never;
+  'ui.triggers.field.chain-hint': never;
   'ui.triggers.field.conclusions': never;
   'ui.triggers.field.count': never;
   'ui.triggers.field.count-hint': never;
@@ -2035,6 +2110,7 @@ export interface MessagePlaceholders {
   'ui.triggers.field.filter': never;
   'ui.triggers.field.flow': never;
   'ui.triggers.field.here': 'scope';
+  'ui.triggers.field.instruction': never;
   'ui.triggers.field.labels': never;
   'ui.triggers.field.minutes': never;
   'ui.triggers.field.models': never;
@@ -2049,21 +2125,26 @@ export interface MessagePlaceholders {
   'ui.triggers.field.query-hint': never;
   'ui.triggers.field.repeat': never;
   'ui.triggers.field.reviewers': never;
+  'ui.triggers.field.run': never;
   'ui.triggers.field.runs': never;
   'ui.triggers.field.scope': never;
+  'ui.triggers.field.skill': never;
   'ui.triggers.field.state': never;
   'ui.triggers.field.states': never;
   'ui.triggers.field.statuses': never;
   'ui.triggers.field.step': never;
-  'ui.triggers.field.step-entry': never;
   'ui.triggers.field.templates': never;
   'ui.triggers.field.time': never;
   'ui.triggers.field.timezone': never;
   'ui.triggers.field.timezone-machine': never;
   'ui.triggers.field.weekday': never;
+  'ui.triggers.field.when': never;
   'ui.triggers.field.window': never;
   'ui.triggers.field.workflows': never;
+  'ui.triggers.field.writes': never;
   'ui.triggers.filtered': 'flow';
+  'ui.triggers.flow-edited': 'flow';
+  'ui.triggers.flow-kept': 'flow' | 'uses';
   'ui.triggers.flow-picked': never;
   'ui.triggers.inherit': never;
   'ui.triggers.inherit-time': never;
@@ -2080,6 +2161,7 @@ export interface MessagePlaceholders {
   'ui.triggers.mode': 'mode';
   'ui.triggers.models.add': never;
   'ui.triggers.narrow-time': never;
+  'ui.triggers.open-run-hint': never;
   'ui.triggers.preview.clone': never;
   'ui.triggers.preview.incomplete': never;
   'ui.triggers.preview.merges': 'count';
@@ -2094,14 +2176,24 @@ export interface MessagePlaceholders {
   'ui.triggers.repeat.monthly': never;
   'ui.triggers.repeat.weekdays': never;
   'ui.triggers.repeat.weekly': never;
+  'ui.triggers.run': 'run';
   'ui.triggers.run-started': 'runId';
   'ui.triggers.set-time': 'at';
+  'ui.triggers.starts-at': 'step';
   'ui.triggers.state': 'state';
+  'ui.triggers.step-unsaved': 'error';
   'ui.triggers.test-blocked': 'reasons';
   'ui.triggers.test-ok': 'checks';
   'ui.triggers.toggle-aria': 'name';
   'ui.triggers.toggled': 'scope' | 'state';
+  'ui.triggers.trusted': 'category';
+  'ui.triggers.try-label': 'name';
+  'ui.triggers.try-prompt': never;
+  'ui.triggers.try-save-prompt': never;
   'ui.triggers.unsupported': never;
+  'ui.triggers.when': 'when';
+  'ui.triggers.writes': 'writes';
+  'ui.triggers.writes-hint': 'target';
   'ui.unreachable': never;
   'ui.uptime.band': 'down' | 'restarts' | 'running';
   'ui.uptime.band.planned': 'down' | 'planned' | 'restarts' | 'running';
@@ -2120,7 +2212,9 @@ export interface MessagePlaceholders {
   'ui.usage.line': 'line';
   'ui.usage.meter': 'account' | 'agent' | 'window';
   'ui.usage.no-repo': never;
+  'ui.usage.no-windows': 'why';
   'ui.usage.none': never;
+  'ui.usage.read': 'when';
   'ui.usage.resets': 'when';
   'ui.usage.section': 'section';
   'ui.usage.series': 'account' | 'agent';

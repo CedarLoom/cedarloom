@@ -16,6 +16,8 @@ import {
   inBothSchemes,
   withLogLines,
   boxOf,
+  usageAccount,
+  usageAgent,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -35,11 +37,7 @@ const healthOverview = {
 };
 
 // The usage of the health view: the account near its 5-hour line.
-const account = usage.agents[0]?.accounts[0];
-const nearUsage = {
-  ...usage,
-  agents: [{ ...usage.agents[0], accounts: [{ ...account, fiveHour: { ...account?.fiveHour, pct: 92 } }] }],
-};
+const nearUsage = { ...usage, agents: [usageAgent('claude', [usageAccount('1', 92, 60)])] };
 
 // The health view's answers, its overview with `headers` where the server answers from memory.
 const overviewWith = (headers: Record<string, string> = {}): Answers => ({
@@ -113,7 +111,7 @@ test('the health view lists the failing checks first, meters each scope against 
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   const answers: Answers = {
     'GET /api/overview': () => [200, healthOverview],
-    'GET /api/usage': () => [200, nearUsage],
+    'GET /api/accounts': () => [200, nearUsage],
   };
   await viewWith(page, { ...dashboards, ...answers }, '/health');
   const panel = page.getByRole('main');
@@ -180,6 +178,7 @@ test('health shows planned watcher stops in neutral style with their reason and 
     started: '2026-11-16T06:00:00.000Z',
     polled: '2026-11-19T06:08:00.000Z',
     began: null,
+    beat: null,
     waiting: 0,
     scopes: [],
     runs: [

@@ -55,7 +55,7 @@
       "% ",
       ["shows", "select", { "left": ["left"], "other": ["used"] }],
       " in its ",
-      ["window", "select", { "fiveHour": ["5-hour"], "other": ["7-day"] }],
+      ["window", "select", { "fiveHour": ["5-hour"], "sevenDay": ["7-day"], "other": [["window"]] }],
       " window, ",
       ["over", "select", { "true": ["at or past"], "other": ["near"] }],
       " its line at ",
@@ -415,6 +415,7 @@
           "link": ["the project config is a link, which cedarloom does not read"],
           "size": ["it is larger than 1,000,000 bytes"],
           "json": ["it holds no JSON object"],
+          "access": ["cedarloom may not read it"],
           "other": [["reason"]]
         }
       ]

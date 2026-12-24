@@ -125,6 +125,8 @@ export function refuseUnread(c: Configuration, models: Launch[]) {
 export const splitOf = (title: string): 'dev' | 'heldout' => (parseInt(createHash('sha256').update(title.toLowerCase()).digest('hex').slice(0, 8), 16) % 3 === 0 ? 'heldout' : 'dev');
 // A task's risk class: its risk:<class> tag, else its suite's risk, else unknown.
 export const riskOf = (task: Pick<Task, 'tags'>, suite?: Pick<Suite, 'risk'>): Risk | 'unknown' => RISKS.find((r) => task.tags.includes(`risk:${r}`)) ?? suite?.risk ?? 'unknown';
+// The value of task's tag of key, as S of size:S; undefined without one.
+export const tagged = (task: Pick<Task, 'tags'>, key: string): string | undefined => task.tags.find((g) => g.startsWith(`${key}:`))?.slice(key.length + 1) || undefined;
 // The suite with only the tasks of risk class.
 export const ofRisk = (suite: Suite, risk: Risk): Suite => ({ ...suite, tasks: suite.tasks.filter((t) => riskOf(t, suite) === risk) });
 
@@ -188,10 +190,18 @@ function installs(checks: string[], commit: string): string[] {
   return [...commands];
 }
 
+// The languages of a change by file extension; any other file tells none.
+export const LANGUAGES: Record<string, string> = { ts: 'typescript', tsx: 'typescript', mts: 'typescript', cts: 'typescript', js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript', py: 'python', go: 'go', rs: 'rust', java: 'java', kt: 'kotlin', swift: 'swift', rb: 'ruby', php: 'php', cs: 'csharp', c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', hpp: 'cpp', sh: 'shell' };
+// The language most of paths are in, the first on a tie; undefined where none tells one.
+function languageOf(paths: string[]): string | undefined {
+  const files = Map.groupBy(paths.flatMap((p) => LANGUAGES[/\.(\w+)$/.exec(p)?.[1]?.toLowerCase() ?? ''] ?? []), (l) => l);
+  return [...files].toSorted(([, a], [, b]) => b.length - a.length)[0]?.[0];
+}
+
 // The bench task of issue ref: its body the prompt, the Check: commands of its Done when items the success criteria, the base
 // commit of the newest merged pull request of its repository that closes it the start, its merge commit the merge, the test files it
 // added or changed the reference paths, and as tags its kind (the conventional type of its title, else of that pull request's), its
-// Size, its risk class (its risk label's, under prefix) and its split. Throws each reason it cannot be one.
+// Size, the language most of its pull request's files are in, its risk class (its risk label's, under prefix) and its split. Throws each reason it cannot be one.
 function taskOf(ref: string, issue: SolvedIssue, prefix: string): Task {
   const body = issue.body.replace(/\r\n?/g, '\n').trim();
   const checks = doneItems(body).flatMap((item) => [...item.matchAll(new RegExp(CHECK.source, 'g'))].map((m) => m[1]!));
@@ -201,9 +211,9 @@ function taskOf(ref: string, issue: SolvedIssue, prefix: string): Task {
   const reasons = [...(checks.length ? [] : ['its Done when items hold no Check: command']), ...(risk === null ? [`it has no ${prefix}:<class> label`] : []), ...(pr ? [] : ['no merged pull request closes it']), ...(pr && pr.changedFiles > FILES ? [`its pull request changes ${pr.changedFiles} files, more than the ${FILES} bench add reads`] : [])];
   if (!pr || reasons.length) throw new Error(`${ref} is no bench task: ${reasons.join(', and ')}`);
   const kind = KIND.exec(issue.title)?.[1] ?? KIND.exec(pr.title)?.[1];
-  const sized = size(body);
+  const sized = size(body), language = languageOf(pr.files.map((f) => f.path));
   const commands = installs(checks, pr.baseRefOid);
-  return { title: ref, heading: issue.title, repo: ref.split('#')[0]!, prompt: body, ...(commands.length ? { install: commands } : {}), successCriteria: checks, startingRepoRefs: [pr.baseRefOid], mergeRef: pr.mergeCommit!, referencePaths: pr.files.filter((f) => !f.deleted && TEST_FILE.test(f.path)).map((f) => f.path), tags: [...(kind ? [`kind:${kind.toLowerCase()}`] : []), ...(sized ? [`size:${sized}`] : []), `risk:${risk}`, `split:${splitOf(ref)}`] };
+  return { title: ref, heading: issue.title, repo: ref.split('#')[0]!, prompt: body, ...(commands.length ? { install: commands } : {}), successCriteria: checks, startingRepoRefs: [pr.baseRefOid], mergeRef: pr.mergeCommit!, referencePaths: pr.files.filter((f) => !f.deleted && TEST_FILE.test(f.path)).map((f) => f.path), tags: [...(kind ? [`kind:${kind.toLowerCase()}`] : []), ...(sized ? [`size:${sized}`] : []), ...(language ? [`language:${language}`] : []), `risk:${risk}`, `split:${splitOf(ref)}`] };
 }
 
 // The issues of repo by number that the issue provider returns (not deleted, transferred or a pull request), and repo's canonical name.
@@ -300,7 +310,7 @@ function mergedTasks(): Map<string, Merged> {
 
 // A title as it reads: without its conventional prefix, in lower case, its punctuation and spacing as one space.
 const reading = (title: string) => title.replace(KIND, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-const tagOf = (task: Task, key: string) => task.tags.find((g) => g.startsWith(`${key}:`))?.slice(key.length + 1) ?? '-';
+const tagOf = (task: Task, key: string) => tagged(task, key) ?? '-';
 type Suggestion = Merged & { task: Task; title: string };
 
 // The groups (by index) that cover every kind and size with the fewest groups, else the n that cover the most kinds and sizes; groups

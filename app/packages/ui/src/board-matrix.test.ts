@@ -3,7 +3,14 @@ import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import { api } from './api.ts';
 import { Board } from './board.tsx';
-import { boardMatrix, boardRefs, defaultMatrixSelection, matchesMatrixFilter, matrixTaskOf } from './board-matrix.ts';
+import {
+  boardMatrix,
+  boardRefs,
+  defaultMatrixSelection,
+  matchesMatrixFilter,
+  matrixTaskOf,
+  partialMatrix,
+} from './board-matrix.ts';
 import { BoardMatrix } from './board-matrix.tsx';
 import { TASK_STATES } from './factory-map.ts';
 import type { components } from './openapi.d.ts';
@@ -18,7 +25,16 @@ const hoursAgo = (hours: number): string => new Date(NOW - hours * 3_600_000).to
 const pullBase = { checks: 'pending', botChecks: [], mergeState: 'blocked', review: null, watcher: null };
 const overview: Schemas['WatcherOverview'] = {
   since: hoursAgo(24),
-  health: { running: true, pid: 4242, polled: null, began: null, ended: null, sessionProvider: 'plain', maxWorkers: 5 },
+  health: {
+    running: true,
+    pid: 4242,
+    polled: null,
+    began: null,
+    beat: null,
+    ended: null,
+    sessionProvider: 'plain',
+    maxWorkers: 5,
+  },
   limits: [{ name: 'host', workers: 2, open: 0, starting: 0, maxOpenPullRequests: 10 }],
   actions: null,
   inProgress: [
@@ -453,6 +469,28 @@ it('board matrix one cell: places every task in exactly one cell even across mix
   expect(seen.get('acme/cedarloom#10')).toEqual(['acme/cedarloom:working']);
   expect(data.rows.map(({ repo }) => repo)).toEqual(['acme/app', 'acme/cedarloom']);
   for (const locations of seen.values()) expect(locations).toHaveLength(1);
+});
+
+it('board rows first: the task records give the merged pull requests, without a total, and no row moves when GitHub gives more', () => {
+  const merged = {
+    ...taskRecord('acme/cedarloom', 41, hoursAgo(5), 'codex'),
+    pr: 41,
+    outcome: 'merged',
+    end: hoursAgo(3),
+  };
+  const first = partialMatrix({ ...overview, merged: [] }, { queue, tasks: [merged], now: NOW });
+  expect(matrixTaskOf(first, 'acme/cedarloom', 41)?.state).toBe('shipped');
+  expect(first.totals.shipped).toBeNull();
+  const more = [50, 51, 52, 53, 54, 55].map((number) => ({
+    repo: 'acme/cedarloom',
+    number,
+    title: 'Merged by hand',
+    url: 'https://github.com/acme/cedarloom/pulls',
+    mergedAt: hoursAgo(1),
+  }));
+  const all = boardMatrix({ ...overview, merged: more }, { queue, tasks: [merged], now: NOW });
+  expect(first.rows.map(({ repo }) => repo)).toEqual(['acme/app', 'acme/cedarloom']);
+  expect(all.rows.map(({ repo }) => repo)).toEqual(['acme/app', 'acme/cedarloom']);
 });
 
 it('board matrix hold: a queued task carries the logins it is assigned to and whether its start is held', () => {

@@ -10,7 +10,6 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-height: 360px;
 }
 
 .flows-item {
@@ -50,7 +49,6 @@
   }
   .flows-list {
     flex-direction: row;
-    min-height: 0;
     overflow-x: auto;
   }
   .flows-list > [role="listitem"] {
@@ -267,6 +265,42 @@
   line-height: 20px;
 }
 
+/* The view Overview: the stages side by side, on as many rows as they need. */
+.flows-workspace[data-whole="true"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.flows-overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 700px) {
+  .flows-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.flows-overview-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-lg);
+  background: var(--cl-surface);
+}
+
+.flows-overview-head {
+  display: flex;
+  justify-content: space-between;
+  color: var(--cl-ink-2);
+  font-size: 12px;
+  line-height: 20px;
+}
+
 .flows-stage-name {
   color: var(--cl-ink);
   font-size: 14px;
@@ -287,6 +321,169 @@
   background: var(--cl-raised);
 }
 
+/* A card a click opens: in the view Overview, and in the box of a parallel step. */
+button.flows-card {
+  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-rows: none;
+  grid-auto-rows: minmax(18px, auto);
+  width: 100%;
+  color: var(--cl-ink);
+  font: inherit;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.flows-card:hover {
+  border-color: var(--cl-control-line);
+}
+
+button.flows-card:focus-visible,
+.flows-fold:focus-visible,
+.flows-more:focus-visible,
+.flows-task-list:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: 1px;
+}
+
+.flows-overview-item {
+  position: relative;
+}
+
+button.flows-overview-card {
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+}
+
+.flows-overview-card > :not(.flows-card-icon) {
+  grid-column: 2;
+}
+
+.flows-overview-card > .flows-ways {
+  grid-column: 2 / -1;
+}
+
+/* Beside the name and the line, as high as both. */
+.flows-overview-card > .flows-place {
+  grid-area: 1 / 3 / 3;
+}
+
+/* The tasks at a step or in a stage: two rows of four squares, there from the start. */
+.flows-place {
+  display: grid;
+  grid-template-columns: repeat(4, 10px);
+  grid-template-rows: 18px 18px;
+  column-gap: 2px;
+  align-items: center;
+}
+
+/* Over the last three squares' places, which stay free where it shows; its height is a full click target. */
+.flows-more {
+  position: absolute;
+  top: 24px;
+  right: 13px;
+  width: 34px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--cl-radius-sm);
+  background: none;
+  color: var(--cl-ink-2);
+  font: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.flows-more:hover {
+  color: var(--cl-ink);
+}
+
+.flows-task-list {
+  max-height: 16rem;
+  margin: var(--cl-space-xs) 0 0;
+  padding: 0;
+  overflow: auto;
+  font-size: 13px;
+  list-style: none;
+}
+
+.flows-task-list > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.flows-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.flows-ways > .flows-card-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.flows-overview-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px dashed var(--cl-control-line);
+  border-radius: var(--cl-radius-md);
+}
+
+/* flow-layout.ts places the box by these sizes. */
+.flows-box {
+  grid-template-rows: 18px 18px auto;
+  align-content: start;
+  padding: 5px 12px 12px;
+  border-style: dashed;
+}
+
+.flows-branches {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 8px;
+  margin-top: 5px;
+}
+
+.flows-branch {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.flows-branch-name {
+  overflow: hidden;
+  color: var(--cl-ink-2);
+  font-size: 11px;
+  line-height: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flows-inner {
+  height: 48px;
+  padding: 5px 8px;
+}
+
+.flows-fold {
+  align-self: flex-start;
+  padding: 0 7px;
+  border: 1px solid var(--cl-control-line);
+  border-radius: 999px;
+  background: none;
+  color: var(--cl-ink);
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
 .flows-card[data-kind="end"] {
   border-style: dashed;
 }
@@ -302,7 +499,7 @@
 
 .flows-card-icon {
   display: grid;
-  grid-row: 1 / -1;
+  grid-row: 1 / 3;
   place-items: center;
   width: 28px;
   height: 28px;
@@ -653,39 +850,103 @@
 }
 
 .flows-chain,
-.flows-chain-steps {
+.flows-chain-tiles {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.flows-chain-box {
-  display: grid;
+.flows-chain {
+  display: flex;
+  flex-direction: column;
   gap: var(--cl-space-sm);
 }
-.flows-chain-steps {
+.flows-chain > li {
   display: flex;
-  flex-wrap: wrap;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--cl-space-sm);
+  min-width: 0;
+}
+.flows-chain-box {
+  position: relative;
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: var(--cl-space-sm);
+}
+/* A click anywhere on a flow's box opens it; its buttons lie above that. */
+.flows-chain-box a::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+.flows-chain-box button {
+  position: relative;
+  z-index: 1;
+}
+.flows-chain-box:hover {
+  border-color: var(--cl-control-line);
+}
+/* The height of a description and two rows of stages, kept while they load. */
+.flows-chain-flow {
+  display: grid;
+  align-content: start;
+  gap: var(--cl-space-sm);
+  min-height: 14.25rem;
+}
+.flows-chain-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--cl-space-xs);
 }
-.flows-chain-steps li {
-  display: flex;
-  gap: var(--cl-space-xs);
-  padding: var(--cl-space-2xs) var(--cl-space-xs);
+.flows-chain-tile {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
   border: 1px solid var(--cl-line);
-  border-radius: var(--cl-radius-sm);
-  font-size: var(--cl-type-ui-small-font-size);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-raised);
+  line-height: 18px;
+}
+.flows-chain-tile > * {
+  grid-column: 1;
+}
+.flows-chain-tasks {
+  position: relative;
+  width: 46px;
+}
+.flows-chain-tasks > .flows-more {
+  position: absolute;
+  top: 15px;
+  right: 0;
+}
+.flows-chain-next {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  padding-inline: var(--mantine-spacing-md);
+}
+/* Where there is room, a chain that is read shows its flows side by side; one that is edited keeps them in a list to move. */
+@media (min-width: 1181px) {
+  .flows-chain[data-side="true"],
+  .flows-chain[data-side="true"] > li {
+    flex-direction: row;
+  }
+  .flows-chain[data-side="true"] > li:last-child {
+    flex-grow: 0.8;
+  }
+  .flows-chain[data-side="true"] .flows-chain-next {
+    flex: 0 0 6.5rem;
+    flex-direction: column;
+    justify-content: center;
+    padding-inline: 0;
+    text-align: center;
+  }
 }
 /* One width whatever the options, so a pick or an empty list moves nothing beside it. */
 .flows-chain-add > :first-child {
   flex: 0 1 20rem;
-}
-.flows-chain-kind {
-  color: var(--cl-ink-2);
-}
-.flows-chain-next {
-  margin-left: var(--mantine-spacing-md);
-  padding: var(--cl-space-sm) var(--mantine-spacing-md);
-  border-left: 2px solid var(--cl-line);
 }
 
 /* As tall as a few uses, so their answer moves the buttons of the delete question little or not. */

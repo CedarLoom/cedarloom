@@ -9,7 +9,7 @@ import { hostname, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { BRANCH } from '@cedarloom/config/policy';
 import type { Containers, Status } from '@cedarloom/contracts/session';
-import { foldRunToIndexes, listRuns, runDir } from '@cedarloom/flow/journal';
+import { foldRunToIndexes, listRuns, runDir, type RunState } from '@cedarloom/flow/journal';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { hookFreeGit, hookFreeGitBatch } from '@cedarloom/shared/git';
@@ -754,18 +754,18 @@ export function retain(dir: string, state: string, cutoff: string): string[] {
   return done;
 }
 
-// The runs (packages/flow/src/journal.mts) whose folders go, keptMs after: an ended run's end, but for a flow run whose pull request is open (pullOpen), which countOpen counts by it; a take's run (claimRun) with no active claim, once
+// The runs (packages/flow/src/journal.mts) whose folders go, keptMs after: an ended run's end, but for a flow run with an open pull request (pullOpen), its recorded one or another of its branch, whose merge reads its journal; a take's run (claimRun) with no active claim, once
 // jobs.json no longer holds its job, after its release; any other open run without a claim, once
 // jobs.json no longer holds its job (its end never written), after its start. A run with an active claim stays, and so does an unreadable one, for the owner to read: unreadable
 // names each with its error.
-export function expiredRuns(jobs: { job: string }[], now: number, keptMs: number, pullOpen: (repo: string, pr: number) => boolean): { runs: string[]; unreadable: { runId: string; error: string }[] } {
+export function expiredRuns(jobs: { job: string }[], now: number, keptMs: number, pullOpen: (run: RunState) => boolean): { runs: string[]; unreadable: { runId: string; error: string }[] } {
   const listed = new Set(jobs.flatMap((j) => [j.job, claimRun(j.job)]));
   const { runs, unreadable } = listRuns();
   return {
     runs: runs.filter((r) => {
       // An open flow run waits for its next step, a gate's decision too, however long: it holds its worktree and its issue's claim.
       const since = r.status === 'ended' ? r.endedAt : r.claim.active || listed.has(r.runId) || isFlowRun(r.runId) ? null : r.runId.endsWith('.take') ? r.claim.releasedAt : r.startedAt;
-      return since !== null && now - Date.parse(since) >= keptMs && !(isFlowRun(r.runId) && r.repo !== null && r.pr !== null && pullOpen(r.repo, r.pr));
+      return since !== null && now - Date.parse(since) >= keptMs && !(isFlowRun(r.runId) && r.repo !== null && pullOpen(r));
     }).map((r) => r.runId),
     unreadable,
   };

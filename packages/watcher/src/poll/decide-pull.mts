@@ -10,8 +10,10 @@ import { reviewGate, verdictsOf } from '../merge/review-gate.mts';
 import { type RulePart, ruleCheck } from '../merge/rule-check.mts';
 import { type Decision, hasLabel, type Pr, type Text, type Trust } from '../records/pull-request.mts';
 import { prKeys, prTaken } from '../records/takes.mts';
-import { takeMoved } from '../run-journal.mts';
+import { runsBehind } from '../records/flow-runs.mts';
+import { takeMoved, unsandboxed } from '../run-journal.mts';
 import { mergeHead } from '../runs/facts.mts';
+import { unapproved } from '../runs/trust.mts';
 import { holdsRed } from '../select/red.mts';
 import { asPending, type Lost, lostRunner, refusal } from '../starts/lost-runner.mts';
 import { changesAsked, decide, held, sessionEnd, withoutBots } from '../watch.mts';
@@ -105,12 +107,17 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     // Handed back at merge, it gets no follow-up: only the merge checks decide, and one it needs goes to the owner, which ends the stage.
     // A conflict alone waits for the merge in code, which needs no worker (actOn).
     if (stage === 'merge' && (d.action === 'review' || (d.action === 'follow-up' && !('conflict' in d)))) d = handedBack(d, names.needsHuman);
-    // A pull request an open flow run holds merges, and takes a review or review fix follow-up, only at the head the run's gates judged
-    // to stand by its verdicts (runs/facts.mts mergeHead): another head is the run's to judge or review again. Its review gate holds
+    // A pull request an open flow run holds merges, and takes a review or review fix follow-up, only at the head the run's merged gate
+    // judged to stand by its verdicts (runs/facts.mts mergeHead): another head is the run's to judge or review again. Its review gate holds
     // the merge as for any pull request, and a head it still fails gets the poll's review follow-ups, which end with you.
     const holder = flowRuns.find((r) => r.status === 'open');
     runHeld = holder !== undefined && mergeHead(holder) !== pr.headRefOid && (d.action === 'merge' || d.action === 'review' || (d.action === 'follow-up' && 'review' in d && d.review));
     if (runHeld) d = { action: 'skip', reason: `its flow run ${holder!.runId} judges ${pr.headRefOid}` };
+    // A review gate's approval counts from the forge alone where a worker could have written its run's journal, open or ended (unapproved).
+    if (d.action === 'merge') {
+      const why = unapproved(runsBehind(poll, repo, pr), (run) => unsandboxed(poll.jobs, run.startedAt ?? ''), repo, pr.number, pr.headRefOid);
+      if (why) d = { action: 'wait', reason: why };
+    }
     // At needsHuman never a run that ended escalated, or on a failing verdict, leaves its pull request open without needs-human
     // (runs/ended.mts leavePullRequest), as the safety stop does: no merge and no follow-up at the head it last pushed; one you push goes on
     // by the usual rules. Below never its needs-human label holds it.

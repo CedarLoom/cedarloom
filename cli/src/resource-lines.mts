@@ -1,4 +1,6 @@
 // What CedarLoom uses on this machine, as the watcher script reads it, in lines.
+import type { Scope } from '@cedarloom/shared/order';
+import type { Room } from '@cedarloom/watcher/capacity';
 import { gib } from './values.mts';
 
 // The watcher script's resources: the plugin's packages/watcher/src/resources.mts Resources; the CLI imports no plugin code.
@@ -17,3 +19,13 @@ export const totalLine = (r: Resources) => `total cedarloom: ${size(r.total.rssB
 export const resourceMachineLine = ({ machine: m }: Resources) => `machine: ${gib(m.usedBytes)} of ${gib(m.totalBytes)} used${m.compressedBytes === null ? '' : `, ${gib(m.compressedBytes)} compressed`}${m.pressure === null ? '' : `, pressure ${m.pressure}`}, load ${m.load.toFixed(1)} on ${m.cores} cores`;
 // The sandbox runtime's VM size and whether other tools' containers run in it.
 export const sandboxNote = (c: Resources['components'][number]) => [c.vmBytes ? `VM ${gib(c.vmBytes)}` : '', c.shared ? 'shared' : ''].filter(Boolean).join(', ');
+
+// The scopes of the watcher's status, the host's with the room its last start check found.
+export type Limits = (Scope & { room?: Room | null })[];
+// How many more agents fit on the host and what limits them; null without a recent start check.
+export function roomLine(limits: Limits): string | null {
+  const host = limits.find((l) => l.name === 'host');
+  if (!host?.room) return null;
+  const { limit, limitedBy } = host.room;
+  return `${host.workers} working, room for ${Math.max(0, limit - host.workers)} more. Limit: ${limitedBy === 'busy' ? 'processor busy, one worker may run' : limitedBy}`;
+}

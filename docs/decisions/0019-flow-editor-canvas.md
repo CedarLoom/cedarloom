@@ -10,8 +10,11 @@ A flow such as `builtin/implement-review` has fourteen steps and more than twent
 
 - The canvas is [React Flow](https://reactflow.dev) (`@xyflow/react`, MIT). [dagre](https://github.com/dagrejs/dagre) (`@dagrejs/dagre`, MIT) puts the steps in order; the app places them and draws the lines itself. Both are pinned in the workspace catalog.
 - A step takes an optional `stage`, the name of the part of the flow it belongs to. It changes no run: the hash an open run holds leaves it out, so a run goes on when a stage is renamed. A step without one joins the stage of the step before it, and a flow that names none gets its stages from the kinds of its steps.
+- A flow has two views. Overview opens first and answers where the tasks are: the stages side by side without lines, each way back or past steps a label that names its target, and below 700 pixels one stage under the other. The tasks of a step have a place of one size on its card, so a task that starts or ends moves nothing; what has no room there is a count that opens the list over the page. A click on a step opens it in Steps, the view to follow and to edit.
 - The view Steps shows the stages in one column, each a box around its cards. The way that meets the most steps runs straight down the column. A way back runs in a lane on the left, a way past steps in a lane on the right, and each names its outcome and its target. Lanes lie outside the boxes, so no line crosses a card; a browser test compares the drawn lines with the cards of every shipped flow.
 - All cards have one size, whatever they hold: an icon, the name, one line on what the step does, and up to eight squares for the tasks running there, stuck ones first. An end is a word on the step that leads to it, and only a draft shows the ends as cards too, to select, connect and remove them. `fail` into an end shows in the panel alone, since almost every step has it.
+- A parallel step is a box around its branches: side by side in Steps, one under the other in Overview. From five branches on it is folded and opens on a click. A step of a branch has an address of its own, `<parallel step>/<branch>/<step>`, and is edited in the panel by the same functions as a step of the flow, on the branch as a flow of its own.
+- A chain's page shows each flow as a box with its stages and the tasks the chain runs there, in the same place of one size as in Overview, and what starts the next flow.
 - Hovering or selecting a step fades the lines of the others. The lines the running tasks took, as the run journal lists their steps, are marked.
 - On a draft, a drag from one step to another asks which outcome leads there. The canvas changes the draft through the same functions as the step panel and the Definition tab, so all three show one template.
 - The panel beside the canvas belongs to the selected step, or to the flow settings when none is selected. A built-in template shows them to read, with Duplicate to edit; a draft shows only the fields of the step's kind. The palette adds a step to the stage of the selected one.
@@ -22,6 +25,7 @@ A flow such as `builtin/implement-review` has fourteen steps and more than twent
 
 - The UI bundle holds React Flow, its store (`zustand`) and d3's zoom and drag parts, and dagre and its graph library.
 - Steps cannot be moved by hand: a place that is free to choose cannot keep the lines off the cards. The order follows from the outcomes, the grouping from the stage names, so everyone sees the same picture of a flow.
+- The tasks inside a parallel step count on its box, not on the steps of its branches: the run list does not say which branch a step ran in.
 - A flow with many ways back is wider, one lane for each that overlaps another. On a phone the canvas scrolls sideways in its own box.
 
 ## Rejected options

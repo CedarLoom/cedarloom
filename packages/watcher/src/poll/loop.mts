@@ -33,6 +33,8 @@ import { resolveAppBot } from './repositories.mts';
 
 // The least time between the end of a poll and one a change or `poll` wakes early, so they cost at most a poll a minute (docs/watcher/index.md#change-probe).
 const HINT_GAP = 60_000;
+// The least time between two signs of life of a round.
+const BEAT_GAP = 30_000;
 // Sends the queued notices through the notify providers.
 export async function sendNotices(userFile: string | undefined) {
   for (const queued of pending.splice(0)) await notify(queued, userFile, log, extensionNotify);
@@ -110,15 +112,21 @@ export async function run(level: LogLevel) {
       delete self.machine;
       for (const s of self.scopes ?? []) delete (s as { room?: unknown }).room;
     }
-    self.polled = new Date().toISOString();
+    self.polled = self.beat = new Date().toISOString();
     delete self.began;
     try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
     writeNotes();
   };
+  // The sign of life, given between a round's steps and while its flow runs advance: a round that hangs in a step gives none.
+  memory.beat = () => {
+    if (Date.now() - Date.parse(self.beat ?? '') < BEAT_GAP) return;
+    self.beat = new Date().toISOString();
+    try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
+  };
   for (;;) {
     pollDone = false;
     pollBegan = Date.now();
-    self.began = new Date(pollBegan).toISOString();
+    self.began = self.beat = new Date(pollBegan).toISOString();
     try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
     try {
       try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); }
@@ -127,7 +135,9 @@ export async function run(level: LogLevel) {
       self.machine = machine;
       pollEnded();
       probe.watch(handled, unread);
-      await advanceFlowRuns({ ...flowHooks, appBot: resolveAppBot(memory), untrusted: (run) => unsandboxed(readJobs().jobs, run.startedAt ?? '') }, (line) => log(line, 'warn'));
+      // Their scripts run beside this process, each stopped at its own time limit, so a timer gives the sign.
+      const beating = setInterval(memory.beat, BEAT_GAP);
+      try { await advanceFlowRuns({ ...flowHooks, appBot: resolveAppBot(memory), untrusted: (run) => unsandboxed(readJobs().jobs, run.startedAt ?? '') }, (line) => log(line, 'warn')); } finally { clearInterval(beating); }
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       // Between them, a disk at or below the floor under which no worker starts gets one, at most one an hour.
       // clean asks for it at once; its request goes as it is read, so that one request runs one cleanup.

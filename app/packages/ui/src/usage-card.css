@@ -1,6 +1,9 @@
-/* Fixed columns, so a new reading moves nothing. */
+/* Fixed columns, so a new reading moves nothing. Many accounts scroll inside the card, below the top bar. */
 .usage-sections {
   display: grid;
+  max-height: min(32rem, calc(100vh - 6rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   gap: var(--cl-space-sm);
 }
 
@@ -34,6 +37,16 @@
 
 .usage-account-name {
   display: grid;
+}
+
+.usage-account-group,
+.usage-account-none {
+  color: var(--cl-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.usage-account > .usage-account-none {
+  grid-column: 2 / -1;
 }
 
 .usage-account-tag {

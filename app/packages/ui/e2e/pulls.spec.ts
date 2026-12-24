@@ -6,11 +6,13 @@ import {
   dashboards,
   inBothSchemes,
   machine,
+  placesOf,
   recordedRead,
   target,
   tasks,
   tilesOf,
   viewWith,
+  fits,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -30,19 +32,6 @@ const show = async (page: Page, path: string, more: Answers = {}): Promise<void>
   await page.clock.install({ time: new Date('2026-12-10T12:00:00.000Z') });
   await viewWith(page, { ...answers, ...more }, path);
 };
-// Neither the page nor a table in it scrolls sideways at the viewport's 1280 px.
-const fits = async (page: Page): Promise<void> => {
-  const wide = await page
-    .getByRole('main')
-    .evaluate(
-      (main) =>
-        document.documentElement.scrollWidth > document.documentElement.clientWidth ||
-        [main, ...main.querySelectorAll('*')].some(
-          (box) => box.scrollWidth > box.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(box).overflowX),
-        ),
-    );
-  expect(wide).toBe(false);
-};
 
 test('the pull requests view lists those that need the owner first and leads to a pull request page', async ({
   page,
@@ -60,6 +49,29 @@ test('the pull requests view lists those that need the owner first and leads to 
   await rows.nth(2).getByRole('link', { name: 'Show the size of each file' }).click();
   await expect(page).toHaveURL(/\/pulls\/acme\/app\/22$/);
   await expect(page.getByRole('heading', { level: 2, name: 'Show the size of each file' })).toBeVisible();
+});
+
+test('the pull requests of local files show first and keep their places when GitHub answers', async ({ page }) => {
+  const { pullRequests } = PullList.parse(recordedRead('pr-list.json'));
+  const github = Promise.withResolvers<void>();
+  const changed = pullRequests.map((pull) => (pull.number === 22 ? { ...pull, checks: 'success' } : pull));
+  await show(page, '/pulls', {
+    'GET /api/pulls': async () =>
+      github.promise.then(() => [200, { pullRequests: changed, findings: [] }, { age: '0' }]),
+    'GET /api/pulls/rows': () => [
+      200,
+      { pullRequests: pullRequests.map((pull) => Object.assign({}, pull, { followUps: null })), findings: [] },
+    ],
+  });
+  const main = page.getByRole('main');
+  const rows = main.getByRole('row');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(2)).toContainText('Failed');
+  await expect(main.getByText('Reading pull requests from GitHub')).toBeVisible();
+  const before = await placesOf(rows);
+  github.resolve();
+  await expect(rows.nth(2)).not.toContainText('Failed');
+  expect(await placesOf(rows)).toEqual(before);
 });
 
 test('an open pull request page shows what it waits for, its worker and what is not known yet', async ({ page }) => {

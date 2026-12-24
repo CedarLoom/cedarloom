@@ -185,9 +185,16 @@ const judged = (runId: string, head: string) => {
   writeFileSync(file, head);
   recordArtifact(runId, { sourcePath: file, name: `head-judged-${head}`, kind: 'head-judged' });
 };
+// The start runId recorded, as every flow run's holds: its clone, the commit it started on and its gates config.
+const recordStart = (runId: string, more: object = {}) => {
+  const file = join(mkdtempSync(join(tmpdir(), 'start-')), 'start.json');
+  writeFileSync(file, JSON.stringify({ clone: work, base: MAIN, review: { gates: FLOW.gates, recheckShare: FLOW.recheckShare, sensitivePaths: [] }, ...more }));
+  recordArtifact(runId, { sourcePath: file, name: 'start.json', kind: 'run-start' });
+};
 // runId, an open flow run of no issue whose pull request #10 is at head, which its gates judged: it holds #10's owner gate.
 const prRun = (runId: string, head: string) => {
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'routine', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [] });
+  recordStart(runId);
   appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
   judged(runId, head);
   return runId;
@@ -702,7 +709,8 @@ test('watcher merge: unmet rows accepted: the owner\'s approval of the gate that
 test('watcher merge: flow run merge grade: a pull request a critical flow run holds takes its critical review and grades high whatever its body\'s merge risk lines say', () => {
   holdsMain();
   const runId = 'flow-grade-10';
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'critical', issue: 7, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#7'] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'critical', issue: 7, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#7'] });
+  recordStart(runId);
   const head = tip('feat/7-x');
   appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
   try {
@@ -896,9 +904,7 @@ const onRedMain = (act: () => void) => {
 const redFixRun = (runId: string, branch: string, head: string | null, template = 'builtin/implement-review', risk: Risk = 'elevated') => {
   rmSync(runDir(runId), { recursive: true, force: true });
   appendEvent(runId, { event: 'run.started', repo: 'o/a', template, risk, issue: null, pr: null, branch, taskKeys: [] });
-  const start = join(mkdtempSync(join(tmpdir(), 'start-')), 'start.json');
-  writeFileSync(start, JSON.stringify({ red: { oid: MAIN } }));
-  recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
+  recordStart(runId, { red: { oid: MAIN } });
   if (head !== null) {
     appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
     judged(runId, head);
@@ -1388,6 +1394,22 @@ test('watcher merge: while the trigger pull-requests is off no fix and no review
   git(origin, 'update-ref', 'refs/heads/feat/9-x', NINE);
   const clean = gate([12], { conflict: true, built: false, config: { flow: OFF } });
   assert.ok(clean.lines.some((l) => l.startsWith('o/a#12: conflict follow-up: merged main in code and pushed ')), clean.lines.join('\n'));
+});
+
+test('watcher merge: a real conflict that waits while pull-requests is off is not read or merged in code again until it changes, and its owner step stays', () => {
+  const m = memory(), clone = join(root, 'a'), ref = 'refs/remotes/origin/feat/8-x';
+  // One poll: whether it read the pull request's texts and fetched its branch, which the merge in code does first.
+  const poll = (conclusion = 'SUCCESS') => {
+    git(clone, 'update-ref', '-d', ref);
+    const { gh } = gate([11], { conflict: true, built: false, conclusion, config: { flow: OFF }, m });
+    assert.equal(notes.get('o/a#11')?.hold, 'owner');
+    assert.match(m.seen.get('o/a#11')!, /^waits for you at /);
+    return [gh.some((c) => c.includes('issues/11/comments')), git(clone, 'for-each-ref', ref) !== ''];
+  };
+  assert.deepEqual([poll(), poll(), poll(''), poll('')], [[true, true], [false, false], [true, true], [false, false]]);
+  // Another line took the step's place: read again, so the step comes back.
+  m.seen.set('o/a#11', 'skip: taken');
+  assert.deepEqual(poll(''), [true, true]);
 });
 
 test('watcher merge: outside the activeHours of pull-requests no worker starts, and that is no step of the owner', () => {

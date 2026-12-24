@@ -7,6 +7,7 @@ export {
   featureStates,
   featureSwitch,
   settingSet,
+  settingOverrides,
   settingsRead,
 } from './settings.ts';
 export {
@@ -32,7 +33,6 @@ export {
   runCliFix,
   healthReport,
   setupChecks,
-  usageReport,
   accountsReport,
 } from './machine.ts';
 export {
@@ -46,6 +46,8 @@ export {
   needsOwner,
   ownerSteps,
   projectStates,
+  entrySet,
+  projectSettings,
   queueMove,
   questionAnswer,
   startQueue,
@@ -57,9 +59,9 @@ export {
   pullView,
   watcherRuns,
   watcherState,
-  type WatchedClones,
+  WatchedClones,
 } from './watcher-control.ts';
-export { costGroups, costJobs, flow, mergeCosts, report } from './reports.ts';
+export { costGroups, flow, mergeCosts, report } from './reports.ts';
 export {
   extensionAction,
   extensionApprove,
@@ -130,3 +132,4 @@ export {
   flowValidate,
 } from './flows.ts';
 export { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+export { type AnswerStore, answerStore, type StoredAnswer } from './answer-store.ts';

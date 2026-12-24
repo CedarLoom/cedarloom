@@ -31,6 +31,12 @@
         "null"
       ]
     },
+    "beat": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "waiting": {
       "anyOf": [
         {
@@ -136,6 +142,7 @@
     "started",
     "polled",
     "began",
+    "beat",
     "waiting",
     "scopes",
     "runs"

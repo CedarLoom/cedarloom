@@ -16,6 +16,8 @@ import {
   stubOpen,
   boxOf,
   tasksView,
+  usageAccount,
+  usageAgent,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -27,18 +29,38 @@ test.beforeAll(() => {
 const limitedUsage = {
   agents: [
     ...usage.agents,
-    {
-      agent: 'codex',
-      readAt: '2026-11-19T06:05:00.000Z',
-      accounts: [
-        {
-          account: 1,
-          fiveHour: { pct: 97, resetsAt: '2026-11-19T07:30:00.000Z' },
-          sevenDay: { pct: 50, resetsAt: '2026-11-22T06:00:00.000Z' },
-          lines: { fiveHour: 95, weekly: 95 },
-        },
-      ],
-    },
+    usageAgent('codex', [usageAccount('1', 97, 50, { fiveHour: { pct: 97, resetsAt: '2026-11-19T07:30:00.000Z' } })]),
+  ],
+  past: [],
+};
+
+// Every agent as cedarloom accounts gives it: Claude with eight accounts and an API key, Codex with one 30-day window,
+// Antigravity with a quota per model group, OpenCode with its keys and Copilot, which prints no usage.
+const none = { fiveHour: null, sevenDay: null };
+const quota = (group: string, fiveHour: number, sevenDay: number) => {
+  const windows = usageAccount('1', fiveHour, sevenDay);
+  return { fiveHour: windows.fiveHour, sevenDay: windows.sevenDay, others: [], group };
+};
+const everyAgent = {
+  agents: [
+    usageAgent('claude', [
+      ...Array.from({ length: 8 }, (_, index) => usageAccount(String(index + 1), index * 5, 90 - index * 10)),
+      usageAccount('9', 0, 0, { ...none, kind: 'api-key', status: 'api_key', readAt: null }),
+    ]),
+    usageAgent('codex', [
+      usageAccount('signed-in', 0, 0, {
+        ...none,
+        others: [{ minutes: 43_200, pct: 0, resetsAt: '2026-12-16T06:00:00.000Z' }],
+      }),
+    ]),
+    usageAgent('antigravity', [
+      usageAccount('signed-in', 0, 0, {
+        ...none,
+        models: { 'gemini-pro': quota('Gemini Models', 0, 12), opus: quota('Claude and GPT models', 35, 40) },
+      }),
+    ]),
+    usageAgent('opencode', [usageAccount('api-keys', 0, 0, { ...none, kind: 'api-key' })]),
+    usageAgent('copilot', [], { state: 'unknown', why: 'Copilot CLI has no command that prints its usage' }),
   ],
   past: [],
 };
@@ -187,7 +209,7 @@ test.describe('the usage chip in UTC', () => {
 
   test('the top bar has one usage chip for every agent, whose card meters each account', async ({ page }) => {
     await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-    await viewWith(page, { ...machine, ...dashboards, 'GET /api/usage': () => [200, limitedUsage] }, '/');
+    await viewWith(page, { ...machine, ...dashboards, 'GET /api/accounts': () => [200, limitedUsage] }, '/');
     const bar = page.getByRole('region', { name: 'Status' });
     // The chip names the most constrained agent; its card meters each account of Claude, its section after Codex's.
     const usageChip = bar.getByRole('link', { name: /^Codex limited until 7:30 AM/ });
@@ -205,6 +227,30 @@ test.describe('the usage chip in UTC', () => {
     );
     await expect(card).toContainText(/Claude OK.*Codex limited until 7:30 AM/);
     await accessibleInBoth(page);
+  });
+
+  test('the usage card holds every agent and account, and scrolls inside itself', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+    await viewWith(page, { ...machine, ...dashboards, 'GET /api/accounts': () => [200, everyAgent] }, '/');
+    await page
+      .getByRole('region', { name: 'Status' })
+      .getByRole('link', { name: /^Claude/ })
+      .hover();
+    const card = page.getByRole('tooltip');
+    await expect(card.locator('.usage-account')).toHaveCount(13);
+    await expect(card.getByRole('meter', { name: 'codex account 1: 30d window' })).toHaveAttribute(
+      'aria-valuenow',
+      '0',
+    );
+    const last = card.getByText('Copilot CLI has no command that prints its usage');
+    await expect(last).not.toBeInViewport();
+    await inBothSchemes(page, 'usage-card');
+    // The pointer moves onto the card, which stays open and scrolls while the page stays.
+    await card.hover();
+    await page.mouse.wheel(0, 2000);
+    await expect(last).toBeInViewport();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 });
 
@@ -252,7 +298,7 @@ test.describe('in UTC', () => {
         ...machine,
         ...dashboards,
         'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'build' }], findings: [] }],
-        'GET /api/usage': () => [200, limitedUsage],
+        'GET /api/accounts': () => [200, limitedUsage],
       },
       '/',
     );

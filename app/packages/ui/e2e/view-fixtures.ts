@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { type Answers, dashboards, type Reply } from './fixtures.ts';
+import { type Answers, dashboards, ownerSteps, type Reply } from './fixtures.ts';
 
 // The features the views show as the app answers them, with bench on or off in a layer, in the repository acme/app.
 export const USER_CONFIG = '/home/me/.config/cedarloom/cedarloom.json';
@@ -85,7 +85,7 @@ export const featuresOf = (on: boolean, layer: string) => ({
       model: true,
       scopes: [...OWNER_SCOPES],
       project: null,
-      parts: [autoPart('bench.auto', USER_SCOPE, null)],
+      parts: [],
     }),
   },
 });
@@ -98,6 +98,7 @@ export const settingsRead = {
   schema: settingsSchema,
   repo: 'acme/app',
   sources: { merge: 'user' },
+  inEffect: { merge: false },
   resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
   values: {
     user: { merge: false, workerPermissionMode: 'auto', watch: { logDays: 30 } },
@@ -106,6 +107,30 @@ export const settingsRead = {
     project: { merge: true },
   },
   hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
+};
+
+// What two roles and a command reviewer run.
+const inEffect = (role: string, model: object) => ({ role, risk: null, models: [model] });
+const resolved = { layer: 'default', grade: null, effortTo: null, candidates: [], command: null };
+export const agentsRead = {
+  repo: 'acme/app',
+  agents: ['claude', 'codex', 'antigravity', 'opencode'],
+  knownModels: {
+    claude: ['opus', 'sonnet', 'haiku'],
+    codex: ['gpt-6.2-sol', 'gpt-6.1-terra'],
+    antigravity: ['gemini-4-neon-high'],
+    opencode: [],
+  },
+  inEffect: [
+    inEffect('review', { ...resolved, layer: 'project', command: 'review-bot' }),
+    inEffect('verify', { ...resolved, candidates: [{ agent: 'codex', model: 'gpt-6', effort: 'xhigh' }] }),
+    inEffect('light', {
+      ...resolved,
+      grade: 'standard',
+      candidates: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }],
+    }),
+  ],
+  fableFallback: null,
 };
 
 // A window of the usage report: two repositories and sessions without one.
@@ -196,7 +221,7 @@ export const stats = (label: string, value: number): Reply => [
   { kind: 'stat', data: { stats: [{ label, value }] } },
 ];
 
-// Three watched repositories of two organizations, GitHub's read of two of them and the jobs of one.
+// Three watched repositories of two organizations, GitHub's read of two of them.
 const projectRepos = [
   { repo: 'acme/app', workMode: 'build', clone: '/home/sam/src/app' },
   { repo: 'acme/site', workMode: 'build', clone: null },
@@ -210,38 +235,24 @@ export const projectRelease = {
 const projects = [
   {
     repo: 'acme/app',
-    openIssues: 9,
     release: projectRelease,
     checks: 'FAILURE',
     defaultBranch: 'main',
-    latestMerged: {
-      number: 41,
-      title: 'fix: keep the queue order',
-      author: 'ada',
-      merged: '2026-12-01T09:00:00Z',
-      url: 'https://github.com/acme/app/pull/41',
-    },
     unreleased: 6,
     clone: { branch: 'fix/queue', behind: 2, ahead: 1, dirty: true },
   },
   {
     repo: 'acme/site',
-    openIssues: 2,
     release: null,
     checks: null,
     defaultBranch: 'main',
-    latestMerged: null,
     unreleased: null,
     clone: null,
   },
-];
-const projectCost = [
-  { repo: 'acme/app', tokens: 1_200_000 },
-  { repo: 'acme/app', tokens: 300_000 },
 ];
 export const projectAnswers: Answers = {
   ...dashboards,
   'GET /api/watcher/repos': () => [200, { repos: projectRepos, findings: [] }],
   'GET /api/projects': () => [200, { projects, findings: [] }],
-  'GET /api/cost/jobs?since=7d': () => [200, { rows: projectCost }],
+  'GET /api/todo': () => [200, { ...ownerSteps, findings: [] }],
 };
