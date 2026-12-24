@@ -22,6 +22,10 @@ echo "$1 $2 $3" >> "${join(root, 'gh.log')}"
 case "$*" in
   "api user --jq .login") echo me ;;
   "pr view 7 "*) echo '{"state":"MERGED","labels":[]}' ;;
+  "pr list -R o/r --head feat/9-x "*) /bin/cat "${join(root, 'pulls.json')}" ;;
+  "pr list -R o/r "*) echo '[]' ;;
+  "issue view 6 "*) echo '{"number":6,"state":"CLOSED","labels":[]}' ;;
+  "issue view 9 "*) echo "{\\"number\\":9,\\"state\\":\\"$(/bin/cat "${join(root, 'issue-9')}")\\",\\"labels\\":[]}" ;;
   "pr view 8 "*) echo '{"state":"OPEN","labels":[]}' ;;
   *) echo "cedarloom.json: refused" >&2; exit 1 ;;
 esac
@@ -45,10 +49,12 @@ const left = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
 const asked = (cmd: string) => readFileSync(calls, 'utf8').trim().split('\n').filter((line) => line.startsWith(`${cmd} `)).map((line) => line.slice(cmd.length + 1)).sort();
 const { cleanup } = await import('../src/poll/daily-cleanup.mts');
 const { retireClosed } = await import('../src/records/closed.mts');
-const { pollOf } = await import('./poll-memory.mts');
-const { acquireClaim, appendEvent } = await import('@cedarloom/flow/journal');
+const { memory, pollOf } = await import('./poll-memory.mts');
+const { acquireClaim, appendEvent, readJournal, reduceRun } = await import('@cedarloom/flow/journal');
 const { readActiveTakes } = await import('../src/records/takes.mts');
 const { stopMoved } = await import('../src/poll/pull.mts');
+const { pollJobs } = await import('../src/poll/job-poll.mts');
+const { holdRunSlots } = await import('../src/issues.mts');
 const { list } = await import('../src/commands/read.mts');
 const { scopesNow } = await import('../src/starts.mts');
 
@@ -132,4 +138,38 @@ test('watcher: a paused follow-up stops once its branch moved or a session works
 test('watcher list: a job handed back since the last poll is taken until the next one, not running', () => {
   jobs([{ job: 'back', sessionProvider: providerScript, repo: 'o/r', pr: 9, branch: 'feat/9-x', started: '2026-12-24T19:00:00Z', takenAt: '2026-12-24T19:10:00Z' }]);
   assert.deepEqual(list().map((j) => [j.job, j.status]), [['back', 'taken']]);
+});
+
+// The slots a poll holds before it reads any ready issue, with a step job of a flow run of issue #issue that a person took by that issue.
+const takenStep = (job: string, issue: number) => {
+  const run = `flow-${job}`, branch = `feat/${issue}-x`;
+  appendEvent(run, { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'routine', issue, pr: null, branch, taskKeys: [`o/r#${issue}`] });
+  acquireClaim(`${job}.take`, { holder: 'owner', taskKeys: [`o/r#${issue}`], repo: 'o/r', issue, jobId: job });
+  appendEvent(`${job}.take`, { event: 'claim.taken', generation: 1 });
+  const taken = { job, sessionProvider: providerScript, repo: 'o/r', issue, branch, started: '2026-12-21T10:00:00Z', takenAt: '2026-12-21T11:00:00Z', flow: { run, step: 'build', occurrence: 1, kind: 'build' as const } };
+  return () => {
+    const poll = pollOf({ watch: { logDays: 30 } } as never, { jobs: [taken] });
+    poll.takes = readActiveTakes();
+    pollJobs({ ...poll, memory: memory(), on: [], wall: Date.now(), before: Date.now(), dropped: new Set(), ends: new Map() });
+    holdRunSlots(poll, [['o/r', undefined]]);
+    return { slots: [...poll.running].filter((k) => k === `o/r@${branch}`), take: `o/r#${issue}` in readActiveTakes().claims, run: reduceRun(run, readJournal(run).events).status };
+  };
+};
+
+test('watcher: a taken step job holds no slot once its issue closed, and its take and run stay', () => {
+  assert.deepEqual(takenStep('step', 6)(), { slots: [], take: true, run: 'open' });
+});
+
+test('watcher: a taken step job holds its slot while a pull request of its branch is open, and none once each merged or closed', () => {
+  const slots = takenStep('opened', 9);
+  const pulls = (...closed: (string | null)[]) => writeFileSync(join(root, 'pulls.json'), JSON.stringify(closed.map((closedAt, i) => ({ number: 20 + i, title: 'x', url: '', headRefName: 'feat/9-x', headRefOid: 'a'.repeat(40), isCrossRepository: false, labels: [], createdAt: '2099-01-01T00:00:00Z', closedAt }))));
+  writeFileSync(join(root, 'issue-9'), 'OPEN');
+  pulls();
+  assert.deepEqual(slots().slots, ['o/r@feat/9-x']);
+  // The run's own merged and closed the issue, and a person opened another one.
+  writeFileSync(join(root, 'issue-9'), 'CLOSED');
+  pulls(null, '2099-01-02T00:00:00Z');
+  assert.deepEqual(slots().slots, ['o/r@feat/9-x']);
+  pulls('2099-01-03T00:00:00Z', '2099-01-02T00:00:00Z');
+  assert.deepEqual(slots(), { slots: [], take: true, run: 'open' });
 });
