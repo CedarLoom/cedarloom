@@ -84,7 +84,7 @@ function areaErrors(areas: unknown, path: string): string[] {
     const paths = Array.isArray(area) ? area : (area as Record<string, unknown>)['paths'];
     return [
       ...(isStrings(paths) && (paths as string[]).length && (paths as string[]).every((g) => GLOB.test(g)) ? [] : [`${at}${Array.isArray(area) ? '' : '.paths'}: must be a list of path globs from the repository root, such as apps/web/**, without a leading / or ./, a trailing / or . or .. segments`]),
-      ...(isObject(area) ? formErrors('limits', LIMITS, Object.fromEntries(Object.entries(area).filter(([key]) => key !== 'paths')), at) : []),
+      ...(isObject(area) ? formErrors('watch.areas', AREA_LIMITS, Object.fromEntries(Object.entries(area).filter(([key]) => key !== 'paths')), at) : []),
     ];
   });
 }
@@ -155,31 +155,27 @@ export function resolveWatch({ user, repo, repoFile }: Layers): { settings: Watc
     logLevel: given.logLevel ?? LOG_LEVEL,
     logDays: given.logDays ?? LOG_DAYS,
   };
-  // The repository's limits where repo names it: its watch entry's, else its priority's, each the smaller of that and the project
-  // config's, so the file only lowers them. A higher project value is not refused: the bound differs from machine to machine.
-  const lowered = repoFile?.settings['limits'] as Partial<Limits> | undefined;
-  const limits = repo ? limitsOf(watch, repo, repoFile?.settings['priority'] as Priority | undefined).repo : null;
-  for (const key of ['maxWorkers', 'maxOpenPullRequests'] as const) {
-    const value = lowered?.[key];
-    if (limits && value !== undefined) limits[key] = Math.min(limits[key], value);
-  }
+  const hostOpen = (user['maxOpenPullRequests'] as number | undefined) ?? HOST_OPEN;
+  // The repository's limits where repo names it: its watch entry's, else the host's, each the smaller of that and the project config's,
+  // so the file only lowers them. A higher project value is not refused: the bound differs from machine to machine.
+  const lowered = repoFile?.settings['limits'] as { maxWorkers?: number; maxOpenPullRequests?: number } | undefined;
+  const limits = repo ? limitsOf(watch, repo, hostOpen).repo : null;
   // A limit names the layer whose value holds: the project config where its value lowers it, else the user config where its watch
-  // entry sets it or its priority changes it, else the project config where its priority does, else default.
-  const committed = repoFile?.settings['priority'] as Priority | undefined;
-  const none = { owners: {}, repos: {} };
+  // entry or, for the open pull requests, its top level sets it, else default.
   const limitSources = limits && repo ? (['maxWorkers', 'maxOpenPullRequests'] as const).map((key): [string, Layer] => {
-    const value = lowered?.[key];
-    const layer: Layer = value !== undefined && value === limits[key] ? 'project'
-      : entryOf(watch, repo)?.[key] !== undefined || limitsOf(none, repo, committed).repo[key] !== limitsOf(watch, repo, committed).repo[key] ? 'user'
-      : limitsOf(none, repo, committed).repo[key] !== limitsOf(none, repo).repo[key] ? 'project' : 'default';
-    return [`limits.${key}`, layer];
+    const value = lowered?.[key], own = limits[key];
+    if (value !== undefined && (own === 'auto' || value <= own)) {
+      limits[key] = value;
+      return [`limits.${key}`, 'project'];
+    }
+    return [`limits.${key}`, entryOf(watch, repo)?.[key] !== undefined || (key === 'maxOpenPullRequests' && user[key] !== undefined) ? 'user' : 'default'];
   }) : [];
   const modeSource: [string, Layer][] = repo ? [['workMode', entryValue(watch, repo, 'workMode') === undefined ? 'default' : 'user']] : [];
   return {
     settings: {
       caps: { ...Object.fromEntries(METRICS.map((m) => [m, (user['caps'] as Partial<Record<Metric, boolean>> | undefined)?.[m] ?? CAPS[m]])), waits: (user['caps'] as { waits?: number | false } | undefined)?.waits ?? WAIT_HOURS, progress: (user['caps'] as { progress?: boolean } | undefined)?.progress ?? true } as WatchSettings['caps'],
       maxWorkers: (user['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
-      maxOpenPullRequests: (user['maxOpenPullRequests'] as number | undefined) ?? HOST_OPEN,
+      maxOpenPullRequests: hostOpen,
       maxNeedsOwner: (user['maxNeedsOwner'] as number | undefined) ?? NEEDS_OWNER_MAX,
       mergeHours: (user['mergeHours'] as string | false | undefined) ?? false,
       scheduleHours: (user['scheduleHours'] as number | undefined) ?? SCHEDULE_HOURS,
@@ -194,8 +190,11 @@ export function resolveWatch({ user, repo, repoFile }: Layers): { settings: Watc
   };
 }
 
-const LIMIT_FORMS = { maxWorkers: whole([1, MAX_WORKERS], 'The most workers the watcher runs at once there.'), maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests there at which the watcher still starts a build.') };
-const LIMITS = fields(LIMIT_FORMS, 'The watcher\'s limits of a repository or an area.');
+const workersForm = (description: string) => ruled(`must be "auto" or a whole number from 1 to ${MAX_WORKERS}`, { anyOf: [{ const: 'auto' }, whole([1, MAX_WORKERS], 'Workers')], default: 'auto', description });
+const LIMIT_FORMS = { maxWorkers: workersForm('The most workers the watcher runs at once there. auto: no limit of its own, this machine\'s decides.'), maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests there at which the watcher still starts a build; without it, this machine\'s maxOpenPullRequests holds.') };
+const AREA_LIMITS = fields(LIMIT_FORMS, 'The watcher\'s limits of an area.');
+// The project config's: numbers alone, as it only lowers a limit.
+const LIMITS = fields({ ...LIMIT_FORMS, maxWorkers: whole([1, MAX_WORKERS], 'The most workers the watcher runs at once there.') }, 'The watcher\'s limits of a repository.');
 const ENTRY: Record<string, Schema> = {
   workMode: { enum: [...MODES], description: 'What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository\'s own beats its owner\'s; fix where neither sets one.' },
   priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' },
@@ -209,7 +208,7 @@ const WATCH_REPO = fields({
 }, 'A watched repository.');
 const WATCH_OWNER = fields({ ...ENTRY, repos: inCode('each repository once, ignoring case, and its owner\'s', keyed(REPOSITORY, WATCH_REPO, 'Its repositories with settings of their own.')) }, 'A watched owner.');
 // The forms of the parts watchErrors checks one by one.
-export const WATCH_PARTS = { 'watch.owners': WATCH_OWNER, 'watch.repos': WATCH_REPO };
+export const WATCH_PARTS = { 'watch.owners': WATCH_OWNER, 'watch.repos': WATCH_REPO, 'watch.areas': AREA_LIMITS };
 const POSITIVE = 'must be a whole number of 1 or more';
 
 // priority and limits: the project config's, whose published forms are in the schema parts.
@@ -220,8 +219,8 @@ export function watchForms(d: WatchSettings): Record<string, Schema> {
       waits: ruled(`must be false or a whole number of hours from ${RANGE.hours[0]} to ${RANGE.hours[1]}`, { anyOf: [{ const: false }, whole(RANGE.hours, 'Hours')], default: d.caps.waits, description: 'The hours of waits after which the watcher sets a job aside; false: never.' }),
       progress: bool('true stops a worker that makes no progress.', d.caps.progress),
     }, 'The usage caps that stop a job.'),
-    maxWorkers: ruled(`must be "auto" or a whole number from 1 to ${MAX_WORKERS}`, { anyOf: [{ const: 'auto' }, whole([1, MAX_WORKERS], 'Workers')], default: d.maxWorkers, description: 'The most workers the watcher runs at once on this machine.' }),
-    maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests per repository at which the watcher still starts a build.', d.maxOpenPullRequests),
+    maxWorkers: workersForm('The most workers the watcher runs at once on this machine.'),
+    maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests on this machine at which the watcher still starts a build.', d.maxOpenPullRequests),
     maxNeedsOwner: whole([1, MAX_OPEN], 'The open pull requests of the watcher\'s workers with the needs-human label at which no ready issue starts.', d.maxNeedsOwner),
     mergeHours: ruled(WINDOW, { anyOf: [{ const: false }, pattern(HOURS, 'The window, HH:MM-HH:MM.')], default: d.mergeHours, description: 'The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight. false: at any hour.' }),
     scheduleHours: whole(RANGE.hours, 'The hours a scheduled run runs before the watcher stops it.', d.scheduleHours),

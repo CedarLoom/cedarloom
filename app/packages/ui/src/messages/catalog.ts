@@ -719,6 +719,7 @@ export const MESSAGE_IDS = [
   'ui.plugins.url.warning.label',
   'ui.plugins.waiting',
   'ui.priority',
+  'ui.project.automatic',
   'ui.project.back',
   'ui.project.change',
   'ui.project.copy',
@@ -1845,6 +1846,7 @@ export interface MessagePlaceholders {
   'ui.plugins.url.warning.label': never;
   'ui.plugins.waiting': 'version';
   'ui.priority': 'priority';
+  'ui.project.automatic': never;
   'ui.project.back': never;
   'ui.project.change': 'name';
   'ui.project.copy': 'value';

@@ -7238,7 +7238,7 @@ export interface components {
           key: string[];
         };
         maxWorkers: {
-          value: number;
+          value: number | 'auto';
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           key: string[];
@@ -12027,7 +12027,7 @@ export interface components {
           key: string[];
         };
         maxWorkers: {
-          value: number;
+          value: number | 'auto';
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           key: string[];

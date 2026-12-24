@@ -1869,15 +1869,7 @@
     "ui.gates.decided": [["decision", "select", { "approve": ["Approved"], "other": ["Rejected"] }]],
     "ui.gates.title": ["Owner gates"],
     "ui.health.cap": [
-      [
-        "cap",
-        "select",
-        {
-          "auto": [["used"], " of an automatic cap"],
-          "none": [["used"], ", no cap"],
-          "other": [["used"], " of ", ["cap"]]
-        }
-      ]
+      ["cap", "select", { "auto": [["used"], " of an automatic cap"], "other": [["used"], " of ", ["cap"]] }]
     ],
     "ui.health.checks": [
       ["failed"],
@@ -2784,6 +2776,7 @@
     "ui.priority": [
       ["priority", "select", { "high": ["High"], "normal": ["Normal"], "low": ["Low"], "other": [["priority"]] }]
     ],
+    "ui.project.automatic": ["Automatic"],
     "ui.project.back": ["All projects"],
     "ui.project.change": [["name", "select", { "none": ["Change"], "other": ["Change ", ["name"]] }]],
     "ui.project.copy": [
