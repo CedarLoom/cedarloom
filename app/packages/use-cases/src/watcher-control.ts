@@ -25,6 +25,7 @@ import {
   WatcherOverview,
   WatcherRuns,
 } from '@cedarloom/core';
+import { MODES } from '@cedarloom/shared/order';
 import { z } from 'zod';
 import { type Exec, stoppedEarly } from './command-runner.ts';
 import type { Opened } from './opened.ts';
@@ -182,7 +183,7 @@ export const capTask = (exec: Exec, { task, value }: CapChange): Promise<Opened<
 
 const WatchedClone = z.object({
   repo: RepoName,
-  paused: z.boolean(),
+  workMode: z.enum(MODES),
   clone: z.string(),
   cloned: z.boolean(),
 });
@@ -194,7 +195,7 @@ export const WatchedClones = WatchList.extend({ findings: z.array(Finding) });
 export type WatchedClones = z.infer<typeof WatchedClones>;
 
 /**
- * The repositories the watcher polls, whether each is paused, and its clone, from `cedarloom watch list --json`; a
+ * The repositories the watcher polls, each with its work mode and its clone, from `cedarloom watch list --json`; a
  * warning when it could not list an owner's.
  */
 export const watchedRepos = (exec: Exec): Promise<Opened<WatchedClones>> =>
@@ -415,8 +416,8 @@ export const projectStates = async (
   return { ok: true, value: { projects, findings } };
 };
 
-/** Wakes the watcher for a poll now, or pauses or resumes a watched repository; each changes only the local watcher. */
+/** Wakes the watcher for a poll now, or sets the mode of a watched repository; each changes only the local watcher. */
 export const watcherCommand = (
   exec: Exec,
-  command: readonly ['poll'] | readonly ['pause' | 'resume', string],
+  command: readonly ['poll'] | readonly ['mode', string, 'watch' | 'build'],
 ): Promise<Opened<string>> => printed(exec, 'cedarloom', command);

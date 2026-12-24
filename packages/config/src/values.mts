@@ -92,5 +92,5 @@ export const fields = (properties: Record<string, Schema>, description: string):
 // An object whose keys match key, each value of form.
 export const keyed = (key: RegExp, form: Schema, description: string): Schema => ({ type: 'object', additionalProperties: false, patternProperties: { '^//': {}, [key.source]: form }, description });
 export const ABSOLUTE = /^\//;
-// REPO_NAME already rejects trailing .git in any case, as repoKeyErrors and watch.paused take it.
+// REPO_NAME already rejects trailing .git in any case, as repoKeyErrors takes it.
 export const REPOSITORY = REPO_NAME;
