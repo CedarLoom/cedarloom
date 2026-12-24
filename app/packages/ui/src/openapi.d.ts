@@ -9315,6 +9315,7 @@ export interface components {
         output: string | null;
         changes: string | null;
         log: string | null;
+        cut: ('output' | 'changes' | 'log')[];
       };
     };
     BenchCloneInput: {
@@ -13886,6 +13887,7 @@ export interface components {
         output: string | null;
         changes: string | null;
         log: string | null;
+        cut: ('output' | 'changes' | 'log')[];
       };
     };
     BenchClone: {

@@ -109,8 +109,10 @@ function gridOf({ summary, lines, k, cells }: Recorded, owner: Owner): TaskRow[]
 // and language; judge how often the judge's score is the owner's, over the tries of every run.
 export type Shown = { run: Summary; advice: Advice; setups: { setup: string; configuration: Configuration; today: boolean; models: string[]; reviewModels: string[]; cedarloom: string | null; agentVersions: string[] }[]; tasks: TaskRow[]; parts: Part[]; judge: Agreement; tries: Try[] };
 // One try in full: the document of bench show <run> <try> --json. kept says whether its folder is there; output, changes and log are its checks'
-// output, its final diff and its transcript from there, each with every secret of a known shape redacted.
-export type ShownTry = { run: Summary; try: Try & { configuration: Configuration; settings: Record<string, unknown> | null; models: string[]; reviewModels: string[]; cedarloom: string | null; agentVersion: string | null; defects: { severity: string; text: string }[] | null; judge: { score: number; reason: string; by: string } | null; statuses: (number | null)[]; spend: { agent: string; model: string; tokens: Run['tokens']; usd: number | null }[] | null; kept: 'kept' | 'deleted' | 'never'; folder: string | null; output: string | null; changes: string | null; log: string | null } };
+// output, its final diff and its transcript from there, each with every secret of a known shape redacted; cut names those longer than
+// SHOWN characters, of which the document holds the last ones, of the diff the first.
+const SHOWN = 1_000_000;
+export type ShownTry = { run: Summary; try: Try & { configuration: Configuration; settings: Record<string, unknown> | null; models: string[]; reviewModels: string[]; cedarloom: string | null; agentVersion: string | null; defects: { severity: string; text: string }[] | null; judge: { score: number; reason: string; by: string } | null; statuses: (number | null)[]; spend: { agent: string; model: string; tokens: Run['tokens']; usd: number | null }[] | null; kept: 'kept' | 'deleted' | 'never'; folder: string | null; output: string | null; changes: string | null; log: string | null; cut: string[] } };
 
 const found = (env: Env, id: string, now: number) => {
   const run = recorded(env, now).find((r) => r.summary.run === id);
@@ -143,7 +145,9 @@ export function showTry(env: Env, id: string, n: number, owner: Owner, now = Dat
   if (r === undefined) throw new Error(`the bench run ${id} has no try ${n}: it holds ${lines.length}`);
   const folder = r.trial === undefined ? null : join(trialsOf(env, r.suite), r.trial), kept = folder === null ? 'never' : existsSync(folder) ? 'kept' : 'deleted';
   const text = (name: string) => { try { return kept === 'kept' ? redact(readFileSync(join(folder!, name), 'utf8')) : null; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; } };
-  return { run: summary, try: { ...tryOf(r, n - 1, rowsOf(lines)(r), owner), configuration: r.configuration, settings: r.settings ?? null, models: r.models ?? [], reviewModels: r.reviewModels ?? [], cedarloom: r.plugin?.version ?? null, agentVersion: r.agentVersion ?? null, defects: r.defects ?? null, judge: r.judge ?? null, statuses: r.checks, spend: r.spend ?? null, kept, folder: kept === 'kept' ? folder : null, output: text('checks.txt'), changes: text('diff.patch'), log: text('transcript.txt') } };
+  const output = text('checks.txt'), changes = text('diff.patch'), log = text('transcript.txt');
+  const cut = Object.entries({ output, changes, log }).flatMap(([name, all]) => ((all?.length ?? 0) > SHOWN ? [name] : []));
+  return { run: summary, try: { ...tryOf(r, n - 1, rowsOf(lines)(r), owner), configuration: r.configuration, settings: r.settings ?? null, models: r.models ?? [], reviewModels: r.reviewModels ?? [], cedarloom: r.plugin?.version ?? null, agentVersion: r.agentVersion ?? null, defects: r.defects ?? null, judge: r.judge ?? null, statuses: r.checks, spend: r.spend ?? null, kept, folder: kept === 'kept' ? folder : null, output: output?.slice(-SHOWN) ?? null, changes: changes?.slice(0, SHOWN) ?? null, log: log?.slice(-SHOWN) ?? null, cut } };
 }
 
 const minutes = (ms: number | null) => shown(ms, 'ms');
@@ -159,7 +163,7 @@ export function runsLines({ runs }: ReturnType<typeof runsOf>): string[] {
 export function showLines({ run, advice, parts, judge, tries }: Shown): string[] {
   return [
     `${escaped(run.suite)} ${run.run}: ${summaryLine(run)}`, adviceLine(advice), '',
-    ...partLines(parts.filter((p) => p.by === 'all')),
+    ...partLines(parts.filter((p) => p.by === 'all' && p.setups.length)),
     ...table([['TRY', 'TASK', 'SETUP', 'STATE', 'SCORE', 'TIME', 'TOKENS', 'COST'], ...tries.map((t) => [String(t.try), escaped(t.heading === null ? t.task : `${t.task} ${t.heading}`), t.setup, `${t.state}${t.uncounted === null ? '' : t.uncounted === 'contaminated' ? ', not counted: contaminated' : ', not counted'}`, t.score === null ? 'not scored' : t.score.value.toFixed(2), minutes(t.ms), String(t.tokens ?? '-'), shown(t.usd, 'usd')])]),
     ...agreementLines(judge),
   ];

@@ -785,22 +785,22 @@
                     "properties": {
                       "input_tokens": {
                         "type": "integer",
-                        "minimum": -9007199254740991,
+                        "minimum": 0,
                         "maximum": 9007199254740991
                       },
                       "output_tokens": {
                         "type": "integer",
-                        "minimum": -9007199254740991,
+                        "minimum": 0,
                         "maximum": 9007199254740991
                       },
                       "cache_creation_input_tokens": {
                         "type": "integer",
-                        "minimum": -9007199254740991,
+                        "minimum": 0,
                         "maximum": 9007199254740991
                       },
                       "cache_read_input_tokens": {
                         "type": "integer",
-                        "minimum": -9007199254740991,
+                        "minimum": 0,
                         "maximum": 9007199254740991
                       }
                     },
@@ -867,6 +867,17 @@
             "string",
             "null"
           ]
+        },
+        "cut": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "output",
+              "changes",
+              "log"
+            ]
+          }
         }
       },
       "required": [
@@ -913,7 +924,8 @@
         "folder",
         "output",
         "changes",
-        "log"
+        "log",
+        "cut"
       ]
     }
   },

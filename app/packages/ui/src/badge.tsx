@@ -174,9 +174,12 @@ const LOOKS = {
     unsolved: ['neutral', X],
     capped: ['warn', Coins],
     'timed out': ['warn', Clock],
-    error: ['bad', CircleX],
-    incomplete: ['warn', Clock],
+    crashed: ['bad', CircleX],
+    limit: ['neutral', CircleSlash],
+    failed: ['bad', CircleX],
   },
+  benchRun: { running: ['accent', CircleDot], done: ['ok', Check], stopped: ['warn', CircleStop] },
+  setup: { today: ['neutral', Tag], recommended: ['ok', Check] },
 } satisfies Record<string, Looks>;
 
 /** A status of `kind` as a badge: an icon and its text `children`, colored from the brand's status tokens. */

@@ -1406,7 +1406,7 @@ const benchRunsOf = (state: 'running' | 'done') => ({
 });
 
 describe('the bench run routes', () => {
-  it('stops a run only while it runs, and runs one again or grades it again on its own in the clone of its repository', async () => {
+  it('stops a run only while it runs, and starts none again meanwhile', async () => {
     const at = `/api/bench/runs/${BENCH_RUN}`;
     const running = await served({
       [BENCH_LIST]: JSON.stringify(benchRunsOf('running')),
@@ -1426,6 +1426,10 @@ describe('the bench run routes', () => {
     expect(running.ran.filter((line) => line === 'cedarloom bench stop' || line.endsWith('&'))).toEqual([
       'cedarloom bench stop',
     ]);
+  });
+
+  it('runs an ended run again or scores it again on its own in the clone of its repository', async () => {
+    const at = `/api/bench/runs/${BENCH_RUN}`;
     const done = await served({ [BENCH_LIST]: JSON.stringify(benchRunsOf('done')), ...IN_APP });
     expect(await done.send('POST', `${at}/again`, { repo: 'acme/app' })).toEqual([200, { started: true }]);
     expect(await done.send('POST', `${at}/rescore`, { repo: 'acme/app' })).toEqual([200, { started: true }]);
@@ -1436,7 +1440,9 @@ describe('the bench run routes', () => {
     ]);
     expect(done.folders).toEqual([APP_CLONE, APP_CLONE]);
   });
+});
 
+describe('the bench run panel', () => {
   it('plans a bench run of the picks with cedarloom bench run --dry-run --json in the clone, starts it there on its own, and starts none while the latest suite run runs', async () => {
     const args =
       'bench run default --task Fix the parser --config claude:opus:high --effort medium,high --k 2 --mode flow --flow builtin/implement-review --review codex:gpt-5.6:high';
