@@ -3339,6 +3339,7 @@
         }
       ]
     ],
+    "ui.settings.triggers-link": ["Edit triggers on the Triggers page"],
     "ui.settings.unavailable": ["The local and project configs belong to a watched repository: pick one with a clone."],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.sidebar.link": [

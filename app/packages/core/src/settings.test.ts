@@ -58,6 +58,17 @@ describe('settings from schema', () => {
     expect(areas?.value).toEqual({ ui: ['packages/ui/**'] });
   });
 
+  it('gives a setting no layer sets the value in effect, and one another layer sets none', () => {
+    const inEffect = { stacks: false, resumeOnReply: false };
+    const shown = settingFields(
+      { ...read, sources: { stacks: 'default', resumeOnReply: 'project' }, inEffect },
+      'user',
+    );
+    const resolvedOf = (key: string) => shown.find(({ path }) => path.join('.') === key)?.resolved;
+    expect(resolvedOf('stacks')).toBe(false);
+    expect(resolvedOf('resumeOnReply')).toBeUndefined();
+  });
+
   it('reads the project scope in the project form and leaves out the keys a scope may not set', () => {
     expect(paths('project')).toContain('models.build');
     expect(paths('project')).not.toContain('models.judge');

@@ -20,6 +20,7 @@ import { branchPlace } from './flow-branches.ts';
 import { branchesOf, checksForStep, type FlowStep, freeOutcomes, stepField, transitionsOf } from './flow-step.ts';
 import { ExtensionChecks } from './flow-panels.tsx';
 import { Failed, refusalText } from './load.tsx';
+import { ShowAll } from './show-all.tsx';
 import { text } from './message.ts';
 import { STEP_ID_FIELD, parseNum, Field, Select, IdField } from './flow-fields.tsx';
 import { type KindProps, KindFields } from './flow-kind-fields.tsx';
@@ -310,21 +311,28 @@ const ResolvedRows = ({ shown, step }: { shown: InspectorProps['shown']; step: F
 };
 
 // What the step resolves to and runs, shown for every template.
+// How many tasks of a step show before Show all.
+const FIRST = 10;
+
 const StepFacts = (p: InspectorProps & { step: FlowStep }): ReactNode => {
   return (
     <>
       <ResolvedRows shown={p.shown} step={p.step} />
       {p.shown?.resolveError != null && <Failed message={refusalText(p.shown.resolveError)} focus={false} />}
       {p.runs.length > 0 && (
-        <dl className="flows-panel-rows" aria-label={text('ui.flows.active-runs')}>
-          {p.runs.map((run) => (
-            <Row
-              key={run.runId}
-              label={`${run.repo ?? text('ui.flows.local')}${run.pr === null ? '' : `#${String(run.pr)}`}`}
-              value={run.runId}
-            />
-          ))}
-        </dl>
+        <ShowAll key={p.step.id} items={p.runs} count={FIRST}>
+          {(first) => (
+            <dl className="flows-panel-rows" aria-label={text('ui.flows.active-runs')}>
+              {first.map((run) => (
+                <Row
+                  key={run.runId}
+                  label={`${run.repo ?? text('ui.flows.local')}${run.pr === null ? '' : `#${String(run.pr)}`}`}
+                  value={run.runId}
+                />
+              ))}
+            </dl>
+          )}
+        </ShowAll>
       )}
       <ExtensionChecks checks={checksForStep(p.shown?.extensionChecks ?? [], p.step)} />
     </>
