@@ -1,16 +1,21 @@
-import { BenchAdd, type BenchScope, BenchPromotePicks, RepoName } from '@cedarloom/core';
+import { BenchAdd, BenchRunId, type BenchScope, BenchPromotePicks, BenchTryNumber, RepoName } from '@cedarloom/core';
 import {
   benchAdd,
+  benchAgain,
   benchPlan,
   benchPromote,
   benchPromoteApply,
   benchStart,
   benchCandidate,
-  benchRuns,
-  benchRunState,
+  benchRescore,
+  benchRunList,
+  benchShow,
+  benchShowTry,
+  benchStop,
   benchSuites,
   type Exec,
   type Opened,
+  type Start,
 } from '@cedarloom/use-cases';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -43,7 +48,7 @@ const benchIn = async (machine: Machine, listed: Listed, repo: string, scope: Be
 const repoOf = (issue: string): string => issue.slice(0, issue.indexOf('#'));
 const BenchSuitesQuery = z.strictObject({ repo: RepoName });
 
-// GET /api/bench: the bench's recorded runs. GET /api/bench/suites: the suites of the user suite folder and of the
+// GET /api/bench/suites: the suites of the user suite folder and of the
 // project's in the clone of the repository `repo`, without one the user's alone. GET /api/bench/candidate: what adding the
 // task of an issue to a suite of a scope would add. POST /api/bench/add: adds it. Both run where benchIn says.
 // GET /api/bench/promote: the comparison of a suite's held-out runs in the clone of its repository. POST: applies the models changes
@@ -65,15 +70,47 @@ export const promoteRoutes = (app: FastifyInstance, machine: Machine, lists: Ret
   });
 };
 
+const RunPath = z.strictObject({ run: BenchRunId });
+const TryPath = z.strictObject({ run: BenchRunId, try: BenchTryNumber });
+
+// GET /api/bench/runs: every recorded bench run. GET /api/bench/runs/<run> and /tries/<try> below it: one in full, and one of its
+// tries. POST /stop below a run: ends it while it runs. POST /again: runs its plan once more, and /rescore: grades its kept tries
+// again, each started on its own in the clone of the repository the body names, which both need.
+export const benchRunRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
+  const { answer, output } = replies(machine.version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const { exec } = machine;
+  routes.get('/api/bench/runs', read(BODIES.benchRuns), async (_req, reply) => answer(reply, await benchRunList(exec)));
+  const show = { schema: { params: RunPath, response: { 200: BODIES.benchShow, ...ERRORS } } };
+  routes.get('/api/bench/runs/:run', show, async ({ params }, reply) => answer(reply, await benchShow(exec, params.run)));
+  const showTry = { schema: { params: TryPath, response: { 200: BODIES.benchShowTry, ...ERRORS } } };
+  routes.get('/api/bench/runs/:run/tries/:try', showTry, async ({ params }, reply) =>
+    answer(reply, await benchShowTry(exec, params.run, params.try)),
+  );
+  const stop = { schema: { params: RunPath, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/bench/runs/:run/stop', stop, async ({ params }, reply) =>
+    output(reply, await benchStop(exec, params.run)),
+  );
+  const inClone = {
+    schema: { params: RunPath, body: BODIES.benchClone, response: { 200: BODIES.benchStarted, ...ERRORS } },
+  };
+  const started = async (repo: string, begin: (start: Start) => Promise<Opened<{ started: true }>>) => {
+    const root = await cloneRoot(lists.write, repo);
+    return root.ok ? begin(machine.startIn(root.value)) : root;
+  };
+  routes.post('/api/bench/runs/:run/again', inClone, async ({ params, body }, reply) =>
+    answer(reply, await started(body.repo, (start) => benchAgain(exec, start, params.run))),
+  );
+  routes.post('/api/bench/runs/:run/rescore', inClone, async ({ params, body }, reply) =>
+    answer(reply, await started(body.repo, (start) => benchRescore(start, params.run))),
+  );
+};
+
 // POST /api/bench/plan: the runs a bench run of the picks would start. POST /api/bench/run: starts it. Both run in the clone of
 // the picks' repository, which bench run needs.
 export const benchRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
   const { answer, output, refuse } = replies(machine.version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const paths = { path: machine.bench, statePath: machine.benchState };
-  routes.get('/api/bench', read(BODIES.bench), async (_req, reply) =>
-    answer(reply, await benchRuns(paths, machine.read, machine.alive)),
-  );
   // Only checked picks reach the command line.
   const plan = { schema: { body: BODIES.benchPicks, response: { 200: BODIES.benchPlan, ...ERRORS } } };
   routes.post('/api/bench/plan', plan, async ({ body }, reply) => {
@@ -84,8 +121,7 @@ export const benchRoutes = (app: FastifyInstance, machine: Machine, lists: Retur
   routes.post('/api/bench/run', start, async ({ body }, reply) => {
     const root = await cloneRoot(lists.write, body.repo);
     if (!root.ok) return answer(reply, root);
-    const readState = async () => (await benchRunState(machine.benchState, machine.read, machine.alive)).state;
-    return answer(reply, await benchStart(machine.startIn(root.value), readState, body));
+    return answer(reply, await benchStart(machine.exec, machine.startIn(root.value), body));
   });
   const suites = { schema: { querystring: BenchSuitesQuery, response: { 200: BODIES.suites, ...ERRORS } } };
   routes.get('/api/bench/suites', suites, async ({ query }, reply) => {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BenchRun } from './bench.ts';
+import { BenchConfiguration } from './bench.ts';
 import { JsonObject } from './canonical-json.ts';
 import { ChoiceRisk } from './choices.ts';
 import { RepoName } from './watcher-control.ts';
@@ -7,10 +7,14 @@ import { RepoName } from './watcher-control.ts';
 const Count = z.int().nonnegative();
 const Amount = z.number().nonnegative();
 
+/** The id of a bench run, the digits of its start, and the number of a try in it, as `cedarloom bench show` takes them. */
+export const BenchRunId = z.string().regex(/^\d{17}$/);
+export const BenchTryNumber = z.string().regex(/^[1-9]\d{0,5}$/);
+
 // A bench run: its id, the digits of its start, its state (stopped says why, where that is known), and its totals. usd is null
 // where one of its tries has no price.
 const BenchRunSummary = z.object({
-  run: z.string().regex(/^\d{17}$/),
+  run: BenchRunId,
   suite: z.string(),
   repo: RepoName.nullable(),
   started: z.iso.datetime(),
@@ -19,7 +23,7 @@ const BenchRunSummary = z.object({
   state: z.enum(['running', 'done', 'stopped']),
   stopped: z.string().nullable(),
   // Each configuration by the name the report gives it, also a planned one without a try.
-  setups: z.array(z.object({ setup: z.string(), configuration: BenchRun.shape.configuration })),
+  setups: z.array(z.object({ setup: z.string(), configuration: BenchConfiguration })),
   tasks: Count,
   planned: Count.nullable(),
   tries: Count,
@@ -29,6 +33,7 @@ const BenchRunSummary = z.object({
   tokens: Count.nullable(),
   usd: Amount.nullable(),
 });
+export type BenchRunSummary = z.infer<typeof BenchRunSummary>;
 
 /** `cedarloom bench runs --json`: every recorded bench run, the newest first. */
 export const BenchRunList = z.object({ runs: z.array(BenchRunSummary) });
@@ -118,7 +123,7 @@ export const BenchShow = z.object({
   setups: z.array(
     z.object({
       setup: z.string(),
-      configuration: BenchRun.shape.configuration,
+      configuration: BenchConfiguration,
       // Whether the owner's config starts such tasks on it now.
       today: z.boolean(),
       models: z.array(z.string()),
@@ -173,7 +178,7 @@ export type BenchShow = z.infer<typeof BenchShow>;
 export const BenchShowTry = z.object({
   run: BenchRunSummary,
   try: BenchTry.extend({
-    configuration: BenchRun.shape.configuration,
+    configuration: BenchConfiguration,
     // The settings its user config had in place of the owner's.
     settings: JsonObject.nullable(),
     models: z.array(z.string()),
@@ -189,7 +194,12 @@ export const BenchShowTry = z.object({
         z.object({
           agent: z.string(),
           model: z.string(),
-          tokens: BenchRun.shape.tokens,
+          tokens: z.object({
+            input_tokens: Count,
+            output_tokens: Count,
+            cache_creation_input_tokens: Count,
+            cache_read_input_tokens: Count,
+          }),
           usd: Amount.nullable(),
         }),
       )

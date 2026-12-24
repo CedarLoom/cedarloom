@@ -28,10 +28,8 @@ export const MESSAGE_IDS = [
   'attention.watcher-restarted',
   'attention.watcher-stopped',
   'bench.no-suggestion',
+  'bench.not-running',
   'bench.running',
-  'bench.state-unreadable',
-  'bench.truncated',
-  'bench.unreadable',
   'cli.bad-value',
   'cli.flag-conflict',
   'cli.internal',
@@ -122,10 +120,8 @@ export interface MessagePlaceholders {
   'attention.watcher-restarted': 'cause' | 'count';
   'attention.watcher-stopped': never;
   'bench.no-suggestion': 'risk' | 'suite';
+  'bench.not-running': never;
   'bench.running': 'started' | 'suite';
-  'bench.state-unreadable': 'path';
-  'bench.truncated': 'line' | 'path';
-  'bench.unreadable': 'line' | 'path';
   'cli.bad-value': 'flag' | 'value';
   'cli.flag-conflict': 'flags';
   'cli.internal': 'url';

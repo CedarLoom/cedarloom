@@ -59,16 +59,10 @@ export interface AppIo extends SessionSource {
   spawn: (cwd: string) => Spawn;
   /** Starts a cedarloom command on its own in a folder, past this app's exit. */
   startIn: (cwd: string) => Start;
-  /** Whether a process runs. */
-  alive: (pid: number, started: string) => Promise<boolean>;
   /** The user's home folder, where the cedarloom and gh commands run but in a watched clone. */
   home: string;
-  /** The paths of CedarLoom's bench runs and of its latest suite run's state, and a file's text. */
-  bench: string;
-  benchState: string;
   /** The watcher's state folder. */
   watcher: string;
-  read: (path: string) => Promise<string>;
   /** Reads a cedarloom.json that cedarloom config show names. */
   config: ConfigRead;
   platform: NodeJS.Platform;
@@ -232,12 +226,8 @@ const machineOf = (io: AppIo, restart: Machine['restart']): Machine => {
     execIn,
     execBytes: io.execBytes(io.home),
     spawn: io.spawn(io.home),
-    bench: io.bench,
-    benchState: io.benchState,
-    alive: io.alive,
     startIn: io.startIn,
     watcher: io.watcher,
-    read: io.read,
     config: io.config,
     now: io.now,
     version: io.version,

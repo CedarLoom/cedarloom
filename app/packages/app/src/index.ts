@@ -1,7 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -9,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { printable } from '@cedarloom/core';
 import {
-  alive,
   cedarloomState,
   execBytesIn,
   execIn,
@@ -139,12 +137,8 @@ export const run = (manifest: { version: string }): void => {
     execBytes: execBytesIn,
     spawn: spawnIn,
     startIn,
-    alive,
     home,
-    bench: join(cedarloom, 'bench.jsonl'),
-    benchState: join(cedarloom, 'bench-run.json'),
     watcher: join(cedarloom, 'watcher'),
-    read: (path) => readFile(path, 'utf8'),
     config: readConfigFile,
     platform: process.platform,
     stdout: (line) => process.stdout.write(line),

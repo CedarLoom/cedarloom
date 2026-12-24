@@ -2,9 +2,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { spawnSync } from 'node:child_process';
 import {
-  alive,
   envFor,
   execBytesIn,
   execIn,
@@ -189,19 +187,6 @@ describe('startIn', () => {
     // Outside bin: Windows cannot remove a folder that a running process has as its working folder.
     expect(await startIn(tmpdir())('cedarloom', ['bench', 'run'])).toBe('started');
   }, 10_000);
-});
-
-describe('alive', () => {
-  it('tells a running process from one that ended, and from one that began after the run started', async () => {
-    const { pid } = spawnSync(process.execPath, ['-e', '']);
-    expect(
-      await Promise.all([
-        alive(process.pid, new Date().toISOString()),
-        alive(pid, new Date().toISOString()),
-        alive(process.pid, '2000-01-01T00:00:00.000Z'),
-      ]),
-    ).toEqual([true, false, false]);
-  });
 });
 
 describe('execIn stdin', () => {
