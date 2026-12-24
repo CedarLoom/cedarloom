@@ -24,6 +24,7 @@ import {
   scopeRefusal,
   withoutSecrets,
 } from '@cedarloom/core';
+import type { z } from 'zod';
 import { type Exec, stoppedEarly } from './command-runner.ts';
 import type { ConfigFileRead } from './config-file.ts';
 import type { Opened } from './opened.ts';
@@ -108,7 +109,7 @@ export const isEntry = (value: JsonValue | undefined): value is SettingValues =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 // The settings of a config file config show names, none where it names none or the file does not exist.
-export const settingsAt = async (
+const settingsAt = async (
   config: ConfigRead,
   path: string | undefined,
   link: boolean,
@@ -134,6 +135,24 @@ const userScopes = ({ owners, repos, ...user }: SettingValues, repo: string | nu
   local: entryOf(repos, repo ?? undefined),
 });
 
+/** What `cedarloom config show` answers, and each scope's settings from the files it names, a project config never through a link. */
+export const scopeSettings = async (
+  exec: Exec,
+  config: ConfigRead,
+): Promise<Opened<{ shown: z.infer<typeof ConfigFiles>; scopes: Record<ConfigScope, SettingValues> }>> => {
+  const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigFiles);
+  if (!shown.ok) return shown;
+  const { files, repo } = shown.value;
+  const user = await settingsAt(config, files.user, true);
+  if (!user.ok) return user;
+  const project = await settingsAt(config, files.project, false);
+  if (!project.ok) return project;
+  return {
+    ok: true,
+    value: { shown: shown.value, scopes: { ...userScopes(user.value, repo), project: project.value } },
+  };
+};
+
 /**
  * The Settings view's read: cedarloom's config schema, and each scope's settings from the files `cedarloom config show` names,
  * read only, with their secrets left out. The user scope is the user config without owners and repos, the owner and local
@@ -142,19 +161,15 @@ const userScopes = ({ owners, repos, ...user }: SettingValues, repo: string | nu
 export const settingsRead = async (exec: Exec, config: ConfigRead): Promise<Opened<SettingsRead>> => {
   const schema = await whole(exec, 'cedarloom', ['config', 'schema', '--json'], SchemaNode);
   if (!schema.ok) return schema;
-  const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigFiles);
-  if (!shown.ok) return shown;
-  const { files, repo, sources, answers } = shown.value;
-  const userFile = await settingsAt(config, files.user, true);
-  if (!userFile.ok) return userFile;
-  const projectFile = await settingsAt(config, files.project, false);
-  if (!projectFile.ok) return projectFile;
-  const { user, owner, local } = userScopes(userFile.value, repo);
+  const read = await scopeSettings(exec, config);
+  if (!read.ok) return read;
+  const { repo, sources, answers } = read.value.shown;
+  const { user, owner, local, project } = read.value.scopes;
   const [shownUser, shownOwner, shownLocal, shownProject] = [
     withoutSecrets(user),
     withoutSecrets(owner),
     withoutSecrets(local),
-    withoutSecrets(projectFile.value),
+    withoutSecrets(project),
   ];
   return {
     ok: true,

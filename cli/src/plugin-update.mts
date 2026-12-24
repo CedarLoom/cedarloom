@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { NPM_LIMITS } from './npm.mts';
-import { claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeMarketplaceLocation, claudeUserMarketplaceRef, copilotHome, installedList, installOf, MARKETPLACE, missingFile, PLUGIN, PLUGIN_AGENTS, type PluginAgent, readSkillsPin, skillsTag, stateFolder } from './plugin.mts';
+import { claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeMarketplaceLocation, claudeUserMarketplaceRef, copilotHome, installedList, installOf, MARKETPLACE, missingFile, PLUGIN, PLUGIN_AGENTS, type PluginAgent, readSkillsPin, scriptIn, skillsTag, stateFolder } from './plugin.mts';
 import { run } from './process.mts';
 import { readJson } from './values.mts';
 
@@ -113,6 +113,8 @@ function updateCodex(u: Updating) {
     { args: ['plugin', 'marketplace', 'add', `${REPOSITORY}@${u.tag}`] },
     { args: ['plugin', 'add', `${PLUGIN}@${MARKETPLACE}`] },
   ]);
+  // Before the skills steps, whose failure ends the update.
+  hooksToTrust();
   const pin = readSkillsPin(installOf('codex')?.folder);
   runAll(u, 'codex', [
     { args: ['plugin', 'marketplace', 'remove', pin.marketplace], optional: true },
@@ -120,6 +122,16 @@ function updateCodex(u: Updating) {
     { args: ['plugin', 'add', `${pin.bundle}@${pin.marketplace}`] },
   ]);
   return undefined;
+}
+// Codex trusts a plugin's hooks for the folder's files as they were; a call it refuses because they changed names no reason to the agent.
+// Says nothing where the installed plugin's check gives no answer: doctor and config compare report that.
+function hooksToTrust() {
+  const folder = installOf('codex')?.folder;
+  if (folder === undefined) return;
+  const check = run(process.execPath, [scriptIn(folder, 'packages/hosts/src/agent/codex.mts')], { timeout: 30_000, killSignal: 'SIGKILL' });
+  let trust: { trusted?: unknown; fix?: unknown } | null = null;
+  try { trust = JSON.parse(check.stdout); } catch { /* no answer */ }
+  if (trust?.trusted === false) console.error(`warning: Codex does not run the plugin's hooks as they are now: ${String(trust.fix)}. Until then Codex can run shell commands and file edits without the guard, or refuse them with "PreToolUse hook failed".`);
 }
 // Antigravity has no update command: installing again replaces its copy.
 function updateAntigravity(u: Updating) {

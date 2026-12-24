@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { extensionNotify } from '@cedarloom/extensions/notify';
 import { guardProblem } from '@cedarloom/guard/probe';
 import { HOSTS, isAgent } from '@cedarloom/hosts/registry';
+import { notice } from '@cedarloom/contracts/notify';
 import { notify } from '@cedarloom/providers/notify/registry';
 import { escaped, watcherEnv } from '@cedarloom/shared/child';
 import { requireProgram } from '@cedarloom/shared/lock';
@@ -89,7 +90,7 @@ export async function checkMachine(machine: { incident: Incident | null }) {
     const done = (e: unknown) => (e ? log(`machine check: podman machine start failed: ${message(e)}`, 'warn') : log('machine check: podman machine start ran'));
     try { execFile(requireProgram('podman'), ['machine', 'start'], { env: watcherEnv(), timeout: 5 * 60_000, killSignal: 'SIGKILL', windowsHide: true }, done); } catch (e) { done(e); }
   }
-  if (notification) await notify(notification, cfg.files.user, log, extensionNotify);
+  if (notification) await notify(notice(incident ? 'machine incident' : 'machine recovery', notification), cfg.files.user, log, extensionNotify);
 }
 
 // The guard's newest failure to run on this host, which hooks/guard/guard.mts keeps in guard-failure.json, and, at the watcher's start

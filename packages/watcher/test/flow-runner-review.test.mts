@@ -5,16 +5,17 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { gitProgram } from '@cedarloom/shared/git';
+import type { Risk } from '@cedarloom/shared/ranks';
 import { root, status, advanceFlowRun, flowWorktree, pickAt, pickTemplate, startFlowRun, resolveConfig, ruleHashOf, VERDICTS, clone, start, poll, jobs } from './flow-runner-env.mts';
 
 
 test('flow runner review standing: a review step ends by the standing of the run\'s verdicts, which it records: its own verdict under another rule or on a base the worktree\'s ref moved to fails it, a fail gives findings; the build before it runs the gate and no review', async () => {
-  const git = (tree, ...args) => execFileSync(gitProgram(), ['-C', tree, ...args], { encoding: 'utf8' }).trim();
+  const git = (tree: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', tree, ...args], { encoding: 'utf8' }).trim();
   // A run of reviewed whose build commits and whose review's worker records a verdict on the head per reviewer, under the routine gates
   // with fixRounds changed by loose, on the merge base with the worktree's origin/main, which moved moves to the build's first of two
   // commits, and with the worktree's own config gates where tight names them; gives the run's state.
-  let built;
-  const reviewed = async (verdicts, loose = 0, moved = false, tight) => {
+  let built: string | undefined;
+  const reviewed = async (verdicts: [string, string][], loose = 0, moved = false, tight?: object) => {
     const runId = startFlowRun(start('reviewed'));
     await advanceFlowRun(runId);
     poll();
@@ -27,7 +28,7 @@ test('flow runner review standing: a review step ends by the standing of the run
       git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'more');
       git(tree, 'update-ref', 'refs/remotes/origin/main', 'HEAD~1');
     }
-    built = jobs().find((j) => j.flow.run === runId && j.flow.step === 'build').job;
+    built = jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'build')!.job;
     status(built, { status: 'done', result: { summary: 'built', reason: null } });
     poll();
     await advanceFlowRun(runId);
@@ -40,17 +41,17 @@ test('flow runner review standing: a review step ends by the standing of the run
     appendFileSync(exclude, `/${VERDICTS}\n`);
     mkdirSync(join(tree, '.cedarloom'), { recursive: true });
     writeFileSync(join(tree, VERDICTS), verdicts.map(([reviewer, verdict]) => JSON.stringify({ at: new Date().toISOString(), reviewer, round: 0, verdict, ...at, findings: verdict === 'pass' ? { blocking: 0, important: 0, minor: 0 } : { blocking: 1, important: 0, minor: 0 } })).join('\n') + '\n');
-    status(jobs().find((j) => j.flow.run === runId && j.flow.step === 'review').job, { status: 'done', result: { summary: 'reviewed', reason: null } });
+    status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'review')!.job, { status: 'done', result: { summary: 'reviewed', reason: null } });
     poll();
     return advanceFlowRun(runId);
   };
   let state = await reviewed([['a', 'pass']], 1);
   assert.equal(state.outcome, 'failed');
-  assert.match(state.steps.at(-1).reason, /its verdict on [0-9a-f]{40} does not count: rule [0-9a-f]{64} is the gates of no risk level/);
+  assert.match(state.steps.at(-1)!.reason!, /its verdict on [0-9a-f]{40} does not count: rule [0-9a-f]{64} is the gates of no risk level/);
   assert.deepEqual(state.verdicts, []);
   state = await reviewed([['a', 'pass'], ['b', 'pass']], 0, true);
   assert.equal(state.outcome, 'failed');
-  assert.match(state.steps.at(-1).reason, /its verdict on [0-9a-f]{40} does not count: base [0-9a-f]{40} is not the run's base/);
+  assert.match(state.steps.at(-1)!.reason!, /its verdict on [0-9a-f]{40} does not count: base [0-9a-f]{40} is not the run's base/);
   // Verdicts under the gates the worktree's config tightens count.
   state = await reviewed([['a', 'pass'], ['b', 'pass']], 0, false, { recheck: 'always' });
   assert.equal(state.outcome, 'escalated');
@@ -64,10 +65,10 @@ test('flow runner review standing: a review step ends by the standing of the run
 });
 
 test('flow runner forged blob: a review step whose worktree gives a blob of the build other content than its ID fails, naming the blob, though its verdict passes, also where the base holds that blob', async () => {
-  const git = (tree, ...args) => execFileSync(gitProgram(), ['-C', tree, ...args], { encoding: 'utf8' }).trim();
+  const git = (tree: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', tree, ...args], { encoding: 'utf8' }).trim();
   // A run of reviewed whose build commits b.js with text and whose review's worker records a passing verdict on the head; forged: the
   // worktree's loose object of b.js then holds as much other text under its ID, which the reviewer reads. Gives the run's state and the blob.
-  const reviewed = async (text, forged) => {
+  const reviewed = async (text: string, forged: boolean) => {
     const runId = startFlowRun(start('reviewed'));
     await advanceFlowRun(runId);
     poll();
@@ -75,7 +76,7 @@ test('flow runner forged blob: a review step whose worktree gives a blob of the 
     writeFileSync(join(tree, 'b.js'), text);
     git(tree, 'add', 'b.js');
     git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'build');
-    status(jobs().find((j) => j.flow.run === runId && j.flow.step === 'build').job, { status: 'done', result: { summary: 'built', reason: null } });
+    status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'build')!.job, { status: 'done', result: { summary: 'built', reason: null } });
     poll();
     await advanceFlowRun(runId);
     poll();
@@ -93,7 +94,7 @@ test('flow runner forged blob: a review step whose worktree gives a blob of the 
     appendFileSync(exclude, `/${VERDICTS}\n`);
     mkdirSync(join(tree, '.cedarloom'), { recursive: true });
     writeFileSync(join(tree, VERDICTS), `${JSON.stringify({ at: new Date().toISOString(), reviewer: 'a', round: 0, verdict: 'pass', ...at, findings: { blocking: 0, important: 0, minor: 0 } })}\n`);
-    status(jobs().find((j) => j.flow.run === runId && j.flow.step === 'review').job, { status: 'done', result: { summary: 'reviewed', reason: null } });
+    status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'review')!.job, { status: 'done', result: { summary: 'reviewed', reason: null } });
     poll();
     return { state: await advanceFlowRun(runId), blob };
   };
@@ -102,7 +103,7 @@ test('flow runner forged blob: a review step whose worktree gives a blob of the 
   for (const text of ['built by the run\n', 'x\n']) {
     const { state, blob } = await reviewed(text, true);
     assert.equal(state.outcome, 'failed', text);
-    assert.match(state.steps.at(-1).reason, new RegExp(`blob ${blob} of b\\.js reads otherwise than its ID`), text);
+    assert.match(state.steps.at(-1)!.reason!, new RegExp(`blob ${blob} of b\\.js reads otherwise than its ID`), text);
   }
 });
 
@@ -120,9 +121,9 @@ test('flow runner template pick: a project rule is held to the owner\'s pick by 
 test('flow runner template pick: a project rule picks a template that runs no reviews only where the owner\'s pick does', () => {
   const project = clone();
   writeFileSync(join(project, 'cedarloom.json'), JSON.stringify({ flow: { select: [{ when: {}, template: 'builtin/implement' }] } }));
-  const pick = (risk = 'routine') => pickTemplate(resolveConfig({ project, repo: 'o/r' }).flow, { risk, repo: 'o/r', paths: [], labels: [] }, pickAt(project, 'main', 'o/r'));
+  const pick = (risk: Risk = 'routine') => pickTemplate(resolveConfig({ project, repo: 'o/r' }).flow, { risk, repo: 'o/r', paths: [], labels: [] }, pickAt(project, 'main', 'o/r'));
   // The owner's pick, flow.default, is builtin/implement at every class, which the rule may pick too.
-  for (const risk of ['routine', 'elevated', 'critical']) assert.equal(pick(risk).template, 'builtin/implement', risk);
+  for (const risk of ['routine', 'elevated', 'critical'] as const) assert.equal(pick(risk).template, 'builtin/implement', risk);
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { default: 'builtin/implement-review' } }));
   try { assert.throws(pick, /the project rule picking builtin\/implement: it runs no reviews, which builtin\/implement-review does not/); } finally { writeFileSync(config, before); }
