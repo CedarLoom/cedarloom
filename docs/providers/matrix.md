@@ -17,11 +17,11 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 113 | 99 | 91 | 88 | 88 |
-| emulated | 2 | 7 | 1 | 2 | 5 |
+| native | 116 | 99 | 91 | 88 | 88 |
+| emulated | 2 | 8 | 2 | 3 | 6 |
 | host lacks | 0 | 4 | 17 | 22 | 18 |
 | not built | 0 | 5 | 6 | 3 | 4 |
-| n/a | 0 | 0 | 0 | 0 | 0 |
+| n/a | 0 | 2 | 2 | 2 | 2 |
 
 ### Repository operations
 
@@ -69,7 +69,9 @@ Each cell says how the provider supports the row:
 | `openPullRequests` | native | native | native | native | native |
 | `ownerAccount` | native | native | native | native | native |
 | `ownerRepositories` | native | native | native | native | native |
+| `pageReads` | native | n/a | n/a | n/a | n/a |
 | `permission` | native | native | native | native | native |
+| `projectFacts` | native | n/a | n/a | n/a | n/a |
 | `pullRequest` | native | native | native | native | native |
 | `pullRequestChecks` | native | native | native | native | native |
 | `pullRequestComments` | native | native | native | native | native |
@@ -91,6 +93,7 @@ Each cell says how the provider supports the row:
 | `rerunFailed` | native | native | native | native | native |
 | `resolveThread` | native | native | native | native | native |
 | `reviewComments` | native | native | native | native | native |
+| `reviewPullRequest` | native | emulated | emulated | emulated | emulated |
 | `reviewersAt` | native | native | native | native | native |
 | `reviews` | native | native | native | native | native |
 | `rulesets` | native | native | native | native | native |
@@ -127,12 +130,15 @@ Each cell says how the provider supports the row:
 - `mergeQueue` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
 - `mergeStack` on GitLab ([docs](https://docs.gitlab.com/ci/pipelines/merge_trains/)): not built, a merge train takes the merge requests of a stack in order (Premium), [#2691](https://github.com/CedarLoom/cedarloom/issues/2691).
 - `mergeStack` on Gitea, Forgejo, Azure DevOps: host lacks, no stack feature.
+- `pageReads` on GitLab, Gitea, Forgejo, Azure DevOps: n/a, the commands that show its data make each call alone.
+- `projectFacts` on GitLab, Gitea, Forgejo, Azure DevOps: n/a, the Projects page shows them of GitHub alone.
 - `pullRequestLabelEvents` on Azure DevOps ([docs](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-labels/list?view=azure-devops-rest-7.1)): host lacks, a pull request label keeps no history, as far as the labels API shows (names alone; unverified), so a cap stop is not lifted by its label and a reply resumes no question.
 - `rateLimits` on GitLab: host lacks, limits come in response headers alone; a 429 answer holds the calls.
 - `rateLimits` on Gitea, Forgejo: host lacks, no rate limit endpoint; a 429 answer holds the calls.
 - `rateLimits` on Azure DevOps: emulated, from the rate limit headers of earlier answers.
 - `repositorySettings` on GitLab: emulated, Pipelines must succeed alone.
 - `repositorySettings` on Gitea, Forgejo, Azure DevOps: host lacks, none of the settings doctor compares is read here.
+- `reviewPullRequest` on GitLab, Gitea, Forgejo, Azure DevOps: emulated, one comment holds the review's text and its line comments.
 - `runJobs` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, Forgejo 15 has no API that lists a run's jobs; 16 lists them without steps, so a failed one is one failed step, and 17 gives each failed job's steps.
 - `stackPullRequest` on GitLab ([docs](https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/)): not built, a merge request that targets another one's source branch is a stack, which glab stack (an experiment) manages, [#2691](https://github.com/CedarLoom/cedarloom/issues/2691).
 - `stackPullRequest` on Gitea: host lacks, no stack feature: a pull request on another one's branch retargets once that one merges (unverified).

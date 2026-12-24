@@ -40,6 +40,8 @@ const scoredTask: Task = {
   jobs: [
     {
       kind: 'build',
+      step: 'build',
+      start: '2026-12-08T08:00:00.000Z',
       agent: 'codex',
       outcome: 'merged',
       tokens: [
@@ -51,6 +53,8 @@ const scoredTask: Task = {
     },
     {
       kind: 'follow-up',
+      step: 'follow-up',
+      start: '2026-12-08T08:00:00.000Z',
       agent: 'codex',
       outcome: 'merged',
       tokens: [
@@ -77,6 +81,8 @@ const failedTask: Task = {
   jobs: [
     {
       kind: 'build',
+      step: 'build',
+      start: '2026-12-08T08:00:00.000Z',
       agent: 'codex',
       outcome: 'failed',
       tokens: null,
@@ -174,6 +180,7 @@ const mishapCauses: components['schemas']['MishapLog']['causes'] = [
 
 const overviewFixture: components['schemas']['WatcherOverview'] = {
   since: iso(0),
+  reads: [],
   health: {
     running: true,
     pid: 10,
@@ -265,6 +272,7 @@ describe('details other rows', () => {
       'flaky-test',
       [
         {
+          repo: null,
           cause: 'flaky-test',
           surface: 'tests',
           runs: 3,
@@ -299,11 +307,7 @@ describe('details other rows', () => {
     expect(held.logs).toHaveLength(1);
 
     const tool = toolCallDetail(reportCalls, { kind: 'tool', name: 'Grep', agent: 'codex' });
-    expect(tool.count).toBe(16);
-    expect(tool.errors).toBe(4);
-    expect(tool.errorRate).toBe(0.25);
-    expect(tool.sessions).toBe(4);
-    expect(tool.repeats).toBe(2);
+    expect(tool).toMatchObject({ count: 16, errors: 4, errorRate: 0.25, sessions: 4, repeats: 2 });
     expect(tool.days).toEqual([
       { day: '2026-12-03', count: 7, errors: 1 },
       { day: '2026-12-04', count: 9, errors: 3 },
@@ -324,6 +328,7 @@ describe('details github link', () => {
       'flaky-test',
       [
         {
+          repo: null,
           cause: 'flaky-test',
           surface: 'tests',
           runs: 3,

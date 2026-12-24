@@ -265,6 +265,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.throws(() => call('dequeuePullRequest', repo, 22), /unsupported/i);
     call('uploadPullRequestImages', repo, 22, fileURLToPath(import.meta.url), []);
     for (const op of ['stackPullRequest', 'mergeStack'] as const) assert.throws(() => call(op, repo, 22, 23), /no stacked pull requests/, op);
+    for (const op of ['pageReads', 'projectFacts'] as const) assert.throws(() => call(op, []), /reads no p/, op);
 
     // Checks (statuses latest iteration + uniterated + policy evaluations, and ownChecks verifies build-policy runId)
     const checks = call('pullRequestChecks', '22', repo);
@@ -360,6 +361,9 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     call('addPullRequestLabel', repo, 22, 'cl:needs-human');
     assert.throws(() => call('removePullRequestLabel', repo, 22, 'cl:needs-human'), /HTTP 404/);
     assert.equal(call('commentPullRequest', repo, 22, 'Note'), 'https://dev.azure.com/acme/web/_git/app/pullrequest/22?_a=overview&discussionId=77');
+
+    call('reviewPullRequest', repo, 22, 'a'.repeat(40), 'Two findings', [{ path: 'src/a.ts', line: 3, body: 'broken' }]);
+    assert.ok(JSON.stringify(calls.at(-1)!.body).includes(JSON.stringify('Two findings\n\n`src/a.ts:3`\n\nbroken').slice(1, -1)));
 
     // Assert every single RepositoryProvider operation was exercised.
     const missing = Object.keys(on).filter((k) => !exercised.has(k));

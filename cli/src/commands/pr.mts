@@ -7,6 +7,7 @@ import { LOCAL_TTL, polledRepos, readPolledPulls } from '../polled-pulls.mts';
 import { blocked, prOf, UNMERGEABLE } from '../pulls.mts';
 import { watchedRepos } from '../repositories.mts';
 import { startOrder, whatOf } from '../starts.mts';
+import { reads, storedLogin, takeStored } from '../stored.mts';
 import { ago, table } from '../table.mts';
 import { jobsNow, jobsOn, type Ref, refOf, taskOf, type Worker, workerOf } from '../task-views.mts';
 import { printable, warn } from '../values.mts';
@@ -23,8 +24,9 @@ function watcherState() {
 }
 
 async function list(local: boolean) {
+  takeStored(local);
   const cfg = await resolving(), polled = readPolledPulls(local ? LOCAL_TTL : undefined);
-  const [login, watched, jobs] = await Promise.all([host<string>('repository', 'login', null), local ? polledRepos(polled) : watchedRepos(cfg, polled), jobsNow()]);
+  const [login, watched, jobs] = await Promise.all([storedLogin(), local ? polledRepos(polled) : watchedRepos(cfg, polled), jobsNow()]);
   const names = await labelsOf(watched);
   const repos = watched.filter((repo) => {
     const own = names.get(repo);
@@ -32,10 +34,10 @@ async function list(local: boolean) {
     warn(`${repo}: labels not read: ${own instanceof Error ? own.message : 'no config printed'}`);
     return false;
   });
-  const rows = await openRows(repos, { login, names, polled, ...watcherState(), local });
+  const { rows, needsHuman } = await openRows(repos, { login, names, polled, ...watcherState(), local });
   const pullRequests = rows.map(({ row, branch }) => ({ ...row, workers: jobsOn(jobs, row.repo, { pr: row.number, branch }).map(workerOf) }));
   // A stable sort: within each part the order by repository and number stays.
-  return { pullRequests: pullRequests.sort((a, b) => Number(b.needsOwner !== null) - Number(a.needsOwner !== null)) };
+  return { pullRequests: pullRequests.sort((a, b) => Number(b.needsOwner !== null) - Number(a.needsOwner !== null)), needsHuman, reads: reads() };
 }
 
 type Recorded = NonNullable<Awaited<ReturnType<typeof taskOf>>>;

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Exec, ExecBytes, Executed } from '@cedarloom/use-cases';
@@ -11,6 +11,7 @@ import type { Machine } from './route-context.ts';
 const HOST = '127.0.0.1:0';
 // The machine's files, and no long-running extension action to start.
 const FIXED = {
+  answered: idleMachine.answered,
   watcher: '/state/cedarloom/watcher',
   spawn: () => null,
   stored: idleMachine.stored,
@@ -69,7 +70,7 @@ const served = async (
   answers: Record<string, string | (string | Promise<string>)[] | Promise<string> | Executed | null>,
   files: Record<string, string> = {},
   restart: Machine['restart'] = async () => null,
-  stored: Machine['stored'] = FIXED.stored,
+  over: Partial<Machine> = {},
 ) => {
   const { ran, stdin, note } = recorder();
   const exec: Exec = async (command, args, input) => {
@@ -91,12 +92,11 @@ const served = async (
     execBytes: bytesOf(exec),
     ...readsIn(files),
     now: () => time,
-    stored,
     version: '0.9.0',
   };
   const logged: string[] = [];
   const started = { ...FIXED, startIn: starter(folders, note), restart };
-  const { app, headers } = await withSession({ ...started, ...machine }, (text) => void logged.push(text));
+  const { app, headers } = await withSession({ ...started, ...machine, ...over }, (text) => void logged.push(text));
   const send = async (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => {
     const reply = await app.inject({ method, url, headers, ...(payload === undefined ? {} : { payload }) });
     return [reply.statusCode, reply.json()];
@@ -194,8 +194,7 @@ describe('the last answer of a slow read', () => {
 
 describe('the reads that crawl GitHub', () => {
   it.each([
-    ['/api/todo', 'cedarloom todo --json', '{"steps":[]}', { steps: [], findings: [] }],
-    ['/api/watcher', 'cedarloom status', 'watcher: running\n', { output: 'watcher: running\n' }],
+    ['/api/todo', 'cedarloom todo --json', '{"steps":[],"reads":[]}', { steps: [], reads: [], findings: [] }],
     [
       '/api/watcher/repos',
       'cedarloom watch list --json',
@@ -236,15 +235,39 @@ describe('the reads that crawl GitHub', () => {
   });
 });
 
+describe('a read of what the polls of the watcher store', () => {
+  it('starts a fresh read once a poll ended and not before, and answers the age of the oldest data', async () => {
+    const watcher = mkdtempSync(join(tmpdir(), 'cedarloom-store-'));
+    onTestFinished(() => rmSync(watcher, { recursive: true, force: true }));
+    const polled = (msAgo: number) =>
+      writeFileSync(
+        join(watcher, 'watcher.json'),
+        JSON.stringify({ pid: 4, polled: new Date(Date.now() - msAgo).toISOString() }),
+      );
+    polled(100_000);
+    const ages = [90, 120].map((s, i) => ({ repo: `acme/r${i}`, at: new Date(Date.now() - s * 1000).toISOString() }));
+    const line = 'cedarloom todo --json';
+    const { raw, later, ran } = await served({ [line]: JSON.stringify({ steps: [], reads: ages }) }, {}, undefined, {
+      watcher,
+    });
+    expect(Number((await raw('/api/todo')).headers['age'])).toBeGreaterThanOrEqual(120);
+    later(3_600_000);
+    expect((await raw('/api/todo')).headers['cedarloom-reading']).toBeUndefined();
+    polled(0);
+    expect((await raw('/api/todo')).headers['cedarloom-reading']).toBe('1');
+    expect(ran).toEqual([line, line]);
+  });
+});
+
 describe('the rows of a slow read', () => {
   it('gives the rows of the local files before the first answer, and the kept answer without a command after it', async () => {
     const row = { kind: 'merge', target: 'acme/app#12', reason: 'green', command: ['cedarloom', 'merge'] };
     const { send, ran } = await served({
-      'cedarloom todo --json --local': JSON.stringify({ steps: [row] }),
-      'cedarloom todo --json': JSON.stringify({ steps: [{ ...row, reason: 'green and clean' }] }),
+      'cedarloom todo --json --local': JSON.stringify({ steps: [row], reads: [] }),
+      'cedarloom todo --json': JSON.stringify({ steps: [{ ...row, reason: 'green and clean' }], reads: [] }),
     });
-    expect(await send('GET', '/api/todo/rows')).toEqual([200, { steps: [row], findings: [] }]);
-    const all = [200, { steps: [{ ...row, reason: 'green and clean' }], findings: [] }];
+    expect(await send('GET', '/api/todo/rows')).toEqual([200, { steps: [row], reads: [], findings: [] }]);
+    const all = [200, { steps: [{ ...row, reason: 'green and clean' }], reads: [], findings: [] }];
     expect(await send('GET', '/api/todo')).toEqual(all);
     const before = ran.length;
     expect(await send('GET', '/api/todo/rows')).toEqual(all);
@@ -253,13 +276,15 @@ describe('the rows of a slow read', () => {
 });
 
 // The answers stored before a start by name, each an hour old, and `kept`, what the apps on them store and drop.
-const storeOf = (kept: Map<string, unknown>): Machine['stored'] => ({
-  of: (name, schema) => ({
-    load: () => (kept.has(name) ? { value: schema.parse(kept.get(name)), age: 3_600_000 } : null),
-    begin: () => (value) => void kept.set(name, value),
-    drop: () => void kept.delete(name),
-  }),
-  clear: () => kept.clear(),
+const storeOf = (kept: Map<string, unknown>): Pick<Machine, 'stored'> => ({
+  stored: {
+    of: (name, schema) => ({
+      load: () => (kept.has(name) ? { value: schema.parse(kept.get(name)), age: 3_600_000 } : null),
+      begin: () => (value) => void kept.set(name, value),
+      drop: () => void kept.delete(name),
+    }),
+    clear: () => kept.clear(),
+  },
 });
 
 describe('the answer stored before a start', () => {
@@ -289,7 +314,7 @@ describe('the answer stored before a start', () => {
   });
 
   it('a posted answer drops the stored steps', async () => {
-    const kept = new Map<string, unknown>([['todo', { steps: [], findings: [] }]]);
+    const kept = new Map<string, unknown>([['todo', { steps: [], reads: [], findings: [] }]]);
     const answered = { 'cedarloom answer acme/app#14 B --question IC_kwDOA1b2': 'answered\n' };
     const { send } = await served(answered, {}, undefined, storeOf(kept));
     await send('POST', '/api/answer', { target: 'acme/app#14', letter: 'B', question: 'IC_kwDOA1b2' });
@@ -345,14 +370,18 @@ describe('a request whose read a change interrupts', () => {
     const before = Promise.withResolvers<string>();
     const all = [IN_APP[LIST], before.promise, JSON.stringify({ repos: [] })];
     const lists = age === 0 ? all.slice(1) : all;
-    const { send, later } = await served({ [LIST]: lists, 'cedarloom mode acme/app watch': 'mode watch acme/app\n' });
+    const { send, later } = await served({
+      [LIST]: lists,
+      'cedarloom mode acme/app watch': 'mode watch acme/app\n',
+      'cedarloom project --json': JSON.stringify({ projects: [], reads: [] }),
+    });
     if (age > 0) await send('GET', '/api/watcher/repos');
     later(age);
     const projects = send('GET', '/api/projects');
     await expect.poll(() => lists.length).toBe(1);
     await send('POST', '/api/watcher/mode', { repo: 'acme/app', workMode: 'watch' });
     before.resolve(IN_APP[LIST]);
-    expect(await projects).toEqual([200, { projects: [], findings: [] }]);
+    expect(await projects).toEqual([200, { projects: [], reads: [], findings: [] }]);
   });
 
   it('answers a read a CLI update interrupts with a read of its own', async () => {
@@ -412,7 +441,6 @@ describe('a command output of another shape', () => {
     const command = 'cedarloom config show --json';
     const params = {
       command,
-      program: 'cedarloom',
       field: '$.repo',
       expected: 'string',
       received: 'missing',
@@ -710,14 +738,7 @@ describe("a setting of a repository's own watch entry", () => {
   });
 });
 
-describe('the watcher routes that read gh and check their input', () => {
-  it('searches the needs-owner pull requests of each owner the query names', async () => {
-    const search =
-      'gh search prs --label needs-owner --state open --owner acme --json repository,number,title,url --limit 100';
-    const { send } = await served({ [search]: '[]' });
-    expect(await send('GET', '/api/needs-owner?owner=acme')).toEqual([200, { pullRequests: [] }]);
-  });
-
+describe('the watcher routes that check their input', () => {
   it('runs nothing for a repository name a command could take for a flag', async () => {
     const { send, ran } = await served({});
     expect(await send('POST', '/api/watcher/mode', { repo: '--help/x', workMode: 'build' })).toEqual([
@@ -739,6 +760,21 @@ const runOf = (runId: string, pr: number) => ({
   gates: {},
 });
 
+// A run's state that records nothing but its start.
+const QUIET_RUN = {
+  repo: null,
+  outcome: null,
+  reason: null,
+  endedAt: null,
+  trigger: null,
+  agent: null,
+  headSha: null,
+  models: null,
+  startedAt: '2026-12-11T09:02:00.000Z',
+  steps: [],
+  verdicts: [],
+};
+
 describe('the runs of a task', () => {
   const START = '2026-12-11T09:00:00.000Z';
   const LIST_SINCE = `cedarloom run list --since ${START} --json`;
@@ -747,16 +783,7 @@ describe('the runs of a task', () => {
     const show = 'cedarloom run show r-71 --json';
     const state = {
       runId: 'r-71',
-      repo: null,
-      outcome: null,
-      endedAt: null,
-      trigger: null,
-      agent: null,
-      headSha: null,
-      models: null,
-      startedAt: '2026-12-11T09:02:00.000Z',
-      steps: [],
-      verdicts: [],
+      ...QUIET_RUN,
       artifacts: [],
     };
     const { send, ran } = await served({
@@ -825,20 +852,6 @@ describe('the watcher reads', () => {
         findings: [],
       },
     ]);
-  });
-
-  it('answers 502 for a status that exits 1 and still reads the log lines and the workers', async () => {
-    const { send } = await served({
-      'cedarloom status': '',
-      'cedarloom logs -n 20': 'polled acme/site\n',
-      'cedarloom list': 'no workers\n',
-    });
-    expect(await send('GET', '/api/watcher')).toEqual([
-      502,
-      { code: 'command.failed', params: { command: 'cedarloom status', exitCode: 1, message: null } },
-    ]);
-    expect(await send('GET', '/api/watcher/logs')).toEqual([200, { output: 'polled acme/site\n' }]);
-    expect(await send('GET', '/api/watcher/list')).toEqual([200, { output: 'no workers\n' }]);
   });
 });
 
@@ -989,16 +1002,7 @@ const recorded = (id: string, name: string) => ({ id, name, kind: 'result', byte
 const ARTIFACT_SHOWN = JSON.stringify({
   state: {
     runId: ARTIFACT_RUN,
-    repo: null,
-    outcome: null,
-    endedAt: null,
-    trigger: null,
-    agent: null,
-    headSha: null,
-    models: null,
-    startedAt: '2026-12-11T09:02:00.000Z',
-    steps: [],
-    verdicts: [],
+    ...QUIET_RUN,
     artifacts: [
       recorded('art-png', 'shot.png'),
       recorded('art-text', 'notes.md'),
@@ -1204,14 +1208,14 @@ describe('the answer route', () => {
   it('reads the steps anew after an answer, so the answered question leaves', async () => {
     const { send } = await served({
       'cedarloom todo --json': [
-        JSON.stringify({ steps: [{ ...asked, question }] }),
-        JSON.stringify({ steps: [asked] }),
+        JSON.stringify({ steps: [{ ...asked, question }], reads: [] }),
+        JSON.stringify({ steps: [asked], reads: [] }),
       ],
       [ANSWER]: 'answered\n',
     });
-    expect(await send('GET', '/api/todo')).toEqual([200, { steps: [{ ...asked, question }], findings: [] }]);
+    expect(await send('GET', '/api/todo')).toEqual([200, { steps: [{ ...asked, question }], reads: [], findings: [] }]);
     await send('POST', '/api/answer', BODY);
-    expect(await send('GET', '/api/todo')).toEqual([200, { steps: [asked], findings: [] }]);
+    expect(await send('GET', '/api/todo')).toEqual([200, { steps: [asked], reads: [], findings: [] }]);
   });
 });
 
@@ -1223,8 +1227,8 @@ describe('the answer route after a refusal', () => {
     const newer = { ...question, id: 'IC_kwDOA1c3' };
     const { send } = await served({
       'cedarloom todo --json': [
-        JSON.stringify({ steps: [{ ...asked, question }] }),
-        JSON.stringify({ steps: [{ ...asked, question: newer }] }),
+        JSON.stringify({ steps: [{ ...asked, question }], reads: [] }),
+        JSON.stringify({ steps: [{ ...asked, question: newer }], reads: [] }),
       ],
       [ANSWER]: { exitCode: 1, stdout: '', stderr: 'acme/app#14: a newer CedarLoom question exists\n' },
     });
@@ -1236,7 +1240,10 @@ describe('the answer route after a refusal', () => {
         params: { command: ANSWER, exitCode: 1, message: 'acme/app#14: a newer CedarLoom question exists' },
       },
     ]);
-    expect(await send('GET', '/api/todo')).toEqual([200, { steps: [{ ...asked, question: newer }], findings: [] }]);
+    expect(await send('GET', '/api/todo')).toEqual([
+      200,
+      { steps: [{ ...asked, question: newer }], reads: [], findings: [] },
+    ]);
   });
 });
 
@@ -1428,6 +1435,27 @@ describe('the score many routes', () => {
   });
 });
 
+describe('the kaizen run routes', () => {
+  it('plan a search for causes without starting one, and take only a checked task, project, window and kind', async () => {
+    const plan = { projects: [{ repo: 'acme/site', failures: 2, waiting: 1, tokens: 900 }] };
+    const { send, ran } = await served({
+      'cedarloom kaizen improve find --dry-run --since 30d': JSON.stringify(plan),
+    });
+    expect(await send('GET', '/api/causes/plan?since=30d')).toEqual([200, plan]);
+    expect(await send('GET', '/api/kaizen-runs/score')).toEqual([200, { running: false, of: [], lines: [] }]);
+    expect(await send('POST', '/api/kaizen-runs/score', { tasks: ['--help/x#1'] })).toEqual(refused('tasks.0'));
+    const causes = { repo: '--help/x', since: '7d' };
+    expect(await send('POST', '/api/kaizen-runs/causes', causes)).toEqual(refused('repo'));
+    expect(await send('GET', '/api/kaizen-runs/other')).toEqual(refused('kind'));
+    // The machine of this test has no cedarloom to spawn.
+    expect(await send('POST', '/api/kaizen-runs/causes', { ...causes, repo: 'acme/site' })).toEqual([
+      503,
+      { code: 'command.missing', params: { command: 'cedarloom' } },
+    ]);
+    expect(ran).toEqual(['cedarloom kaizen improve find --dry-run --since 30d']);
+  });
+});
+
 describe('the mishaps route', () => {
   it('kaizen mishaps: answers the causes of cedarloom mishaps, and 502 for a log of another schema version', async () => {
     const log = {
@@ -1453,7 +1481,6 @@ describe('the mishaps route', () => {
         code: 'command.shape',
         params: {
           command: 'cedarloom mishaps --json',
-          program: 'cedarloom',
           field: '$.schema_version',
           expected: '1',
           received: 'number',
@@ -2582,17 +2609,17 @@ describe('POST /api/fix', () => {
     expect(commands(ran)).toEqual(['poll']);
   });
 
-  it('forgets the remembered watcher status after a successful watcher-stop or watcher-start', async () => {
+  it('forgets the remembered reads after a successful watcher-stop or watcher-start', async () => {
     const { get, send } = await served({
-      'cedarloom status': ['running\n', 'stopped\n', 'running again\n'],
+      [DOCTOR]: ['pass', 'fail', 'warn'].map((status) => JSON.stringify(checks(status))),
       'cedarloom stop': 'watcher: stopped\n',
       'cedarloom start': 'watcher: started\n',
     });
-    expect(await get('/api/watcher')).toEqual([200, { output: 'running\n' }, '0', undefined]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '0', undefined]);
     expect(await send('POST', '/api/fix', { kind: 'watcher-stop' })).toEqual([200, { output: 'watcher: stopped\n' }]);
-    expect(await get('/api/watcher')).toEqual([200, { output: 'stopped\n' }, '0', undefined]);
+    expect(await get('/api/setup')).toEqual([200, checks('fail'), '0', undefined]);
     expect(await send('POST', '/api/fix', { kind: 'watcher-start' })).toEqual([200, { output: 'watcher: started\n' }]);
-    expect(await get('/api/watcher')).toEqual([200, { output: 'running again\n' }, '0', undefined]);
+    expect(await get('/api/setup')).toEqual([200, checks('warn'), '0', undefined]);
   });
 
   it('rejects unknown fix kinds, an update, which runs only with the version check of POST /api/cli/update, or flag-like config values with 400 and runs nothing', async () => {

@@ -19,7 +19,7 @@ import { useNow } from './when.tsx';
 
 type Schemas = components['schemas'];
 
-// The overview and the start order change with the watcher's poll, at least a minute apart; the owner's steps load once.
+// How often the board reads the watcher's run journal, which the store does not hold.
 const REFRESH_MS = 60_000;
 
 // The host's workers against its cap, the next start, and the owner's open steps or why they did not load.
@@ -107,9 +107,8 @@ const useBoardReads = (client: Api) => ({
     rows: () => client.GET('/api/overview/rows'),
     some: ({ inProgress, pullRequests, ready }) =>
       inProgress.length + pullRequests.length > 0 || ready.some(({ issues }) => issues.length > 0),
-    every: REFRESH_MS,
   }),
-  queueRead: useAnswer(['queue'], () => client.GET('/api/queue'), REFRESH_MS),
+  queueRead: useAnswer(['queue'], () => client.GET('/api/queue')),
   journal: dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS).answered),
 });
 
@@ -130,8 +129,8 @@ export const useBoardMatrix = (client: Api, tasks: readonly Task[]): BoardMatrix
 export const Board = ({ client }: { client: Api }): ReactNode => {
   const { overviewRead, queueRead, journal } = useBoardReads(client);
   // Tasks reads the local task records: the board shares its answer.
-  const tasksRead = useAnswer(['tasks'], () => client.GET('/api/tasks'), REFRESH_MS);
-  const todoRead = useAnswer(['todo'], () => client.GET('/api/todo'), REFRESH_MS);
+  const tasksRead = useAnswer(['tasks'], () => client.GET('/api/tasks'));
+  const todoRead = useAnswer(['todo'], () => client.GET('/api/todo'));
   const now = useNow();
   const again = (): void => {
     overviewRead.again();

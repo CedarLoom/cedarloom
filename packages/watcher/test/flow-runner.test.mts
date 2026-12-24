@@ -741,6 +741,45 @@ test('flow runner checks gate: the gate pushes the run\'s head to its branch, op
   assert.match(hidden.reason!, new RegExp(id));
 });
 
+test('flow runner checks gate: a required check still missing 11 minutes after the push waits while another check or a workflow run of the head goes on, and fails the step 10 minutes after the last of them ended', async (t) => {
+  const git = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const real = Date.now;
+  let shift = 0;
+  t.mock.method(Date, 'now', () => real() + shift * 60_000);
+  const at = (minutes: number) => new Date(real() + minutes * 60_000).toISOString();
+  const page = (items: object[]) => `HTTP/2.0 200 OK\n\n${items.length}\n${items.map((i) => JSON.stringify(i)).join('\n')}`;
+  const rules = [['repos/o/r/rules/branches/main', page([{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'check', integration_id: 15368 }] } }])], ['repos/o/r/branches/main', page([{ protected: false, checks: {} }])]];
+  const ciRun = (status: string, updatedAt: string, headRepository = 'o/r', conclusion = 'success') => ['actions/runs?head_sha=', JSON.stringify({ id: 5, name: 'ci', path: 'ci.yml', workflowId: 1, event: 'pull_request', status, conclusion: status === 'completed' ? conclusion : null, attempt: 1, headSha: '', headRepository, createdAt: at(0), updatedAt, url: '' })];
+  const testCheck = (ended: string | null) => ({ name: 'test', status: ended ? 'COMPLETED' : 'IN_PROGRESS', conclusion: ended ? 'SUCCESS' : null, completedAt: ended });
+  // The run's state once each read of checks and answers was made at its minute after the push.
+  const run = async (...reads: [minute: number, checks: object[], runs?: unknown[]][]) => {
+    shift = 0;
+    const s = start('checks'), origin = join(root, `origin-${n}`);
+    gh({ origin, branch: s.branch, checks: [], answers: rules });
+    const runId = startFlowRun(s);
+    git(flowWorktree(runId), 'commit', '-q', '--allow-empty', '-m', 'Change a');
+    let state = await advanceFlowRun(runId);
+    const seen: (string | null)[] = [];
+    for (const [minute, checks, runs] of reads) {
+      shift = minute;
+      gh({ origin, branch: s.branch, checks, answers: runs ? [...rules, runs] : rules });
+      state = await advanceFlowRun(runId);
+      seen.push(state.outcome);
+    }
+    return { seen, reason: state.reason };
+  };
+  const checked = await run([11, [testCheck(null)]], [49, [testCheck(at(40))]], [51, [testCheck(at(40))]]);
+  assert.deepEqual(checked.seen, [null, null, 'failed']);
+  assert.match(checked.reason!, /the required checks check from app 15368 were not reported on [0-9a-f]{40} 10 minutes after/);
+  assert.deepEqual((await run([11, [testCheck(at(0))], ciRun('queued', at(0))], [49, [testCheck(at(0))], ciRun('completed', at(40))], [51, [testCheck(at(0))], ciRun('completed', at(40))])).seen, [null, null, 'failed']);
+  // Where the host refuses the runs, the checks alone count.
+  assert.deepEqual((await run([11, [testCheck(null)], ['actions/runs?head_sha=', 'REFUSED']], [51, [testCheck(at(40))], ['actions/runs?head_sha=', 'REFUSED']])).seen, [null, 'failed']);
+  // A skipped run, as one a comment starts, does not start the 10 minutes again.
+  assert.deepEqual((await run([11, [testCheck(at(0))], ciRun('completed', at(10), 'o/r', 'skipped')])).seen, ['failed']);
+  // A fork's run at the same commit holds no run, and a head without any check or run keeps the 10 minutes after its push.
+  assert.deepEqual((await run([9, []], [11, [], ciRun('queued', at(0), 'fork/r')])).seen, [null, 'failed']);
+});
+
 test('flow runner checks gate app: a check its base branch binds to an app passes from that app\'s check run, not from a commit status of its name', async () => {
   const git = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   // A conditional read's answer as gh api -i prints it: its status line, then the page length and one JSON line per item.
@@ -1967,4 +2006,41 @@ test('watcher merge of a review gate without a sandbox: the poll waits for the f
   run.forge({ answers: approval(run.head) });
   assert.equal(held(), null);
   rmSync(journalPath(run.runId));
+});
+
+test('flow runner stale work: the step that opens the pull request ends a run whose ticket is done elsewhere, waits where it cannot be read, and gives the default branch\'s commits on the same files to the next agent step', async () => {
+  template('gate-look', 'checks', [gateStep('checks', 'checks', 'look'), skillStep('look', 'read-only', 'done'), end('done', 'done'), end('failed', 'failed')]);
+  const ticket = (state: string) => ['closedByPullRequestsReferences', { data: { repository: { issue: { state, labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } }];
+  const closed = loose('gate-look');
+  closed.forge({ answers: [ticket('CLOSED')] });
+  const { outcome, reason, pr } = await advanceFlowRun(closed.runId);
+  assert.deepEqual([outcome, reason, pr], ['stopped', 'already done: o/r#1 is closed', null]);
+  // With its pull request open, that goes to the owner.
+  const opened = loose('gate-look');
+  assert.equal((await advanceFlowRun(opened.runId)).pr, 7);
+  inTree(opened.tree, 'commit', '-q', '--allow-empty', '-m', 'Change b');
+  opened.forge({ answers: [ticket('CLOSED')] });
+  assert.equal((await advanceFlowRun(opened.runId)).outcome, 'escalated');
+  // A run that started on a closed ticket builds it.
+  const late = loose('gate-look', { closed: true });
+  late.forge({ answers: [ticket('CLOSED')] });
+  assert.deepEqual([(await advanceFlowRun(late.runId)).status, stateOf(late.runId).pr], ['open', 7]);
+
+  const run = loose('gate-look');
+  writeFileSync(join(run.tree, 'a.txt'), 'ours\n');
+  inTree(run.tree, 'add', 'a.txt');
+  inTree(run.tree, 'commit', '-q', '-m', 'Change a.txt');
+  const origin = join(root, `origin-${n}`);
+  writeFileSync(join(origin, 'a.txt'), 'theirs\n');
+  inTree(origin, 'add', 'a.txt');
+  inTree(origin, 'commit', '-q', '-m', 'Follow this subject');
+  run.forge({ checks: [GREEN], answers: [['closedByPullRequestsReferences', 'no JSON']] });
+  assert.deepEqual([(await advanceFlowRun(run.runId)).status, stateOf(run.runId).pr], ['open', null]);
+  run.forge({ checks: [GREEN] });
+  assert.deepEqual([(await advanceFlowRun(run.runId)).steps.at(-1)!.step, stateOf(run.runId).pr], ['look', 7]);
+  poll();
+  const { job } = jobs().findLast((j) => j.flow?.run === run.runId)!, brief = readFileSync(join(root, `brief-${job}`), 'utf8'), hash = inTree(origin, 'rev-parse', '--short', 'HEAD');
+  assert.match(brief, new RegExp(`The default branch has 1 new commit since the run's base on files the run changed: ${hash}`));
+  assert.doesNotMatch(brief, /Follow this subject/);
+  drop(late.runId, run.runId);
 });

@@ -1,4 +1,4 @@
-import { extractCliVersion, LogQuery, Owner, ProjectStates, PullQuery, RepoName, WatchedRepos } from '@cedarloom/core';
+import { extractCliVersion, LogQuery, ProjectStates, PullQuery, RepoName, WatchedRepos } from '@cedarloom/core';
 import {
   inventory,
   capTask,
@@ -8,7 +8,6 @@ import {
   configCompare,
   entrySet,
   logLines,
-  needsOwner,
   projectSettings,
   projectStates,
   pullList,
@@ -22,10 +21,10 @@ import {
   runCliFix,
   setupChecks,
   startQueue,
+  storeVersion,
   taskList,
   watcherCommand,
   watcherOverview,
-  watcherState,
 } from '@cedarloom/use-cases';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -48,7 +47,7 @@ import {
   attentionRoutes,
   journalRoutes,
 } from './reports-api.ts';
-import { kaizenRoutes, proposalRoutes } from './kaizen-api.ts';
+import { kaizenRoutes, kaizenRunRoutes, proposalRoutes } from './kaizen-api.ts';
 
 // Each watched repository with the real path of its clone where that is a working tree's top.
 const shown = ({ repos, findings }: WatchedClones): WatchedRepos => ({
@@ -60,26 +59,17 @@ const shown = ({ repos, findings }: WatchedClones): WatchedRepos => ({
   findings,
 });
 
-// GET /api/watcher, /api/watcher/logs, /api/watcher/list and /api/watcher/repos: the watcher's status, its last log lines,
-// its workers and its repositories, each read on its own. GET /api/needs-owner: the needs-owner pull requests of owners.
+// GET /api/watcher/repos: the watcher's repositories.
 // POST /api/watcher/poll and /api/watcher/mode: the commands that change only the local watcher; a change of mode answers
 // once the repositories are read anew. POST /api/watcher/cap: sets the usage caps of a task's jobs.
-const shortcutRoutes = (
+const controlRoutes = (
   app: FastifyInstance,
-  { exec, now, stored, version }: Machine,
+  { exec, version }: Machine,
   repos: Remembered<WatchedClones>,
-  controls: { log: (error: unknown) => void; reset: ((log: (error: unknown) => void) => void)[] },
+  log: (error: unknown) => void,
 ): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const { answer, output, kept } = replies(version);
-  const status = lastAnswer(() => watcherState(exec, 'status'), now, stored.of('status', BODIES.output));
-  controls.reset.push(status.reset);
-  routes.get('/api/watcher', read(BODIES.output), async (_req, reply) => kept(reply, await status()));
-  for (const part of ['logs', 'list'] as const) {
-    routes.get(`/api/watcher/${part}`, read(BODIES.output), async (_req, reply) =>
-      answer(reply, await watcherState(exec, part)),
-    );
-  }
+  const { output, kept } = replies(version);
   routes.get('/api/watcher/repos', read(BODIES.repos), async (_req, reply) => {
     const listed = await repos();
     return kept(reply, {
@@ -87,12 +77,6 @@ const shortcutRoutes = (
       answer: listed.answer.ok ? { ok: true, value: shown(listed.answer.value) } : listed.answer,
     });
   });
-  // One owner or several, as ?owner=a&owner=b; at most 10, since gh's search query has a length limit.
-  const owners = z.strictObject({ owner: z.union([Owner, z.array(Owner).min(1).max(10)]) });
-  const pulls = { schema: { querystring: owners, response: { 200: BODIES.needsOwner, ...ERRORS } } };
-  routes.get('/api/needs-owner', pulls, async ({ query: { owner } }, reply) =>
-    answer(reply, await needsOwner(exec, typeof owner === 'string' ? [owner] : owner)),
-  );
   routes.post('/api/watcher/poll', read(BODIES.output), async (_req, reply) =>
     output(reply, await watcherCommand(exec, ['poll'])),
   );
@@ -100,7 +84,7 @@ const shortcutRoutes = (
   routes.post('/api/watcher/mode', mode, async ({ body }, reply) => {
     const done = await watcherCommand(exec, ['mode', body.repo, body.workMode]);
     // The repositories in memory hold the mode before the change; the next GET answers with the new one.
-    if (done.ok) await repos.renew(controls.log);
+    if (done.ok) await repos.renew(log);
     return output(reply, done);
   });
   // A new cap lets a task's jobs spend more usage: only a checked task and value reach the command line.
@@ -163,15 +147,22 @@ const answerRoute = (app: FastifyInstance, { exec, version }: Machine, stale: ()
   });
 };
 
+// The version of the watcher's store, by which an answer read from it is renewed.
+const ofStore =
+  ({ watcher }: Machine) =>
+  (): string | null =>
+    storeVersion(watcher);
+
 // GET /api/projects: GitHub's state of every watched repository, in one read kept like the overview's. GET /api/projects/settings:
 // one repository's settings with their config layers. POST /api/projects/setting: sets or removes one of its own `watch` entry;
 // its work mode stands in the watch list too, which `stale` drops.
 const projectRoute = (
   app: FastifyInstance,
-  { exec, execIn, now, stored, version }: Machine,
+  machine: Machine,
   repos: Remembered<WatchedClones>,
   stale: () => void,
 ): Remembered<ProjectStates> => {
+  const { exec, execIn, stored, version } = machine;
   // The watch list's warning that it could not list an owner's repositories stays with the answer.
   const projects = lastAnswer(
     async () => {
@@ -180,16 +171,13 @@ const projectRoute = (
       if (!listed.ok) return listed;
       if (failure !== null) return { ok: false, refusal: failure };
       const clones = new Map(changeRoots(listed.value.repos, rootOf).map(({ repo, root }) => [repo, execIn(root)]));
-      const states = await projectStates(
-        exec,
-        listed.value.repos.map(({ repo }) => repo),
-        clones,
-      );
+      const states = await projectStates(exec, clones);
       if (!states.ok) return states;
       return { ok: true, value: { ...states.value, findings: [...listed.value.findings, ...states.value.findings] } };
     },
-    now,
+    machine,
     stored.of('projects', BODIES.projects),
+    ofStore(machine),
   );
   const { answer, kept } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -208,9 +196,10 @@ const projectRoute = (
 };
 
 // GET /api/config, the comparison of the user config, kept; answers its reset.
-const configRoute = (app: FastifyInstance, { exec, now, stored, version }: Machine): Remembered<unknown>['reset'] => {
+const configRoute = (app: FastifyInstance, machine: Machine): Remembered<unknown>['reset'] => {
+  const { exec, stored, version } = machine;
   const { kept } = replies(version);
-  const compare = lastAnswer(() => configCompare(exec), now, stored.of('config', BODIES.config));
+  const compare = lastAnswer(() => configCompare(exec), machine, stored.of('config', BODIES.config));
   app
     .withTypeProvider<ZodTypeProvider>()
     .get('/api/config', read(BODIES.config), async (_req, reply) => kept(reply, await compare()));
@@ -218,10 +207,16 @@ const configRoute = (app: FastifyInstance, { exec, now, stored, version }: Machi
 };
 
 // GET /api/overview and GET /api/pulls, the owner's open pull requests, each kept, their /rows, what the files of this machine hold of them before the first answer, and GET /api/pulls/view, one of them; the resets of the kept.
-const pullRoutes = (app: FastifyInstance, { exec, now, stored, version }: Machine): Remembered<unknown>['reset'][] => {
+const pullRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown>['reset'][] => {
+  const { exec, stored, version } = machine;
   const { answer, kept } = replies(version);
-  const overview = lastAnswer(() => watcherOverview(exec), now, stored.of('overview', BODIES.overview));
-  const pulls = lastAnswer(() => pullList(exec), now, stored.of('pulls', BODIES.pulls));
+  const overview = lastAnswer(
+    () => watcherOverview(exec),
+    machine,
+    stored.of('overview', BODIES.overview),
+    ofStore(machine),
+  );
+  const pulls = lastAnswer(() => pullList(exec), machine, stored.of('pulls', BODIES.pulls), ofStore(machine));
   // Only a checked reference reaches the command line.
   const view = { schema: { querystring: PullQuery, response: { 200: BODIES.pull, ...ERRORS } } };
   app
@@ -239,9 +234,10 @@ const pullRoutes = (app: FastifyInstance, { exec, now, stored, version }: Machin
 };
 
 // GET /api/todo, the owner's steps, kept, and GET /api/todo/rows, those the files of this machine give before the first answer.
-const stepsRoutes = (app: FastifyInstance, { exec, now, stored, version }: Machine): Remembered<unknown>['reset'] => {
+const stepsRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown>['reset'] => {
+  const { exec, stored, version } = machine;
   const { kept } = replies(version);
-  const todo = lastAnswer(() => ownerSteps(exec), now, stored.of('todo', BODIES.steps));
+  const todo = lastAnswer(() => ownerSteps(exec), machine, stored.of('todo', BODIES.steps), ofStore(machine));
   app
     .withTypeProvider<ZodTypeProvider>()
     .get('/api/todo', read(BODIES.steps), async (_req, reply) => kept(reply, await todo()))
@@ -253,13 +249,14 @@ const stepsRoutes = (app: FastifyInstance, { exec, now, stored, version }: Machi
 
 /**
  * The watcher routes and the bench routes:
- * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
- * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/pulls, /api/pulls/view, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
+ * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo,
+ * /api/watcher/repos, /api/overview, /api/pulls, /api/pulls/view, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
  * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/score/unscored, /api/improvements, /api/mishaps, /api/features, /api/accounts, /api/watcher/runs, /api/resources, /api/resources/past and
  * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/needs-human-never, /api/bench/runs and a run or
- * a try below it, /api/bench/suites and /api/bench/candidate: the reads of the cedarloom command and gh.
- * The config, todo, status, repos, overview, pulls, projects, setup, cost and report reads take seconds, most of them crawling GitHub: they answer at
+ * a try below it, /api/bench/suites and /api/bench/candidate: the reads of the cedarloom command.
+ * The config, todo, repos, overview, pulls, projects, setup, cost and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer, after a start with the one stored before it, and start a fresh read at most once a minute.
+ * The overview, pulls, todo and projects reads take what the watcher's polls store, and start one as that changes, not before.
  * /api/overview/rows, /api/pulls/rows and /api/todo/rows give their rows before that, from the files of this machine.
  * What decides a merge or starts work never comes from such an answer: a write reads the watch list anew, and each command it
  * runs reads the state it changes itself. The queue, the tasks, one pull request, gates, runs, health and models are read live.
@@ -293,17 +290,18 @@ export const watcherRoutes = (
   const resetPulls = pullRoutes(app, machine);
   const projects = projectRoute(app, machine, repos, staleRepos);
   routes.get('/api/queue', read(BODIES.queue), async (_req, reply) => answer(reply, await startQueue(exec)));
-  const setup = lastAnswer(() => setupChecks(exec), machine.now, machine.stored.of('setup', BODIES.setup));
+  const setup = lastAnswer(() => setupChecks(exec), machine, machine.stored.of('setup', BODIES.setup));
   routes.get('/api/setup', read(BODIES.setup), async (_req, reply) => kept(reply, await setup()));
   routes.get('/api/tasks', read(BODIES.tasks), async (_req, reply) => answer(reply, await taskList(exec)));
   // Only a window and a level of the fixed lists reach the command line.
   const logs = { schema: { querystring: LogQuery, response: { 200: BODIES.logs, ...ERRORS } } };
   routes.get('/api/logs', logs, async ({ query }, reply) => answer(reply, await logLines(exec, query)));
   const reset = [resetCompare, resetSteps, ...resetPulls, projects.reset, setup.reset, repos.reset];
-  shortcutRoutes(app, machine, repos, { log, reset });
+  controlRoutes(app, machine, repos, log);
   cliRoutes(app, machine, { log, reset });
   measureRoutes(app, machine, reset);
   kaizenRoutes(app, machine);
+  kaizenRunRoutes(app, machine);
   proposalRoutes(app, machine);
   attentionRoutes(app, machine);
   modelRoutes(app, machine);

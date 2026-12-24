@@ -12,11 +12,7 @@ export interface Executed {
 }
 
 /** Runs one of the commands the app reads; null when it is not installed. Optional `input` is written to stdin and closed. */
-export type Exec = (
-  command: 'cedarloom' | 'gh' | 'git',
-  args: readonly string[],
-  input?: string,
-) => Promise<Executed | null>;
+export type Exec = (command: 'cedarloom' | 'git', args: readonly string[], input?: string) => Promise<Executed | null>;
 
 /**
  * A command that runs while the page follows it: its stdout lines as they come, a line to write to its stdin, a stop of its

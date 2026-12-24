@@ -4,22 +4,23 @@ import { join } from 'node:path';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { type Check } from '@cedarloom/contracts/tracker';
 import { LOGIN } from './arguments.mts';
+import { changedAt } from './host.mts';
 import { stateFolder } from './plugin.mts';
-import { isObject } from './values.mts';
+import { isObject, warn } from './values.mts';
 
 // A check of a pull request's head as the repository provider gives it (the plugin's repository contract): workflow null for a commit
 // status, conclusion null while pending.
 // by: who wrote it, read where the provider says (the plugin's Check); pulls.json's list read leaves it out.
 export type PrCheck = Check;
-// A pull request as todo reads it: files, the paths of its changed files the read gives, of changedFiles in all.
-export type Pr = { number: number; url: string; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; checks: PrCheck[]; headRefOid: string; files: { path: string }[]; changedFiles: number; createdAt?: string | null };
+// A pull request as todo reads it: files, the paths of its changed files the read gives, of changedFiles in all, null where it gives none.
+export type Pr = { number: number; url: string; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; checks: PrCheck[]; headRefOid: string; files: { path: string }[]; changedFiles: number | null; createdAt?: string | null };
 
 // The watcher's pulls.json: per repository its poll time and config, and per open pull request (owner/repo#n) its listed fields,
 // its checks in the plugin's neutral shape and updatedAt. openPrs takes a repository from it while its entry is younger than two polls (6 minutes).
 // sensitivePaths: those that hold the repository's merges, as the poll wrote them (none where its sensitivePaths row does not ask);
 // ownerPaths: each kind of the built-in owner-only list with the level its row reaches and the config's allow and block paths.
-// reviewBots: the review bots' logins of its config (reviewBots.logins).
-export type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; ownerPaths?: Record<string, OwnerList>; reviewBots?: string[]; prs: PolledPr[] };
+// reviewBots: the review bots' logins of its config (reviewBots.logins). cut: the poll read only its newest open pull requests.
+export type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; ownerPaths?: Record<string, OwnerList>; reviewBots?: string[]; cut?: boolean; prs: PolledPr[] };
 // title and author: '' and null where the entry holds none.
 type PolledPr = Pr & { title: string; author: { login: string } | null };
 type OwnerList = { level: string; allow: string[]; block: string[] };
@@ -27,10 +28,14 @@ type OwnerList = { level: string; allow: string[]; block: string[] };
 export const polledRepos = (polled: PolledPulls | null): string[] => [...(polled?.fresh.values() ?? [])].map(({ repo }) => repo);
 export type PolledPulls = { owners: Set<string>; fresh: Map<string, PolledBucket>; known: string[] };
 const pullsFile = () => join(stateFolder(), 'pulls.json');
+// Warns where a list of repo's open pull requests holds only the newest, listed of them.
+export const newestOnly = (repo: string, cut: boolean | undefined, listed: number) => { if (cut) warn(`${repo}: only the newest ${listed} open pull requests are read`); };
+// The poll of repo in polled, none where this command wrote to it since.
+export const unchanged = (polled: PolledPulls | null, repo: string): PolledBucket | undefined => { const bucket = polled?.fresh.get(repo.toLowerCase()); return bucket && bucket.polled > changedAt(repo) ? bucket : undefined; };
 const isCheck = (c: unknown): c is PrCheck => isObject(c) && typeof c['name'] === 'string' && (c['workflow'] === null || typeof c['workflow'] === 'string')
   && (c['state'] === 'pending' || c['state'] === 'completed') && (c['conclusion'] === null || typeof c['conclusion'] === 'string')
   && (c['runId'] === null || Number.isInteger(c['runId'])) && typeof c['startedAt'] === 'string' && typeof c['completedAt'] === 'string' && typeof c['url'] === 'string';
-const PULLS_TTL = 2 * 3 * 60_000;
+export const PULLS_TTL = 2 * 3 * 60_000;
 // How old a poll --local still prints: its rows stand in for a read of the host that runs meanwhile.
 export const LOCAL_TTL = 60 * 60_000;
 export function readPolledPulls(ttl = PULLS_TTL): PolledPulls | null {
@@ -58,6 +63,7 @@ export function readPolledPulls(ttl = PULLS_TTL): PolledPulls | null {
     if (Array.isArray(entry['sensitivePaths']) && entry['sensitivePaths'].every((s) => typeof s === 'string')) bucket.sensitivePaths = entry['sensitivePaths'];
     if (isObject(entry['ownerPaths']) && Object.values(entry['ownerPaths']).every((l) => isObject(l) && typeof l['level'] === 'string' && Array.isArray(l['allow']) && Array.isArray(l['block']))) bucket.ownerPaths = entry['ownerPaths'] as Record<string, OwnerList>;
     if (Array.isArray(entry['reviewBots']) && entry['reviewBots'].every((s) => typeof s === 'string')) bucket.reviewBots = entry['reviewBots'];
+    if (entry['cut'] === true) bucket.cut = true;
     fresh.set(repo.toLowerCase(), bucket);
   }
   const invalid = new Set<string>();
@@ -81,7 +87,7 @@ export function readPolledPulls(ttl = PULLS_TTL): PolledPulls | null {
       invalid.add(lower);
       continue;
     }
-    const files = (v['files'] as { path: string }[] | undefined) ?? [];
+    const files = v['files'] as { path: string }[] | undefined;
     const author = v['author'];
     bucket.prs.push({
       number: n,
@@ -98,8 +104,8 @@ export function readPolledPulls(ttl = PULLS_TTL): PolledPulls | null {
       reviewDecision: (v['reviewDecision'] as string | null | undefined) ?? '',
       checks: v['checks'] as PrCheck[],
       headRefOid: v['headRefOid'],
-      files,
-      changedFiles: (v['changedFiles'] as number | undefined) ?? files.length,
+      files: files ?? [],
+      changedFiles: (v['changedFiles'] as number | undefined) ?? files?.length ?? null,
       createdAt: typeof v['createdAt'] === 'string' && v['createdAt'] ? v['createdAt'] : null,
     });
   }

@@ -5,7 +5,7 @@ const window = { since: '2026-12-07T14:57:24.364Z', until: '2026-12-10T14:57:24.
 const none = { input: 0, output: 0, cacheWrite: 0, unread: 0 };
 
 describe('kaizen scores', () => {
-  it('gives each scorer a pass rate per UTC day of the window, none on a day without a graded run, and its totals', () => {
+  it('gives each scorer its passed and failed runs per UTC day of the window, 0 on a day without one, and its totals', () => {
     const scores = {
       window,
       tokens: { judge: none, kaizen: none },
@@ -26,14 +26,22 @@ describe('kaizen scores', () => {
     expect(scoreTimelines(scores)).toEqual({
       days: ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'],
       timelines: [
-        { scorer: 'efficiency', graded: 6, passed: 3, rates: [null, 0.75, null, 0] },
-        { scorer: 'verbosity', graded: 1, passed: 1, rates: [1, null, null, null] },
+        { scorer: 'efficiency', graded: 6, passed: 3, perDay: { passed: [0, 3, 0, 0], failed: [0, 1, 0, 2] } },
+        { scorer: 'verbosity', graded: 1, passed: 1, perDay: { passed: [1, 0, 0, 0], failed: [0, 0, 0, 0] } },
       ],
     });
   });
 
   it('counts the ranked causes that yield a proposal beside the issues by state', () => {
-    const cause = { surface: 'skills/workflow/SKILL.md', runs: 2, severity: 3, score: 6, reason: '', issue: null };
+    const cause = {
+      repo: null,
+      surface: 'skills/workflow/SKILL.md',
+      runs: 2,
+      severity: 3,
+      score: 6,
+      reason: '',
+      issue: null,
+    };
     const improvements = {
       window,
       causes: [

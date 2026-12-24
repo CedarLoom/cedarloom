@@ -291,6 +291,12 @@ test('tasks: failure reason classes: a failed or refused job takes the class of 
     [{}, 'failed', gaveUp('gh pr create: HTTP 502 Bad Gateway, the checks were red before'), { class: 'github 5xx', text: 'gh pr create: HTTP 502 Bad Gateway, the checks were red before' }],
     [{ pr: 7, followUp: true, conflict: true }, 'failed', gaveUp('The base rewrote the parser; both sides cannot be kept.'), { class: 'conflict', text: 'The base rewrote the parser; both sides cannot be kept.' }],
     [{ pr: 7, followUp: true }, 'failed', gaveUp('CI did not run: the pull request conflicts with main.'), { class: 'conflict', text: 'CI did not run: the pull request conflicts with main.' }],
+    // The branch moved on under the run: a class of its own, also for a conflict worker and where the text names red checks.
+    ...['the head moved', 'the branch moved', 'Non-fast-forward push rejected: origin/feat/x moved from 42d2a9c8 to 543991be.', 'Branch feat/x moved from 543991be to cd47adc4 before push; checks on it report a failure on `checks`.', 'The branch advanced with a newer fix for the same failure.', 'The branch has already moved.', '! [rejected] HEAD -> feat/x (fetch first)']
+      .map((text): ReasonCase => [{ pr: 7, followUp: true }, 'failed', gaveUp(text), { class: 'branch moved', text }]),
+    [{ pr: 7, followUp: true, conflict: true }, 'failed', gaveUp('Push rejected as not a fast-forward.'), { class: 'branch moved', text: 'Push rejected as not a fast-forward.' }],
+    ...['The base branch moved on.', 'The branch moved the parser to another file.', 'The repository rules refuse the non-fast-forward push the rewrite needs.', 'Non-fast-forward push rejected by repository rules.']
+      .map((text): ReasonCase => [{ pr: 7, followUp: true }, 'failed', gaveUp(text), { class: 'other', text }]),
     [{}, 'failed', gaveUp('The acceptance criteria are conflicting.'), { class: 'other', text: 'The acceptance criteria are conflicting.' }],
   ];
   for (const [job, outcome, s, reason] of cases) assert.deepEqual(reasonOf(job, outcome, s), reason, JSON.stringify({ job, outcome, s }));

@@ -7,7 +7,7 @@ import { validLogin } from '@cedarloom/shared/precheck';
 import { AGENT_LINE } from '@cedarloom/shared/thread';
 import { SEVERITIES } from '@cedarloom/shared/order';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunStep, StoppedJob } from '@cedarloom/contracts/tracker';
-import { type Editor, mayBeNamed, noRules, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
+import { asOneComment, type Editor, mayBeNamed, noRules, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
 import { httpError, uploadImages } from '@cedarloom/providers/tracker/http';
 
@@ -468,6 +468,8 @@ export const gitlab = (run: Run): RepositoryProvider => {
       return url;
     }, (body) => { send('PUT', mrAt(repo, n), { description: inert(body) }); }),
     stackPullRequest: () => { throw new Error('the GitLab provider builds no stacked merge requests'); },
+    pageReads: () => { throw new Error('the GitLab provider reads no page data in one call'); },
+    projectFacts: () => { throw new Error('the GitLab provider reads no project facts'); },
     mergeStack: () => { throw new Error('the GitLab provider merges no stacked merge requests'); },
     // sha pins the head; auto_merge is never sent, so GitLab merges now or refuses.
     mergePullRequest: (repo, n, head) => { send('PUT', `${mrAt(repo, n)}/merge`, { sha: head, squash: true }); },
@@ -567,6 +569,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
         };
       });
     },
+    reviewPullRequest(repo, n, _head, body, comments) { this.commentPullRequest(repo, n, asOneComment(body, comments)); },
     replyInThread: (repo, n, comment, body) => {
       const thread = discussions(repo, n).find((d) => d.notes.some((c) => String(c.id) === String(comment)));
       if (!thread) throw new Error(`merge request ${n} has no thread with comment ${comment}`);

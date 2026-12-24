@@ -13,8 +13,8 @@ const NOT_RECORDED = 'not-recorded.txt';
 
 /**
  * Runs the built UI, served by cedarloom-app from packages/app/dist/ui (`pnpm run build`), in an empty folder for
- * the tests of the calling file, and returns the server's printed URL with its token. Its cedarloom, gh and git are the
- * fakes of packages/app/scripts/fake-bin, so no test reads the installed CLI, GitHub or the machine's watcher.
+ * the tests of the calling file, and returns the server's printed URL with its token. Its cedarloom is the
+ * fake of packages/app/scripts/fake-bin, so no test reads the installed CLI, GitHub or the machine's watcher.
  */
 export const appServer = (): (() => string) => {
   // An optional field, not a union with undefined: lint of this file alone does not resolve Node's types.

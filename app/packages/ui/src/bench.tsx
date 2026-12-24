@@ -35,7 +35,7 @@ const Changed = ({ changed }: Pick<BenchRunList, 'changed'>): ReactNode => (
  */
 export const Bench = ({ client }: { client: Api }): ReactNode => (
   <FeatureGate client={client} feature="bench">
-    <Load queryKey={['bench', 'runs']} request={() => client.GET('/api/bench/runs')} every={EVERY_MS} reads="list">
+    <Load queryKey={['bench', 'runs']} request={() => client.GET('/api/bench/runs')} every={EVERY_MS}>
       {({ runs, changed }) =>
         runs.length === 0 ? (
           <RunsList runs={runs} />
