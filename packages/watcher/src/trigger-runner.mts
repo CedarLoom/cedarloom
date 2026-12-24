@@ -15,7 +15,7 @@ import type { PullRequest } from '@cedarloom/contracts/tracker';
 import { eventSupport, inActiveHours, READ_TRIGGERS, runPair, TRIAGE_FLOW, type TriggerSpec, triggerState, withinRunWindow } from '@cedarloom/config/triggers';
 import type { TrackerEntry } from '@cedarloom/config/config';
 import type { Candidate } from '@cedarloom/config/account-usage';
-import { isFlowRun, issueHome, newFlowRunId, openFlowRuns, type FlowStart } from './runs/facts.mts';
+import { isFlowRun, issueHome, newFlowRunId, openFlowRuns, type FlowStart, Unread } from './runs/facts.mts';
 import { startFlowRun } from './runs/start.mts';
 import { listRuns, MAX_CHAIN_DEPTH, type RunState } from '@cedarloom/flow/journal';
 import { CHANGE_PAGE, issueChange, mergesSince } from './schedules.mts';
@@ -247,6 +247,7 @@ export function fireTriggers(repo: string, clone: () => string, base: string, cf
 function endUnproven(run: RunState, poll: Poll): { hold: string } | { skip: string } | null {
   const why = unsandboxed(poll.jobs, run.startedAt ?? '');
   try { return why === null || endHolds(run, why) ? null : { hold: `a gate of flow run ${run.runId} does not pass at the forge now` }; } catch (e) {
+    if (e instanceof Unread) return { hold: `flow run ${run.runId}: ${e.message}` };
     if (!(e instanceof FlowValidationError)) throw e;
     return { skip: `only the run journal says flow run ${run.runId} ended ${run.outcome}: ${e.message}` };
   }
@@ -289,11 +290,14 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
       .filter((m) => subject === undefined || (m.subject.kind === subject && (subject === 'run' || m.subject.number !== null)));
   // A start that failed of an event this read no longer gives is given up: it would hold back every other.
   for (const key of dropUnread(home, name, new Set(read.map((m) => m.key)))) note(poll, `${at} ${key}`, `no run: its start failed, and its event is past`, 'warn');
+  // The cursor stays before an ended run that waits (endUnproven), so a later one's failed start is read again: its key holds back none.
+  if (ended !== null) dropUnread(home, name, new Set());
   const matches = read.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const started = startedKeys(home, name);
   const recent = startsOf();
   let last = cursor, held: string | null = null, fired = false, waits = false;
   // An event that waits alone (endUnproven) keeps the cursor before it: a later one is marked passed by its key instead.
+  // shortcut: trigger-state.mts keeps the newest MAX_SEEN keys, so past that many ends during one wait an old one starts again; keep every key after the cursor once a repository reaches that.
   const later = (m: Due) => { if (waits) { if (!started.has(m.key)) passEvent(home, name, m.key); return; } const t = m.cursor ?? m.at; if (m.cursor !== undefined || last === null || Date.parse(t) > Date.parse(last)) last = t; };
   // An event that starts no run passes, with a start of it that failed before, so it holds back no other event.
   const pass = (m: Due, where: string, why: string, level: 'info' | 'warn') => { dropUnstarted(home, name, m.key); note(poll, where, `no run: ${why}`, level); later(m); };
@@ -324,7 +328,7 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
     const runId = newFlowRunId();
     const unproven = parent === null ? null : endUnproven(parent, poll);
     // The forge may take long to pass a gate of an ended run, as a review: it holds back no other run's end.
-    if (unproven !== null && 'hold' in unproven) { held = said(`held: ${unproven.hold}`); waits = true; continue; }
+    if (unproven !== null && 'hold' in unproven) { note(poll, where, held = `held: ${unproven.hold}`); waits = true; continue; }
     if (unproven !== null) { pass(m, where, unproven.skip, 'warn'); continue; }
     const found: Found = depth !== null && depth > MAX_CHAIN_DEPTH ? { skip: `flow run ${parent!.runId} is ${parent!.chainDepth} deep in its chain, and a chain goes ${MAX_CHAIN_DEPTH} deep at most` }
       : triaging ? { skip: `flow run ${triaging.runId} triages the open tickets` }

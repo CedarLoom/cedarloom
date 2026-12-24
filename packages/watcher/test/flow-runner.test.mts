@@ -1898,9 +1898,10 @@ test('flow runner unreadable journal: the run still counts for its pull request,
 test('flow runner end without a sandbox: a good end fires its trigger once the forge passes the gates before it, never where the journal alone gives it, and holds back no other end', async () => {
   const base = configWith(), cfg = { ...base, flow: { ...base.flow, triggers: { next: { enabled: true, trigger: 'run.ended', flow: 'skill-look' } } } } as unknown as Config;
   const p = { ...pollOf(cfg), jobs: [{ job: 'loose', repo: 'o/r', sandbox: 'none', handled: true, started: new Date(0).toISOString() } as Job] }, after: (string | undefined)[] = [];
+  let refused = '';
   const fired = () => {
     after.length = 0;
-    fireTriggers('o/r', () => watched, 'main', cfg, () => true, p, new Date(), { start: (s: FlowStart) => { appendEvent(s.runId!, { event: 'run.started', repo: s.repo, template: s.template, risk: s.risk, issue: s.issue, pr: null, branch: s.branch, taskKeys: s.taskKeys, trigger: s.trigger!.name, dedupKey: s.trigger!.dedupKey }); after.push(s.chain?.parentRunId); drop(s.runId!); }, trackers: () => [], head: () => null, history: () => null } as unknown as TriggerIo);
+    fireTriggers('o/r', () => watched, 'main', cfg, () => true, p, new Date(), { start: (s: FlowStart) => { if (s.chain?.parentRunId === refused) throw new Error('fetch failed'); appendEvent(s.runId!, { event: 'run.started', repo: s.repo, template: s.template, risk: s.risk, issue: s.issue, pr: null, branch: s.branch, taskKeys: s.taskKeys, trigger: s.trigger!.name, dedupKey: s.trigger!.dedupKey }); after.push(s.chain?.parentRunId); drop(s.runId!); }, trackers: () => [], head: () => null, history: () => null } as unknown as TriggerIo);
     return [...after];
   };
   fired();
@@ -1917,6 +1918,17 @@ test('flow runner end without a sandbox: a good end fires its trigger once the f
   run.forge({ state: 'MERGED', head: 'b'.repeat(40) });
   assert.deepEqual(fired(), [run.runId]);
   assert.deepEqual(fired(), []);
+  // A later end whose start failed is tried again, and holds back no earlier one.
+  const [first, second] = [loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] })];
+  first.forge({ checks: [GREEN] });
+  assert.equal((await first.advance()).outcome, 'done');
+  appendEvent(second.runId, { event: 'run.ended', outcome: 'failed' });
+  first.forge({ checks: [RED] });
+  refused = second.runId;
+  assert.deepEqual(fired(), []);
+  first.forge({ checks: [GREEN] });
+  refused = '';
+  assert.deepEqual(fired(), [first.runId, second.runId]);
 });
 
 test('flow runner refused start: a flow no run passes here is refused before a worktree is made', () => {
