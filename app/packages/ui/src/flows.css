@@ -350,9 +350,13 @@ button.flows-card:focus-visible,
   grid-column: 2;
 }
 
-/* The row of the tasks stays when none runs, so one that starts moves nothing. */
-.flows-overview-card > .flows-tasks {
-  justify-content: flex-start;
+/* Many tasks take a row of their own: they never cut the step's line. */
+.flows-overview-card > .flows-card-row {
+  flex-wrap: wrap;
+}
+
+.flows-overview-card .flows-tasks {
+  margin-left: auto;
 }
 
 .flows-ways {
