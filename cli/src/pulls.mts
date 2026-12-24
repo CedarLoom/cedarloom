@@ -6,9 +6,10 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { Usage } from './arguments.mts';
 import { configIn, configsOf, host, hostEach, type Labels, labelsFor, labelsOf, pluginScript, repoConfigOf, type Resolved, resolving, stateFolder, watcherAsync } from './plugin.mts';
-import { LOCAL_TTL, type PolledBucket, polledRepos, type Pr, type PrCheck, readPolledPulls } from './polled-pulls.mts';
+import { LOCAL_TTL, type PolledBucket, polledRepos, type Pr, type PrCheck, readPolledPulls, unchanged } from './polled-pulls.mts';
 import { gate, started } from './process.mts';
 import { cedarloomFile, cedarloomFiles, watchedRepos } from './repositories.mts';
+import { readAt, storedAnswer } from './stored.mts';
 import { HOUR, isObject, printable, warn } from './values.mts';
 
 // The head branch of a release pull request of release-please or changesets (RELEASE_PROVIDERS in the plugin's packages/watcher/src/merge/release.mts): the
@@ -55,9 +56,8 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
       continue;
     }
     names.set(repo, own);
-    const bucket = cached?.fresh.get(repo.toLowerCase());
-    if (bucket) freshRepos.push([repo, bucket]);
-    else staleRepos.push(repo);
+    const bucket = polledOnly ? cached?.fresh.get(repo.toLowerCase()) : unchanged(cached, repo);
+    if (bucket) { readAt(repo, bucket.polled); freshRepos.push([repo, bucket]); } else staleRepos.push(repo);
   }
   const byRepo = new Map<string, string[]>();
   const step = (repo: string, pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 'headRefName'>) => isOwnersStep(pr, names.get(repo)!) || isMergeStep(pr, names.get(repo)!);
@@ -88,6 +88,7 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
         notRead(`${repo}: pull requests not read: ${answer instanceof Error ? answer.message : 'the host found no such repository'}`);
         return [];
       }
+      readAt(repo);
       // shortcut: the newest 100 open pull requests only; read on once a repository has more.
       if ((answer instanceof Error ? 0 : answer?.[0]?.count ?? 0) > 100) warn(`${repo}: only the newest 100 open pull requests are read`);
       return page.filter((pr) => step(repo, pr)).map((pr) => [`${repo}#${pr.number}`, repo, { ...pr, state: 'OPEN', files: [], changedFiles: 0 }]);
@@ -231,6 +232,8 @@ export const UNMERGEABLE: Record<string, string> = { DIRTY: 'a merge conflict', 
 // What blocks a pull request the host reports BLOCKED: the branch rules it breaks, as the plugin's check script names them, with what it
 // could not check. A read that fails (a plan without rulesets, say) keeps the step, with what was not read, and warns.
 export async function blocked(repo: string, n: number): Promise<string> {
+  const kept = storedAnswer('page', 'blocked', repo, [repo, n]);
+  if (kept) return blockedText(kept.value as BranchCheck);
   if (polledOnly) return 'blocked';
   const out = await scriptGate(() => started(process.execPath, [pluginScript('packages/watcher/src/branch-check.mts'), String(n), '-R', repo, '--json'], { timeout: 120_000, killSignal: 'SIGKILL' }));
   if (![0, 1, 3].includes(out.status ?? 2) || !out.stdout.trim()) {
@@ -238,9 +241,10 @@ export async function blocked(repo: string, n: number): Promise<string> {
     warn(`${repo}#${n}: ${why}`);
     return `blocked, ${why}`;
   }
-  const { violations, unchecked } = JSON.parse(out.stdout) as { violations: { rule: string; at: string; text: string }[]; unchecked: string[] };
-  return printable(`blocked: ${[violations.length ? violations.map((v) => `${v.rule}: ${v.at}: ${v.text}`).join('; ') : 'it breaks none of the branch rules CedarLoom checks', ...unchecked.map((u) => `not checked: ${u}`)].join('; ')}`);
+  return blockedText(JSON.parse(out.stdout) as BranchCheck);
 }
+type BranchCheck = { violations: { rule: string; at: string; text: string }[]; unchecked: string[] };
+const blockedText = ({ violations, unchecked }: BranchCheck) => printable(`blocked: ${[violations.length ? violations.map((v) => `${v.rule}: ${v.at}: ${v.text}`).join('; ') : 'it breaks none of the branch rules CedarLoom checks', ...unchecked.map((u) => `not checked: ${u}`)].join('; ')}`);
 
 // Reads target again at the next prOf.
 export const forget = (target: string) => { prs.delete(target); prReads.delete(target); };

@@ -123,7 +123,7 @@ const calm: AttentionReads = {
   setup: { checks: [{ id: 'gh', status: 'pass', text: 'gh: logged in' }] },
   health: healthOf(checkOf('queue-depth', 'ok', 2, 30)),
   tasks: [{ ...task, outcome: 'merged' }],
-  steps: { steps: [] },
+  steps: { steps: [], reads: [] },
   thresholds,
   usage: usageOf(40, 60),
   usageShows: 'used',
@@ -163,6 +163,7 @@ const troubled: AttentionReads = {
     { ...task, issue: 16, outcome: 'stopped' },
   ],
   steps: {
+    reads: [],
     steps: [
       { kind: 'merge', target: 'acme/app#12', reason: 'checks passed', command: ['gh', 'pr', 'merge', '12'] },
       { kind: 'login', target: '', reason: 'gh is logged out', command: ['gh', 'auth', 'login'] },
@@ -430,7 +431,7 @@ describe('attention entries', () => {
   it('shows an owner step again once a new question on its target is newer than the one marked, also one asked before the mark', () => {
     const step = { kind: 'owner-issue', target: 'acme/app#12', reason: 'x', page: 'https://example.com/12' };
     const stateAt = (at: string): string => {
-      const steps = { steps: [{ ...step, at }] };
+      const steps = { steps: [{ ...step, at }], reads: [] };
       const [item] = attentionItems({ ...calm, steps }, NOW);
       const entry = entryOf(item, { overview: null, tasks: null, runs: null, steps });
       return entryState(entry, [{ ...mark('owner-step:owner-issue%20acme/app#12', 'seen', 10), event: ago(30) }]);

@@ -14,6 +14,8 @@ export const giteaWrites = ({ flavor, http, get, send, all }: GiteaApi) => ({
     (file) => uploadBelow(giteaBase(flavor).base, http.send<{ browser_download_url?: string }>('POST', `/repos/${repoPath(repo)}/issues/${positiveId(n, 'pull request number')}/assets`, fileForm('attachment', file)).data.browser_download_url),
     (body) => { send('PATCH', `/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}`, { body }); }),
   stackPullRequest: () => { throw new Error(`${flavor} has no stacked pull requests`); },
+  pageReads: () => { throw new Error(`the ${flavor} provider reads no page data in one call`); },
+  projectFacts: () => { throw new Error(`the ${flavor} provider reads no project facts`); },
   mergeStack: () => { throw new Error(`${flavor} has no stacked pull requests`); },
   editPullRequestBody: (repo, n, body) => {
     send('PATCH', `/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}`, { body });

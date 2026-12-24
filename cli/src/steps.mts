@@ -3,12 +3,13 @@ import { isAbsolute } from 'node:path';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { Usage } from './arguments.mts';
-import { below, configuredHosts, host, hostEach, installOf, type Labels, labelsFor, labelsOf, MARKETPLACE, otherIssueHosts, PLUGIN, PLUGIN_AGENTS, type PluginAgent, pluginInstall, resolving, scriptIn, VERSION, versionOf, watcherAsync } from './plugin.mts';
+import { below, configuredHosts, host, installOf, type Labels, labelsFor, labelsOf, MARKETPLACE, otherIssueHosts, PLUGIN, PLUGIN_AGENTS, type PluginAgent, pluginInstall, resolving, scriptIn, VERSION, versionOf, watcherAsync } from './plugin.mts';
 import { readPolledPulls } from './polled-pulls.mts';
 import { onPath, started } from './process.mts';
 import { backText, blocked, comesBack, labelled, mergeable, mergeOn, openPrs, ownersMerge, prOf, prs, readPolledOnly, scriptGate, UNMERGEABLE } from './pulls.mts';
 import { releasedTag } from './release.mts';
 import { watchedRepos } from './repositories.mts';
+import { storedAnswer, storedEach, storedLogin } from './stored.mts';
 import { type Doc, isObject, printable, warn } from './values.mts';
 import { endedByUpdate, watcherNotes } from './watcher-state.mts';
 
@@ -39,7 +40,7 @@ export const TODO_KINDS: Kind[] = [
   {
     // The repository host's login, as doctor checks it; the user logs in with the host's own CLI, as the page of the providers says.
     id: 'login', targets: async () => [''],
-    open: async () => { try { await host<string>('repository', 'login', null); return null; } catch (e) { return printable((e as Error).message); } },
+    open: async () => { try { await storedLogin(); return null; } catch (e) { return printable((e as Error).message); } },
     page: async () => 'https://github.com/CedarLoom/cedarloom/blob/main/docs/providers/index.md#support',
   },
   {
@@ -53,7 +54,8 @@ export const TODO_KINDS: Kind[] = [
     id: 'plugin-update', targets: async () => (pluginInstall() ? [''] : []), command: async () => ['cedarloom', 'update'],
     open: async () => {
       const own = pluginInstall();
-      const latest = versionOf(await releasedTag(60_000));
+      const kept = storedAnswer('page', 'release', null, [])?.value;
+      const latest = versionOf(typeof kept === 'string' ? kept : await releasedTag(60_000));
       if (!own || !latest) throw new Error(own ? `no version in the latest release tag of ${REPOSITORY}` : `${PLUGIN}@${MARKETPLACE} is not installed`);
       const have = versionOf(own.version);
       return !have || below(have, latest) ? `${PLUGIN} ${own.version} is installed, ${latest.join('.')} is released` : null;
@@ -126,6 +128,13 @@ function askedAt(...times: (string | null | undefined)[]): Asked {
   const newest = Math.max(...times.map((t) => Date.parse(t ?? '')).filter(Number.isFinite));
   return Number.isFinite(newest) ? { at: new Date(newest).toISOString() } : {};
 }
+type OpenAsked = OpenQuestion & { at: string };
+// The newest of when the label that holds an item was added and when its open question was asked, with that question.
+function askedOf(labelled: string | null, open: OpenAsked | null): Asked {
+  if (!isObject(open) || typeof open['id'] !== 'string' || !Array.isArray(open['options'])) return askedAt(labelled);
+  const { at, ...question } = open;
+  return { ...askedAt(at, labelled), question };
+}
 // Best-effort read of target: its active structured CedarLoom question through the installed plugin's question.mts open, and the newest
 // of that question and the last addition of the label that holds target. decides: that label is the decision label, whose issue
 // cedarloom answer takes no letter for, so it has no question.
@@ -136,15 +145,15 @@ async function readAsked(target: string, decides = false): Promise<Asked> {
   try {
     const repo = m[1], n = Number(m[2]);
     const l = await labelsFor(repo);
-    const read = await host<{ needsHuman: { labelled: string | null } }>('issues', 'questionRead', repo, repo, n, decides ? l.decision : l.needsHuman);
-    const label = askedAt(read.needsHuman.labelled);
+    const held = decides ? l.decision : l.needsHuman;
+    const kept = storedAnswer('page', 'asked', repo, [repo, n, held])?.value as { labelled: string | null; open: OpenAsked | null } | undefined;
+    if (kept) return askedOf(kept.labelled, decides ? null : kept.open);
+    const read = await host<{ needsHuman: { labelled: string | null } }>('issues', 'questionRead', repo, repo, n, held);
+    const label = askedOf(read.needsHuman.labelled, null);
     if (decides) return label;
     const out = await scriptGate(() => started(process.execPath, [scriptIn(folder, 'packages/shared/src/question.mts'), 'open'], { input: JSON.stringify(read) }));
     if (out.status !== 0 || !out.stdout.trim()) return label;
-    const parsed = JSON.parse(out.stdout) as (OpenQuestion & { at: string }) | null;
-    if (!isObject(parsed) || typeof parsed['id'] !== 'string' || !Array.isArray(parsed['options'])) return label;
-    const { at, ...question } = parsed;
-    return { ...askedAt(at, label.at), question };
+    return askedOf(read.needsHuman.labelled, JSON.parse(out.stdout) as OpenAsked | null);
   } catch {
     return {};
   }
@@ -169,7 +178,7 @@ async function readOwnerIssues(notRead: (text: string) => void): Promise<string[
     else ok.push([repo, ownerIssueLabels(own)]);
   }
   const asks = ok.flatMap(([repo, labels]) => labels.map((label) => ({ repo, args: [repo, { state: 'open', label, limit: 100 }] })));
-  const read = await hostEach<ListedIssue[]>('issues', 'list', asks);
+  const read = await storedEach<ListedIssue[]>('issues', 'list', asks);
   return ok.flatMap(([repo, labels], r) => {
     const lists = labels.map((_, l) => read[r * labels.length + l]);
     const failed = lists.find((list) => list instanceof Error || list === undefined);
@@ -238,7 +247,7 @@ export async function byUnblocked(steps: Step[], notRead: (text: string) => void
     if (m?.[1] && REPO_NAME.test(m[1])) items.set(s.target, { repo: m[1], n: Number(m[2]), pr: s.kind === 'merge' || s.kind === 'needs-human' });
   }
   const prs = [...items].filter(([, i]) => i.pr);
-  const closing = await hostEach<{ repo: string; number: number }[]>('repository', 'closingIssues', prs.map(([, i]) => ({ repo: i.repo, args: [i.repo, i.n] })));
+  const closing = await storedEach<{ repo: string; number: number }[]>('repository', 'closingIssues', prs.map(([, i]) => ({ repo: i.repo, args: [i.repo, i.n] })));
   // Each step's issues: its own, or those its pull request closes.
   const owned = new Map<string, { repo: string; number: number }[]>();
   for (const [target, i] of items) if (!i.pr) owned.set(target, [{ repo: i.repo, number: i.n }]);
@@ -248,7 +257,7 @@ export async function byUnblocked(steps: Step[], notRead: (text: string) => void
     else owned.set(target, found);
   });
   const asked = [...owned.values()].flat();
-  const read = await hostEach<{ state: string }[]>('issues', 'blocking', asked.map((i) => ({ repo: i.repo, args: [i.repo, i.number] })));
+  const read = await storedEach<{ state: string }[]>('issues', 'blocking', asked.map((i) => ({ repo: i.repo, args: [i.repo, i.number] })));
   const blocking = new Map(asked.map((i, k) => [`${i.repo}#${i.number}`.toLowerCase(), read[k]]));
   const blocks = new Map<string, number>();
   for (const [target, list] of owned) {

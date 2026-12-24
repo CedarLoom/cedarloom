@@ -72,15 +72,16 @@ export function readQueue(repos: [string, string | undefined][], memory: Memory)
 const LISTED = 500;
 
 // Each watched repository's default branch, whether its newest commit is red, into memory.red before any start, and its number of open
-// pull requests into memory.open: one read (openPullRequests) per 50 repositories of one repository provider. A repository with open
+// pull requests into memory.open, and that commit into memory.heads: one read (openPullRequests) per 50 repositories of one repository provider. A repository with open
 // pull requests at the last read also gets their list, as gh pr list gives it, into memory.lists: the count then plus 10, newest first,
 // below 100 at that read (pollRepo). A read that fails (a repository gone, say), and a repository whose providers cannot be read, leave
 // those repositories red as their last read had them, and without a count or list.
 export function readHeads(repos: [string, string | undefined][], memory: Memory) {
-  const open = (memory.open ??= new Map()), lists = (memory.lists ??= new Map());
+  const open = (memory.open ??= new Map()), lists = (memory.lists ??= new Map()), heads = (memory.heads ??= new Map());
   const before = new Map(open);
   open.clear();
   lists.clear();
+  heads.clear();
   const byProvider = new Map<string, [string, string | undefined][]>();
   for (const entry of repos) {
     let name: string;
@@ -101,6 +102,7 @@ export function readHeads(repos: [string, string | undefined][], memory: Memory)
       left -= n;
       return n;
     });
+    const at = new Date().toISOString();
     try {
       const found = repositoryOf(part[0]?.[0] ?? '').openPullRequests(part.map(([repo], j) => ({ repo, list: asked[j] ?? 0 })));
       part.forEach(([repo], j) => {
@@ -108,6 +110,7 @@ export function readHeads(repos: [string, string | undefined][], memory: Memory)
         if (typeof got?.count === 'number') open.set(repo.toLowerCase(), got.count);
         if (got?.prs && asked[j]) lists.set(repo.toLowerCase(), { prs: got.prs, asked: asked[j] ?? 0 });
         const head = got?.head;
+        if (head) heads.set(repo.toLowerCase(), { ...head, at });
         markRed(memory.red, repo, head && COMMIT.test(head.oid) ? { oid: head.oid, state: ownState(repo, head.oid, head.state).state } : null);
       });
       memory.seen.delete(`default branches ${provider} ${i}`);
