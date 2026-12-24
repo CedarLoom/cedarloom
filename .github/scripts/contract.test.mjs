@@ -16,7 +16,9 @@ import { installSessionProvider } from '../../packages/shared/test/ext-provider.
 const CONTRACT = new URL('../../cli/contract/', import.meta.url);
 const ajv = new Ajv2020({ allErrors: true });
 addFormats(ajv);
-const schema = (name) => ajv.compile(JSON.parse(readFileSync(new URL(`${name}.schema.json`, CONTRACT), 'utf8')));
+// Compiled once: two rows may share a schema.
+const compiled = new Map();
+const schema = (name) => compiled.get(name) ?? compiled.set(name, ajv.compile(JSON.parse(readFileSync(new URL(`${name}.schema.json`, CONTRACT), 'utf8')))).get(name);
 
 // Times within the last day, so every window of a day or more holds them.
 const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
@@ -150,7 +152,14 @@ const triggerFile = join(home, 'draft.trigger.json');
 writeFileSync(triggerFile, JSON.stringify({ enabled: true, trigger: 'schedule', at: 'daily 04:00', flow: 'builtin/implement-review' }));
 
 // GitHub through the provider: a default branch without cedarloom.json; any other call fails, as offline.
-fakeHost(home, (capability, operation, repo, args) => (operation === 'defaultBranch' ? { name: 'main', head: null, files: args[1].map(() => null) } : undefined));
+// Once online (the pr rows), it also answers for pull request #10.
+const { host } = fakeHost(home, (capability, operation, repo, args, data) => {
+  if (operation === 'defaultBranch') return { name: 'main', head: null, files: args[1].map(() => null) };
+  if (!data.online) return undefined;
+  const pr = { number: 10, url: `https://github.com/${repo}/pull/10`, state: 'OPEN', title: 'feat: a widget', author: { login: 'me' }, headRefName: 'feat/1-widget', headRefOid: 'abc', baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: 'CLEAN', reviewDecision: '', createdAt: '2026-01-01T00:00:00Z', closedAt: null, mergedAt: null };
+  if (operation === 'openPullRequests') return args[0].map(() => ({ count: 1, prs: [{ ...pr, checks: [] }], head: null }));
+  return { login: 'me', pullRequest: pr, pullRequestChecks: [{ name: 'ci', workflow: null, state: 'completed', conclusion: 'SUCCESS', runId: null, startedAt: '', completedAt: '', url: '' }], pullRequestFiles: [], comments: [] }[operation];
+});
 
 // Each schema with the command line whose document it describes, and its exit status: 1 where a GitHub read fails offline and the
 // command prints the rest (todo, overview, status), or a check fails (doctor, and flow list with an invalid template), or the command
@@ -230,6 +239,10 @@ const DOCUMENTS = [
   ['triggers-run', () => ['triggers', 'run', 'nightly', '--json']],
   // Last: it deletes the trigger the documents above read.
   ['triggers-remove', () => ['triggers', 'remove', 'nightly', '--scope', 'user', '--json']],
+  ['task', () => ['task', `${REPO}#1`, '--json']],
+  // Both pr documents, after every row that reads GitHub as offline.
+  ['pr', () => { host({ online: true }); return ['pr', `${REPO}#10`, '--json']; }],
+  ['pr', () => ['pr', '--json']],
 ];
 
 // The app's tests and its fake CLI read their settings from this copy of the schema.

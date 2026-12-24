@@ -1,0 +1,682 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/task.schema.json",
+  "title": "cedarloom task --json",
+  "type": "object",
+  "properties": {
+    "repo": {
+      "type": "string"
+    },
+    "issue": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "pr": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "tracker": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "author": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "risk": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "flow": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "outcome": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "start": {
+      "type": "string"
+    },
+    "end": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "phases": {
+      "type": "object",
+      "properties": {
+        "queued": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "claimed": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "build": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "push": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ci": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string"
+              },
+              "end": {
+                "type": "string"
+              },
+              "result": {
+                "enum": [
+                  "red",
+                  "green"
+                ]
+              }
+            },
+            "required": [
+              "start",
+              "end",
+              "result"
+            ]
+          }
+        },
+        "review": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string"
+              },
+              "end": {
+                "type": "string"
+              },
+              "findings": {
+                "type": "object",
+                "properties": {
+                  "blocking": {
+                    "type": "integer"
+                  },
+                  "important": {
+                    "type": "integer"
+                  },
+                  "minor": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "blocking",
+                  "important",
+                  "minor"
+                ]
+              }
+            },
+            "required": [
+              "start",
+              "end",
+              "findings"
+            ]
+          }
+        },
+        "fix": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string"
+              },
+              "end": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ]
+          }
+        },
+        "owner": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string"
+              },
+              "end": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ]
+          }
+        },
+        "merge": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "queued",
+        "claimed",
+        "build",
+        "push",
+        "ci",
+        "review",
+        "fix",
+        "owner",
+        "merge"
+      ]
+    },
+    "counts": {
+      "type": "object",
+      "properties": {
+        "ciRed": {
+          "type": "integer"
+        },
+        "ciGreen": {
+          "type": "integer"
+        },
+        "findings": {
+          "type": "object",
+          "properties": {
+            "blocking": {
+              "type": "integer"
+            },
+            "important": {
+              "type": "integer"
+            },
+            "minor": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "blocking",
+            "important",
+            "minor"
+          ]
+        },
+        "followUps": {
+          "type": "integer"
+        },
+        "conflicts": {
+          "type": "integer"
+        },
+        "questions": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ciRed",
+        "ciGreen",
+        "findings",
+        "followUps",
+        "conflicts",
+        "questions"
+      ]
+    },
+    "bots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "bot": {
+            "type": "string"
+          },
+          "addressed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "bot",
+          "addressed"
+        ]
+      }
+    },
+    "jobs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string"
+          },
+          "end": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "inventory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "class",
+                  "text"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waits": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tokens": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_usd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "job",
+          "kind",
+          "start",
+          "end",
+          "outcome",
+          "agent",
+          "model",
+          "effort",
+          "inventory",
+          "reason",
+          "waits",
+          "tokens",
+          "cost_usd"
+        ]
+      }
+    },
+    "score": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "scoreParts": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "points": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "maxPoints": {
+                "type": "number"
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "values": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "name",
+              "points",
+              "maxPoints",
+              "reason",
+              "values"
+            ]
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "shares": {
+      "type": "object"
+    },
+    "waits": {
+      "type": "object"
+    },
+    "cost_usd": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "workers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sessionProvider": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "started": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "active": {
+            "type": "number"
+          },
+          "waits": {
+            "type": "object"
+          },
+          "tokens": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "used": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "cap": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "used",
+                  "cap"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metrics": {
+            "type": "object"
+          },
+          "lastProgress": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "job",
+          "kind",
+          "agent",
+          "model",
+          "effort",
+          "sessionProvider",
+          "status",
+          "started",
+          "branch",
+          "active",
+          "waits",
+          "tokens",
+          "metrics",
+          "lastProgress"
+        ]
+      }
+    }
+  },
+  "required": [
+    "repo",
+    "issue",
+    "pr",
+    "tracker",
+    "title",
+    "author",
+    "risk",
+    "flow",
+    "outcome",
+    "start",
+    "end",
+    "phases",
+    "counts",
+    "bots",
+    "jobs",
+    "score",
+    "scoreParts",
+    "shares",
+    "waits",
+    "cost_usd",
+    "workers"
+  ]
+}

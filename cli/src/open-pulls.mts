@@ -1,0 +1,72 @@
+// The owner's open pull requests as overview and pr list them: the host's open lists and follow-up comments with the watcher's notes.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { checkStates } from '@cedarloom/config/merge';
+import { authorLogin } from '@cedarloom/shared/precheck';
+import { hostEach, type Labels, stateFolder } from './plugin.mts';
+import { type PolledPulls, type PrCheck } from './polled-pulls.mts';
+import { allGreen, labelled } from './pulls.mts';
+import { isObject, warn } from './values.mts';
+
+// owner.json, which the watcher writes as it labels a pull request needs-human (ownerLabel in the plugin's packages/watcher/src/common.mts): by
+// owner/repo#n in lower case, the line it logged for it and, for a worker it stopped past its usage cap, that cap's metric, else null.
+type Owned = { reason: string; cap: string | null };
+export function ownerReasons(): Map<string, Owned> {
+  const file = join(stateFolder(), 'owner.json');
+  let owned: unknown = {};
+  try { owned = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read: ${(e as Error).message}`); }
+  const entries = isObject(owned) ? Object.entries(owned) : null;
+  if (!entries?.every(([, o]) => isObject(o) && typeof o['reason'] === 'string' && (o['cap'] === null || typeof o['cap'] === 'string'))) throw new Error(`${file}: not the watcher's needs-human reasons`);
+  return new Map(entries.map(([k, o]) => [k.toLowerCase(), o as Owned]));
+}
+
+// Why a pull request with the needs-human label waits, null without the label.
+export const needsHumanOf = (pr: { labels: { name: string }[] }, key: string, label: string, owned: Map<string, Owned>): Owned | null =>
+  (labelled(pr, label) ? owned.get(key.toLowerCase()) ?? { reason: 'needs-human, reason not logged', cap: null } : null);
+
+// The follow-up comment the watcher posts and counts (countLine and COUNT in the plugin's packages/watcher/src/merge/comments.mts).
+const FOLLOW_UP = /^CedarLoom follow-up \d+ of \d+\b/;
+export const followUpsOf = (comments: { author: string | null; body: string }[], login: string) => comments.filter((c) => c.author === login && FOLLOW_UP.test(c.body)).length;
+// The checks of a review bot (reviewBots.logins), which the watcher never waits on: a check outside a workflow that one of them wrote.
+export const isBotCheck = (bots: string[]) => (c: PrCheck) => !c.workflow && !!c.by && bots.some((b) => authorLogin(b) === authorLogin(c.by));
+// The state of a pull request head's checks: none, success (allGreen), failure where a run ended not green, else pending.
+// shortcut: an older failed run of a check that runs again reads as failure; pick the newest run of each, as allGreen does, if that misleads.
+export const checksState = (checks: PrCheck[]) => (!checks.length ? 'none' : allGreen(checks) ? 'success' : checks.some((c) => checkStates([c])[0]?.state === 'red') ? 'failure' : 'pending');
+
+type OpenPr = { number: number; title: string; url: string; headRefName: string; author: { login: string } | null; mergeStateStatus: string; reviewDecision: string; labels: { name: string }[]; checks: PrCheck[]; createdAt?: string };
+type Sources = { login: string; names: Map<string, Labels | Error>; polled: PolledPulls | null; owned: Map<string, Owned>; watcher: (key: string) => string | null };
+
+// The open pull requests of login in repos, each with its head branch, by repository and number. A read that fails warns.
+export async function openRows(repos: string[], { login, names, polled, owned, watcher }: Sources) {
+  const value = <T,>(answer: T | Error | undefined, what: string): T | undefined => {
+    if (answer instanceof Error) warn(`${what} not read: ${answer.message}`);
+    return answer instanceof Error ? undefined : answer;
+  };
+  const read = await hostEach<({ prs: OpenPr[] | null } | null)[]>('repository', 'openPullRequests', repos.map((repo) => ({ repo, args: [[{ repo, list: 100 }]] })));
+  const mine = repos.flatMap((repo, k) => (value(read[k], `${repo}: open pull requests`)?.[0]?.prs ?? []).filter((p) => p.author?.login === login).map((p) => ({ repo, p })));
+  const comments = await hostEach<{ author: string | null; body: string }[]>('issues', 'comments', mine.map(({ repo, p }) => ({ repo, args: [repo, p.number, false] })));
+  return mine.map(({ repo, p }, k) => {
+    const key = `${repo}#${p.number}`.toLowerCase();
+    const reason = needsHumanOf(p, key, (names.get(repo) as Labels).needsHuman, owned);
+    const found = value(comments[k], `${repo}#${p.number}: comments`);
+    const isBot = isBotCheck(polled?.fresh.get(repo.toLowerCase())?.reviewBots ?? []);
+    const botRuns = p.checks.filter(isBot);
+    const row = {
+      repo, number: p.number, title: p.title, url: p.url,
+      createdAt: typeof p.createdAt === 'string' && p.createdAt ? p.createdAt : null,
+      checks: checksState(p.checks.filter((c) => !isBot(c))), mergeState: p.mergeStateStatus.toLowerCase(),
+      // The review bots' checks not green, which the watcher does not wait on.
+      botChecks: [...new Set(botRuns.map((c) => c.name))].filter((name) => !allGreen(botRuns.filter((c) => c.name === name))).sort(),
+      // null where no review is required.
+      review: p.reviewDecision ? p.reviewDecision.toLowerCase() : null,
+      watcher: watcher(key),
+      // null where the comments were not read.
+      followUps: found ? followUpsOf(found, login) : null,
+      needsOwner: reason?.reason ?? null,
+      // Its needs-human label came from the stop of its worker past its usage cap of metric cap, which `cap` lifts.
+      capped: (reason?.cap ?? null) !== null,
+      cap: reason?.cap ?? null,
+    };
+    return { row, branch: p.headRefName };
+  }).sort((a, b) => a.row.repo.localeCompare(b.row.repo) || a.row.number - b.row.number);
+}
