@@ -102,7 +102,7 @@ export function edit(doc: Doc, c: Edit | Edit[]): Doc {
     // Its mode off goes, any other one stays; under an owner of work mode off it gets its own.
     const entry: Doc = { ...(isObject(repos[at]) ? repos[at] : {}), ...(c.path === undefined ? {} : { path: c.path }) };
     if (entry['workMode'] === 'off') delete entry['workMode'];
-    if (watched && holder['workMode'] === 'off') entry['workMode'] ??= 'build';
+    if (watched && holder['workMode'] === 'off') entry['workMode'] ??= 'fix';
     if (Object.keys(entry).length) section(holder, 'repos')[at] = entry;
     else if (!watched) throw new Error(`${c.target}: give the path of its clone, or watch its owner: cedarloom watch add ${owner}`);
     else delete repos[at];

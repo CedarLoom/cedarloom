@@ -28,7 +28,7 @@ const noop = () => undefined;
 const WATCHED: WatchedRepos = {
   again: noop,
   refresh: noop,
-  answered: okAnswer({ findings: [], repos: [{ clone: '/src/app', paused: false, repo: 'acme/app' }] }),
+  answered: okAnswer({ findings: [], repos: [{ clone: '/src/app', workMode: 'build', repo: 'acme/app' }] }),
 };
 
 const LIST: TriggerList = {
@@ -38,6 +38,7 @@ const LIST: TriggerList = {
       name: 'nightly',
       layer: 'user',
       enabledLayer: 'user',
+      workMode: null,
       flowLayer: 'user',
       builtin: false,
       enabled: true,
@@ -64,6 +65,7 @@ const LIST: TriggerList = {
       name: 'ready-issues',
       layer: 'local',
       enabledLayer: 'local',
+      workMode: null,
       flowLayer: 'local',
       builtin: false,
       enabled: false,
@@ -90,6 +92,7 @@ const LIST: TriggerList = {
       name,
       layer: 'default' as const,
       enabledLayer: 'default' as const,
+      workMode: null,
       flowLayer: 'default' as const,
       builtin: true,
       enabled: false,

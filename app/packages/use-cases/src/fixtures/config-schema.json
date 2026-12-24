@@ -15309,7 +15309,7 @@
               "properties": {
                 "workMode": {
                   "enum": ["off", "watch", "fix", "build"],
-                  "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; build where neither sets one."
+                  "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
                 },
                 "priority": {
                   "enum": ["high", "normal", "low"],
@@ -16621,7 +16621,7 @@
                         },
                         "workMode": {
                           "enum": ["off", "watch", "fix", "build"],
-                          "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; build where neither sets one."
+                          "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
                         },
                         "priority": {
                           "enum": ["high", "normal", "low"],
@@ -17949,7 +17949,7 @@
                 },
                 "workMode": {
                   "enum": ["off", "watch", "fix", "build"],
-                  "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; build where neither sets one."
+                  "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
                 },
                 "priority": {
                   "enum": ["high", "normal", "low"],

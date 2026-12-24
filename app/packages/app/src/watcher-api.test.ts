@@ -153,13 +153,9 @@ const IN_APP = {
   }),
 };
 // What cedarloom watch list prints for acme/site, and the answer of GET /api/watcher/repos for it.
-const watching = (paused: boolean) =>
-  JSON.stringify({
-    repos: [
-      { repo: 'acme/site', workMode: paused ? 'watch' : 'build', merge: true, clone: '/nowhere/site', cloned: false },
-    ],
-  });
-const watched = (paused: boolean) => ({ repos: [{ repo: 'acme/site', paused, clone: null }], findings: [] });
+const watching = (workMode: string) =>
+  JSON.stringify({ repos: [{ repo: 'acme/site', workMode, merge: true, clone: '/nowhere/site', cloned: false }] });
+const watched = (workMode: string) => ({ repos: [{ repo: 'acme/site', workMode, clone: null }], findings: [] });
 const checks = (status: string) => ({ checks: [{ id: 'watcher', status, text: 'watcher running' }] });
 
 describe('the last answer of a slow read', () => {
@@ -214,7 +210,7 @@ describe('the reads that crawl GitHub', () => {
       '/api/watcher/repos',
       'cedarloom watch list --json',
       '{"repos":[{"repo":"acme/site","workMode":"build","merge":true,"clone":"/nowhere/site","cloned":false}]}',
-      { repos: [{ repo: 'acme/site', paused: false, clone: null }], findings: [] },
+      { repos: [{ repo: 'acme/site', workMode: 'build', clone: null }], findings: [] },
     ],
     ['/api/config', 'cedarloom config compare', '{"rows":[]}', { rows: [] }],
   ])(
@@ -295,7 +291,7 @@ describe('the answer stored before a start', () => {
 
   it('starts no work in a clone only the stored watch list names', async () => {
     const kept = new Map<string, unknown>([['repos', { ...JSON.parse(IN_APP[LIST]), findings: [] }]]);
-    const { send, ran } = await served({ [LIST]: watching(false) }, {}, undefined, storeOf(kept));
+    const { send, ran } = await served({ [LIST]: watching('build') }, {}, undefined, storeOf(kept));
     const body = { feature: 'bench', scope: 'local', on: true };
     const [status, refusal] = await send('POST', '/api/features/switch?clone=acme/app', body);
     expect([status, refusal.code]).toEqual([404, 'project.clone-unknown']);
@@ -333,7 +329,7 @@ describe('a read that a failure or a change ends', () => {
   });
 
   it('a pause retires the watch list read before it, also where the read after it fails', async () => {
-    const kept = new Map<string, unknown>([['repos', { ...JSON.parse(watching(false)), findings: [] }]]);
+    const kept = new Map<string, unknown>([['repos', { ...JSON.parse(watching('build')), findings: [] }]]);
     const before = Promise.withResolvers<string>();
     const lists: (string | Promise<string>)[] = [before.promise, ''];
     const { send, get } = await served(
@@ -343,8 +339,8 @@ describe('a read that a failure or a change ends', () => {
       storeOf(kept),
     );
     expect((await get('/api/watcher/repos'))[2]).toBe('3600');
-    expect((await send('POST', '/api/watcher/pause', { repo: 'acme/site' }))[0]).toBe(200);
-    before.resolve(watching(false));
+    expect((await send('POST', '/api/watcher/mode', { repo: 'acme/site', workMode: 'watch' }))[0]).toBe(200);
+    before.resolve(watching('build'));
     await before.promise;
     expect((await get('/api/watcher/repos'))[2]).toBe('3600');
     expect(kept.has('repos')).toBe(false);
@@ -364,14 +360,14 @@ describe('a request whose read a change interrupts', () => {
     later(age);
     const projects = send('GET', '/api/projects');
     await expect.poll(() => lists.length).toBe(1);
-    await send('POST', '/api/watcher/pause', { repo: 'acme/app' });
+    await send('POST', '/api/watcher/mode', { repo: 'acme/app', workMode: 'watch' });
     before.resolve(IN_APP[LIST]);
     expect(await projects).toEqual([200, { projects: [], findings: [] }]);
   });
 
   it('answers a read a CLI update interrupts with a read of its own', async () => {
     const before = Promise.withResolvers<string>();
-    const lists: (string | Promise<string>)[] = [watching(false), before.promise, watching(true)];
+    const lists: (string | Promise<string>)[] = [watching('build'), before.promise, watching('watch')];
     const { send, later } = await served(
       { [LIST]: lists, 'cedarloom update': 'updated\n' },
       {},
@@ -383,7 +379,7 @@ describe('a request whose read a change interrupts', () => {
     const projects = send('GET', '/api/projects');
     await expect.poll(() => lists.length).toBe(1);
     await send('POST', '/api/cli/update');
-    before.resolve(watching(false));
+    before.resolve(watching('build'));
     expect((await projects)[1].code).not.toBe('api.internal');
   });
 });
@@ -622,64 +618,64 @@ describe('the watcher routes', () => {
   });
 });
 
-describe('a pause or resume', () => {
-  it('pauses a repository, answers with what cedarloom printed and reads the watched repositories anew', async () => {
-    const answers = { 'cedarloom mode acme/site watch': 'mode watch acme/site\n', [LIST]: watching(false) };
+describe('a change of mode', () => {
+  it('sets the mode of a repository, answers with what cedarloom printed and reads the watched repositories anew', async () => {
+    const answers = { 'cedarloom mode acme/site watch': 'mode watch acme/site\n', [LIST]: watching('build') };
     const { send, get, ran, later } = await served(answers);
-    expect(await get('/api/watcher/repos')).toEqual([200, watched(false), '0', undefined]);
+    expect(await get('/api/watcher/repos')).toEqual([200, watched('build'), '0', undefined]);
     later(10_000);
-    answers[LIST] = watching(true);
-    expect(await send('POST', '/api/watcher/pause', { repo: 'acme/site' })).toEqual([
+    answers[LIST] = watching('watch');
+    expect(await send('POST', '/api/watcher/mode', { repo: 'acme/site', workMode: 'watch' })).toEqual([
       200,
       { output: 'mode watch acme/site\n' },
     ]);
-    expect(await get('/api/watcher/repos')).toEqual([200, watched(true), '0', undefined]);
+    expect(await get('/api/watcher/repos')).toEqual([200, watched('watch'), '0', undefined]);
     expect(commands(ran)).toEqual(['watch list', 'mode', 'watch list']);
   });
 
-  it('reads the watched repositories after a resume once the read that ran before it ends', async () => {
+  it('reads the watched repositories after a change once the read that ran before it ends', async () => {
     const before = Promise.withResolvers<string>();
     const answers: Record<string, string | Promise<string>> = {
       'cedarloom mode acme/site build': 'mode build acme/site\n',
-      [LIST]: watching(true),
+      [LIST]: watching('watch'),
     };
     const { send, get, later } = await served(answers);
     await get('/api/watcher/repos');
     answers[LIST] = before.promise;
     later(60_000);
     await get('/api/watcher/repos');
-    answers[LIST] = watching(false);
-    const resumed = send('POST', '/api/watcher/resume', { repo: 'acme/site' });
-    before.resolve(watching(true));
-    expect(await resumed).toEqual([200, { output: 'mode build acme/site\n' }]);
-    expect(await get('/api/watcher/repos')).toEqual([200, watched(false), '0', undefined]);
+    answers[LIST] = watching('build');
+    const changed = send('POST', '/api/watcher/mode', { repo: 'acme/site', workMode: 'build' });
+    before.resolve(watching('watch'));
+    expect(await changed).toEqual([200, { output: 'mode build acme/site\n' }]);
+    expect(await get('/api/watcher/repos')).toEqual([200, watched('build'), '0', undefined]);
   });
 
-  it('reads the watched repositories anew only after a pause that worked', async () => {
-    const { send, ran } = await served({ 'cedarloom mode acme/site watch': '', [LIST]: watching(false) });
+  it('reads the watched repositories anew only after a change that worked', async () => {
+    const { send, ran } = await served({ 'cedarloom mode acme/site watch': '', [LIST]: watching('build') });
     await send('GET', '/api/watcher/repos');
-    expect((await send('POST', '/api/watcher/pause', { repo: 'acme/site' }))[0]).toBe(502);
+    expect((await send('POST', '/api/watcher/mode', { repo: 'acme/site', workMode: 'watch' }))[0]).toBe(502);
     expect(commands(ran)).toEqual(['watch list', 'mode']);
   });
 });
 
-describe('a pause after a read that threw', () => {
-  it('answers the renewed repositories after a pause, and logs the error of the read before it that threw', async () => {
+describe('a change of mode after a read that threw', () => {
+  it('answers the renewed repositories after a change of mode, and logs the error of the read before it that threw', async () => {
     const threw = Promise.reject(new Error('killed by its timeout'));
     // Handled here too, as the read awaits it only once the request arrives.
     threw.catch(() => undefined);
     const answers: Record<string, string | Promise<string>> = {
       'cedarloom mode acme/site watch': 'mode watch acme/site\n',
-      [LIST]: watching(false),
+      [LIST]: watching('build'),
     };
     const { send, get, later, logged } = await served(answers);
     await get('/api/watcher/repos');
     answers[LIST] = threw;
     later(60_000);
     await get('/api/watcher/repos');
-    answers[LIST] = watching(true);
-    await send('POST', '/api/watcher/pause', { repo: 'acme/site' });
-    expect(await get('/api/watcher/repos')).toEqual([200, watched(true), '0', undefined]);
+    answers[LIST] = watching('watch');
+    await send('POST', '/api/watcher/mode', { repo: 'acme/site', workMode: 'watch' });
+    expect(await get('/api/watcher/repos')).toEqual([200, watched('watch'), '0', undefined]);
     expect(logged.join('')).toContain('killed by its timeout');
   });
 });
@@ -694,7 +690,7 @@ describe('the watcher routes that read gh and check their input', () => {
 
   it('runs nothing for a repository name a command could take for a flag', async () => {
     const { send, ran } = await served({});
-    expect(await send('POST', '/api/watcher/resume', { repo: '--help/x' })).toEqual([
+    expect(await send('POST', '/api/watcher/mode', { repo: '--help/x', workMode: 'build' })).toEqual([
       400,
       { code: 'api.bad-fields', params: { issues: ['repo'] } },
     ]);
@@ -768,9 +764,9 @@ describe('the runs of a task', () => {
 });
 
 describe('the watcher reads', () => {
-  it('reads the watched repositories with cedarloom watch list and answers whether each is paused', async () => {
-    const { send, ran } = await served({ [LIST]: watching(true) });
-    expect(await send('GET', '/api/watcher/repos')).toEqual([200, watched(true)]);
+  it('reads the watched repositories with cedarloom watch list and answers the work mode of each', async () => {
+    const { send, ran } = await served({ [LIST]: watching('watch') });
+    expect(await send('GET', '/api/watcher/repos')).toEqual([200, watched('watch')]);
     expect(commands(ran)).toEqual(['watch list']);
   });
 
@@ -792,9 +788,9 @@ describe('the watcher reads', () => {
       200,
       {
         repos: [
-          { repo: 'acme/docs', paused: false, clone: docs },
-          { repo: 'acme/site', paused: false, clone: null },
-          { repo: 'acme/off', paused: true, clone: null },
+          { repo: 'acme/docs', workMode: 'build', clone: docs },
+          { repo: 'acme/site', workMode: 'build', clone: null },
+          { repo: 'acme/off', workMode: 'watch', clone: null },
         ],
         findings: [],
       },
@@ -1541,7 +1537,7 @@ describe('the bench routes', () => {
 describe('the bench run routes', () => {
   it('plans a bench run of the picks with cedarloom bench run --dry-run --json in the clone, starts it there on its own, and starts none while the latest suite run runs', async () => {
     const args =
-      'bench run default --task Fix the parser --config claude:opus:high --effort medium,high --k 2 --mode flow --flow builtin/implement-review';
+      'bench run default --task Fix the parser --config claude:opus:high --effort medium,high --k 2 --mode flow --flow builtin/implement-review --review codex:gpt-5.6:high';
     const plan = {
       suite: 'default',
       tasks: ['acme/app#7'],
@@ -1564,6 +1560,7 @@ describe('the bench run routes', () => {
       k: 2,
       mode: 'flow',
       flow: 'builtin/implement-review',
+      review: 'codex:gpt-5.6:high',
     };
     expect(await send('POST', '/api/bench/plan', picks)).toEqual([200, plan]);
     expect(await send('POST', '/api/bench/run', picks)).toEqual([200, { started: true }]);

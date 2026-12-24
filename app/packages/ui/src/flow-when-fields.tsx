@@ -1,7 +1,7 @@
 import { Stack, Text, Textarea } from '@mantine/core';
 import { type ReactNode, useId, useState } from 'react';
 import { type WhenKey, whenLabels, whenPatch } from './flow-draft.ts';
-import type { FlowStep } from './flow-layout.ts';
+import type { FlowStep } from './flow-step.ts';
 import { text } from './message.ts';
 
 const linesOf = (raw: string): string[] =>
