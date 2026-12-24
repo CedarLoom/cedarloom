@@ -45,6 +45,22 @@
               "project"
             ]
           },
+          "workMode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "watch",
+                  "fix",
+                  "build"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "flowLayer": {
             "type": "string",
             "enum": [
@@ -250,6 +266,7 @@
           "builtin",
           "enabled",
           "enabledLayer",
+          "workMode",
           "flowLayer",
           "supported",
           "unsupportedReason",

@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline/promises';
 import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
 import { shortAnswerSteps } from '@cedarloom/hosts/short-answers';
 import { escaped } from '@cedarloom/shared/child';
+import { entryValue } from '@cedarloom/shared/order';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { hostRules, withoutRules } from '../doctor/branch-rules.mts';
@@ -25,9 +26,12 @@ async function asked(question: string): Promise<boolean> {
   try { return /^y(es)?$/i.test((await terminal.question(question)).trim()); } finally { terminal.close(); }
 }
 
+// An item of the plan, as its cedarloom command says it.
+const itemText = (i: Edit) => (i.name === 'config set' ? `set ${i.key.join('.')} ${JSON.stringify(i.value)}` : i.name === 'mode' ? `mode ${i.target} ${i.mode}` : i.name === 'watch add' ? `watch add ${i.target} ${i.path ?? ''}` : i.name);
+
 // The basic setup of a repository and this machine, by the plugin's setup scripts: the keys the user config lacks (agents and the model
 // roles agents.mts proposes as balanced, and with Claude Code, whose sessions the watcher starts, the repository's watch entry where
-// owner discovery misses it) and the labels the repository lacks. Prints one plan, applies it after one yes, then the warnings.
+// owner discovery misses it, in the work mode the user picks) and the labels the repository lacks. Prints one plan, applies it after one yes, then the warnings.
 async function setupCommand(command: Setup) {
   // --apply: the plan --plan saved, whose path and agents this plan takes.
   let approved: { path: string; agents: string[] | null; items: unknown; labels: unknown; hosts: unknown } | undefined;
@@ -74,6 +78,11 @@ async function setupCommand(command: Setup) {
     const named = [...Object.values(cfg.watch.owners).flatMap((o) => Object.keys(o.repos ?? {})), ...Object.keys(cfg.watch.repos)].some((r) => same(r, repo));
     const owner = Object.entries(cfg.watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
     if (!named && (!owner || (owner.workMode !== 'off' && (await ownerRepositories(repo.split('/')[0] ?? '')).some((r) => same(r.nameWithOwner, repo) && r.isFork)))) items.push({ name: 'watch add', target: repo, path: c.path });
+    // Building tickets is the user's own yes: asked while no entry sets a mode, and --yes or a saved plan never gives it.
+    if (entryValue(cfg.watch, repo, 'workMode') === undefined) {
+      if (approved || c.yes || c.plan !== undefined || !process.stdin.isTTY) steps.push(`work mode: CedarLoom works on open pull requests, a red default branch and security alerts of ${repo}; to have it build tickets marked ready too: cedarloom mode ${repo} build`);
+      else items.push({ name: 'mode', target: repo, mode: (await asked(`May CedarLoom build tickets marked ready here (${repo})? [y/N] `)) ? 'build' : 'fix' });
+    }
     const settingsFile = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'settings.json');
     const settings = readJson(settingsFile) as Doc | undefined;
     if (settings?.['statusLine'] === undefined) steps.push(`status line: add "statusLine": { "type": "command", "command": "cedarloom statusline" } to ${settingsFile}, the watcher's running jobs and your open steps`);
@@ -91,7 +100,7 @@ async function setupCommand(command: Setup) {
   console.log(`cedarloom setup: ${repo} in ${c.path}; agents: ${agents.join(', ')}`);
   // The agents with their room and both proposals; write strict's lists with config set.
   console.log(proposal.stdout.slice(0, balanced.index).trimEnd());
-  if (items.length) console.log([`user config ${userFile()}:`, ...items.map((i) => `  ${i.name === 'config set' ? `set ${i.key.join('.')} ${JSON.stringify(i.value)}` : `watch add ${repo} ${c.path}`}`)].join('\n'));
+  if (items.length) console.log([`user config ${userFile()}:`, ...items.map((i) => `  ${itemText(i)}`)].join('\n'));
   if (labels.length) console.log([`labels to create in ${repo}:`, ...labels.map((l) => `  ${l}`)].join('\n'));
   // The selected hosts the agents name, once this plan's agents are set, with no install of this version: a worker loads its host's own
   // install, which applying brings with the skills bundle, as cedarloom update at this version does.
