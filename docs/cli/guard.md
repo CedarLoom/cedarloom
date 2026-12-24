@@ -8,8 +8,8 @@ Prints whether the guard is on, and each rule with its id, what the guard does w
 
 `--json` prints `{"on", "locked", "lock", "repo", "rules"}`. `locked` says whether an administrator [locked the guard](../plugins/guard.md#lock-the-guard) for some agent on this machine; `on` is then true also where the config switches the guard off. `lock` lists each agent that has a lock as `{"agent", "state", "problems"}`: `state` is `locked`, `outdated` (it holds, with other guard code than the installed plugin), `open` (`guard.json` lets the user config switch the guard off), `faulty` or `none`. Each rule holds:
 
-- `id`, `provider`, `description` and `kind`: `pattern` (the words of the call decide), `check` (the guard looks something up) or `both`.
-- `match`: what the rule matches, a list of `{"check"}` in words.
+- `id`, `provider`, `description` and `kind`: `pattern` (the words of the call decide), `check` (code of the guard decides) or `both`.
+- `match`: what the rule matches. First `{"check"}`, all of it in words. Then the patterns the rule of a tracker holds as data, each a match by itself: `{"command", "option"}` (`option` where the command needs one), `{"route", "method"}` (any method but `GET` where none is named) or `{"mutation"}`, a GraphQL mutation. `*` stands for one word or path part, `**` for any number of path parts.
 - `action`: `refuse` or `allow`. `row`: the row of `actions` that decides it, or null.
 - `reason`: what the refusal tells the session to do. `logs`: which passing calls it logs, or null.
 - `lifts`: the rules an `allow` lifts. `layer`: the config layer that sets the rule. `state`: `on`, `off`, `changed` or `locked`.

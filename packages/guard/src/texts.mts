@@ -1,10 +1,11 @@
 // What each rule of the guard says, and the refusal it gives. A forge's texts stand in its guard module, which only a command that reaches the forge loads.
 import { shown } from '@cedarloom/config/guard-names';
+import type { Pattern } from '@cedarloom/config/guard-patterns';
 import { PROVIDER_RULES, type RuleId, type RuleProvider, type RuleText, type RuleTexts } from '@cedarloom/config/guard-rules';
 import { TEXTS as cedarloom } from './cedarloom.mts';
 import { type Forge, forge } from './forges.mts';
 import { TEXTS as git } from './git.mts';
-import { TEXTS as github } from './github.mts';
+import { PATTERNS, TEXTS as github } from './github.mts';
 
 const general: RuleTexts<'general'> = {
   'shell-budget': { description: 'a command too long or nested too deep for it to read', reason: "Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion.", match: 'A command past the limit of length or nesting the guard reads' },
@@ -24,6 +25,12 @@ export function textOf(id: RuleId): RuleText {
   const provider = providerOf(id);
   const texts: Record<string, RuleText> = OWN[provider] ?? forge(provider as Forge).TEXTS;
   return texts[id]!;
+}
+/** The patterns a rule holds as data, none for one that is code; a forge's needs its module loaded. */
+export function patternsOf(id: RuleId): Pattern[] {
+  const provider = providerOf(id);
+  const tables: Partial<Record<string, Pattern[]>> = provider === 'github' ? PATTERNS : provider in OWN ? {} : forge(provider as Forge).PATTERNS;
+  return tables[id] ?? [];
 }
 
 export type Refused = { rule: RuleId; text: string };
