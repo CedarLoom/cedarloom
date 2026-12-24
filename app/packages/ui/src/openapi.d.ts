@@ -7937,6 +7937,13 @@ export interface components {
             important: number;
             minor: number;
           };
+          items?: {
+            severity: string;
+            file: string;
+            line: number | null;
+            text: string;
+            taken: boolean;
+          }[];
         }[];
         artifacts: {
           id: string;
@@ -11891,6 +11898,13 @@ export interface components {
             important: number;
             minor: number;
           };
+          items?: {
+            severity: string;
+            file: string;
+            line: number | null;
+            text: string;
+            taken: boolean;
+          }[];
         }[];
         artifacts: {
           id: string;

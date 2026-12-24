@@ -210,6 +210,9 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
     'Waiting20 hIdle for 20 h',
   ]);
   await accessibleInBoth(page);
+  await panel.getByRole('tab', { name: 'Runs' }).click();
+  await expect(panel.getByRole('row', { name: /src\/stations\.ts:40/ }).first()).toContainText('Blocking');
+  await expect(panel.getByRole('row', { name: /src\/readings\.ts:7/ }).first()).toContainText('Rejected');
   await panel.getByRole('tab', { name: 'Artifacts' }).click();
   await expect(panel.getByRole('link', { name: 'Issue acme/site#7' })).toHaveAttribute(
     'href',

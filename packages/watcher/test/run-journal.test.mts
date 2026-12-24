@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -27,6 +27,12 @@ const ended = (id: string, over: Partial<Ended> = {}): Ended => ({ event: 'ended
 const tasks = () => (existsSync(join(dir, 'tasks.jsonl')) ? readFileSync(join(dir, 'tasks.jsonl'), 'utf8').split('\n').filter(Boolean).map((l): Ended => JSON.parse(l)) : []);
 const kinds = (id: string) => readJournal(id).events.map((e) => e.event);
 const is = <E extends JournalEvent['event']>(name: E) => (e: JournalEvent | undefined): e is Extract<JournalEvent, { event: E }> => e?.event === name;
+const findingsFile = (folder: string, blocking: number, important: number, minor: number, text = 'a defect') => {
+  const file = join(folder, `findings-${blocking}-${important}-${minor}.json`);
+  const of = (severity: string, n: number) => Array.from({ length: n }, (_, i) => ({ id: `${severity}-${i}`, severity, file: 'README.md', line: 2, text, taken: true }));
+  writeFileSync(file, JSON.stringify([...of('Blocking', blocking), ...of('Important', important), ...of('Minor', minor)]));
+  return file;
+};
 // Starts job's run as a poll does, against the takes on disk now.
 const startRun = (j: Job, step: string) => runStarted(j, step, [j], readActiveTakes());
 const quiet = <T,>(f: () => T) => { const log = console.log; console.log = () => {}; try { return f(); } finally { console.log = log; } };
@@ -132,7 +138,7 @@ test("run journal: the verdicts a job's reviews wrote are recorded at its end, e
   const review = fileURLToPath(new URL('../../../plugins/cedarloom/skills/workflow/scripts/review.mts', import.meta.url));
   const home = mkdtempSync(join(root, 'home-'));
   const verdict = (...args: string[]) => spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'elevated', ...args], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home } });
-  const first = verdict('--reviewer', 'opus', '--findings', '1,0,2');
+  const first = verdict('--reviewer', 'opus', '--findings', findingsFile(home, 1, 0, 2));
   assert.equal(first.status, 0, first.stderr);
   const line = JSON.parse(first.stdout);
   // The rule of the default elevated gates (packages/config/src/flow.mts), so a change to the hash's input shows.
@@ -140,9 +146,9 @@ test("run journal: the verdicts a job's reviews wrote are recorded at its end, e
   assert.equal(verdict('--reviewer', 'neon', '--round', '1', '--void').status, 0);
   // The file stays out of the worker's commits; a usage error writes nothing.
   assert.equal(git('status', '--porcelain').trim(), '');
-  assert.equal(verdict('--reviewer', 'x', '--void', '--findings', '0,0,0').status, 2);
+  assert.equal(verdict('--reviewer', 'x', '--void', '--findings', findingsFile(home, 0, 0, 0)).status, 2);
   assert.equal(verdict('--reviewer', 'a\u001b[2Jb', '--void').status, 2);
-  assert.equal(verdict('--reviewer', 'x', '--void', '--findings', 'bad').status, 2);
+  assert.equal(verdict('--reviewer', 'x', '--findings', 'missing.json').status, 2);
   const forged = [
     { ...line, reviewer: 'other tree', treeSha: 'a'.repeat(40) },
     { ...line, reviewer: 'other head', headSha: 'b'.repeat(40) },
@@ -179,7 +185,7 @@ test("run journal: the verdicts a job's reviews wrote are recorded at its end, e
   assert.equal(readJournal('review').events.filter((e) => e.event === 'verdict.recorded').length, 0);
 });
 
-test('run journal: verdict recorded raised: a verdict line with raised counts records them beside the taken ones', () => {
+test("run journal: a verdict's finding texts stay in the run journal: the task record, the reports and the run listing hold counts alone", async () => {
   const worktree = mkdtempSync(join(root, 'wt-r-'));
   const git = initRepo(worktree);
   git('checkout', '-qb', 'feature');
@@ -187,15 +193,22 @@ test('run journal: verdict recorded raised: a verdict line with raised counts re
   git('commit', '-qam', 'change');
   const review = fileURLToPath(new URL('../../../plugins/cedarloom/skills/workflow/scripts/review.mts', import.meta.url));
   const home = mkdtempSync(join(root, 'home-'));
-  const verdict = (...args: string[]) => spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'elevated', '--reviewer', 'opus', ...args], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home } });
-  assert.equal(verdict('--findings', '0,1,0', '--raised', '1,1,2').status, 0);
-  assert.equal(verdict('--round', '1', '--findings', '0,0,0').status, 0);
+  const file = findingsFile(home, 0, 1, 2, 'SENTINEL-TEXT');
+  const verdict = spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'elevated', '--reviewer', 'opus', '--findings', file], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home } });
+  assert.equal(verdict.status, 0, verdict.stderr);
   const r = job('raised', { worktree });
   startRun(r, 'build');
   assert.ok(quiet(() => runEnded(r, ended('raised'), false)));
   const recorded = readJournal('raised').events.filter(is('verdict.recorded'));
-  assert.deepEqual(recorded.map((e) => [e.findings, e.raised]), [[{ blocking: 0, important: 1, minor: 0 }, { blocking: 1, important: 1, minor: 2 }], [{ blocking: 0, important: 0, minor: 0 }, undefined]]);
-  assert.deepEqual(tasks().find((e) => e.job === 'raised')!.reviews, [{ reviewer: 'opus', raised: 4, taken: 1 }, { reviewer: 'opus', raised: null, taken: 0 }]);
+  assert.deepEqual(recorded.map((e) => [e.findings, e.raised, e.items?.map((f) => f.text)]), [[{ blocking: 0, important: 1, minor: 2 }, { blocking: 0, important: 1, minor: 2 }, ['SENTINEL-TEXT', 'SENTINEL-TEXT', 'SENTINEL-TEXT']]]);
+  assert.deepEqual(tasks().find((e) => e.job === 'raised')!.reviews, [{ reviewer: 'opus', raised: 3, taken: 3 }]);
+  // Every file of the watcher's state outside the run folders, and what `run list` prints.
+  const leaked = (readdirSync(dir, { recursive: true, encoding: 'utf8' })).filter((name) => !name.startsWith('runs') && statSync(join(dir, name)).isFile() && readFileSync(join(dir, name), 'utf8').includes('SENTINEL'));
+  assert.deepEqual(leaked, []);
+  const listed = spawnSync(process.execPath, [fileURLToPath(new URL('../src/run-show.mts', import.meta.url)), 'list', '--since', '3650d', '--json'], { encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home } });
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.match(listed.stdout, /"runId":"raised"|"runId": "raised"/);
+  assert.doesNotMatch(listed.stdout, /SENTINEL/);
 });
 
 test("run journal: a flow run's step job names its flow, step and verdicts, and a fix step the findings since the fix before it, else the step that sent it back", () => {

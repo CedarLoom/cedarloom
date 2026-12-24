@@ -12,6 +12,13 @@ import { type Risk } from '@cedarloom/shared/ranks';
 export const VERDICTS = '.cedarloom/verdicts.jsonl';
 export const VERDICT_VALUES = ['pass', 'fail', 'needs-human', 'void'] as const;
 export type Findings = { blocking: number; important: number; minor: number };
+export const SEVERITIES = ['Blocking', 'Important', 'Minor'] as const;
+// One finding of a review. key: its identity over rounds (review.mts verdict). Its text stays in the run journal of this machine: task
+// records, reports and exports keep only counts.
+export type Finding = { key: string; id: string; severity: (typeof SEVERITIES)[number]; file: string; line: number | null; text: string; taken: boolean };
+// The most findings a verdict holds, and the most characters of each one's text.
+export const MAX_FINDINGS = 50;
+export const MAX_FINDING_TEXT = 200;
 export type Verdict = {
   at: string;
   reviewer: string;
@@ -25,6 +32,9 @@ export type Verdict = {
   findings?: Findings;
   // What the reviewers raised, of which findings holds what the session took.
   raised?: Findings;
+  // The findings findings and raised count, and how many of them were left out past MAX_FINDINGS.
+  items?: Finding[];
+  cut?: number;
 };
 
 // A time as review.mts writes it (Date.toISOString).
@@ -33,9 +43,21 @@ const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const HASH = /^[0-9a-f]{64}$/;
 // A reviewer's name: one line without control or format characters, which a terminal would run.
 export const REVIEWER = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,200}$/u;
-const KEYS = new Set(['at', 'reviewer', 'round', 'verdict', 'reason', 'headSha', 'treeSha', 'baseSha', 'ruleHash', 'findings', 'raised']);
+const KEYS = new Set(['at', 'reviewer', 'round', 'verdict', 'reason', 'headSha', 'treeSha', 'baseSha', 'ruleHash', 'findings', 'raised', 'items', 'cut']);
 const count = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 const isFindings = (f: unknown): f is Findings => typeof f === 'object' && f !== null && !Array.isArray(f) && Object.keys(f).length === 3 && ['blocking', 'important', 'minor'].every((k) => count((f as Record<string, unknown>)[k]));
+const FINDING_KEYS = 'file,id,key,line,severity,taken,text';
+export const FINDING_ID = /^[\w.-]{1,40}$/;
+// A file of the repository: relative, without control characters and without a step up.
+export const isFindingFile = (v: unknown): v is string => typeof v === 'string' && /^(?!\/)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,300}$/u.test(v) && !v.split('/').includes('..');
+const isFinding = (v: unknown): v is Finding => {
+  if (typeof v !== 'object' || v === null || Object.keys(v).sort().join() !== FINDING_KEYS) return false;
+  const f = v as Record<string, unknown>;
+  return typeof f['key'] === 'string' && /^[0-9a-f]{16}$/.test(f['key']) && typeof f['id'] === 'string' && FINDING_ID.test(f['id'])
+    && (SEVERITIES as readonly unknown[]).includes(f['severity']) && isFindingFile(f['file']) && (f['line'] === null || (count(f['line']) && f['line'] > 0))
+    && typeof f['text'] === 'string' && Array.from(f['text']).length <= MAX_FINDING_TEXT && /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u.test(f['text']) && typeof f['taken'] === 'boolean';
+};
+export const isFindingList = (v: unknown): v is Finding[] => Array.isArray(v) && v.length <= MAX_FINDINGS && v.every(isFinding);
 // A finding's total: a review.findings step may raise a taken finding's severity, so raised and taken compare as totals.
 export const total = (f: Findings): number => f.blocking + f.important + f.minor;
 
@@ -67,6 +89,8 @@ export function parseVerdict(line: string): Verdict | string {
     if (f === undefined) return 'raised without findings';
     if (total(r) < total(f)) return 'raised is fewer findings than taken';
   }
+  if (v['items'] !== undefined && (f === undefined || !isFindingList(v['items']))) return `items is no list of at most ${MAX_FINDINGS} findings with counts`;
+  if (v['cut'] !== undefined && (v['items'] === undefined || !count(v['cut']))) return 'cut is no count of findings left out of items';
   if (v['verdict'] === 'needs-human') {
     if (typeof v['reason'] !== 'string' || !REVIEWER.test(v['reason']) || f !== undefined) return 'needs-human requires a one-line reason and no counts';
   } else if (v['reason'] !== undefined || v['verdict'] !== verdictOf(f ?? null)) return `verdict ${String(v['verdict'])} does not match its findings`;

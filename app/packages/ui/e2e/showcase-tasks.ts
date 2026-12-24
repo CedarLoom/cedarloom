@@ -559,6 +559,36 @@ export const taskRuns = TaskRuns.parse({
           current: false,
           findings: { blocking: 0, important: 1, minor: 1 },
           raised: { blocking: 0, important: 2, minor: 2 },
+          items: [
+            {
+              severity: 'Important',
+              file: 'src/stations.ts',
+              line: 42,
+              text: 'A retired station is looked up twice, so it can change between the reads.',
+              taken: true,
+            },
+            {
+              severity: 'Minor',
+              file: 'test/stations.test.ts',
+              line: 18,
+              text: 'The test names the old status code.',
+              taken: true,
+            },
+            {
+              severity: 'Important',
+              file: 'src/readings.ts',
+              line: 88,
+              text: 'The page size has no upper bound.',
+              taken: false,
+            },
+            {
+              severity: 'Minor',
+              file: 'README.md',
+              line: null,
+              text: 'The status code is not documented.',
+              taken: false,
+            },
+          ],
         },
       ],
     },
@@ -583,6 +613,15 @@ export const taskRuns = TaskRuns.parse({
           current: true,
           findings: { blocking: 0, important: 0, minor: 0 },
           raised: { blocking: 0, important: 0, minor: 1 },
+          items: [
+            {
+              severity: 'Minor',
+              file: 'src/stations.ts',
+              line: 44,
+              text: 'The comment repeats the line below it.',
+              taken: false,
+            },
+          ],
         },
         {
           step: 'fix',

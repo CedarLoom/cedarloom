@@ -2631,6 +2631,7 @@
         }
       ]
     ],
+    "ui.runs.taken": [["taken", "select", { "true": ["Taken"], "other": ["Rejected"] }]],
     "ui.runs.verdict": [
       ["verdict", "select", { "pass": ["Pass"], "fail": ["Fail"], "void": ["Void"], "other": [["verdict"]] }]
     ],
@@ -3100,6 +3101,7 @@
           "owner": ["Owner time, apart from agent time"],
           "steps": ["Steps of its runs"],
           "verdicts": ["Review verdicts"],
+          "findings": ["Review findings"],
           "artifacts": ["Files its runs recorded"],
           "templates": ["Runs per template"],
           "other": [["section"]]
