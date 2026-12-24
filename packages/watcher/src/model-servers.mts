@@ -96,7 +96,7 @@ export type PlanInput = {
   pools: ServerPools;
   // The serverIdOf of each running job (busyServers).
   busy: ReadonlySet<string>;
-  // Keeps special roles off every server (the analysis, red fixes, critical work, retries, judges, continueLimited, capped worktrees).
+  // Keeps special roles off every server (the Claude-only analysis, red fixes, critical work, retries, judges, continueLimited, capped worktrees).
   noModelServer?: boolean;
   now?: number;
 };

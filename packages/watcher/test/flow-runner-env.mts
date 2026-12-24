@@ -106,8 +106,10 @@ export const { ruleHashOf, VERDICTS } = await import('@cedarloom/config/verdict'
 export const { AGENT_LINE } = await import('@cedarloom/shared/thread');
 export const { flowEnded } = await import('../src/issues.mts');
 export const { keptAt } = await import('../src/runs/end.mts');
+export const { fireTriggers } = await import('../src/trigger-runner.mts');
 export const { unapproved } = await import('../src/runs/trust.mts');
-export const { runsBehind } = await import('../src/records/flow-runs.mts');
+export const { flowRunsOf, runsBehind } = await import('../src/records/flow-runs.mts');
+export const { mergeHead } = await import('../src/runs/facts.mts');
 export const { journalPath } = journal;
 export const watcher = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(watcher, { recursive: true });
