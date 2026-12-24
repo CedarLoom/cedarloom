@@ -133,6 +133,20 @@ test('cli: doctor guard: a guard failure of the last 7 days fails the check, an 
   assert.equal(row({ at: ago(8), agent: 'codex', cause: 'no import' }), 'pass');
 });
 
+test('cli: doctor guard: a kept failure passes once the guard of that agent\'s install runs, and fails while it does not', () => {
+  const { home, cli } = setup('{}');
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  writeFileSync(join(state, 'guard-failure.json'), JSON.stringify({ at: new Date().toISOString(), agent: 'claude', cause: 'no import' }));
+  const status = () => JSON.parse(cli('doctor', '--json').stdout).checks.find((x: { id: string }) => x.id === 'guard').status;
+  assert.equal(status(), 'pass');
+  const folder = copyPlugin(join(home, 'copy'));
+  writeFileSync(join(folder, '../../packages/guard/src/guard-core.mts'), "throw new Error('no import');");
+  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
+  writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
+  assert.equal(status(), 'fail');
+});
+
 test('cli: doctor and status say where no administrator locked the guard', () => {
   const { home, cli } = setup('{}');
   const run = cli.env({ PATH: `${join(home, 'none')}:/usr/bin:/bin` });
