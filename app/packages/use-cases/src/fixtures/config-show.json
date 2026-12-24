@@ -201,18 +201,7 @@
       "scopes": ["user", "owner", "local"],
       "project": null,
       "offWins": false,
-      "parts": [
-        {
-          "key": "bench.auto",
-          "value": false,
-          "default": false,
-          "layer": "default",
-          "model": true,
-          "scopes": ["user"],
-          "project": null,
-          "offWins": false
-        }
-      ]
+      "parts": []
     },
     "kaizen": {
       "key": "features.kaizen",

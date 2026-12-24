@@ -85,7 +85,7 @@ export const featuresOf = (on: boolean, layer: string) => ({
       model: true,
       scopes: [...OWNER_SCOPES],
       project: null,
-      parts: [autoPart('bench.auto', USER_SCOPE, null)],
+      parts: [],
     }),
   },
 });
