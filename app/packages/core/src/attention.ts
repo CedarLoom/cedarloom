@@ -74,7 +74,7 @@ const gaveUp = (tasks: TaskRecords, { failedTaskHours }: AttentionThresholds, no
       red('attention.task-gave-up', { task: taskRef(task), outcome: task.outcome, reason: failureReason(task) }),
     );
 
-// The watcher check and owner step repeat the overview's stopped watcher, a needs-owner step a pull request it flags.
+// The watcher check and owner step repeat the overview's stopped watcher, a needs-human step a pull request it flags.
 const WATCHER = 'watcher';
 
 const checkItems = (setup: SetupChecks, status: 'fail' | 'warn', stopped: boolean): Finding[] =>
@@ -107,7 +107,7 @@ const ownerItems = (overview: AttentionReads['overview'], steps: OwnerSteps | nu
   );
   const flagged = new Set(pulls.map(({ pull }) => pull.toLowerCase()));
   const repeated = ({ kind, target }: OwnerSteps['steps'][number]): boolean =>
-    (stopped && kind === WATCHER) || (kind === 'needs-owner' && flagged.has(target.toLowerCase()));
+    (stopped && kind === WATCHER) || (kind === 'needs-human' && flagged.has(target.toLowerCase()));
   return [
     ...pulls.map((params) => amber('attention.pull-needs-owner', params)),
     ...(steps?.steps ?? [])

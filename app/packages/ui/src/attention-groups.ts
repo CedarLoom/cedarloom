@@ -167,7 +167,7 @@ const stepRow = (item: Finding, pullTitles: ReadonlyMap<string, string>): Classi
   const prTitle = target === '' ? null : (pullTitles.get(target.toLowerCase()) ?? null);
   if (kind === 'owner-issue') return ownerIssueRow(item, target, reason);
   if (kind === 'merge') return mergeStepRow(item, target, reason, prTitle);
-  if (kind === 'needs-owner') return pullNeedsOwnerRow(item, target, reason, prTitle);
+  if (kind === 'needs-human') return pullNeedsOwnerRow(item, target, reason, prTitle);
   return {
     kind: 'owner-step',
     row: {
