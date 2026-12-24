@@ -36,7 +36,7 @@ const keys = (value: unknown): string[] => (value && typeof value === 'object' ?
 // refuse it; fields: the body's members, of whose variables the names count as input fields, and variables the guard cannot decode
 // (HTTPie's variables[input][x]=) leave it unread; own: the query and the body's raw text, read for label names.
 export function linearApiCategory({ method, endpoint, fields, unread, own, query }: ApiRequest, _command: string, allow: boolean) {
-  if (routeIn(PATTERNS['linear-admin'], method, endpoint.split('/'))) return 'linear-admin';
+  if (routeIn(PATTERNS['linear-admin'], method, endpoint)) return 'linear-admin';
   if (endpoint.startsWith('/oauth')) return null;
   if (unread || fields.some((f) => /^variables\W/.test(f) && !f.startsWith('variables='))) return 'graphql-unread';
   const variables = fields.filter((f) => f.startsWith('variables=')).flatMap((f) => {

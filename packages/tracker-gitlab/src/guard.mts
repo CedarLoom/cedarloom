@@ -3,7 +3,7 @@
 // text sent there is read for the quick actions that merge, release, remove or set labels, and one the guard cannot read is refused.
 import { type ApiRequest, decode, filled, optionValues, ownerLabel, positionals, quickCategory, riskLabelIn, token, unescape } from '@cedarloom/config/guard-calls';
 import { FILLED, filledWrite, headerMethods, withOverride, held } from '@cedarloom/config/guard-names';
-import { commandIn, commands, mutationIn, mutations, type Patterns, routeIn, routes } from '@cedarloom/config/guard-patterns';
+import { commandIn, commands, mutationIn, mutations, pathOf, type Patterns, routeIn, routes } from '@cedarloom/config/guard-patterns';
 import { type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
 
 // What each rule says, by its id (packages/guard/src/texts.mts).
@@ -155,7 +155,8 @@ export function gitlabApiCategory({ method: sent, endpoint, fields, input, unrea
   const from = owner ? 2 : 0;
   const find = (name: string) => parts.indexOf(name, from);
   // The patterns read the id as :id, so a project or group named as a route is none.
-  const matches = (id: keyof typeof PATTERNS) => routeIn(PATTERNS[id], method, owner ? parts.map((p, k) => (k === 1 ? ':id' : p)) : parts);
+  const route = pathOf(owner ? parts.map((p, k) => (k === 1 ? ':id' : p)) : parts);
+  const matches = (id: keyof typeof PATTERNS) => routeIn(PATTERNS[id], method, route);
   if (method === 'GET' || method === 'HEAD') {
     // A pipeline's variables; and a project list, which prints runner registration tokens unless simple=true.
     const variables = parts.some((p, k) => k >= from && p === 'variables' && parts[k - 2] === 'pipelines');

@@ -7,7 +7,7 @@ import { removalOkFor } from '@cedarloom/config/hook-settings';
 import { gitProgram, program as onPath } from '@cedarloom/shared/git';
 import { type ApiRequest, optionValues, ownerLabel, ownersRead, positionals, readyLabel, riskLabelIn, token } from '@cedarloom/config/guard-calls';
 import { FILLED, filledWrite, headerMethods, heldEdit, withOverride, held } from '@cedarloom/config/guard-names';
-import { commandIn, commands, mutationIn, mutations, type Patterns, routeIn, routes } from '@cedarloom/config/guard-patterns';
+import { commandIn, commands, mutationIn, mutations, pathOf, type Patterns, routeIn, routes } from '@cedarloom/config/guard-patterns';
 import { type RuleId, RULES, type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
 import { lookup } from './lookups.mts';
 
@@ -272,13 +272,14 @@ function routeCategory({ method, endpoint, fields, input, unread, own: sentText,
     if ((parts.length === 4 || issue || parts[5] === 'labels') && (labelsUnread || ownerLabel(sent.map((f) => f.value)))) return 'github-owner-label';
     if ((parts.length === 4 || issue || parts[5] === 'labels') && readyLabel(sent.map((f) => f.value))) return 'github-ready';
   }
-  const admin = routeIn(PATTERNS['github-admin'], method, parts) ? 'github-admin' : null;
+  const path = pathOf(parts);
+  const admin = routeIn(PATTERNS['github-admin'], method, path) ? 'github-admin' : null;
   if (parts[0] !== 'repos') return admin;
   const [first, second] = parts.slice(3);
   // A label renamed to an owner's label puts it on every issue and pull request that carries the label.
   if (first === 'labels' && second !== undefined && (input || ownerLabel(fields.filter((f) => f.startsWith('new_name=')).map((f) => f.slice('new_name='.length))))) return 'github-owner-label';
   if (first === 'labels' && second !== undefined && readyLabel(fields.filter((f) => f.startsWith('new_name=')).map((f) => f.slice('new_name='.length)))) return 'github-ready';
-  if (routeIn(PATTERNS['github-merge'], method, parts) || (first === 'pulls' && parts.includes('dismissals'))) return 'github-merge';
+  if (routeIn(PATTERNS['github-merge'], method, path) || (first === 'pulls' && parts.includes('dismissals'))) return 'github-merge';
   // A release names its tag in tag_name where it is created; another write of one, and a body from --input, name none.
   if ((first === 'releases' && second !== 'generate-notes') && held('github-release', parts.length === 4 && method === 'POST' && !input ? plainTag(fieldValue(fields, 'tag_name')) : undefined)) return 'github-release';
   if (first === 'git' && (second === 'refs' || second === 'tags')) {

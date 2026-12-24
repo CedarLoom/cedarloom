@@ -3,7 +3,7 @@
 // guard cannot read (a REST transition id) counts as one that may close the work item as Won't Do.
 import { type ApiRequest, decode, holdsOwnerLabel, optionValues, ownerLabel, positionals, riskLabelIn } from '@cedarloom/config/guard-calls';
 import { FILLED } from '@cedarloom/config/guard-names';
-import { commandIn, commands, type Patterns, routeIn, routes } from '@cedarloom/config/guard-patterns';
+import { commandIn, commands, pathOf, type Patterns, routeIn, routes } from '@cedarloom/config/guard-patterns';
 import { type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
 
 // What each rule says, by its id (packages/guard/src/texts.mts).
@@ -103,7 +103,7 @@ export function jiraApiCategory({ method, endpoint, fields, input, own }: ApiReq
     try { type = typed === undefined ? undefined : (JSON.parse(typed) as { name?: unknown } | null)?.name; } catch { type = undefined; }
     if (input || typeof type !== 'string' || closing([type])) return 'jira-removal';
   }
-  return routeIn(PATTERNS['jira-admin'], method, ['rest', 'api', 'latest', ...parts]) ? 'jira-admin' : null;
+  return routeIn(PATTERNS['jira-admin'], method, pathOf(['rest', 'api', 'latest', ...parts])) ? 'jira-admin' : null;
 }
 
 // The endpoint of a request to a path as written and its query string where it is Jira's REST API, else null: from rest/api/2, 3 or

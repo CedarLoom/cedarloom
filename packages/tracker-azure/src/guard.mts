@@ -3,7 +3,7 @@
 // which reads az rest too). Azure DevOps has no consent label, so a work item removal or description edit needs actions.removals to pass it.
 import { type ApiRequest, decode, ownerLabel, positionals, riskLabelIn } from '@cedarloom/config/guard-calls';
 import { FILLED, held } from '@cedarloom/config/guard-names';
-import { commandIn, commands, type Patterns, routeIn, routes } from '@cedarloom/config/guard-patterns';
+import { commandIn, commands, pathOf, type Patterns, routeIn, routes } from '@cedarloom/config/guard-patterns';
 import { type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
 
 // What each rule says, by its id (packages/guard/src/texts.mts).
@@ -133,7 +133,8 @@ export function azureApiCategory({ method, endpoint, fields, input, own }: ApiRe
   const parts = path.split('/').filter(Boolean).map((p) => decode(p).toLowerCase());
   parts.splice(0, parts.indexOf('_apis') + 1);
   const [area = '', resource = ''] = parts;
-  const matches = (id: keyof typeof PATTERNS) => routeIn(PATTERNS[id], method, ['_apis', ...parts]);
+  const route = pathOf(['_apis', ...parts]);
+  const matches = (id: keyof typeof PATTERNS) => routeIn(PATTERNS[id], method, route);
   if (matches('azure-token')) return 'azure-token';
   if (method === 'GET' || method === 'HEAD') return null;
   const values = fields.map((f) => ({ key: f.slice(0, Math.max(0, f.indexOf('='))).toLowerCase(), value: f.slice(f.indexOf('=') + 1) }));

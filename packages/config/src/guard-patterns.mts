@@ -36,28 +36,34 @@ export const commandIn = (patterns: Pattern[], words: string[], options: string[
   && p.command.split(' ').every((glob, i) => Boolean(words[i]) && fits(glob, words[i]!))
   && (p.option === undefined || options.some((option) => fits(p.option!, option))));
 
-/** Whether a request, its path as decoded parts, matches a pattern. A slash inside a part, such as an encoded project path, splits none. */
-export function routeIn(patterns: Pattern[], method: string, parts: string[]) {
-  const path = parts.map((part) => part.replaceAll('/', '%2f')).join('/'), verb = method === 'HEAD' ? 'GET' : method;
-  return patterns.some((p) => 'route' in p && (p.method === undefined ? verb !== 'GET' : fits(p.method, verb)) && fits(p.route, p.route.endsWith('/**') ? `${path}/` : path));
+// What was found in each path and text, kept as long as the process, which judges one tool call: a call may send one path many times, once for
+// each method its headers name, and every request is judged on the text of the whole command too.
+const paths = new Map<string, Map<string, boolean>>();
+const reads = new Map<string, { words: Set<string>; found: Map<Pattern[], boolean> }>();
+
+/** The path of decoded parts as routeIn reads it: a slash inside a part, such as an encoded project path, splits none. */
+export const pathOf = (parts: string[]) => parts.map((part) => (part.includes('/') ? part.replaceAll('/', '%2f') : part)).join('/');
+/** Whether a request, its path from pathOf, matches a pattern. */
+export function routeIn(patterns: Pattern[], method: string, path: string) {
+  const verb = method === 'HEAD' ? 'GET' : method;
+  const found = paths.get(path) ?? new Map<string, boolean>();
+  paths.set(path, found);
+  return patterns.some((p) => {
+    if (!('route' in p) || !(p.method === undefined ? verb !== 'GET' : fits(p.method, verb))) return false;
+    const hit = found.get(p.route) ?? fits(p.route, p.route.endsWith('/**') ? `${path}/` : path);
+    found.set(p.route, hit);
+    return hit;
+  });
 }
 
-// The last texts read, each with its words and what the tables of patterns found in them: every request of a command is judged on the whole command too.
-const reads = new Map<string, { words: Set<string>; found: Map<Pattern[], boolean> }>();
 function read(text: string) {
   const known = reads.get(text) ?? { words: new Set(text.match(/\w+/g)), found: new Map<Pattern[], boolean>() };
-  reads.delete(text);
   reads.set(text, known);
   return known;
 }
 /** Whether GraphQL texts hold a mutation a pattern names: a name counts anywhere in them, so nothing before its arguments hides it. */
 export function mutationIn(patterns: Pattern[], texts: string[]) {
   const all = texts.map(read);
-  // The texts of this request are the newest, so they stay, the whole command among them.
-  for (const text of reads.keys()) {
-    if (reads.size <= texts.length + 10) break;
-    reads.delete(text);
-  }
   return all.some(({ words }) => words.has('mutation')) && all.some(({ words, found }) => {
     const hit = found.get(patterns) ?? patterns.some((p) => 'mutation' in p && (words.has(p.mutation) || (p.mutation.includes('*') && [...words].some((word) => fits(p.mutation, word)))));
     found.set(patterns, hit);

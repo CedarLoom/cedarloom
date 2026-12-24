@@ -3,7 +3,7 @@
 // read; a label or issue body the guard cannot read is refused where it is set.
 import { type ApiRequest, decode, optionValues, ownerLabel, positionals, riskLabelIn } from '@cedarloom/config/guard-calls';
 import { FILLED, filledWrite, headerMethods, withOverride, held } from '@cedarloom/config/guard-names';
-import { commandIn, commands, type Patterns, routeIn, routes } from '@cedarloom/config/guard-patterns';
+import { commandIn, commands, pathOf, type Patterns, routeIn, routes } from '@cedarloom/config/guard-patterns';
 import { type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
 
 // What each rule says, by its id (packages/guard/src/texts.mts).
@@ -100,7 +100,8 @@ export function giteaApiCategory({ method, endpoint, fields, input }: ApiRequest
   if (named('sudo').length) return 'gitea-admin';
   if (filledWrite(method, endpoint)) return 'api-path-unread';
   if (method === 'GET' || method === 'HEAD') return null;
-  const matches = (id: keyof typeof PATTERNS) => routeIn(PATTERNS[id], method, parts);
+  const route = pathOf(parts);
+  const matches = (id: keyof typeof PATTERNS) => routeIn(PATTERNS[id], method, route);
   if (matches('gitea-token')) return 'gitea-token';
   // Project workflows add labels by id.
   const project = parts[0] === 'repos' ? 3 : parts[0] === 'orgs' ? 2 : parts[0] === 'user' ? 1 : -1;
