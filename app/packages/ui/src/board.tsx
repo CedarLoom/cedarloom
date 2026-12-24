@@ -4,10 +4,10 @@ import { Link } from '@tanstack/react-router';
 import { Hand } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
-import { type BoardMatrixData, boardMatrix, boardRefs } from './board-matrix.ts';
+import { type BoardMatrixData, boardMatrix, boardRefs, partialMatrix } from './board-matrix.ts';
 import { BoardMatrix } from './board-matrix.tsx';
 import { WithFindings } from './findings.tsx';
-import { type Answered, dataOf, Failed, failureOf, Shown, useAnswer } from './load.tsx';
+import { type Answered, dataOf, Failed, failureOf, Shown, useAnswer, useRowsFirst } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Scoped } from './repo-scope.tsx';
@@ -80,7 +80,7 @@ const joined = (
   };
 };
 
-// The owner's steps badge once loaded, an alert when its read failed, or nothing while it loads.
+// The owner's steps badge once all are read, an alert when that read failed, or the badge's empty place until then.
 const stepsSlot = (
   todo: Schemas['OwnerSteps'] | null,
   failure: string | null,
@@ -90,13 +90,25 @@ const stepsSlot = (
   if (todo !== null) {
     return <StepsLink count={todo.steps.filter(({ target }) => target === '' || keep(target)).length} />;
   }
-  return failure === null ? null : <Failed message={failure} focus={false} again={again} />;
+  return failure === null ? (
+    <span className="badge board-steps" style={{ visibility: 'hidden' }}>
+      {text('ui.board.steps', { count: 0 })}
+    </span>
+  ) : (
+    <Failed message={failure} focus={false} again={again} />
+  );
 };
 
 // The reads the board's tasks are built from beside the task records. Home and Health read the overview, Queue the start
 // order: the board and a task's page share their answers.
 const useBoardReads = (client: Api) => ({
-  overviewRead: useAnswer(['overview'], () => client.GET('/api/overview'), REFRESH_MS),
+  overviewRead: useRowsFirst(['overview'], {
+    request: () => client.GET('/api/overview'),
+    rows: () => client.GET('/api/overview/rows'),
+    some: ({ inProgress, pullRequests, ready }) =>
+      inProgress.length + pullRequests.length > 0 || ready.some(({ issues }) => issues.length > 0),
+    every: REFRESH_MS,
+  }),
   queueRead: useAnswer(['queue'], () => client.GET('/api/queue'), REFRESH_MS),
   journal: dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS).answered),
 });
@@ -111,7 +123,7 @@ export const useBoardMatrix = (client: Api, tasks: readonly Task[]): BoardMatrix
   const overview = dataOf(overviewRead.answered);
   const queue = dataOf(queueRead.answered);
   if (overview === null || queue === null) return null;
-  return boardMatrix(overview, { queue, tasks, journal, now });
+  return (overviewRead.partial ? partialMatrix : boardMatrix)(overview, { queue, tasks, journal, now });
 };
 
 /** Repository-by-state task matrix across the watched repositories, with worker slots and a task detail side panel. */
@@ -129,12 +141,15 @@ export const Board = ({ client }: { client: Api }): ReactNode => {
   const todoFailure = failureOf(todoRead.answered);
   const steps = todo?.steps ?? [];
   const tasks = dataOf(tasksRead.answered)?.tasks ?? null;
+  const { partial } = overviewRead;
+  const matrixOf = partial ? partialMatrix : boardMatrix;
+  const answered = joined(overviewRead.answered, queueRead.answered);
   return (
-    <Shown answered={joined(overviewRead.answered, queueRead.answered)} again={again} reads="pulls">
+    <Shown answered={answered} again={again} partial={partial} reads="pulls">
       {({ overview, queue }) => (
         <Scoped refs={boardRefs(overview, queue, steps)}>
           {(keep) => {
-            const data = boardMatrix(overview, { queue, tasks, journal, now, keep });
+            const data = matrixOf(overview, { queue, tasks, journal, now, keep });
             return (
               <WithFindings
                 findings={[

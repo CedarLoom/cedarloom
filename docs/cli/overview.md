@@ -1,6 +1,6 @@
 # cedarloom overview
 
-## `cedarloom overview [--json] [--since <time>]`
+## `cedarloom overview [--json] [--since <time>] [--local]`
 
 What the watcher does, as plain tables for an 80-column terminal: long titles cut, the URL last, and the titles or the watcher's reason on an indented line under each row.
 
@@ -18,3 +18,4 @@ What the watcher does, as plain tables for an 80-column terminal: long titles cu
 - Each `inProgress` entry has the job's `branch`, `worktree` (its absolute path as its last status named it, `null` before), `metrics`, `active`, `waits` and `lastProgress` as `list --json` names them; each `pullRequests` entry has `capped`, `true` while its `cl:needs-human` comes from the stop of its worker past its usage cap, and `cap`, that cap's metric (`tokens`, `outputTokens` or `minutes`; `null` otherwise), and `review`, its review decision (`approved`, `changes_requested` or `review_required`; `null` where no review is required).
 - Each `ready` entry has `repo`, `read` and `issues`, each issue its `number`, `title`, `priority` (its `cl:p` label or `null`), `size` (the value of its body's `Size:` line or `null`), `labels` (its label names), `assignees` (the logins it is assigned to, as the GitHub issue provider reads them), `hold` (whether it has its repository's deferred label), `risk` (the risk class its body names, `elevated` without one), `goal` (its body's `Goal:` line or `null`), `done` (the first line of each Done when item, without its `Check:`); `hold` is `null` where the config's label names were not read; `blockers` (the open issues that block it, `#12` or `owner/repo#12`; `null` where the read left them unread), `blocks` (how many open issues it blocks) and `blocking` (those issues, written as `blockers` are), both `null` while the host was not read.
 - A host read of the login, pull requests, comments or labels that fails prints a warning, leaves that part empty (or `null` for `followUps`) and exits 1. A failed read of a single issue or pull request, a default branch's head or a ready issue's `blocks` prints no warning and leaves the exit status unchanged: an item or default branch not read keeps its hold, a missing title is empty, and `blocks` is `null`.
+- `--local` asks the host only for your login: the pull requests come from the watcher's last poll, at most an hour old, `merged` is empty, and what else the host gives is left out as after a failed read, without its warning.
