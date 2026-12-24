@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Rating } from '@cedarloom/extensions/directory';
 import { filesIn, loadFrom } from './folder.mts';
-import { type Install, installOf, loaderPath, type PluginAgent, pluginAgent, type Resolved, stateFolder } from './plugin.mts';
+import { agyListed, type Install, installOf, loaderPath, type PluginAgent, pluginAgent, type Resolved, stateFolder } from './plugin.mts';
 import { started } from './process.mts';
 
 export type Check = { id: string; status: 'pass' | 'warn' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string | null; installedCommit: string | null; rating: Rating | null } };
@@ -20,6 +20,7 @@ export type Machine = {
   // printed no JSON; the config check reports why.
   config: () => ReturnType<typeof started> | undefined;
   resolved: () => Promise<Resolved | undefined>;
+  agyPlugins: () => ReturnType<typeof agyListed>;
 };
 export type CheckModule = { order: number; run(machine: Machine): Check[] | Promise<Check[]> };
 
@@ -37,7 +38,7 @@ function machineHere(): Machine {
     const cfg = await config();
     try { return cfg?.status === 0 ? JSON.parse(cfg.stdout) as Resolved : undefined; } catch { return undefined; }
   });
-  return { ...(agent ? { agent } : {}), ...(own ? { own } : {}), ...(refused === undefined ? {} : { refused }), usageOff, config, resolved };
+  return { ...(agent ? { agent } : {}), ...(own ? { own } : {}), ...(refused === undefined ? {} : { refused }), usageOff, config, resolved, agyPlugins: once(agyListed) };
 }
 // Runs no model and writes no state but the branch rules read, the telemetry collector's config and the list of session profile folders an
 // accounts provider names (the hooks run on a temporary state folder):

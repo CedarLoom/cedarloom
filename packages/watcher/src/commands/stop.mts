@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { escaped } from '@cedarloom/shared/child';
 import { stamp } from '@cedarloom/shared/log';
 import { signalGroup } from '@cedarloom/shared/process-group';
-import { DIR, isUp, type Job, lead, loader, message, type Proc, readJobs, readJson, type Watcher, WATCHER, writeJobs, writeJson } from '../common.mts';
+import { DIR, isUp, type Job, lead, loader, message, type Proc, readJobs, readJson, UNCUT, type Watcher, WATCHER, writeJobs, writeJson } from '../common.mts';
 import { serversUp, stopServer } from '../model-servers.mts';
 import { readActiveTakes, stopForTake, takenOf } from '../records/takes.mts';
 import { alive, clearStopIntent, type TargetProc, writeStopIntent } from '../records/watcher-process.mts';
@@ -13,13 +13,16 @@ import { unload } from '../service.mts';
 import { endWaits, markStopped, provider } from '../starts.mts';
 import { type PlannedReason, took } from '../supervisor.mts';
 
-const STOP_WAIT = 10 * 60_000;
+const STOP_WAIT = 60_000;
+// While the watcher starts a worker, merges or pushes (uncut), calls that end within 2 minutes each (exec).
+const UNCUT_WAIT = 3 * 60_000;
 const END_REASONS = ['restart', 'update'] as const;
 
-// Ends the watcher process through its supervisor, which restarts nothing after it, waiting for a poll that runs, and with kill, kills it
-// after STOP_WAIT. Without kill a watcher still in its poll is left to end after it (`ending`): a kill mid-poll can leave a worker
-// started but not yet in jobs.json. Unloads the service start wrote (service.mts); a manager that fails it is named in service, and the
-// rest still runs.
+// Ends the watcher process through its supervisor, which restarts nothing after it, waiting for the step it runs (endIfAsked in loop.mts), and
+// with kill, kills it after STOP_WAIT, or after UNCUT_WAIT where it starts a worker, which a kill could leave running
+// but not yet in jobs.json, merges or pushes; any other step the next watcher does again, as after a crash. Without kill a watcher still in
+// its step is left to end after it (`ending`). Unloads the service start wrote (service.mts); a manager that fails it is named in service,
+// and the rest still runs.
 function endWatcher(kill: boolean, reason: PlannedReason): { watcher: 'not running' | 'stopped' | 'ending'; service?: string } {
   let service: string | undefined;
   const unloaded = () => { try { unload(DIR); } catch (e) { service = `not unloaded: ${message(e)}`; process.exitCode = 1; } };
@@ -33,7 +36,15 @@ function endWatcher(kill: boolean, reason: PlannedReason): { watcher: 'not runni
   const signal = (pid: number, name: NodeJS.Signals) => { try { process.kill(pid, name); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; } };
   signal(first.pid, 'SIGTERM');
   const pause = new Int32Array(new SharedArrayBuffer(4));
-  for (const end = Date.now() + STOP_WAIT; lead(w) && Date.now() < end;) Atomics.wait(pause, 0, 0, 1000);
+  const busy = () => { try { return w.pid !== undefined && readJson<{ pid?: number }>(UNCUT, {}).pid === w.pid; } catch { return false; } };
+  const from = Date.now();
+  let said = 0;
+  for (let limit = STOP_WAIT; lead(w); Atomics.wait(pause, 0, 0, 500)) {
+    if (kill && limit === STOP_WAIT && Date.now() - from >= limit && busy()) limit = UNCUT_WAIT;
+    if (Date.now() - from >= limit) break;
+    if (kill && said !== limit) console.error(limit === STOP_WAIT ? `the watcher finishes its current step, at most ${limit / 1000} seconds` : `it starts a worker, merges or pushes, which gets more time: at most ${(limit - STOP_WAIT) / 1000} seconds more`);
+    said = limit;
+  }
   // After the wait, so the manager has no supervisor to signal once the watcher ended; one still waiting for its watcher's poll gets
   // the manager's SIGTERM and SIGKILL, which leave that watcher running. Before a kill, which the manager would answer with a restart.
   unloaded();

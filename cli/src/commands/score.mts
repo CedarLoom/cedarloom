@@ -2,7 +2,7 @@
 import { ENTRY } from '@cedarloom/watcher/queue';
 import { repoArg, scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
-import { outputOf } from '../forward.mts';
+import { forward, outputOf } from '../forward.mts';
 import { pluginScript } from '../plugin.mts';
 import { run } from '../process.mts';
 import { printable } from '../values.mts';
@@ -16,7 +16,7 @@ function ownOf(flags: ReturnType<typeof scan>) {
   const given = (...names: string[]) => names.some((n) => flags.has(n));
   if (!given('mine', 'reason', 'note', 'try', 'wrong', 'job')) return undefined;
   const wrong = flags.one('wrong'), job = flags.one('job'), trial = flags.one('try');
-  if (given('unscored', 'since', 'repo', 'dry-run') || more.length) throw new Usage(MINE);
+  if (given('unscored', 'since', 'repo', 'dry-run', 'jsonl') || more.length) throw new Usage(MINE);
   if (wrong !== undefined || job !== undefined) {
     if (wrong === undefined || job === undefined || task !== undefined || given('mine', 'reason', 'note', 'try')) throw new Usage(WRONG);
     return { kind: 'wrong' as const, target: `${job} ${wrong}`, args: ['wrong', `--job=${job}`, `--scorer=${wrong}`] };
@@ -27,25 +27,25 @@ function ownOf(flags: ReturnType<typeof scan>) {
 }
 
 export default command({
-  help: { order: 410, text: `  score <owner/repo#n> [--dry-run] [--json]
-                                   grade one task's jobs with the rubric scorers; --dry-run: its jobs, scorers and estimated tokens, no judge call
+  help: { order: 410, text: `  score <owner/repo#n> [--dry-run] [--json | --jsonl]
+                                   grade one task's jobs with the rubric scorers; --dry-run: its jobs, scorers and estimated tokens, no judge call; --jsonl: a JSON line per task as it ends
   score <owner/repo#n> | --try <trial> --mine good|usable|bad [--reason <reason>]... [--note <text>] [--json]
                                    your own score of a finished task or a bench try; reasons: right-result, too-much-code, hard-to-read, asked-too-much, wrong-scope
   score --wrong <scorer> --job <job> [--json]
                                    the judge's verdict of that check of a job was wrong` },
   parse(args) {
-    const usage = 'score <owner/repo#n>... | --unscored [--since <number>m|h|d or a date] [--repo <owner/repo>] [--dry-run] [--json]';
-    const flags = scan(args, { unscored: {}, since: { value: 'text' }, repo: { value: 'text' }, 'dry-run': {}, mine: { value: 'plain' }, reason: { value: 'plain', multiple: true }, note: { value: 'any' }, try: { value: 'plain' }, wrong: { value: 'text' }, job: { value: 'text' }, json: {} }, usage, { max: 50 });
+    const usage = 'score <owner/repo#n>... | --unscored [--since <number>m|h|d or a date] [--repo <owner/repo>] [--dry-run] [--json | --jsonl]';
+    const flags = scan(args, { unscored: {}, since: { value: 'text' }, repo: { value: 'text' }, 'dry-run': {}, mine: { value: 'plain' }, reason: { value: 'plain', multiple: true }, note: { value: 'any' }, try: { value: 'plain' }, wrong: { value: 'text' }, job: { value: 'text' }, json: {}, jsonl: {} }, usage, { max: 50 });
     const own = ownOf(flags);
     if (own) return { name: 'score', own, json: flags.has('json') } as const;
     const targets = flags.positionals, unscored = flags.has('unscored'), repo = flags.one('repo');
     // A list of tasks or --unscored, not both; --since and --repo narrow --unscored only.
-    if (unscored === targets.length > 0 || targets.some((t) => !ENTRY.test(t)) || (!unscored && (flags.has('since') || flags.has('repo')))) throw new Usage(usage);
+    if (unscored === targets.length > 0 || targets.some((t) => !ENTRY.test(t)) || (!unscored && (flags.has('since') || flags.has('repo'))) || (flags.has('jsonl') && (flags.has('dry-run') || flags.has('json')))) throw new Usage(usage);
     if (repo !== undefined) repoArg(repo);
-    return { name: 'score', own: undefined, targets, unscored, since: flags.one('since'), repo, dryRun: flags.has('dry-run'), json: flags.has('json') } as const;
+    return { name: 'score', own: undefined, targets, unscored, since: flags.one('since'), repo, dryRun: flags.has('dry-run'), json: flags.has('json'), jsonl: flags.has('jsonl') } as const;
   },
   action: (c) => c.own && { command: `score --${c.own.kind}`, target: c.own.target },
-  run(c) {
+  async run(c): Promise<void> {
     if (c.own) {
       const out = outputOf(pluginScript('packages/monitor/src/owner-scores.mts'), c.own.args, 'the score script failed');
       if (c.json) process.stdout.write(out);
@@ -53,6 +53,7 @@ export default command({
       return;
     }
     const args = c.unscored ? ['--unscored', ...(c.since === undefined ? [] : ['--since', c.since]), ...(c.repo === undefined ? [] : ['--repo', c.repo])] : c.targets.flatMap((t) => ['--task', t]);
+    if (c.jsonl) return forward(pluginScript('packages/monitor/src/score.mts'), [...args, '--jsonl']);
     const out = run(process.execPath, [pluginScript('packages/monitor/src/score.mts'), ...args, ...(c.dryRun ? ['--dry-run'] : [])], { maxBuffer: 2 ** 30 });
     if (out.status !== 0) throw new Error(out.stderr || 'the score script failed');
     // A judge call that failed is logged and skipped: its line goes on.

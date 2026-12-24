@@ -375,7 +375,7 @@ test('improvements report: the window\'s newest row per cause, ranked by score, 
   ]);
   const r = improve(['report', '--since', '2026-11-01'], tmpdir(), home, { PATH: `${bin}:${process.env['PATH']}` });
   assert.equal(r.status, 0, r.stderr);
-  const cause = (name: string, score: number, issue: { number: number; url: string; state: string } | null, more: object = {}) => ({ cause: name, surface: 'skills/workflow/SKILL.md', runs: 2, severity: score / 2, score, proposal: true, reason: `seen in 2 runs at severity ${score / 2}`, change: `replace the line on ${name}`, issue, ...more });
+  const cause = (name: string, score: number, issue: { number: number; url: string; state: string } | null, more: object = {}) => ({ repo: null, cause: name, surface: 'skills/workflow/SKILL.md', runs: 2, severity: score / 2, score, proposal: true, reason: `seen in 2 runs at severity ${score / 2}`, change: `replace the line on ${name}`, issue, ...more });
   const out = JSON.parse(r.stdout);
   assert.deepEqual([out.causes, out.counts], [[
     cause('retries', 6, { number: 41, url: 'https://github.com/CedarLoom/cedarloom/issues/41', state: 'closed' }),

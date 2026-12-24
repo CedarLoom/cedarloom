@@ -8,7 +8,7 @@ import { escaped } from '@cedarloom/shared/child';
 import { gitSigns, hookFreeGit } from '@cedarloom/shared/git';
 import { heldRows } from '@cedarloom/shared/issue-text';
 import type { Taken } from '../choices.mts';
-import { comment, COMMIT, type Config, headChecks, labelsOf, message, ownerLabel, repositoryOf } from '../common.mts';
+import { comment, COMMIT, type Config, headChecks, labelsOf, message, ownerLabel, repositoryOf, uncut } from '../common.mts';
 import { chose, defaulted } from '../ends.mts';
 import { addedDependencies, isManifest, manifestChanges } from '../merge-checks.mts';
 import type { Pr } from '../records/pull-request.mts';
@@ -123,6 +123,7 @@ export function merge(repo: string, n: number, head: string, body: string, base:
   try {
     // An auto-merge already on is not the gate's: off first, so a later head of the author's is not merged or enqueued by it unjudged.
     if ((stacked || queue) && now.autoMerge) repositoryOf(repo).disableAutoMerge(repo, n);
+    uncut();
     if (stacked) {
       const result = repositoryOf(repo).mergeStack(repo, n, head);
       if (result === 'queued') queued = head;
@@ -208,6 +209,7 @@ export function mergeBase(clone: string, pr: Pick<Pr, 'baseRefName' | 'headRefNa
   const sign = signed || gitSigns(git);
   const commit = git('commit-tree', ...(sign ? ['-S'] : []), '-p', head, '-p', base, '-m', said, tree).trim();
   fence();
+  uncut();
   // No force: a head pushed since the fetch rejects the push.
   git('push', '--quiet', 'origin', `${commit}:refs/heads/${pr.headRefName}`);
   return commit;

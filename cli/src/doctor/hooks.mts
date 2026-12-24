@@ -103,8 +103,8 @@ async function hookRuns(agent: AgentName, folder: string, guard: boolean, rules:
   } finally { rmSync(state, { recursive: true, force: true }); }
 }
 
-async function checks({ agent: active, resolved }: Machine): Promise<Check[]> {
-  const [{ rows, folders }, listed] = await Promise.all([compare(), resolved().then((r) => r?.agents)]);
+async function checks({ agent: active, resolved, agyPlugins }: Machine): Promise<Check[]> {
+  const [{ rows, folders }, listed] = await Promise.all([compare(agyPlugins()), resolved().then((r) => r?.agents)]);
   return Promise.all((Object.entries(folders) as [AgentName, string][]).map(async ([agent, folder]) => {
     const name = agentOf(agent);
     if (Array.isArray(listed) && !listed.includes(name) && name !== active) return line(`hooks:${agent}`, null, `${agent} hooks not checked: ${name} is not in the user config's agents`);

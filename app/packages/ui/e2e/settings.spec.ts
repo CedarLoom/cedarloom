@@ -6,12 +6,11 @@ import {
   type Reply,
   viewWith,
   compared,
-  machine,
   accessibleIn,
   accessibleInBoth,
   inBothSchemes,
 } from './fixtures.ts';
-import { agentsRead, featuresOf, settingsRead, usageAnswer } from './view-fixtures.ts';
+import { agentsRead, featuresOf, settingsRead } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -296,8 +295,8 @@ test('settings: All settings shows the settings of the user config, with its sec
     'Features',
     'Agents',
     'Config',
-    'Shortcuts',
     'Extensions',
+    'Display',
   ]);
   await expect(page.getByRole('link', { name: 'Edit models in the Agents tab' })).toHaveAttribute(
     'href',
@@ -527,81 +526,4 @@ test('the view of agents edits model roles in the user config', async ({ page })
   await light.getByRole('button', { name: 'Make the change' }).click();
   await expect(light.getByRole('status')).toHaveText('Saved Light tasks in the user config.');
   expect(sent).toEqual([['/api/settings', { path: ['models', 'light'], scope: 'user', value: 'fast' }]]);
-});
-
-test('the Shortcuts view sets the work mode of a repository, shows the log lines while the status fails and leads to the Usage report view', async ({
-  page,
-}) => {
-  let sent: unknown;
-  let workMode = 'build';
-  await viewWith(
-    page,
-    {
-      ...machine,
-      'GET /api/watcher': () => [
-        502,
-        { code: 'command.failed', params: { command: 'cedarloom status', exitCode: 1, message: null } },
-      ],
-      'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode }], findings: [] }],
-      'POST /api/watcher/mode': () => {
-        workMode = 'watch';
-        return [200, { output: 'mode watch acme/site\n' }];
-      },
-      'GET /api/report': () => [200, usageAnswer],
-    },
-    '/settings?tab=shortcuts',
-  );
-  page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().endsWith('/mode')) sent = request.postDataJSON();
-  });
-  await expect(page.getByRole('alert')).toContainText('cedarloom status');
-  await expect(page.getByText('polled acme/site')).toBeVisible();
-  await expect(page.getByText('no workers')).toBeVisible();
-  const row = page.getByRole('row', { name: /acme\/site/ });
-  await expect(page.getByRole('link', { name: 'acme/docs#7' })).toBeVisible();
-  await row.getByRole('button', { name: 'Build: work mode of acme/site' }).click();
-  await expect(page.getByRole('menuitemradio', { name: /^Build/ })).toBeChecked();
-  // axe reads the colors of a menu that still fades in or out as too faint.
-  await expect(page.getByRole('menu')).toHaveCSS('opacity', '1');
-  await accessible(page);
-  await page.getByRole('menuitemradio', { name: /^Watch/ }).click();
-  await expect(row.getByRole('button')).toHaveText('Watch');
-  expect(sent).toEqual({ repo: 'acme/site', workMode: 'watch' });
-  await expect(page.getByRole('menu')).toBeHidden();
-  await accessible(page);
-  await page.getByRole('link', { name: 'Open the usage report' }).click();
-  await expect(page).toHaveURL(new URL('/cost?tab=usage', target.url).href);
-  await expect(page.getByRole('tab', { selected: true })).toHaveText('Usage report');
-  await expect(page.getByRole('row', { name: /flaky-test/ })).toBeVisible();
-});
-
-test('the needs-owner search of Shortcuts asks again when the repositories read anew name another owner', async ({
-  page,
-}) => {
-  let repos = [{ repo: 'acme/site', workMode: 'build' }];
-  const owners: string[][] = [];
-  page.on('request', (request) => {
-    const asked = new URL(request.url());
-    if (asked.pathname === '/api/needs-owner') owners.push(asked.searchParams.getAll('owner'));
-  });
-  await viewWith(
-    page,
-    {
-      ...machine,
-      'GET /api/watcher/repos': () => [200, { repos, findings: [] }],
-      'POST /api/watcher/mode': () => {
-        repos = [
-          { repo: 'acme/site', workMode: 'watch' },
-          { repo: 'beta/api', workMode: 'build' },
-        ];
-        return [200, { output: 'mode watch acme/site\n' }];
-      },
-    },
-    '/settings?tab=shortcuts',
-  );
-  await expect.poll(() => owners).toEqual([['acme']]);
-  await page.getByRole('button', { name: 'Build: work mode of acme/site' }).click();
-  await page.getByRole('menuitemradio', { name: /^Watch/ }).click();
-  await expect(page.getByRole('row', { name: /beta\/api/ })).toBeVisible();
-  await expect.poll(() => owners).toEqual([['acme'], ['acme', 'beta']]);
 });

@@ -1,5 +1,6 @@
 import type { Refusal } from '@cedarloom/core';
 import type { Opened, StoredAnswer } from '@cedarloom/use-cases';
+import type { Machine } from './route-context.ts';
 
 /** An answer with its age in whole seconds, null for a refusal, the refusal of the read after it when that one failed, and whether a newer one is being read. */
 export interface Kept<T> {
@@ -10,8 +11,8 @@ export interface Kept<T> {
 }
 
 /**
- * How long, in milliseconds, after a read the next one may start: the reads behind it crawl GitHub. It counts from the end
- * of the last answer's read, so a page that takes that answer starts no other read.
+ * How long, in milliseconds, after a read the next one may start, unless `version` says what it reads changed. It counts
+ * from the end of the last answer's read, so a page that takes that answer starts no other read.
  */
 const minAge = 60_000;
 
@@ -38,6 +39,8 @@ interface Reads<T> {
   failure: Refusal | null;
   running: Promise<Opened<T>> | undefined;
   ended: number;
+  /** The version of the store as the last read started. */
+  version: string | null;
   generation: number;
   /** Whether the stored answer was looked for. */
   loaded: boolean;
@@ -52,6 +55,7 @@ const noReads = <T>(): Reads<T> => ({
   failure: null,
   running: undefined,
   ended: -Infinity,
+  version: null,
   generation: 0,
   loaded: false,
   thrown: undefined,
@@ -86,13 +90,29 @@ const answered = <T>(reads: Reads<T>, now: () => number, stored: StoredAnswer<T>
   return reads.last !== undefined;
 };
 
+type Clock = Pick<Machine, 'now' | 'answered'>;
+type Version = () => string | null;
+
+// Whether the next request starts a read: with a version, once that changed or the last read failed, else once the last one is `minAge` old.
+const isDue = <T>(reads: Reads<T>, now: () => number, version: string | null): boolean => {
+  if (reads.running !== undefined) return false;
+  if (version !== null && version !== reads.version) return true;
+  return (version === null || reads.failure !== null) && now() - reads.ended >= minAge;
+};
+
 // `read`, one at a time: a call while one runs gets that one; each read records in `reads` what it gave unless retired.
 const freshRead =
-  <T>(reads: Reads<T>, read: () => Promise<Opened<T>>, now: () => number, stored: StoredAnswer<T>) =>
+  <T>(
+    reads: Reads<T>,
+    read: () => Promise<Opened<T>>,
+    { now, answered: ends }: Clock,
+    { begin, version }: StoredAnswer<T> & { version: Version },
+  ) =>
   (): Promise<Opened<T>> => {
     if (reads.running !== undefined) return reads.running;
+    reads.version = version();
     const current = reads.generation;
-    const store = stored.begin();
+    const store = begin();
     reads.running = read()
       .then((done) => {
         if (reads.generation === current) {
@@ -112,6 +132,7 @@ const freshRead =
         if (reads.generation !== current) return;
         reads.running = undefined;
         reads.ended = now();
+        ends.emit('read');
       });
     return reads.running;
   };
@@ -128,6 +149,15 @@ const retire = <T>(reads: Reads<T>, stored: StoredAnswer<T>, log: (error: unknow
 
 const unkept = <T>(answer: Opened<T>): Kept<T> => ({ answer, age: null, failure: null, reading: false });
 
+// A read after the last answer, whose refusal or error shows with it.
+const readAfter = <T>(reads: Reads<T>, fresh: () => Promise<Opened<T>>): Promise<unknown> => {
+  const current = reads.generation;
+  return fresh().catch((error: unknown) => {
+    if (reads.generation === current) reads.thrown = { error };
+    else reads.retiredLog?.(error);
+  });
+};
+
 // Without an answer yet, the refusal of the last read stands in for it until the next read is due.
 // The first answer has an age too, so the page holds the place of its line before a kept answer needs it.
 const first = async <T>(reads: Reads<T>, due: boolean, fresh: () => Promise<Opened<T>>): Promise<Kept<T>> => {
@@ -140,29 +170,24 @@ const first = async <T>(reads: Reads<T>, due: boolean, fresh: () => Promise<Open
 /**
  * A slow read that answers at once with its last answer, or before the first one with the refusal of its last read, and
  * starts a fresh read, one at a time and at most one per `minAge`, after it; only the first request, and one whose
- * `maxAge` the last answer exceeds, waits for a read.
- * `now` is a monotonic clock in milliseconds.
+ * `maxAge` the last answer exceeds, waits for a read. With a `version` of what it reads, a fresh read starts as that
+ * changes and not before.
  */
 export const lastAnswer = <T>(
   read: () => Promise<Opened<T>>,
-  now: () => number,
+  clock: Clock,
   stored: StoredAnswer<T>,
+  version: Version = () => null,
 ): Remembered<T> => {
+  const { now } = clock;
   const reads = noReads<T>();
-  const fresh = freshRead(reads, read, now, stored);
-  // A read after the last answer, whose refusal or error shows with it.
-  const after = (): Promise<unknown> => {
-    const current = reads.generation;
-    return fresh().catch((error: unknown) => {
-      if (reads.generation === current) reads.thrown = { error };
-      else reads.retiredLog?.(error);
-    });
-  };
+  const fresh = freshRead(reads, read, clock, { ...stored, version });
+  const after = (): Promise<unknown> => readAfter(reads, fresh);
   const ageOf = (at: number): number => Math.floor((now() - at) / 1000);
   const answer = async (maxAge = Infinity): Promise<Kept<T>> => {
     rethrow(reads);
     load(reads, now, stored);
-    const due = reads.running === undefined && now() - reads.ended >= minAge;
+    const due = isDue(reads, now, version());
     if (reads.last === undefined) {
       const { generation } = reads;
       const kept = await first(reads, due, fresh);

@@ -122,6 +122,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
       const nextStep: StepState = {
         step: event.step,
         kind: event.kind,
+        ...(event.round !== undefined ? { round: event.round } : {}),
         status: 'running',
         startedAt: event.at,
         endedAt: null,
@@ -445,6 +446,10 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
       if (state.pr !== null && state.pr !== event.pr) throw new Error(`run ${state.runId}: pull request ${event.pr} is not the run's, ${state.pr}`);
       return { ...state, lastSeq: event.seq, pr: event.pr, prHead: event.headSha };
     }
+    // A review loop's posts and answers stay in the events, which the loop reads them from (packages/watcher/src/runs/review-loop.mts).
+    case 'review.posted':
+    case 'finding.answered':
+      return { ...state, lastSeq: event.seq };
     case 'run.ended': {
       return {
         ...state,

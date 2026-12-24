@@ -16,6 +16,7 @@ const runState = (runId: string, step: string, endedAt: string | null = null, ou
     runId,
     repo: 'acme/app',
     outcome,
+    reason: null,
     startedAt: '2026-12-19T10:00:00.000Z',
     endedAt,
     trigger: null,

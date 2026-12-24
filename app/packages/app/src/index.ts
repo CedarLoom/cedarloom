@@ -59,11 +59,11 @@ const startedAs = (): StartedAs => {
 
 /** What a listening server needs of its process: the signals that stop it, and the exit with a code. */
 export interface Host {
-  once: (signal: 'SIGINT' | 'SIGTERM', listener: () => void) => void;
+  once: (signal: 'SIGHUP' | 'SIGINT' | 'SIGTERM', listener: () => void) => void;
   exit: (exitCode: number) => void;
 }
 
-/** Closes the server on the first SIGINT or SIGTERM, then exits with the close's code; a failed close may hold the process open. */
+/** Closes the server on the first SIGINT, SIGTERM or SIGHUP, which a closed terminal sends, then exits with the close's code; a failed close may hold the process open. */
 export const closeOnSignal = (started: Exclude<Started, { exitCode: number }>, host: Host): void => {
   let closing = false;
   // One close only: a SIGTERM after a SIGINT would close twice and could exit with the second close's code.
@@ -72,6 +72,7 @@ export const closeOnSignal = (started: Exclude<Started, { exitCode: number }>, h
     closing = true;
     void started.close().then(host.exit);
   };
+  host.once('SIGHUP', stop);
   host.once('SIGINT', stop);
   host.once('SIGTERM', stop);
 };

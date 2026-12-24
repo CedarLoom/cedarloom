@@ -599,16 +599,11 @@ describe('the event stream', () => {
     await expect(sent).resolves.toContain('event: run.changed');
   });
 
-  it('events guard: a missing watcher folder opens the stream, which ends and asks again in a minute', async () => {
+  it('events guard: the stream says when this app read a kept answer anew, also without a watcher folder', async () => {
     const response = await (await listening(join(folder(), 'watcher')))();
-    const ended = new Promise<string>((done) => {
-      let sent = '';
-      response.on('data', (chunk: string) => {
-        sent += chunk;
-      });
-      response.on('end', () => done(sent));
-    });
-    expect([response.statusCode, await ended]).toEqual([200, ': open\n\nretry: 60000\n\n']);
+    const sent = until(response, 'event: answers.changed\ndata: {}\n\n');
+    idleMachine.answered.emit('read');
+    await expect(sent).resolves.toContain(': open');
   });
 });
 

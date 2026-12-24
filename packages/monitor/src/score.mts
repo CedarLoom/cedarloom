@@ -3,8 +3,8 @@
 // request, with the judge, a model of the judge role, by each scorer of the plugin's, the user's and the current repository's scorer folders, and appends a row per run and scorer to scores.jsonl in the CedarLoom state
 // folder. It runs only with features.judge on. A transcript goes to the judge's agent alone.
 // Usage: node score.mts [--since <n>m|h|d | <date>] [--session <id or transcript file>]... [--agent <agent>]
-//        node score.mts --task <owner/repo#n>... [--dry-run]   (each task's jobs, as JSON; --dry-run: what it would grade, no judge call)
-//        node score.mts --unscored [--since <n>m|h|d | <date>] [--repo <owner/repo>] [--dry-run]   (each task of the last 7 days (default) that neither a judge nor the owner scored)
+//        node score.mts --task <owner/repo#n>... [--dry-run | --jsonl]   (each task's jobs, as JSON; --dry-run: what it would grade, no judge call; --jsonl: a line per task as it ends)
+//        node score.mts --unscored [--since <n>m|h|d | <date>] [--repo <owner/repo>] [--dry-run | --jsonl]   (each task of the last 7 days (default) that neither a judge nor the owner scored)
 //        node score.mts report [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--owner <owner>]...   (default: the last 7 days)
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
@@ -441,29 +441,31 @@ function projectHere(): string | null {
 }
 
 function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { since: { type: 'string' }, session: { type: 'string', multiple: true }, agent: { type: 'string' }, repo: { type: 'string', multiple: true }, owner: { type: 'string', multiple: true }, task: { type: 'string', multiple: true }, unscored: { type: 'boolean' }, 'dry-run': { type: 'boolean' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { since: { type: 'string' }, session: { type: 'string', multiple: true }, agent: { type: 'string' }, repo: { type: 'string', multiple: true }, owner: { type: 'string', multiple: true }, task: { type: 'string', multiple: true }, unscored: { type: 'boolean' }, jsonl: { type: 'boolean' }, 'dry-run': { type: 'boolean' } } });
   if (positionals[0] === 'report' && positionals.length === 1 && !values.session && values.agent === undefined && values.task === undefined && !values.unscored && !values['dry-run']) {
     const until = new Date().toISOString();
     return console.log(JSON.stringify(scoreReport({ since: sinceOf(values.since ?? '7d'), until, inScope: scope(values.repo ?? [], values.owner ?? []) }), null, 2));
   }
   if (values.owner || (values.repo && !values.unscored)) throw new Error('--repo narrows score.mts report and --unscored only, and --owner report only');
   if (values.agent !== undefined && !Object.hasOwn(CHILDREN, values.agent)) throw new Error(`--agent takes ${Object.keys(CHILDREN).join(', ')}, the agents a judge runs on`);
-  const usage = 'usage: score.mts [--since <time>] [--session <id or transcript file>]... [--agent <agent>] | --task <owner/repo#n>... [--dry-run] | --unscored [--since <time>] [--repo <owner/repo>] [--dry-run] | report [--since <time>] [--repo <owner/repo>]... [--owner <owner>]...';
+  const usage = 'usage: score.mts [--since <time>] [--session <id or transcript file>]... [--agent <agent>] | --task <owner/repo#n>... [--dry-run | --jsonl] | --unscored [--since <time>] [--repo <owner/repo>] [--dry-run | --jsonl] | report [--since <time>] [--repo <owner/repo>]... [--owner <owner>]...';
   if (positionals.length) throw new Error(usage);
-  if (values.task !== undefined || values.unscored || values['dry-run']) {
-    if (values.task === undefined && !values.unscored) throw new Error(usage);
+  if (values.task !== undefined || values.unscored || values['dry-run'] || values.jsonl) {
+    if ((values.task === undefined && !values.unscored) || (values.jsonl && values['dry-run'])) throw new Error(usage);
     if (values.session || values.agent !== undefined || (values.unscored && values.task !== undefined) || (values.task !== undefined && (values.since !== undefined || values.repo)) || (values.repo?.length ?? 0) > 1) throw new Error(usage);
     const refs = values.task ?? (values.unscored ? unscored({ ...(values.since === undefined ? {} : { since: sinceOf(values.since) }), ...(values.repo ? { repo: values.repo[0]! } : {}) }) : []);
-    const tasks = refs.map((ref) => {
+    const gradeOne = (ref: string) => {
       const [, repo, n] = /^([^#\s]+\/[^#\s]+)#([1-9]\d{0,9})$/.exec(ref) ?? [];
       if (!repo || !n || !REPO_NAME.test(repo)) throw new Error(usage);
-      const plan: Planned[] | undefined = values['dry-run'] ? [] : undefined, unreadable: string[] = [];
-      // One task refused (features.judge off for its repository) is its own answer, not the batch's.
+      const plan: Planned[] | undefined = values['dry-run'] ? [] : undefined, unreadable: string[] = [], problems: string[] = [];
+      // One task refused (features.judge off for its repository) is its own answer, not the batch's; with --jsonl, any task that fails.
       try {
-        const rows = score({ project: projectHere(), task: { repo, n: Number(n) }, unreadable, ...(plan ? { plan } : {}) });
-        return plan ? { task: ref, jobs: plan, unreadable, tokens: plan.reduce((sum, p) => sum + p.tokens, 0) } : { task: ref, rows, unreadable };
-      } catch (e) { if (!/features\.judge is off/.test((e as Error).message)) throw e; return { task: ref, error: (e as Error).message }; }
-    });
+        const rows = score({ project: projectHere(), task: { repo, n: Number(n) }, unreadable, ...(plan ? { plan } : {}), ...(values.jsonl ? { log: (line: string) => problems.push(line) } : {}) });
+        return plan ? { task: ref, jobs: plan, unreadable, tokens: plan.reduce((sum, p) => sum + p.tokens, 0) } : { task: ref, rows, unreadable, ...(values.jsonl ? { problems } : {}) };
+      } catch (e) { if (!values.jsonl && !/features\.judge is off/.test((e as Error).message)) throw e; return { task: ref, error: (e as Error).message }; }
+    };
+    if (values.jsonl) { for (const ref of refs) console.log(JSON.stringify(gradeOne(ref))); return; }
+    const tasks = refs.map(gradeOne);
     // A single task as the first form printed it: no wrapper.
     if (values.task?.length === 1) { const [only] = tasks; if (only && 'error' in only) throw new Error(only.error); return console.log(JSON.stringify(only, null, 2)); }
     return console.log(JSON.stringify({ tasks, ...(values['dry-run'] ? { tokens: tasks.reduce((sum, t) => sum + ('tokens' in t ? t.tokens : 0), 0) } : {}) }, null, 2));

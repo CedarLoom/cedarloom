@@ -21,6 +21,7 @@ const hoursAgo = (hours: number): string => new Date(NOW - hours * 3_600_000).to
 
 const overview: Schemas['WatcherOverview'] = {
   since: hoursAgo(24),
+  reads: [],
   actions: null,
   health: {
     running: true,
@@ -153,7 +154,17 @@ const taskRecords: Task[] = [
     phases: emptyPhases,
     counts: QUIET_COUNTS,
     jobs: [
-      { kind: 'build', agent: 'claude-code', outcome: null, tokens: null, calls: null, reason: null, ownerWaits: [] },
+      {
+        kind: 'build',
+        step: 'build',
+        start: hoursAgo(14),
+        agent: 'claude-code',
+        outcome: null,
+        tokens: null,
+        calls: null,
+        reason: null,
+        ownerWaits: [],
+      },
     ],
     score: null,
     shares: { time: {}, tokens: null },

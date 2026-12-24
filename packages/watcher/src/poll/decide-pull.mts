@@ -3,6 +3,7 @@ import { levelAt, levelFor } from '@cedarloom/config/config';
 import { holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
 import type { Check } from '@cedarloom/contracts/tracker';
 import { budget } from '@cedarloom/providers/registry';
+import { authorLogin } from '@cedarloom/shared/precheck';
 import { askOf, COMMIT, commitDate, headChecks, message, note, noTriesOf, own, repositoryOf, restartsOf, sameLabel } from '../common.mts';
 import { labelTimes, ownerAnswer, texts } from '../ends.mts';
 import { failedJobs, mayQueue, type QueueState } from '../merge/merge-queue.mts';
@@ -12,7 +13,8 @@ import { type Decision, hasLabel, type Pr, type Text, type Trust } from '../reco
 import { prKeys, prTaken } from '../records/takes.mts';
 import { runsBehind } from '../records/flow-runs.mts';
 import { takeMoved, unsandboxed } from '../run-journal.mts';
-import { mergeHead } from '../runs/facts.mts';
+import { lastEnd } from '../runs/checks-gate.mts';
+import { endedInLoop, mergeHead } from '../runs/facts.mts';
 import { unapproved } from '../runs/trust.mts';
 import { holdsRed } from '../select/red.mts';
 import { asPending, type Lost, lostRunner, refusal } from '../starts/lost-runner.mts';
@@ -77,7 +79,7 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
     // gets a full review whatever its verdicts say.
     const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours ? gate : undefined;
-    return { threads: openThreads, rules, headSeen: seen?.head === pr.headRefOid ? seen.since : undefined, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, watchOnly, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, needsHuman: levelAt(levelFor(cfg.answers, 'questions'), riskOf()), release, followUps: cfg.flow.followUps, contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) };
+    return { threads: openThreads, rules, headSeen: seen?.head === pr.headRefOid ? seen.since : undefined, lastEnd: () => lastEnd(repo, pr.headRefOid, headChecks(repo, pr.headRefOid, repositoryOf(repo).commitChecks(repo, pr.headRefOid)), cfg.reviewBots.logins.map(authorLogin), pr.isCrossRepository), texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, watchOnly, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, needsHuman: levelAt(levelFor(cfg.answers, 'questions'), riskOf()), release, followUps: cfg.flow.followUps, contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) };
   })();
   if (skipped) {
     d = { action: 'skip', reason: skipped };
@@ -111,8 +113,10 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     // judged to stand by its verdicts (runs/facts.mts mergeHead): another head is the run's to judge or review again. Its review gate holds
     // the merge as for any pull request, and a head it still fails gets the poll's review follow-ups, which end with you.
     const holder = flowRuns.find((r) => r.status === 'open');
-    runHeld = holder !== undefined && mergeHead(holder) !== pr.headRefOid && (d.action === 'merge' || d.action === 'review' || (d.action === 'follow-up' && 'review' in d && d.review));
-    if (runHeld) d = { action: 'skip', reason: `its flow run ${holder!.runId} judges ${pr.headRefOid}` };
+    // While the run is in its review loop, whose own fixes push the next heads, it holds the pull request whatever the decision.
+    const looping = holder?.steps.at(-1)?.round !== undefined && d.action !== 'skip';
+    runHeld = looping || (holder !== undefined && mergeHead(holder) !== pr.headRefOid && (d.action === 'merge' || d.action === 'review' || (d.action === 'follow-up' && 'review' in d && d.review)));
+    if (runHeld) d = { action: 'skip', reason: `its flow run ${holder!.runId} ${looping ? 'is in its review loop' : `judges ${pr.headRefOid}`}` };
     // A review gate's approval counts from the forge alone where a worker could have written its run's journal, open or ended (unapproved).
     if (d.action === 'merge') {
       const why = unapproved(runsBehind(poll, repo, pr), (run) => unsandboxed(poll.jobs, run.startedAt ?? ''), repo, pr.number, pr.headRefOid);
@@ -121,7 +125,9 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     // At needsHuman never a run that ended escalated, or on a failing verdict, leaves its pull request open without needs-human
     // (runs/ended.mts leavePullRequest), as the safety stop does: no merge and no follow-up at the head it last pushed; one you push goes on
     // by the usual rules. Below never its needs-human label holds it.
-    const left = flowRuns.at(-1);
+    // One that ended in its review loop (endedInLoop) is left open there whatever needsHuman says, until its owner takes the label off.
+    const left = flowRuns.at(-1), inLoop = left?.status === 'ended' && endedInLoop(left);
+    if (d.action !== 'skip' && inLoop && left.prHead === pr.headRefOid && !(Date.parse(ownerAnswered().unlabelled ?? '') > Date.parse(left.endedAt ?? ''))) d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} in its review loop at this head, left to its owner` };
     if (d.action !== 'skip' && left?.status === 'ended' && left.prHead === pr.headRefOid && (left.outcome === 'escalated' || (left.outcome === 'failed' && (left.verdicts.at(-1)?.verdict === 'fail' || holdsHuman(ownerCleared(left.verdicts.filter((v) => v.headSha === left.prHead), ownerAnswered().labelled, ownerAnswered().unlabelled))))) && askOf(repo, 'questions') === 'never') d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} at this head, left open by needsHuman never` };
     // A take that landed while decide read GitHub holds the pull request from here: no push, comment, label or start.
     if (d.action !== 'skip' && takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) d = { action: 'skip', reason: 'taken' };

@@ -4,7 +4,19 @@ import { failureReason } from './task-reason.ts';
 // A task of `outcome` whose build job ended with `reason`.
 const taskOf = (outcome: string | null, reason: { class: string; text: string } | null) => ({
   outcome,
-  jobs: [{ kind: 'build', agent: 'codex', outcome: null, tokens: null, calls: null, reason, ownerWaits: [] }],
+  jobs: [
+    {
+      kind: 'build',
+      step: 'build',
+      start: '2026-12-08T08:00:00.000Z',
+      agent: 'codex',
+      outcome: null,
+      tokens: null,
+      calls: null,
+      reason,
+      ownerWaits: [],
+    },
+  ],
 });
 
 describe('failure reason', () => {

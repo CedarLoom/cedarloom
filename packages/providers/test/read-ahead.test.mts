@@ -45,6 +45,15 @@ test('reads ahead: four repositories at once, one call each; an answer serves on
   assert.equal(ran().length, 2);
 });
 
+test('reads ahead: a call several repositories share goes out once, and each goes on with its answer', () => {
+  writeFileSync(log, '');
+  const got: string[] = [];
+  budget.ahead.read(['o/a', 'o/b', 'o/d', 'o/e'].map((repo) => ({ repo, reads: () => { budget(list('o/shared')); got.push(budget(list(repo))); } })));
+  assert.deepEqual(ran().filter((line) => line.startsWith('>') && line.includes('o/shared')), ['> issue list -R o/shared --label x']);
+  assert.deepEqual(got.sort(), ['o/a', 'o/b', 'o/d', 'o/e'].map((repo) => `answer of issue list -R ${repo} --label x\n`));
+  budget.ahead.clear();
+});
+
 test('reads ahead: a write drops the answers of the repository it names, and none is left after clear', () => {
   budget.ahead.read([ask('o/a', 'x'), ask('o/b', 'x', 'y')]);
   budget(['issue', 'close', '1', '-R', 'o/a']);

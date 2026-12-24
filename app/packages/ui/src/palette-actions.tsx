@@ -64,7 +64,7 @@ const startStopAction = (client: Api, runs: WatcherRuns | null, queries: QueryCl
 const watcherActions = (client: Api, doctor: () => void): PaletteCommand[] => [
   {
     id: 'action:poll',
-    label: text('ui.shortcuts.command', { command: 'poll' }),
+    label: text('ui.palette.command', { command: 'poll' }),
     group: groupOf('actions'),
     kind: 'action',
     icon: <RefreshCw size={16} aria-hidden />,

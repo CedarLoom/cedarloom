@@ -18,8 +18,6 @@ import { taskKey } from './task-measures.ts';
 import { Tiles } from './tiles.tsx';
 import { When } from './when.tsx';
 
-const EVERY_MS = 60_000;
-
 const isOpen = ({ status }: Pull): boolean => status === 'open' || status === 'draft';
 
 const Header = ({ pull }: { pull: Pull }): ReactNode => (
@@ -121,7 +119,6 @@ export const PullPage = ({ client, reference }: { client: Api; reference: string
     <Load
       queryKey={['pull', reference]}
       request={() => client.GET('/api/pulls/view', { params: { query: { ref: reference } } })}
-      every={EVERY_MS}
       reads="pulls"
     >
       {(pull) => (
