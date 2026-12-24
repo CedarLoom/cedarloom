@@ -1,19 +1,17 @@
 // cedarloom overview: the watcher's health, work in progress, open and merged pull requests and what starts next.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkStates } from '@cedarloom/config/merge';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { type Scope } from '@cedarloom/shared/order';
-import { authorLogin } from '@cedarloom/shared/precheck';
 import { RISKS } from '@cedarloom/shared/ranks';
 import type { Room } from '@cedarloom/watcher/capacity';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { inProgress, type Job, usage } from '../jobs.mts';
 import { host, hostEach, type Labels, labelsOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, resolving, stateFolder, watcherAsync } from '../plugin.mts';
-import { type PrCheck, readPolledPulls } from '../polled-pulls.mts';
+import { openRows, ownerReasons } from '../open-pulls.mts';
+import { readPolledPulls } from '../polled-pulls.mts';
 import { started } from '../process.mts';
-import { allGreen, labelled } from '../pulls.mts';
 import { watchedRepos } from '../repositories.mts';
 import { startOrder, type StartRow, startTable, whatOf } from '../starts.mts';
 import { ago, table } from '../table.mts';
@@ -43,25 +41,6 @@ function readyBoard(): { repo: string; read: string; issues: ReadyIssue[] }[] {
   return entries as { repo: string; read: string; issues: ReadyIssue[] }[];
 }
 
-// owner.json, which the watcher writes as it labels a pull request needs-human (ownerLabel in the plugin's packages/watcher/src/common.mts): by
-// owner/repo#n in lower case, the line it logged for it and, for a worker it stopped past its usage cap, that cap's metric, else null.
-type Owned = { reason: string; cap: string | null };
-function ownerReasons(): Map<string, Owned> {
-  const file = join(stateFolder(), 'owner.json');
-  let owned: unknown = {};
-  try { owned = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read: ${(e as Error).message}`); }
-  const entries = isObject(owned) ? Object.entries(owned) : null;
-  if (!entries?.every(([, o]) => isObject(o) && typeof o['reason'] === 'string' && (o['cap'] === null || typeof o['cap'] === 'string'))) throw new Error(`${file}: not the watcher's needs-human reasons`);
-  return new Map(entries.map(([k, o]) => [k.toLowerCase(), o as Owned]));
-}
-
-// The follow-up comment the watcher posts and counts (countLine and COUNT in the plugin's packages/watcher/src/merge/comments.mts).
-const FOLLOW_UP = /^CedarLoom follow-up \d+ of \d+\b/;
-// The checks of a review bot (reviewBots.logins), which the watcher never waits on: a check outside a workflow that one of them wrote.
-const isBotCheck = (bots: string[]) => (c: PrCheck) => !c.workflow && !!c.by && bots.some((b) => authorLogin(b) === authorLogin(c.by));
-// The state of a pull request head's checks: none, success (allGreen), failure where a run ended not green, else pending.
-// shortcut: an older failed run of a check that runs again reads as failure; pick the newest run of each, as allGreen does, if that misleads.
-const checksState = (checks: PrCheck[]) => (!checks.length ? 'none' : allGreen(checks) ? 'success' : checks.some((c) => checkStates([c])[0]?.state === 'red') ? 'failure' : 'pending');
 type Overview = Awaited<ReturnType<typeof overview>>;
 // The causes a task waits for, as the plugin's packages/watcher/src/tasks.mts gives them (docs/monitor.md#task-records).
 const CAUSES = ['queue', 'owner', 'ci', 'limit'] as const;
@@ -76,7 +55,7 @@ async function overview(since: number) {
   const [s, cfg, listedJobs] = await Promise.all([watcherAsync('status'), resolving(), watcherAsync<Job[]>('list')]);
   const jobs = inProgress(listedJobs);
   // Notes or reasons that cannot be read warn and leave those parts empty, as the host reads do theirs.
-  let notes = new Map<string, Note>(), owned = new Map<string, Owned>();
+  let notes = new Map<string, Note>(), owned: ReturnType<typeof ownerReasons> = new Map();
   try { notes = watcherNotes(); } catch (e) { warn((e as Error).message); }
   try { owned = ownerReasons(); } catch (e) { warn((e as Error).message); }
   // While the watcher runs, status gives no end: the newest run of status's runs that ended gives it.
@@ -141,10 +120,9 @@ async function overview(since: number) {
     }
     repos = good;
   } catch (e) { login = ''; warn(`pull requests not read: ${(e as Error).message}`); }
-  type OpenPr = { number: number; title: string; url: string; author: { login: string } | null; mergeStateStatus: string; reviewDecision: string; labels: { name: string }[]; checks: PrCheck[]; createdAt?: string };
   type Merged = { number: number; title: string; url: string; closedAt: string | null };
-  const [openRead, mergedRead, itemRead, blockRead, headRead] = await Promise.all([
-    hostEach<({ prs: OpenPr[] | null } | null)[]>('repository', 'openPullRequests', login ? repos.map((repo) => ({ repo, args: [[{ repo, list: 100 }]] })) : []),
+  const [open, mergedRead, itemRead, blockRead, headRead] = await Promise.all([
+    openRows(login ? repos : [], { login, names, polled, owned, watcher: (key) => current.get(key) ?? notes.get(key)?.text ?? null }),
     // shortcut: the newest 100 merged pull requests of the login in each repository; read on once the watcher merges more within since.
     hostEach<Merged[]>('repository', 'pullRequests', login ? repos.map((repo) => ({ repo, args: [repo, { state: 'merged', author: login, limit: 100 }] })) : []),
     hostEach<Item>('issues', 'read', ask(items)),
@@ -158,31 +136,7 @@ async function overview(since: number) {
   };
   const itemOfRef = new Map(items.map((i, k) => [`${i.repo}#${i.number}`.toLowerCase(), value(itemRead[k])]));
   const lookup = (repo: string, n: number) => itemOfRef.get(`${repo}#${n}`.toLowerCase());
-  const mine = repos.flatMap((repo, k) => (value(openRead[k], `${repo}: open pull requests`)?.[0]?.prs ?? []).filter((p) => p.author?.login === login).map((p) => ({ repo, p })));
-  const comments = await hostEach<{ author: string | null; body: string }[]>('issues', 'comments', mine.map(({ repo, p }) => ({ repo, args: [repo, p.number, false] })));
-
-  const pullRequests = mine.map(({ repo, p }, k) => {
-    const reason = labelled(p, (names.get(repo) as Labels).needsHuman) ? owned.get(`${repo}#${p.number}`.toLowerCase()) ?? { reason: 'needs-human, reason not logged', cap: null } : null;
-    const read = value(comments[k], `${repo}#${p.number}: comments`);
-    const isBot = isBotCheck(polled?.fresh.get(repo.toLowerCase())?.reviewBots ?? []);
-    const botRuns = p.checks.filter(isBot);
-    return {
-      repo, number: p.number, title: p.title, url: p.url,
-      createdAt: typeof p.createdAt === 'string' && p.createdAt ? p.createdAt : null,
-      checks: checksState(p.checks.filter((c) => !isBot(c))), mergeState: p.mergeStateStatus.toLowerCase(),
-      // The review bots' checks not green, which the watcher does not wait on.
-      botChecks: [...new Set(botRuns.map((c) => c.name))].filter((name) => !allGreen(botRuns.filter((c) => c.name === name))).sort(),
-      // null where no review is required.
-      review: p.reviewDecision ? p.reviewDecision.toLowerCase() : null,
-      watcher: current.get(`${repo}#${p.number}`.toLowerCase()) ?? notes.get(`${repo}#${p.number}`.toLowerCase())?.text ?? null,
-      // null where the comments were not read.
-      followUps: read ? read.filter((c) => c.author === login && FOLLOW_UP.test(c.body)).length : null,
-      needsOwner: reason?.reason ?? null,
-      // Its needs-human label came from the stop of its worker past its usage cap of metric cap, which `cap` lifts.
-      capped: (reason?.cap ?? null) !== null,
-      cap: reason?.cap ?? null,
-    };
-  }).sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
+  const pullRequests = open.map((o) => o.row);
   const merged = repos.flatMap((repo, k) => (value(mergedRead[k], `${repo}: merged pull requests`) ?? []).filter((p) => p.closedAt !== null && Date.parse(p.closedAt) >= Date.parse(from))
     .map((p) => ({ repo, number: p.number, title: p.title, url: p.url, mergedAt: p.closedAt! }))).sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
   const [probed, listed, counted] = await local;

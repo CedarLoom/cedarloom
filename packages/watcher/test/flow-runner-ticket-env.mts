@@ -1,11 +1,13 @@
 // flow-runner-env.mts with issue 1 of o/r, or of the outside tracker o/tracker, as a ticket that keeps what gh writes to it, and a fake claude for the triage's calls.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
+import { gitProgram } from '@cedarloom/shared/git';
 import { stagedSkills } from '../../shared/test/bundled.mts';
-import { AGENT_LINE, flowWorktree, gh, jobs, poll, root, status } from './flow-runner-env.mts';
+import { gitAt } from '../../shared/test/git-repo.mts';
+import { AGENT_LINE, clone, flowWorktree, gh, jobs, n as clones, openFlowRuns, poll, root, status, watched } from './flow-runner-env.mts';
 
 process.env['CEDARLOOM_SKILLS_DIR'] = stagedSkills();
-type Ticket = { title: string; body: string; labels: string[]; comments: { author: string; body: string; at: string }[]; events: { event: string; label: string; at: string }[]; refuse?: string | undefined; editor?: string; renamer?: string };
+type Ticket = { title: string; body: string; labels: string[]; comments: { author: string; body: string; at: string }[]; events: { event: string; label: string; at: string }[]; refuse?: string | undefined; loses?: string; editor?: string; renamer?: string };
 const file = join(root, 'ticket.json'), answers = join(root, 'triage-answers.json'), asked = join(root, 'triage-prompts.json');
 export const ticket = (): Ticket => JSON.parse(readFileSync(file, 'utf8'));
 const save = (t: Ticket) => writeFileSync(file, JSON.stringify(t));
@@ -15,7 +17,7 @@ export const lastComment = () => ticket().comments.at(-1)?.body.replace(AGENT_LI
 
 const bin = join(root, 'ticket-bin');
 mkdirSync(bin);
-// refuse: a call whose arguments hold it fails, as a tracker that is down. editor, renamer: who changed the ticket's body or title besides its author.
+// refuse: a call whose arguments hold it fails, as a tracker that is down. loses: a label that is off again as soon as it is set. editor, renamer: who changed the ticket's body or title besides its author.
 writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const { execFileSync } = require('node:child_process');
 const { readFileSync, writeFileSync } = require('node:fs');
@@ -32,7 +34,7 @@ else if (args[0] === 'api' && args[1] === path + '/comments') t.comments.forEach
 else if (line.startsWith('api -i ' + path + '/events')) { console.log('HTTP/2.0 200 OK\\n'); out(t.events.length); t.events.forEach((e) => out({ ...e, actor: 'me' })); }
 else if (line.startsWith('api -X POST ' + path + '/labels')) {
   const name = args.at(-1).replace('labels[]=', '');
-  if (!t.labels.some((l) => same(l, name))) { t.labels.push(name); t.events.push({ event: 'labeled', label: name, at: now }); save(); }
+  if (name !== t.loses && !t.labels.some((l) => same(l, name))) { t.labels.push(name); t.events.push({ event: 'labeled', label: name, at: now }); save(); }
 } else if (line.startsWith('api -X DELETE ' + path + '/labels/')) {
   const name = decodeURIComponent(args.at(-1).split('/labels/')[1]);
   if (!t.labels.some((l) => same(l, name))) { console.error('HTTP 404'); process.exit(1); }
@@ -76,4 +78,33 @@ export function work(runId: string, draft: object | null, summary: string, meanw
   status(job, { status: 'done', result: { summary, reason: null } });
   poll();
   return brief;
+}
+
+// Runs fn with flow as the user config's.
+export async function withFlow<T>(flow: object, fn: () => Promise<T>): Promise<T> {
+  const user = join(root, 'config', 'cedarloom', 'cedarloom.json'), kept = readFileSync(user, 'utf8');
+  writeFileSync(user, JSON.stringify({ ...JSON.parse(kept), sandbox: 'none', flow }));
+  try { return await fn(); } finally { writeFileSync(user, kept); }
+}
+// The run a poll starts of the ticket, which its owner marked ready. The watched clone's origin, an SSH alias that names o/r, reaches a
+// repository of one commit here through a fake ssh.
+export function startReady(): string {
+  const { title, body, labels } = ticket(), at = '2026-12-01T00:00:00Z', ssh = join(root, 'fake-ssh'), own = gitAt(watched);
+  gh({ answers: [
+    ['issue list -R o/r --label cl:ready-for-agent ', [{ number: 1, title, labels: labels.map((name) => ({ name })), createdAt: at, updatedAt: at, body }]],
+    ['issues/1/timeline', { event: 'labeled', label: 'cl:ready-for-agent', actor: 'me', at }],
+  ] });
+  clone();
+  writeFileSync(ssh, `#!/bin/sh\nexec '${gitProgram()}' upload-pack '${join(root, `origin-${clones}`)}'\n`, { mode: 0o755 });
+  Object.assign(process.env, { GIT_SSH_COMMAND: ssh, GIT_SSH_VARIANT: 'simple' });
+  own('remote', 'set-url', 'origin', 'ghalias:o/r.git');
+  try { poll(); } finally {
+    own('remote', 'set-url', 'origin', 'https://github.com/o/r.git');
+    delete process.env['GIT_SSH_COMMAND'];
+    delete process.env['GIT_SSH_VARIANT'];
+    gh({});
+  }
+  const run = openFlowRuns().find((r) => r.issue === 1);
+  if (!run) throw new Error('the poll started no run of the ticket');
+  return run.runId;
 }

@@ -32,7 +32,7 @@ const git = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find
 process.env['PATH'] = [bin, join(process.env['TMPDIR']!, 'engines'), dirname(git!), '/bin'].join(':');
 const { cleanup } = await import('../src/poll/daily-cleanup.mts');
 
-test('watcher cleanup: ended job frees disk: the daily cleanup salvages a built-in provider\'s worker of a pull request merged daysKept days ago, and keeps one merged two days ago untouched', () => {
+test('watcher cleanup: ended job frees disk: the daily cleanup salvages a built-in provider\'s worker of a pull request merged daysKept days ago, and keeps one merged two days ago untouched', async () => {
   const job = (pr: number) => {
     const { id, worktree } = plainJob(state, clone);
     writeFileSync(join(worktree, 'notes.txt'), `work of #${pr}\n`);
@@ -40,7 +40,7 @@ test('watcher cleanup: ended job frees disk: the daily cleanup salvages a built-
   };
   const old = job(7), young = job(8);
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([old.record, young.record]));
-  cleanup([['o/r', clone]], 7, false, null, 'daily');
+  await cleanup([['o/r', clone]], 7, false, null, 'daily');
   assert.equal(existsSync(old.worktree), false);
   assert.equal(readFileSync(join(state, 'cedarloom', 'salvage', old.record.job, 'changes.diff'), 'utf8').includes('+work of #7'), true);
   assert.equal(existsSync(young.worktree), true);

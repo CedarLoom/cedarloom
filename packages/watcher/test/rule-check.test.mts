@@ -26,6 +26,7 @@ esac
 process.env['PATH'] = `${bin}:${process.env['PATH'] ?? ''}`;
 
 const { keptBranchRules } = await import('../src/branch-rules.mts');
+const { notes } = await import('../src/common.mts');
 const { ruleCheck } = await import('../src/merge/rule-check.mts');
 const { branchReads } = await import('../src/poll/repo.mts');
 
@@ -93,11 +94,29 @@ test('rule check: a file larger than the setting allows breaks its limit, by its
 test('merge message: the usual one where the rules take it, else the first that fits', () => {
   const message = (branch: string, rules: Partial<BranchRules>, title = 'fix: a title') => {
     keptBranchRules({ cloneUrl: () => 'https://github.com/o/r.git', branchRules: () => ({ ...noRules(), ...rules }) } as unknown as RepositoryProvider, 'me', 'o/r', branch);
-    return branchReads('o/r', {} as Parameters<typeof branchReads>[1], { branchRules: none }).mergeMessage({ baseRefName: branch, headRefName: 'feat/x', title });
+    return branchReads('o/r', {} as Parameters<typeof branchReads>[1], { cfg: { branchRules: none, merge: false }, base: 'main' }).mergeMessage({ baseRefName: branch, headRefName: 'feat/x', title });
   };
   assert.equal(message('main', starts('Merge branch ')), undefined);
   assert.equal(message('next', starts('chore: ')), 'chore: merge next');
   assert.equal(message('prod', starts('fix: ')), 'fix: a title');
   // In a brief the text stands in a code span, which a backtick would end.
   assert.equal(message('prod', starts('fix: '), 'fix: a` title'), undefined);
+});
+
+test('rules left to the owner: a default branch without a required check while merge is on, and rules that are not read, with the reason', () => {
+  const told = (branch: string, rules: Partial<BranchRules> | null, over: object = {}) => {
+    if (rules) keptBranchRules({ cloneUrl: () => 'https://github.com/o/r.git', branchRules: () => ({ ...noRules(), ...rules }) } as unknown as RepositoryProvider, 'me', 'o/r', branch);
+    notes.clear();
+    const poll = { seen: new Map() } as unknown as Parameters<typeof branchReads>[1];
+    branchReads('o/r', poll, { cfg: { branchRules: none, merge: true, ...over }, base: branch }).tellRules();
+    return [...notes.values()].map((n) => [n.hold, n.text]);
+  };
+  const page = 'https://github.com/o/r/settings/rules';
+  assert.deepEqual(told('open', {}), [['owner', `no check is required while merge is on, so a pull request without checks merges. Require one at ${page}`]]);
+  assert.deepEqual(told('closed', { requiredChecks: ['test'] }), []);
+  assert.deepEqual(told('open', {}, { merge: false }), []);
+  assert.deepEqual(told('open', {}, { branchRules: { off: [], add: { requiredChecks: ['test'] } } }), []);
+  assert.deepEqual(told('part', { requiredChecks: ['test'], unread: ['classic branch protection'] }), [['owner', `not all read, and what is not read counts as no rule: classic branch protection. See them at ${page}`]]);
+  // No entry is kept, and the host's answer fails.
+  assert.deepEqual(told('failed', null), [['owner', `not read, so they count as none: unexpected: api -i repos/o/r/rules/branches/failed?per_page=100 --jq length, (.[]). See them at ${page}`]]);
 });
