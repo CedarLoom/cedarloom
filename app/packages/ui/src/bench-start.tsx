@@ -190,7 +190,8 @@ const PlanAndStart = ({ client, picks, missing, latest }: Starting): ReactNode =
       <Facts facts={factsOf(planned)} />
       <Group justify="space-between" align="flex-start" wrap="nowrap" mih="3rem">
         <Text size="sm" c="dimmed" aria-live="polite">
-          {noteOf(planned, missing, rested === now ? failureOf(plan.answered) : null)}
+          {(waits ? starting.data : undefined) ??
+            noteOf(planned, missing, rested === now ? failureOf(plan.answered) : null)}
         </Text>
         <Button
           flex="none"
@@ -201,7 +202,7 @@ const PlanAndStart = ({ client, picks, missing, latest }: Starting): ReactNode =
           {text('ui.bench.start.start')}
         </Button>
       </Group>
-      <SentAnswer shown={starting.data} failed={starting.error} />
+      <SentAnswer failed={starting.error} />
     </Section>
   );
 };
