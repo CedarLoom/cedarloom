@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { appendEvent, readJournal, reduceRun, runsRoot } from '@cedarloom/flow/journal';
 import { advanceCursor, startTriggered, triggerCursor, triggerStateFile } from '../src/trigger-state.mts';
@@ -11,15 +11,15 @@ import { advanceCursor, startTriggered, triggerCursor, triggerStateFile } from '
 const STATE_URL = fileURLToPath(new URL('../src/trigger-state.mts', import.meta.url));
 const JOURNAL_URL = fileURLToPath(new URL('../../flow/src/journal.mts', import.meta.url));
 
-function makeEnv(t) {
+function makeEnv(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-triggers-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   return { ...process.env, XDG_STATE_HOME: join(root, 'state') };
 }
 
-const event = (over = {}) => ({ repo: 'acme/app', trigger: 'labelled', event: 'issue.labeled', dedupKey: 'acme/app#7', cursor: 'c1', ...over });
+const event = (over: { repo?: string; trigger?: string; dedupKey?: string; cursor?: string } = {}) => ({ repo: 'acme/app', trigger: 'labelled', event: 'issue.labeled', dedupKey: 'acme/app#7', cursor: 'c1', ...over });
 // The run.started a triggered start writes.
-const started = (env, key = event()) => (runId) => appendEvent(runId, { event: 'run.started', repo: key.repo, template: 'builtin/implement-review', risk: 'routine', trigger: key.trigger, dedupKey: key.dedupKey }, { env });
+const started = (env: NodeJS.ProcessEnv, key = event()) => (runId: string) => appendEvent(runId, { event: 'run.started', repo: key.repo, template: 'builtin/implement-review', risk: 'routine', trigger: key.trigger, dedupKey: key.dedupKey }, { env });
 
 test('trigger dedup: one (repo, trigger, dedupKey) starts one run, and the cursor moves with it in one write', (t) => {
   const env = makeEnv(t);
@@ -79,7 +79,7 @@ test('trigger dedup: a crash between the marks never starts the event twice, and
 
 test('trigger dedup: processes racing on one event start one run', async (t) => {
   const env = makeEnv(t);
-  const racer = (runId) => new Promise((resolve, reject) => {
+  const racer = (runId: string) => new Promise<ReturnType<typeof startTriggered>>((resolve, reject) => {
     const child = spawn(process.execPath, ['--input-type=module', '-e', `
       import { startTriggered } from ${JSON.stringify(STATE_URL)};
       import { appendEvent } from ${JSON.stringify(JOURNAL_URL)};
@@ -94,21 +94,21 @@ test('trigger dedup: processes racing on one event start one run', async (t) => 
   const results = await Promise.all(['a1', 'a2', 'a3', 'a4'].map(racer));
   const winners = results.filter((r) => r.started);
   assert.equal(winners.length, 1);
-  assert.deepEqual(new Set(results.map((r) => r.runId)), new Set([winners[0].runId]));
-  assert.deepEqual(readdirSync(runsRoot(env)), [winners[0].runId]);
+  assert.deepEqual(new Set(results.map((r) => r.runId)), new Set([winners[0]!.runId]));
+  assert.deepEqual(readdirSync(runsRoot(env)), [winners[0]!.runId]);
 });
 
 test('trigger dedup: bad input and a state file that is not one fail closed', (t) => {
   const env = makeEnv(t);
   const run = { ...event(), runId: 'r1' };
   for (const bad of [{ repo: 'ac me' }, { trigger: 'Ready' }, { dedupKey: 'a key' }, { cursor: '' }, { runId: '../x' }]) {
-    assert.throws(() => startTriggered({ ...run, ...bad }, started(env), { env }), undefined, JSON.stringify(bad));
+    assert.throws(() => startTriggered({ ...run, ...bad }, started(env), { env }), () => true, JSON.stringify(bad));
   }
   assert.throws(() => advanceCursor('acme/app', 'labelled', 'issue.labeled', 'a b', { env }), /cursor/);
   mkdirSync(join(runsRoot(env), '..'), { recursive: true });
   for (const text of ['{', '[]', '{"repos":{"Acme/App":{}}}', '{"repos":{"acme/app":{"ready":{"cursor":null,"seen":{"k":{"runId":"r","at":"t","state":"done"}}}}}}']) {
     writeFileSync(triggerStateFile(env), text);
-    assert.throws(() => startTriggered(run, started(env), { env }), undefined, text);
+    assert.throws(() => startTriggered(run, started(env), { env }), () => true, text);
   }
   rmSync(triggerStateFile(env));
   const elsewhere = join(runsRoot(env), '..', 'elsewhere.json');
