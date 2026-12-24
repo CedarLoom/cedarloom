@@ -58,7 +58,7 @@ test('skills: resolves single cedarloom-skills root plugin across hosts and igno
   const claudeShape = writeSkill(claudeSkills, 'shape');
   writeFileSync(join(claudePlugins, 'installed_plugins.json'), JSON.stringify({
     plugins: {
-      'cedarloom-skills@cedarloom-skills': [{ installPath: claudeSkills }],
+      'cedarloom-skills@cedarloom-skills': [null, { installPath: claudeSkills }],
       'cedarloom-shape@cedarloom-skills': [{ installPath: claudeLegacy }],
     },
   }));
@@ -77,6 +77,13 @@ test('skills: resolves single cedarloom-skills root plugin across hosts and igno
   writeSkill(codexOld, 'shape');
   const codexShape = writeSkill(codexNew, 'shape');
   assert.equal(resolveSkillFile('shape', { env: codexEnv, startDir }), codexShape);
+
+  const beside = (version: string) => writeSkill(join(codexEnv.CODEX_HOME, 'plugins', 'cache', 'cedarloom-skills', 'cedarloom-skills', version), 'shape');
+  const codexTen = beside('0.10.0');
+  beside('0.10.0-beta.2');
+  assert.equal(resolveSkillFile('shape', { env: codexEnv, startDir }), codexTen);
+  const codexLocal = beside('local');
+  assert.equal(resolveSkillFile('shape', { env: codexEnv, startDir }), codexLocal);
 
   // Antigravity: plugins/cedarloom-skills resolves; legacy plugins/cedarloom-shape is ignored.
   const agyEnv = emptyEnv(join(root, 'agy-case'));

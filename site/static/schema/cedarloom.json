@@ -1618,7 +1618,7 @@
     },
     "alerts": {
       "type": "object",
-      "description": "The watcher's security alerts here: whether it reads them, and whether it starts a fix flow run for a fixable one.",
+      "description": "The watcher's security alerts here: whether it reads them. The trigger alerts (flow.triggers.alerts) starts the fix flow run of a fixable one.",
       "additionalProperties": false,
       "patternProperties": {
         "^//": {}
@@ -1628,16 +1628,11 @@
           "$ref": "#/$defs/off",
           "default": true,
           "description": "false keeps the watcher from reading this repository's Dependabot, code scanning and secret scanning alerts, so it starts no fix flow run and opens or reopens no alert issue for them. Set false where you handle the alerts yourself."
-        },
-        "fix": {
-          "$ref": "#/$defs/off",
-          "default": false,
-          "description": "false keeps the watcher from starting a fix flow run for a fixable alert here, which spends usage: it opens an owner issue for it instead, as for the other alerts."
         }
       },
       "examples": [
         {
-          "fix": false
+          "enabled": false
         }
       ]
     },

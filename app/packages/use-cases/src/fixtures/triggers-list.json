@@ -4,6 +4,8 @@
     {
       "name": "nightly",
       "layer": "user",
+      "enabledLayer": "user",
+      "flowLayer": "user",
       "builtin": false,
       "enabled": true,
       "supported": true,
@@ -30,6 +32,8 @@
     {
       "name": "implement",
       "layer": "default",
+      "enabledLayer": "default",
+      "flowLayer": "default",
       "builtin": true,
       "enabled": false,
       "supported": true,
@@ -55,6 +59,8 @@
     {
       "name": "ready-issues",
       "layer": "local",
+      "enabledLayer": "local",
+      "flowLayer": "local",
       "builtin": false,
       "enabled": false,
       "supported": true,

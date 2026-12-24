@@ -16,7 +16,7 @@ import { busyServers, planRoutine } from '../model-servers.mts';
 import { filesOf, paths, pick, tier } from '../ready.mts';
 import type { Pr } from '../records/pull-request.mts';
 import { issueHome, openFlowRuns, stackParent } from '../runs/facts.mts';
-import { pickable, pickAt, pickTemplate } from '../runs/plan.mts';
+import { pickable, pickAt, pickFlow } from '../runs/plan.mts';
 import { lowerOf, stackOn, stacksOn } from '../stack.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ } from '../starts.mts';
 import { type ReadyStart, startReady } from '../starts/ready-start.mts';
@@ -143,7 +143,7 @@ function pickOptions(l: ReadyList, limit: Limit, areas: Candidates['areas']): Pi
     pullStates.set(k, state);
     return state;
   };
-  return { trusted: trustOf(l).labels, ...limit, now: Date.now(), pull, areas, areaRoom, labels: names, formless: triagesOf(l, (risk, labels, at) => pickTemplate(cfg.flow, { risk, repo, paths: [], labels }, at).template) };
+  return { trusted: trustOf(l).labels, ...limit, now: Date.now(), pull, areas, areaRoom, labels: names, formless: triagesOf(l, (risk, labels, at) => pickFlow(cfg, 'implement', { risk, repo, paths: [], labels }, at).template) };
 }
 // A critical issue starts on the build role's first candidate or one within the bench margin, a retried one on the first alone, at
 // no size's model. While none of its candidates has room it waits alone: they take no slot from the other issues and hold neither a leftover run (hostWaits) nor a scheduled run (readyWaits).

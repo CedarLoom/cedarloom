@@ -12,7 +12,7 @@ import { program } from '@cedarloom/shared/git';
 import { classModels, overrideBelow } from '@cedarloom/config/model-override';
 import type { Item } from '@cedarloom/contracts/tracker';
 import type { PullRequest } from '@cedarloom/contracts/tracker';
-import { eventSupport, inActiveHours, LABEL_TRIGGERS, runPair, TRIAGE_FLOW, type TriggerSpec, withinRunWindow } from '@cedarloom/config/triggers';
+import { eventSupport, inActiveHours, READ_TRIGGERS, runPair, TRIAGE_FLOW, type TriggerSpec, triggerState, withinRunWindow } from '@cedarloom/config/triggers';
 import type { TrackerEntry } from '@cedarloom/config/config';
 import type { Candidate } from '@cedarloom/config/account-usage';
 import { isFlowRun, issueHome, newFlowRunId, openFlowRuns, type FlowStart } from './runs/facts.mts';
@@ -229,7 +229,7 @@ export function fireTriggers(repo: string, clone: () => string, base: string, cf
   // The default branch, read once for the merges triggers.
   let branch: ReturnType<TriggerIo['history']> | undefined;
   for (const [name, spec] of Object.entries(cfg.flow.triggers).sort(([a], [b]) => a.localeCompare(b))) {
-    if ((LABEL_TRIGGERS as readonly string[]).includes(name) || !spec.enabled) continue;
+    if (READ_TRIGGERS.includes(name) || !triggerState(cfg, name).on) continue;
     // The prechecks a trigger runs this poll, over the repository and each outside tracker.
     const prechecks = { ran: 0 };
     // Logged each poll: the trigger fires again only once it no longer fails.

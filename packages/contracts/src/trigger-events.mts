@@ -10,13 +10,15 @@ export type FilterKey = 'labels' | 'branches' | 'authors' | 'assignees' | 'revie
 export type FilterField = { key: FilterKey; required: boolean; values: 'labels' | 'branches' | 'logins' | 'names' | 'query'; options?: readonly string[] };
 // capability: the provider capability that reports the event; clock, the watcher's own clock (schedule, which takes `at`); watcher, the
 // watcher's own run journal (run.ended). state: the event matches what holds now (an issue carrying a label), also before the trigger
-// was switched on; else what happens after it.
+// was switched on; else what happens after it. shipped: the one shipped trigger the event is for (packages/config/src/triggers.mts), whose
+// starts the watcher keeps to one fix; no other trigger takes it, and `cedarloom triggers events` leaves it out.
 export type EventDeclaration = {
   category: 'issues' | 'pull-requests' | 'ci' | 'releases' | 'code' | 'runs' | 'schedule';
   capability: 'issues' | 'repository' | 'clock' | 'watcher';
   state: boolean;
   description: string;
   filter: readonly FilterField[];
+  shipped?: 'red-main' | 'alerts';
 };
 
 // How a flow run ends; not-ready: the issue fails the ready check.
@@ -135,6 +137,16 @@ export const TRIGGER_EVENTS = {
     category: 'code', capability: 'repository', state: true,
     description: 'One of the branches gets a new head commit.',
     filter: [{ ...BRANCHES, required: true }],
+  },
+  'branch.red': {
+    category: 'ci', capability: 'watcher', state: true, shipped: 'red-main',
+    description: 'A check fails on the default branch\'s newest commit, and neither a rerun nor an open pull request repairs it.',
+    filter: [],
+  },
+  'alert.opened': {
+    category: 'code', capability: 'watcher', state: true, shipped: 'alerts',
+    description: 'A security alert with a patched version is open.',
+    filter: [],
   },
   'run.ended': {
     category: 'runs', capability: 'watcher', state: false,

@@ -1,6 +1,7 @@
 // A flow run's compiled plan and the template picked for it.
 import { modelFloors, Refused, resolveConfig } from '@cedarloom/config/config';
 import { type Selected, type SelectInput, selectTemplate } from '@cedarloom/config/flow-select';
+import { type PickedTrigger, triggerState } from '@cedarloom/config/triggers';
 import { effectiveGateFor, exitsOf, type Flow, type FlowLayer, type FlowStep, type FlowTemplate, FlowValidationError, GATE_FIELDS, type InstructionFile, isAgentStep, looser, type ModelFloor, resolveStaticScript, type TransitionOutcome, verifyPlaceholders } from '@cedarloom/config/flow';
 import { type OverrideStep, overrideSteps, REVIEWS } from '@cedarloom/config/model-override';
 import { compileFlow, type FlowPlan } from '@cedarloom/flow/flow-plan';
@@ -8,7 +9,7 @@ import { FlowNotFoundError, loadFlowAtRef, loadFlowById } from '@cedarloom/flow/
 import { readArtifact, type RunState } from '@cedarloom/flow/journal';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { message } from '../common.mts';
+import { type Config, message } from '../common.mts';
 import { flowWorktree, runSandbox } from './facts.mts';
 
 // The instruction files a run's steps name, as its start read them: { "<file>": { "sha256", "text" } }. Steps are briefed from it, never
@@ -81,7 +82,7 @@ export const pickAt = (clone: string, base: string, repo: string): PickAt => {
 
 // The template of id a flow run follows (planOf), as the repository's commit holds it; one it cannot load throws FlowValidationError.
 export function pickable(id: string, flow: Flow, at: PickAt): { template: FlowTemplate; planHash: string } {
-  try { return loadFlowAtRef(id, { ...at, flow }); } catch (e) { throw new FlowValidationError(`flow.select: template ${id}: ${message(e).split('\n')[0] ?? ''}`); }
+  try { return loadFlowAtRef(id, { ...at, flow }); } catch (e) { throw new FlowValidationError(`template ${id}: ${message(e).split('\n')[0] ?? ''}`); }
 }
 
 // The template and step a run of the repository whose config is flow follows (packages/config/src/flow-select.mts selectTemplate). Every rule's pick,
@@ -90,11 +91,19 @@ export function pickTemplate(flow: Flow, input: SelectInput, at: PickAt): Select
   return selectTemplate(flow.select, flow.default, input, { flow, load: (id) => pickable(id, flow, at).template });
 }
 
+// The template and step a run that trigger starts follows: the flow a layer set on the trigger, held to flow's gates as a rule's pick is,
+// else pickTemplate's.
+export function pickFlow(cfg: Pick<Config, 'flow' | 'sources'>, trigger: PickedTrigger, input: SelectInput, at: PickAt): Selected {
+  const { setFlow, flowLayer } = triggerState(cfg, trigger);
+  if (setFlow === null) return pickTemplate(cfg.flow, input, at);
+  return { ...selectTemplate([], setFlow, input, { flow: cfg.flow, load: (id) => pickable(id, cfg.flow, at).template }), layer: flowLayer };
+}
+
 // The steps a plan runs that check a write: its reviews, fixes, rechecks and specs by role, and its gates by kind.
 const checks = (plan: FlowPlan) => new Set(plan.steps.flatMap((s) => (s.kind === 'gate' ? [`gate ${s.gateKind}`] : isAgentStep(s) && s.role ? [s.role] : [])));
 
-// The step roles a run of the repository whose config is flow takes an override on: those of the plan of the template pickTemplate picks.
-export const flowOverrideSteps = (flow: Flow, input: SelectInput, at: PickAt): OverrideStep[] => overrideSteps(compileFlow(pickable(pickTemplate(flow, input, at).template, flow, at).template, flow, input.risk));
+// The step roles a ready issue's run in the repository whose config is cfg takes an override on: those of the plan of the template pickFlow picks.
+export const flowOverrideSteps = (cfg: Pick<Config, 'flow' | 'sources'>, input: SelectInput, at: PickAt): OverrideStep[] => overrideSteps(compileFlow(pickable(pickFlow(cfg, 'implement', input, at).template, cfg.flow, at).template, cfg.flow, input.risk));
 
 // Whether template a runs looser than template b under flow's floor: a looser gate for a risk class, more follow-ups, or a plan of a class
 // that lacks a kind of check b's plan of that class runs (a template that does not compile at a class b compiles at is looser).

@@ -1,7 +1,8 @@
 // Whether each agent has the skills bundle the plugin depends on.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { agyPlugins, agySkillsInstall, codexHome, copilotHome, entries, installedList, newest, type PluginAgent, type SkillsPin, skillsTag } from './plugin.mts';
+import { codexVersions } from '@cedarloom/shared/codex-cache';
+import { agyPlugins, agySkillsInstall, codexHome, copilotHome, entries, installedList, type PluginAgent, type SkillsPin, skillsTag } from './plugin.mts';
 import { readJson } from './values.mts';
 
 function claudeSkillsInstalled(pin: SkillsPin): boolean {
@@ -16,7 +17,7 @@ function codexSkillsInstalled(pin: SkillsPin): boolean {
   const cache = join(codex, 'plugins', 'cache', pin.marketplace, pin.bundle);
   const entry = config.get(`plugins."${pin.bundle}@${pin.marketplace}"`);
   if (entry?.['enabled'] === 'false') return false;
-  return newest(cache) !== undefined || entry?.['enabled'] === 'true';
+  return codexVersions(cache).length > 0 || entry?.['enabled'] === 'true';
 }
 export function agySkillsInstalled(pin: SkillsPin, listed = agyPlugins()): boolean {
   const names = new Set(listed.map((p) => (typeof p['name'] === 'string' ? p['name'] : '')).filter(Boolean));

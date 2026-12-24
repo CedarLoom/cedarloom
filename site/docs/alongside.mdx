@@ -20,7 +20,7 @@ Here is an example. You want nobody to push straight to `main`. You set that up 
 | Signed commits, linear history, merge methods | Ruleset rules and repository settings | Unsigned commits on a pull request start a follow-up that signs them. Other rules show up at merge time ([CedarLoom/cedarloom#2575](https://github.com/CedarLoom/cedarloom/issues/2575)). |
 | Secrets and environments | Environments with their branches and reviewers | The guard refuses a session's writes to secrets, variables and environments ([Guard](/reference/plugins/github#guard)). |
 | Release and deploy approvals | Environments, release-please, tag rulesets | Releases and tags stay with you ([Owner-only decisions](/principles#owner-only-decisions)). |
-| Dependency updates | Dependabot or Renovate | With `alerts.fix` on, the watcher fixes a vulnerable dependency the alert names; scheduled updates stay with your update bot ([Scheduled work](/reference/watcher/scheduled)). |
+| Dependency updates | Dependabot or Renovate | With the trigger `alerts` on, the watcher fixes a vulnerable dependency the alert names; scheduled updates stay with your update bot ([Scheduled work](/reference/watcher/scheduled)). |
 | Code scanning | CodeQL on every pull request, a ruleset's code scanning rule | The watcher reads code scanning alerts and fixes or reports them. |
 | Who has access | Organization members, teams, two-factor, tokens | CedarLoom acts as your `gh` login or the token you give it. Give it the narrowest one that does the job. |
 

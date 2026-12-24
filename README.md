@@ -35,11 +35,11 @@ It is one free plugin. You install it inside Claude Code; there is no separate a
 
 ## What happens next
 
-Before Claude edits anything, it classifies the change and writes one line you can check, such as `Risk: elevated (dependency major)`. The risk class picks how much checking the change gets:
+A chat gets a flow only when you type `/workflow` with the task. Claude then classifies the change before it edits anything, and writes one line you can check, such as `Risk: elevated (dependency major)`. The risk class picks how much checking the change gets:
 
 | Risk class | Used for | What Claude does |
 |---|---|---|
-| routine | effects stay local and are easy to undo | the default flow: builds the change, has a fresh reviewer check it once, fixes in one round, rechecked when it fixed a Blocking finding or rejected one, opens the pull request and ends there, leaving red CI and review threads to the watcher's follow-ups; docs, comments and renames skip the review |
+| routine | effects stay local and are easy to undo | the default flow: builds the change, has a fresh reviewer check it once, fixes in one round, rechecked when it fixed a Blocking finding or rejected one, opens the pull request and ends there, leaving red CI and review threads to the watcher's follow-ups; a change of plain text files that nothing follows, runs or reads skips the review, comments and renames in code keep it |
 | elevated | a mistake can break the build, a release or another component, or the change adds a dependency | the default flow |
 | critical | a mistake can weaken security, lose data or money, or cannot be undone | the critical flow: a spec with an acceptance table, one completion check against it, up to 2 review rounds and a security pass |
 
@@ -237,7 +237,7 @@ Removing the marketplace uninstalls the plugin. Files the plugin wrote into your
 ## Acknowledgements
 
 - [concurrent.cd](https://concurrent.cd/): its research on concurrent delivery, where humans and coding agents coordinate and ship software together, informs CedarLoom's workflow design.
-- [ccusage](https://github.com/ccusage/ccusage): CedarLoom tracks tokens without keeping a price table and points users to ccusage for session cost reporting.
+- [ccusage](https://github.com/ccusage/ccusage): `cedarloom report` and `cedarloom tasks` take the cost of sessions from it, so CedarLoom keeps no price table.
 - [Anthropic session-report plugin](https://github.com/anthropics/claude-plugins-official/tree/main/plugins/session-report): its local transcript report for Claude Code sessions served as prior art for CedarLoom's usage report.
 - [cskwork/skill-usage-stats](https://github.com/cskwork/skill-usage-stats): its transcript-based skill usage audit served as prior art for CedarLoom's usage report.
 - [Agent Skills specification](https://agentskills.io/specification): its open skill directory and front matter specification is the format CedarLoom's skills follow.

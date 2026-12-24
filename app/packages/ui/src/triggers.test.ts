@@ -37,6 +37,8 @@ const LIST: TriggerList = {
     {
       name: 'nightly',
       layer: 'user',
+      enabledLayer: 'user',
+      flowLayer: 'user',
       builtin: false,
       enabled: true,
       supported: true,
@@ -60,6 +62,8 @@ const LIST: TriggerList = {
     {
       name: 'ready-issues',
       layer: 'local',
+      enabledLayer: 'local',
+      flowLayer: 'local',
       builtin: false,
       enabled: false,
       supported: false,
@@ -83,6 +87,8 @@ const LIST: TriggerList = {
     ...(['implement', 'shape'] as const).map((name) => ({
       name,
       layer: 'default' as const,
+      enabledLayer: 'default' as const,
+      flowLayer: 'default' as const,
       builtin: true,
       enabled: false,
       supported: true,
