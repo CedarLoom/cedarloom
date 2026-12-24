@@ -10,13 +10,13 @@ type Call = { name?: unknown; args?: { TypeName?: unknown; Path?: unknown } };
 type Database = typeof import('node:sqlite').DatabaseSync;
 
 // node:sqlite, which Node.js 22 marks experimental with a warning when it loads; the scan only reads with it.
-export async function sqlite(): Promise<Database> {
+export function sqlite(): Database {
   const { emitWarning } = process;
   process.emitWarning = (warning: string | Error, ...rest: unknown[]) => {
     if (!(rest[0] === 'ExperimentalWarning' && String(warning).includes('SQLite'))) (emitWarning as (...args: unknown[]) => void).call(process, warning, ...rest);
   };
   try {
-    return (await import('node:sqlite')).DatabaseSync;
+    return process.getBuiltinModule('node:sqlite').DatabaseSync;
   } finally {
     process.emitWarning = emitWarning;
   }
@@ -24,7 +24,7 @@ export async function sqlite(): Promise<Database> {
 
 // The workspace folder of an Antigravity conversation: the string field of its metadata blob, a protobuf with no published schema,
 // that starts with file:///, sliced by the length varint before it. Undefined when its database is missing or holds none.
-function workspace(Sqlite: Database, file: string) {
+export function workspace(Sqlite: Database, file: string) {
   let data: unknown;
   try {
     const db = new Sqlite(file, { readOnly: true });
@@ -63,7 +63,7 @@ async function read(scan: Scan) {
       });
     }),
   ];
-  const Sqlite = conversations.some((c) => !c.job) ? await sqlite() : undefined;
+  const Sqlite = conversations.some((c) => !c.job) ? sqlite() : undefined;
   // By folder and conversation: a job's conversation never stands for the host's of the same id.
   const agTokens = new Map<string, { project: string; session: string; spent: Credited; count: Counter; lastTime: number }>();
   const agSubLinks: { child: string; row: Usage; from: number; to: number }[] = [];
@@ -141,7 +141,7 @@ async function read(scan: Scan) {
         const item = open.shift();
         if (item?.tool !== undefined) measured?.result('antigravity', project, session, item.tool, resultChars(step.content));
         if (item) {
-          if (item.from !== undefined && time) item.rows[0]!.wall_ms += Math.max(0, Date.parse(time) - item.from);
+          if (item.from !== undefined && time) scan.timed(item.rows[0]!, item.from, Date.parse(time));
           if (step.status === 'ERROR') for (const row of item.rows) row.errors++;
           else if (item.skill) skill.use(item.skill);
           if (item.subagent && typeof step.content === 'string') {

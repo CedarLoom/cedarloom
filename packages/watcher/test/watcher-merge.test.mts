@@ -185,9 +185,16 @@ const judged = (runId: string, head: string) => {
   writeFileSync(file, head);
   recordArtifact(runId, { sourcePath: file, name: `head-judged-${head}`, kind: 'head-judged' });
 };
+// The start runId recorded, as every flow run's holds: its clone, the commit it started on and its gates config.
+const recordStart = (runId: string, more: object = {}) => {
+  const file = join(mkdtempSync(join(tmpdir(), 'start-')), 'start.json');
+  writeFileSync(file, JSON.stringify({ clone: work, base: MAIN, review: { gates: FLOW.gates, recheckShare: FLOW.recheckShare, sensitivePaths: [] }, ...more }));
+  recordArtifact(runId, { sourcePath: file, name: 'start.json', kind: 'run-start' });
+};
 // runId, an open flow run of no issue whose pull request #10 is at head, which its gates judged: it holds #10's owner gate.
 const prRun = (runId: string, head: string) => {
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'routine', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [] });
+  recordStart(runId);
   appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
   judged(runId, head);
   return runId;
@@ -702,7 +709,8 @@ test('watcher merge: unmet rows accepted: the owner\'s approval of the gate that
 test('watcher merge: flow run merge grade: a pull request a critical flow run holds takes its critical review and grades high whatever its body\'s merge risk lines say', () => {
   holdsMain();
   const runId = 'flow-grade-10';
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'critical', issue: 7, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#7'] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'critical', issue: 7, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#7'] });
+  recordStart(runId);
   const head = tip('feat/7-x');
   appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
   try {
@@ -896,9 +904,7 @@ const onRedMain = (act: () => void) => {
 const redFixRun = (runId: string, branch: string, head: string | null, template = 'builtin/implement-review', risk: Risk = 'elevated') => {
   rmSync(runDir(runId), { recursive: true, force: true });
   appendEvent(runId, { event: 'run.started', repo: 'o/a', template, risk, issue: null, pr: null, branch, taskKeys: [] });
-  const start = join(mkdtempSync(join(tmpdir(), 'start-')), 'start.json');
-  writeFileSync(start, JSON.stringify({ red: { oid: MAIN } }));
-  recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
+  recordStart(runId, { red: { oid: MAIN } });
   if (head !== null) {
     appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
     judged(runId, head);
