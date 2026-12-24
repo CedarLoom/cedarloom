@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -79,6 +79,17 @@ const specRepo = (specsOnBase: boolean) => {
   const run = (...args: string[]) => spawnSync(process.execPath, [review, ...args, '--risk', 'elevated'], { cwd: root, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, HOME: root } });
   return { run };
 };
+
+test('review verdict: in a review loop a finding with an id that is neither a new one of the round nor an earlier one is refused, and nothing recorded', () => {
+  const root = mkdtempSync(join(tmpdir(), 'review-loop-'));
+  const worktree = mkdtempSync(join(root, 'wt-'));
+  initRepo(worktree);
+  const review = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
+  const status = (...ids: string[]) => spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'elevated', '--reviewer', 'review-loop', '--loop', 'r2', '--earlier', 'r1-1,r1s-2', '--findings', findingsIn(root, ids.map((id) => finding({ id })))], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, HOME: root } }).status;
+  assert.deepEqual([status('r1-3'), status('r2s-1'), status('r2-x')], [2, 2, 2]);
+  assert.equal(existsSync(join(worktree, '.cedarloom', 'verdicts.jsonl')), false);
+  assert.equal(status('r1-1', 'r1s-2', 'r2-1'), 0);
+});
 
 test('review before loads only the specs a changed path links to, from the merge base', () => {
   const { run } = specRepo(true);
