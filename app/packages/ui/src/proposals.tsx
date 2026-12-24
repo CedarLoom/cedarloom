@@ -43,7 +43,7 @@ const Actions = ({
         </Button>
       </>
     )}
-    <MarkButtons marks={marks} item={proposal} lists />
+    <MarkButtons marks={marks} item={proposal} />
   </Group>
 );
 
