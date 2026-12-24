@@ -12,5 +12,7 @@ const SHAPES: [RegExp, string][] = [
 ];
 const ASSIGNED = /\b([A-Za-z0-9_.-]*(?:token|secret|passw(?:or)?d|api[_-]?key|private[_-]?key|credential)[A-Za-z0-9_.-]*(?:\\?["'])?\s*[=:]\s*(?:\\?["'])?)[^\s"',;\\]{6,}/gi;
 
-export const redact = (text: string): string =>
-  SHAPES.reduce((t, [shape, to]) => t.replace(shape, to), text).replace(ASSIGNED, '$1[redacted]');
+// Text with the secrets of a shape of their own replaced, and each NAME=value left as written: for text that holds code and prose, where
+// a name such as token is no sign of a secret.
+export const redactShapes = (text: string): string => SHAPES.reduce((t, [shape, to]) => t.replace(shape, to), text);
+export const redact = (text: string): string => redactShapes(text).replace(ASSIGNED, '$1[redacted]');
