@@ -48,8 +48,10 @@ const mutations = (text: string): Mutations => ({
   release: REF_MUTATIONS.test(text) && (REF_BY_ID.test(text) || /refs\/tags\//i.test(text) || !/refs\/heads\//i.test(text)),
 });
 // The settings directly below repos/<owner>/<repo>/ that a write changes.
-const ADMIN_PARTS = new Set(['transfer', 'rulesets', 'collaborators', 'invitations', 'hooks', 'keys', 'environments', 'pages', 'vulnerability-alerts', 'automated-security-fixes', 'private-vulnerability-reporting']);
-const ORG_PARTS = new Set(['secrets', 'variables', 'rulesets', 'hooks', 'members', 'memberships', 'outside_collaborators', 'invitations', 'teams', 'actions']);
+const ADMIN_PARTS = new Set(['transfer', 'rulesets', 'collaborators', 'invitations', 'hooks', 'keys', 'environments', 'pages', 'vulnerability-alerts', 'automated-security-fixes', 'private-vulnerability-reporting', 'immutable-releases', 'code-quality']);
+// The settings below a part whose other paths are none, such as a code scanning alert.
+const ADMIN_SETTINGS = new Set(['default-setup', 'ai-scan', 'custom-patterns', 'push-protection-bypasses', 'runner-settings']);
+const ORG_PARTS = new Set(['secrets', 'variables', 'rulesets', 'hooks', 'members', 'memberships', 'outside_collaborators', 'invitations', 'teams', 'actions', 'code-security', 'code-scanning', 'secret-scanning', 'security-managers', 'settings']);
 // gh api options that take a value as the next word.
 const API_VALUES = new Set(['-H', '--header', '-q', '--jq', '-t', '--template', '--cache', '-p', '--preview', '--hostname']);
 
@@ -253,8 +255,9 @@ function routeCategory({ method, endpoint, fields, input, unread, own: sentText,
     if (write && held('github-release', tag)) return 'github-release';
   }
   if ((first === 'dispatches' || (first === 'actions' && second === 'workflows' && parts.at(-1) === 'dispatches')) && held('github-dispatch')) return 'github-dispatch';
+  const settings = ['code-scanning', 'secret-scanning', 'dependabot'].includes(first ?? '') && ADMIN_SETTINGS.has(second ?? '');
   const secrets = ['actions', 'dependabot', 'codespaces'].includes(first ?? '') && ['secrets', 'variables', 'permissions'].includes(second ?? '');
-  return first === undefined || ADMIN_PARTS.has(first) || secrets || (first === 'branches' && parts.includes('protection')) ? 'github-admin' : null;
+  return first === undefined || ADMIN_PARTS.has(first) || settings || secrets || (first === 'branches' && parts.includes('protection')) ? 'github-admin' : null;
 }
 
 // The endpoint of a request to a host and a path as written, decoded, where the host serves GitHub's API, else null: api. and uploads. of github.com and of

@@ -4,25 +4,20 @@
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { AGENTS, type Agent, HOSTS } from '@cedarloom/hosts/registry';
-import { ownerFiles, ownerFolders, userFolder } from '@cedarloom/shared/state';
+import { ownerFiles, ownerFolders } from '@cedarloom/shared/state';
 import { diskFold } from '@cedarloom/shared/fold';
 import { fill, program, shown } from '@cedarloom/config/guard-names';
 import { above, cdTarget, commandFolders, expand, from, home, identity, isFolder, keepsFolder, type Keys, lostFolder, patchFiles, places, readings, toolPath, whole, writeTargets } from './owner-files.mts';
 
-const { stateFolder: claudeFolder } = HOSTS.claude;
-const { stateFolder: codexFolder } = HOSTS.codex;
-const { stateFolder: antigravityFolder } = HOSTS.antigravity;
-const { stateFolder: copilotFolder } = HOSTS.copilot;
-const pluginsFolder = (env: NodeJS.ProcessEnv) => env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(claudeFolder(env), 'plugins');
+const SWITCHES = AGENTS.map((agent) => HOSTS[agent].switches);
 const link = (path: string) => { try { return lstatSync(path).isSymbolicLink(); } catch { return false; } };
 
 // The user's settings of each host, which switch its plugins on, and the plugin as the hosts installed it. A link there leads to a
-// contributor's checkout, which a session edits: linked judges the link itself, which it may not remove or replace. Copilot keeps its
-// list of installed plugins in config.json, which it alone writes, so its settings.json counts also before it is made.
-const settingsFiles = (env: NodeJS.ProcessEnv) => [join(copilotFolder(env), 'settings.json'), ...[join(claudeFolder(env), 'settings.json'), join(codexFolder(env), 'config.toml'), ...['opencode.json', 'opencode.jsonc'].map((name) => join(userFolder(env), '..', 'opencode', name))].filter((path) => existsSync(path))];
+// contributor's checkout, which a session edits: linked judges the link itself, which it may not remove or replace.
+const settingsFiles = (env: NodeJS.ProcessEnv) => SWITCHES.flatMap((s) => s.settings(env).filter((path) => s.unmade || existsSync(path)));
 const settings = (env: NodeJS.ProcessEnv, keys: Keys) => identity(settingsFiles(env), [], keys);
-const plugins = (env: NodeJS.ProcessEnv) => [join(pluginsFolder(env), 'cache', 'cedarloom', 'cedarloom'), join(pluginsFolder(env), 'marketplaces', 'cedarloom'), join(codexFolder(env), 'plugins', 'cache', 'cedarloom', 'cedarloom'), join(antigravityFolder(env), 'antigravity', 'plugins', 'cedarloom'), join(antigravityFolder(env), 'config', 'plugins', 'cedarloom'), join(copilotFolder(env), 'installed-plugins', 'cedarloom', 'cedarloom')];
-const lists = (env: NodeJS.ProcessEnv) => [join(pluginsFolder(env), 'installed_plugins.json'), join(copilotFolder(env), 'config.json')];
+const plugins = (env: NodeJS.ProcessEnv) => SWITCHES.flatMap((s) => s.plugins(env));
+const lists = (env: NodeJS.ProcessEnv) => SWITCHES.flatMap((s) => s.lists(env));
 const installed = (env: NodeJS.ProcessEnv, keys: Keys) => identity(lists(env).filter((path) => existsSync(path)), plugins(env).filter((path) => existsSync(path) && !link(path)), keys);
 // A path's own keys where its last name is not followed.
 const entry = (path: string, keys: Keys) => keys(dirname(path)).map((key) => `${key}/${diskFold(basename(path))}`);
@@ -30,19 +25,20 @@ function linked(env: NodeJS.ProcessEnv, keys: Keys): (path: string) => boolean {
   const links = plugins(env).filter(link).flatMap((path) => entry(path, keys));
   return (path) => links.length > 0 && (entry(path, keys).some((key) => links.includes(key)) || keys(path).some((key) => links.some((l) => l.startsWith(`${key}/`))));
 }
-// A Claude Code settings file by its name: a project's, or a session job's own, which its worker's --settings names.
-const CLAUDE_NAMES = '\\.claude\\/settings(?:\\.local)?\\.json|cedarloom\\/session\\/[^/]+\\/[^/]+\\/settings\\.json';
-const CLAUDE_SETTINGS = new RegExp(`\\/(?:${CLAUDE_NAMES})$`);
-// A host settings file of any project, by its name.
-const PROJECT = new RegExp(`\\/(?:${CLAUDE_NAMES}|\\.codex\\/config\\.toml|\\.github\\/copilot\\/settings(?:\\.local)?\\.json|opencode\\.jsonc?)$`);
-// The folders that hold them, in any project.
-const PROJECT_FOLDERS = ['/.claude', '/.github', '/.github/copilot', '/.codex'];
+// A host settings file of any project by its name, Claude Code's alone, and the folders that hold them.
+const named = (files: string[]) => new RegExp(`\\/(?:${files.join('|')})$`);
+const CLAUDE_SETTINGS = named(HOSTS.claude.switches.project);
+const PROJECT = named(SWITCHES.flatMap((s) => s.project));
+const PROJECT_FOLDERS = SWITCHES.flatMap((s) => s.folders);
 const projectSettings = (path: string) => [resolve(path), whole(path)].some((p) => PROJECT.test(diskFold(p)));
 
 // The variables that lead a host to its settings and plugins, or the guard to the owner's config.
-const VARIABLES = 'HOME|XDG_CONFIG_HOME|XDG_STATE_HOME|CEDARLOOM_STATE_DIR|CLAUDE_CONFIG_DIR|CLAUDE_CODE_PLUGIN_CACHE_DIR|CODEX_HOME|COPILOT_HOME|OPENCODE_CONFIG|OPENCODE_CONFIG_DIR';
+const VARIABLES = ['HOME', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'CEDARLOOM_STATE_DIR', ...SWITCHES.flatMap((s) => s.vars)].join('|');
+// Those that start a host without its hooks, and those that load other code into each program it starts.
+const BARE = SWITCHES.flatMap((s) => s.bare).join('|');
+const LOADERS = 'LD_PRELOAD|LD_AUDIT|LD_LIBRARY_PATH';
 // What a settings text turns off: no new one of these may come in.
-const OFF = [/disable_?all_?hooks"?\s*[:=]\s*true/i, /"cedarloom@[^"]*"\s*:\s*false/, /\b(?:hooks|plugins)"?\s*[:=]\s*false/, /cedarloom@[^[]*?enabled"?\s*[:=]\s*false/, new RegExp(`"(?:${VARIABLES})"\\s*:`)];
+const OFF = [/disable_?all_?hooks"?\s*[:=]\s*true/i, /"cedarloom@[^"]*"\s*:\s*false/, /\b(?:hooks|plugins)"?\s*[:=]\s*false/, /cedarloom@[^[]*?enabled"?\s*[:=]\s*false/, new RegExp(`"(?:${VARIABLES}|${BARE}|${LOADERS})"\\s*:`)];
 // What keeps the plugin on: none of these may go.
 const ON = [/"cedarloom@[^"]*"\s*:(?!\s*false)/, /plugins\.["']?cedarloom@/, /cedarloom/i];
 // A JSON text, also with comments and trailing commas (OpenCode's), as its reader takes it, or undefined.
@@ -146,7 +142,7 @@ const envBlock = (text: string) => {
 export function switchedByFile(toolName: unknown, input: Record<string, unknown>, cwd: string, env: NodeJS.ProcessEnv, keys: Keys): boolean {
   const [user, plugin] = [settings(env, keys), installed(env, keys)];
   // The user's Claude Code settings also before they are made: a custom config folder's path alone does not name them.
-  const claudeUser = identity([join(claudeFolder(env), 'settings.json')], [], keys);
+  const claudeUser = identity(HOSTS.claude.switches.settings(env), [], keys);
   return writeTargets(toolName, input).map((target) => toolPath(target, cwd, env)).some((path) => {
     if (plugin.is(path)) return true;
     if (!user.is(path) && !claudeUser.is(path) && !projectSettings(path)) return false;
@@ -157,9 +153,7 @@ export function switchedByFile(toolName: unknown, input: Record<string, unknown>
   });
 }
 
-// The npm packages that run a host, by their last name.
-const PACKAGES = new Map<string, Agent>([['claude-code', 'claude'], ['opencode-ai', 'opencode']]);
-const hostOf = (name: string): Agent | undefined => AGENTS.find((agent) => agent === name || HOSTS[agent].program === name) ?? PACKAGES.get(name);
+const hostOf = (name: string): Agent | undefined => AGENTS.find((agent) => agent === name || HOSTS[agent].program === name || HOSTS[agent].switches.packages.includes(name));
 const RUNS = new Set(['npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun']);
 const PLUGIN_OFF = new Set(['disable', 'uninstall', 'remove', 'rm']);
 // Whether a host's plugin command turns CedarLoom's plugin off: it names it, all plugins, none, or one the shell fills in.
@@ -179,7 +173,7 @@ function after(args: string[], name: string): string[] | undefined {
   return at >= 0 && args.slice(0, at).every((w, i) => w.startsWith('-') || args[i - 1]?.startsWith('-')) ? args.slice(at + 1) : undefined;
 }
 // Copilot's settings that switch the plugin on, or set a variable of VARIABLES for its hooks. Copilot takes a key in snake_case too.
-const COPILOT_KEY = new RegExp(`^(?:enabled_?plugins(?:$|\\..*cedarloom)|env(?:$|\\.(?:${VARIABLES})$))`, 'i');
+const COPILOT_KEY = new RegExp(`^(?:enabled_?plugins(?:$|\\..*cedarloom)|env(?:$|\\.(?:${VARIABLES}|${BARE}|${LOADERS})$))`, 'i');
 // Whether a host's option or command runs it without its hooks, or without the settings that switch the plugin on.
 const HOOKS_OFF = /\bfeatures\.(?:hooks|plugins)\s*=\s*false|\bplugins\..*cedarloom.*false/;
 const HOST_OFF: Record<Agent, (args: string[], settingsText: (path: string) => string[]) => boolean> = {
@@ -203,6 +197,34 @@ const HOST_OFF: Record<Agent, (args: string[], settingsText: (path: string) => s
 // A variable of VARIABLES the command sets, or takes from the call's environment.
 const OTHER_CONFIG = new RegExp(`(?:^|[\\s;&|("'])(?:(?:${VARIABLES})\\+?=|(?:-u\\s*|--unset[= ]|unset\\s+)(?:${VARIABLES})\\b)`);
 
+// A variable of BARE the command sets to a value, or one that changes how the Node.js or the shell that runs the hooks starts.
+const STARTS_BARE = new RegExp(`(?:^|[\\s;&|("'])(?:${BARE}|NODE_OPTIONS|SHELLOPTS|BASH_ENV|ZDOTDIR|${LOADERS})\\+?=(?![\\s;&|)]|$)`);
+// Whether a PATH the command sets may start another Node.js than the session's, which runs the hooks by its name.
+const PATHS = /(?:^|[\s;&|("'])PATH=((?:\\?"[^"]*"|'[^']*'|\\.|[^\s;&|)"'\\])*)/g;
+function otherNode(command: string, calls: string[][], start: string, env: NodeJS.ProcessEnv): boolean {
+  // The quotes around a value inside a quoted text are escaped; any other backslash leaves a folder the guard cannot tell.
+  const values = new Set([...command.matchAll(PATHS)].map(([, value = '']) => value.replace(/^\\"([^]*)\\"$/, '$1').replace(/\\ /g, ' ').replace(/["']/g, '')));
+  if (!values.size) return false;
+  const folders = commandFolders(calls, start, env), there = new Map<string, string | null>();
+  const node = (folder: string) => {
+    if (!there.has(folder)) there.set(folder, existsSync(join(folder, 'node')) ? whole(join(folder, 'node')) : null);
+    return there.get(folder)!;
+  };
+  // The first node of a PATH, null where a folder before it is one the guard cannot tell; a relative folder counts from each the command leads to.
+  const first = (path: string) => {
+    for (const written of path.split(':')) {
+      for (const folder of expand(written, env).split(':')) {
+        if (/[$`\\]/.test(folder)) return null;
+        const found = (isAbsolute(folder) ? [folder] : folders.map((f) => resolve(f, folder))).map(node).find((file) => file !== null);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+  const own = first(env['PATH'] ?? '');
+  return [...values].some((value) => first(value) !== own);
+}
+
 // An option that starts a command in another folder.
 const ELSEWHERE = /\s(?:-C|-D|--chdir|--cwd|--dir)(?![a-z-])/;
 // The texts of the settings file a host reads by path: a relative one in each folder the command's cd calls lead to that holds it, as
@@ -218,7 +240,8 @@ function startedWith(path: string, calls: string[][], command: string, start: st
 
 /** Whether a shell command turns the hooks or the plugin off: a host's command, or a write of its settings or of the installed plugin. written: the targets its redirects write. */
 export function switchedByShell(command: string, calls: string[][], written: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys): boolean {
-  const elsewhere = OTHER_CONFIG.test(command), start = resolve(home(env), expand(cwd, env));
+  const elsewhere = OTHER_CONFIG.test(command), bare = STARTS_BARE.test(command), start = resolve(home(env), expand(cwd, env));
+  let other: boolean | undefined;
   for (const [name = '', ...rest] of calls) {
     let run = program(name), args = rest.map(shown);
     const at = RUNS.has(run) ? args.findIndex((w) => hostOf(program(w.replace(/(?<=.)@[^/@]*$/, ''))) !== undefined) : -1;
@@ -228,7 +251,7 @@ export function switchedByShell(command: string, calls: string[][], written: str
     if (copilot) { run = 'copilot'; args = copilot; }
     const host = hostOf(run);
     if ((host || fill(name)) && pluginOff(args)) return true;
-    if (host && (elsewhere || HOST_OFF[host](args, (path) => startedWith(path, calls, command, start, env)))) return true;
+    if (host && (elsewhere || bare || (other ??= otherNode(command, calls, start, env)) || HOST_OFF[host](args, (path) => startedWith(path, calls, command, start, env)))) return true;
     // A watcher started with another config merges by that one.
     if (elsewhere && run === 'cedarloom' && ['start', 'poll'].includes(args[0] ?? '')) return true;
   }

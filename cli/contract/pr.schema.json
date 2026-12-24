@@ -1,0 +1,812 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/pr.schema.json",
+  "title": "cedarloom pr --json",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "author": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "open",
+            "draft",
+            "merged",
+            "closed"
+          ]
+        },
+        "needsOwner": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "capped": {
+          "type": "boolean"
+        },
+        "cap": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mergeState": {
+          "type": "string"
+        },
+        "unmet": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "head": {
+          "type": "string"
+        },
+        "checks": {
+          "enum": [
+            "none",
+            "success",
+            "failure",
+            "pending"
+          ]
+        },
+        "runs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "workflow": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "type": "string"
+              },
+              "conclusion": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "type": "string"
+              },
+              "startedAt": {
+                "type": "string"
+              },
+              "completedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "workflow",
+              "state",
+              "conclusion",
+              "url",
+              "startedAt",
+              "completedAt"
+            ]
+          }
+        },
+        "botRuns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "workflow": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "type": "string"
+              },
+              "conclusion": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "type": "string"
+              },
+              "startedAt": {
+                "type": "string"
+              },
+              "completedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "workflow",
+              "state",
+              "conclusion",
+              "url",
+              "startedAt",
+              "completedAt"
+            ]
+          }
+        },
+        "review": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "watcher": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "followUps": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "task": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "issue": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "tracker": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "outcome": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "score": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "cost_usd": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "issue",
+                "tracker",
+                "title",
+                "outcome",
+                "score",
+                "cost_usd"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ci": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string"
+              },
+              "end": {
+                "type": "string"
+              },
+              "result": {
+                "enum": [
+                  "red",
+                  "green"
+                ]
+              }
+            },
+            "required": [
+              "start",
+              "end",
+              "result"
+            ]
+          }
+        },
+        "reviews": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string"
+              },
+              "end": {
+                "type": "string"
+              },
+              "findings": {
+                "type": "object",
+                "properties": {
+                  "blocking": {
+                    "type": "integer"
+                  },
+                  "important": {
+                    "type": "integer"
+                  },
+                  "minor": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "blocking",
+                  "important",
+                  "minor"
+                ]
+              }
+            },
+            "required": [
+              "start",
+              "end",
+              "findings"
+            ]
+          }
+        },
+        "botThreads": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "bot": {
+                "type": "string"
+              },
+              "addressed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "bot",
+              "addressed"
+            ]
+          }
+        },
+        "workers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "job": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "agent": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "effort": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sessionProvider": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "started": {
+                "type": "string"
+              },
+              "branch": {
+                "type": "string"
+              },
+              "active": {
+                "type": "number"
+              },
+              "waits": {
+                "type": "object"
+              },
+              "tokens": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "used": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "cap": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "used",
+                      "cap"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "metrics": {
+                "type": "object"
+              },
+              "lastProgress": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "job",
+              "kind",
+              "agent",
+              "model",
+              "effort",
+              "sessionProvider",
+              "status",
+              "started",
+              "branch",
+              "active",
+              "waits",
+              "tokens",
+              "metrics",
+              "lastProgress"
+            ]
+          }
+        },
+        "jobs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "job": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "start": {
+                "type": "string"
+              },
+              "end": {
+                "type": "string"
+              },
+              "outcome": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "agent": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "effort": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "inventory": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "class": {
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "class",
+                      "text"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "waits": {
+                "anyOf": [
+                  {
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tokens": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cost_usd": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "job",
+              "kind",
+              "start",
+              "end",
+              "outcome",
+              "agent",
+              "model",
+              "effort",
+              "inventory",
+              "reason",
+              "waits",
+              "tokens",
+              "cost_usd"
+            ]
+          }
+        },
+        "timeline": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": "string"
+              },
+              "end": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "event": {
+                "enum": [
+                  "opened",
+                  "push",
+                  "ci",
+                  "review",
+                  "follow-up",
+                  "conflict",
+                  "owner wait",
+                  "merged",
+                  "closed"
+                ]
+              },
+              "detail": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "at",
+              "end",
+              "event",
+              "detail"
+            ]
+          }
+        }
+      },
+      "required": [
+        "repo",
+        "number",
+        "title",
+        "url",
+        "author",
+        "createdAt",
+        "status",
+        "needsOwner",
+        "capped",
+        "cap",
+        "mergeState",
+        "unmet",
+        "head",
+        "checks",
+        "runs",
+        "botRuns",
+        "review",
+        "watcher",
+        "followUps",
+        "task",
+        "ci",
+        "reviews",
+        "botThreads",
+        "workers",
+        "jobs",
+        "timeline"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "pullRequests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "repo": {
+                "type": "string"
+              },
+              "number": {
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "createdAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "checks": {
+                "enum": [
+                  "none",
+                  "success",
+                  "failure",
+                  "pending"
+                ]
+              },
+              "mergeState": {
+                "type": "string"
+              },
+              "botChecks": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "review": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "watcher": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "followUps": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "needsOwner": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "capped": {
+                "type": "boolean"
+              },
+              "cap": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "workers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "job": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "agent": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "model": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "effort": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sessionProvider": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "started": {
+                      "type": "string"
+                    },
+                    "branch": {
+                      "type": "string"
+                    },
+                    "active": {
+                      "type": "number"
+                    },
+                    "waits": {
+                      "type": "object"
+                    },
+                    "tokens": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "used": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "cap": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "used",
+                            "cap"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "metrics": {
+                      "type": "object"
+                    },
+                    "lastProgress": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "job",
+                    "kind",
+                    "agent",
+                    "model",
+                    "effort",
+                    "sessionProvider",
+                    "status",
+                    "started",
+                    "branch",
+                    "active",
+                    "waits",
+                    "tokens",
+                    "metrics",
+                    "lastProgress"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "repo",
+              "number",
+              "title",
+              "url",
+              "createdAt",
+              "checks",
+              "mergeState",
+              "botChecks",
+              "review",
+              "watcher",
+              "followUps",
+              "needsOwner",
+              "capped",
+              "cap",
+              "workers"
+            ]
+          }
+        }
+      },
+      "required": [
+        "pullRequests"
+      ]
+    }
+  ]
+}
