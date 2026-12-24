@@ -14,7 +14,7 @@ import { requireProgram } from '@cedarloom/shared/lock';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { profilesNamed } from '@cedarloom/shared/state';
 import { readHost } from '../capacity.mts';
-import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, jobsAt, lsofPaths, mayUnmount, mergedLookup, pruneDependencies, pruneUnlisted, retire, salvageDue, staleContainers, sweepCompileCache, sweepConversations, sweepRuns, sweepSessions, unlisted, UNLISTED_PROVIDERS } from '../cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, finished, jobsAt, lsofPaths, mayUnmount, mergedLookup, pruneDependencies, pruneUnlisted, retire, salvageDue, staleContainers, sweepCompileCache, sweepConversations, sweepRuns, sweepSessions, unlisted, UNLISTED_PROVIDERS } from '../cleanup.mts';
 import { record } from '../disk-use.mts';
 import { cleaned, type Cleaned, cloneDir, cloneOf, COMMIT, cwds, DIR, exec, HOUR, loader, log, message, MISHAP, missingJob, readJobs, removals, repoConfig, repositoryOf, SALVAGE, VERSION, writeJobs } from '../common.mts';
 import { configDirs, DISK_FLOOR, provider } from '../starts.mts';
@@ -92,8 +92,8 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
             }
             throw e;
           }
-          // A job whose pull request has no closed event yet stays, so its pull request is not read.
-          const ends = job.pr === undefined || job.closed;
+          // A job whose worker has not finished, or whose pull request has no closed event yet, stays, so its pull request is not read.
+          const ends = finished(job, s.status) && (job.pr === undefined || job.closed);
           const pr = job.pr === undefined || !ends ? null : repositoryOf(repo).pullRequest(repo, job.pr);
           const why = ends ? retire(job, s.status, pr?.state ?? null, Date.now(), days) : null;
           if (why) {

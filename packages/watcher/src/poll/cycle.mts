@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import type { Status } from '@cedarloom/contracts/session';
 import { effectiveClaimKeys, listRuns, releaseClaim } from '@cedarloom/flow/journal';
-import { calls } from '@cedarloom/providers/registry';
+import { budget, calls } from '@cedarloom/providers/registry';
 import { onOf } from '@cedarloom/shared/metrics';
 import { type Caps, keysOf, parse as parseCaps } from '../caps.mts';
 import { CAPS, configFileOf, edited, HOUR, type Job, live, loader, log, type Memory, message, note, notes, ownRepository, type Poll, readJobs, repositoryOf, setUserConfig, watched, writeJobs, writeJson } from '../common.mts';
@@ -28,6 +28,7 @@ import { expireRefusals, NO_RESULT_ENDS, QUEUE_READ, readCaps, scopesNow, startA
 import { pollJobs } from './job-poll.mts';
 import { crashed, type JobsPoll } from './jobs.mts';
 import { restContainers } from './machine-checks.mts';
+import { readAhead } from './read-ahead.mts';
 import { dropUnlisted, endUnlisted, readHeads, readQueue, resolveAppBot } from './repositories.mts';
 
 // An owner's cap lasts while a job of its task is in jobs.json and its pull request has not merged or closed. caps.json is read again
@@ -128,7 +129,7 @@ function pollRepositories(poll: Poll, memory: Memory, listedRepos: Listed): { un
   // The config files whose errors failed a repository's poll, with their repositories and errors; the repositories whose config this poll read.
   const failedFiles = new Map<string, { repos: Set<string>; errors: Set<string> }>();
   const readRepos = new Set<string>();
-  for (const [repo, path] of listedRepos) {
+  for (const [repo, path] of readAhead(poll, listedRepos)) {
     try {
       // The watcher's login, read once; without it no repository is polled, while the workers above are still handled.
       memory.self ||= ownRepository().login();
@@ -150,6 +151,8 @@ function pollRepositories(poll: Poll, memory: Memory, listedRepos: Listed): { un
       } else note(poll, repo, message(e), 'error');
     }
   }
+  // What decides after the repositories' turns, a start above all, reads GitHub itself.
+  budget.ahead.clear();
   // One stable note per file: all its errors of this poll, in order.
   for (const [file, { repos, errors }] of failedFiles) { refusedBy.set(file, new Set([...(refusedBy.get(file) ?? []), ...repos])); note(poll, file, [...errors].sort().join('; '), 'error', 'owner'); }
   // A file's step ends once each repository that failed on it, still listed, read its config without error.
