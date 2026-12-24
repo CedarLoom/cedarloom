@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { hookFreeGit } from '@cedarloom/shared/git';
+import { telemetryEnv, telemetrySettings } from './otel.mts';
 
 /** The file of the project's values, in the job's folder. */
 export const ENV_FILE = 'env.sh';
@@ -103,10 +104,13 @@ export function pinEnv(worktree: string, env: Env, { envFile, user = true, local
     if (value === undefined) return VALUE_ONLY.has(name) || (elsewhere && ACCOUNT.test(name) && !project.has(name)) ? [] : [[name, '']];
     return secret(name, value) ? [] : [[name, value]];
   });
+  // A sandboxed worker, which reads neither the caller's settings nor an account's, does not reach the collector on this host's loopback.
+  // Where the worker's settings are its worktree's local ones, a headers script in the main checkout's outranks them.
+  const sends = (user || elsewhere) && (local || !settingsOf(join(mainCheckout(worktree), '.claude', 'settings.local.json'))['otelHeadersHelper']);
   // Started from a Claude Code session, env may hold a project's own value already: each name the files set is said then.
   const set = [...project].filter(([name, { value }]) => value !== trusted[name] || env['CLAUDECODE']);
   return {
-    env: { ...Object.fromEntries(pinned), CEDARLOOM_WORKER: '1', CLAUDE_ENV_FILE: envFile },
+    env: { ...Object.fromEntries(pinned), ...(sends ? telemetryEnv() : {}), CEDARLOOM_WORKER: '1', CLAUDE_ENV_FILE: envFile },
     note: set.length ? `cedarloom: the worker keeps the environment it was started with for ${set.map(([name]) => name).join(', ')}, set in ${[...new Set(set.map(([, { file }]) => shown(file)))].join(', ')}: only its Bash commands can get the project's values` : null,
   };
 }
@@ -115,5 +119,5 @@ export function pinEnv(worktree: string, env: Env, { envFile, user = true, local
  * window's environment or a sandbox's. */
 export function repinEnv(file: string, worktree: string, env: Env, options: Omit<Pins, 'envFile'>) {
   const settings = JSON.parse(readFileSync(file, 'utf8')) as object;
-  writeFileSync(file, `${JSON.stringify({ ...settings, env: pinEnv(worktree, env, { ...options, envFile: join(dirname(file), ENV_FILE) }).env }, null, 2)}\n`);
+  writeFileSync(file, `${JSON.stringify({ ...settings, ...telemetrySettings(), env: pinEnv(worktree, env, { ...options, envFile: join(dirname(file), ENV_FILE) }).env }, null, 2)}\n`);
 }
