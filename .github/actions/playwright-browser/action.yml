@@ -31,7 +31,9 @@ runs:
         debs=/var/tmp/playwright-debs
         mkdir -p "$debs/partial"
         if compgen -G "$debs/*.deb" > /dev/null; then
-          sudo dpkg -i "$debs"/*.deb && exit 0
+          # apt-get rather than dpkg -i, which cannot order pre-dependencies (Firefox's systemd packages). The dead proxy keeps it
+          # off the mirror: with a package missing it changes nothing and fails.
+          sudo apt-get install -y --no-install-recommends -o Acquire::http::Proxy=http://127.0.0.1:9 -o Acquire::https::Proxy=http://127.0.0.1:9 "$debs"/*.deb && exit 0
           echo "::warning::Cached system packages for $BROWSER did not install: fetching them from the mirror."
         fi
         # apt keeps what it downloads here, and only that, for the cache.
@@ -42,8 +44,8 @@ runs:
             exit 0
           fi
           echo "::warning::System packages for $BROWSER: try $try failed or took over 240 seconds."
-          # dpkg runs on past the timeout: wait for it, then repair what it or the cached packages left, which would fail the next try.
-          sudo timeout -k 10 60 sh -c 'while pgrep -x "apt-get|dpkg" >/dev/null; do sleep 1; done; dpkg --configure -a; apt-get install -f -y' || true
+          # dpkg runs on past the timeout: wait for it, then finish an unpack it left, which would fail the next try.
+          sudo timeout -k 10 60 sh -c 'while pgrep -x "apt-get|dpkg" >/dev/null; do sleep 1; done; dpkg --configure -a' || true
         done
         echo "::error::System packages for $BROWSER not installed after two tries: see the apt output above."
         exit 1
