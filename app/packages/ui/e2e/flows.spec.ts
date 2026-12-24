@@ -345,6 +345,7 @@ test('flows overview: ten tasks arrive and their list opens without moving a car
     `/flows?id=${template.id}`,
   );
   const overview = page.getByRole('group', { name: 'Overview of Implement with review' });
+  const count = page.locator('.flows-legend .flows-card-note');
   const cards = () =>
     overview.locator('.flows-card').evaluateAll((all) =>
       all.map((card) => {
@@ -352,13 +353,13 @@ test('flows overview: ten tasks arrive and their list opens without moving a car
         return { x, y, width, height };
       }),
     );
-  await expect(page.getByText('0 tasks', { exact: true })).toBeVisible();
+  await expect(count).toHaveText('0 tasks');
   const before = await cards();
   expect(before).toHaveLength(14);
   const way = ['ready', 'classify', 'spec', 'build'];
   runs.push(...Array.from({ length: 10 }, (_, nth) => runThrough(template.id, nth + 1, way)));
   await page.clock.runFor(60_000);
-  await expect(page.getByText('10 tasks', { exact: true })).toBeVisible();
+  await expect(count).toHaveText('10 tasks');
   expect(await cards()).toEqual(before);
   await overview.getByRole('button', { name: '+5 more tasks at Build' }).press('Enter');
   const list = page.getByRole('dialog', { name: 'Build' });
@@ -370,7 +371,7 @@ test('flows overview: ten tasks arrive and their list opens without moving a car
   await expect(list).toHaveCount(0);
   runs.length = 0;
   await page.clock.runFor(60_000);
-  await expect(page.getByText('0 tasks', { exact: true })).toBeVisible();
+  await expect(count).toHaveText('0 tasks');
   expect(await cards()).toEqual(before);
 });
 
