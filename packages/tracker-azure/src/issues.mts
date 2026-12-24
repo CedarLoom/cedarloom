@@ -1,6 +1,6 @@
 // The Azure DevOps Boards issue provider (packages/contracts/src/tracker.mts), for Azure DevOps Services and Server (_apis/wit).
 // A repository is "org/project/repo" (or "org/project" / "project" when AZURE_DEVOPS_ORG_URL names the organization or collection).
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { azureViewer } from './viewer.mts';
 import { UNKNOWN_EDITOR, type Editor, type Run } from '@cedarloom/contracts/tracker';
@@ -42,7 +42,7 @@ type AzureUpdate = {
     'System.AssignedTo'?: { oldValue?: AzureIdentity; newValue?: AzureIdentity };
   };
 };
-type AzureComment = { id?: number; commentId?: number; text: string; createdDate: string; createdBy?: AzureIdentity; modifiedDate?: string; modifiedBy?: AzureIdentity; url?: string };
+type AzureComment = { id?: number; commentId?: number; version?: number; text: string; createdDate: string; createdBy?: AzureIdentity; modifiedDate?: string; modifiedBy?: AzureIdentity; url?: string };
 type AzureRevision = { rev?: number; fields: { 'System.Title'?: string; 'System.Description'?: string; 'System.ChangedBy'?: AzureIdentity } };
 type AzurePr = {
   pullRequestId: number;
@@ -737,10 +737,11 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       }
       return all
         .sort((a, b) => a.createdDate.localeCompare(b.createdDate))
-        .map((c): IssuePost => {
+        .map((c): Post => {
           const author = identityLogin(c.createdBy);
-          const edited = c.modifiedDate !== undefined && c.modifiedDate !== c.createdDate;
-          const editors = edited ? [c.modifiedBy ? { author: identityLogin(c.modifiedBy), association: 'NONE' } : UNKNOWN_EDITOR] : [];
+          const edited = c.modifiedDate !== c.createdDate || (c.version ?? 1) > 1;
+          // It names the last editor only: of a comment's first edit, its second version, the only one.
+          const editors = edited ? [c.modifiedBy && c.version === 2 ? { author: identityLogin(c.modifiedBy), association: 'NONE' } : UNKNOWN_EDITOR] : [];
           return { author, association: 'NONE', editors, body: c.text, at: c.createdDate, url: c.url ?? `${base}/${encodeURIComponent(project)}/_workitems/edit/${n}` };
         });
     },

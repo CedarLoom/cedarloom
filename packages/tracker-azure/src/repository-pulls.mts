@@ -1,6 +1,7 @@
 // The reads of Azure DevOps pull requests: lists, state, files, reviews, threads and the trigger events.
 import { createHash } from 'node:crypto';
 import { byAgent } from '@cedarloom/shared/thread';
+import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import type { ListedPullRequest, OpenPullRequest, OpenPullRequests, Post, PullRequest, PullRequestRef, RepositoryProvider, ReviewComment, Thread } from '@cedarloom/contracts/tracker';
 import { isNotFound } from '@cedarloom/providers/tracker/http';
 import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
@@ -123,7 +124,9 @@ export const azurePulls = (api: AzureApi, self: () => RepositoryProvider) => {
         if (c.isDeleted || isSystemComment(c)) continue;
         // A thread names no commit, so its comments count for no thread outcome.
         const author = identityLogin(c.author);
-        posts.push({ author, association: 'NONE', body: c.content ?? '', at: c.publishedDate ?? th.publishedDate ?? '', url, thread: String(th.id), bot: Boolean(c.author?.isContainer) || (author !== null && /\[bot\]$/i.test(author)), path: th.threadContext?.filePath?.replace(/^\/+/, '') ?? null, line: th.threadContext?.rightFileEnd?.line ?? th.threadContext?.rightFileStart?.line ?? th.threadContext?.leftFileStart?.line ?? null, commit: null });
+        // Azure DevOps names no editor of it, so one changed since it was published counts as edited by an unknown account.
+        const editors = c.publishedDate !== undefined && (c.lastContentUpdatedDate ?? c.lastUpdatedDate) === c.publishedDate ? [] : [UNKNOWN_EDITOR];
+        posts.push({ author, association: 'NONE', body: c.content ?? '', at: c.publishedDate ?? th.publishedDate ?? '', url: `${url}#${c.id}`, editors, thread: String(th.id), bot: Boolean(c.author?.isContainer) || (author !== null && /\[bot\]$/i.test(author)), path: th.threadContext?.filePath?.replace(/^\/+/, '') ?? null, line: th.threadContext?.rightFileEnd?.line ?? th.threadContext?.rightFileStart?.line ?? th.threadContext?.leftFileStart?.line ?? null, commit: null });
       }
     }
     return posts.sort((a, b) => a.at.localeCompare(b.at));
@@ -334,13 +337,13 @@ export const azurePulls = (api: AzureApi, self: () => RepositoryProvider) => {
       return (pr.reviewers ?? []).flatMap((r): (Post & { state: string })[] => {
         if (!r || r.isContainer || !r.vote) return [];
         const state = r.vote >= 5 ? 'APPROVED' : r.vote <= -5 ? 'CHANGES_REQUESTED' : 'COMMENTED';
-        return [{ author: identityLogin(r), association: 'NONE', body: '', at, url, state }];
+        return [{ author: identityLogin(r), association: 'NONE', body: '', at, url, state, editors: [] }];
       });
     },
 
     reviewComments: (repo, n, cached) => threadPosts(repo, n, cached, true),
     // A general thread, on no file, holds the pull request's comments.
-    pullRequestComments: (repo, n, cached) => threadPosts(repo, n, cached, false).map(({ author, association, body, at, url }) => ({ author, association, body, at, url })),
+    pullRequestComments: (repo, n, cached) => threadPosts(repo, n, cached, false).map(({ author, association, body, at, url, editors, thread }) => ({ author, association, body, at, url, editors, thread })),
     // A pull request label keeps no history.
     pullRequestLabelEvents: () => [],
 

@@ -130,7 +130,7 @@ function linkRefusal(repo: string, n: number, own: number, since: string, labels
   const claimed = item.labels.find((l) => (n === own ? [labels.needsHuman] : [labels.session, labels.needsHuman]).some((name) => sameLabel(l.name, name)));
   if (claimed) return `it has ${claimed.name}`;
   // A bot's text while the App bot login is unread may be the App's: it waits for the next poll.
-  if (!trust.issue(item)) return trust.waits(item) ? 'wait' : UNTRUSTED;
+  if (!trust.counts(item)) return trust.waits(item) ? 'wait' : UNTRUSTED;
   return item;
 }
 // Why issue n of repo, as read now, waits for its chain's next run as a ready issue waits for its start: deferred, an open blocker, or

@@ -8,12 +8,13 @@ import { changedDecisionRecord, DECISION_CHANGE_QUESTION, DECISION_FILE, DECISIO
 import { appendEvent, listRuns, type QuestionState, readArtifact, type RunState } from '@cedarloom/flow/journal';
 import { escaped } from '@cedarloom/shared/child';
 import { hookFreeGit, hookFreeGitBatch } from '@cedarloom/shared/git';
-import { authorLogin, trusts, writers } from '@cedarloom/shared/precheck';
+import { authorLogin, writers } from '@cedarloom/shared/precheck';
 import { choiceIn, QUESTION, quote } from '@cedarloom/shared/question';
 import type { Answer, Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost, byAgent } from '@cedarloom/shared/thread';
-import { labelsOf, log, message, ownerLabel, ownerLift, ownRepository, repositoryOf, trackerOf } from '../common.mts';
+import { type Config, labelsOf, log, message, namesOf, ownerLabel, ownerLift, ownRepository, repositoryOf, trackerOf } from '../common.mts';
+import { appBotOf, type IssueTrust, issueTrust } from '../issue-trust.mts';
 import { questionComment } from '../merge/comments.mts';
 import { refOf } from '../queue.mts';
 import type { Text } from '../records/pull-request.mts';
@@ -40,7 +41,7 @@ function specStepIds(steps: readonly FlowStep[]): Set<string> {
 const planHasSpec = (steps: readonly FlowStep[]): boolean => specStepIds(steps).size > 0;
 
 // Resolves the group of issues linked to issue by blocked-by/blocking dependencies or listed together in a trusted cl:plan issue.
-function resolveDecisionGroup(repo: string, issue: number, planLabel: string, trustedAuthors: readonly string[]): DecisionGroup | null {
+function resolveDecisionGroup(repo: string, issue: number, planLabel: string, cfg: Pick<Config, 'trustedAuthors' | 'providers'>): DecisionGroup | null {
   const members = new Set<number>([issue]);
   const queue = [issue];
   const tracker = trackerOf(repo);
@@ -58,15 +59,16 @@ function resolveDecisionGroup(repo: string, issue: number, planLabel: string, tr
   let plan: number | undefined;
   let plans: { number: number; body: string }[] = [];
   try { plans = tracker.list(repo, { state: 'all', label: planLabel, limit: 100 }); } catch { plans = []; }
-  const trusted = trusts({ trustedAuthors: [...trustedAuthors] }, writers((login) => repositoryOf(repo).permission(repo, login)));
+  let trust: IssueTrust | undefined;
   for (const p of plans) {
     const listed = extractIssueNumbers(repo, p.body);
     if (!listed.some((n) => members.has(n))) continue;
-    // Verify the cl:plan issue author is trusted before joining issues into a group.
+    // Verify that the cl:plan issue's text counts before joining issues into a group.
     let verified = false;
     try {
-      const item = tracker.read(repo, p.number, false);
-      verified = !item.pullRequest && sameRepo(item.repo, repo) && trusted(item);
+      trust ??= issueTrust({ repo, home: repo, cfg, appBot: appBotOf(cfg), writes: writers((login) => repositoryOf(repo).permission(repo, login)) });
+      const item = tracker.read(repo, p.number, true);
+      verified = !item.pullRequest && sameRepo(item.repo, repo) && trust.counts(item);
     } catch { verified = false; }
     if (!verified) continue;
     plan ??= p.number;
@@ -99,7 +101,7 @@ export function resolveDecisionStart(start: FlowStart, baseRef: string, runId: s
   const ask: Record<Risk, Answer> = start.config.answers?.questions ?? DEFAULT_ASK;
   if (target !== 'repo') return { target: 'off', group: null, existing: null, ask };
   const group = start.issue !== null && start.tracker === undefined
-    ? resolveDecisionGroup(start.repo, start.issue, start.config.labels?.plan ?? LABELS.plan, start.config.trustedAuthors ?? [])
+    ? resolveDecisionGroup(start.repo, start.issue, start.config.labels?.plan ?? LABELS.plan, { trustedAuthors: start.config.trustedAuthors ?? [], providers: namesOf(start.repo) })
     : null;
   let existing: DecisionRecord | null = null;
   if (group) {
@@ -221,16 +223,27 @@ const postDecisionQuestion = (runId: string, repo: string, issue: number, prompt
   })));
 };
 
-// The newest comment on issue n of repo in which the watcher asked the run's question asked, null where none is there, and the last reply of a
-// person with write access to it.
-export function askedOf(repo: string, n: number, asked: Pick<QuestionState, 'prompt' | 'askedAt'>): { question: Text; reply: Text | undefined } | null {
-  const self = authorLogin(ownRepository().login());
+// The newest question the watcher asked on issue n of repo, of those that are asks, null where none is there or its text no longer counts, and
+// the replies to it that do (issue-trust.mts answers). known: the watcher's login on the repository's host, where it was read.
+const unheard = new Set<string>();
+export function questionOn(repo: string, n: number, cfg: Pick<Config, 'trustedAuthors' | 'providers'>, known: { self?: string | null }, asks: (t: Text) => boolean = () => true): { question: Text; replies: Text[] } | null {
+  const self = authorLogin(cfg.providers.issues === cfg.providers.repository ? known.self ||= ownRepository().login() : trackerOf(repo).login(repo));
+  const trust = issueTrust({ repo, home: repo, cfg, writes: writers((login) => repositoryOf(repo).permission(repo, login)) });
   const posts: Text[] = trackerOf(repo).comments(repo, n, false).map((c) => ({ ...c, kind: 'comment', body: c.body ?? '' }));
+  const question = posts.filter((t) => authorLogin(t.author) === self && byAgent(t.body) && t.body.startsWith(QUESTION) && asks(t)).at(-1);
+  if (!question || !trust.edits(question)) return null;
+  for (const t of replies(posts, (t) => !trust.edits(t) && trust.answers({ ...t, editors: [] }), question)) {
+    if (!unheard.has(t.url)) log(`${repo}#${n}: the reply ${t.url} was edited by an account whose text does not count, so it answers nothing: write it as a new comment`, 'warn');
+    unheard.add(t.url);
+  }
+  return { question, replies: replies(posts, trust.answers, question) };
+}
+// The newest comment on issue n of repo in which the watcher asked the run's question asked, null where none is there, and the last reply to it.
+export function askedOf(repo: string, n: number, asked: Pick<QuestionState, 'prompt' | 'askedAt'>): { question: Text; reply: Text | undefined } | null {
   const askedAt = Date.parse(asked.askedAt), quoted = quote(asked.prompt);
-  const question = posts.filter((t) => authorLogin(t.author) === self && byAgent(t.body) && t.body.startsWith(QUESTION) && t.body.includes(quoted) && (Number.isNaN(askedAt) || Date.parse(t.at) >= askedAt - 60_000)).at(-1);
-  if (!question) return null;
-  const { trustedAuthors } = resolveConfig({ project: null, repo, skipProject: true });
-  return { question, reply: replies(posts, { writes: writers((login) => repositoryOf(repo).permission(repo, login)), trustedAuthors, reviewBots: [] }, question).at(-1) };
+  const { trustedAuthors, providers } = resolveConfig({ project: null, repo, skipProject: true });
+  const found = questionOn(repo, n, { trustedAuthors, providers }, {}, (t) => t.body.includes(quoted) && (Number.isNaN(askedAt) || Date.parse(t.at) >= askedAt - 60_000));
+  return found && { question: found.question, reply: found.replies.at(-1) };
 }
 // What question.answered records of a reply: who wrote it and the start of its text on one line.
 export const replyFields = (reply: Text) => ({ ...(reply.author ? { actor: reply.author } : {}), text: escaped(reply.body, ' ').trim().slice(0, 1000) });
