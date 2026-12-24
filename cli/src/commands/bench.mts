@@ -54,7 +54,7 @@ export default command({
                                    that builds the task and files no ticket, through the flow runner, without a forge; --review
                                    names each one's reviewer, --set a setting each one's runs take instead of your config's; --dry-run prints the planned runs and starts
                                    none, --json as JSON; --compare adds each Claude Code configuration pinned to a CedarLoom tag,
-                                   branch, commit or pull/<n>; needs features.bench; works with bench.auto off
+                                   branch, commit or pull/<n>; needs features.bench
   bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]
                                    add a merged issue to a suite (default) as a task: its body, its Check: commands, its pull
                                    request's base and merge commits and test files, its kind and size; user (the default): your suite folder, project: .cedarloom/bench;
