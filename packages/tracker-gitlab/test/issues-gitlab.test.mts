@@ -273,8 +273,8 @@ test('gitlab origins: one read of the numbers, a token\'s bot user marked', () =
   const issues = [{ iid: 1, title: 'A', description: 'B', author: { username: 'ada' }, labels: ['cl:p1'] }, { iid: 2, title: 'C', description: null, author: { username: 'project_7_bot_ab' }, labels: [] }];
   const { run, calls } = replay([JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(issues) })]);
   assert.deepEqual([...gitlabIssues(run).origins('example/project', [1, 2, 999])], [
-    [1, { title: 'A', author: 'ada', association: null, bot: false, labels: ['cl:p1'] }],
-    [2, { title: 'C', author: 'project_7_bot_ab', association: null, bot: true, labels: [] }],
+    [1, { title: 'A', author: 'ada', association: null, bot: false, labels: ['cl:p1'], body: 'B' }],
+    [2, { title: 'C', author: 'project_7_bot_ab', association: null, bot: true, labels: [], body: '' }],
   ]);
   assert.match(calls[0]!.url, /iids\[\]=1&iids\[\]=2&iids\[\]=999$/);
 }));

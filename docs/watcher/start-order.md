@@ -22,7 +22,7 @@ Before each start, in the [start order](#start-order), the watcher runs the host
 
 The capacity gate checks whole-machine memory and CPU use, not only its own workers' estimates, so processes outside the watcher (other agents, builds, container VMs) count too. Every held log line names the machine-wide figures (`free`, `available`, `compressor` on macOS, `pressure`, `swap`, `cpu`, `load` and `disk`), and each poll writes the latest reading to `watcher.json` for `cedarloom status`.
 
-| Reading | Holds every start (default) | Pauses running follow-ups (default) | `host.json` key |
+| Reading | Holds starts (default) | Pauses running follow-ups (default) | `host.json` key |
 |---|---|---|---|
 | macOS VM compressor (`Pages occupied by compressor`) | at or above `25%` of total memory | at or above `35%` of total memory | `memory.compressorPct`, `memory.hardCompressorPct` |
 | Free memory (`Pages free` on macOS, `freemem` on Linux and Windows) | at or below `64 MiB` | at or below `16 MiB` | `memory.minFreeMiB`, `memory.hardMinFreeMiB` |
@@ -30,6 +30,8 @@ The capacity gate checks whole-machine memory and CPU use, not only its own work
 | 1-minute load average, only where CPU use cannot be read | at or above `1x` cores | at or above `2x` cores | `load.holdPerCore`, `load.hardPerCore` |
 | macOS VM memory pressure | `critical` (level 4; `warn` holds none) | `critical` (level 4) | none |
 | Swap growth and disk | swap growth past 4 GiB/min (or 8 GiB burst + 4 GiB/h drift); free disk at or below 20 GiB | none | none |
+
+With no worker at work and none starting (a slot held by a flow run between its steps, a worker waiting for its owner or a taken task does not count), CPU use above `cpu.holdPct` (or a load at or above `load.holdPerCore` where CPU use cannot be read) allows one worker, so other programs cannot keep the watcher from working at all; with one running, it holds the next. CPU use past `cpu.hardPct` (or `load.hardPerCore`) and every other reading in the table hold the first one too.
 
 Past a hard threshold, the watcher pauses running follow-up workers through their session provider (`SIGSTOP` to the worker's process group in the plain provider, or to its process in the terminal provider) and logs the figure that crossed it. Paused follow-ups keep their slots so no second follow-up starts on their pull request, show as `paused` in `cedarloom list`, and accumulate neither active time nor stall minutes (counted as an `unwatched` wait). They resume (`SIGCONT`) once every machine-wide reading recovers below the start-hold thresholds, so the band between hold and hard prevents flapping. A follow-up paused 30 minutes resumes whatever the readings, since it holds its memory while paused and the readings may not recover without it, and the watcher does not pause it again; the log names the cause.
 

@@ -9,6 +9,7 @@ const health = (polled: string | null): LightReads['health'] => ({
   running: true,
   pid: 1,
   polled,
+  began: null,
   ended: null,
   sessionProvider: 'plain',
   maxWorkers: 2,

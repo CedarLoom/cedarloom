@@ -7,7 +7,7 @@ import { text } from './message.ts';
 import { UsageView } from './usage.tsx';
 import { ViewTabs } from './view-tabs.tsx';
 
-/** Cost's tabs, the one the address names open: tokens per merged change, the usage report, and tokens and cost per group. */
+/** Cost's tabs, the one the address names open: what a merged pull request costs, the usage report, and tokens and cost per group. */
 export const CostTabs = ({ client }: { client: Api }): ReactNode => (
   <ViewTabs
     tabs={['cost', 'usage', 'groups']}

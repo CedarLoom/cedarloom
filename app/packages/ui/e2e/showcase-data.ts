@@ -5,12 +5,13 @@ import {
   AttentionThresholds,
   ChoicesMade,
   CliCompat,
-  CostReport,
+  CostJobs,
   FeatureStates,
   Flow,
   History,
   Improvements,
   LogRead,
+  MergeCosts,
   MishapLog,
   NeedsHumanNever,
   OwnerStepsResult,
@@ -44,9 +45,6 @@ import {
   taskRuns,
   endedRun,
   rows,
-  DAYS,
-  onDay,
-  periodOf,
   flow,
 } from './showcase-tasks.ts';
 import {
@@ -62,6 +60,10 @@ import {
   improvements,
   mishaps,
 } from './showcase-watcher.ts';
+
+const mergeCosts: object = JSON.parse(
+  readFileSync(new URL('../../use-cases/src/fixtures/measures-cost.json', import.meta.url), 'utf8'),
+);
 
 // What the projects read adds to each repository: its default branch, a merged pull request and a clean clone in step.
 const REPO_STATUS = {
@@ -141,13 +143,8 @@ export const ANSWERS: Record<string, unknown> = {
     ],
     findings: [],
   }),
-  'GET /api/cost': CostReport.parse({
-    periods: DAYS.map(periodOf),
-    rows,
-    // The tasks that ended in the window, as the server sends them.
-    tasks: tasks.filter(({ end }) => DAYS.some((day) => onDay(day, end))),
-    repos: flow.repos,
-  }),
+  'GET /api/cost': MergeCosts.parse({ ...mergeCosts, repos: flow.repos }),
+  'GET /api/cost/jobs': CostJobs.parse({ rows }),
   'GET /api/metrics': Flow.parse(flow),
   'GET /api/scores': RubricScores.parse(scores),
   'GET /api/score/unscored': { tasks: [], tokens: 0 },

@@ -42,7 +42,7 @@ import {
   watcherState,
 } from './watcher-control.ts';
 import { flowList } from './flows.ts';
-import { costReport, flow, report } from './reports.ts';
+import { flow, report } from './reports.ts';
 import {
   extensionApprove,
   extensionInstallUrl,
@@ -551,25 +551,29 @@ describe('a document of another shape', () => {
   });
 
   it('links an issue that names the command, field, types and versions, and no value of the command line or its output', async () => {
-    const line = 'cedarloom measures --json --since 30d --by week --repo acme/hidden';
+    const measured = {
+      ...JSON.parse(recorded('measures.json')),
+      heldByReason: { 'acme/hidden': '/Users/octocat/hidden' },
+    };
     const { exec } = fake({
-      [line]: printed('[{"tokensPerMerge": 1, "tokensPerMergeByAgent": {"acme/hidden": "/Users/octocat/hidden"}}]'),
+      'cedarloom measures --json --since 30d --repo acme/hidden': printed(JSON.stringify(measured)),
+      'cedarloom measures --json --since 30d --by day --repo acme/hidden': printed('[]'),
       'cedarloom measures --json --since 30d --rows': printed('[]'),
       'cedarloom tasks --json': printed('[]'),
       'cedarloom capabilities --json': printed('{"version": "0.48.0"}'),
     });
-    const read = await costReport(exec, { since: '30d', by: 'week' }, { repos: ['acme/hidden'], owners: [] });
+    const read = await flow(exec, '30d', { repos: ['acme/hidden'], owners: [] });
     const params = read.ok ? {} : read.refusal.params;
     const url = issueUrl({ app: '0.48.0', cli: '0.48.0', os: 'macOS' }, { params, page: '/tasks/$taskId' });
-    const command = 'cedarloom measures --json --since --by --repo';
+    const command = 'cedarloom measures --json --since --repo';
     expect(Object.fromEntries(new URL(url).searchParams)).toEqual({
       template: 'bug.yml',
-      title: `fix(app): the app cannot read $.0.tokensPerMergeByAgent.* of ${command}`,
+      title: `fix(app): the app cannot read $.heldByReason.* of ${command}`,
       plain: `The app shows an error in place of data, since it cannot read what \`${command}\` printed.`,
       steps: `1. Open the page \`/tasks/$taskId\` of the app, which runs \`${command}\`.`,
-      expected: '`$.0.tokensPerMergeByAgent.*`: number',
-      actual: '`$.0.tokensPerMergeByAgent.*`: string',
-      done: `- The app reads \`$.0.tokensPerMergeByAgent.*\` of \`${command}\`. Check: open \`/tasks/$taskId\` in the app`,
+      expected: '`$.heldByReason.*`: number',
+      actual: '`$.heldByReason.*`: string',
+      done: `- The app reads \`$.heldByReason.*\` of \`${command}\`. Check: open \`/tasks/$taskId\` in the app`,
       version: '0.48.0',
       environment: '- App: 0.48.0\n- CedarLoom: 0.48.0\n- OS: macOS',
     });
@@ -898,6 +902,7 @@ describe('the watcher overview', () => {
         running: true,
         pid: 4242,
         polled: '2026-11-19T05:58:00.000Z',
+        began: null,
         ended: null,
         sessionProvider: 'plain',
         maxWorkers: 'auto',
@@ -1024,116 +1029,7 @@ describe('the task records', () => {
   });
 });
 
-const PERIODS = 'cedarloom measures --json --since 30d --by week';
-const ROWS = 'cedarloom measures --json --since 30d --rows';
-const TASKS = 'cedarloom tasks --json';
 const EVERY = { repos: [], owners: [] };
-const cost = (answers: Record<string, Executed | null>) =>
-  costReport(fake(answers).exec, { since: '30d', by: 'week' }, EVERY);
-// A period of `cedarloom measures --json --by week` from `since` to `until`.
-const weekOf = (since: string, until: string) => ({
-  tokensPerMerge: 2,
-  tokensPerMergeByAgent: { codex: 2 },
-  merges: 1,
-  firstTryRate: 1,
-  runs: { tasks: 1 },
-  window: { since, until },
-});
-
-describe('the cost report', () => {
-  it('gives the measures of the window per period and per job, a job without counted calls with none, and the tasks that ended in it', async () => {
-    // The window from 23 November 11:30 to 2 December 14:00, cut at the Monday between: acme/app#12 ends at its start,
-    // acme/app#15 at its end.
-    const weeks = [
-      weekOf('2026-11-23T11:30:00.000Z', '2026-11-30T00:00:00.000Z'),
-      weekOf('2026-11-30T00:00:00.000Z', '2026-12-02T14:00:00.000Z'),
-    ];
-    // A job of a watcher with features.scores off counted no calls.
-    const job = {
-      repo: 'acme/app',
-      issue: 3,
-      pr: 4,
-      job: 'build-acme-app-3',
-      kind: 'build',
-      agent: 'codex',
-      start: '2026-11-12T09:00:00.000Z',
-      end: '2026-11-12T10:00:00.000Z',
-      outcome: null,
-      tokens: 2,
-      calls: null,
-      taskOutcome: 'merged',
-      taskScore: 100,
-    };
-    const answers = { [PERIODS]: printed(JSON.stringify(weeks)), [ROWS]: printed(JSON.stringify([job])) };
-    const read = await cost({ ...answers, [TASKS]: printed(recorded('tasks.json')) });
-    expect(read.ok && [read.value.periods, read.value.rows, read.value.tasks.map(({ issue }) => issue)]).toEqual([
-      weeks,
-      [job],
-      [12, 7],
-    ]);
-  });
-
-  it('cost view refusal: a missing, failed or unreadable command refuses with its code', async () => {
-    expect(await cost({ [PERIODS]: null, [ROWS]: null, [TASKS]: null })).toEqual({
-      ok: false,
-      refusal: { code: 'command.missing', params: { command: 'cedarloom' } },
-    });
-    // cedarloom before 0.31.0 has no measures command and exits 1.
-    expect(await cost({ [PERIODS]: printed('[]'), [ROWS]: printed('', 1), [TASKS]: printed('[]') })).toEqual({
-      ok: false,
-      refusal: { code: 'command.failed', params: { command: ROWS, exitCode: 1, message: null } },
-    });
-    expect(await cost({ [PERIODS]: printed('[]'), [ROWS]: printed('[]'), [TASKS]: printed('tasks: none') })).toEqual({
-      ok: false,
-      refusal: { code: 'command.unreadable', params: { command: TASKS } },
-    });
-  });
-});
-
-describe('the repo filter of the cost report', () => {
-  it('narrows the periods with the flags of the scope, and the jobs and tasks to it in any case, but names every job repository once', async () => {
-    const other = { repo: 'beta/api', job: 'build-beta-api-1', kind: 'build', start: '2026-11-12T09:00:00.000Z' };
-    const site = { ...other, repo: 'acme/site', job: 'build-acme-site-2' };
-    const row = { issue: 1, pr: null, agent: null, end: '2026-11-12T10:00:00.000Z', outcome: null, tokens: 1 };
-    const job = { calls: null, taskOutcome: null, taskScore: null, ...row };
-    const { exec } = fake({
-      [`${PERIODS} --repo ACME/site --owner Beta`]: printed(
-        JSON.stringify([weekOf('2026-11-12T00:00:00.000Z', '2026-12-12T00:00:00.000Z')]),
-      ),
-      [ROWS]: printed(
-        JSON.stringify([
-          { ...job, ...other },
-          { ...job, ...site },
-          { ...job, ...site, repo: 'acme/app' },
-          { ...job, ...site, repo: 'acme/app' },
-        ]),
-      ),
-      [TASKS]: printed(recorded('tasks.json')),
-    });
-    const read = await costReport(exec, { since: '30d', by: 'week' }, { repos: ['ACME/site'], owners: ['Beta'] });
-    expect(
-      read.ok && [
-        read.value.rows.map(({ repo }) => repo),
-        read.value.tasks.map(({ issue }) => issue),
-        read.value.repos,
-      ],
-    ).toEqual([
-      ['beta/api', 'acme/site'],
-      [7, 11],
-      ['beta/api', 'acme/site', 'acme/app'],
-    ]);
-  });
-});
-
-describe('the cost report refusal order', () => {
-  it('gives the measures refusal when a later read rejects', async () => {
-    // The tasks read has no answer, so it rejects after the measures read refused.
-    expect(await cost({ [PERIODS]: printed('', 1), [ROWS]: printed('[]') })).toEqual({
-      ok: false,
-      refusal: { code: 'command.failed', params: { command: PERIODS, exitCode: 1, message: null } },
-    });
-  });
-});
 
 // The flow of the 7 days to 2026-12-03 12:00 UTC: acme/site#7 opened on 30 November and merged on 1 December after an owner phase.
 // `--by day` prints the measures of each UTC day the window touches, the first and last cut to it: 0 for each measure of

@@ -46,7 +46,7 @@ type Reserve = { at: number; job: string };
 type MemorySamples = { swap: { swapped: number; at: number }[]; reserves: Reserve[]; matched: number[]; samples: Sample[] };
 // A process tree outside the agent sessions, by its first process's program name.
 export type Tree = { name: string; bytes: number };
-type LimitedBy = 'ceiling' | 'memory' | 'cpu' | 'load' | 'disk' | UsageTerm['by'];
+type LimitedBy = 'ceiling' | 'memory' | 'cpu' | 'load' | 'busy' | 'disk' | UsageTerm['by'];
 export type Decision = { limit: number; limitedBy: LimitedBy; reason: string; numbers: string[] };
 // The last start check, for `status` and `overview`; other: the largest program outside the workers, while memory holds a start.
 export type Room = Pick<Decision, 'limit' | 'limitedBy' | 'reason'> & { other: Tree | null };
@@ -210,8 +210,8 @@ function cpuOver(m: Machine, pctLine: number, perCore: number): string[] {
 }
 const USAGE_BY: LimitedBy[] = ['usage-5h', 'usage-7d', 'model-window', 'account', 'usage-lines'];
 
-// The host limit: the lowest of host.json's ceiling, what memory, load and disk allow beside the working workers, and the usage terms (account-usage.mts). Critical memory pressure, swap growing beyond SWAP_RATE, SWAP_BURST and SWAP_DRIFT allow, CPU use above holdCpuPct (where unreadable, a load at or above holdLoadPerCore x cores) and disk at the floor hold every start; warn pressure, which a busy Mac shows most of the time, holds none. Pure. machine null: unreadable, so the limit is at most FALLBACK. working counts the worker jobs, Orca's and the unfinished runs; others, those of them on another agent than the candidate's, which its usage terms leave out; pending, the reserved starts whose worker's session tree has no sample yet, each of which takes one estimate, since its worker has not grown yet. config null: host.json is invalid, so nothing starts. candidate: the start's agent and model, whose agent's burn is burn; null takes no usage term. lines: each agent's usage lines of the user config.
-export function admit(input: { machine: Machine | null; memory: { estimate: number; pending: number; lastSwapped: number | null; lastSwappedAt: number | null }; usage: Usage; burn: Burn; config: HostConfig | null; working: number; others: number; candidate: Candidate | null; lines: Record<Agent, Lines>; diskFloor: number; now: number }): Decision {
+// The host limit: the lowest of host.json's ceiling, what memory, load and disk allow beside the working workers, and the usage terms (account-usage.mts). Critical memory pressure, swap growing beyond SWAP_RATE, SWAP_BURST and SWAP_DRIFT allow, CPU use above holdCpuPct (where unreadable, a load at or above holdLoadPerCore x cores) and disk at the floor hold every start, except that with no worker at work (active) and none starting, a processor above its hold line, but not past hardCpuPct (hardLoadPerCore), allows one; warn pressure, which a busy Mac shows most of the time, holds none. Pure. machine null: unreadable, so the limit is at most FALLBACK. working counts the slots held (worker jobs, Orca's and the unfinished runs); active, those of them a worker works in, none of it waiting for its owner or taken, plus a run claimed this poll; others, those of them on another agent than the candidate's, which its usage terms leave out; pending, the reserved starts whose worker's session tree has no sample yet, each of which takes one estimate, since its worker has not grown yet. config null: host.json is invalid, so nothing starts. candidate: the start's agent and model, whose agent's burn is burn; null takes no usage term. lines: each agent's usage lines of the user config.
+export function admit(input: { machine: Machine | null; memory: { estimate: number; pending: number; lastSwapped: number | null; lastSwappedAt: number | null }; usage: Usage; burn: Burn; config: HostConfig | null; working: number; active: number; others: number; candidate: Candidate | null; lines: Record<Agent, Lines>; diskFloor: number; now: number }): Decision {
   const { machine: m, memory, usage, working, diskFloor, now } = input;
   const config = input.config ?? DEFAULTS;
   const ceiling = input.config === null ? 0 : Math.min(HARD_MAX, config.maxWorkers === 'auto' ? (m?.cores ?? FALLBACK) : config.maxWorkers);
@@ -229,14 +229,18 @@ export function admit(input: { machine: Machine | null; memory: { estimate: numb
     const grown = last === null || minutes === null ? 0 : Math.max(0, m.swapped - last);
     const allowed = minutes === null ? Infinity : Math.min(SWAP_RATE * Math.max(1, minutes), SWAP_BURST + SWAP_DRIFT * minutes);
     const swap = minutes === null ? 'no earlier swap reading' : `swap grew ${gib(grown)} in ${minutes.toFixed(1)} min`;
+    const busy = cpuOver(m, config.holdCpuPct, config.holdLoadPerCore);
+    // Other programs' processor use must not keep CedarLoom from working at all.
+    const alone = input.active === 0 && memory.pending === 0 && !cpuOver(m, config.hardCpuPct, config.hardLoadPerCore).length;
     const refusals: Term[] = [
       ...(m.pressure !== null && m.pressure >= 4 ? [{ value: working, by: 'memory' as const, reason: `memory pressure ${PRESSURE[m.pressure]}` }] : []),
       ...(m.compressor !== null && m.compressor >= compressorLimit ? [{ value: working, by: 'memory' as const, reason: `compressor ${gib(m.compressor)} at or above ${gib(compressorLimit)} (${config.compressorPct}% of ${gib(m.total)})` }] : []),
       ...(m.free <= freeFloor ? [{ value: working, by: 'memory' as const, reason: `free memory ${gib(m.free)} at or below ${config.minFreeMiB} MiB` }] : []),
       ...(grown > allowed ? [{ value: working, by: 'memory' as const, reason: `${swap}, over ${gib(allowed)}` }] : []),
-      ...cpuOver(m, config.holdCpuPct, config.holdLoadPerCore).map((reason) => ({ value: working, by: m.cpu === null ? 'load' as const : 'cpu' as const, reason })),
+      ...(alone ? [] : busy.map((reason) => ({ value: working, by: m.cpu === null ? 'load' as const : 'cpu' as const, reason }))),
       ...(m.diskFree <= diskFloor ? [{ value: working, by: 'disk' as const, reason: `free disk ${gib(m.diskFree)} at or below ${gib(diskFloor)}` }] : []),
     ];
+    if (alone && busy.length) terms.push({ value: working + 1, by: 'busy', reason: `${busy[0]}; one worker may run although the processor is busy` });
     terms.push(refusals[0] ?? { value: working + room, by: 'memory', reason: `memory for ${room} more (${gib(m.available)} available, ${gib(reserve)} reserve${memory.pending ? `, ${memory.pending} starts not yet measured` : ''})` });
     numbers.push(
       `free ${gib(m.free)}`,
@@ -437,8 +441,8 @@ const save = (file: string, value: unknown, notes: string[]) => {
 };
 
 // The decision of the host-limit precheck from what measure() read and the files of the host lock folder, whose samples, swap counter and usage readings it saves. byAgent: the working workers on each agent, which that agent's usage sample counts. lines: each agent's usage lines of the user config. candidates: the run's role in the order its start tries them (account-usage.mts routed()); the first one that fits is the start's, and the limit is its own, else the last one's. jobs: the jobs whose workers may still run, whose reserves count. Never throws. A start it admits is charged to memory only once reserved (reserved()). A line held by memory names the largest process tree outside the sessions, for the owner to free.
-export function capacity<C extends Candidate>(input: { folder: string; working: number; byAgent: Partial<Record<Agent, number>>; lines: Record<Agent, Lines>; diskFloor: number; candidates: C[]; jobs: string[] }, measured: Measured, now: () => number = Date.now): Room & { fits: boolean; line: string; candidate: C | null } {
-  const { folder, working, byAgent, lines, diskFloor, candidates, jobs } = input;
+export function capacity<C extends Candidate>(input: { folder: string; working: number; active: number; byAgent: Partial<Record<Agent, number>>; lines: Record<Agent, Lines>; diskFloor: number; candidates: C[]; jobs: string[] }, measured: Measured, now: () => number = Date.now): Room & { fits: boolean; line: string; candidate: C | null } {
+  const { folder, working, active, byAgent, lines, diskFloor, candidates, jobs } = input;
   const { config, machine, taken, other, usage } = measured;
   const notes = [...measured.notes];
   const memoryFile = join(folder, 'worker-memory.json'), usageFile = join(folder, 'usage-samples.json');
@@ -463,7 +467,7 @@ export function capacity<C extends Candidate>(input: { folder: string; working: 
   const base = kept.swap.toReversed().find((r) => at - r.at >= 60_000) ?? kept.swap[0] ?? null;
   const tried: { c: C | null; d: Decision }[] = [];
   for (const c of candidates.length ? candidates : [null]) {
-    const d = admit({ machine, memory: { estimate: guess.bytes, pending: reserves.length, lastSwapped: base?.swapped ?? null, lastSwappedAt: base?.at ?? null }, usage, burn: burn(c ? (usageKept[c.agent]?.samples ?? []) : []), config, working, others: c ? Object.entries(byAgent).reduce((sum, [h, n]) => sum + (h === c.agent ? 0 : n ?? 0), 0) : 0, candidate: c, lines, diskFloor, now: at });
+    const d = admit({ machine, memory: { estimate: guess.bytes, pending: reserves.length, lastSwapped: base?.swapped ?? null, lastSwappedAt: base?.at ?? null }, usage, burn: burn(c ? (usageKept[c.agent]?.samples ?? []) : []), config, working, active, others: c ? Object.entries(byAgent).reduce((sum, [h, n]) => sum + (h === c.agent ? 0 : n ?? 0), 0) : 0, candidate: c, lines, diskFloor, now: at });
     tried.push({ c, d });
     // Only a usage term differs between candidates: past any other, the next one is held alike.
     if (working < d.limit || !USAGE_BY.includes(d.limitedBy)) break;

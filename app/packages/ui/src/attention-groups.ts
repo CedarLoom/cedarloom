@@ -1,4 +1,5 @@
 import type { AttentionReads, Finding } from '@cedarloom/core';
+import { healthText } from './attention-health.ts';
 
 type WarningGroupKind =
   | 'merge'
@@ -181,7 +182,6 @@ const stepRow = (item: Finding, pullTitles: ReadonlyMap<string, string>): Classi
 
 const WARNING_CODES: Partial<Record<Finding['code'], { kind: WarningGroupKind; pill: AttentionPill }>> = {
   'attention.check-warned': { kind: 'check-warned', pill: 'check-warned' },
-  'attention.health': { kind: 'health', pill: 'health' },
   'attention.job-capped': { kind: 'job-capped', pill: 'job-capped' },
   'attention.job-set-aside': { kind: 'job-set-aside', pill: 'job-set-aside' },
   'attention.usage-near': { kind: 'usage-near', pill: 'usage-near' },
@@ -196,6 +196,8 @@ const classifyWarning = (item: Finding, pullTitles: ReadonlyMap<string, string>)
     return pullNeedsOwnerRow(item, pull, reason, pullTitles.get(pull.toLowerCase()) ?? null);
   }
   if (item.code === 'attention.owner-step') return stepRow(item, pullTitles);
+  if (item.code === 'attention.health')
+    return { kind: 'health', row: { item, ...healthText(item), ref: null, pill: 'health' } };
   const mapped = WARNING_CODES[item.code] ?? { kind: 'other' as const, pill: 'owner-step' as const };
   return { kind: mapped.kind, row: { item, title: null, ref: null, detail: null, pill: mapped.pill } };
 };

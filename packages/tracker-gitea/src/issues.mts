@@ -427,7 +427,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
         try {
           const i = getJson<GiteaIssue>(`/repos/${repoPath(repo)}/issues/${n}`);
           const author = i.user?.login ?? null;
-          return [[n, { title: i.title, author, association: null, bot: isBotLogin(author), labels: (i.labels ?? []).map((l) => l.name) }] as const];
+          return [[n, { title: i.title, author, association: null, bot: isBotLogin(author), labels: (i.labels ?? []).map((l) => l.name), body: i.body ?? '' }] as const];
         } catch (e) {
           if (isNotFound(e)) return [];
           throw e;

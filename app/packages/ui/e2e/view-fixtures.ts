@@ -196,7 +196,7 @@ export const stats = (label: string, value: number): Reply => [
   { kind: 'stat', data: { stats: [{ label, value }] } },
 ];
 
-// Three watched repositories of two organizations, GitHub's read of two of them and the cost rows of one.
+// Three watched repositories of two organizations, GitHub's read of two of them and the jobs of one.
 const projectRepos = [
   { repo: 'acme/app', workMode: 'build', clone: '/home/sam/src/app' },
   { repo: 'acme/site', workMode: 'build', clone: null },
@@ -243,5 +243,5 @@ export const projectAnswers: Answers = {
   ...dashboards,
   'GET /api/watcher/repos': () => [200, { repos: projectRepos, findings: [] }],
   'GET /api/projects': () => [200, { projects, findings: [] }],
-  'GET /api/cost?by=day&since=7d': () => [200, { periods: [], rows: projectCost, tasks: [], repos: ['acme/app'] }],
+  'GET /api/cost/jobs?since=7d': () => [200, { rows: projectCost }],
 };
