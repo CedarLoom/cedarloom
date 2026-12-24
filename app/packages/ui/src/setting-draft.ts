@@ -189,7 +189,7 @@ export const settingSections = (
   });
 };
 
-/** Whether Save and Remove actions should appear for a setting: Save only when changed, Remove when set in this scope. */
+/** Whether Save and the link that takes the value out show for a setting: Save only when changed, the link when set in this scope. */
 export const settingActions = (
   field: Pick<SettingField, 'value' | 'hidden'>,
   value: JsonValue | undefined,

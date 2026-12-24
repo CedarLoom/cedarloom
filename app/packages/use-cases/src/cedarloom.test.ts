@@ -355,37 +355,8 @@ const release = {
 const answer = {
   data: {
     r0: {
-      issues: { totalCount: 4 },
       latestRelease: release,
       defaultBranchRef: { name: 'main', target: { statusCheckRollup: { state: 'FAILURE' } } },
-      pullRequests: {
-        nodes: [
-          {
-            number: 7,
-            title: 'older, updated later',
-            url: 'https://github.com/acme/app/pull/7',
-            mergedAt: '2026-12-02T08:00:00Z',
-            baseRefName: 'main',
-            author: null,
-          },
-          {
-            number: 11,
-            title: 'stacked, merged into a branch',
-            url: 'https://github.com/acme/app/pull/11',
-            mergedAt: '2026-12-04T08:00:00Z',
-            baseRefName: 'feature',
-            author: null,
-          },
-          {
-            number: 9,
-            title: 'fix: the cache',
-            url: 'https://github.com/acme/app/pull/9',
-            mergedAt: '2026-12-03T08:00:00Z',
-            baseRefName: 'main',
-            author: { login: 'ada' },
-          },
-        ],
-      },
       refs: {
         nodes: [
           { name: 'v1.3.0-rc.1', compare: { aheadBy: 2 } },
@@ -395,10 +366,8 @@ const answer = {
     },
     r1: null,
     r2: {
-      issues: { totalCount: 0 },
       latestRelease: null,
       defaultBranchRef: null,
-      pullRequests: { nodes: [] },
       refs: { nodes: [{ name: 'v0.1.0', compare: { aheadBy: 3 } }] },
     },
   },
@@ -422,27 +391,17 @@ describe('the projects read of other providers', () => {
 
 const APP_PROJECT = {
   repo: 'acme/app',
-  openIssues: 4,
   release: { tag: 'v1.2.0', published: '2026-12-01T10:00:00Z', url: 'https://github.com/acme/app/releases/1' },
   checks: 'FAILURE',
   defaultBranch: 'main',
-  latestMerged: {
-    number: 9,
-    title: 'fix: the cache',
-    author: 'ada',
-    merged: '2026-12-03T08:00:00Z',
-    url: 'https://github.com/acme/app/pull/9',
-  },
   unreleased: 5,
   clone: { branch: 'feature', behind: 2, ahead: 1, dirty: true },
 };
 const DOCS_PROJECT = {
   repo: 'beta/docs',
-  openIssues: 0,
   release: null,
   checks: null,
   defaultBranch: null,
-  latestMerged: null,
   unreleased: null,
   clone: null,
 };

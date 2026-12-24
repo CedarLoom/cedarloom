@@ -210,20 +210,48 @@ export const Shown = <T,>({
     children: (data: T) => ReactNode;
   }): ReactNode => {
   if (answered === null) return inPlace(pending);
-  if (answered === 'unreachable')
-    return inPlace(failed(<Failed message={text('ui.unreachable')} focus={focus} again={again} />));
+  const alert = <FailedAnswer answered={answered} again={again} focus={focus} />;
+  if (answered === 'unreachable') return inPlace(failed(alert));
   const { answer: shown, kept } = answered;
-  if (!shown.response.ok || shown.data === undefined) {
-    const parsed = Refusal.safeParse(shown.error);
-    const action = parsed.success ? <RefusalAction refusal={parsed.data} /> : undefined;
-    return inPlace(failed(<Failed message={refusalText(shown.error)} focus={focus} again={again} action={action} />));
-  }
+  if (!shown.response.ok || shown.data === undefined) return inPlace(failed(alert));
   // The same tree with and without the age, so the data's views keep their state when it shows.
   return (
     <>
       <Note kept={kept} partial={partial} reads={reads} />
       {children(shown.data)}
     </>
+  );
+};
+
+/** The alert of an answer that failed, with what its refusal offers and Try again; nothing for another. */
+export const FailedAnswer = ({ answered, again, focus = false }: Asked<unknown> & { focus?: boolean }): ReactNode => {
+  const message = failureOf(answered);
+  if (message === null) return null;
+  const parsed = Refusal.safeParse(answered === null || answered === 'unreachable' ? null : answered.answer.error);
+  const action = parsed.success ? <RefusalAction refusal={parsed.data} /> : undefined;
+  return <Failed message={message} focus={focus} again={again} action={action} />;
+};
+
+/** `children` once every read answered, one loader until then, and an alert for each failure, whose Try again asks each read it stopped. */
+export const Answers = ({ asked, children }: { asked: readonly Asked<unknown>[]; children: ReactNode }): ReactNode => {
+  if (asked.some(({ answered }) => answered === null)) return <Pending reads={undefined} />;
+  const failures = Map.groupBy(
+    asked.filter(({ answered }) => failureOf(answered) !== null),
+    ({ answered }) => failureOf(answered),
+  );
+  return (
+    <Stack gap="md">
+      {[...failures].map(([message, reads]) => (
+        <FailedAnswer
+          key={message}
+          answered={reads[0]?.answered ?? null}
+          again={() => {
+            for (const { again } of reads) again();
+          }}
+        />
+      ))}
+      {children}
+    </Stack>
   );
 };
 

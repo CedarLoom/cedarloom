@@ -221,7 +221,7 @@ msgstr "{key} is no setting the Settings view can change in this config: cedarlo
 
 #. js-lingui-explicit-id
 msgid "setting.file"
-msgstr "The config file {path} cannot be read: {reason, select, name {it is no absolute path to a cedarloom.json} kind {it is no regular file} link {the project config is a link, which cedarloom does not read} size {it is larger than 1,000,000 bytes} json {it holds no JSON object} other {{reason}}}"
+msgstr "The config file {path} cannot be read: {reason, select, name {it is no absolute path to a cedarloom.json} kind {it is no regular file} link {the project config is a link, which cedarloom does not read} size {it is larger than 1,000,000 bytes} json {it holds no JSON object} access {cedarloom may not read it} other {{reason}}}"
 
 #. js-lingui-explicit-id
 msgid "bench.truncated"

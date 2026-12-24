@@ -415,6 +415,7 @@
           "link": ["the project config is a link, which cedarloom does not read"],
           "size": ["it is larger than 1,000,000 bytes"],
           "json": ["it holds no JSON object"],
+          "access": ["cedarloom may not read it"],
           "other": [["reason"]]
         }
       ]

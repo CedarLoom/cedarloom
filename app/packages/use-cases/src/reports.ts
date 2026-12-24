@@ -1,10 +1,8 @@
 import {
   type CostGroups,
   type CostGroupsQuery,
-  type CostJobs,
   type Flow,
   flowWaits,
-  JobRows,
   MeasureRows,
   Measures,
   type MeasureWindow,
@@ -35,12 +33,6 @@ const reposOf = (rows: readonly { repo: string }[]): string[] => [...new Set(row
 /** What a merged pull request of the scope cost per week, from `cedarloom measures --cost --json`. */
 export const mergeCosts = (exec: Exec, scope: RepoScope): Promise<Opened<MergeCosts>> =>
   whole(exec, 'cedarloom', ['measures', '--cost', '--json', ...scopeFlags(scope)], MergeCosts);
-
-/** The jobs that ended in the window, from `cedarloom measures --json --rows`. */
-export const costJobs = async (exec: Exec, since: MeasureWindow): Promise<Opened<CostJobs>> => {
-  const rows = await whole(exec, 'cedarloom', ['measures', '--json', '--since', since, '--rows'], JobRows);
-  return rows.ok ? { ok: true, value: { rows: rows.value } } : rows;
-};
 
 // Per UTC day of the measures, the pull requests opened at their push's end, the changes merged and reverted, and the jobs
 // that ended, by kind.

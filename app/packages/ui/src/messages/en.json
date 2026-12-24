@@ -78,7 +78,7 @@
     "ui.agents.grade-effort": [["grade"], ", effort ", ["effort"]],
     "ui.agents.here": ["In the ", ["scope"], " config"],
     "ui.agents.intro": [
-      "What each model role runs, and what a config layer sets for it. Only this tab edits models; a save writes through cedarloom config set to the layer you pick."
+      "What each model role runs, and what your user config sets for it, for every project on this machine. A save asks first and writes through cedarloom config set. A project or an organization can set its own models on its page in Projects."
     ],
     "ui.agents.kept": ["A reviewer without fields here stays as written. Change it with:"],
     "ui.agents.layer": ["Set by ", ["layer"]],
@@ -88,7 +88,6 @@
     "ui.agents.order-hint": ["First agent runs first."],
     "ui.agents.read-only": ["The editor cannot show all of this value, so it stays as it is. Change it with:"],
     "ui.agents.remove-agent": ["Remove"],
-    "ui.agents.remove-value": ["Remove from this config"],
     "ui.agents.reset": ["Reset"],
     "ui.agents.reviewer": ["Reviewer ", ["position"]],
     "ui.agents.risk": [
@@ -923,13 +922,8 @@
           "part": ["Part"],
           "error_rate": ["Error rate"],
           "date": ["Date"],
-          "owner_pulls": ["For you"],
-          "ready_pulls": ["Ready to merge"],
-          "open_issues": ["Open issues"],
-          "ready_issues": ["Ready issues"],
           "main": ["Checks on main"],
           "release": ["Last release"],
-          "tokens_7d": ["Tokens, 7 days"],
           "links": ["Open"],
           "step": ["Step"],
           "duration": ["Duration"],
@@ -947,7 +941,6 @@
           "template": ["Template"],
           "failure_rate": ["Failure rate"],
           "average": ["Average run time"],
-          "latest_merged": ["Latest merged pull request"],
           "clone": ["Clone"],
           "created_by": ["Created by"],
           "active": ["Active time"],
@@ -1410,8 +1403,6 @@
       ],
       " and wakes the watcher so it reads the change."
     ],
-    "ui.feature.confirm": [["on", "select", { "true": ["Turn it on"], "other": ["Turn it off"] }]],
-    "ui.feature.details": ["What this does"],
     "ui.feature.does": [
       [
         "feature",
@@ -1424,7 +1415,7 @@
         }
       ]
     ],
-    "ui.feature.enable": ["Enable"],
+    "ui.feature.enable": ["Enable in Settings"],
     "ui.feature.off": ["The ", ["feature"], " feature is off"],
     "ui.feature.on": ["The ", ["feature"], " feature is ", ["on", "select", { "true": ["on"], "other": ["off"] }], "."],
     "ui.feature.part-on": [["key"], " is ", ["on", "select", { "true": ["on"], "other": ["off"] }], "."],
@@ -1442,7 +1433,6 @@
         }
       ]
     ],
-    "ui.feature.scopes": [["on", "select", { "true": ["Where to turn it on"], "other": ["Where to turn it off"] }]],
     "ui.feature.source": [
       [
         "layer",
@@ -1763,6 +1753,7 @@
     "ui.flows.mark": [
       ["mark", "select", { "running": ["running"], "again": ["trying again"], "stuck": ["stuck"], "other": [["mark"]] }]
     ],
+    "ui.flows.more-tasks": ["+", ["count"], " more tasks at ", ["step"]],
     "ui.flows.needs-you": ["Needs you"],
     "ui.flows.no-valid": ["No valid flow to show."],
     "ui.flows.node-label": [
@@ -2370,6 +2361,7 @@
     "ui.never.detail": [
       "needsHuman is never: the watcher asks you nothing and takes a default at every stop, which you review afterwards. To change it, remove needsHuman from your user config with cedarloom config set needsHuman null, or in Commands; a watch entry sets a repository's own level. Opens the choices made for you."
     ],
+    "ui.organization.link": ["Settings for all ", ["owner"], " projects"],
     "ui.overview.health": [
       [
         "item",
@@ -2592,26 +2584,132 @@
     "ui.priority": [
       ["priority", "select", { "high": ["High"], "normal": ["Normal"], "low": ["Low"], "other": [["priority"]] }]
     ],
-    "ui.projects.clone-branch": ["the clone's branch"],
-    "ui.projects.default-branch": ["default branch"],
-    "ui.projects.empty": ["The watcher watches no repository yet."],
-    "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
-    "ui.projects.link": [
+    "ui.project.back": ["All projects"],
+    "ui.project.change": [["name", "select", { "none": ["Change"], "other": ["Change ", ["name"]] }]],
+    "ui.project.copy": [
+      "cedarloom.json in your local copy sets ",
+      ["value"],
+      ". That counts once it is on the main branch, and only where it lowers the value or asks you more often."
+    ],
+    "ui.project.elsewhere": [
       [
-        "view",
+        "place",
         "select",
         {
-          "history": ["History"],
-          "board": ["Board"],
-          "pulls": ["Pull requests"],
-          "tasks": ["Tasks"],
-          "settings": ["Settings"],
-          "other": [["view"]]
+          "project": ["Only for you on this machine: cedarloom.json cannot set it."],
+          "other": ["Only in the repository: your own config cannot set it."]
         }
-      ],
-      " of ",
-      ["repo"]
+      ]
     ],
+    "ui.project.fact": [
+      ["fact", "select", { "main": ["Main branch"], "release": ["Last release"], "other": ["Local copy"] }]
+    ],
+    "ui.project.for-every": ["Your settings decide it for every project."],
+    "ui.project.group": [
+      [
+        "group",
+        "select",
+        {
+          "work": ["Work"],
+          "merging": ["Merging and autonomy"],
+          "flows": ["Flows and triggers"],
+          "models": ["Models"],
+          "features": ["Features"],
+          "other": ["Everything else"]
+        }
+      ]
+    ],
+    "ui.project.needs": [
+      "Needs you: ",
+      [
+        "questions",
+        "select",
+        {
+          "true": [["count", "plural", { "one": ["1 question"], "other": ["#", " questions"] }]],
+          "other": [["count", "plural", { "one": ["1 step"], "other": ["#", " steps"] }]]
+        }
+      ]
+    ],
+    "ui.project.no-clone": [
+      [
+        "kind",
+        "select",
+        {
+          "organization": [
+            "No project of this organization has a local copy, so only what the watcher keeps for it shows. The other settings need a local copy of one."
+          ],
+          "other": [
+            "This project has no local copy, so only what the watcher keeps for it shows. The other settings need a local copy."
+          ]
+        }
+      ]
+    ],
+    "ui.project.nothing": ["None"],
+    "ui.project.origin": [
+      [
+        "origin",
+        "select",
+        {
+          "here": ["Set here"],
+          "local": ["Set here, on this machine"],
+          "project": ["Set here, in cedarloom.json"],
+          "owner": ["From ", ["owner"]],
+          "user": ["From your settings"],
+          "other": ["Default"]
+        }
+      ]
+    ],
+    "ui.project.part": [
+      [
+        "part",
+        "select",
+        {
+          "needs": ["Needs you"],
+          "running": ["Running now"],
+          "queued": ["In the queue"],
+          "other": ["Open pull requests"]
+        }
+      ]
+    ],
+    "ui.project.place": [
+      [
+        "place",
+        "select",
+        { "project": ["In the repository, for everyone who works on it"], "other": ["For you on this machine"] }
+      ]
+    ],
+    "ui.project.places": ["Save changes"],
+    "ui.project.places.about": [
+      "For you on this machine, a change stays in your own config. In the repository, it goes into cedarloom.json in your local copy and holds for everyone once you commit it."
+    ],
+    "ui.project.settings": [
+      [
+        "kind",
+        "select",
+        {
+          "organization": [
+            "Everything set for all its projects on this machine, and where each value comes from. What a project sets itself goes before these. The two limits count all its projects together."
+          ],
+          "other": ["Everything set for this project, and where each value comes from."]
+        }
+      ]
+    ],
+    "ui.project.state": [["state", "select", { "failing": ["Main branch fails"], "other": ["Nothing to do"] }]],
+    "ui.project.switch": [["on", "select", { "true": ["On"], "other": ["Off"] }]],
+    "ui.project.tab": [["tab", "select", { "settings": ["Settings"], "other": ["Overview"] }]],
+    "ui.project.unset": ["Not set"],
+    "ui.project.unwatched": ["The watcher does not watch ", ["repo"], ". cedarloom watch add watches it."],
+    "ui.project.waiting": [
+      ["count", "plural", { "one": ["1 ticket waits"], "other": ["#", " tickets wait"] }],
+      ": ",
+      ["reason"]
+    ],
+    "ui.project.working": [
+      ["count", "plural", { "one": ["Working on 1 ticket"], "other": ["Working on ", "#", " tickets"] }]
+    ],
+    "ui.projects.clone-branch": ["the clone's branch"],
+    "ui.projects.empty": ["The watcher watches no repository yet."],
+    "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
     "ui.projects.sync": [
       [
         "sync",
@@ -3012,8 +3110,28 @@
     "ui.score.open": ["Score"],
     "ui.score.session": ["session"],
     "ui.score.unreadable": ["Cannot be scored, as the transcript cannot be read: ", ["jobs"]],
+    "ui.setting.back": [
+      [
+        "origin",
+        "select",
+        {
+          "default": ["Use the default"],
+          "owner": ["Use the organization's setting"],
+          "project": ["Use the repository's setting"],
+          "other": ["Use my own setting"]
+        }
+      ]
+    ],
+    "ui.setting.back.about": [
+      [
+        "known",
+        "select",
+        { "true": ["Then ", ["value"], " applies."], "other": ["Then CedarLoom's default applies."] }
+      ],
+      " No data is deleted."
+    ],
     "ui.settings.all": [
-      "Every setting of CedarLoom's config schema that the config you pick may hold, with its value there, the config that decides it and its default. Save runs cedarloom config set in that config, which checks the result and keeps the file before it as a .bak file; Remove deletes the key there. A change that affects security or merging asks first. The descriptions come from cedarloom, in English."
+      "Every setting your user config may hold, for every project on this machine, with its value and its default. Save runs cedarloom config set, which checks the result and keeps the file before it as a .bak file; Use the default takes the value out again. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The descriptions come from cedarloom, in English."
     ],
     "ui.settings.area": [
       [
@@ -3077,10 +3195,11 @@
       "? It affects security."
     ],
     "ui.settings.confirm-off-action": ["Turn ", ["feature"], " off"],
-    "ui.settings.decided": [
-      ["layer", "select", { "default": ["No config sets it."], "other": ["Your ", ["layer"], " config decides it."] }]
+    "ui.settings.default": [
+      "Default: ",
+      ["value", "select", { "true": ["on"], "false": ["off"], "other": [["value"]] }],
+      "."
     ],
-    "ui.settings.default": ["Default: ", ["value"], "."],
     "ui.settings.description": [
       [
         "feature",
@@ -3122,14 +3241,17 @@
         "held",
         "select",
         {
-          "set": ["Set in this config."],
-          "hidden": ["Set in this config; its value is a secret and stays hidden."],
-          "other": ["Not set in this config."]
+          "value": [["value", "select", { "true": ["On"], "false": ["Off"], "other": [["value"]] }], " here."],
+          "set": ["Set here."],
+          "hidden": ["Set here, and hidden because it is a secret."],
+          "other": ["Not set here."]
         }
       ]
     ],
     "ui.settings.intro": [
-      "Switch CedarLoom features on or off in the chosen config with cedarloom config set, then wake the watcher."
+      "Switch CedarLoom features on or off for every project on this machine. A switch writes to ",
+      ["file"],
+      " with cedarloom config set, then wakes the watcher."
     ],
     "ui.settings.list-add": ["Add"],
     "ui.settings.list-item": ["New item for ", ["key"]],
@@ -3140,6 +3262,7 @@
     "ui.settings.models-link": ["Edit models in the Agents tab"],
     "ui.settings.no-matches": ["No settings match the current filter."],
     "ui.settings.none": ["Not set"],
+    "ui.settings.overridden": ["Overridden in:"],
     "ui.settings.part-description": [
       [
         "part",
@@ -3177,7 +3300,6 @@
       ]
     ],
     "ui.settings.remove": ["Remove"],
-    "ui.settings.resolved": ["Resolved: ", ["value"], "."],
     "ui.settings.save": ["Save"],
     "ui.settings.saved": [
       [
@@ -3189,19 +3311,6 @@
         }
       ]
     ],
-    "ui.settings.scope-note": [
-      [
-        "scope",
-        "select",
-        {
-          "user": ["Writes to ", ["file"], "."],
-          "owner": ["Writes to the entry for the owner of ", ["repo"], " in ", ["file"], "."],
-          "local": ["Writes to the entry for ", ["repo"], " in ", ["file"], "."],
-          "other": ["Writes to the repository's cedarloom.json."]
-        }
-      ]
-    ],
-    "ui.settings.scopes": ["The config to show and change"],
     "ui.settings.search": ["Search settings"],
     "ui.settings.search-placeholder": ["Filter by key or description"],
     "ui.settings.section-count": [

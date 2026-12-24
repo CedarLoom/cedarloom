@@ -463,6 +463,7 @@
           "link": ["die Projektkonfiguration ist ein Link, den cedarloom nicht liest"],
           "size": ["sie ist größer als 1.000.000 Bytes"],
           "json": ["sie enthält kein JSON-Objekt"],
+          "access": ["cedarloom darf sie nicht lesen"],
           "other": [["reason"]]
         }
       ]

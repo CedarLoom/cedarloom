@@ -7,6 +7,7 @@ export {
   featureStates,
   featureSwitch,
   settingSet,
+  settingOverrides,
   settingsRead,
 } from './settings.ts';
 export {
@@ -45,6 +46,8 @@ export {
   needsOwner,
   ownerSteps,
   projectStates,
+  entrySet,
+  projectSettings,
   queueMove,
   questionAnswer,
   startQueue,
@@ -58,7 +61,7 @@ export {
   watcherState,
   WatchedClones,
 } from './watcher-control.ts';
-export { costGroups, costJobs, flow, mergeCosts, report } from './reports.ts';
+export { costGroups, flow, mergeCosts, report } from './reports.ts';
 export {
   extensionAction,
   extensionApprove,
