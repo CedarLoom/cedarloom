@@ -146,7 +146,7 @@ function validateLoop(raw: unknown, at: string, role: StepRole | undefined, writ
   if (role !== 'review' || writeAccess !== 'read-only') throw new FlowValidationError(`${at}.loop: only a read-only step with role=review starts a review loop`);
   if (!isObject(raw)) throw new FlowValidationError(`${at}.loop: must be an object`);
   rejectUnknownKeys(raw, new Set(['rounds']), `${at}.loop`);
-  const { rounds = LOOP_ROUNDS } = raw, [min, max] = FLOW_RANGES.loopRounds;
+  const rounds = raw['rounds'] === undefined ? LOOP_ROUNDS : raw['rounds'], [min, max] = FLOW_RANGES.loopRounds;
   if (!isIntInRange(rounds, min, max)) throw new FlowValidationError(`${at}.loop.rounds: must be ${min}..${max}`);
   return { rounds };
 }
