@@ -1,4 +1,4 @@
-import { ProposalList, RubricScores } from '@cedarloom/core';
+import { Improvements, ProposalList, RubricScores, TaskList } from '@cedarloom/core';
 import { expect, type Locator, type Page, type Request, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
@@ -13,6 +13,7 @@ import {
   expectTips,
   recordedRead,
   kaizenAnswers,
+  postsOf,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -58,7 +59,7 @@ const proposalsOn = async (page: Page, answers: Answers = {}) => {
   return { panel: page.getByRole('main'), sent };
 };
 
-// The pass rates, failed runs and ranked causes of the recorded scores and improvements.
+// The passed and failed runs per day, failed runs and ranked causes of the recorded scores and improvements.
 const expectKaizenScores = async (page: Page, panel: Locator): Promise<void> => {
   await expect(panel.getByRole('listitem').filter({ hasText: 'Scorer tokens' })).toHaveText(
     'Scorer tokens56K48.2K input, 1.4K output, 6.4K cache write (1 run unread)',
@@ -66,18 +67,20 @@ const expectKaizenScores = async (page: Page, panel: Locator): Promise<void> => 
   await expect(panel.getByRole('listitem').filter({ hasText: 'Tune tokens' })).toHaveText(
     'Tune tokens23.4K19.5K input, 2.1K output, 1.8K cache write',
   );
-  await expectTips(page, panel.getByRole('img', { name: 'Pass rate of efficiency per day' }), [
-    '2026-12-07efficiencynone',
-    '2026-12-08efficiency75%',
-    '2026-12-09efficiency100%',
-    '2026-12-10efficiencynone',
-    '2026-12-11efficiency50%',
-    '2026-12-12efficiencynone',
-    '2026-12-13efficiencynone',
-    '2026-12-14efficiencynone',
+  await expectTips(page, panel.getByRole('img', { name: 'Passed and failed checks of efficiency per day' }), [
+    '2026-12-07Passed0Failed0',
+    '2026-12-08Passed3Failed1',
+    '2026-12-09Passed5Failed0',
+    '2026-12-10Passed0Failed0',
+    '2026-12-11Passed1Failed1',
+    '2026-12-12Passed0Failed0',
+    '2026-12-13Passed0Failed0',
+    '2026-12-14Passed0Failed0',
   ]);
-  await panel.getByRole('img', { name: 'Pass rate of efficiency per day' }).blur();
-  await expect(panel.getByRole('img', { name: 'Pass rate of procedure-compliance per day' })).toBeVisible();
+  await panel.getByRole('img', { name: 'Passed and failed checks of efficiency per day' }).blur();
+  await expect(
+    panel.getByRole('img', { name: 'Passed and failed checks of procedure-compliance per day' }),
+  ).toBeVisible();
   const table = (index: number) => panel.getByRole('table').nth(index).locator('tbody tr');
   await expect(table(0)).toHaveText(['efficiency11982%', 'procedure-compliance6467%']);
   await expect(table(1)).toHaveCount(4);
@@ -258,7 +261,7 @@ test('kaizen proposals: Dismiss asks why, shows a refusal, keeps the dismissed p
   ]);
 });
 
-test('kaizen: the view plots each scorer pass rate per day and lists the failed runs and the ranked causes', async ({
+test("kaizen: the view plots each scorer's passed and failed runs per day and lists the failed runs and the ranked causes", async ({
   page,
 }) => {
   const asked: [string | null, string[]][] = [];
@@ -322,7 +325,7 @@ test('mishaps: the Mishaps tab of Kaizen ranks the causes by their Seen lines an
   await expect(row('test-timeouts')).toHaveText(/116.*10\.3Mark seen/);
   await panel.getByRole('tab', { name: 'Scores' }).click();
   await expect(page).toHaveURL(/\/kaizen\?repo=acme(%2F|\/)app$/);
-  await expect(panel.getByRole('img', { name: 'Pass rate of efficiency per day' })).toBeVisible();
+  await expect(panel.getByRole('img', { name: 'Passed and failed checks of efficiency per day' })).toBeVisible();
 });
 
 test('choices view: newest first with level and risk, kept by risk and level, an empty window, in light and dark', async ({
@@ -385,4 +388,124 @@ test('kaizen: "The judge was wrong" on a judge\'s row keeps that verdict, and th
   expect(sent).toEqual([{ job: 'acme-app-42-1', scorer: 'efficiency' }]);
   // A local session has no job to name.
   await expect(panel.getByRole('row', { name: /local session/ }).getByRole('button')).toHaveCount(0);
+});
+
+// A check of a task as a score run prints it.
+const checked = (passed: boolean) => ({ scorer: 'efficiency', passed });
+
+test('kaizen cards: a score run asks once with its tokens, shows each result as it comes, and Stop takes the place of its button', async ({
+  page,
+}) => {
+  const sent = postsOf(page);
+  const tasks = ['acme/site#7', 'acme/site#9'];
+  const lines: unknown[] = [];
+  let run: object = { running: false, of: [], lines };
+  await viewWith(
+    page,
+    {
+      ...kaizenAnswers,
+      'GET /api/score/unscored': () => [200, recordedRead('score-unscored.json')],
+      'GET /api/kaizen-runs/score': () => [200, run],
+      'POST /api/kaizen-runs/score': () => {
+        run = { running: true, of: tasks, lines };
+        return [200, run];
+      },
+      'POST /api/kaizen-runs/score/stop': () => {
+        run = { running: false, of: tasks, lines, refusal: { code: 'command.stopped', params: { command: 'x' } } };
+        return [200, run];
+      },
+    },
+    '/kaizen',
+  );
+  const card = page.getByRole('region', { name: 'Score finished tasks' });
+  await expect(card).toContainText('2 tasks of the last 7 days wait for a score.About 21K input tokens');
+  await card.getByRole('button', { name: 'Score 2 tasks' }).click();
+  await expect(card).toContainText('Score 2 tasks? This takes about 21K input tokens');
+  await accessibleInBoth(page);
+  expect(sent).toEqual([]);
+  await card.getByRole('button', { name: 'Start' }).click();
+  await expect(card.getByRole('status')).toHaveText('0 of 2 tasks done');
+  lines.push({ task: 'acme/site#7', rows: [checked(true), checked(false)], unreadable: [] });
+  await expect(card.getByRole('listitem')).toHaveText(['acme/site#7: 1 of 2 checks passed']);
+  // A page opened again shows the run that still goes.
+  await page.reload();
+  await expect(card.getByRole('status')).toHaveText('1 of 2 tasks done');
+  await card.getByRole('button', { name: 'Stop' }).click();
+  await expect(card.getByRole('status')).toContainText('Stopped. A task that ended before keeps its scores.');
+  await expect(card.getByRole('button', { name: 'Score 2 tasks' })).toBeVisible();
+  expect(sent).toEqual([
+    ['/api/kaizen-runs/score', { tasks }],
+    ['/api/kaizen-runs/score/stop', null],
+  ]);
+});
+
+test('kaizen cards: finding causes runs for the picked project and reads the causes again, and a project that cannot run says why', async ({
+  page,
+}) => {
+  const sent = postsOf(page);
+  const report = Improvements.parse(recordedRead('improvements.json'));
+  let run: object = { running: false, of: [], lines: [] };
+  const done = { running: false, of: ['acme/app'], lines: [{ step: 'done', causes: 3, proposals: 1 }] };
+  await viewWith(
+    page,
+    {
+      ...kaizenAnswers,
+      'GET /api/improvements': () => [200, sent.length === 0 ? { ...report, causes: [] } : report],
+      'GET /api/causes/plan': () => [
+        200,
+        {
+          projects: [
+            { repo: 'acme/site', failures: 2, waiting: 2, error: 'acme/site: no clone' },
+            { repo: 'acme/app', failures: 4, waiting: 1, tokens: 21_000 },
+          ],
+        },
+      ],
+      'GET /api/kaizen-runs/causes': () => {
+        const now = run;
+        if (sent.length > 0) run = done;
+        return [200, now];
+      },
+      'POST /api/kaizen-runs/causes': () => {
+        run = { running: true, of: ['acme/app'], lines: [{ step: 'read' }] };
+        return [200, run];
+      },
+    },
+    '/kaizen',
+  );
+  const card = page.getByRole('region', { name: 'Find causes' });
+  await expect(card).toContainText('3 new failures in this window since the last search.');
+  await expect(card).toContainText('acme/site: no clone');
+  await expect(card.getByRole('button', { name: 'Find causes' })).toBeDisabled();
+  await card.getByLabel('Project').selectOption('acme/app');
+  await card.getByRole('button', { name: 'Find causes' }).click();
+  await card.getByRole('button', { name: 'Start' }).click();
+  await expect(card.getByRole('listitem')).toHaveText(['acme/app: 3 causes found, 1 new proposal']);
+  await expect(page.getByRole('row', { name: /repeated failing command acme\/app/ })).toBeVisible();
+  expect(sent).toEqual([['/api/kaizen-runs/causes', { repo: 'acme/app', since: '7d' }]]);
+});
+
+test('kaizen cards: own scores and proposals wait with their counts and no cost', async ({ page }) => {
+  const { tasks } = TaskList.parse(recordedRead('tasks.json'));
+  await page.clock.setFixedTime(new Date('2026-12-17T12:00:00.000Z'));
+  const [first] = tasks;
+  const finished = { ...first, repo: 'acme/app', issue: 42, outcome: 'merged', end: '2026-12-16T12:00:00.000Z' };
+  await viewWith(
+    page,
+    {
+      ...kaizenAnswers,
+      'GET /api/tasks': () => [200, { tasks: [finished, { ...finished, issue: 43, end: '2026-11-01T12:00:00.000Z' }] }],
+      'GET /api/proposals': () => [200, recordedRead('proposals.json')],
+    },
+    '/kaizen',
+  );
+  const own = page.getByRole('region', { name: 'Give your own scores' });
+  await expect(own).toContainText('1 task finished in this window has no score of yours.Free: no model runs');
+  await own.getByText('Show the tasks').click();
+  await own.getByRole('button').click();
+  await expect(page.getByRole('group', { name: /acme\/app#42/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  const decide = page.getByRole('region', { name: 'Decide proposals' });
+  await expect(decide).toContainText('2 proposals wait for you.Free: no model runs');
+  await decide.getByRole('link', { name: 'Show the proposals' }).click();
+  await expect(page).toHaveURL(/tab=proposals/);
 });

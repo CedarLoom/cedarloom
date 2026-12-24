@@ -1438,6 +1438,27 @@ describe('the score many routes', () => {
   });
 });
 
+describe('the kaizen run routes', () => {
+  it('plan a search for causes without starting one, and take only a checked task, project, window and kind', async () => {
+    const plan = { projects: [{ repo: 'acme/site', failures: 2, waiting: 1, tokens: 900 }] };
+    const { send, ran } = await served({
+      'cedarloom kaizen improve find --dry-run --since 30d': JSON.stringify(plan),
+    });
+    expect(await send('GET', '/api/causes/plan?since=30d')).toEqual([200, plan]);
+    expect(await send('GET', '/api/kaizen-runs/score')).toEqual([200, { running: false, of: [], lines: [] }]);
+    expect(await send('POST', '/api/kaizen-runs/score', { tasks: ['--help/x#1'] })).toEqual(refused('tasks.0'));
+    const causes = { repo: '--help/x', since: '7d' };
+    expect(await send('POST', '/api/kaizen-runs/causes', causes)).toEqual(refused('repo'));
+    expect(await send('GET', '/api/kaizen-runs/other')).toEqual(refused('kind'));
+    // The machine of this test has no cedarloom to spawn.
+    expect(await send('POST', '/api/kaizen-runs/causes', { ...causes, repo: 'acme/site' })).toEqual([
+      503,
+      { code: 'command.missing', params: { command: 'cedarloom' } },
+    ]);
+    expect(ran).toEqual(['cedarloom kaizen improve find --dry-run --since 30d']);
+  });
+});
+
 describe('the mishaps route', () => {
   it('kaizen mishaps: answers the causes of cedarloom mishaps, and 502 for a log of another schema version', async () => {
     const log = {

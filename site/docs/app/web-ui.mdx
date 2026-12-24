@@ -42,7 +42,7 @@ The Filter button under the brand narrows Home (all but its attention list), Boa
 - Cost and Metrics pass it to `cedarloom measures` as `--repo` or `--owner`, so their figures per period cover only those repositories. The repositories go without a count there.
 - A bench run belongs to the repository it ran in, as `cedarloom bench run` records it, else to that of its task when the task is an issue `owner/repo#n`.
 - An item without a repository counts under Unknown repository while no filter is on, and is hidden while one is; the note then says how many it hides.
-- On Kaizen the ranked causes name no repository and stay whole. On the Mishaps tab, a Seen line that names no repository counts only while no filter is on.
+- On Kaizen the ranked causes stay whole. On the Mishaps tab, a Seen line that names no repository counts only while no filter is on.
 - Usage report leaves its held starts and mishaps whole, since they name no repository.
 
 ## Reads
@@ -334,8 +334,13 @@ At `/kaizen`, in four tabs; only the open tab reads.
 
 Scores, the first tab, for the last 7, 30 or 90 days:
 
-- From `cedarloom scores`: each rubric scorer's pass rate per UTC day as a line, broken on a day without a graded run, and its graded and passed runs of the window; then the failed runs, newest first, each with its task on GitHub (or a local session), the judge's label, score and reason, and on a judge's row "The judge was wrong", which keeps your verdict of that check; then how often each judge agrees with your own scores, of all time, or "too few to say" under ten tasks you both scored.
-- From `cedarloom improvements`: the causes the kaizen skill ranked by runs times severity, with the count of those that yield a proposal and of their issues open and closed, then each cause with its surface, runs, score, issue and why it yields a proposal or not.
+- What you can do, a card each with how many wait. The two that call a model show their estimated input tokens and ask once; a run goes on when you leave the page, one of each kind at a time, and Stop takes the place of its button.
+  - Score finished tasks: the finished tasks of the last 7 days without a score, or the ones you pick, up to 50 in one run of `cedarloom score`. Each task shows its result as it ends.
+  - Give your own scores: the tasks finished in the window without a score of yours, each with its Score button. Free.
+  - Find causes: `cedarloom kaizen improve find` for the project you pick, which needs a clone the watcher knows and an instruction file such as `AGENTS.md`. It fills the causes below and adds local proposals; it files nothing.
+  - Decide proposals: how many wait on the Proposals tab. Free.
+- From `cedarloom scores`: each rubric scorer's passed and failed runs per UTC day as stacked bars, and its graded and passed runs and pass rate of the window; then the failed runs, newest first, each with its task on GitHub (or a local session), the judge's label, score and reason, and on a judge's row "The judge was wrong", which keeps your verdict of that check; then how often each judge agrees with your own scores, of all time, or "too few to say" under ten tasks you both scored.
+- From `cedarloom improvements`: the causes ranked by runs times severity, with the count of those that yield a proposal and of their issues open and closed, then each cause with its project (none for CedarLoom's own instructions), surface, runs, score, issue and why it yields a proposal or not.
 
 Mishaps, at `/kaizen?tab=mishaps`, from `cedarloom mishaps`, counting the Seen lines of the filter's repositories, each named as the watcher names it:
 

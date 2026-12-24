@@ -1,0 +1,188 @@
+import { Button, List, Stack, Text } from '@mantine/core';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { SentAnswer } from './action.tsx';
+import type { Api } from './api.ts';
+import { ConfirmBox } from './confirm-box.tsx';
+import { type Answer, focused, refusalText } from './load.tsx';
+import { text } from './message.ts';
+import type { components } from './openapi.d.ts';
+import { accepted, useRequest } from './request.ts';
+
+type RunState = components['schemas']['KaizenRunState'];
+type Line = RunState['lines'][number];
+type Kind = 'score' | 'causes';
+
+// How often a page reads a run that still goes.
+const READ_MS = 1000;
+
+/**
+ * The app's latest paid run of a kind, read every second while it goes, so a page opened again shows it; `start` sends the request
+ * that starts one and `stop` stops it. The reads under the keys of `refresh`, a constant, are read again once it ends.
+ */
+const useKaizenRun = (client: Api, kind: Kind, refresh: readonly string[]) => {
+  const queries = useQueryClient();
+  const queryKey = ['kaizen-run', kind];
+  const path = { params: { path: { kind } } };
+  const state = useQuery({
+    queryKey,
+    queryFn: async () => accepted(await client.GET('/api/kaizen-runs/{kind}', path)),
+    refetchInterval: ({ state: { data } }) => (data?.running === true ? READ_MS : false),
+  }).data;
+  const request = useRequest(async (send: () => Promise<Answer<RunState>>) => {
+    try {
+      const answer = accepted(await send());
+      // A read that started before the request answered the run as it was before it.
+      await queries.cancelQueries({ queryKey });
+      queries.setQueryData(queryKey, answer);
+    } finally {
+      // A start refused as another page's run goes shows that run.
+      void queries.invalidateQueries({ queryKey });
+    }
+  });
+  const running = state?.running === true;
+  const went = useRef(false);
+  useEffect(() => {
+    if (went.current && !running) for (const key of refresh) void queries.invalidateQueries({ queryKey: [key] });
+    went.current = running;
+  }, [queries, refresh, running]);
+  return {
+    state,
+    running,
+    sending: request.sending,
+    refused: request.error,
+    start: request.send,
+    stop: () => request.send(() => client.POST('/api/kaizen-runs/{kind}/stop', path)),
+  };
+};
+
+const lineText = (line: Line, of: readonly string[]): string => {
+  if ('step' in line) {
+    return text('ui.kaizen.step', {
+      step: line.step,
+      repo: of[0] ?? '',
+      failures: 'failures' in line ? line.failures : 0,
+      causes: 'causes' in line ? line.causes : 0,
+      proposals: 'proposals' in line ? line.proposals : 0,
+    });
+  }
+  if ('error' in line) return `${line.task}: ${line.error}`;
+  const passed = line.rows.filter((row) => row.passed).length;
+  return `${line.task}: ${text('ui.kaizen.scored', { graded: line.rows.length, passed })}`;
+};
+
+// A run so far: how many of its tasks are done, each with its result, or its steps; then why it ended early.
+const RunLines = ({ kind, state }: { kind: Kind; state: RunState }): ReactNode => {
+  const { of, lines, refusal } = state;
+  const stopped = refusal?.code === 'command.stopped';
+  return (
+    <Stack gap="xs">
+      <div role="status">
+        {kind === 'score' && of.length > 0 && (
+          <Text size="sm">{text('ui.kaizen.progress', { done: lines.length, total: of.length })}</Text>
+        )}
+        {stopped && <Text size="sm">{text('ui.kaizen.stopped', { kind })}</Text>}
+      </div>
+      {lines.length > 0 && (
+        <List size="sm">
+          {lines.map((line, index) => (
+            <List.Item key={index}>{lineText(line, of)}</List.Item>
+          ))}
+        </List>
+      )}
+      {refusal !== undefined && !stopped && <SentAnswer failed={refusalText(refusal)} />}
+    </Stack>
+  );
+};
+
+type Step = 'closed' | 'asking' | 'started' | 'cancelled';
+
+// The button that opens the question, and the question with the estimated tokens in its place.
+const Ask = ({
+  label,
+  question,
+  disabled,
+  sending,
+  step,
+  setStep,
+  confirm,
+}: {
+  label: string;
+  question: string;
+  disabled: boolean;
+  sending: boolean;
+  step: Step;
+  setStep: (step: Step) => void;
+  confirm: () => void;
+}): ReactNode =>
+  step === 'asking' ? (
+    <ConfirmBox
+      label={label}
+      prompt={question}
+      sending={sending}
+      disabled={disabled}
+      confirmLabel={text('ui.kaizen.confirm')}
+      onConfirm={confirm}
+      onCancel={() => setStep('cancelled')}
+    >
+      {null}
+    </ConfirmBox>
+  ) : (
+    <Button
+      size="sm"
+      disabled={disabled}
+      ref={step === 'cancelled' ? focused : undefined}
+      onClick={() => setStep('asking')}
+    >
+      {label}
+    </Button>
+  );
+
+/**
+ * A button that starts a paid run once its question, which names the estimated tokens, is confirmed; Stop takes its place while the
+ * run goes, over the run's results as they come. `children` shows while none goes, such as what to run it on.
+ */
+export const PaidRun = ({
+  client,
+  kind,
+  refresh,
+  start,
+  children,
+  ...asked
+}: {
+  client: Api;
+  kind: Kind;
+  refresh: readonly string[];
+  label: string;
+  question: string;
+  disabled: boolean;
+  start: () => Promise<Answer<RunState>>;
+  children?: ReactNode;
+}): ReactNode => {
+  const run = useKaizenRun(client, kind, refresh);
+  const [step, setStep] = useState<Step>('closed');
+  const confirm = async (): Promise<void> => setStep((await run.start(start)) ? 'started' : 'closed');
+  return (
+    <>
+      {run.running ? (
+        // Stop takes the focus only where the owner just started the run.
+        <Button
+          size="sm"
+          variant="default"
+          loading={run.sending}
+          ref={step === 'started' ? focused : undefined}
+          onClick={() => void run.stop()}
+        >
+          {text('ui.kaizen.stop')}
+        </Button>
+      ) : (
+        <>
+          {children}
+          <Ask {...asked} sending={run.sending} step={step} setStep={setStep} confirm={() => void confirm()} />
+        </>
+      )}
+      <SentAnswer failed={run.refused} />
+      {run.state !== undefined && <RunLines kind={kind} state={run.state} />}
+    </>
+  );
+};

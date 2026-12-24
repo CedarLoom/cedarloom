@@ -5,6 +5,7 @@
   },
   "causes": [
     {
+      "repo": null,
       "cause": "gate skipped before push",
       "surface": "skills/workflow/SKILL.md",
       "runs": 3,
@@ -20,6 +21,7 @@
       }
     },
     {
+      "repo": "acme/app",
       "cause": "repeated failing command",
       "surface": "instructions/working-rules.md",
       "runs": 2,
@@ -35,6 +37,7 @@
       }
     },
     {
+      "repo": null,
       "cause": "unchanged files reread",
       "surface": "instructions/working-rules.md",
       "runs": 1,
