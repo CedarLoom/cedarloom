@@ -48,6 +48,35 @@ const isScope = (value: string): value is ConfigScope => (ConfigScope.options as
 const errorOn = (error: FieldError | null, field: DraftField): string | undefined =>
   error?.field === field ? error.message : undefined;
 
+// The switch; a default trigger's scope may also leave it to the layers before it, and a project one only switches off.
+const StateField = ({ draft, busy, patch }: FieldProps): ReactNode => {
+  const isProject = draft.scope === 'project';
+  const off = draft.enabled === false;
+  if (!draft.builtin || isProject) {
+    return (
+      <Switch
+        label={text(isProject ? 'ui.triggers.field.project-disable' : 'ui.triggers.field.enabled')}
+        checked={off === isProject}
+        disabled={busy}
+        onChange={(e) => patch({ enabled: e.currentTarget.checked !== isProject })}
+      />
+    );
+  }
+  const set = off ? 'off' : 'on';
+  return (
+    <NativeSelect
+      label={text('ui.triggers.field.state')}
+      data={[
+        { value: '', label: text('ui.triggers.inherit') },
+        ...(['on', 'off'] as const).map((state) => ({ value: state, label: text('ui.triggers.state', { state }) })),
+      ]}
+      value={draft.enabled === null ? '' : set}
+      disabled={busy}
+      onChange={(e) => patch({ enabled: e.currentTarget.value === '' ? null : e.currentTarget.value === 'on' })}
+    />
+  );
+};
+
 const IdentityFields = ({
   draft,
   hasClone,
@@ -59,7 +88,6 @@ const IdentityFields = ({
   const scopes = draft.isNew
     ? ['user', ...(hasClone ? ['owner', 'local'] : [])]
     : ['user', ...(hasClone ? ['owner', 'local', 'project'] : [])];
-  const isProject = draft.scope === 'project';
   return (
     <>
       <Group grow align="flex-start">
@@ -83,12 +111,7 @@ const IdentityFields = ({
           }}
         />
       </Group>
-      <Switch
-        label={text(isProject ? 'ui.triggers.field.project-disable' : 'ui.triggers.field.enabled')}
-        checked={isProject ? !draft.enabled : draft.enabled}
-        disabled={busy}
-        onChange={(e) => patch({ enabled: isProject ? !e.currentTarget.checked : e.currentTarget.checked })}
-      />
+      <StateField draft={draft} busy={busy} patch={patch} />
     </>
   );
 };
@@ -145,15 +168,14 @@ const EventField = ({
 
 type Flow = { id: string; name?: string };
 
-/** The flow picker, by name with the id beneath, and the step to start at, from the flow's own steps. */
-const FlowFields = ({
+/** The flow picker, by name with the id beneath; a default trigger's scope may leave it to the layers before it. */
+const FlowField = ({
   draft,
   busy,
   patch,
   flows,
-  steps,
   error,
-}: FieldProps & { flows: readonly Flow[]; steps: readonly string[]; error: string | undefined }): ReactNode => {
+}: FieldProps & { flows: readonly Flow[]; error: string | undefined }): ReactNode => {
   const named = flows.filter((f) => f.name !== undefined);
   const known = named.some((f) => f.id === draft.flow) || draft.flow === '';
   const data = [
@@ -161,27 +183,39 @@ const FlowFields = ({
     ...(known ? [] : [{ value: draft.flow, label: draft.flow }]),
   ];
   return (
+    <Select
+      label={text('ui.triggers.field.flow')}
+      data={data}
+      value={draft.flow === '' ? null : draft.flow}
+      // The blank line holds the id's place, so a pick moves nothing below.
+      description={draft.flow === '' ? '\u00a0' : draft.flow}
+      searchable
+      {...(draft.builtin ? { placeholder: text('ui.triggers.inherit'), clearable: true } : { required: true })}
+      allowDeselect={false}
+      error={error}
+      disabled={busy}
+      renderOption={({ option }) => (
+        <Stack gap={0}>
+          <Text size="sm">{option.label}</Text>
+          <Text size="xs" c="dimmed">
+            {option.value}
+          </Text>
+        </Stack>
+      )}
+      onChange={(v) => patch({ flow: v ?? '', step: '' })}
+    />
+  );
+};
+
+/** The flow picker, and the step to start at, from the flow's own steps. */
+const FlowFields = ({
+  steps,
+  ...props
+}: FieldProps & { flows: readonly Flow[]; steps: readonly string[]; error: string | undefined }): ReactNode => {
+  const { draft, busy, patch } = props;
+  return (
     <Group grow align="flex-start">
-      <Select
-        label={text('ui.triggers.field.flow')}
-        data={data}
-        value={draft.flow === '' ? null : draft.flow}
-        description={draft.flow}
-        searchable
-        required
-        allowDeselect={false}
-        error={error}
-        disabled={busy}
-        renderOption={({ option }) => (
-          <Stack gap={0}>
-            <Text size="sm">{option.label}</Text>
-            <Text size="xs" c="dimmed">
-              {option.value}
-            </Text>
-          </Stack>
-        )}
-        onChange={(v) => patch({ flow: v ?? '', step: '' })}
-      />
+      <FlowField {...props} />
       <Select
         label={text('ui.triggers.field.step')}
         placeholder={text('ui.triggers.field.step-entry')}
@@ -195,8 +229,13 @@ const FlowFields = ({
   );
 };
 
-/** A project override's time: the trigger's own until the form narrows it, and back. */
-const ProjectSchedule = ({ draft, busy, patch, base }: FieldProps & { base: TriggerRow | null }): ReactNode => (
+const overrideTimeText = ({ at, scope }: TriggerDraft, base: TriggerRow | null): string => {
+  if (scope === 'project') return text(at === '' ? 'ui.triggers.narrow-time' : 'ui.triggers.keep-time');
+  return at === '' ? text('ui.triggers.set-time', { at: base?.at ?? '' }) : text('ui.triggers.inherit-time');
+};
+
+/** An override's time: the trigger's own until the form sets another, and back; a project one only narrows it. */
+const OverrideSchedule = ({ draft, busy, patch, base }: FieldProps & { base: TriggerRow | null }): ReactNode => (
   <>
     {draft.at !== '' && <ScheduleFields draft={draft} busy={busy} patch={patch} />}
     <Group>
@@ -206,7 +245,7 @@ const ProjectSchedule = ({ draft, busy, patch, base }: FieldProps & { base: Trig
         disabled={busy}
         onClick={() => patch({ at: draft.at === '' ? (base?.at ?? '') : '' })}
       >
-        {text(draft.at === '' ? 'ui.triggers.narrow-time' : 'ui.triggers.keep-time')}
+        {overrideTimeText(draft, base)}
       </Button>
     </Group>
   </>
@@ -290,9 +329,9 @@ const FormHead = ({
   failed,
 }: ModalProps & { fields: FieldProps; failed: string | null }): ReactNode => (
   <>
-    {fields.draft.scope === 'project' && (
+    {(fields.draft.scope === 'project' || fields.draft.builtin) && (
       <Text size="xs" c="dimmed">
-        {text('ui.triggers.modal.project-hint')}
+        {text(fields.draft.scope === 'project' ? 'ui.triggers.modal.project-hint' : 'ui.triggers.modal.inherit-hint')}
       </Text>
     )}
     <IdentityFields {...fields} hasClone={hasClone} onScope={onScope} error={errorOn(error, 'name')} />
@@ -314,7 +353,7 @@ const DefinitionForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode 
       <FormHead {...props} fields={fields} failed={failureOf(answered)} />
       {isProject ? (
         <>
-          {clock && <ProjectSchedule {...fields} base={props.base} />}
+          {clock && <OverrideSchedule {...fields} base={props.base} />}
           {draft.trigger === 'merges' && <CountField {...fields} error={errorOn(error, 'count')} />}
         </>
       ) : (
@@ -333,24 +372,17 @@ const DefinitionForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode 
   );
 };
 
-/** A default trigger's form: a label trigger's switch and active hours, a run trigger's also its time or count, limits, models and precheck,
- * all a layer may set on it. */
+/** A default trigger's form: its switch and flow, then a label or fix trigger's active hours, or a run trigger's time or count, limits,
+ * models and precheck, all a layer may set on it. */
 const BuiltinForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode => {
   const { draft, busy, error, onChange } = props;
   const fields = { draft, busy, patch: (update: Partial<TriggerDraft>) => onChange({ ...draft, ...update }) };
-  if (!isRunDefault(draft)) {
-    return (
-      <Stack gap="sm">
-        <FormHead {...props} fields={fields} failed={null} />
-        <ActiveHoursField {...fields} />
-        {error?.field === 'form' && <Failed message={error.message} focus />}
-      </Stack>
-    );
-  }
+  const flows = useFlows(props);
   return (
     <Stack gap="sm">
       <FormHead {...props} fields={fields} failed={null} />
-      <RunDefaultFields {...props} fields={fields} />
+      {draft.scope !== 'project' && <FlowField {...fields} flows={flows} error={errorOn(error, 'flow')} />}
+      {isRunDefault(draft) ? <RunDefaultFields {...props} fields={fields} /> : <ActiveHoursField {...fields} />}
       {error?.field === 'form' && <Failed message={error.message} focus />}
     </Stack>
   );
@@ -363,7 +395,7 @@ const RunDefaultFields = (props: ModalProps & { draft: TriggerDraft; fields: Fie
   const clock = draft.trigger === 'schedule';
   return (
     <>
-      {clock && (isProject ? <ProjectSchedule {...fields} base={props.base} /> : <ScheduleFields {...fields} />)}
+      {clock && <OverrideSchedule {...fields} base={props.base} />}
       {clock && !isProject && <TimezoneField {...fields} />}
       {!clock && <CountField {...fields} error={errorOn(error, 'count')} />}
       <LimitsFields
@@ -389,6 +421,7 @@ export const TriggerModal = (props: ModalProps): ReactNode => {
       opened={draft !== null}
       onClose={onClose}
       withCloseButton={!busy}
+      closeButtonProps={{ 'aria-label': text('ui.proposals.close-dialog') }}
       closeOnClickOutside={!busy}
       closeOnEscape={!busy}
       title={text(draft?.isNew ? 'ui.triggers.modal.add' : 'ui.triggers.modal.edit')}

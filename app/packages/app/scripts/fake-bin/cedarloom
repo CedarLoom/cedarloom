@@ -245,6 +245,10 @@ const answer =
   (isExtApprove ? () => `Approved ${args[2]}.\n` : undefined) ??
   (isExtUpdate ? () => `${args[2]}: updated\n` : undefined) ??
   (isExtRemove ? () => `Removed ${args[2]}.\n` : undefined) ??
+  // report --json --since <window> --by <group>: the recorded groups, whatever the window and group.
+  (args[0] === 'report' && args[1] === '--json' && args[2] === '--since' && args[4] === '--by' && args.length === 6
+    ? answers['report --json']
+    : undefined) ??
   (args[0] === 'measures' ? measures[unscoped.join(' ')] : undefined) ??
   (args[0] === 'scores' && args[1] === '--json' && args[2] === '--since' && unscoped.length === 0
     ? answers['scores --json']

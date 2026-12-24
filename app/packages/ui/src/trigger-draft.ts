@@ -1,4 +1,4 @@
-import type { ConfigScope } from '@cedarloom/core';
+import type { ConfigScope, TriggerOverride } from '@cedarloom/core';
 import type { Api } from './api.ts';
 import { cloneQuery } from './config-clone.ts';
 import { refusalText } from './load.tsx';
@@ -17,11 +17,12 @@ export type TriggerRunResult = components['schemas']['TriggerRunResult'];
 /** Form state for adding or editing a flow trigger definition or project override. */
 export interface TriggerDraft {
   isNew: boolean;
-  // A default trigger (implement, shape): a layer sets only its switch and activeHours.
+  // A default trigger: outside the project scope its draft holds only what the scope itself sets, blank for what it inherits.
   builtin: boolean;
   name: string;
   scope: ConfigScope;
-  enabled: boolean;
+  // Null where a default trigger's scope inherits the switch.
+  enabled: boolean | null;
   trigger: TriggerRow['trigger'];
   flow: string;
   step: string;
@@ -88,47 +89,40 @@ export const triggersQueryKey = (clone: string | undefined): readonly ['triggers
   clone ?? null,
 ];
 
-// A run limit as the draft's two text fields.
-const windowFields = (win: TriggerRow['maxRunsPerWindow']): Pick<TriggerDraft, 'runs' | 'minutes'> =>
-  win === null ? { runs: '', minutes: '' } : { runs: String(win.runs), minutes: String(win.minutes) };
+// The fields a trigger row and a scope's own entry both name, as the draft holds them: blank for one not set.
+type SetFields = {
+  [K in 'step' | 'at' | 'count' | 'filter' | 'activeHours' | 'timezone' | 'maxRunsPerWindow' | 'models' | 'precheck']?:
+    | TriggerRow[K]
+    | TriggerOverride[K];
+};
+const listsOf = ({ filter, models, precheck }: SetFields) => ({
+  filter: Object.fromEntries(Object.entries(filter ?? {}).map(([key, names]) => [key, [...(names ?? [])]])),
+  models: (models ?? []).map((m) => ({ agent: m.agent, model: m.model, effort: m.effort ?? null })),
+  precheck: [...(precheck ?? [])],
+});
+const fieldsOf = (set: SetFields) => ({
+  step: set.step ?? '',
+  at: set.at ?? '',
+  count: String(set.count ?? ''),
+  activeHours: set.activeHours ?? '',
+  timezone: set.timezone ?? '',
+  runs: String(set.maxRunsPerWindow?.runs ?? ''),
+  minutes: String(set.maxRunsPerWindow?.minutes ?? ''),
+  ...listsOf(set),
+});
 
-/** Draft populated from an existing trigger row for editing in `scope`. Project scope starts empty so only newly entered
- * narrowing fields are written and `enabled` defaults to true (disable switch off). */
-export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft => {
-  const full: TriggerDraft = {
-    isNew: false,
-    builtin: row.builtin,
-    name: row.name,
-    scope,
-    enabled: row.enabled,
-    trigger: row.trigger,
-    flow: row.flow,
-    step: row.step ?? '',
-    at: row.at ?? '',
-    count: row.count === null ? '' : String(row.count),
-    filter: Object.fromEntries(Object.entries(row.filter ?? {}).map(([key, names]) => [key, [...(names ?? [])]])),
-    activeHours: row.activeHours ?? '',
-    timezone: row.timezone ?? '',
-    ...windowFields(row.maxRunsPerWindow),
-    models: (row.models ?? []).map((m) => ({ agent: m.agent, model: m.model, effort: m.effort ?? null })),
-    precheck: [...(row.precheck ?? [])],
-  };
-  return scope === 'project'
-    ? {
-        ...full,
-        enabled: true,
-        step: '',
-        at: '',
-        count: '',
-        filter: {},
-        activeHours: '',
-        timezone: '',
-        runs: '',
-        minutes: '',
-        models: [],
-        precheck: [],
-      }
-    : full;
+/** What each config scope sets on one trigger. */
+export type TriggerSets = Record<ConfigScope, TriggerOverride>;
+
+/** Draft of an existing trigger row for editing in `scope`. Project scope starts empty so only newly entered narrowing fields are
+ * written and `enabled` defaults to true (disable switch off); a default trigger's other scopes start from what `sets` holds. */
+export const draftFromRow = (row: TriggerRow, scope: ConfigScope, sets?: TriggerSets | null): TriggerDraft => {
+  const { builtin, name, trigger } = row;
+  const head = { isNew: false, builtin, name, scope, trigger };
+  if (scope === 'project') return { ...head, enabled: true, flow: row.flow, ...fieldsOf({}) };
+  if (!builtin) return { ...head, enabled: row.enabled, flow: row.flow, ...fieldsOf(row) };
+  const set = sets?.[scope] ?? {};
+  return { ...head, enabled: set.enabled ?? null, flow: set.flow ?? '', ...fieldsOf(set) };
 };
 
 /** The draft with event `event`: the filter fields it does not declare dropped, a time only for a clock event, and a count only for
@@ -153,13 +147,17 @@ export const duplicateDraft = (row: TriggerRow, scope: ConfigScope): TriggerDraf
   name: `${row.name.slice(0, 59)}-copy`,
 });
 
-/** Switches the edit draft to `next`, reusing any previously edited draft for that scope or rebuilding from `sourceRow`. */
+/** The trigger an open form edits: its row, and what each scope sets on it, null while unread, which only a default trigger's form needs. */
+export type TriggerSource = { row: TriggerRow; sets: TriggerSets | null };
+
+/** Switches the edit draft to `next`, reusing any previously edited draft for that scope or rebuilding from `source`. */
 export const switchDraftScope = (
   draft: TriggerDraft,
-  sourceRow: TriggerRow | null,
+  source: TriggerSource | null,
   next: ConfigScope,
   saved?: Partial<Record<ConfigScope, TriggerDraft>>,
-): TriggerDraft => saved?.[next] ?? (sourceRow !== null ? draftFromRow(sourceRow, next) : { ...draft, scope: next });
+): TriggerDraft =>
+  saved?.[next] ?? (source !== null ? draftFromRow(source.row, next, source.sets) : { ...draft, scope: next });
 
 /** Filters `triggers` to those targeting `flow` when `flow` is set. */
 export const filterByFlow = (triggers: readonly TriggerRow[], flow: string | undefined): TriggerRow[] =>
@@ -224,7 +222,7 @@ const buildProjectBody = (
   const activeHours = draft.activeHours.trim();
   const body: TriggerPutBody = {
     scope: 'project',
-    ...(!draft.enabled ? { enabled: false as const } : {}),
+    ...(draft.enabled === false ? { enabled: false as const } : {}),
     ...(at !== '' ? { at } : {}),
     ...(count !== undefined ? { count } : {}),
     ...(filter !== undefined ? { filter } : {}),
@@ -240,6 +238,20 @@ const buildProjectBody = (
 // The optional text fields of a full definition, each written only when set.
 const TEXT_FIELDS = ['step', 'at', 'activeHours', 'timezone'] as const;
 
+// The events of the default triggers the watcher's own reads start; `cedarloom triggers run` refuses those.
+const READ_EVENTS: ReadonlySet<string> = new Set(['issue.labeled', 'branch.red', 'alert.opened']);
+
+/** Whether `cedarloom triggers run` starts the trigger. */
+export const runsByHand = (row: Pick<TriggerRow, 'builtin' | 'trigger'>): boolean =>
+  !(row.builtin && READ_EVENTS.has(row.trigger));
+
+// The default triggers whose flow flow.select picks first while no layer sets it.
+const PICKED: ReadonlySet<string> = new Set(['implement', 'red-main', 'alerts']);
+
+/** Whether a flow.select rule may pick another flow than the row's. */
+export const flowMayDiffer = (row: Pick<TriggerRow, 'builtin' | 'name' | 'flowLayer'>): boolean =>
+  row.builtin && row.flowLayer === 'default' && PICKED.has(row.name);
+
 /** Whether the draft is a default run trigger (maintain, backlog and their merges twins): one a layer sets more of than its switch. */
 export const isRunDefault = (draft: Pick<TriggerDraft, 'builtin' | 'trigger'>): boolean =>
   draft.builtin && (draft.trigger === 'schedule' || draft.trigger === 'merges');
@@ -254,8 +266,7 @@ const modelsOf = (draft: TriggerDraft) =>
     ? undefined
     : draft.models.map((c) => ({ agent: c.agent, model: c.model, ...(c.effort ? { effort: c.effort } : {}) }));
 
-// A default trigger's override: a label trigger's switch and active hours alone, a run trigger's also its time or count, zone, run
-// limit and models.
+// A default trigger's override: the fields the draft holds, each other one inherited.
 const builtinBody = (
   draft: TriggerDraft,
 ): { ok: true; body: TriggerPutBody } | { ok: false; errorKey: DraftErrorKey } => {
@@ -263,22 +274,14 @@ const builtinBody = (
   if (!win.ok) return win;
   const count = parseCount(draft.count);
   if (!count.ok) return count;
-  const run = isRunDefault(draft);
-  if (draft.scope === 'project')
-    return run
-      ? buildProjectBody(draft, undefined, win.value, count.value)
-      : buildProjectBody(draft, undefined, undefined);
+  if (draft.scope === 'project') return buildProjectBody(draft, undefined, win.value, count.value);
   const activeHours = draft.activeHours.trim();
-  if (!run)
-    return {
-      ok: true,
-      body: { scope: draft.scope, enabled: draft.enabled, ...(activeHours !== '' ? { activeHours } : {}) },
-    };
   return {
     ok: true,
     body: {
       scope: draft.scope,
-      enabled: draft.enabled,
+      ...(draft.enabled !== null ? { enabled: draft.enabled } : {}),
+      ...(draft.flow !== '' ? { flow: draft.flow } : {}),
       ...(activeHours !== '' ? { activeHours } : {}),
       ...runFields(draft, count.value, win.value),
       ...precheckOf(draft),
@@ -334,7 +337,7 @@ const definitionBody = (
     ok: true,
     body: {
       scope: draft.scope,
-      enabled: draft.enabled,
+      enabled: draft.enabled !== false,
       trigger: draft.trigger,
       flow,
       ...textsOf(draft),

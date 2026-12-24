@@ -1,0 +1,130 @@
+import { expect, test } from '@playwright/test';
+import { appServer } from './app-server.ts';
+import { dashboards, inBothSchemes, machine, recordedRead, target, viewWith, type Answers } from './fixtures.ts';
+
+const served = appServer();
+test.beforeAll(() => {
+  target.url = served();
+});
+
+// A trigger as `cedarloom triggers list --json` prints it: shipped, on by default, its flow from the default layer.
+const shipped = (name: string, trigger: string, flow: string, set: Record<string, unknown>) => ({
+  name,
+  layer: 'default',
+  enabledLayer: 'default',
+  flowLayer: 'default',
+  builtin: true,
+  enabled: true,
+  supported: true,
+  unsupportedReason: null,
+  cursor: null,
+  trigger,
+  flow,
+  flowName: null,
+  step: null,
+  at: null,
+  count: null,
+  filter: null,
+  activeHours: null,
+  timezone: null,
+  maxRunsPerWindow: null,
+  models: null,
+  precheck: null,
+  nextDue: null,
+  mergesLeft: null,
+  ...set,
+});
+const TRIGGERS = [
+  shipped('alerts', 'alert.opened', 'builtin/implement', {
+    flowName: 'Implement',
+    enabled: false,
+  }),
+  shipped('implement', 'issue.labeled', 'builtin/implement-review', {
+    flowName: 'Implement with review',
+    layer: 'user',
+    flowLayer: 'user',
+    filter: { labels: ['cl:ready-for-agent'] },
+  }),
+  shipped('maintain', 'schedule', 'builtin/maintain', {
+    flowName: 'Maintain',
+    layer: 'owner',
+    enabledLayer: 'owner',
+    at: 'Mon 04:00',
+    nextDue: '2026-12-28T04:00:00.000Z',
+  }),
+  shipped('red-main', 'branch.red', 'quick-fix', {
+    flowName: 'Quick fix',
+    layer: 'local',
+    enabledLayer: 'user',
+    flowLayer: 'local',
+    activeHours: '08:00-20:00',
+  }),
+];
+// What each config layer sets on the triggers.
+const values = {
+  user: { flow: { triggers: { implement: { flow: 'builtin/implement-review' }, 'red-main': { enabled: true } } } },
+  owner: { flow: { triggers: { maintain: { enabled: true } } } },
+  local: { flow: { triggers: { 'red-main': { flow: 'quick-fix', activeHours: '08:00-20:00' } } } },
+  project: {},
+};
+const answers: Answers = {
+  ...machine,
+  ...dashboards,
+  'GET /api/watcher/repos': () => [
+    200,
+    { repos: [{ repo: 'acme/app', paused: false, clone: '/home/sam/src/app' }], findings: [] },
+  ],
+  'GET /api/triggers': () => [200, { repo: 'acme/app', triggers: TRIGGERS }],
+  'GET /api/triggers/events': () => [200, recordedRead('triggers-events.json')],
+  'GET /api/flows': () => [200, recordedRead('flow-list.json')],
+  'GET /api/settings': () => [
+    200,
+    {
+      schema: {},
+      values,
+      hidden: { user: [], owner: [], local: [], project: [] },
+      sources: {},
+      resolved: { actions: {} },
+      repo: 'acme/app',
+    },
+  ],
+};
+
+test('the Triggers page shows and edits the state and flow of each shipped trigger per scope', async ({ page }) => {
+  // Without motion the form opens at once, so axe measures settled colors instead of a mid-fade frame.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const puts: unknown[] = [];
+  await viewWith(
+    page,
+    {
+      ...answers,
+      'PUT /api/triggers/red-main': (request) => {
+        puts.push(request.postDataJSON());
+        return [200, { repo: 'acme/app', triggers: TRIGGERS }];
+      },
+    },
+    '/triggers?clone=acme/app',
+  );
+  const redMain = page.getByRole('group', { name: 'red-main' });
+  await expect(redMain).toContainText('Set by the user config');
+  await expect(redMain).toContainText('Quick fix');
+  await expect(redMain).toContainText('Set by the local config');
+  await inBothSchemes(page, 'triggers');
+  // The CLI starts red-main and alerts by hand for no one.
+  const runNow = { name: 'Run now' };
+  await expect(redMain.getByRole('button', runNow)).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'alerts' }).getByRole('button', runNow)).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'maintain' }).getByRole('button', runNow)).toHaveCount(1);
+  await page.getByRole('radio', { name: /^Local/ }).check();
+  await expect(redMain).toContainText('quick-fix, activeHours');
+  await redMain.getByRole('button', { name: 'Edit' }).click();
+  const form = page.getByRole('dialog', { name: 'Edit trigger' });
+  await expect(form.getByLabel('State')).toHaveValue('');
+  // axe measures the targets behind the form too, so none may lie under the top bar.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await inBothSchemes(page, 'trigger-form');
+  await form.getByLabel('State').selectOption('off');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form).toHaveCount(0);
+  expect(puts).toEqual([{ scope: 'local', enabled: false, flow: 'quick-fix', activeHours: '08:00-20:00' }]);
+});

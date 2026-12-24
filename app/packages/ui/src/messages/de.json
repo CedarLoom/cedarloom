@@ -764,6 +764,9 @@
         "select",
         {
           "check": ["Prüfung"],
+          "cost": ["Kosten (Schätzung)"],
+          "cache_reads": ["Cache-Lesen"],
+          "basis": ["Grundlage"],
           "status": ["Status"],
           "run": ["Lauf"],
           "action": ["Aktion"],
@@ -960,6 +963,50 @@
       ]
     ],
     "ui.copy": [["copied", "select", { "true": ["Kopiert"], "other": ["Kopieren"] }]],
+    "ui.cost-groups.basis": [
+      [
+        "basis",
+        "select",
+        { "share": ["Schätzung, nach Tokens verteilt"], "price": ["Listenpreis"], "other": ["Kein Preis"] }
+      ]
+    ],
+    "ui.cost-groups.by": [
+      [
+        "by",
+        "select",
+        {
+          "label": ["Je"],
+          "plugin": ["Plugin"],
+          "skill": ["Skill"],
+          "subagent": ["Subagent"],
+          "mcp": ["MCP-Server"],
+          "model": ["Modell"],
+          "account": ["Konto"],
+          "other": [["by"]]
+        }
+      ]
+    ],
+    "ui.cost-groups.intro": [
+      "Aus cedarloom report --by, über alle Repositorys: Der Filter grenzt es nicht ein. Alle Kosten sind Schätzungen nach öffentlichen Listenpreisen, keine Rechnung. Das erste Lesen eines Zeitraums und einer Gruppe dauert eine Minute oder länger."
+    ],
+    "ui.cost-groups.none": [
+      [
+        "by",
+        "select",
+        {
+          "plugin": ["Kein Plugin"],
+          "skill": ["Kein Skill"],
+          "subagent": ["Kein Subagent"],
+          "mcp": ["Kein MCP-Server"],
+          "other": ["Unbekannt"]
+        }
+      ]
+    ],
+    "ui.cost-groups.tile": [
+      ["tile", "select", { "tokens": ["Tokens"], "cost": ["Kosten (Schätzung)"], "other": ["Tokens ohne Preis"] }]
+    ],
+    "ui.cost-groups.under-cent": ["unter ", ["cent"]],
+    "ui.cost-groups.unpriced": [["basis"], ", ohne ", ["tokens"], " Tokens, die keinen Preis haben"],
     "ui.cost.by": [["by", "select", { "day": ["Tag"], "other": ["Woche"] }]],
     "ui.cost.chart": [
       "Tokens je gemergter Änderung, Agent und ",
@@ -3555,6 +3602,20 @@
     "ui.triggers.field.every": ["Alle (Stunden)"],
     "ui.triggers.field.filter": ["Filter"],
     "ui.triggers.field.flow": ["Flow"],
+    "ui.triggers.field.here": [
+      "In ",
+      [
+        "scope",
+        "select",
+        {
+          "user": ["der Benutzerkonfiguration"],
+          "owner": ["der Organisationskonfiguration"],
+          "local": ["der lokalen Konfiguration"],
+          "project": ["der Projektkonfiguration"],
+          "other": [["scope"]]
+        }
+      ]
+    ],
     "ui.triggers.field.labels": ["Labels"],
     "ui.triggers.field.minutes": ["Fenster (Minuten)"],
     "ui.triggers.field.models": ["Modelle"],
@@ -3577,6 +3638,7 @@
     "ui.triggers.field.reviewers": ["Reviewer"],
     "ui.triggers.field.runs": ["Max. Läufe"],
     "ui.triggers.field.scope": ["Ebene"],
+    "ui.triggers.field.state": ["Status"],
     "ui.triggers.field.states": ["Review-Status"],
     "ui.triggers.field.statuses": ["Status"],
     "ui.triggers.field.step": ["Schritt"],
@@ -3589,12 +3651,33 @@
     "ui.triggers.field.window": ["Ratenlimit"],
     "ui.triggers.field.workflows": ["Workflows"],
     "ui.triggers.filtered": ["Gefiltert auf Flow ", ["flow"], "."],
+    "ui.triggers.flow-picked": ["Keine Ebene setzt ihn; eine Regel in flow.select geht vor"],
+    "ui.triggers.inherit": ["Geerbt"],
+    "ui.triggers.inherit-time": ["Die Zeit erben"],
+    "ui.triggers.inherits": ["Nichts, alles geerbt"],
     "ui.triggers.keep-time": ["Die Zeit des Triggers behalten"],
+    "ui.triggers.layer": [
+      [
+        "layer",
+        "select",
+        {
+          "default": ["den Standard"],
+          "user": ["die Benutzerkonfiguration"],
+          "owner": ["die Organisationskonfiguration"],
+          "local": ["die lokale Konfiguration"],
+          "project": ["die Projektkonfiguration"],
+          "other": [["layer"]]
+        }
+      ]
+    ],
     "ui.triggers.limits": ["Grenzen"],
     "ui.triggers.limits-hint": ["Aktive Stunden und eine Laufgrenze, ab Werk keine."],
     "ui.triggers.modal.add": ["Auslöser hinzufügen"],
     "ui.triggers.modal.cancel": ["Abbrechen"],
     "ui.triggers.modal.edit": ["Auslöser bearbeiten"],
+    "ui.triggers.modal.inherit-hint": [
+      "Diese Ebene setzt nur, was Sie ausfüllen; der Rest kommt aus den Ebenen davor."
+    ],
     "ui.triggers.modal.project-hint": [
       "Die Projektebene schränkt bestehende Auslöser nur ein oder schaltet sie aus. Weggelassene Felder behalten ihre bisherige Projektüberschreibung."
     ],
@@ -3619,6 +3702,7 @@
     "ui.triggers.repeat.weekdays": ["Montag bis Freitag"],
     "ui.triggers.repeat.weekly": ["Jede Woche"],
     "ui.triggers.run-started": ["Lauf ", ["runId"], " gestartet."],
+    "ui.triggers.set-time": ["Eine andere Zeit als ", ["at"], " setzen"],
     "ui.triggers.state": [["state", "select", { "on": ["An"], "other": ["Aus"] }]],
     "ui.triggers.test-blocked": ["Würde nicht laufen: ", ["reasons"]],
     "ui.triggers.test-ok": ["Würde laufen (", ["checks"], " Bereitschaftsprüfungen)."],
@@ -3798,6 +3882,7 @@
           "health": ["Systemzustand"],
           "kaizen": ["Kaizen"],
           "usage": ["Nutzungsbericht"],
+          "groups": ["Kosten je Gruppe"],
           "plugins": ["Plugins"],
           "settings": ["Einstellungen"],
           "other": [["view"]]
