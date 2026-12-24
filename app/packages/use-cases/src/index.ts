@@ -63,6 +63,7 @@ export { costGroups, costReport, flow, report } from './reports.ts';
 export {
   extensionAction,
   extensionApprove,
+  extensionReview,
   extensionInstallUrl,
   extensionList,
   extensionRemove,

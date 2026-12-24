@@ -924,6 +924,10 @@ msgid "ui.plugins.replaces"
 msgstr "Ersetzt die aus {source} installierte Kopie und behält deren Einstellungen. Löschen Sie die Kopie mit cedarloom ext remove {id}."
 
 #. js-lingui-explicit-id
+msgid "ui.plugins.waiting"
+msgstr "Version {version} wartet auf Freigabe"
+
+#. js-lingui-explicit-id
 msgid "ui.plugins.approve"
 msgstr "Freigeben"
 
@@ -941,7 +945,7 @@ msgstr "{action, select, approve {Freigabe von {id} bestätigen} update {Aktuali
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.confirm.prompt"
-msgstr "{action, select, approve {{id} für den festgelegten Commit freigeben? Der Code der Erweiterung läuft als Sie mit Ihren Dateien und Ihrem Netzwerk.} update {{id} aus dem Quell-Repository aktualisieren? Ein neuer Commit hebt die Freigabe auf, bis sie erneut erteilt wird.} remove {{id} aus dem lokalen Erweiterungsspeicher entfernen?} other {{action} für {id} ausführen?}}"
+msgstr "{action, select, approve {{id} für den festgelegten Commit freigeben? Der Code der Erweiterung läuft als Sie mit Ihren Dateien und Ihrem Netzwerk.} update {{id} aus dem Quell-Repository aktualisieren? Eine freigegebene Version bleibt im Einsatz, bis Sie die neue freigeben.} remove {{id} aus dem lokalen Erweiterungsspeicher entfernen?} other {{action} für {id} ausführen?}}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.confirm.button"
@@ -969,7 +973,7 @@ msgstr "{action} von {id} widerrufen: Die App fragt wieder vor jedem Lauf."
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.done"
-msgstr "{action, select, install {{id} installiert.} approve {{id} freigegeben.} update {{id} aktualisiert.} remove {{id} entfernt.} other {{id} aktualisiert.}}"
+msgstr "{action, select, install {{id} installiert.} approve {{id} freigegeben.} update {{id} aus dem Quell-Repository abgerufen.} remove {{id} entfernt.} other {{id} aktualisiert.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.url.warning.label"
@@ -977,7 +981,7 @@ msgstr "Warnung vor ungeprüftem externem Code"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.url.warning"
-msgstr "Erweiterungen über eine URL sind ungeprüfter externer Code. Die Installation gibt die Erweiterung sofort frei, sodass der Code der Erweiterung als Sie mit Ihren Dateien und Ihrem Netzwerk läuft. Installieren Sie nur Repositories, die Sie geprüft haben."
+msgstr "Erweiterungen über eine URL sind ungeprüfter externer Code. Nichts davon läuft, bis Sie die Erweiterung unter „Installiert“ freigeben. Dort sehen Sie zuerst, was sie lädt und ausführt."
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.url.repo.label"
@@ -1009,7 +1013,7 @@ msgstr "Geben Sie eine Git-Repository-URL und Erweiterungs-ID ein, um den CLI-Be
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.url.install"
-msgstr "Über URL installieren und freigeben"
+msgstr "Über URL installieren"
 
 #. js-lingui-explicit-id
 msgid "ui.skip"

@@ -648,6 +648,7 @@ export const MESSAGE_IDS = [
   'ui.plugins.url.repo.label',
   'ui.plugins.url.warning',
   'ui.plugins.url.warning.label',
+  'ui.plugins.waiting',
   'ui.priority',
   'ui.projects.clone-branch',
   'ui.projects.default-branch',
@@ -1674,6 +1675,7 @@ export interface MessagePlaceholders {
   'ui.plugins.url.repo.label': never;
   'ui.plugins.url.warning': never;
   'ui.plugins.url.warning.label': never;
+  'ui.plugins.waiting': 'version';
   'ui.priority': 'priority';
   'ui.projects.clone-branch': never;
   'ui.projects.default-branch': never;

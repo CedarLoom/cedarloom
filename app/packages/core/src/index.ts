@@ -80,6 +80,7 @@ export {
   type Slotted,
   slotted,
   ExtensionPath,
+  ExtensionReviewPath,
   ExtensionSettingPath,
   ExtensionSettingSet,
   ExtensionViewData,
