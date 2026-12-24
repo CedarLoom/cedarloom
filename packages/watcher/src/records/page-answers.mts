@@ -19,7 +19,7 @@ const PART = 20;
 function shownItems(repo: string, poll: Poll, ready: Record<string, { issues?: { number: number }[] }>): number[] {
   const at = `${repo.toLowerCase()}#`;
   const held = [...notes.values()].filter((n) => n.hold !== null && n.key.toLowerCase().startsWith(at)).map((n) => Number(n.key.slice(at.length)));
-  const jobs = poll.jobs.filter((j) => !j.handled && j.repo.toLowerCase() === repo.toLowerCase()).flatMap((j) => [j.issue, j.pr]);
+  const jobs = poll.jobs.flatMap((j) => (!j.handled && j.repo.toLowerCase() === repo.toLowerCase() ? [j.issue, j.pr] : []));
   const listed = (ready[repo.toLowerCase()]?.issues ?? []).map((i) => i.number);
   return [...new Set([...held, ...jobs, ...listed])].filter((n): n is number => Number.isInteger(n) && (n as number) > 0);
 }
