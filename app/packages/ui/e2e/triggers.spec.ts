@@ -92,8 +92,6 @@ const answers: Answers = {
 };
 
 test('the Triggers page shows and edits the state and flow of each shipped trigger per scope', async ({ page }) => {
-  // Without motion the form opens at once, so axe measures settled colors instead of a mid-fade frame.
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   const puts: unknown[] = [];
   await viewWith(
     page,

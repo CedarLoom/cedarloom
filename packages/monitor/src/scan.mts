@@ -251,7 +251,10 @@ try {
     await scan(args, features.scores, monitor.context);
   }
 } catch (error) {
-  if (!(error instanceof Refused) && !(error instanceof TypeError && 'code' in error)) throw error;
-  console.error(`scan: ${error.message}`);
+  const { code, syscall, path, message } = error as NodeJS.ErrnoException;
+  const unread = syscall !== undefined && path !== undefined;
+  if (!unread && !(error instanceof Refused) && !(error instanceof TypeError && 'code' in error)) throw error;
+  // The path on a line of its own: the watcher logs the first line, and a session profile's folder can hold an address.
+  console.error(`scan: ${unread ? `a file or folder of the sessions could not be read (${code}, ${syscall}):\n${path}` : message}`);
   process.exitCode = 1;
 }

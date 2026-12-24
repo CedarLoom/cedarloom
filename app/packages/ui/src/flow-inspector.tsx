@@ -1,6 +1,7 @@
 import { ActionIcon, Button, Group, NativeSelect, Stack, Text, TextInput } from '@mantine/core';
 import { ArrowRight, Copy } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   type FlowCatalog,
   type FlowDraft,
@@ -443,9 +444,10 @@ export const ReadOnlyNote = ({ note, onDuplicate }: { note: string; onDuplicate:
       size="compact-sm"
       leftSection={<Copy size={14} />}
       onClick={(event) => {
-        // The button goes with the note, so the panel takes the focus.
-        event.currentTarget.closest('aside')?.focus();
-        onDuplicate();
+        // The button goes with the note, so the panel of the copy takes the focus.
+        const stage = event.currentTarget.closest('.flows-stage');
+        flushSync(onDuplicate);
+        stage?.querySelector('aside')?.focus();
       }}
     >
       {text('ui.flows.panel.duplicate')}

@@ -24,7 +24,7 @@ function flowArgs(args: string[]): Flow {
   return { name: 'flow', args: [sub, ...target, ...options, ...(json ? ['--json'] : [])] };
 }
 
-const scopeOf = (args: string[]) => (args.includes('--scope') ? args[args.indexOf('--scope') + 1] : undefined) ?? 'user';
+const scopeOf = (args: string[]) => (args.includes('--scope') ? args[args.indexOf('--scope') + 1] : undefined) ?? 'project';
 
 type Flow = { name: 'flow'; args: string[] };
 export default command({
