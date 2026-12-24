@@ -10,7 +10,8 @@ import { parses, PLUGINS, setup, updatingClaude } from './fixtures.mts';
 
 test('status: its arguments, and the wrong ones refused', async () => {
   await parses([
-    [['status', '--json'], { name: 'status', json: true }],
+    [['status', '--json'], { name: 'status', json: true, refresh: false }],
+    [['status', '--refresh'], { name: 'status', json: false, refresh: true }],
   ], [
     ['status', '--json=1']
   ]);
@@ -31,6 +32,27 @@ test('cli: status and status --json print the stored counts while they are fresh
   const json = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json');
   assert.equal(json.status, 0, json.stderr);
   assert.deepEqual(JSON.parse(json.stdout).counts, stored);
+});
+
+test('cli: status with a stopped watcher prints the last counts with their age, the jobs and the watcher step as they are now, and --refresh asks the host', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const counts = join(home, 'state', 'cedarloom', 'watcher', 'status-line.json');
+  mkdirSync(dirname(counts), { recursive: true });
+  const at = new Date(Date.now() - 60 * 60_000).toISOString();
+  writeFileSync(counts, JSON.stringify({ at, running: 2, steps: 7, next: 'o/r#5', red: [], watcher: true }));
+  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  const status = run('status');
+  assert.equal(status.status, 0, status.stderr);
+  assert.equal(status.stdout.split('\n')[0], 'cedarloom: 0 running, 8 owner steps, next o/r#5 (60m ago)');
+  const json = run('status', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  assert.deepEqual(JSON.parse(json.stdout).counts, { at, running: 0, steps: 8, next: 'o/r#5', red: [] });
+  const refresh = run('status', '--json', '--refresh');
+  assert.equal(refresh.status, 1, refresh.stderr);
+  assert.equal(JSON.parse(refresh.stdout).counts, null);
 });
 
 test('cli: status --json exits 1 after a warning with its document whole, the part not read null, and prints the error document on an error', () => {
