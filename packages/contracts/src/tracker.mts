@@ -438,7 +438,7 @@ export type RepositoryProvider = RepositoryLinks & {
   requestedReviewers(repo: string, n: number): { users: string[]; teams: string[] };
   reviewersAt(repo: string, n: number, head: string): string[];
   requestReviewers(repo: string, n: number, who: { users: string[]; teams: string[] }): void;
-  // Its reviews, each with its state (APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED, PENDING) and at when it was submitted, and its
+  // Its reviews, each with its state (APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED) and at when it was submitted, without one not submitted yet, which has no such time, and its
   // review comments, each with its thread: the id of the thread's opening comment, as Thread names it (ReviewComment); cached: by a
   // conditional request, which a 304 answer, uncounted by GitHub, serves.
   reviews(repo: string, n: number, cached: boolean): (Post & { state: string })[];

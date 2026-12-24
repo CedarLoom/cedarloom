@@ -39,8 +39,6 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
       text('review', '13:20', '', 'APPROVED'),
       text('review', '13:21', '', 'COMMENTED'),
       text('comment', '11:30', 'CedarLoom follow-up question:\n\n> why?'),
-      // A pending review, which has no submit time, is no round.
-      Object.assign(text('review', '00:00', '1. **Blocking: q** r', 'PENDING'), { author: 'me', at: null }),
     ],
     labels: [label('labeled', 'cl:session', '10:00'), label('labeled', 'cl:needs-human', '11:30'), label('unlabeled', 'cl:needs-human', '12:20'), label('labeled', 'cl:needs-human', '13:50')],
   });
