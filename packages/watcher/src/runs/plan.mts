@@ -10,7 +10,7 @@ import { readArtifact, type RunState } from '@cedarloom/flow/journal';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { type Config, labelsOf, message } from '../common.mts';
-import { flowWorktree, rethrowGit, runSandbox } from './facts.mts';
+import { flowWorktree, rethrowGit, runSandbox, Unread } from './facts.mts';
 
 // The instruction files a run's steps name, as its start read them: { "<file>": { "sha256", "text" } }. Steps are briefed from it, never
 // from the file, which a worker or the owner may change while the run goes on.
@@ -47,6 +47,20 @@ function unsupported(step: FlowStep, inBranch: boolean, sandbox: string | null):
   return null;
 }
 
+// Throws where the runner cannot run one of steps, a plan of template's.
+export function verifyRunnable(template: string, steps: readonly FlowStep[], sandbox: string | null, inBranch = false): void {
+  for (const step of steps) {
+    const why = unsupported(step, inBranch, sandbox);
+    if (why) throw new FlowValidationError(`template ${template}: step ${step.id} is ${why}, which the watcher's flow runs do not run`);
+    if (step.kind === 'parallel') step.branches.forEach((b) => verifyRunnable(template, b.steps, sandbox, true));
+    if (step.kind === 'end') continue;
+    // A parallel or fanOut step goes on by ok where every branch, or one target, ends well, else by fail.
+    const gives: TransitionOutcome[] = step.kind === 'script' ? [...new Set([...Object.values(exitsOf(step)).filter((o): o is TransitionOutcome => o !== undefined), 'fail' as const])] : (isAgentStep(step) || step.kind === 'merge') && REVIEWS.has(step.role ?? '') ? ['approved', 'findings', 'fail'] : step.kind === 'gate' ? [] : ['ok', 'fail'];
+    const missing = gives.filter((o) => step.transitions[o] === undefined);
+    if (missing.length) throw new FlowValidationError(`template ${template}: step ${step.id} has no transition for ${missing.join(', ')}, which ${step.kind === 'script' ? (step.run !== undefined ? `command ${step.run[0]}` : `script ${step.script}`) : isAgentStep(step) ? 'its worker' : `a ${step.kind} step`} gives`);
+  }
+}
+
 // The plan of template, a builtin, extension, user or project one (the worktree's, held to the config's gates and the watcher's points: it may only add or tighten steps), for a run of repo at risk under project's config, refused where entry names no step of
 // it, where the runner cannot run a step of it, or where a script or agent step has no transition for an outcome its script or worker
 // gives. Of the worktree it reads the project config alone: a worker of the run writes the rest, as its git folder.
@@ -54,19 +68,7 @@ export function planOf(template: string, project: string, repo: string, risk: Ri
   const loaded = loadFlowById(template, { project, instructions });
   const plan = compileFlow(loaded.template, resolveConfig({ project, repo }).flow, risk);
   if (entry !== undefined && !plan.steps.some((s) => s.id === entry && s.kind !== 'end')) throw new FlowValidationError(`template ${template} has no step ${entry} to start at in a ${risk} run`);
-  const check = (steps: readonly FlowStep[], inBranch: boolean) => {
-    for (const step of steps) {
-      const why = unsupported(step, inBranch, sandbox);
-      if (why) throw new FlowValidationError(`template ${template}: step ${step.id} is ${why}, which the watcher's flow runs do not run`);
-      if (step.kind === 'parallel') step.branches.forEach((b) => check(b.steps, true));
-      if (step.kind === 'end') continue;
-      // A parallel or fanOut step goes on by ok where every branch, or one target, ends well, else by fail.
-      const gives: TransitionOutcome[] = step.kind === 'script' ? [...new Set([...Object.values(exitsOf(step)).filter((o): o is TransitionOutcome => o !== undefined), 'fail' as const])] : (isAgentStep(step) || step.kind === 'merge') && REVIEWS.has(step.role ?? '') ? ['approved', 'findings', 'fail'] : step.kind === 'gate' ? [] : ['ok', 'fail'];
-      const missing = gives.filter((o) => step.transitions[o] === undefined);
-      if (missing.length) throw new FlowValidationError(`template ${template}: step ${step.id} has no transition for ${missing.join(', ')}, which ${step.kind === 'script' ? (step.run !== undefined ? `command ${step.run[0]}` : `script ${step.script}`) : isAgentStep(step) ? 'its worker' : `a ${step.kind} step`} gives`);
-    }
-  };
-  check(plan.steps, false);
+  verifyRunnable(template, plan.steps, sandbox);
   // The placeholders hold for the plan the run follows, from its own entry: its risk drops steps, and a start past the entry skips some.
   verifyPlaceholders(plan.steps, entry ?? plan.entry, `template ${template}: `, new Map(), new Map(loaded.instructions.map((i) => [i.step, i.text])));
   return { plan, planHash: loaded.planHash, layer: loaded.layer, instructions: loaded.instructions };
@@ -84,6 +86,18 @@ export const pickAt = (clone: string, base: string, repo: string): PickAt => {
 // but a failed git of its extension's (GitFailed), which would else pass for a template that is gone or looser.
 export function pickable(id: string, flow: Flow, at: PickAt): { template: FlowTemplate; planHash: string } {
   try { return loadFlowAtRef(id, { ...at, flow }); } catch (e) { rethrowGit(e); throw new FlowValidationError(`template ${id}: ${message(e).split('\n')[0] ?? ''}`); }
+}
+
+// The plan of each template of ids, once each and in their order, at risk, as commit ref of repo's clone holds it, under gates: a worker
+// writes the worktree's templates and config. A template that does not load throws FlowValidationError, a failed read Unread.
+export function plansAt(ids: readonly string[], { clone, ref, repo, gates }: { clone: string; ref: string; repo: string; gates: Flow['gates'] }, risk: Risk): FlowPlan[] {
+  try {
+    const { flow: own, models } = resolveConfig({ project: null, repo, skipProject: true }), flow = { ...own, gates };
+    return [...new Set(ids)].map((id) => compileFlow(loadFlowAtRef(id, { git: hookFreeGit(clone), ref, flow, modelFloor: modelFloors(models) }).template, flow, risk));
+  } catch (e) {
+    if (e instanceof FlowValidationError) throw e;
+    throw e instanceof FlowNotFoundError ? new FlowValidationError(e.message) : new Unread(`the flows at ${ref} not read: ${message(e)}`);
+  }
 }
 
 // The template and step a run of the repository whose config is flow follows (packages/config/src/flow-select.mts selectTemplate). Every rule's pick,
