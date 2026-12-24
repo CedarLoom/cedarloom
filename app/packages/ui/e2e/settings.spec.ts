@@ -362,20 +362,20 @@ test('settings: a refused Save or Use the default keeps the text entered, after 
   const refused: Reply = [409, { code: 'config.refused', params: { key: 'watch.logDays', reason } }];
   const sent = await settingsWith(page, [refused, refused]);
   const logDays = page.getByRole('group', { name: 'watch.logDays' });
-  await logDays.getByLabel('watch.logDays').fill('0');
+  await logDays.getByLabel('watch.logDays', { exact: true }).fill('0');
   await logDays.getByRole('button', { name: 'Save' }).click();
   await expect(logDays.getByRole('group', { name: 'Confirm the change' })).toContainText(
     'It affects security and merging.',
   );
-  await expect(logDays.getByLabel('watch.logDays')).toBeDisabled();
+  await expect(logDays.getByLabel('watch.logDays', { exact: true })).toBeDisabled();
   await logDays.getByRole('button', { name: 'Make the change' }).click();
   await expect(logDays.getByRole('alert')).toContainText(reason);
-  await expect(logDays.getByLabel('watch.logDays')).toHaveValue('0');
+  await expect(logDays.getByLabel('watch.logDays', { exact: true })).toHaveValue('0');
   await logDays.getByRole('button', { name: 'Use the default: watch.logDays' }).click();
   await expect(logDays.getByRole('group', { name: 'Confirm the change' })).toContainText('This removes watch.logDays');
   await logDays.getByRole('button', { name: 'Make the change' }).click();
   await expect(logDays.getByRole('alert')).toContainText(reason);
-  await expect(logDays.getByLabel('watch.logDays')).toHaveValue('0');
+  await expect(logDays.getByLabel('watch.logDays', { exact: true })).toHaveValue('0');
   expect(sent).toEqual([
     { path: ['watch', 'logDays'], scope: 'user', value: 0 },
     { path: ['watch', 'logDays'], scope: 'user', value: null },
@@ -386,7 +386,7 @@ test('settings: a change that affects security asks first, then says it is saved
   const user = { ...settingsRead.values.user, workerPermissionMode: 'dontAsk' };
   const sent = await settingsWith(page, [[200, { ...settingsRead, values: { ...settingsRead.values, user } }]]);
   const mode = page.getByRole('group', { name: 'workerPermissionMode', exact: true }).last();
-  await mode.getByLabel('workerPermissionMode').selectOption('dontAsk');
+  await mode.getByLabel('workerPermissionMode', { exact: true }).selectOption('dontAsk');
   await mode.getByRole('button', { name: 'Save' }).click();
   await expect(mode.getByRole('group', { name: 'Confirm the change' })).toContainText(
     'This sets workerPermissionMode to "dontAsk" in your user config. It affects security.',
@@ -525,7 +525,7 @@ test('the view of agents edits model roles in the user config', async ({ page })
   await light.getByRole('combobox', { name: 'Grade', exact: true }).selectOption('fast');
   await light.getByRole('button', { name: 'Save' }).click();
   expect(sent).toEqual([]);
-  await light.getByRole('button', { name: 'Confirm' }).click();
+  await light.getByRole('button', { name: 'Make the change' }).click();
   await expect(light.getByRole('status')).toHaveText('Saved Light tasks in the user config.');
   expect(sent).toEqual([['/api/settings', { path: ['models', 'light'], scope: 'user', value: 'fast' }]]);
 });

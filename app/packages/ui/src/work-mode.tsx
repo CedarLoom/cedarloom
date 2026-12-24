@@ -13,26 +13,23 @@ import { accepted, useRequest } from './request.ts';
 const ICONS: Record<WorkMode, LucideIcon> = { off: Ban, watch: Eye, fix: Wrench, build: Hammer };
 
 // The four modes with what each does, the current one checked.
-const Modes = ({ mode, pick }: { mode: WorkMode; pick: (next: WorkMode) => void }): ReactNode =>
-  WorkMode.options.map((option) => {
-    const Icon = ICONS[option];
-    return (
-      <Menu.Item
-        key={option}
-        role="menuitemradio"
-        aria-checked={option === mode}
-        leftSection={<Icon size={16} aria-hidden />}
-        onClick={() => pick(option)}
-      >
-        <Text size="sm" fw={option === mode ? 700 : 400}>
-          {text('ui.work-mode', { mode: option })}
-        </Text>
-        <Text size="xs" c="dimmed">
-          {text('ui.work-mode.does', { mode: option })}
-        </Text>
-      </Menu.Item>
-    );
-  });
+const Modes = ({ mode, pick }: { mode: WorkMode; pick: (next: WorkMode) => void }): ReactNode => (
+  <Menu.RadioGroup value={mode} onChange={(next) => pick(WorkMode.parse(next))}>
+    {WorkMode.options.map((option) => {
+      const Icon = ICONS[option];
+      return (
+        <Menu.RadioItem key={option} value={option} closeMenuOnClick rightSection={<Icon size={16} aria-hidden />}>
+          <Text size="sm" fw={option === mode ? 700 : 400}>
+            {text('ui.work-mode', { mode: option })}
+          </Text>
+          <Text size="xs" c="dimmed">
+            {text('ui.work-mode.does', { mode: option })}
+          </Text>
+        </Menu.RadioItem>
+      );
+    })}
+  </Menu.RadioGroup>
+);
 
 /** The work mode of a watched repository as an icon and its name, a button that opens the menu of the four modes, each with what it does; calls `done` after a change. */
 export const WorkModeControl = ({
