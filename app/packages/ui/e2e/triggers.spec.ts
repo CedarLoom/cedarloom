@@ -169,6 +169,8 @@ test('the trigger form asks when first, then saves one instruction as a flow of 
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  // High enough to show the whole form.
+  await page.setViewportSize({ width: 1280, height: 1400 });
   const { sent, routes } = formServer();
   await viewWith(page, routes, '/triggers?clone=acme/app');
   await page.getByRole('button', { name: 'Add trigger' }).click();
