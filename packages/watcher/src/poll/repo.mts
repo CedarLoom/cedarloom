@@ -2,7 +2,7 @@
 import type { LabelRole, Labels } from '@cedarloom/config/config';
 import type { BranchRules } from '@cedarloom/contracts/tracker';
 import { type BranchRuleName, inForce, type OwnBranchRules, type RuleSet, withLearned } from '@cedarloom/contracts/tracker-rules';
-import { limitsOf } from '@cedarloom/shared/order';
+import { limitsOf, type Mode } from '@cedarloom/shared/order';
 import type { writers } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { fits } from '../branch-check.mts';
@@ -41,7 +41,9 @@ export type RepoPoll = Pick<RepoRead, 'base' | 'defaultHead' | 'codeowners' | 'p
   repoBot: string | null;
   appUnread: (pr: Pr) => boolean;
   mergers: string[];
-  paused: boolean;
+  mode: Mode;
+  // mode is watch: nothing starts or merges here.
+  watchOnly: boolean;
 } & RedBranch & BranchReads & SessionReads & {
   // Whether a merge of this repository ran this poll, which moved the base; mergedNumbers leaves merged pull requests out of pulls.json.
   merged: boolean;

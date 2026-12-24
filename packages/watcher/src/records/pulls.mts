@@ -53,7 +53,7 @@ export function writePulls(cfg: Config, repos: [string, string | undefined][], p
   const owners: Record<string, string> = {};
   for (const owner of Object.keys(cfg.watch.owners)) {
     const lower = owner.toLowerCase();
-    if (cfg.watch.owners[owner]?.enabled !== false && discovered.has(lower) && repos.every(([r]) => r.split('/')[0]?.toLowerCase() !== lower || recorded.has(r.toLowerCase()))) owners[owner] = now;
+    if (cfg.watch.owners[owner]?.workMode !== 'off' && discovered.has(lower) && repos.every(([r]) => r.split('/')[0]?.toLowerCase() !== lower || recorded.has(r.toLowerCase()))) owners[owner] = now;
   }
   try { writeJson(PULLS, { owners, repos: nextRepos, pulls: nextPulls }); } catch (e) { log(`pulls.json not written: ${message(e)}`, 'error'); }
 }
