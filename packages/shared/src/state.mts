@@ -76,11 +76,8 @@ export function profilesRefusal(folder: string): string | null {
   if (!stat.isDirectory()) return 'not a real folder';
   return process.getuid && stat.uid !== process.getuid() ? 'belongs to another user' : null;
 }
-// The folders of agent, each with its refusal; none once their provider's extension is gone from the store.
-const profileFolders = (agent: string, env: NodeJS.ProcessEnv) => {
-  const kept = accountProfiles(env)[agent];
-  return kept && isDir(join(stateFolder(env), 'extensions', kept.provider.split('/')[0]!)) ? kept.folders.map((folder) => ({ folder, why: profilesRefusal(folder) })) : [];
-};
+// The folders of agent, each with its refusal. The store need not hold their provider's extension: it can be one of CedarLoom's own.
+const profileFolders = (agent: string, env: NodeJS.ProcessEnv) => (accountProfiles(env)[agent]?.folders ?? []).map((folder) => ({ folder, why: profilesRefusal(folder) }));
 // Why claudeProjects skips a folder an accounts provider named, one reason per folder it skips.
 export const skippedProfiles = (env: NodeJS.ProcessEnv = process.env): string[] => profileFolders('claude', env).flatMap(({ why }) => why ?? []);
 

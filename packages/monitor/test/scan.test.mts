@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { claudeProjects } from '@cedarloom/shared/state';
+import { cpSync, mkdirSync, mkdtempSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -325,7 +324,7 @@ test('scan: profile session tokens: counts the transcripts in the folders the ac
   // What the accounts provider pool/acc named last: a folder of session profiles, and one that is a link, which is skipped.
   const profiles = join(home, 'pool', 'sessions'), state = join(root, 'state', 'cedarloom');
   mkdirSync(profiles, { recursive: true });
-  mkdirSync(join(state, 'extensions', 'pool'), { recursive: true });
+  mkdirSync(state, { recursive: true });
   symlinkSync(join(root, 'elsewhere'), join(home, 'linked'));
   writeSession(join(root, 'elsewhere', '5-linked', 'projects', '-w-profile-job'), 's-linked', 999, 'acct-linked');
   writeFileSync(join(state, 'account-profiles.json'), JSON.stringify({ claude: { provider: 'pool/acc', folders: [profiles, join(home, 'linked')] } }));
@@ -351,10 +350,6 @@ test('scan: profile session tokens: counts the transcripts in the folders the ac
   );
   assert.notEqual(report.tokens[0]!.account, report.tokens[1]!.account);
   assert.deepEqual(report.skipped_folders, ['not a real folder']);
-
-  // Once the provider's extension is gone from the store, its folders are read no more.
-  rmSync(join(state, 'extensions', 'pool'), { recursive: true });
-  assert.deepEqual(claudeProjects({ HOME: home, CLAUDE_CONFIG_DIR: defaultClaude, XDG_STATE_HOME: join(root, 'state') }), [join(defaultClaude, 'projects')]);
 });
 
 test('report call tokens: attributes tool turn splits, subagent transcripts and active skill turns across agents', () => {
