@@ -1,6 +1,5 @@
 // Which layer may hold which top-level key, and how the layers' values of a key count. A key's type, default, check, form and effect are
 // in its kind's file (settings-*.mts). An object whose fields each have a layer of their own is also left out of SOURCE_KEYS (resolve.mts).
-import { RISKS } from '@cedarloom/shared/ranks';
 
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
 export const REPO_SETTINGS = ['features', 'mode', 'merge', 'reviewSpecs', 'reviewFindings', 'decisions', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'branchRules', 'alerts', 'resumeOnReply', 'stacks', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow', 'gate'];
@@ -30,5 +29,5 @@ export const OWNER_KEYS = REPO_KEYS.filter((k) => k !== 'rules');
 // config's watch entry sets them on this machine. Which layer may set which step at a flow point is POINTS' (packages/config/src/flow.mts).
 export const PROJECT_KEYS = ['$schema', 'priority', 'needsHuman', 'actions', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
-export const OFF_WINS = ['merge', 'alerts.enabled', 'resumeOnReply', 'stacks', ...RISKS.map((r) => `reviewBots.fix.${r}`)];
+export const OFF_WINS = ['merge', 'alerts.enabled', 'resumeOnReply', 'stacks'];
 export const ADDED_UP = ['sensitivePaths', 'generated', 'trustedAuthors', 'reviewBots.logins', 'dispatchWorkflows'];

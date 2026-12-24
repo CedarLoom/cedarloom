@@ -63,7 +63,7 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and the more
   });
   const listed = json('list');
   assert.equal(listed.repo, 'acme/app');
-  // The default triggers come from the default layer, implement, refine and red-main on and the rest off; implement's switch below is the default trigger's.
+  // The default triggers come from the default layer, implement, refine, red-main and pull-requests on and the rest off; implement's switch below is the default trigger's.
   assert.deepEqual(listed.triggers.map((t: { name: unknown; layer: unknown; builtin: unknown; enabled: unknown; supported: unknown; cursor: unknown }) => [t.name, t.layer, t.builtin, t.enabled, t.supported, t.cursor]), [
     ['alerts', 'default', true, false, true, null],
     ['backlog', 'default', true, false, true, null],
@@ -72,6 +72,7 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and the more
     ['maintain', 'default', true, false, true, null],
     ['maintain-merges', 'default', true, false, true, null],
     ['nightly', 'user', false, true, true, null],
+    ['pull-requests', 'default', true, true, true, null],
     ['red-main', 'default', true, true, true, null],
     ['refine', 'default', true, true, true, null],
     ['shape', 'default', true, false, true, null],
@@ -95,12 +96,15 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and the more
   // The list names the layer of the switch and that of the flow, each on its own.
   const byName = (name: string) => json('list').triggers.find((t: { name: string }) => t.name === name);
   assert.deepEqual([byName('implement').enabledLayer, byName('implement').flowLayer], ['local', 'default']);
+  const { flow, flowName, trigger, enabledLayer, flowLayer } = byName('pull-requests');
+  assert.deepEqual([flow, flowName, trigger, enabledLayer, flowLayer], ['builtin/fix-pull-request', 'Fix a pull request', 'pr.needs-care', 'default', 'default']);
 
-  // Only the watcher starts a default trigger, and only one may take the events of red-main and alerts.
+  // Only the watcher starts a default trigger, and only one may take the events of red-main, alerts and pull-requests.
   assert.match(cli('run', 'implement').stderr, /trigger implement: a label trigger/);
   assert.match(cli('run', 'red-main').stderr, /trigger red-main: the watcher's read of the default branch starts it/);
   assert.match(cli('run', 'alerts').stderr, /trigger alerts: the watcher's read of the security alerts starts it/);
-  assert.deepEqual(json('events').events.map((e: { name: string }) => e.name).filter((n: string) => ['branch.red', 'alert.opened'].includes(n)), []);
+  assert.match(cli('run', 'pull-requests').stderr, /trigger pull-requests: the watcher's read of the open pull requests starts it/);
+  assert.deepEqual(json('events').events.map((e: { name: string }) => e.name).filter((n: string) => ['branch.red', 'alert.opened', 'pr.needs-care'].includes(n)), []);
   // Unknown and invalid trigger names fail.
   const missing = '{"error":{"code":"trigger.unknown","params":{"name":"missing-one"}}}\n';
   for (const sub of ['test', 'enable']) {
@@ -244,6 +248,6 @@ test('triggers remove deletes the entry from the named layer only, and refuses a
   assert.deepEqual(json('remove', 'nightly'), { name: 'nightly', scope: 'user', removed: true });
   assert.deepEqual(JSON.parse(readFileSync(userFile, 'utf8')).flow.triggers, { labelled });
   assert.deepEqual(JSON.parse(readFileSync(`${userFile}.bak`, 'utf8')).flow.triggers, { nightly, labelled });
-  assert.deepEqual(json('list').triggers.map((t: { name: unknown }) => t.name), ['alerts', 'backlog', 'backlog-merges', 'implement', 'labelled', 'maintain', 'maintain-merges', 'orgwide', 'red-main', 'refine', 'shape', 'triage', 'triage-opened']);
+  assert.deepEqual(json('list').triggers.map((t: { name: unknown }) => t.name), ['alerts', 'backlog', 'backlog-merges', 'implement', 'labelled', 'maintain', 'maintain-merges', 'orgwide', 'pull-requests', 'red-main', 'refine', 'shape', 'triage', 'triage-opened']);
   assert.equal(cli('remove', 'nightly').status, 1);
 });

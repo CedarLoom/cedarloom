@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
 import { isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULTS, machineOf, PRESSURE, psRows, readHost, readings, system, type Readings } from './capacity.mts';
+import { DEFAULTS, keepCpu, machineOf, PRESSURE, psRows, readHost, readings, system, type Readings } from './capacity.mts';
 import { executable } from '@cedarloom/shared/git';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
@@ -135,10 +135,13 @@ function podmanContainers(worktrees: string[]): Containers | null {
   } catch { return null; }
 }
 
+// The machine's readings but its CPU use, which the resources do not give, so no half second passes for it; the watcher's next window starts at the counters kept.
+const withoutCpu = (): Readings => readings(undefined, keepCpu);
+
 // The resources now: one ps read, the working folders, the machine's readings, the gate's memory hold thresholds (null when host.json
 // is invalid or unreadable) and, while a Podman VM or a container monitor runs, the jobs' containers. self defaults to the reading
 // process and the one that started it; the watcher's own reading passes none.
-export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 'supervisor' | 'run' | 'plugin'> & { self?: number[] | undefined; folder?: string | undefined }, read: () => Readings = readings, ps = () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,%cpu=,command=']), cwd = processCwds, containers = podmanContainers): Resources {
+export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 'supervisor' | 'run' | 'plugin'> & { self?: number[] | undefined; folder?: string | undefined }, read = withoutCpu, ps = () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,%cpu=,command=']), cwd = processCwds, containers = podmanContainers): Resources {
   const rows = parseProcesses(ps());
   const worktrees = c.jobs.flatMap((j) => (j.worktree === null ? [] : [j.worktree]));
   const runtime = rows.some((r) => isVm(r.command) || name(r.command) === 'conmon');

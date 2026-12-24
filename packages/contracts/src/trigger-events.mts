@@ -18,7 +18,7 @@ export type EventDeclaration = {
   state: boolean;
   description: string;
   filter: readonly FilterField[];
-  shipped?: 'red-main' | 'alerts';
+  shipped?: 'red-main' | 'alerts' | 'pull-requests';
 };
 
 // How a flow run ends; not-ready: the issue fails the ready check.
@@ -112,6 +112,11 @@ export const TRIGGER_EVENTS = {
     category: 'pull-requests', capability: 'repository', state: true,
     description: 'An open pull request\'s head conflicts with its base, into one of the branches and carrying one of the labels where they are set.',
     filter: [BRANCHES, LABELS],
+  },
+  'pr.needs-care': {
+    category: 'pull-requests', capability: 'watcher', state: true, shipped: 'pull-requests',
+    description: 'An open pull request the watcher takes care of needs work: a failed check, a merge conflict, commits that break a branch rule, a review text asking for changes or a review bot\'s open thread.',
+    filter: [],
   },
   'pr.merged': {
     category: 'pull-requests', capability: 'repository', state: false,

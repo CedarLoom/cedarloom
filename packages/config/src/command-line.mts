@@ -207,7 +207,7 @@ function main() {
   for (const kind of OWNER_KIND_NAMES) console.log(`ownerPaths.${kind}: allow ${list(result.ownerPaths[kind].allow)}; block ${list(result.ownerPaths[kind].block)}`);
   console.log(`generated, besides the built-in list: ${list(result.generated)}`);
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
-  console.log(`reviewBots: ${list(result.reviewBots.logins)}; fix at ${RISKS.map((r) => `${r} ${result.reviewBots.fix[r] ? 'on' : 'off'}`).join(', ')}`);
+  console.log(`reviewBots: ${list(result.reviewBots.logins)}`);
   const { off, add } = result.branchRules;
   console.log(`branchRules, beside the host's: off ${list(off)}; added ${Object.keys(add).length ? shown(JSON.stringify(add)) : 'none'}`);
   const layerOf = (key: string) => result.sources[`flow.${key}`];

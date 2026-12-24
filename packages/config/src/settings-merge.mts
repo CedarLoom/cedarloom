@@ -1,7 +1,6 @@
 // Merging and review: whether the watcher merges, whose review counts, which paths stay the owner's and how long finished work is kept.
 import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from '@cedarloom/contracts/owner-paths';
-import { type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { addedUp, bool, type Effect, entries, fields, GLOB, isObject, lastOf, type Layer, type Layers, PATH, pattern, ruled, type Schema, strings, whole } from './values.mts';
+import { addedUp, bool, type Effect, entries, fields, GLOB, isObject, lastOf, type Layer, type Layers, PATH, pattern, ruled, type Schema, strings, valuesIn, whole } from './values.mts';
 
 // How the watcher posts the findings of its review follow-ups: in full, or as a summary that leaves out the details of security findings.
 const REVIEW_FINDINGS = ['full', 'summary'] as const;
@@ -10,6 +9,7 @@ export type ReviewFindings = (typeof REVIEW_FINDINGS)[number];
 const DECISION_TARGETS = ['off', 'repo'] as const;
 export type DecisionTarget = (typeof DECISION_TARGETS)[number];
 const DAYS_KEPT = 7;
+const REVIEW_BOTS = ['coderabbitai[bot]'];
 const RANGE = { daysKept: [0, 365] } as const;
 export type OwnerPaths = Record<OwnerKind, { allow: string[]; block: string[] }>;
 export type MergeSettings = {
@@ -25,14 +25,14 @@ export type MergeSettings = {
   // Path globs of the files a conflict follow-up regenerates without an agent, besides the built-in generated files.
   generated: string[];
   trustedAuthors: string[];
-  // The review bots whose threads and texts the watcher's follow-ups fix, and whether they do at each risk class of a pull request.
-  reviewBots: { logins: string[]; fix: Record<Risk, boolean> };
+  // The review bots whose threads and texts the watcher's follow-ups fix: REVIEW_BOTS while no layer sets a list, an empty one too.
+  reviewBots: { logins: string[] };
   daysKept: number;
   resumeOnReply: boolean;
   stacks: boolean;
 };
 export const DECISION_SOURCES = ['decisions.target'];
-export const REVIEW_BOT_SOURCES = ['reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`)];
+export const REVIEW_BOT_SOURCES = ['reviewBots.logins'];
 export const MERGE_EFFECTS: Record<string, Effect[]> = {
   merge: ['merging'], reviewSpecs: ['merging'], reviewFindings: ['security'], sensitivePaths: ['merging'], ownerPaths: ['security', 'merging'], generated: ['merging'],
   trustedAuthors: ['security', 'merging'], reviewBots: ['merging'], resumeOnReply: ['merging'], stacks: ['merging'],
@@ -57,10 +57,7 @@ export function resolveMerge({ found }: Layers): MergeSettings {
     ownerPaths: Object.fromEntries(OWNER_KIND_NAMES.map((kind) => [kind, { allow: addedUp(found, ['ownerPaths', kind, 'allow']), block: addedUp(found, ['ownerPaths', kind, 'block']) }])) as OwnerPaths,
     generated: addedUp(found, ['generated']),
     trustedAuthors: addedUp(found, ['trustedAuthors']),
-    reviewBots: {
-      logins: addedUp(found, ['reviewBots', 'logins']),
-      fix: Object.fromEntries(RISKS.map((r) => [r, found.every(({ settings }) => (settings['reviewBots'] as { fix?: Partial<Record<Risk, boolean>> } | undefined)?.fix?.[r] !== false)])) as Record<Risk, boolean>,
-    },
+    reviewBots: { logins: valuesIn(found, ['reviewBots', 'logins']).length ? addedUp(found, ['reviewBots', 'logins']) : REVIEW_BOTS },
     daysKept: lastOf(found, ['daysKept'], DAYS_KEPT),
     resumeOnReply: !never('resumeOnReply'),
     stacks: !never('stacks'),
@@ -85,9 +82,8 @@ export const mergeForms = (d: MergeSettings): Record<string, Schema> => ({
   generated: ruled('must be a list of path globs from the repository root, such as **/*-snapshots/*.png, without a leading / or ./, a trailing / or . or .. segments', { type: 'array', items: pattern(GLOB, 'A path glob from the repository root: * and ? within a segment, ** across segments.'), default: d.generated, description: 'Path globs of generated files, besides the built-in lockfiles, *.generated.* files and screenshot folders: a conflict in these files alone starts a regenerate job instead of a worker; they add up over the layers.' }),
   trustedAuthors: logins('Logins whose review text the watcher acts on and whose pull requests it may merge; they add up over the layers.', d.trustedAuthors),
   reviewBots: fields({
-    logins: logins('The review bots whose threads and texts the watcher\'s follow-ups fix; they add up over the layers.', d.reviewBots.logins),
-    fix: fields(Object.fromEntries(RISKS.map((r) => [r, bool(`true: follow-ups fix the review bots' findings on ${r === 'elevated' ? 'an' : 'a'} ${r} pull request; false sends them to you. Off where any layer turns it off.`, d.reviewBots.fix[r])])), 'Whether follow-ups fix the review bots\' findings, per risk class of the pull request.'),
-  }, 'The review bots and the risk classes at which follow-ups fix their findings.'),
+    logins: logins('The review bots whose threads and texts the watcher\'s follow-ups fix; the lists the layers set add up in place of the default, and an empty one alone names no bot.', d.reviewBots.logins),
+  }, 'The review bots whose findings follow-ups fix.'),
   resumeOnReply: bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply),
   stacks: bool('false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch.', d.stacks),
   daysKept: whole(RANGE.daysKept, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept),

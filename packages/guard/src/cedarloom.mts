@@ -29,7 +29,7 @@ export const TEXTS: RuleTexts<'cedarloom'> = {
 // reject records the owner's decision on one; backlog apply is judged by its plan (backlog.mts); cedarloom model set | clear sets or clears a task's model override (the CLI's and the watcher script's alike), and only its list and choices read;
 // cedarloom ext approve approves outside extension code, ext grant lets the app run an action without asking and ext run --confirm runs
 // one without a grant (always the owner's step, so is an ext run whose words the shell fills in); issue edit and issue split cannot set owner-only labels.
-// config set of an owner setting or a key above one outside the project scope, ext set, merge on, watch add, resume and cap widen what CedarLoom
+// config set of an owner setting or a key above one, and enable, disable or remove of a trigger that is one, outside the project scope, ext set, merge on, watch add, resume and cap widen what CedarLoom
 // does without the owner or what it spends; merge off, watch remove and pause only narrow it. Any other config set, and a trigger's
 // enable, disable or remove, outside the project scope is a config edit, which actions.configEdits passes.
 export function cliCategory(args: string[], _command: string, allow: boolean) {
@@ -39,14 +39,15 @@ export function cliCategory(args: string[], _command: string, allow: boolean) {
   if ((args[0] === 'merge' && args[1] === 'on') || (args[0] === 'watch' && args[1] === 'add') || args[0] === 'resume' || args[0] === 'cap') return 'cedarloom-owner-settings';
   // A command or a subcommand the shell fills in may be any of them, a config set of the guard's own settings too.
   if ((args[0] ?? '').includes(FILLED) || (args[0] === 'config' && (args[1] ?? '').includes(FILLED))) return 'guard-settings';
-  if (['merge', 'watch'].includes(args[0] ?? '') && (args[1] ?? '').includes(FILLED)) return 'cedarloom-owner-settings';
+  if (['merge', 'watch', 'triggers'].includes(args[0] ?? '') && (args[1] ?? '').includes(FILLED)) return 'cedarloom-owner-settings';
   const edit = (args[0] === 'config' && args[1] === 'set') || (args[0] === 'triggers' && ['enable', 'disable', 'remove'].includes(args[1] ?? ''));
   if (edit && !['--help', '-h'].includes(args.slice(2).join(' '))) {
     const [scope, key = ''] = scoped(args.slice(2));
     const guards = args[0] === 'config' && (key === '' || mayGuard(key));
     // A scope or key the shell fills in may name any scope or setting.
     if (scope?.includes(FILLED) || key.includes(FILLED)) return guards ? 'guard-settings' : 'cedarloom-owner-settings';
-    if (args[0] === 'config' && scope !== 'project' && ownerSetting(key.split('.'))) return guards ? 'guard-settings' : 'cedarloom-owner-settings';
+    // A trigger's command writes its entry, flow.triggers.<name>.
+    if (scope !== 'project' && ownerSetting(args[0] === 'config' ? key.split('.') : ['flow', 'triggers', key])) return guards ? 'guard-settings' : 'cedarloom-owner-settings';
     if (scope !== 'project' && held('cedarloom-config-edit', args[0] === 'config' ? key : undefined)) return 'cedarloom-config-edit';
   }
   // A user template names commands the watcher runs on this machine: only the owner saves or deletes one (project is save's default).
@@ -73,12 +74,12 @@ export function cliCategory(args: string[], _command: string, allow: boolean) {
 // Whether config set of key changes the guard's own settings, or may: a part the shell fills in stands for any, below a section too.
 const mayGuard = (key: string) => (key.includes(FILLED) && /^(?:$|[^.]*[$`\0]|(?:guard|features|repos|owners)(?:\.|$))/.test(key)) || guardSetting(key.split('.'));
 // The scope of a config write's words (--scope <s> or --scope=<s>, else user), the first other than project where several are given
-// (node's parseArgs takes the last), and its first word besides.
+// (node's parseArgs takes the last), and its first word besides that is no flag.
 function scoped(rest: string[]): [string | undefined, string | undefined] {
   const at = rest.flatMap((a, i) => (a === '--scope' || a.startsWith('--scope=') ? [i] : []));
   const scopes = at.map((i) => (rest[i] === '--scope' ? rest[i + 1] : rest[i]?.slice('--scope='.length)));
   const scope = scopes.length ? scopes.find((s) => s !== 'project') ?? 'project' : 'user';
-  return [scope, rest.filter((_, i) => !at.some((j) => i === j || (rest[j] === '--scope' && i === j + 1)))[0]];
+  return [scope, rest.filter((a, i) => !a.startsWith('-') && !at.some((j) => i === j || (rest[j] === '--scope' && i === j + 1)))[0]];
 }
 // The rule of a call.mts call, or null: its writes merge, label and file from stdin; its reads change nothing.
 export const callCategory = ([capability = '', operation = '']: string[]) =>

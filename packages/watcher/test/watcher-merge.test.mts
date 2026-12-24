@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -62,7 +62,7 @@ git(work, 'push', '--quiet', origin, 'main', 'feat/7-x', 'feat/8-x', 'feat/9-x',
 const tip = (branch) => git(origin, 'rev-parse', `refs/heads/${branch}`);
 const MAIN = tip('main');
 // feat/7-x as made, behind main.
-const SEVEN = tip('feat/7-x');
+const SEVEN = tip('feat/7-x'), NINE = tip('feat/9-x');
 // GitHub's test merge of pull request #10.
 const MERGE = 'e'.repeat(40);
 mkdirSync(join(root, 'a'));
@@ -171,7 +171,7 @@ writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', sessionProv
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { gateCommand } = await import('../src/commands/gate.mts');
-const { writeJobs } = await import('../src/common.mts');
+const { notes, writeJobs } = await import('../src/common.mts');
 const { merge } = await import('../src/poll.mts');
 const { appendEvent, readJournal, recordArtifact, reduceRun, runDir } = await import('@cedarloom/flow/journal');
 // The record of a head a flow run's gates judged to stand (runs/checks-gate.mts restand), at which the poll merges the run's pull request.
@@ -391,7 +391,7 @@ test('watcher reviews: a single owner cl:needs-human pull request gets no commen
 // long enough to merge, GitHub's compare and MAIN's links as given; its log lines and gh calls.
 // m: the watcher's memory across cycles; without it, a fresh one that has seen each head since 0. config: keys added to the user config.
 // Each pull request without a build job gets an ended routine one, which no review gate holds (merge/review-gate.mts reviewGate).
-const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclusion = 'SUCCESS', m, config = {}, grade, author = 'me', labels = [], threads = [], built = true } = {}) => {
+const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclusion = 'SUCCESS', m, config = {}, grade, author = 'me', labels = [], threads = [], built = true, conflict = false } = {}) => {
   const head = tip('feat/7-x'), user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
   const heads = { 10: [head, 'feat/7-x'], 11: [tip('feat/8-x'), 'feat/8-x'], 12: [tip('feat/9-x'), 'feat/9-x'] };
   writeFileSync(user, JSON.stringify({ ...JSON.parse(before), merge: true, ...config }));
@@ -401,7 +401,7 @@ const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclus
   writeFileSync(baseFile, base);
   writeFileSync(threadsFile, threads.map((t) => JSON.stringify(t)).join('\n') + (threads.length ? '\n' : ''));
   merging(grade);
-  writeFileSync(prs, JSON.stringify(numbers.map((number) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: author }, headRefName: heads[number][1], headRefOid: heads[number][0], baseRefName: 'main', isDraft: false, isCrossRepository: false, labels, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', ...(conclusion ? { status: 'COMPLETED', conclusion } : { status: 'IN_PROGRESS', conclusion: '' }) }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }))));
+  writeFileSync(prs, JSON.stringify(numbers.map((number) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: author }, headRefName: heads[number][1], headRefOid: heads[number][0], baseRefName: 'main', isDraft: false, isCrossRepository: false, labels, mergeable: conflict ? 'CONFLICTING' : 'MERGEABLE', mergeStateStatus: conflict ? 'DIRTY' : 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', ...(conclusion ? { status: 'COMPLETED', conclusion } : { status: 'IN_PROGRESS', conclusion: '' }) }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }))));
   writeFileSync(calls, '');
   const jobsFile = join(dir, 'jobs.json');
   const jobs = JSON.parse(readFileSync(jobsFile, 'utf8'));
@@ -1096,8 +1096,10 @@ test('watcher merge: step env scrubbed: a merge.before step runs without GH_TOKE
 });
 
 // One cycle of #10 built as elevated work, by a build job, else by flow run flow-v10 alone where built is false, with a pass by opus
-// recorded on head's tree and base in that run, of class elevated, when head is given. The default flow reviews.
-const reviewed = (head, cycles = 1, built = true, labels = []) => {
+// recorded on head's tree and base in that run, of class elevated, when head is given. The flow of the trigger pull-requests reviews.
+const care = (fields) => ({ triggers: { 'pull-requests': fields } });
+const REVIEWS = care({ flow: 'builtin/implement-review' }), OFF = care({ enabled: false });
+const reviewed = (head, cycles = 1, built = true, labels = [], files = A_TXT) => {
   const runId = built ? 'v10' : 'flow-v10';
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
   if (built) writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before), { job: 'elevated-10', sessionProvider: providerScript, repo: 'o/a', branch: 'feat/7-x', flow: { run: 'flow-b', step: 'build', occurrence: 1, kind: 'build' }, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'elevated' } }]));
@@ -1106,7 +1108,7 @@ const reviewed = (head, cycles = 1, built = true, labels = []) => {
     appendEvent(runId, { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('elevated', FLOW.gates.elevated) });
     if (!built) judged(runId, head);
   }
-  try { return Array.from({ length: cycles }, () => gate([10], { files: A_TXT, built, labels, config: { flow: { default: 'builtin/implement-review' } } })); } finally {
+  try { return Array.from({ length: cycles }, () => gate([10], { files, built, labels, config: { flow: REVIEWS } })); } finally {
     writeFileSync(jobsFile, before);
     rmSync(runDir(runId), { recursive: true, force: true });
   }
@@ -1210,31 +1212,121 @@ const unbuilt = (risk, flow, options = {}, jobs = [], m = memory()) => {
 const waitsForReview = (line) => assert.ok(line?.startsWith(`wait: no valid verdicts at ${tip('feat/7-x')}: a full review, review follow-up `), line);
 const merges = (line) => assert.ok(line?.startsWith('merged '), line);
 
-test('watcher merge: a pull request no flow run built merges with no review under the default flow, and a failed check or a review bot\'s thread still starts a fix follow-up', () => {
+// What the line of a follow-up says: held where this host has no room, else its worker's start is tried.
+const FIXES = /^(follow-up held: |claude is in no absolute folder of PATH)/;
+const THREAD = { id: 'PRRT_1', comment: '41', bot: true, author: 'coderabbitai[bot]', path: 'a.txt', line: 1, outdated: false, url: 'https://github.com/o/a/pull/10#discussion_r41', body: 'handle null', answeredBy: null };
+
+test('watcher merge: with no settings a pull request no flow run built merges with no review, whatever flow.default and flow.select name, and a failed check or a CodeRabbit thread starts a fix follow-up', () => {
   holdsMain();
-  const thread = { id: 'PRRT_1', comment: '41', bot: true, author: 'coderabbitai[bot]', path: 'a.txt', line: 1, outdated: false, url: 'https://github.com/o/a/pull/10#discussion_r41', body: 'handle null', answeredBy: null };
+  const unset = { config: { reviewBots: undefined } };
   for (const risk of ['elevated', 'critical']) {
     merges(unbuilt(risk, {}));
-    for (const options of [{ conclusion: 'FAILURE' }, { threads: [thread] }]) {
-      // Held where this host has no room, else its worker's start is tried (workerTried).
-      assert.match(unbuilt(risk, {}, options), /^(follow-up held: |claude is in no absolute folder of PATH)/);
-    }
+    merges(unbuilt(risk, { default: 'builtin/implement-review', select: [{ when: { risk: ['elevated', 'critical'] }, template: 'builtin/implement-review' }] }));
+    assert.match(unbuilt(risk, {}, { conclusion: 'FAILURE' }), FIXES);
+    assert.match(unbuilt(risk, {}, { threads: [THREAD], ...unset }), FIXES);
+    merges(unbuilt(risk, {}, { threads: [THREAD], config: { reviewBots: { logins: [] } } }));
+    merges(unbuilt(risk, {}, { threads: [THREAD], config: { reviewBots: { logins: ['other-bot[bot]'] } } }));
   }
   // A review a handback asked for holds the merge past the follow-up that ran it, until its verdicts are valid.
   waitsForReview(unbuilt('critical', {}, {}, [{ job: 'back-10', stage: 'review' }, { job: 'review-10', review: true }]));
 });
 
-test('watcher merge: flow.select picks by risk class whether a pull request no flow run built is reviewed', () => {
+test('watcher merge: a repository whose trigger pull-requests names a flow with a review step gets a review of the green head, another repository gets none', () => {
   holdsMain();
-  const flow = { select: [{ when: { risk: ['critical'] }, template: 'builtin/implement-review' }] };
-  waitsForReview(unbuilt('critical', flow));
-  merges(unbuilt('elevated', flow));
+  const only = (repo) => ({ config: { repos: { [repo]: { flow: REVIEWS } } } });
+  for (const risk of ['elevated', 'critical']) {
+    waitsForReview(unbuilt(risk, {}, only('o/a')));
+    merges(unbuilt(risk, {}, only('o/other')));
+  }
 });
 
-test('watcher merge: a pull request no flow run built keeps its review where the template picked for it does not load, with one log line', () => {
+test('watcher merge: a flow of the trigger pull-requests that does not load keeps the review, with one log line', () => {
   holdsMain();
   const m = memory();
-  const flow = { select: [{ when: { risk: ['critical'] }, template: 'gone' }] };
-  waitsForReview(unbuilt('critical', flow, {}, [], m));
-  assert.match(m.seen.get('o/a#10 flow'), /^not picked, its review stays: template gone: /);
+  waitsForReview(unbuilt('critical', care({ flow: 'gone' }), {}, [], m));
+  assert.match(m.seen.get('o/a#10 flow'), /^not read, its review stays: template gone: /);
+});
+
+test('watcher merge: a copy of the fix flow with a review step reviews though it keeps noReviews, and a flow run journal that cannot be read keeps the review', () => {
+  holdsMain();
+  const flows = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'flows'), copy = join(flows, 'fix-and-review.flow.json');
+  const shipped = JSON.parse(readFileSync(new URL('../../../plugins/cedarloom/skills/workflow/assets/flows/fix-pull-request.flow.json', import.meta.url), 'utf8'));
+  const [fix, ...rest] = shipped.steps;
+  const steps = [{ ...fix, transitions: { ...fix.transitions, ok: 'review' } }, { id: 'review', kind: 'skill', writeAccess: 'read-only', role: 'review', skill: 'code-review', transitions: { ok: 'checks', findings: 'failed', fail: 'failed' } }, ...rest];
+  const runId = 'flow-unread-1';
+  mkdirSync(flows, { recursive: true });
+  try {
+    writeFileSync(copy, JSON.stringify({ ...shipped, id: 'fix-and-review', steps }));
+    const m = memory();
+    waitsForReview(unbuilt('critical', care({ flow: 'fix-and-review' }), {}, [], m));
+    assert.equal(m.seen.get('o/a#10 flow'), undefined);
+    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'critical', issue: null, pr: 10, branch: 'feat/7-x', taskKeys: [] });
+    for (const f of readdirSync(runDir(runId))) if (f.endsWith('.jsonl')) writeFileSync(join(runDir(runId), f), 'no json\n{}\n');
+    waitsForReview(unbuilt('critical', {}));
+  } finally {
+    rmSync(copy, { force: true });
+    rmSync(runDir(runId), { recursive: true, force: true });
+  }
+});
+
+// #10 with a run of template, started by trigger and going on on its branch where continued, which adds the verdict given.
+const withRun = (template, flow, { trigger = null, continued = false, verdict = null } = {}) => {
+  const runId = 'flow-care-10', head = tip('feat/7-x');
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template, risk: 'elevated', issue: null, pr: 10, branch: 'feat/7-x', taskKeys: [], ...(trigger ? { trigger, dedupKey: 'k' } : {}) });
+  const start = join(mkdtempSync(join(tmpdir(), 'start-')), 'start.json');
+  writeFileSync(start, JSON.stringify(continued ? { continued: head } : {}));
+  recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
+  if (verdict) appendEvent(runId, { event: 'verdict.recorded', step: 'build', reviewer: 'opus', ...verdict, treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('elevated', FLOW.gates.elevated) });
+  judged(runId, head);
+  appendEvent(runId, { event: 'run.ended', outcome: 'succeeded' });
+  try { return unbuilt('elevated', flow); } finally { rmSync(runDir(runId), { recursive: true, force: true }); }
+};
+
+test('watcher merge: a pull request a flow run built follows that run\'s flow, one a run of your own trigger only continued the flow of pull-requests', () => {
+  holdsMain();
+  merges(withRun('builtin/implement', REVIEWS));
+  waitsForReview(withRun('builtin/implement-review', {}));
+  waitsForReview(withRun('builtin/implement', REVIEWS, { trigger: 'mend', continued: true }));
+  merges(withRun('builtin/implement', {}, { trigger: 'mend', continued: true }));
+});
+
+test('watcher merge: under a flow with no review step a verdict that asks for the owner still holds the merge, and a failed one holds nothing', () => {
+  holdsMain();
+  assert.match(withRun('builtin/implement', {}, { verdict: { verdict: 'needs-human', reason: 'no rule for it' } }), /^needs-human: /);
+  merges(withRun('builtin/implement', {}, { verdict: { verdict: 'fail', findings: { blocking: 1, important: 0, minor: 0 } } }));
+});
+
+test('watcher merge: while the trigger pull-requests is off no fix and no review worker starts and each pull request that waits is the owner\'s step, while merges and merges in code go on', () => {
+  holdsMain();
+  const WAITS = 'waits for you at https://github.com/o/a/pull/10 (the trigger pull-requests is off (user)), no worker starts: ';
+  const review = care({ enabled: false, flow: 'builtin/implement-review' });
+  for (const [flow, options, needs] of [[OFF, { conclusion: 'FAILURE' }, 'CI red: checks'], [OFF, { threads: [THREAD] }, `1 unresolved review thread(s) at ${tip('feat/7-x')}`], [review, {}, `a review, no valid verdicts at ${tip('feat/7-x')}: a full review`]]) {
+    assert.equal(unbuilt('critical', flow, options), WAITS + needs);
+    assert.equal(notes.get('o/a#10')?.hold, 'owner');
+  }
+  // Its next poll that needs no worker ends the step.
+  merges(unbuilt('critical', OFF));
+  assert.equal(notes.get('o/a#10')?.hold, null);
+  const real = gate([11], { conflict: true, built: false, config: { flow: OFF } });
+  assert.ok(real.lines.some((l) => l.startsWith('o/a#11: waits for you at https://github.com/o/a/pull/11 (the trigger pull-requests is off (user)), no worker starts: a merge conflict with main')), real.lines.join('\n'));
+  git(origin, 'update-ref', 'refs/heads/feat/9-x', NINE);
+  const clean = gate([12], { conflict: true, built: false, config: { flow: OFF } });
+  assert.ok(clean.lines.some((l) => l.startsWith('o/a#12: conflict follow-up: merged main in code and pushed ')), clean.lines.join('\n'));
+});
+
+test('watcher merge: outside the activeHours of pull-requests no worker starts, and that is no step of the owner', () => {
+  holdsMain();
+  const at = (h) => `${String((new Date().getHours() + h) % 24).padStart(2, '0')}:00`, hours = `${at(2)}-${at(3)}`;
+  assert.equal(unbuilt('critical', care({ activeHours: hours }), { conclusion: 'FAILURE' }), `no worker starts outside activeHours ${hours} of the trigger pull-requests: CI red: checks`);
+  assert.equal(notes.get('o/a#10')?.hold, 'start');
+});
+
+test('watcher merge: the safety stop, one worker per pull request, whose text is trusted and the merge rules hold under a flow with a review step', () => {
+  holdsMain();
+  assert.equal(unbuilt('critical', { ...REVIEWS, followUps: 0 }, { conclusion: 'FAILURE' }), 'needs-human: 0 follow-ups ran and still CI red: checks');
+  assert.match(unbuilt('critical', REVIEWS, { conclusion: 'FAILURE' }, [{ job: 'at-work', handled: false, outcome: undefined, started: new Date().toISOString() }]), /^skip: /);
+  assert.match(unbuilt('critical', REVIEWS, { conclusion: 'FAILURE', author: 'stranger' }), /^skip: /);
+  // Its review done, the owner's paths still hold it.
+  const [held] = reviewed(tip('feat/7-x'), 1, false, [], WORKFLOW);
+  assert.ok(held.lines.includes('o/a#10: not merged, labelled cl:needs-human: sensitive paths .github/workflows/ci.yml'), held.lines.join('\n'));
 });

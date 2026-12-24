@@ -34,7 +34,7 @@ Read only also runs `node <skill folder>/scripts/advice.mts` in the repository r
 
 ## reviewBots
 
-`reviewBots.logins` set to the logins named, as a JSON list. `reviewBots.fix`: `reviewBots.fix.<class>` false for each risk class the answer leaves out.
+`reviewBots.logins` set to the logins named, as a JSON list; `none`: the empty list. `coderabbitai[bot]` alone: nothing, as it is the default.
 
 ## rules
 

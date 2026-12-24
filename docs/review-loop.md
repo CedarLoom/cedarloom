@@ -99,7 +99,7 @@ Example: a reviewer reports "the parser accepts an empty name". The session find
 - A recheck whose context was compacted reports itself void.
 - A verdict or finding it did not verify by running or reading the code carries a confidence.
 - The recheck runs on the verifier ([Model map](plugins/index.md#model-map)).
-- A watcher follow-up worker runs one recheck on its own commits in place of this loop, on the agent file's model, only on a pull request no review follow-up covers; a critical fix runs the critical flow instead ([Follow-ups](watcher/follow-ups.md#follow-ups)).
+- A watcher follow-up worker runs one recheck on its own commits in place of this loop, on the agent file's model, only on a pull request whose flow reviews and that no review follow-up covers; a critical fix runs the critical flow instead ([Follow-ups](watcher/follow-ups.md#follow-ups)).
 
 ## Verdict freshness
 
@@ -137,7 +137,7 @@ Example: in the recheck of a critical change's round 2, the reviewer finds the f
 
 The session acts only on review text by trusted authors: the user, the repository's collaborators with write access, the `trustedAuthors` logins and, on its pull request, the `reviewBots.logins` logins.
 
-- `trustedAuthors` and `reviewBots.logins` are empty by default; review bots go in `reviewBots.logins`. Each list adds up over the user config and the default branch's `cedarloom.json`, never the working tree's ([Config](watcher/config.md#keys)).
+- `trustedAuthors` is empty by default and `reviewBots.logins` holds `coderabbitai[bot]` until a layer sets it; review bots go in `reviewBots.logins`. Each list adds up over the user config and the default branch's `cedarloom.json`, never the working tree's ([Config](watcher/config.md#keys)).
 - The session neither answers nor follows text by anyone else.
 
 Fails when: a reviewer's login is missing from `trustedAuthors` and `reviewBots.logins` and has no write access. Its comments then get no answer. Add the login in the user or local config, or in `cedarloom.json` on the default branch.

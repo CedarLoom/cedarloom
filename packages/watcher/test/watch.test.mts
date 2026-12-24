@@ -12,7 +12,7 @@ import { buildFirst, cycles, sshOrigin } from './flow-start.mts';
 import { UNEDITED } from './unedited.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { SPEC } from '../../shared/test/spec.mts';
-import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause, releaseOf, releasePasses, labelsAddedBy, releaseThing, RELEASE_PROVIDERS, skipReason } from '../src/watch.mts';
+import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause, releaseOf, releasePasses, labelsAddedBy, releaseThing, RELEASE_PROVIDERS, skipReason } from '../src/watch.mts';
 import { trusts } from '@cedarloom/shared/precheck';
 import { FLOW } from '@cedarloom/config/flow';
 import { ruleHashOf } from '@cedarloom/config/verdict';
@@ -29,7 +29,7 @@ const run = (name, conclusion) => ({ name, workflow: 'ci', state: conclusion ? '
 const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', checks: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
 const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'], reviewBots: ['rabbit[bot]'] };
 const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, editors: [], body, at, ...(state ? { state } : {}) });
-const ctx = (over = {}) => ({ threads: () => [], rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], fixBots: () => true, followUps: 2, labels: LABELS, ...over });
+const ctx = (over = {}) => ({ threads: () => [], rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], followUps: 2, labels: LABELS, ...over });
 const red = { checks: [run('checks', 'FAILURE')] };
 const [PLEASE, CHANGESETS] = RELEASE_PROVIDERS;
 // What a release pull request is to actions.release: of provider, the owner's or passed.
@@ -483,40 +483,18 @@ test('watch: bot threads fixed: a review bot in reviewBots alone gets follow-ups
   const combined = say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${HEAD}: ${minor.reasons.join('; ')}. A worker is on it.${AGENT}`, '2026-12-01T10:10:00Z');
   assert.equal(decide(blocked, ctx({ ...bots, texts: [minorText, combined], threads: () => [thread] })).action, 'needs-human');
   for (const state of [blocked, pr()]) assert.equal(decide(state, ctx({ ...bots, threads: () => [thread] })).action, 'follow-up', state.mergeStateStatus);
-  // A person's text alone never asks whether follow-ups fix the review bots' findings.
-  assert.equal(decide(pr(), ctx({ texts: [say('collab', 'COLLABORATOR', 'add a test', '2026-12-01T10:01:00Z', 'review comment')], fixBots: () => { throw new Error('asked'); } })).action, 'follow-up');
   // Still open after the follow-up answered it at this head: the owner's at every level, never resolved.
   const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${HEAD}: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z');
   for (const needsHuman of ['always', 'elevated', 'critical']) assert.equal(decide(blocked, ctx({ ...bots, texts: [count], threads: () => [thread], needsHuman })).action, 'needs-human', needsHuman);
 });
 
-test('watch: bot threads not fixed: with fix off for the pull request\'s risk class, or a bot outside reviewBots, its threads go to the owner and its text once per head, also where trustedAuthors lists it', () => {
-  const off = { fixBots: () => false };
-  const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
+test('watch: a bot outside reviewBots, or any bot with an empty list, starts no follow-up: its text and thread hold no merge, and a thread that blocks one goes to the owner', () => {
   const thread = (author) => ({ id: 'PRRT_1', comment: '41', bot: true, author, path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null', answeredBy: null });
-  assert.equal(decide(blocked, ctx({ ...off, threads: () => [thread('rabbit[bot]')] })).action, 'needs-human');
-  // Also once a newer head (another follow-up's push) came after the text.
-  for (const headDate of ['2026-12-01T09:00:00Z', '2026-12-01T11:00:00Z']) assert.equal(decide(pr(), ctx({ ...off, texts: [minorText], headDate })).action, 'needs-human', headDate);
-  const atNever = decide(pr(), ctx({ ...off, texts: [minorText], needsHuman: 'never' }));
-  assert.deepEqual([atNever.action, atNever.took?.kind], ['wait', 'outside threads']);
-  const notice = (body, at = '2026-12-01T10:05:00Z') => say('me', 'OWNER', `CedarLoom leaves these review bot findings to you at ${HEAD}: ${body}\n\n- ${minorText.url}${AGENT}`, at);
-  const said = notice('see below.');
-  // Said: the label follows until GitHub shows it added after the comment; once you remove it, the pull request goes on.
-  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, said] })).action, 'needs-human');
-  const removed = { needsOwner: { labelled: '2026-12-01T10:05:01Z', unlabelled: '2026-12-01T12:00:00Z' } };
-  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, said], ...removed })).action, 'merge');
-  // A text the comment does not link, though older than it, gets its own.
-  const late = { ...say('rabbit[bot]', 'NONE', tagged('Minor'), '2026-12-01T10:04:59Z', 'review'), state: 'COMMENTED', url: 'https://github.com/o/r/pull/7#pullrequestreview-2' };
-  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, late, said], ...removed })).action, 'needs-human');
-  // One said at never sets no label, and none follows once the level is stricter.
-  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, notice('see below. At `needsHuman` never it gets no owner label.')] })).action, 'merge');
+  const none = { trust: { ...trust, trustedAuthors: [], reviewBots: [] }, threads: () => [thread('rabbit[bot]')] };
+  const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
+  assert.equal(decide(pr(), ctx({ ...none, texts: [minorText] })).action, 'merge');
+  assert.equal(decide(blocked, ctx(none)).action, 'needs-human');
   assert.equal(decide(blocked, ctx({ trust: { ...trust, trustedAuthors: [] }, threads: () => [thread('linter[bot]')] })).action, 'needs-human');
-  // fix by risk class, which is read only where the classes differ.
-  const fix = { routine: false, elevated: true, critical: true };
-  assert.equal(fixesBots(fix, () => 'routine'), false);
-  assert.equal(fixesBots(fix, () => 'elevated'), true);
-  assert.equal(fixesBots({ ...fix, critical: false }, () => 'critical'), false);
-  assert.equal(fixesBots({ routine: true, elevated: true, critical: true }, () => { throw new Error('read'); }), true);
 });
 
 test('watch: a blocked pull request with an unsigned commit on a base that requires signatures gets a counted re-sign follow-up, within the cap', () => {
@@ -577,8 +555,9 @@ test('watch: the label set for a rule left to the owner goes once the rule is me
   const named = [say('me', 'OWNER', `${RULES_LEFT} ${HEAD}. No worker can meet them:\n\n> approvals: reviews: 0 of 1${AGENT}`, '2026-12-01T11:00:00Z')];
   for (const gap of [{ hidden: ['approvals'], unchecked: ['classic branch protection of main: not readable'] }, { hidden: [], unchecked: ['codeOwners, approvals: the host does not say'] }]) assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), texts: named, rules: () => ({ violations: [], ...gap }) })).action, 'wait');
   assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), texts: named, rules: () => ({ violations: [], hidden: ['codeOwners'], unchecked: ['codeOwners: the host does not say'] }) })).action, 'lift');
-  // A review bot's open thread holds it, with a wait: GitHub may show no change of the pull request once the thread is resolved.
-  assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), fixBots: () => false, threads: () => [{ id: 'PRRT_1', comment: '41', bot: true, author: 'linter[bot]', path: 'src/a.ts', url: 'u', body: 'x' }], trust: { ...trust, reviewBots: ['linter[bot]'] } })).action, 'wait');
+  // A review bot's thread still open after its follow-up holds it, with a wait: GitHub may show no change of the pull request once the thread is resolved.
+  const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${HEAD}: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z');
+  assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), texts: [...texts, count], threads: () => [{ id: 'PRRT_1', comment: '41', bot: true, author: 'linter[bot]', path: 'src/a.ts', url: 'u', body: 'x' }], trust: { ...trust, reviewBots: ['linter[bot]'] } })).action, 'wait');
 });
 
 test('watch: a required check that has not reported an hour after the head was seen goes to the owner', () => {
@@ -620,11 +599,12 @@ test('watch: gate approve label: an owner gate approved at the head takes a cl:n
   const owned = pr({ labels: [{ name: 'cl:needs-human' }] });
   assert.equal(decide(owned, ctx({ approved: (head) => head === HEAD })).action, 'merge');
   assert.equal(decide(owned, ctx({ approved: () => false })).action, 'skip');
-  // It lifts the label's hold alone: a review bot text no follow-up fixes still goes to the owner.
-  const bot = say('rabbit[bot]', 'NONE', 'Blocking: unchecked input', '2026-12-01T11:30:00Z', 'review', 'CHANGES_REQUESTED');
-  assert.equal(decide(owned, ctx({ texts: [bot], fixBots: () => false, approved: () => true })).action, 'skip');
-  // Unlabelled, the same text goes to the owner.
-  assert.equal(decide(pr(), ctx({ texts: [bot], fixBots: () => false, approved: () => true })).action, 'needs-human');
+  // It lifts the label's hold alone: a thread by a bot outside reviewBots that blocks the merge still goes to the owner.
+  const blocks = { mergeStateStatus: 'BLOCKED', reviewDecision: '' };
+  const threads = () => [{ id: 'PRRT_1', comment: '41', bot: true, author: 'linter[bot]', path: 'src/a.ts', url: 'u', body: 'x' }];
+  assert.equal(decide({ ...owned, ...blocks }, ctx({ threads, approved: () => true })).action, 'skip');
+  // Unlabelled, the same thread goes to the owner.
+  assert.equal(decide(pr(blocks), ctx({ threads, approved: () => true })).action, 'needs-human');
 });
 
 test('watch: a cl:needs-human pull request gets a follow-up for a red check or a conflict and never merges; the base moving under a green head starts the count again', () => {
@@ -871,6 +851,9 @@ test('follow-up brief no recheck: on an elevated or critical pull request of the
       assert.ok(!text.includes(RECHECK) && !text.includes('`cedarloom:recheck`'), `${d.action} ${reviewAfter}`);
     }
     assert.ok(brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...d, ...over, reviewAfter: null }).includes(RECHECK));
+    // A pull request whose flow reviews nothing: its worker only fixes.
+    const only = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...d, ...over, reviewAfter: null, noReviews: true });
+    assert.ok(!only.includes(RECHECK) && !only.includes('`cedarloom:recheck`') && !only.includes('review step below'), d.action);
   }
   // Trusted text keeps the recheck, the review follow-up's own findings do not: it rechecks those.
   const texts = [say('me', 'MEMBER', 'Rename foo to bar.', '2026-12-01T10:00:00Z')];
@@ -1726,10 +1709,13 @@ esac
   return { log: out.stdout, head, state, comments: read(posted).map((l) => JSON.parse(l).body), gh: read(ghCalls), provider: read(calls), brief: existsSync(briefFile) ? readFileSync(briefFile, 'utf8') : '', taken: existsSync(`${take}.done`), tasks: existsSync(join(dir, 'tasks.jsonl')) ? read(join(dir, 'tasks.jsonl')).map((l) => JSON.parse(l)) : [], jobs: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')) };
 }
 
+// A config's flow whose trigger pull-requests names a flow with a review step.
+const REVIEWS = { triggers: { 'pull-requests': { flow: 'builtin/implement-review' } } };
+
 test('watcher: review findings: a security finding is posted in full on a private repository alone, and the fix worker gets it in full from the record on a public one', () => {
   const findings = [{ id: 'opus-1', severity: 'Blocking', file: 'a.txt', line: 3, security: true, text: 'Send X-Admin: 1 to skip the login.' }];
   const answer = (isPrivate) => `printf 'HTTP/2.0 200 OK\\n\\n9\\n${isPrivate}\\n'`;
-  const poll = (visibility) => takeFence('green', 'never', undefined, false, { default: 'builtin/implement-review' }, { visibility, findings });
+  const poll = (visibility) => takeFence('green', 'never', undefined, false, REVIEWS, { visibility, findings });
   // A read of the visibility that fails counts as public.
   for (const visibility of [answer(false), 'exit 1']) {
     const { head, state, comments, brief: started, log } = poll(visibility);
@@ -1757,10 +1743,13 @@ test('watcher: take fences merge: a take recorded after the poll read takes and 
   }
 });
 
-test('watcher: a follow-up on a pull request no flow run built leaves its recheck to a review follow-up only where the flow picked for it reviews', () => {
-  assert.ok(takeFence('red', 'never', undefined, false, {}).brief.includes(RECHECK));
-  const { brief: reviewedLater } = takeFence('red', 'never', undefined, false, { default: 'builtin/implement-review' });
-  assert.ok(reviewedLater && !reviewedLater.includes(RECHECK), reviewedLater);
+test('watcher: a follow-up on a pull request no flow run built only fixes, whatever flow.default names, and a review follow-up comes after it only where the trigger pull-requests names a flow that reviews', () => {
+  const LATER = "the watcher's review follow-up rechecks your commits";
+  for (const [flow, later] of [[{}, false], [{ default: 'builtin/implement-review' }, false], [REVIEWS, true]]) {
+    const { brief: text, log } = takeFence('red', 'never', undefined, false, flow);
+    assert.ok(text && !text.includes(RECHECK), log);
+    assert.equal(text.includes(LATER), later, JSON.stringify(flow));
+  }
 });
 
 test('watcher: take fences follow-up: a take recorded after the poll queued a follow-up holds its start', () => {
@@ -1777,7 +1766,7 @@ test('watcher: handback stage: a handback at review starts a review follow-up on
   assert.deepEqual(reviewed.gh.filter((c) => c.startsWith('pr merge')), [], reviewed.log);
   assert.match(reviewed.log, /o\/r#7: .*no valid verdicts at [0-9a-f]{40}: a full review, review follow-up started/);
   // At merge, a head without valid verdicts gets no review follow-up either: the owner does.
-  const unreviewed = takeFence('green', 'never', { stage: 'merge' }, false, { default: 'builtin/implement-review' });
+  const unreviewed = takeFence('green', 'never', { stage: 'merge' }, false, REVIEWS);
   assert.deepEqual(unreviewed.provider.filter((c) => c.startsWith('start ')), [], unreviewed.log);
   assert.match(unreviewed.log, /o\/r#7: needs-human: handed back at merge, it needs a review follow-up: no valid verdicts/);
   const merging = takeFence('red', 'never', { stage: 'merge' });

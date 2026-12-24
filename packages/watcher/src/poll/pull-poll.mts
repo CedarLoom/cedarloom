@@ -2,6 +2,7 @@
 import type { Thread } from '@cedarloom/contracts/tracker';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
+import type { CareHeld } from '../care.mts';
 import { type Job, ownerLabel, type OwnerStep } from '../common.mts';
 import type { QueueState } from '../merge/merge-queue.mts';
 import type { Release } from '../merge/release.mts';
@@ -16,7 +17,10 @@ export type PullPoll = {
   pr: Pr;
   at: string;
   flowRuns: ReturnType<typeof flowRunsOf>;
-  noReviews: boolean;
+  // Whether no flow of it reviews, so it needs no verdict: the flows of its runs, or, where none built it, that of CARE_TRIGGER (care.mts).
+  noReviews: () => boolean;
+  // Why no fix and no review worker starts on it, as CARE_TRIGGER is off, which leaves it to the owner, or outside its hours; else null.
+  careHeld: CareHeld | null;
   labelledCritical: boolean;
   riskOf: () => Risk;
   holder: () => (GateHolder & { waits?: boolean }) | null;
