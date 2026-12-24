@@ -23,6 +23,7 @@ import { REPO_NAME, type Hosted } from '@cedarloom/contracts/names';
 import { withLock } from '@cedarloom/shared/lock';
 import { stateFolder } from '@cedarloom/shared/state';
 import { type Machine, type Room } from './capacity.mts';
+import { type Noticed } from './unsent-steps.mts';
 import { checkKey, ownChecks, superseded } from '@cedarloom/config/merge';
 import { BRANCH, keep } from '@cedarloom/config/policy';
 import { escaped, watcherEnv } from '@cedarloom/shared/child';
@@ -125,7 +126,8 @@ export const CAPS = join(DIR, 'caps.json');
 // notes.json: the newest line this watcher logged of each key (Note) since it started; owner.json: why the watcher labelled each pull
 // request needs-human (Owned), by key(repo, n). The cedarloom command's overview reads both.
 export const NOTES = join(DIR, 'notes.json'), HEARTBEAT = join(DIR, 'heartbeat.json'), RESOURCES = join(DIR, 'resources.jsonl');
-const OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json');
+export const NOTICES = join(DIR, 'notices.json');
+const OWNED = join(DIR, 'owner.json');
 // restarts.json: the heads the watcher's conflict follow-ups named (Restart), by key(repo, n), for 90 days.
 const RESTARTS = join(DIR, 'restarts.json');
 // reruns.json: each rerun of a pull request's head whose jobs never got a runner (starts/lost-runner.mts), by key(repo, n), and of a red
@@ -372,8 +374,6 @@ const labels = (repo: string, on: Item) => on === 'issue'
 export type OwnerStep = 'needs-human' | 'owner merge' | 'red default branch' | 'step failed';
 // The notices of this poll that are no owner step's, which sendNotices sends after it.
 export const pending: Notice[] = [];
-// notices.json: each owner step's time and, until it is sent, its notice, so a stop before then loses none.
-type Noticed = Record<string, string | { at: string; notice: Notice }>;
 // Queues one notice of an owner step on issue or pull request n of repo, once per kind and number, remembered in notices.json for 90
 // days: the kind, owner/repo#n and its link, no other repository text. A notices.json that cannot be read or written queues nothing,
 // and is logged.
@@ -388,22 +388,6 @@ export function ownerStep(step: OwnerStep, repo: string, n: number, on: Item) {
   const url = mappedOf(repo) ? undefined : repositoryOf(repo).webUrl(repo, { kind: on === 'issue' ? 'issue' : 'pullRequest', number: n });
   all[id] = { at: new Date().toISOString(), notice: notice(step, `CedarLoom owner step, ${step}: ${repo}#${n}${url ? ` ${url}` : ''}`, { repo, number: n, ...(url ? { url } : {}) }) };
   try { writeJson(NOTICES, all); } catch (e) { log(`notices.json not written, ${id} not noticed: ${message(e)}`, 'error'); }
-}
-// The owner steps this process sent: one whose mark could not be written is not sent again at each poll.
-const sentSteps = new Set<string>();
-// The owner steps of notices.json not sent yet, also those a watcher before this one left, by their id.
-export function unsentSteps(): [string, Notice][] {
-  try {
-    return Object.entries(readJson<Noticed>(NOTICES, {})).flatMap(([id, step]): [string, Notice][] => (typeof step === 'string' || sentSteps.has(id) ? [] : [[id, step.notice]]));
-  } catch (e) { log(`notices.json not read, no owner step noticed: ${message(e)}`, 'error'); return []; }
-}
-// Marks owner step id sent: notices.json keeps its time alone.
-export function stepSent(id: string) {
-  sentSteps.add(id);
-  try {
-    const all = readJson<Noticed>(NOTICES, {}), step = all[id];
-    if (step !== undefined && typeof step !== 'string') writeJson(NOTICES, { ...all, [id]: step.at });
-  } catch (e) { log(`notices.json not written, ${id} noticed again after a restart: ${message(e)}`, 'error'); }
 }
 // The REST call creates the label when the repository has none of that name.
 export const label = (repo: string, n: number, on: Item, step: OwnerStep = 'needs-human') => { labels(repo, on).add(n, labelsOf(repo).needsHuman); ownerStep(step, repo, n, on); };
