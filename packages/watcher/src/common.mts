@@ -134,9 +134,6 @@ const RERUNS = join(DIR, 'reruns.json');
 // unsettled.json: each flow run whose end did not settle its issue's labels, run id to when the end was first tried; each poll settles it
 // again (runs/ended.mts settleFlowRuns) until the tracker answers, and an entry goes once its run's journal is gone.
 export const UNSETTLED = join(DIR, 'unsettled.json');
-// run-ends.json: each flow run the watcher ended without success, run id to { outcome, at }, for 90 days: what the run's journal says of
-// such an end counts by it (runs/trust.mts endHolds).
-export const RUN_ENDS = join(DIR, 'run-ends.json');
 // no-tries.json: each follow-up whose worker ended within QUICK_MINUTES without a result, by key(repo, n): its job, its count comment
 // (count) and when the watcher saw it end (at); a pull request's records go once all are 90 days old.
 const NO_TRIES = join(DIR, 'no-tries.json');
