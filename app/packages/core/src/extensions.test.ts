@@ -79,9 +79,11 @@ describe('extension request schemas', () => {
       true,
     );
     expect(ExtensionInstallUrl.safeParse({ url: 'http://acme.test/ext.git', id: 'acme-ext' }).success).toBe(false);
-    expect(ExtensionApprove.safeParse({ confirm: true }).success).toBe(true);
-    expect(ExtensionApprove.safeParse({ confirm: 'standup' }).success).toBe(true);
-    expect(ExtensionApprove.safeParse({ confirm: '--yes' }).success).toBe(false);
+    const commit = '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b';
+    expect(ExtensionApprove.safeParse({ confirm: true, commit }).success).toBe(true);
+    expect(ExtensionApprove.safeParse({ confirm: 'standup', commit }).success).toBe(true);
+    expect(ExtensionApprove.safeParse({ confirm: '--yes', commit }).success).toBe(false);
+    expect(ExtensionApprove.safeParse({ confirm: true }).success).toBe(false);
   });
 });
 

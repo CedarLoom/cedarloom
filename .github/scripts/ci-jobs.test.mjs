@@ -60,17 +60,20 @@ function run({ event = 'pull_request', draft = false, branch = 'topic', reached 
 const ALWAYS = ['gates', 'codeql', 'static', 'changes', 'release-pr'];
 const jobsOf = (r) => r.ran.filter((id) => !ALWAYS.includes(id)).sort();
 const everything = ['plugin', 'app', 'cli', 'srt', 'devcontainer', 'macos', 'site'];
-const linux = ['app', 'app-e2e', 'app-e2e-report', 'cli', 'devcontainer', 'plugin-tests', 'site', 'srt-linux'];
+// The Linux jobs of a ready pull request whose change reaches all, and of a draft.
+const linux = ['app', 'app-e2e', 'cli', 'devcontainer', 'plugin-tests', 'site', 'srt-linux'];
+const drafted = ['app', 'cli', 'devcontainer', 'plugin-tests', 'site'];
 
 test('ci.yml: a draft never reports `check`, whatever its jobs did', () => {
   for (const c of [{}, { reached: everything }, { failed: ['static'] }, { cancelled: ['changes'] }, { branch: 'release-please--main' }]) assert.equal(run({ draft: true, ...c }).check, 'not reported', JSON.stringify(c));
 });
 
-test('ci.yml: a draft runs the Linux jobs its change reaches, with the static checks and CodeQL', () => {
+test('ci.yml: a draft runs the static checks and the tests its change reaches, without CodeQL, live srt and end-to-end jobs', () => {
   assert.deepEqual(jobsOf(run({ draft: true })), []);
   assert.deepEqual(jobsOf(run({ draft: true, reached: ['plugin', 'cli'] })), ['cli', 'plugin-tests']);
-  assert.deepEqual(jobsOf(run({ draft: true, reached: everything })), linux);
-  for (const id of ['gates', 'codeql', 'static']) assert.ok(run({ draft: true }).ran.includes(id), id);
+  assert.deepEqual(jobsOf(run({ draft: true, reached: everything })), drafted);
+  assert.deepEqual(run({ draft: true, reached: everything, branch: 'release-please--main' }).ran.filter((id) => ['codeql', 'srt-linux', 'app-e2e', 'app-e2e-firefox'].includes(id)), []);
+  assert.deepEqual(run({ draft: true }).ran.sort(), ['changes', 'gates', 'release-pr', 'static']);
 });
 
 test('ci.yml: marking a draft ready starts the full run after the draft run, and a push cancels the run before it', () => {
@@ -107,7 +110,7 @@ test('ci.yml: a changed base starts the full run of a ready pull request and the
   const base = { action: 'edited', changes: { base: { ref: { from: 'topic-below' } } }, reached: everything };
   const ready = run(base), draft = run({ ...base, draft: true });
   assert.deepEqual([jobsOf(ready), ready.check], [[...linux, 'plugin-tests-macos'].sort(), true]);
-  assert.deepEqual([jobsOf(draft), draft.check], [linux, 'not reported']);
+  assert.deepEqual([jobsOf(draft), draft.check], [drafted, 'not reported']);
   for (const isDraft of [false, true]) for (const branch of ['topic', 'release-please--main'])
     assert.deepEqual(run({ action: 'edited', changes: { body: { from: '' } }, reached: everything, draft: isDraft, branch }), { ran: [], check: 'not reported' });
 });
@@ -121,6 +124,18 @@ test('ci.yml: macOS takes every plugin test on the release pull request, one job
   assert.ok(steps.find((step) => step.name === 'Tests that need a Mac').run.includes('--test packages/providers/test/sandbox.test.mts packages/watcher/test/watcher-merge.test.mts\n'));
 });
 
+test('ci.yml: the e2e report takes a machine on a pull request only for a failed shard, and always in the merge queue', () => {
+  assert.ok(run({ reached: ['app'], failed: ['app-e2e'] }).ran.includes('app-e2e-report'));
+  assert.ok(!run({ reached: ['app'] }).ran.includes('app-e2e-report'));
+  const queue = run({ event: 'merge_group', reached: ['app'], failed: ['app-e2e-report'] });
+  assert.deepEqual([queue.ran.includes('app-e2e-report'), queue.check], [true, false]);
+});
+
+test('ci.yml: a pull request runs the plugin tests on the newest Node.js, the release pull request and the merge queue on both', () => {
+  const nodes = (event_name, head_ref) => [...value(jobs['plugin-tests'].strategy.matrix.node, { github: { event_name, head_ref }, fromJSON: JSON.parse, startsWith: (a, b) => a.startsWith(b) })];
+  assert.deepEqual([nodes('pull_request', 'topic'), nodes('pull_request', 'release-please--main'), nodes('merge_group', ''), nodes('schedule', '')], [['26.13.0'], ['26.13.0', '22.18.0'], ['26.13.0', '22.18.0'], ['26.13.0', '22.18.0']]);
+});
+
 test('ci.yml: a red `static` keeps a pull request off the Macs, never the release pull request', () => {
   assert.ok(!run({ reached: ['macos'], failed: ['static'] }).ran.includes('plugin-tests-macos'));
   assert.ok(run({ branch: 'release-please--main', failed: ['static'] }).ran.includes('plugin-tests-macos'));
@@ -130,7 +145,7 @@ test('ci.yml: the merge queue, the weekly run and the release pull request run t
   const queue = run({ event: 'merge_group', reached: ['cli', 'srt'] });
   assert.deepEqual([jobsOf(queue), queue.check], [['cli', 'plugin-tests', 'srt-linux'], true]);
   const weekly = run({ event: 'schedule', reached: everything.filter((k) => k !== 'macos') });
-  assert.deepEqual([jobsOf(weekly), weekly.check], [[...linux, 'app-platforms', 'failure-issue'].sort(), true]);
+  assert.deepEqual([jobsOf(weekly), weekly.check], [[...linux, 'app-e2e-report', 'app-platforms', 'failure-issue'].sort(), true]);
   const release = run({ branch: 'release-please--main', light: true });
   assert.deepEqual([jobsOf(release), release.check], [['cli-windows', 'plugin-tests-macos'], true]);
 });

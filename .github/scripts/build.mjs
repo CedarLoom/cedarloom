@@ -65,6 +65,9 @@ function esbuildOf() {
   }
 }
 
+// The opening comment of a script whose --help prints it (packages/shared/src/help.mts), else none: esbuild drops comments.
+const helpText = (text) => (/\bhelp\(import\.meta\.url/.test(text) ? /^(?:#!.*\n)?((?:\/\/.*\n)+)/.exec(text)?.[1] ?? '' : '');
+
 // Writes the files at paths below from into to: each .mts module alone as .mjs, with its specifiers and path strings renamed and its
 // source map in maps, and every other file, the text of made in place of the file's own.
 async function put({ from, paths, to, maps, made = new Map() }) {
@@ -75,9 +78,16 @@ async function put({ from, paths, to, maps, made = new Map() }) {
     plugins: [{ name: 'mjs-paths', setup: (b) => b.onLoad({ filter: /\.mts$/ }, (args) => ({ contents: toMjs(readFileSync(args.path, 'utf8')), loader: 'ts' })) }],
   });
   for (const file of result.outputFiles) {
-    const target = file.path.endsWith('.map') ? join(maps, relative(to, file.path)) : file.path;
+    const path = relative(to, file.path), isMap = path.endsWith('.map');
+    const target = isMap ? join(maps, path) : file.path;
+    const head = helpText(toMjs(readFileSync(join(from, path.replace(/\.mjs(?:\.map)?$/, '.mts')), 'utf8')));
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, file.contents);
+    if (!head) writeFileSync(target, file.contents);
+    else if (isMap) {
+      const map = JSON.parse(file.text);
+      // One semicolon per line above the code.
+      writeFileSync(target, JSON.stringify({ ...map, mappings: ';'.repeat(head.split('\n').length - 1) + map.mappings }));
+    } else writeFileSync(target, file.text.replace(/^(?:#!.*\n)?/, (shebang) => shebang + head));
   }
   for (const path of paths.filter((p) => !p.endsWith('.mts'))) {
     const target = join(to, path);

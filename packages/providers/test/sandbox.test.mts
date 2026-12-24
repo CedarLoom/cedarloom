@@ -1036,7 +1036,7 @@ test('sandbox: cleanup of a sandboxed job\'s own clone runs nothing its hostile 
   assert.deepEqual([continued.status, /the job's clone is kept: its \.git\/objects\/info\/alternates borrows objects/.test(continued.stderr), readdirSync(dir).sort(), existsSync(worktree)], [2, true, ['job.json', 'settings.json'], true], continued.stderr);
 });
 
-test('sandbox: job clone survives shared gc: with its base gone from the clone and pruned there, the job keeps its commits, passes fsck and is salvaged, and holds no alternates, local branch or tag of the clone', async () => {
+test('sandbox: job clone survives shared gc: with its base gone from the clone and pruned there, the job keeps its commits, passes fsck, stays while it holds a stash and is then salvaged with its other branches, and holds no alternates, local branch or tag of the clone', async () => {
   const { startJob } = await import('../src/session/start.mts');
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-')));
   const clone = clonedRepo(root);
@@ -1078,9 +1078,27 @@ test('sandbox: job clone survives shared gc: with its base gone from the clone a
   // The clone's local branches and tags stay out of the job's clone, and so do the objects only they reach.
   assert.equal(gitAt(worktree)('for-each-ref', '--format=%(refname)', 'refs/heads/', 'refs/tags/').toString(), '');
   assert.throws(() => gitAt(worktree)('cat-file', '-e', unpushed));
+  // A stash lies in the job's own clone alone, and no salvage saves it: the clone stays until it is gone.
+  const git = gitAt(worktree);
+  writeFileSync(join(worktree, 'work.txt'), 'stashed\n');
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'stash');
+  const stays = spawnSync(process.execPath, [PLAIN, 'cleanup', id, '--salvage', join(root, 'none')], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
+  assert.match(JSON.parse(stays.stdout).reason, /^a git stash in its own clone/);
+  assert.equal(git('show', 'stash@{0}:work.txt').toString(), 'stashed\n');
+  git('stash', 'drop');
+  // A commit in a worktree of the job's own clone.
+  const extra = join(root, 'extra');
+  git('worktree', 'add', '-q', '--detach', extra);
+  assert.match(JSON.parse(spawnSync(process.execPath, [PLAIN, 'cleanup', id, '--salvage', join(root, 'none')], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' }).stdout).reason, /^its own clone has linked worktrees/);
+  git('worktree', 'remove', extra);
+  // A branch beside HEAD, whose commit lies in this clone alone.
+  const aside = git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit-tree', '-p', 'origin/main', '-m', 'aside', 'HEAD^{tree}').toString().trim();
+  git('branch', 'aside', aside);
   const saved = join(root, 'saved');
   const out = spawnSync(process.execPath, [PLAIN, 'cleanup', id, '--salvage', saved], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
   assert.deepEqual([out.status, JSON.parse(out.stdout).removed, existsSync(worktree), existsSync(join(saved, 'commits.bundle'))], [0, true, false, true], out.stdout + out.stderr);
+  own('fetch', '-q', '--no-tags', join(saved, 'refs.bundle'), 'refs/*:refs/salvage/*');
+  assert.equal(own('log', '-1', '--format=%s', 'refs/salvage/heads/aside').toString().trim(), 'aside');
 });
 
 test('sandbox: the pinned srt contains a worker in a clone of its own: no keys, keyring, git folder of the clone, job files, terminals, sockets or nested sandbox, temp files in its own folder, a commit, fetch and push work, srt\'s placeholders stay out of git, and the network reaches the listed hosts alone', { skip: LIVE_SKIP }, async (t) => {

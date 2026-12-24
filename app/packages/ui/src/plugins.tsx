@@ -25,10 +25,11 @@ type InstalledAction = 'approve' | 'update' | 'remove';
 
 const shellQuote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
 
-const installedCommand = (action: InstalledAction, id: string, catalog: InstalledExtension['catalog']): string => {
+const installedCommand = (action: InstalledAction, { id, catalog, commit }: InstalledExtension): string => {
   if (action === 'update') return `cedarloom ext update ${id}`;
   if (action === 'remove') return `cedarloom ext remove ${id}`;
-  return catalog === 'match' ? `cedarloom ext approve ${id} --yes` : `cedarloom ext approve ${id} --confirm ${id}`;
+  const at = commit === undefined ? '' : ` --commit ${commit}`;
+  return `cedarloom ext approve ${id}${at} ${catalog === 'match' ? '--yes' : `--confirm ${id}`}`;
 };
 
 // An extension write, run in turn with the others, that reads the extensions again; its data is `done`.
@@ -93,7 +94,7 @@ const InstalledConfirm = (props: {
         onConfirm={onConfirm}
         onCancel={onCancel}
       >
-        <Code fz="xs">{installedCommand(action, id, catalog)}</Code>
+        <Code fz="xs">{installedCommand(action, extension)}</Code>
         {needsTypedId && (
           <TextInput
             size="xs"
@@ -179,8 +180,7 @@ const postInstalledAction = (
   const params = { path: { id: extension.id } };
   if (action === 'approve') {
     const confirm = extension.catalog === 'match' ? (true as const) : typedId.trim();
-    const body = extension.commit !== undefined ? { confirm, commit: extension.commit } : { confirm };
-    return client.POST('/api/extensions/{id}/approve', { params, body });
+    return client.POST('/api/extensions/{id}/approve', { params, body: { confirm, commit: extension.commit ?? '' } });
   }
   if (action === 'update') return client.POST('/api/extensions/{id}/update', { params, body: { confirm: true } });
   return client.POST('/api/extensions/{id}/remove', { params, body: { confirm: true } });
@@ -426,7 +426,7 @@ const ApprovedPlugins = ({ client }: { client: Api }): ReactNode => {
 
 const UrlCommandPreview = ({ url, typedId, ready }: { url: string; typedId: string; ready: boolean }): ReactNode => {
   const preview = ready
-    ? `cedarloom ext add ${shellQuote(url.trim())} && cedarloom ext approve ${typedId.trim()} --confirm ${typedId.trim()}`
+    ? `cedarloom ext add ${shellQuote(url.trim())} --id ${typedId.trim()} && cedarloom ext approve ${typedId.trim()}`
     : text('ui.plugins.url.preview.empty');
   return (
     <Box className="plugins-command-slot">

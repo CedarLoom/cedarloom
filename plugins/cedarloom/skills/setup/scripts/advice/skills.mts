@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { compareVersions } from '@cedarloom/hosts/agent/codex';
+import { codexVersions } from '@cedarloom/shared/codex-cache';
 import { claudeFolder, codexFolder, codexTables, entries, installedList } from './installed.mts';
 
 export const UNUSED_DAYS = 30;
@@ -26,7 +26,8 @@ export function skillAdvice(scan: Record<string, unknown>[] | string): string[] 
   const cwd = process.cwd();
   const recordsFile = installedList();
   type PluginRecord = { scope?: string; installPath?: string; projectPath?: string };
-  const records = Object.entries((readJson(recordsFile) as { plugins?: Record<string, PluginRecord[]> } | undefined)?.plugins ?? {}).filter(([, list]) => Array.isArray(list));
+  const records = Object.entries((readJson(recordsFile) as { plugins?: Record<string, (PluginRecord | null)[]> } | undefined)?.plugins ?? {})
+    .flatMap(([id, list]): [string, PluginRecord[]][] => (Array.isArray(list) ? [[id, list.filter((r) => r !== null)]] : []));
 
   // A missing list of marketplaces leaves the records unjudged.
   const marketsFile = join(dirname(recordsFile), 'known_marketplaces.json');
@@ -57,9 +58,7 @@ export function skillAdvice(scan: Record<string, unknown>[] | string): string[] 
   const codexPlugins = [...tables].flatMap(([header, keys]): [string, string][] => {
     const id = /^plugins\."([^"@]+)@([^"]+)"$/.exec(header);
     const cache = id && join(codex, 'plugins', 'cache', id[2] ?? '', id[1] ?? '');
-    // The folder Codex loads: `local`, else the highest version.
-    const versions = cache && keys['enabled'] !== 'false' ? entries(cache).filter((v) => /^\w[\w.+-]*$/.test(v)) : [];
-    const version = versions.includes('local') ? 'local' : versions.sort(compareVersions).at(-1);
+    const [version] = cache && keys['enabled'] !== 'false' ? codexVersions(cache) : [];
     return cache && version ? [[`${id[1]}@${id[2]}`, join(cache, version)]] : [];
   });
   const byAgent: [string, [string, string][], string[]][] = [

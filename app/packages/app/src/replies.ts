@@ -72,7 +72,7 @@ export const replies = (version: string) => {
     done.ok ? namedFindings(done.value) : refuse(reply, done.refusal);
   const output = (reply: FastifyReply, done: Opened<string>) =>
     done.ok ? { output: done.value } : refuse(reply, done.refusal);
-  // An answer from memory carries its age in seconds and, when the read after it failed, that refusal as URI-encoded JSON.
+  // An answer the server keeps carries its age in seconds and, when the read after it failed, that refusal as URI-encoded JSON.
   const kept = <T>(reply: FastifyReply, { answer: done, age, failure }: Kept<T>) => {
     if (age !== null) reply.header('age', String(age));
     if (failure !== null) reply.header('cedarloom-failure', encodeURIComponent(JSON.stringify(named(failure))));

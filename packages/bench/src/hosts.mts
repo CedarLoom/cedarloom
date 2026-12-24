@@ -4,7 +4,7 @@ import { claude } from './claude.mts';
 import { scanned } from './scanned.mts';
 import { type BenchHost, usageOf } from './session.mts';
 
-// The usage scan reads no Copilot or OpenCode session, so a run would spend tokens no cap stops and no line records. An unread host's
+// The bench reads no tokens of a Copilot or OpenCode session, so a run would spend some no cap stops and no line records. An unread host's
 // session starts nothing: a flow step may still pick it, as one whose run rose to a higher risk class.
 const unread = (program: string): Pick<BenchHost, 'session' | 'unread'> => {
   const why = `the bench cannot read the tokens of ${program}`;

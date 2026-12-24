@@ -5,7 +5,7 @@ import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { Empty, Listing, None } from './listing.tsx';
 import { WithFindings } from './findings.tsx';
-import { dataOf, Failed, failureOf, Pending, type Renewed, Shown, useAnswer } from './load.tsx';
+import { type Answered, dataOf, Failed, failureOf, Pending, type Renewed, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { OwnerSections } from './owner-list.tsx';
@@ -243,6 +243,15 @@ const rowOf = (project: Watched, { overview, states, cost }: Reads): readonly [s
   ];
 };
 
+// The watch list's answer with the age of the oldest answer the tables show; one whose newer read failed goes first.
+const withOldest = <T,>(watched: Answered<T>, read: readonly Renewed<unknown>[]): Answered<T> => {
+  if (watched === null || watched === 'unreachable') return watched;
+  const kept = [watched, ...read.map(({ answered }) => answered)]
+    .flatMap((one) => (one === null || one === 'unreachable' || one.kept === null ? [] : [one.kept]))
+    .toSorted((a, b) => Number(b.failure !== null) - Number(a.failure !== null) || a.at - b.at);
+  return { ...watched, kept: kept[0] ?? null };
+};
+
 /**
  * Every watched repository under its organization: its clone and default branch, running workers, open pull requests
  * (those for the owner and those ready to merge), open and ready issues, latest merged pull request, main's checks,
@@ -260,7 +269,7 @@ export const Projects = ({ client, watched }: { client: Api; watched: WatchedRep
   if (read.some(({ answered }) => answered === null)) return <Pending reads="repos" />;
   return (
     <Stack>
-      <Shown {...watched} reads="repos">
+      <Shown {...watched} answered={withOldest(watched.answered, read)} reads="repos">
         {({ repos }) =>
           repos.length === 0 ? (
             <Empty>{text('ui.projects.empty')}</Empty>

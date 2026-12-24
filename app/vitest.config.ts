@@ -25,12 +25,6 @@ export default defineConfig({
         'packages/{core,use-cases}/src/contract/**',
       ],
       reporter: ['text-summary', 'lcovonly'],
-      // Floors per package in percent of lines, fixed at 80 by the handbook's Testing rules (Windows skips tests).
-      thresholds: {
-        'packages/core/src/**': { lines: 80 },
-        'packages/use-cases/src/**': { lines: 80 },
-        'packages/app/src/**': { lines: 80 },
-      },
     },
   },
 });

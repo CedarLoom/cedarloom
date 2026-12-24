@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { join } from 'node:path';
-import { hookFreeGit } from '@cedarloom/shared/git';
+import { hookFreeGit, hookFreeGitBatch } from '@cedarloom/shared/git';
 import { cloneOf, DIR, watchedClones, writeJson } from './common.mts';
 import { fold, read, tasksFile } from './tasks.mts';
 import { type Event, type Task } from '@cedarloom/shared/task-record';
@@ -34,18 +34,39 @@ function footprintOf(numstat: string): number {
   }, 0);
 }
 
-// The footprint of the diff from base to head in tree, read with no attributes from the empty tree or a user file, and no size limit
-// that makes a file binary: a worktree's worker can write the repository's own attributes (info/attributes, which git still reads: a
-// non-empty one gives Infinity) and config. An untracked .gitattributes is not read from the empty tree. A git that cannot be read so
-// (before 2.41, with no --attr-source) gives Infinity too: the footprint is unreadable.
+// The options of a git in tree that reads a diff with no attributes from the empty tree or a user file, and no size limit that makes a file
+// binary: a worktree's worker can write the repository's own attributes (info/attributes, which git still reads: a non-empty one gives
+// null) and config. An untracked .gitattributes is not read from the empty tree. A git that cannot read so (before 2.41, with no
+// --attr-source) refuses the options.
+function plainOptions(tree: string): string[] | null {
+  const git = hookFreeGit(tree);
+  const attributes = git('rev-parse', '--path-format=absolute', '--git-path', 'info/attributes').trim();
+  if (existsSync(attributes) && statSync(attributes).size > 0) return null;
+  return [`--attr-source=${git('hash-object', '-t', 'tree', devNull).trim()}`, '-c', `core.attributesFile=${devNull}`, '-c', 'core.bigFileThreshold=1g'];
+}
+
+// The footprint of the diff from base to head in tree (plainOptions); Infinity for one that cannot be read.
 export function footprintBetween(tree: string, base: string, head: string): number {
   try {
-    const git = hookFreeGit(tree);
-    const attributes = git('rev-parse', '--path-format=absolute', '--git-path', 'info/attributes').trim();
-    if (existsSync(attributes) && statSync(attributes).size > 0) return Infinity;
-    const plain = [`--attr-source=${git('hash-object', '-t', 'tree', devNull).trim()}`, '-c', `core.attributesFile=${devNull}`, '-c', 'core.bigFileThreshold=1g'];
-    return footprintOf(git(...plain, 'diff', '--numstat', '-z', '--no-renames', base, head));
+    const plain = plainOptions(tree);
+    return plain ? footprintOf(hookFreeGit(tree)(...plain, 'diff', '--numstat', '-z', '--no-renames', base, head)) : Infinity;
   } catch { return Infinity; }
+}
+
+// The footprint of each of commits against its first parent in tree, by commit, read by one git (plainOptions): one that tree lacks, or
+// without a parent, is left out, and all are where git fails.
+function footprintsOf(tree: string, commits: string[]): Map<string, number> {
+  try {
+    const plain = plainOptions(tree);
+    if (!plain) return new Map();
+    // --ignore-missing holds for the commits read after it.
+    const log = hookFreeGitBatch(tree)([...plain, 'log', '--ignore-missing', '--no-walk=unsorted', '--stdin', '--min-parents=1', '--diff-merges=first-parent', '--no-show-signature', '--no-notes', '--format=%x01%H', '--numstat', '-z', '--no-renames'], `${commits.join('\n')}\n`).toString();
+    // Each commit is \x01 and its hash, then its numstat rows, each ended by a NUL: a \x01 inside a path follows no NUL.
+    return new Map(log.split(/(?:^|\0)\x01/).slice(1).map((entry) => {
+      const [hash = '', ...rows] = entry.split('\0');
+      return [hash, footprintOf(rows.join('\0').trimStart())] as const;
+    }));
+  } catch { return new Map(); }
 }
 
 // The lowest of the 50th, 75th and 90th percentiles of the rows' footprints above which the share of rows with a later fix is above
@@ -69,13 +90,17 @@ export function footprintThreshold(events: Event[], now = Date.now()): number | 
   const since = new Date(now - WINDOW_DAYS * DAY).toISOString();
   const merges = new Map(events.flatMap((e) => (e.event === 'closed' && e.state === 'merged' && typeof e.mergeCommit === 'string' && SHA.test(e.mergeCommit) ? [[`${e.repo.toLowerCase()}#${e.pr}`, e.mergeCommit] as const] : [])));
   const clones = new Map(watchedClones().map((c) => [c.repo.toLowerCase(), c.clone]));
-  const rows = fold(events).filter((t: Task) => t.outcome === 'merged' && t.end !== null && t.end >= since).flatMap((t) => {
-    const merge = merges.get(`${t.repo.toLowerCase()}#${t.pr}`);
-    try {
-      const clone = clones.get(t.repo.toLowerCase()) ?? cloneOf(t.repo, undefined, false);
-      const footprint = merge === undefined || clone === undefined ? Infinity : footprintBetween(clone, `${merge}^1`, merge);
+  const merged = fold(events).filter((t: Task) => t.outcome === 'merged' && t.end !== null && t.end >= since);
+  const rows = [...Map.groupBy(merged, (t) => t.repo.toLowerCase())].flatMap(([repo, tasks]) => {
+    const commits = new Map(tasks.flatMap((t) => { const merge = merges.get(`${repo}#${t.pr}`); return merge === undefined ? [] : [[t, merge] as const]; }));
+    let clone: string | undefined;
+    try { clone = clones.get(repo) ?? cloneOf(tasks[0]!.repo, undefined, false); } catch { /* no clone of it: its tasks are left out */ }
+    if (clone === undefined || !commits.size) return [];
+    const footprints = footprintsOf(clone, [...new Set(commits.values())]);
+    return [...commits].flatMap(([t, merge]) => {
+      const footprint = footprints.get(merge) ?? Infinity;
       return Number.isFinite(footprint) ? [{ footprint, fixed: t.fixedAfter !== null || t.reverted !== null }] : [];
-    } catch { return []; }
+    });
   });
   return thresholdOf(rows);
 }

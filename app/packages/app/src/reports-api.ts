@@ -1,5 +1,6 @@
 import {
   ModelChoicesQuery,
+  type CostReport,
   CostWindow,
   ChoiceQuery,
   MeasureScope,
@@ -119,9 +120,16 @@ export const measureRoutes = (
   const cost = {
     schema: { querystring: CostWindow.extend(MeasureScope.shape), response: { 200: BODIES.cost, ...ERRORS } },
   };
-  routes.get('/api/cost', cost, async ({ query: { since, by, ...scope } }, reply) =>
-    answer(reply, await costReport(exec, { since, by }, scopeOf(scope))),
-  );
+  // The cost of each window and scope asked answers with its last read while a fresh one runs.
+  // shortcut: keeps one answer per window and scope until the app ends, drop the oldest once scopes grow past a user's picks.
+  const costs = new Map<string, { read: Remembered<CostReport> }>();
+  routes.get('/api/cost', cost, async ({ query: { since, by, ...scope } }, reply) => {
+    const scoped = scopeOf(scope);
+    const key = JSON.stringify([since, by, scoped]);
+    const remembered = costs.get(key) ?? { read: lastAnswer(() => costReport(exec, { since, by }, scoped), now) };
+    costs.set(key, remembered);
+    return kept(reply, await remembered.read());
+  });
   const window = {
     schema: {
       querystring: MeasureScope.extend({ since: MeasureWindow }),
@@ -135,7 +143,7 @@ export const measureRoutes = (
   // a fixed method, so no call goes to a value a request's key looked up.
   const reads = new Map<MeasureWindow, { read: Remembered<Report> }>();
   reset.push((log) => {
-    for (const { read: remembered } of reads.values()) remembered.reset(log);
+    for (const { read: remembered } of [...reads.values(), ...costs.values()]) remembered.reset(log);
   });
   routes.get('/api/report', windowRead(BODIES.report), async ({ query: { since } }, reply) => {
     const remembered = reads.get(since) ?? { read: lastAnswer(() => report(exec, since), now) };

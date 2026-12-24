@@ -10,9 +10,10 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import type { ContextRows } from '../src/context.mts';
+import { type Group, pluginOf } from '../src/scan/groups.mts';
 import type { CallRow, Tokens, Usage } from '../src/scan/usage.mts';
 
-type Report = { since: string | null; files: number; sessions: number; skipped_lines: number; skipped_folders: string[]; usage: (Usage & { repo: string | null })[]; calls: CallRow[]; tokens: (Tokens & { repo: string | null; reviewer: boolean })[] } & ContextRows;
+type Report = { groups?: Group[]; since: string | null; files: number; sessions: number; skipped_lines: number; skipped_folders: string[]; usage: (Usage & { repo: string | null; plugin: string | null; mcp_server?: string })[]; calls: CallRow[]; tokens: (Tokens & { repo: string | null; reviewer: boolean })[] } & ContextRows;
 const reportOf = (stdout: string) => JSON.parse(stdout) as Report;
 
 const SCRIPT = fileURLToPath(new URL('../src/scan.mts', import.meta.url));
@@ -107,7 +108,7 @@ test('scan: counts tools, skills, subagents, errors and tokens per agent, projec
 test('scan: the output holds only allowlisted keys and none of the prompt, thinking, tool input or output text or paths in the transcripts', () => {
   const { stdout } = scan();
   assert.doesNotMatch(stdout, /MARKER|\/home\//);
-  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'skipped_folders', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'subagent_type', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'startup', 'cache_rewrites', 'tool_results', 'role', 'resend', 'flagged', 'cause', 'largest', 'total', 'inventories', 'inventory'];
+  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'skipped_folders', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'subagent_type', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'startup', 'cache_rewrites', 'tool_results', 'role', 'resend', 'flagged', 'cause', 'largest', 'total', 'inventories', 'inventory', 'wall_ms', 'plugin', 'mcp_server', 'cost_usd', 'estimated'];
   const keys = (value: unknown): string[] => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
   assert.deepEqual([...new Set(keys(reportOf(stdout)))].filter((k) => !allowed.includes(k)), []);
 });
@@ -548,6 +549,8 @@ test('report call tokens: skips matched or unclosed Claude windows, isolates ski
   const full = spawn(ON, [], env);
   assert.equal(full.status, 0, full.stderr);
   const report = reportOf(full.stdout);
+  // A checkpoint's 99 tokens are in the groups too.
+  assert.deepEqual(reportOf(spawn(ON, ['--agent', 'antigravity', '--by', 'model'], env).stdout).groups!.map((g) => [g.name, g.input_tokens]), [['gemini-4-neon-high', 135]]);
   const callInput = (agent: string, kind: string, n: string) => report.calls.find((c) => c.agent === agent && c.kind === kind && c.name === n)?.input_tokens;
   assert.equal(callInput('claude', 'skill', 'alpha'), 151);
   assert.equal(callInput('claude', 'skill', 'broken'), 0);
@@ -679,4 +682,120 @@ test('scan: reference reads: a read of a skill\'s references file counts for tha
     ['codex', 'x/a.md', 1, 0],
   ]);
   assert.doesNotMatch(r.stdout, /MARKER/);
+});
+
+test('scan opencode: counts the tools, skills, subagents, times and tokens of its database, a child session for its parent', () => {
+  const root = mkdtempSync(join(tmpdir(), 'scan-opencode-'));
+  mkdirSync(join(root, 'data', 'opencode'), { recursive: true });
+  const oc = new DatabaseSync(join(root, 'data', 'opencode', 'opencode.db'));
+  oc.exec('CREATE TABLE session (id text, parent_id text, directory text); CREATE TABLE message (id text, session_id text, time_created integer, data text); CREATE TABLE part (id text, message_id text, session_id text, time_created integer, data text)');
+  const T = Date.parse('2026-12-05T10:00:00.000Z');
+  oc.prepare('INSERT INTO session VALUES (?, ?, ?)').run('ses_a', null, '/w/alpha');
+  oc.prepare('INSERT INTO session VALUES (?, ?, ?)').run('ses_b', 'ses_a', '/w/alpha');
+  const message = (id: string, session: string, at: number, data: object, parts: object[] = []) => {
+    oc.prepare('INSERT INTO message VALUES (?, ?, ?, ?)').run(id, session, T + at, JSON.stringify(data));
+    for (const [i, part] of parts.entries()) oc.prepare('INSERT INTO part VALUES (?, ?, ?, ?, ?)').run(`${id}-${i}`, id, session, T + at + i, JSON.stringify(part));
+  };
+  const said = (agent: string, input: number, output: number, reasoning: number, read: number, write: number) => ({ role: 'assistant', agent, modelID: 'vendor/model-1', tokens: { input, output, reasoning, cache: { read, write } } });
+  const tool = (called: string, input: object, start: number, end: number, more: object = {}) => ({ type: 'tool', tool: called, callID: `c-${start}`, state: { status: 'completed', input, output: 'MARKER', time: { start: T + start, end: T + end }, ...more } });
+  message('m1', 'ses_a', 0, { role: 'user', agent: 'build' }, [{ type: 'text', text: 'MARKER' }]);
+  message('m2', 'ses_a', 1000, said('build', 10, 4, 1, 100, 0), [tool('skill', { name: 'tdd' }, 2000, 3000)]);
+  message('m3', 'ses_a', 4000, said('build', 21, 6, 0, 200, 3), [tool('task', { subagent_type: 'explore', prompt: 'MARKER' }, 5000, 9000, { metadata: { sessionId: 'ses_b' } }), tool('bash', { command: 'MARKER' }, 5000, 5500, { status: 'error' })]);
+  message('n1', 'ses_b', 6000, { role: 'user', agent: 'explore' });
+  message('n2', 'ses_b', 6500, said('explore', 7, 2, 0, 50, 0));
+  // The subagent resumed by a second call.
+  message('m4', 'ses_a', 20_000, said('build', 0, 0, 0, 0, 0), [tool('task', { subagent_type: 'explore' }, 20_000, 21_000, { metadata: { sessionId: 'ses_b' } })]);
+  message('n3', 'ses_b', 20_500, said('explore', 0, 0, 0, 0, 0));
+  oc.close();
+
+  const r = spawn(ON, ['--agent', 'opencode'], { XDG_DATA_HOME: join(root, 'data') });
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /MARKER|\/w\//);
+  const report = reportOf(r.stdout);
+  assert.deepEqual(rows(report), {
+    usage: [
+      'opencode -w-alpha ses_a 2026-12-05 skill tdd 1 0',
+      'opencode -w-alpha ses_a 2026-12-05 subagent explore 2 0',
+      'opencode -w-alpha ses_a 2026-12-05 tool bash 1 1',
+      'opencode -w-alpha ses_a 2026-12-05 tool skill 1 0',
+      'opencode -w-alpha ses_a 2026-12-05 tool task 2 0',
+    ],
+    tokens: ['opencode -w-alpha ses_a 2026-12-05 vendor/model-1 31 11 3 300', 'opencode -w-alpha ses_a 2026-12-05 vendor/model-1 subagent 7 2 0 50'],
+  });
+  assert.deepEqual(report.usage.map((u) => [u.name, u.wall_ms, u.input_tokens, u.output_tokens]), [['tdd', 18_000, 21, 6], ['explore', 5000, 7, 2], ['bash', 500, 10, 3], ['skill', 1000, 10, 5], ['task', 5000, 11, 3]]);
+});
+
+// A Claude Code session with a skill, an MCP tool and a background subagent of plugins, and one skill of its own.
+function pluginSession() {
+  const root = mkdtempSync(join(tmpdir(), 'scan-plugin-'));
+  const project = join(root, 'claude', 'projects', '-w-alpha'), state = join(root, 'state', 'cedarloom');
+  mkdirSync(join(project, 's1', 'subagents'), { recursive: true });
+  mkdirSync(join(state, 'inventories'), { recursive: true });
+  const jsonl = (items: object[]) => items.map((e) => `${JSON.stringify(e)}\n`).join('');
+  const at = (time: string) => `2026-12-01T${time}.000Z`;
+  const use = (id: string, called: string, input: object) => ({ type: 'tool_use', id, name: called, input });
+  const turn = (time: string, id: string, input_tokens: number, content: object[] = []) => ({ type: 'assistant', timestamp: at(time), message: { id, model: 'claude-opus-5-5', content, usage: { input_tokens, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } });
+  const result = (time: string, id: string, more: object = {}) => ({ type: 'user', timestamp: at(time), ...more, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
+  writeFileSync(join(project, 's1.jsonl'), jsonl([
+    turn('08:00:00', 'm1', 100, [use('t1', 'Skill', { skill: 'kit:plan' })]),
+    result('08:00:02', 't1'),
+    turn('08:00:10', 'm2', 40, [use('t2', 'mcp__plugin_kit_notes__search', {}), use('t3', 'mcp__wiki__read', {})]),
+    result('08:00:13', 't2'),
+    result('08:00:17', 't3'),
+    turn('08:00:20', 'm3', 10, [use('t4', 'Agent', { subagent_type: 'scan' })]),
+    result('08:00:21', 't4', { toolUseResult: { agentId: 'a1' } }),
+    // The wait for the next prompt is no skill's time, whatever else is recorded with it.
+    { type: 'queue-operation', operation: 'enqueue', timestamp: at('08:59:58') },
+    { type: 'queue-operation', operation: 'dequeue', timestamp: at('08:59:59') },
+    { type: 'user', timestamp: at('09:00:00'), message: { role: 'user', content: 'next' } },
+    turn('09:00:01', 'm4', 5, [use('t5', 'Skill', { skill: 'own' })]),
+    result('09:00:02', 't5'),
+    turn('09:00:06', 'm5', 3),
+  ]));
+  writeFileSync(join(project, 's1', 'subagents', 'agent-a1.jsonl'), jsonl([turn('08:00:22', 'n1', 30), turn('08:01:20', 'n2', 12)]));
+  const item = (name: string, plugin: string | null) => ({ name, source: 'user', plugin, version: null });
+  writeFileSync(join(state, 'inventories', 'abcdefabcdef.json'), JSON.stringify({ schema_version: 1, host: {}, plugins: [{ name: 'kit' }, { name: 'eyes' }], skills: [item('own', null)], agents: [item('scan', 'eyes')], hooks: [], mcp_servers: [{ name: 'wiki', plugin: 'eyes' }], unread: [] }));
+  writeFileSync(join(state, 'sessions.jsonl'), jsonl([{ session: 's1', repo: null, inventory: 'abcdefabcdef' }]));
+  return { root, env: { CLAUDE_CONFIG_DIR: join(root, 'claude'), XDG_STATE_HOME: join(root, 'state') } };
+}
+
+test('scan attribution: each skill, subagent and MCP tool names its plugin and its time', () => {
+  const { env } = pluginSession();
+  const r = spawn(ON, ['--agent', 'claude'], env);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(reportOf(r.stdout).usage.map((u) => [u.kind, u.name, u.plugin, u.mcp_server, u.wall_ms]), [
+    ['skill', 'kit:plan', 'kit', undefined, 19_000],
+    ['skill', 'own', null, undefined, 4000],
+    ['subagent', 'scan', 'eyes', undefined, 60_000],
+    ['tool', 'Agent', null, undefined, 1000],
+    ['tool', 'Skill', null, undefined, 3000],
+    ['tool', 'mcp__plugin_kit_notes__search', 'kit', 'plugin_kit_notes', 3000],
+    ['tool', 'mcp__wiki__read', 'eyes', 'wiki', 7000],
+  ]);
+});
+
+test('scan attribution: an MCP tool of a plugin with an underscore in its name is that plugin\'s, and none of an unknown one', () => {
+  const setup = (...names: string[]) => ({ plugins: names.map((name) => ({ name, marketplace: null, scope: 'user' as const, version: null, enabled: true })), skills: [], agents: [], mcp_servers: [] });
+  assert.equal(pluginOf('claude', 'tool', 'mcp__plugin_my_tools_notes__search', setup('my', 'my_tools')), 'my_tools');
+  assert.equal(pluginOf('claude', 'tool', 'mcp__plugin_foo_notes__search', setup('kit')), null);
+  assert.equal(pluginOf('claude', 'tool', 'mcp__plugin_foo_notes__search', undefined), 'foo');
+});
+
+test('scan --by: the tokens of the groups sum to the session\'s, each token in one group', () => {
+  const { env } = pluginSession();
+  const by = (group: string) => {
+    const r = spawn(ON, ['--agent', 'claude', '--by', group], env);
+    assert.equal(r.status, 0, r.stderr);
+    return reportOf(r.stdout).groups!.map((g) => [g.name, g.input_tokens, g.wall_ms]);
+  };
+  // 200 tokens in all: 158 of the session, 42 of its subagent.
+  assert.deepEqual(by('model'), [['claude-opus-5-5', 200, null]]);
+  assert.deepEqual(by('inventory'), [['abcdefabcdef', 200, 14_000]]);
+  assert.deepEqual(by('skill'), [[null, 147, null], ['kit:plan', 50, 19_000], ['own', 3, 4000]]);
+  assert.deepEqual(by('subagent'), [[null, 158, null], ['scan', 42, 60_000]]);
+  assert.deepEqual(by('mcp'), [[null, 160, null], ['plugin_kit_notes', 20, 3000], ['wiki', 20, 7000]]);
+  assert.deepEqual(by('plugin'), [[null, 108, null], ['eyes', 62, 67_000], ['kit', 30, 22_000]]);
+  const refused = spawn(ON, ['--by', 'tool'], env);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /^scan: --by takes plugin, skill, subagent, mcp, model, account, inventory, not tool$/m);
 });

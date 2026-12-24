@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { parses, setup } from './fixtures.mts';
+import { fakeCcusage, parses, setup } from './fixtures.mts';
 
 test('tasks: its arguments, and the wrong ones refused', async () => {
   await parses([
@@ -40,4 +40,17 @@ test('cli: tasks prints the watcher\'s task records, and a refused --since exits
   }
   assert.equal(JSON.parse(cli('tasks', '--json', '--created-by', 'unknown').stdout).length, 1);
   assert.deepEqual(JSON.parse(cli('tasks', '--json', '--created-by', 'team').stdout), []);
+});
+
+test('cli: tasks --json gives each job and task its cost: its own session\'s, a reviewer\'s at the average of its model', () => {
+  const { home, cli } = setup('{}');
+  mkdirSync(join(home, 'state', 'cedarloom', 'watcher'), { recursive: true });
+  const row = (agent: string, model: string, reviewer: boolean, input_tokens: number) => ({ agent, model, account: null, subagent: false, reviewer, input_tokens, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 });
+  const ended = (issue: number, tokens: object[]) => ({ event: 'ended', at: '2026-12-01T10:00:00.000Z', repo: 'o/r', issue, pr: null, job: `j${issue}`, kind: 'build', start: '2026-12-01T09:00:00.000Z', exitAt: null, active: 1, waits: {}, ownerWaits: [], outcome: 'failed', sessionProvider: 'plain', agent: 'claude', model: null, effort: null, sessions: [`s${issue}`], calls: null, tokens });
+  writeFileSync(join(home, 'state', 'cedarloom', 'watcher', 'tasks.jsonl'), [ended(5, [row('claude', 'opus', false, 100), row('antigravity', 'gemini-high', true, 30)]), ended(6, [row('claude', 'new', false, 10)])].map((e) => `${JSON.stringify(e)}\n`).join(''));
+  const session = (sessionId: string, modelName: string, cost: number, inputTokens: number) => ({ sessionId, modelBreakdowns: [{ modelName, cost, inputTokens }] });
+  const out = cli.env(fakeCcusage(home, { claude: [session('s5', 'opus', 2, 200), session('other', 'opus', 90, 100)], antigravity: [session('r', 'gemini', 1, 10)] }))('tasks', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  // 100 tokens at 2 / 200 and 30 at 1 / 10; no session ran on the model new.
+  assert.deepEqual(JSON.parse(out.stdout).map((t: { issue: number; cost_usd: unknown; jobs: { cost_usd: unknown }[] }) => [t.issue, t.cost_usd, t.jobs.map((j) => j.cost_usd)]), [[5, 4, [4]], [6, null, [null]]]);
 });
