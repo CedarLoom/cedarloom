@@ -12,10 +12,10 @@ process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
-// acme is switched off but acme/api switched back on, beta is on but beta/off switched off, and o/off is a switched-off repository.
+// acme is off but acme/api is not, beta is watched but beta/off is off, and o/off is off.
 writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: {
-  owners: { acme: { enabled: false, repos: { 'acme/api': { enabled: true } } }, beta: { repos: { 'beta/off': { enabled: false } } } },
-  repos: { 'o/off': { enabled: false }, 'o/on': {} },
+  owners: { acme: { workMode: 'off', repos: { 'acme/api': { workMode: 'build' } } }, beta: { repos: { 'beta/off': { workMode: 'off' } } } },
+  repos: { 'o/off': { workMode: 'off' }, 'o/on': {} },
 } }));
 
 // gh: o/off has no open pull request and its #7 merged, with no runs, texts or labels; every other call fails, so no polled repository gets past its login read.
@@ -43,7 +43,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'done', result:
 `);
 const { cycle } = await import('../src/poll/cycle.mts');
 
-test('watcher poll: a switched-off repository is not polled, a switched-on one under a switched-off owner is, and the switched-off one\'s merged pull request frees its job', () => {
+test('watcher poll: a repository of work mode off is not polled, one with another mode under an owner of work mode off is, and the off one\'s merged pull request frees its job', () => {
   writeFileSync(calls, '');
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'j', sessionProvider: providerScript, repo: 'o/off', branch: 'feat/5-x', issue: 5, pr: 7, started: '2026-12-09T00:00:00Z', handled: true }]));
   const listed = (name: string) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE' });

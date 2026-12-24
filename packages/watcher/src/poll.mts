@@ -2,8 +2,9 @@
 // jobs, review requests, count comments and merges, its security alerts, plans and reverts, and the tasks its closed pull requests end.
 import { levelFor } from '@cedarloom/config/config';
 import { budget, unguarded } from '@cedarloom/providers/registry';
+import { modeOf } from '@cedarloom/shared/order';
 import { authorLogin, writers } from '@cedarloom/shared/precheck';
-import { cloneOf, isPaused, labelsOf, log, message, note, type Poll, repoConfig, repositoryOf } from './common.mts';
+import { cloneOf, labelsOf, log, message, note, type Poll, repoConfig, repositoryOf } from './common.mts';
 import { ownerListsOf } from './merge/land.mts';
 import { ownersOf } from './merge/reviewers.mts';
 import { pollRed } from './poll/default-branch.mts';
@@ -66,9 +67,10 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // A bot's pull request while the App bot login is not read this poll: it may be the App's.
   const appUnread = (pr: Pr) => cfg.providers.repository === 'github' && poll.appBot === undefined && authorLogin(pr.author?.login).endsWith('[bot]');
   const mergers = [poll.self ?? '', ...(repoBot ? [repoBot] : []), ...cfg.trustedAuthors, ...owners];
-  const paused = isPaused(cfg, repo);
-  const red = pollRed({ repo, poll, prs, base, defaultHead, cfg, configRead, clone, owners, paused }, pushOnly);
-  const r: RepoPoll = { repo, poll, names, prs, scoped, queued, alertsDue, issuesDue, configRead, base, defaultHead, codeowners, providers, cfg, clone, writes, owners, repoBot, appUnread, mergers, paused, ...red, ...branchReads(repo, poll, read), ...sessionReads(repo, path, names, poll), merged: false, updated: false, mergedNumbers: new Set() };
+  // From the config the triggers read too, so one poll never mixes two modes; a poll that reads none of the repository has its mode too.
+  const mode = modeOf(cfg.watch, repo), watchOnly = mode === 'watch';
+  const red = pollRed({ repo, poll, prs, base, defaultHead, cfg, configRead, clone, owners, watchOnly }, pushOnly);
+  const r: RepoPoll = { repo, poll, names, prs, scoped, queued, alertsDue, issuesDue, configRead, base, defaultHead, codeowners, providers, cfg, clone, writes, owners, repoBot, appUnread, mergers, mode, watchOnly, ...red, ...branchReads(repo, poll, read), ...sessionReads(repo, path, names, poll), merged: false, updated: false, mergedNumbers: new Set() };
   endPullNotes(r);
   for (const pr of prs) {
     // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.

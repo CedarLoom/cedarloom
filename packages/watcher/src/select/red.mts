@@ -1,7 +1,7 @@
 // A red default branch: its failed runs and their logs, the fix that repairs it (an adopted pull request or a flow run), the note that
 // says so and, once the fix is used up, the owner's step; and the owner issues of failed scheduled and deploy runs (pollWorkflows).
 import type { Selected } from '@cedarloom/config/flow-select';
-import { inActiveHours, triggerState } from '@cedarloom/config/triggers';
+import { inActiveHours, inMode, triggerState } from '@cedarloom/config/triggers';
 import { FlowValidationError } from '@cedarloom/config/flow';
 import type { CiRun } from '@cedarloom/contracts/tracker';
 import { readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
@@ -12,7 +12,7 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost } from '@cedarloom/shared/thread';
 import { branchKey, COMMIT, type Config, log, type Memory, message, namesOf, note, noteHeld, notes, own, type Poll, repositoryOf, rerunRecorded, rerunRefused, rerunsOf, trackerOf } from '../common.mts';
 import { ownerIssue } from '../ends.mts';
-import { fenced, PAUSED } from '../merge/comments.mts';
+import { fenced } from '../merge/comments.mts';
 import { hostedCandidates } from '../model-servers.mts';
 import type { Pr } from '../records/pull-request.mts';
 import { type FlowHooks, RERUN_ASKED } from '../runs/facts.mts';
@@ -115,9 +115,10 @@ const ownerStepOf = (repo: string, base: string, poll: Poll) => {
     end: () => { if (notes.get(at.toLowerCase())?.hold === 'owner') note(poll, at, 'no fix of yours is asked for now'); },
   };
 };
-// The fix of repo's default branch base, red at oid (its entry in poll.red) with the failed checks failed. Runs that failed outside the
+// The fix of repo's default branch base, red at oid (its entry in poll.red) with the failed checks failed. While the repository is in work mode
+// watch, only the note of the red branch (redLine), which says so. Runs that failed outside the
 // code only are rerun once: the runs are read until that is decided, and a rerun still running decides whether the commit stays red.
-// Then the note of the red branch (redLine), which says what the watcher does: while the repository is paused, nothing; when an open
+// Then the note of the red branch (redLine), which says what the watcher does: when an open
 // pull request already fixes oid (adoptRed), it adopts it as the fix instead of starting a worker, and drops it again if it fails a
 // check or closes; a pull request whose head could not be compared with oid defers the fix to the next poll and keeps the adopted one
 // for it; while the trigger red-main is off, nothing but the owner's step (ownerStepOf), and outside its activeHours it waits; when no
@@ -125,12 +126,18 @@ const ownerStepOf = (repo: string, base: string, poll: Poll) => {
 // the trigger's flow, flow.select or flow.default gives (pickFlow) at RED_RISK, on the red task (redTask), once the fix of an earlier red commit has ended and its pull request
 // is closed, queued first in the start order (startAll); a fix without room holds every start after it (admitted). fixes: the
 // repository's red fix runs, oldest first, each with the commit it fixes. Returns the number of the pull request adopted as the fix in this poll, which alone passes the red hold, or null.
-export function fixRed(repo: string, base: string, oid: string, failed: string[] | null | undefined, clone: () => string, cfg: Config, paused: boolean, prs: Pr[], owners: string[], fixes: RedFix[], poll: Poll, hooks: FlowHooks): number | null {
+export function fixRed(repo: string, base: string, oid: string, failed: string[] | null | undefined, clone: () => string, cfg: Config, watchOnly: boolean, prs: Pr[], owners: string[], fixes: RedFix[], poll: Poll, hooks: FlowHooks): number | null {
   const build = cfg.models.levels?.build[RED_RISK] ?? cfg.models.build;
   const at = `${repo} ${base}`;
   const step = ownerStepOf(repo, base, poll);
   const red = redLine(oid, failed);
   const mark = poll.red.get(repo.toLowerCase()) ?? { oid };
+  if (watchOnly) {
+    delete mark.adopted;
+    step.end();
+    noteHeld(poll, at, `${red}, no fix: ${inMode('watch')}`, 'merges');
+    return null;
+  }
   if (!mark.checked) {
     // The step may still name an earlier red commit.
     step.end();
@@ -147,12 +154,6 @@ export function fixRed(repo: string, base: string, oid: string, failed: string[]
     if (rerunning) { noteHeld(poll, at, `${red}, a rerun runs`, 'merges'); return null; }
     if (reran.length) { log(`${at}: ${red}, reran ${reran.map((r) => `${r.name} (${r.id})`).join(', ')}: the runs failed outside the code`, 'info', 'merges'); return null; }
     mark.checked = true;
-  }
-  if (paused) {
-    delete mark.adopted;
-    step.end();
-    noteHeld(poll, at, `${red}, no fix: ${PAUSED}`, 'merges');
-    return null;
   }
   // Whether a pull request's head was not compared with oid in this poll: not known to contain it, nor known not to.
   let unknown = false;

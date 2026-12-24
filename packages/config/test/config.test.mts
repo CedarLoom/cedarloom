@@ -430,11 +430,10 @@ void test('config: merge is on only where the owner turns it on and no layer tur
   assert.deepEqual(trusted({ trustedAuthors: ['coderabbitai[bot]', 'dependabot[bot]'], ...local({ trustedAuthors: ['renovate[bot]'] }) }, { trustedAuthors: ['coderabbitai[bot]', 'app[bot]'] }), ['coderabbitai[bot]', 'dependabot[bot]', 'renovate[bot]', 'app[bot]']);
   assert.equal(maxWorkers, 3);
   assert.equal(workerPermissionMode, 'acceptEdits');
-  assert.deepEqual(watch, { owners: {}, repos: { 'owner/repo': { path: '/srv/repo' } }, paused: [], cleanupTime: '03:00', logLevel: 'info', logDays: 90 });
-  // A switched-off owner with a priority and nested repository entries, one switched back on, and a switched-off repository of another owner.
-  const owners = { CedarLoom: { priority: 'low', enabled: false, repos: { 'CedarLoom/second-brain': { priority: 'high' }, 'CedarLoom/cedarloom': { priority: 'low', path: '/srv/cedarloom', enabled: true } } } };
-  assert.deepEqual(resolveConfig(setup({ user: { watch: { owners, repos: { 'acme/site': { priority: 'normal', enabled: false } } } } })).watch, { owners, repos: { 'acme/site': { priority: 'normal', enabled: false } }, paused: [], cleanupTime: '03:00', logLevel: 'info', logDays: 90 });
-  assert.deepEqual(resolveConfig(setup({ user: { watch: { paused: ['owner/repo'] } } })).watch.paused, ['owner/repo']);
+  assert.deepEqual(watch, { owners: {}, repos: { 'owner/repo': { path: '/srv/repo' } }, cleanupTime: '03:00', logLevel: 'info', logDays: 90 });
+  // An owner of work mode off with a priority and nested repository entries, one with a mode of its own, and a repository of another owner of work mode off.
+  const owners = { CedarLoom: { priority: 'low', workMode: 'off', repos: { 'CedarLoom/second-brain': { priority: 'high' }, 'CedarLoom/cedarloom': { priority: 'low', path: '/srv/cedarloom', workMode: 'build' } } } };
+  assert.deepEqual(resolveConfig(setup({ user: { watch: { owners, repos: { 'acme/site': { priority: 'normal', workMode: 'off' } } } } })).watch, { owners, repos: { 'acme/site': { priority: 'normal', workMode: 'off' } }, cleanupTime: '03:00', logLevel: 'info', logDays: 90 });
   assert.equal(resolveConfig(setup()).maxWorkers, 'auto');
   assert.equal(resolveConfig(setup()).workerPermissionMode, 'auto');
   assert.equal(resolveConfig(setup()).session, 'plain');
@@ -474,10 +473,9 @@ void test('config: merge is on only where the owner turns it on and no layer tur
     [{ user: { watch: { owners: { owner: { priority: 'urgent' } } } } }, /watch\.owners\["owner"\]\.priority: must be one of high, normal, low/],
     [{ user: { watch: { owners: { owner: { repos: { 'owner/repo': { priority: 'off' } } } } } } }, /watch\.owners\["owner"\]\.repos\["owner\/repo"\]\.priority: must be one of high, normal, low/],
     [{ user: { watch: { owners: { owner: { repos: { 'other/repo': {} } } } } } }, /watch\.owners\["owner"\]\.repos\["other\/repo"\]: not a repository of owner/],
-    [{ user: { watch: { repos: { 'owner/repo': { enabled: 'no' } } } } }, /watch\.repos\["owner\/repo"\]\.enabled: must be true or false/],
+    [{ user: { watch: { repos: { 'owner/repo': { workMode: 'pause' } } } } }, /watch\.repos\["owner\/repo"\]\.workMode: must be one of off, watch, fix, build/],
     [{ user: { watch: { owners: { owner: {} }, repos: { 'Owner/repo': {} } } } }, /watch\.repos\["Owner\/repo"\]: its owner is in watch\.owners, put it under watch\.owners\["Owner"\]\.repos/],
     [{ user: { watch: { owners: ['owner'] } } }, /watch\.owners: must be an object keyed by GitHub user or organization login/],
-    ...[['owner'], ['owner/repo', 'Owner/Repo'], ['owner/repo.git']].map((paused) => [{ user: { watch: { paused } } }, /watch\.paused: must be a list of repositories as owner\/repo, without \.git, each once/]),
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 

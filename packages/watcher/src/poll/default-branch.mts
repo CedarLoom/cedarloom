@@ -8,7 +8,7 @@ import { fixRed, markRed, type RedFix, redLine, redRun } from '../select/red.mts
 import { isRed } from '../watch.mts';
 import type { RepoPoll, RepoRead } from './repo.mts';
 
-type RedInput = Pick<RepoPoll, 'repo' | 'poll' | 'prs' | 'base' | 'defaultHead' | 'cfg' | 'configRead' | 'clone' | 'owners' | 'paused'>;
+type RedInput = Pick<RepoPoll, 'repo' | 'poll' | 'prs' | 'base' | 'defaultHead' | 'cfg' | 'configRead' | 'clone' | 'owners' | 'watchOnly'>;
 // Notes the state of the default branch's checks: a failed push-only run, and a branch no longer red.
 function noteDefaultBranch({ repo, base, defaultHead, configRead, poll }: RedInput, pushOnly: RepoRead['pushOnly'], red: string | null) {
   // A failed push-only run on the newest commit holds no merge and starts no fix: it is one owner step (cedarloom todo), said
@@ -26,7 +26,7 @@ function noteDefaultBranch({ repo, base, defaultHead, configRead, poll }: RedInp
 // The default branch while it is red: its commit, the pull request whose own fix the watcher adopted, and the branches of its red fix runs.
 export type RedBranch = { red: string | null; adoptedRed: number | null; redFixes: string[] };
 export function pollRed(r: RedInput, pushOnly: RepoRead['pushOnly']): RedBranch {
-  const { repo, poll, prs, base, defaultHead, cfg, configRead, clone, owners, paused } = r;
+  const { repo, poll, prs, base, defaultHead, cfg, configRead, clone, owners, watchOnly } = r;
   // A red default branch holds every merge but its fixes' (decide), and gets one fix flow run per red commit (fixRed), first in the start
   // order. A red fix's run of the commit, or its entry in red, keeps it to one, also across a restart.
   const red = defaultHead && isRed(defaultHead) ? defaultHead.oid : null;
@@ -43,7 +43,7 @@ export function pollRed(r: RedInput, pushOnly: RepoRead['pushOnly']): RedBranch 
   }).sort((a, b) => (a.run.startedAt ?? '').localeCompare(b.run.startedAt ?? ''));
   if (red !== null && !poll.red.get(repo.toLowerCase())?.fixed && !redFixRuns.some((f) => f.red.oid === red)) {
     if (redUnread !== undefined) noteHeld(poll, `${repo} ${base}`, `${redLine(red, defaultHead?.failed)}, fix not started: ${redUnread}`, 'merges', 'error');
-    else try { adoptedRed = fixRed(repo, base, red, defaultHead?.failed, clone, cfg, paused, prs, owners, redFixRuns, poll, flowHooks); } catch (e) { noteHeld(poll, `${repo} ${base}`, `${redLine(red, defaultHead?.failed)}, fix not started: ${message(e)}`, 'merges', 'error'); }
+    else try { adoptedRed = fixRed(repo, base, red, defaultHead?.failed, clone, cfg, watchOnly, prs, owners, redFixRuns, poll, flowHooks); } catch (e) { noteHeld(poll, `${repo} ${base}`, `${redLine(red, defaultHead?.failed)}, fix not started: ${message(e)}`, 'merges', 'error'); }
   }
   // The fix flow run a red commit has says how it goes, and once it is used up, the owner's step (redRun); a branch no longer red ends it.
   else if (configRead) redRun(repo, base, defaultHead, redFixRuns, prs, poll);

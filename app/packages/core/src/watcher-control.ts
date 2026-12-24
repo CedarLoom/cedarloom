@@ -67,7 +67,7 @@ export const NeedsOwner = z.strictObject({
 export type NeedsOwner = z.infer<typeof NeedsOwner>;
 
 /**
- * The repositories the watcher polls, which `cedarloom pause` and `resume` act on, whether each is paused and the real
+ * The repositories the watcher polls, whether each is paused, in work mode watch, and the real
  * path of its clone, the top folder of a Git working tree where Settings acts, null without one; a warning
  * when an owner's repositories could not be listed.
  */
