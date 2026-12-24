@@ -31,18 +31,22 @@ function readsOf(repo: string, poll: Poll) {
   if (alertsDue) read(() => workflowReads(repo, base));
   if (alertsDue && cfg.alerts.enabled) for (const kind of ALERT_KINDS) read(() => repositoryOf(repo).alerts(repo, kind));
 }
-// Reads ahead for repos and gives them in the order of their turns: as listed, those with a slow read last.
+// The repositories read ahead before their turns come: few, so an answer is still fresh in its turn.
+const GROUP = 8;
+// Gives repos in the order of their turns, as listed, those with slow reads last; reads ahead for each group as its first turn comes.
 // shortcut: repositories on GitHub alone; the others read in their turns until their providers' calls go through one gate too.
-export function readAhead<R extends [string, ...unknown[]]>(poll: Poll, repos: R[]): R[] {
-  const onGithub = repos.filter(([repo]) => { try { return Object.values(namesOf(repo)).every((name) => name === 'github'); } catch { return false; } });
-  // One repository alone has nothing to read beside.
-  if (onGithub.length < 2) return repos;
-  try {
-    const slow = budget.ahead.read(onGithub.map(([repo]) => ({ repo, reads: () => readsOf(repo, poll) })));
-    return [...repos.filter(([repo]) => !slow.has(repo)), ...repos.filter(([repo]) => slow.has(repo))];
-  } catch (e) {
-    budget.ahead.clear();
-    note(poll, 'reads ahead', `none, each repository reads in its turn: ${message(e)}`, 'warn');
-    return repos;
+export function* readAhead<R extends [string, ...unknown[]]>(poll: Poll, repos: R[]): Generator<R> {
+  const onGithub = ([repo]: R) => { try { return Object.values(namesOf(repo)).every((name) => name === 'github'); } catch { return false; } };
+  const last: R[] = [];
+  for (let i = 0; i < repos.length; i += GROUP) {
+    const group = repos.slice(i, i + GROUP), asks = group.filter(onGithub).map(([repo]) => ({ repo, reads: () => readsOf(repo, poll) }));
+    let slow = new Set<string>();
+    // One repository alone has nothing to read beside.
+    if (asks.length > 1) try { slow = budget.ahead.read(asks); } catch (e) {
+      budget.ahead.clear();
+      note(poll, 'reads ahead', `none, each repository reads in its turn: ${message(e)}`, 'warn');
+    }
+    for (const entry of group) if (slow.has(entry[0])) last.push(entry); else yield entry;
   }
+  yield* last;
 }

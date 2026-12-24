@@ -5,8 +5,8 @@ import { MessageChannel, type MessagePort, receiveMessageOnPort, Worker } from '
 
 // The repositories read at once: GitHub asks for few calls at a time (https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api).
 const AT_ONCE = 4;
-// A read that runs this long holds up no other repository: its own takes its turn last.
-const SLOW = 10_000;
+// A repository whose reads take this long holds up no other one: no further read goes out for it, and it takes its turn last.
+const SLOW = 15_000;
 // An older answer is not used, but read again.
 const FRESH = 60_000;
 // Past gh's own time limit (120 s): a thread that does not answer by then is given up.
@@ -21,6 +21,7 @@ type Thread = { worker: Worker; port: MessagePort; read?: Read | undefined };
 // reads: every read of repo, through the budget, each caught on its own. It runs again after each round of answers, until none is missing.
 export type Ahead = { repo: string; reads: () => void };
 
+// shortcut: a process that exits waits for a call that runs, up to its time limit, as it does for one of its own; run gh with execFile once that delays a stop too long.
 // The code of a thread. It runs from its source, as http-worker.mts serve does, so it uses nothing from outside its own body.
 function serve(): void {
   const { port, done } = process.getBuiltinModule('node:worker_threads').workerData as WorkerData;
@@ -54,7 +55,7 @@ export function readsAhead(pass: (args: string[]) => Command, ended: (error?: un
   const done = new Int32Array(new SharedArrayBuffer(4));
   const threads: Thread[] = [];
   const kept = new Map<string, Read>();
-  let repos: string[] = [];
+  const repos = new Set<string>();
   let planned: string[][] | undefined;
   const started = (): Thread => {
     const { port1: port, port2 } = new MessageChannel();
@@ -92,12 +93,12 @@ export function readsAhead(pass: (args: string[]) => Command, ended: (error?: un
       Atomics.wait(done, 0, seen, left);
     }
   };
-  const clear = () => { kept.clear(); };
-  // Reads each of asks, one call at a time for each repository, and gives the repositories (as asked) with a read still running.
+  const clear = () => { kept.clear(); repos.clear(); };
+  // Reads each of asks, one call at a time for each repository, and gives the slow repositories (as asked).
   const read = (asks: Ahead[]): Set<string> => {
-    clear();
-    repos = asks.map((a) => a.repo.toLowerCase());
-    const todo = asks.map((ask) => ({ ...ask, wanted: [] as string[][] }));
+    for (const { repo } of asks) repos.add(repo.toLowerCase());
+    const todo = asks.map((ask) => ({ ...ask, wanted: [] as string[][], since: 0 }));
+    const slow = new Set<string>();
     const running = new Map<Read, (typeof todo)[number]>();
     for (;;) {
       while (todo.length && threads.filter((t) => t.read).length < AT_ONCE) {
@@ -117,10 +118,16 @@ export function readsAhead(pass: (args: string[]) => Command, ended: (error?: un
         port.postMessage(command);
         thread.read = { repo: next.repo.toLowerCase(), at: Date.now() };
         kept.set(keyOf(args), thread.read);
+        next.since ||= thread.read.at;
         running.set(thread.read, next);
       }
-      if (!running.size || !takeIn(Math.max(...[...running.keys()].map((r) => r.at)) + SLOW)) return new Set([...running.values()].map((r) => r.repo));
-      for (const [r, ask] of running) if (r.answer) { running.delete(r); todo.unshift(ask); }
+      if (!running.size || !takeIn(Math.max(...[...running.values()].map((ask) => ask.since)) + SLOW)) return new Set([...slow, ...[...running.values()].map((ask) => ask.repo)]);
+      for (const [r, ask] of running) {
+        if (!r.answer) continue;
+        running.delete(r);
+        if (Date.now() - ask.since > SLOW) slow.add(ask.repo);
+        else todo.unshift(ask);
+      }
     }
   };
   // The answer kept for a call, once; undefined where the call must go out itself. A write drops the answers of each repository it
@@ -136,16 +143,17 @@ export function readsAhead(pass: (args: string[]) => Command, ended: (error?: un
     }
     if (!reads) {
       if (args[0] === 'label' && args[1] === 'create') return undefined;
-      const text = args.join(' ').toLowerCase(), named = repos.filter((repo) => text.includes(repo));
+      const text = args.join(' ').toLowerCase(), named = [...repos].filter((repo) => text.includes(repo));
       for (const [k, r] of kept) if (!named.length || named.includes(r.repo)) kept.delete(k);
       return undefined;
     }
     const known = kept.get(key);
     if (!known) return undefined;
     kept.delete(key);
+    if (known.answer && Date.now() - known.at > FRESH) return undefined;
     while (!known.answer) takeIn(known.at + GIVE_UP);
     // An unchanged page says nothing to a caller that kept no earlier answer.
-    if (Date.now() - known.at > FRESH || ('error' in known.answer && unchanged(known.answer.error) && !args.some(isEtag))) return undefined;
+    if ('error' in known.answer && unchanged(known.answer.error) && !args.some(isEtag)) return undefined;
     return given(known.answer);
   };
   return { read, clear, answer, planning: () => planned !== undefined };
