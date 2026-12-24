@@ -24,7 +24,7 @@ const { triggerCursor } = await import('../src/trigger-state.mts');
 
 // The resolved config of o/r with the user's triggers and the rest of user.
 const configure = (triggers: Record<string, object>, user: { flow?: object; [key: string]: unknown } = {}) => {
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...user, flow: { ...user.flow, triggers } }));
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/r': { workMode: 'build' } } }, ...user, flow: { ...user.flow, triggers } }));
   return resolveConfig({ project: null, repo: 'o/r' });
 };
 // Times in minutes from a fixed time: the tests run at the poll's simulated time, never the real clock.

@@ -825,6 +825,7 @@
           "checks": ["Checks"],
           "merge": ["Merge state"],
           "note": ["Note"],
+          "work_mode": ["Work mode"],
           "merged": ["Merged"],
           "time": ["Time"],
           "position": ["Position"],
@@ -864,7 +865,6 @@
           "build": ["Build"],
           "follow_up": ["Follow-up"],
           "conflict": ["Conflict"],
-          "configuration": ["Configuration"],
           "variant": ["Variant"],
           "version": ["CedarLoom version"],
           "pass_at_k": ["pass@k"],
@@ -951,6 +951,7 @@
           "clone": ["Clone"],
           "created_by": ["Created by"],
           "active": ["Active time"],
+          "configuration": ["Configuration"],
           "other": [["column"]]
         }
       ]
@@ -1505,7 +1506,6 @@
           "start": ["Start watcher"],
           "poll": ["Poll now"],
           "apply": ["Apply fix"],
-          "resume": ["Resume repository"],
           "cap": ["Double cap"],
           "other": [["label"]]
         }
@@ -1902,7 +1902,7 @@
           "overlap": ["Changes files a running worker changes"],
           "red_branch": ["Waits for a red default branch"],
           "rate_limit": ["GitHub rate limit"],
-          "paused": ["Paused"],
+          "paused": ["Held by the work mode"],
           "conflict_follow_up": ["A conflict follow-up runs"],
           "machine": ["Machine memory, processor, load or disk"],
           "usage": ["Usage room"],
@@ -3234,14 +3234,7 @@
       ]
     ],
     "ui.settings.unavailable": ["The local and project configs belong to a watched repository: pick one with a clone."],
-    "ui.shortcuts.command": [
-      ["command", "select", { "poll": ["Poll now"], "pause": ["Pause"], "resume": ["Resume"], "other": [["command"]] }]
-    ],
-    "ui.shortcuts.command-repo": [
-      ["command", "select", { "pause": ["Pause"], "resume": ["Resume"], "other": [["command"]] }],
-      " ",
-      ["repo"]
-    ],
+    "ui.shortcuts.command": [["command", "select", { "poll": ["Poll now"], "other": [["command"]] }]],
     "ui.shortcuts.list": ["Workers, coordinators and scheduled runs"],
     "ui.shortcuts.local": ["The buttons on this page change only the watcher on this machine."],
     "ui.shortcuts.logs": ["Last log lines"],
@@ -3250,7 +3243,6 @@
     "ui.shortcuts.open-report": ["Open the usage report"],
     "ui.shortcuts.report": ["Usage report"],
     "ui.shortcuts.repos": ["Watched repositories"],
-    "ui.shortcuts.state": [["paused", "select", { "true": ["Paused"], "other": ["Active"] }]],
     "ui.shortcuts.watcher": ["Watcher"],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.sidebar.link": [
@@ -3582,7 +3574,7 @@
         {
           "running": ["Running"],
           "starting": ["Starting"],
-          "paused": ["Paused"],
+          "watching": ["Watch only"],
           "failing": ["Checks failing"],
           "stale": ["Poll overdue"],
           "crashed": ["Crashed"],
@@ -3795,6 +3787,10 @@
     ],
     "ui.triggers.modal.project-hint": [
       "Project scope only narrows or disables an existing trigger. Omitted fields keep their current project override."
+    ],
+    "ui.triggers.mode": [
+      "Off in the repository's work mode ",
+      ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]
     ],
     "ui.triggers.models.add": ["Add a candidate"],
     "ui.triggers.narrow-time": ["Name a later or rarer time"],
@@ -4064,6 +4060,30 @@
           "other": [["work"]]
         }
       ]
+    ],
+    "ui.work-mode": [["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]],
+    "ui.work-mode.button": [
+      ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }],
+      ": work mode of ",
+      ["repo"]
+    ],
+    "ui.work-mode.does": [
+      [
+        "mode",
+        "select",
+        {
+          "off": ["Does nothing there; it leaves this list until cedarloom mode sets another mode"],
+          "watch": ["Shows it, starts and merges nothing"],
+          "fix": ["Fixes open pull requests, a red default branch and security alerts"],
+          "other": ["Builds new issues too"]
+        }
+      ]
+    ],
+    "ui.work-mode.set": [
+      "Set the work mode of ",
+      ["repo"],
+      " to ",
+      ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]
     ]
   }
 }

@@ -883,6 +883,7 @@
           "title": ["Titel"],
           "checks": ["Checks"],
           "merge": ["Merge-Status"],
+          "work_mode": ["Arbeitsmodus"],
           "note": ["Hinweis"],
           "merged": ["Gemergt"],
           "time": ["Zeit"],
@@ -923,7 +924,6 @@
           "build": ["Bau"],
           "follow_up": ["Nacharbeit"],
           "conflict": ["Konflikt"],
-          "configuration": ["Konfiguration"],
           "variant": ["Variante"],
           "version": ["CedarLoom-Version"],
           "pass_at_k": ["pass@k"],
@@ -1010,6 +1010,7 @@
           "clone": ["Clone"],
           "created_by": ["Erstellt von"],
           "active": ["Aktive Zeit"],
+          "configuration": ["Konfiguration"],
           "other": [["column"]]
         }
       ]
@@ -1599,7 +1600,6 @@
           "start": ["Watcher starten"],
           "poll": ["Jetzt abfragen"],
           "apply": ["Korrektur anwenden"],
-          "resume": ["Repository fortsetzen"],
           "cap": ["Limit verdoppeln"],
           "other": [["label"]]
         }
@@ -2021,7 +2021,7 @@
           "overlap": ["Ändert Dateien, die ein laufender Worker ändert"],
           "red_branch": ["Wartet auf einen roten Standardzweig"],
           "rate_limit": ["GitHub-Ratenlimit"],
-          "paused": ["Pausiert"],
+          "paused": ["Vom Arbeitsmodus gehalten"],
           "conflict_follow_up": ["Eine Konflikt-Nacharbeit läuft"],
           "machine": ["Speicher, Prozessor, Last oder Platte der Maschine"],
           "usage": ["Nutzungsspielraum"],
@@ -3453,18 +3453,7 @@
     "ui.settings.unavailable": [
       "Die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository: Wählen Sie eines mit Klon."
     ],
-    "ui.shortcuts.command": [
-      [
-        "command",
-        "select",
-        { "poll": ["Jetzt abfragen"], "pause": ["Pausieren"], "resume": ["Fortsetzen"], "other": [["command"]] }
-      ]
-    ],
-    "ui.shortcuts.command-repo": [
-      ["command", "select", { "pause": ["Pausieren"], "resume": ["Fortsetzen"], "other": [["command"]] }],
-      " ",
-      ["repo"]
-    ],
+    "ui.shortcuts.command": [["command", "select", { "poll": ["Jetzt abfragen"], "other": [["command"]] }]],
     "ui.shortcuts.list": ["Worker, Koordinatoren und geplante Läufe"],
     "ui.shortcuts.local": ["Die Schaltflächen auf dieser Seite ändern nur den Watcher auf diesem Rechner."],
     "ui.shortcuts.logs": ["Letzte Protokollzeilen"],
@@ -3473,7 +3462,6 @@
     "ui.shortcuts.open-report": ["Nutzungsbericht öffnen"],
     "ui.shortcuts.report": ["Nutzungsbericht"],
     "ui.shortcuts.repos": ["Beobachtete Repositorys"],
-    "ui.shortcuts.state": [["paused", "select", { "true": ["Pausiert"], "other": ["Aktiv"] }]],
     "ui.shortcuts.watcher": ["Watcher"],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
     "ui.sidebar.link": [
@@ -3818,7 +3806,7 @@
         {
           "running": ["Läuft"],
           "starting": ["Startet"],
-          "paused": ["Pausiert"],
+          "watching": ["Beobachtet nur"],
           "failing": ["Prüfungen scheitern"],
           "stale": ["Abfrage überfällig"],
           "crashed": ["Abgestürzt"],
@@ -4032,6 +4020,11 @@
     ],
     "ui.triggers.modal.project-hint": [
       "Die Projektebene schränkt bestehende Auslöser nur ein oder schaltet sie aus. Weggelassene Felder behalten ihre bisherige Projektüberschreibung."
+    ],
+    "ui.triggers.mode": [
+      "Aus im Arbeitsmodus ",
+      ["mode", "select", { "off": ["Aus"], "watch": ["Beobachten"], "fix": ["Reparieren"], "other": ["Bauen"] }],
+      " des Repositorys"
     ],
     "ui.triggers.models.add": ["Kandidat hinzufügen"],
     "ui.triggers.narrow-time": ["Eine spätere oder seltenere Zeit wählen"],
@@ -4323,6 +4316,33 @@
           "other": [["work"]]
         }
       ]
+    ],
+    "ui.work-mode": [
+      ["mode", "select", { "off": ["Aus"], "watch": ["Beobachten"], "fix": ["Reparieren"], "other": ["Bauen"] }]
+    ],
+    "ui.work-mode.button": [
+      ["mode", "select", { "off": ["Aus"], "watch": ["Beobachten"], "fix": ["Reparieren"], "other": ["Bauen"] }],
+      ": Arbeitsmodus von ",
+      ["repo"]
+    ],
+    "ui.work-mode.does": [
+      [
+        "mode",
+        "select",
+        {
+          "off": ["Tut dort nichts; es verlässt diese Liste, bis cedarloom mode einen anderen Modus setzt"],
+          "watch": ["Zeigt es, startet und mergt nichts"],
+          "fix": ["Repariert offene Pull Requests, einen roten Standardbranch und Sicherheitswarnungen"],
+          "other": ["Baut auch neue Issues"]
+        }
+      ]
+    ],
+    "ui.work-mode.set": [
+      "Arbeitsmodus von ",
+      ["repo"],
+      " auf ",
+      ["mode", "select", { "off": ["Aus"], "watch": ["Beobachten"], "fix": ["Reparieren"], "other": ["Bauen"] }],
+      " setzen"
     ]
   }
 }

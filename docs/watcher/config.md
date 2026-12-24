@@ -255,7 +255,7 @@ Each name is 1 to 50 characters, without a comma, a control character, a leading
 - `priority`: `"high"`, `"normal"` or `"low"`, the repository priority of the [start order](start-order.md#start-order); a repository's own beats its owner's, and without either it is `"normal"`.
 - `needsHuman`: `"always"`, `"elevated"`, `"critical"` or a name of `levels`, the repository's [needs human](#needs-human) level; a repository's own beats its owner's, and without either it is `"always"`.
 - `actions`: rows over that level's, per action ([Levels and actions](#levels-and-actions)); a repository's own go over its owner's, which go over the user config's top-level `actions`.
-- `workMode`: `"off"`, `"watch"`, `"fix"` or `"build"`, what the watcher does there ([Work mode](#work-mode)); a repository's own beats its owner's, and without either it is `"build"`.
+- `workMode`: `"off"`, `"watch"`, `"fix"` or `"build"`, what the watcher does there ([Work mode](#work-mode)); a repository's own beats its owner's, and without either it is `"fix"`: building is your choice.
 - `session`: `"plain"`, `"terminal"`, `"orca"` or `"<extension id>/<provider>"` ([Choose a provider](../providers/session.md#choose-a-provider)); a repository's own beats its owner's, and without either the top-level `session` applies. `terminalCommand` stays global. `cedarloom config show` prints the resolved provider per watched repository.
 - `maxWorkers` (1 to 64) and `maxOpenPullRequests` (1 to 1000): the owner's or the repository's [limits](start-order.md#limits-per-scope), else those of its priority.
 - `path`: the absolute path of the repository's clone, whose `origin` must name that repository; without it the watcher makes its own clone.
@@ -356,7 +356,7 @@ The rows of `dependencies`, `configEdits`, `dispatch`, `release`, `ready` and `p
 
 ## Work mode
 
-A watched repository is in one of four work modes, `workMode`: its own, else its owner's, else `build`. `cedarloom mode <owner | owner/repo> <mode>` sets it and wakes the watcher:
+A watched repository is in one of four work modes, `workMode`: its own, else its owner's, else `fix`. `cedarloom mode <owner | owner/repo> <mode>` sets it and wakes the watcher:
 
 | Mode | Follow-ups, conflicts, a red default branch, security alerts | Merges | New issues, queued issues, plans, your own triggers, scheduled runs | Shown |
 |---|---|---|---|---|

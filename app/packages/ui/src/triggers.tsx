@@ -189,6 +189,11 @@ const CardTitle = ({ id, row }: { id: string; row: TriggerRow }): ReactNode => (
     <StatusBadge kind="trigger" status={row.enabled ? 'on' : 'off'}>
       {text('ui.triggers.state', { state: row.enabled ? 'on' : 'off' })}
     </StatusBadge>
+    {row.workMode !== null && (
+      <Text span size="xs" c="dimmed">
+        {text('ui.triggers.mode', { mode: row.workMode })}
+      </Text>
+    )}
     {row.builtin && (
       <StatusBadge kind="trigger" status="builtin">
         {text('ui.triggers.builtin')}

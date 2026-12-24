@@ -29,7 +29,7 @@ test('cli: watch add and remove keep one entry per repository, under its owner o
   assert.deepEqual(doc, { watch: { owners: { acme: { repos: { 'acme/site': { path: '/srv/site' }, 'acme/api': { path: '/srv/api' } } } }, repos: {} } });
   assert.deepEqual(edit(doc, { name: 'watch remove', target: 'acme/site' }), { watch: { owners: { acme: { repos: { 'acme/site': { path: '/srv/site', workMode: 'off' }, 'acme/api': { path: '/srv/api' } } } }, repos: {} } });
   // Under an owner of work mode off, watch add gives the repository a mode of its own; any mode but off it keeps.
-  assert.deepEqual(edit({ watch: { owners: { acme: { workMode: 'off' } } } }, { name: 'watch add', target: 'acme/api' }), { watch: { owners: { acme: { workMode: 'off', repos: { 'acme/api': { workMode: 'build' } } } } } });
+  assert.deepEqual(edit({ watch: { owners: { acme: { workMode: 'off' } } } }, { name: 'watch add', target: 'acme/api' }), { watch: { owners: { acme: { workMode: 'off', repos: { 'acme/api': { workMode: 'fix' } } } } } });
   assert.throws(() => edit(doc, { name: 'watch add', target: 'other/x' }), /give the path of its clone, or watch its owner/);
   assert.deepEqual(edit(doc, { name: 'watch remove', target: 'acme' }), { watch: { owners: {}, repos: {} } });
 });
@@ -70,9 +70,9 @@ test('cli: watch list gives each repository its own merge from its default branc
   const out = list();
   assert.equal(out.status, 0, out.stderr);
   assert.deepEqual({ repos: JSON.parse(out.stdout).repos.map(({ repo, workMode, merge }: { repo: string; workMode: string; merge: boolean }) => ({ repo, workMode, merge })) }, { repos: [
-    { repo: 'acme/a', workMode: 'build', merge: false }, { repo: 'acme/b', workMode: 'build', merge: true }, { repo: 'acme/c', workMode: 'build', merge: false },
-    { repo: 'acme/d', workMode: 'build', merge: true }, { repo: 'acme/site', workMode: 'watch', merge: true }, { repo: 'o/gone', workMode: 'build', merge: true },
-    { repo: 'o/r', workMode: 'build', merge: false },
+    { repo: 'acme/a', workMode: 'fix', merge: false }, { repo: 'acme/b', workMode: 'fix', merge: true }, { repo: 'acme/c', workMode: 'fix', merge: false },
+    { repo: 'acme/d', workMode: 'fix', merge: true }, { repo: 'acme/site', workMode: 'watch', merge: true }, { repo: 'o/gone', workMode: 'fix', merge: true },
+    { repo: 'o/r', workMode: 'fix', merge: false },
   ] });
   // A file the host does not read ends the command.
   host.host({ ...data, unread: ['acme/b'] });
