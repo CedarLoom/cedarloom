@@ -208,6 +208,7 @@ const DOCUMENTS = [
   ['resources', () => ['resources', '--json']],
   ['resources-since', () => ['resources', '--json', '--since', '24h']],
   ['watch-list', () => ['watch', 'list', '--json']],
+  ['project', () => ['project', REPO, '--json']],
   ['logs', () => ['logs', '--json', '--since', '7d', '--level', 'info', '-n', '50']],
   ['choices', () => ['choices', '--json', '--since', '7d']],
   ['history', () => ['history', '--json', '--since', '7d']],

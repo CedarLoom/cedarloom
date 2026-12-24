@@ -138,11 +138,17 @@ const APP_CLONE = realpathSync.native(mkdtempSync(join(tmpdir(), 'app-')));
 mkdirSync(join(APP_CLONE, '.git'));
 afterAll(() => rmSync(APP_CLONE, { recursive: true }));
 const IN_APP = {
-  [LIST]: JSON.stringify({ repos: [{ repo: 'acme/app', paused: false, merge: true, clone: APP_CLONE, cloned: true }] }),
+  [LIST]: JSON.stringify({
+    repos: [{ repo: 'acme/app', workMode: 'build', merge: true, clone: APP_CLONE, cloned: true }],
+  }),
 };
 // What cedarloom watch list prints for acme/site, and the answer of GET /api/watcher/repos for it.
 const watching = (paused: boolean) =>
-  JSON.stringify({ repos: [{ repo: 'acme/site', paused, merge: true, clone: '/nowhere/site', cloned: false }] });
+  JSON.stringify({
+    repos: [
+      { repo: 'acme/site', workMode: paused ? 'watch' : 'build', merge: true, clone: '/nowhere/site', cloned: false },
+    ],
+  });
 const watched = (paused: boolean) => ({ repos: [{ repo: 'acme/site', paused, clone: null }], findings: [] });
 const checks = (status: string) => ({ checks: [{ id: 'watcher', status, text: 'watcher running' }] });
 
@@ -197,7 +203,7 @@ describe('the reads that crawl GitHub', () => {
     [
       '/api/watcher/repos',
       'cedarloom watch list --json',
-      '{"repos":[{"repo":"acme/site","paused":false,"merge":true,"clone":"/nowhere/site","cloned":false}]}',
+      '{"repos":[{"repo":"acme/site","workMode":"build","merge":true,"clone":"/nowhere/site","cloned":false}]}',
       { repos: [{ repo: 'acme/site', paused: false, clone: null }], findings: [] },
     ],
     ['/api/config', 'cedarloom config compare', '{"rows":[]}', { rows: [] }],
@@ -495,23 +501,23 @@ describe('the watcher routes', () => {
 
 describe('a pause or resume', () => {
   it('pauses a repository, answers with what cedarloom printed and reads the watched repositories anew', async () => {
-    const answers = { 'cedarloom pause acme/site': 'paused acme/site\n', [LIST]: watching(false) };
+    const answers = { 'cedarloom mode acme/site watch': 'mode watch acme/site\n', [LIST]: watching(false) };
     const { send, get, ran, later } = await served(answers);
     expect(await get('/api/watcher/repos')).toEqual([200, watched(false), '0', undefined]);
     later(10_000);
     answers[LIST] = watching(true);
     expect(await send('POST', '/api/watcher/pause', { repo: 'acme/site' })).toEqual([
       200,
-      { output: 'paused acme/site\n' },
+      { output: 'mode watch acme/site\n' },
     ]);
     expect(await get('/api/watcher/repos')).toEqual([200, watched(true), '0', undefined]);
-    expect(commands(ran)).toEqual(['watch list', 'pause', 'watch list']);
+    expect(commands(ran)).toEqual(['watch list', 'mode', 'watch list']);
   });
 
   it('reads the watched repositories after a resume once the read that ran before it ends', async () => {
     const before = Promise.withResolvers<string>();
     const answers: Record<string, string | Promise<string>> = {
-      'cedarloom resume acme/site': 'resumed acme/site\n',
+      'cedarloom mode acme/site build': 'mode build acme/site\n',
       [LIST]: watching(true),
     };
     const { send, get, later } = await served(answers);
@@ -522,15 +528,15 @@ describe('a pause or resume', () => {
     answers[LIST] = watching(false);
     const resumed = send('POST', '/api/watcher/resume', { repo: 'acme/site' });
     before.resolve(watching(true));
-    expect(await resumed).toEqual([200, { output: 'resumed acme/site\n' }]);
+    expect(await resumed).toEqual([200, { output: 'mode build acme/site\n' }]);
     expect(await get('/api/watcher/repos')).toEqual([200, watched(false), '0', undefined]);
   });
 
   it('reads the watched repositories anew only after a pause that worked', async () => {
-    const { send, ran } = await served({ 'cedarloom pause acme/site': '', [LIST]: watching(false) });
+    const { send, ran } = await served({ 'cedarloom mode acme/site watch': '', [LIST]: watching(false) });
     await send('GET', '/api/watcher/repos');
     expect((await send('POST', '/api/watcher/pause', { repo: 'acme/site' }))[0]).toBe(502);
-    expect(commands(ran)).toEqual(['watch list', 'pause']);
+    expect(commands(ran)).toEqual(['watch list', 'mode']);
   });
 });
 
@@ -540,7 +546,7 @@ describe('a pause after a read that threw', () => {
     // Handled here too, as the read awaits it only once the request arrives.
     threw.catch(() => undefined);
     const answers: Record<string, string | Promise<string>> = {
-      'cedarloom pause acme/site': 'paused acme/site\n',
+      'cedarloom mode acme/site watch': 'mode watch acme/site\n',
       [LIST]: watching(false),
     };
     const { send, get, later, logged } = await served(answers);
@@ -653,9 +659,9 @@ describe('the watcher reads', () => {
     mkdirSync(join(docs, 'site'));
     const listed = {
       repos: [
-        { repo: 'acme/docs', paused: false, merge: true, clone: docs, cloned: true },
-        { repo: 'acme/site', paused: false, merge: true, clone: join(docs, 'site'), cloned: true },
-        { repo: 'acme/off', paused: true, merge: true, clone: docs, cloned: false },
+        { repo: 'acme/docs', workMode: 'build', merge: true, clone: docs, cloned: true },
+        { repo: 'acme/site', workMode: 'build', merge: true, clone: join(docs, 'site'), cloned: true },
+        { repo: 'acme/off', workMode: 'watch', merge: true, clone: docs, cloned: false },
       ],
     };
     const { send } = await served({ [LIST]: JSON.stringify(listed) });

@@ -9,7 +9,7 @@ The reference pages state every rule, default and failure case:
 - [Stacked pull requests](stacks.md): when an issue is built on another's pull request, the restack, the landing and the forges.
 - [Scheduled work](scheduled.md): maintain and backlog runs, leftover runs, security alerts, the daily cleanup and the machine checks.
 - [Batches](batch.md): related ready issues built as one flow run and one pull request, how they group, and `flow.batch`.
-- [Config](config.md): every watcher key, which repositories it watches, pause, and its GitHub API cost.
+- [Config](config.md): every watcher key, which repositories it watches, the mode of each, and its GitHub API cost.
 
 ## How it works
 
