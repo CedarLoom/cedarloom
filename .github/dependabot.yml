@@ -10,7 +10,8 @@
 # ci.yml, node-version in the workflows and the setup action with the Node image (version and digest) in .devcontainer/Dockerfile and the
 # npm that packageManager of ci/tools/package.json names, the Debian packages of that Dockerfile, the engine test images in
 # packages/providers/test/container-engine.test.mts and devcontainer-engine.test.mts, and pnpm in ci/tools with packageManager in
-# package.json, whose versions match (check.mjs).
+# package.json, whose versions match (check.mjs), and @dietrichgebert/ponytail in package.json with the version and hashes of
+# extensions/ponytail/plugin/hooks/resolve.mts.
 # Each version update waits until the release is 3 days old (cooldown): a release withdrawn within that time never reaches a
 # version-update pull request. Security updates are not delayed (the cooldown applies to version updates only), so they
 # can name a newer release.
@@ -55,6 +56,7 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: openapi-types
         update-types: ['version-update:semver-major']
+      - dependency-name: '@dietrichgebert/ponytail'
     groups:
       all:
         patterns:

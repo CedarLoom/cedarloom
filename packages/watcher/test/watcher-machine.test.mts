@@ -112,12 +112,11 @@ test('watcher command notice: notify.command gets the notice as one JSON line on
   const log = (line: string) => lines.push(line);
   const { command } = await import('@cedarloom/providers/notify/command');
   writeFileSync(user, JSON.stringify({ notify: { command: [program, '0'] } }));
-  await command.send('CedarLoom owner step, cl:needs-human: owner/repo#7 https://github.com/owner/repo/issues/7', user, log);
-  assert.deepEqual(readFileSync(out, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)), [
-    { title: 'CedarLoom', body: 'CedarLoom owner step, cl:needs-human: owner/repo#7 https://github.com/owner/repo/issues/7' },
-  ]);
+  const given = { title: 'CedarLoom', body: 'CedarLoom owner step, needs-human: owner/repo#7', kind: 'needs-human', repo: 'owner/repo', number: 7, url: 'https://github.com/owner/repo/issues/7' };
+  await command.send(given, user, log);
+  assert.deepEqual(readFileSync(out, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)), [given]);
   assert.deepEqual(lines, []);
   writeFileSync(user, JSON.stringify({ notify: { command: [program, '3', 'https://hooks.example/secret-token'] } }));
-  await command.send('Machine incident over', user, log);
+  await command.send({ title: 'CedarLoom', body: 'Machine incident over', kind: 'machine recovery' }, user, log);
   assert.deepEqual(lines, ['command notification not sent: exit 3']);
 });

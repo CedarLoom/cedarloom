@@ -1,4 +1,4 @@
-// A plugin installs as its folder alone, each package in its node_modules: no file of a folder under plugins/ reaches outside that folder or keeps another plugin's matcher prefix, no file under packages/ reaches outside packages/, only the orchestration parts name Orca, and the guard, which runs on every tool call, loads no YAML parser as it starts.
+// A plugin installs as its folder alone, each package in its node_modules: no file of a folder under plugins/ reaches outside that folder or keeps another plugin's matcher prefix, no file under packages/ reaches outside packages/ and none of an extension outside its folder, only the orchestration parts name Orca, and the guard, which runs on every tool call, loads no YAML parser as it starts.
 // Usage: node .github/scripts/plugin-boundary.mjs   (exit 1 on any such file, listed with its rule names)
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -27,7 +27,9 @@ const PROVIDED = /^(?:node:|claude-code(?:\/|$))/;
 // The packages the release bundles into the plugin ref (plugin-bundle.mjs): the root package.json's dependencies.
 const BUNDLED = new Set(Object.keys(parsed(readFileSync(resolve(root, 'package.json'), 'utf8'))?.dependencies ?? {}));
 const packageOf = (spec) => spec.split('/', spec.startsWith('@') ? 2 : 1).join('/');
-const provided = (spec) => PROVIDED.test(spec) || BUNDLED.has(packageOf(spec));
+// An extension runs without a package, as one from another repository does.
+const EXTENSION = /^extensions\//;
+const provided = (spec, path) => (EXTENSION.test(path) ? spec.startsWith('node:') : PROVIDED.test(spec) || BUNDLED.has(packageOf(spec)));
 // A path that climbs from the file's folder, in any file: a plugin is installed as its folder alone.
 const PARENT = /(?<![\w./-])(?:[\w.-]+\/)*\.\.\/[^\s'"`)\]]*/g;
 const ABOVE_ROOT = /CLAUDE_PLUGIN_ROOT\}?\/\.\.(?![\w.])/;
@@ -39,7 +41,7 @@ const MANIFEST = '.claude-plugin/plugin.json';
 const ORCA = /(?<![A-Za-z])orca|Orca|(?<![A-Z])ORCA/;
 const ORCA_FILES = /^(?:(?:plugins|packages)\/[^/]+\/test\/|plugins\/[^/]+\/(?:skills\/assistant\/|instructions\/worker\.md$)|packages\/(?:config\/src\/validators\.mts$|session-orca\/|watcher\/|providers\/src\/session\/(?:run|dispatched)\.mts$|contracts\/src\/(?:owner-paths|session)\.mts$|hosts\/src\/agent\/codex\.mts$))/;
 // What reaches outside its folder on purpose: the tests, which no install holds, and the module that finds the plugin's folder.
-const REACHES = /^(?:plugins|packages)\/[^/]+\/test\/|^packages\/shared\/src\/plugin-folder\.mts$/;
+const REACHES = /^(?:plugins|packages|extensions)\/[^/]+\/test\/|^packages\/shared\/src\/plugin-folder\.mts$/;
 
 // release-please wrote each plugin's changelog up to 0.13.0.
 const GENERATED = /^plugins\/[^/]+\/CHANGELOG\.md$/;
@@ -105,7 +107,7 @@ export function offences(path, text, plugin, name) {
     });
     for (const { indices } of [...code.matchAll(STATIC), ...code.matchAll(DYNAMIC), ...created, ...loads]) {
       const spec = text.slice(...indices[2]);
-      if (spec.startsWith('.') ? outside(spec) : !provided(spec)) found.add('import-outside');
+      if (spec.startsWith('.') ? outside(spec) : !provided(spec, path)) found.add('import-outside');
     }
     // The string arguments of a join or resolve call, taken from the file's folder.
     for (const call of code.matchAll(JOIN)) {
@@ -126,9 +128,9 @@ export function offences(path, text, plugin, name) {
   return [...found].sort((a, b) => a.localeCompare(b));
 }
 
-// Offending file to its rule names, over every tracked file under plugins/ and packages/.
+// Offending file to its rule names, over every tracked file under plugins/, packages/ and extensions/.
 export function scan(cwd = root) {
-  const files = execFileSync('/usr/bin/git', ['ls-files', '-z', '--', 'plugins', 'packages'], { cwd, encoding: 'utf8' }).split('\0').filter(Boolean);
+  const files = execFileSync('/usr/bin/git', ['ls-files', '-z', '--', 'plugins', 'packages', 'extensions'], { cwd, encoding: 'utf8' }).split('\0').filter(Boolean);
   const result = {};
   const names = {};
   for (const path of files) {

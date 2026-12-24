@@ -2401,6 +2401,7 @@ it('triggers api: saves user definitions and atomically merges project-scope ove
     },
   ]);
   expect(commands(ran)).toEqual([
+    'config show',
     'config set',
     'triggers list',
     'watch list',
@@ -2411,6 +2412,22 @@ it('triggers api: saves user definitions and atomically merges project-scope ove
     'config show',
     'config set',
   ]);
+});
+
+it('triggers api: a default trigger keeps the keys the app does not know and drops the cleared ones', async () => {
+  const entry = { enabled: true, flow: 'quick', waitHours: 6 };
+  const line = 'cedarloom config set --scope local flow.triggers.alerts';
+  const { send } = await served(
+    triggerAnswers({
+      [SHOW]: shownFiles({ user: USER }),
+      [`${line} {"waitHours":6,"flow":"quick"}`]: 'written\n',
+      'cedarloom config set --scope owner flow.triggers.alerts null': 'written\n',
+    }),
+    { [USER]: JSON.stringify({ repos: { 'acme/app': { flow: { triggers: { alerts: entry } } } } }) },
+  );
+  const put = '/api/triggers/alerts?clone=acme/app';
+  expect((await send('PUT', put, { scope: 'local', flow: 'quick' }))[0]).toBe(200);
+  expect((await send('PUT', put, { scope: 'owner' }))[0]).toBe(200);
 });
 
 it('triggers api: enforces CSRF, input validation and no-clone refusals before running cedarloom', async () => {

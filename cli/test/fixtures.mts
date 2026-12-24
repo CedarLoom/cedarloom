@@ -128,14 +128,14 @@ export const openPr = (repo: string, n: number, mergeStateStatus: string, more: 
 type ByRepo<T> = Record<string, T>;
 export type HostData = {
   open?: ByRepo<ReturnType<typeof openPr>[]>; state?: ByRepo<string>; heads?: Record<number, string>; files?: ByRepo<string>; closing?: ByRepo<object[]>; blocking?: ByRepo<object[]>;
-  issues?: ByRepo<Record<string, object[]>>; items?: ByRepo<object>; threads?: ByRepo<object[]>; rules?: object; merged?: ByRepo<object[]>; comments?: ByRepo<object[]>; branch?: ByRepo<string>;
+  issues?: ByRepo<Record<string, object[]>>; items?: ByRepo<object>; merged?: ByRepo<object[]>; comments?: ByRepo<object[]>; branch?: ByRepo<string>;
   owned?: ByRepo<object[]>; permission?: ByRepo<string>; created?: string; questions?: ByRepo<object>; loggedOut?: boolean; unread?: string[]; offline?: boolean;
 };
 
 // A fakeHost answer from data: the open pull requests by repository (open), with a later state by owner/repo#n (state); each run's
 // head repository (heads); a default branch's file by repo/path (files); the issues a pull request closes (closing) and those an issue
 // blocks (blocking) by owner/repo#n; the open issues of a repository by label (issues) and an issue read alone by owner/repo#n (items);
-// the unresolved review threads by owner/repo#n (threads) and the base's rules (rules); the merged pull requests by
+// the merged pull requests by
 // repository (merged), the comments by owner/repo#n (comments) and the checks state of a default branch's head by repository (branch).
 // The repositories of an owner (owned), the login's permission by repository (permission, else WRITE), and the link of a filed issue
 // (created). loggedOut fails the login, unread each call on its repositories, offline every call.
@@ -143,7 +143,7 @@ export function hostAnswer(_capability: string, operation: string, repo: string,
   if (data.offline || data.unread?.includes(repo)) return new Error('gh: GraphQL: Something went wrong');
   const open = (r: string) => data.open?.[r] ?? [];
   const pr = (n: unknown) => open(repo).find((p) => p.number === Number(n));
-  const kinds: Record<string, 'closing' | 'blocking' | 'items' | 'threads' | 'comments'> = { closingIssues: 'closing', blocking: 'blocking', read: 'items', view: 'items', unresolvedThreads: 'threads', comments: 'comments' };
+  const kinds: Record<string, 'closing' | 'blocking' | 'items' | 'comments'> = { closingIssues: 'closing', blocking: 'blocking', read: 'items', view: 'items', comments: 'comments' };
   const at = (n: unknown) => data[kinds[operation] ?? 'items']?.[`${repo}#${String(n)}`];
   switch (operation) {
     case 'login': return data.loggedOut ? new Error('gh: To get started with GitHub CLI, please run:  gh auth login') : 'me';
@@ -155,13 +155,12 @@ export function hostAnswer(_capability: string, operation: string, repo: string,
     case 'runHeadRepository': return data.heads?.[Number(args[1])] ?? new Error('gh: not found');
     case 'list': return data.issues?.[repo]?.[(args[1] as { label: string }).label] ?? [];
     case 'pullRequests': return data.merged?.[repo] ?? [];
-    case 'closingIssues': case 'blocking': case 'unresolvedThreads': case 'comments': return at(args[1]) ?? [];
+    case 'closingIssues': case 'blocking': case 'comments': return at(args[1]) ?? [];
     case 'read': case 'view': return at(args[1]) ?? new Error('gh: not found');
     case 'ownerRepositories': return data.owned?.[String(args[0])] ?? [];
     case 'viewerPermission': return data.permission?.[repo] ?? 'WRITE';
     case 'addLabel': case 'removeLabel': return null;
     case 'create': return data.created;
-    case 'branchRules': return data.rules ?? { approvals: 0, resolvedThreads: false, requiredChecks: [], signedCommits: false, unread: [] };
     case 'questionRead': return data.questions?.[`${repo}#${String(args[1])}`] ?? new Error('gh: not found');
     default: return undefined;
   }
