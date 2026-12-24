@@ -67,7 +67,7 @@ const rowOf = (made: ChoiceMade, marks: Marks<ChoiceMade>, picked: Picked) => {
     choice,
     reason,
     url === null ? null : <Anchor href={url}>{text('ui.choices.link')}</Anchor>,
-    <MarkButtons marks={marks} item={made} lists />,
+    <MarkButtons marks={marks} item={made} />,
   ] as const;
 };
 

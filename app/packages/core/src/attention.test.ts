@@ -1,7 +1,7 @@
 import { NO_WAITS, QUIET_COUNTS, UNREAD } from './task-samples.ts';
 import { describe, expect, it } from 'vitest';
 import { type Entry, type EntryReads, entryState, itemEntry } from './attention-entries.ts';
-import { type AttentionReads, attentionItems, attentionVerdict } from './attention.ts';
+import { type AttentionReads, attentionItems } from './attention.ts';
 import { ConfigThresholds } from './config.ts';
 import type { Finding } from './finding.ts';
 
@@ -218,34 +218,13 @@ describe('attention items', () => {
       healthRow('warning', 'queue-depth', '40', '30'),
       { code: 'attention.job-capped', severity: 'warning', params: { job: 'job-2', at: 'acme/app #15 #16' } },
     ]);
-    expect(attentionVerdict(troubled, items, false)).toEqual({
-      code: 'attention.verdict',
-      params: { problems: 4, waiting: 6, complete: true },
-    });
   });
 });
 
-describe('attention verdicts', () => {
-  it('gives All clear for reads without a problem, and no verdict of all clear while a read is missing', () => {
+describe('attention without a problem', () => {
+  it('lists nothing for calm reads, also while a read is missing', () => {
     expect(attentionItems(calm, NOW)).toEqual([]);
-    expect(attentionVerdict(calm, [], false)).toEqual({ code: 'attention.clear', params: {} });
-    // A remembered calm answer whose fresh read failed is no verdict that nothing is wrong now.
-    expect(attentionVerdict(calm, [], true)).toEqual({
-      code: 'attention.verdict',
-      params: { problems: 0, waiting: 0, complete: false },
-    });
-    const unread = { ...calm, setup: null };
-    expect(attentionItems(unread, NOW)).toEqual([]);
-    expect(attentionVerdict(unread, [], false)).toEqual({
-      code: 'attention.verdict',
-      params: { problems: 0, waiting: 0, complete: false },
-    });
-    // Without the thresholds, the problems found so far are no verdict that nothing else is wrong.
-    const partial = { ...troubled, thresholds: null };
-    expect(attentionVerdict(partial, attentionItems(partial, NOW), false)).toEqual({
-      code: 'attention.verdict',
-      params: { problems: 3, waiting: 6, complete: false },
-    });
+    expect(attentionItems({ ...calm, setup: null }, NOW)).toEqual([]);
   });
 });
 

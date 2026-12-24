@@ -45,7 +45,7 @@ export interface WarningGroup {
   rows: readonly WarningRow[];
 }
 
-/** Home's attention items split into problems and grouped warnings. */
+/** The attention items split into problems and grouped warnings. */
 export interface AttentionLayout {
   problems: readonly Finding[];
   groups: readonly WarningGroup[];
@@ -203,7 +203,7 @@ const classifyWarning = (item: Finding, pullTitles: ReadonlyMap<string, string>)
 };
 
 /**
- * Splits Home's attention findings into problems and warning groups ordered by
+ * Splits the attention findings into problems and warning groups ordered by
  * kind, replacing repeated owner-step prefixes with issue or pull request titles and state pills.
  */
 export const attentionLayout = (
