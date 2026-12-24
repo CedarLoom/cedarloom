@@ -1,4 +1,4 @@
 import { z } from 'zod';
-import { Measures, PeriodMeasures } from '../measures.ts';
+import { Measures } from '../measures.ts';
 
-export const readers = [PeriodMeasures, z.array(Measures)];
+export const readers = [z.array(Measures)];

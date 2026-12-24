@@ -25,7 +25,7 @@ const hoursAgo = (hours: number): string => new Date(NOW - hours * 3_600_000).to
 const pullBase = { checks: 'pending', botChecks: [], mergeState: 'blocked', review: null, watcher: null };
 const overview: Schemas['WatcherOverview'] = {
   since: hoursAgo(24),
-  health: { running: true, pid: 4242, polled: null, ended: null, sessionProvider: 'plain', maxWorkers: 5 },
+  health: { running: true, pid: 4242, polled: null, began: null, ended: null, sessionProvider: 'plain', maxWorkers: 5 },
   limits: [{ name: 'host', workers: 2, open: 0, starting: 0, maxOpenPullRequests: 10 }],
   actions: null,
   inProgress: [

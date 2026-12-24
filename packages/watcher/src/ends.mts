@@ -24,7 +24,7 @@ import { type Event, type WaitCause } from '@cedarloom/shared/task-record';
 import { TOOK } from './merge/comments.mts';
 import { capStopped } from './watch.mts';
 import { type Text } from './records/pull-request.mts';
-import { addLabel, append, CAPS, CHOICES, committedConfig, QUEUE, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
+import { isTaken, addLabel, append, CAPS, CHOICES, committedConfig, QUEUE, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
 import { issueTrust } from './issue-trust.mts';
 import { hostedCandidates, type AnyCandidate } from './model-servers.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
@@ -32,8 +32,6 @@ import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hours
 import type { Limit } from '@cedarloom/contracts/session';
 import { sameRepo } from '@cedarloom/shared/repository';
 
-// Whether job's task is taken now, as the poll marked it (markTaken).
-export const isTaken = (job: Pick<Job, 'takenAt' | 'released'>) => job.takenAt !== undefined && job.released === undefined;
 // The answer of c's repository for c's action at its class; a config it cannot read notifies.
 // answers, where given, are the rows the decision was judged by, not the config as read now.
 const answerOf = (c: Taken, answers?: Config['answers']) => {

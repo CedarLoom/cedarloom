@@ -1,4 +1,3 @@
-import { NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1216,38 +1215,18 @@ describe('the answer route after a refusal', () => {
 });
 
 describe('the cost route', () => {
-  it('reads the cost of the window the query names, and runs nothing for another window', async () => {
-    const { send, ran } = await served({
-      'cedarloom measures --json --since 7d --by day': '[]',
-      'cedarloom measures --json --since 7d --rows': '[]',
-      'cedarloom tasks --json': '[]',
-    });
-    expect(await send('GET', '/api/cost?since=7d&by=day')).toEqual([
-      200,
-      { periods: [], rows: [], tasks: [], repos: [] },
-    ]);
-    expect(await send('GET', '/api/cost?since=--help&by=day')).toEqual([
-      400,
-      { code: 'api.bad-fields', params: { issues: ['since'] } },
-    ]);
-    expect(commands(ran)).toEqual(['measures', 'measures', 'tasks']);
-  });
-
-  it('answers a window and scope again at once with its age while a fresh read runs, and another scope with its own', async () => {
-    const none = { periods: [], rows: [], tasks: [], repos: [] };
+  it('answers a scope again at once with its age while a fresh read runs, and another scope with its own', async () => {
+    const none = { weeks: [], repos: [] };
     const answers: Record<string, string | Promise<string>> = {
-      'cedarloom measures --json --since 7d --by day': '[]',
-      'cedarloom measures --json --since 7d --rows': '[]',
-      'cedarloom tasks --json': '[]',
-      'cedarloom measures --json --since 7d --by day --repo acme/site': '[]',
-      'cedarloom measures --json --since 7d --rows --repo acme/site': '[]',
+      'cedarloom measures --cost --json': JSON.stringify(none),
+      'cedarloom measures --cost --json --repo acme/site': JSON.stringify(none),
     };
     const { get, later } = await served(answers);
-    expect(await get('/api/cost?since=7d&by=day')).toEqual([200, none, '0', undefined]);
+    expect(await get('/api/cost')).toEqual([200, none, '0', undefined]);
     later(61_000);
-    expect(await get('/api/cost?since=7d&by=day&repo=acme/site')).toEqual([200, none, '0', undefined]);
-    answers['cedarloom tasks --json'] = new Promise<string>(() => undefined);
-    expect(await get('/api/cost?since=7d&by=day')).toEqual([200, none, '61', undefined]);
+    expect(await get('/api/cost?repo=acme/site')).toEqual([200, none, '0', undefined]);
+    answers['cedarloom measures --cost --json'] = new Promise<string>(() => undefined);
+    expect(await get('/api/cost')).toEqual([200, none, '61', undefined]);
   });
 });
 
@@ -1290,56 +1269,17 @@ const ROWS = ['acme/site', 'acme/app', 'acme/site'].map((repo) => ({
   taskOutcome: null,
   taskScore: null,
 }));
-const PHASES = {
-  queued: null,
-  claimed: null,
-  build: null,
-  push: null,
-  ci: [],
-  review: [],
-  fix: [],
-  owner: [],
-  merge: null,
-};
-const taskOf = (issue: number, outcome: string | null, end: string | null) => ({
-  repo: 'acme/site',
-  issue,
-  pr: null,
-  outcome,
-  start: '2026-12-01T00:00:00.000Z',
-  end,
-  phases: PHASES,
-  counts: QUIET_COUNTS,
-  jobs: [],
-  score: null,
-  shares: { time: {}, tokens: null },
-  waits: NO_WAITS,
-  ...UNREAD,
-});
-// Before the window, at its start, inside it, at its end and running: the second and third ended in it.
-const TASKS = [
-  taskOf(1, 'merged', '2026-12-06T23:59:59.000Z'),
-  taskOf(2, 'merged', '2026-12-07T00:00:00.000Z'),
-  taskOf(3, 'failed', '2026-12-08T23:59:59.000Z'),
-  taskOf(4, 'merged', '2026-12-09T00:00:00.000Z'),
-  taskOf(5, null, null),
-];
 
-describe('the payload of the cost and api metrics routes', () => {
-  it('Cost answers only the tasks that ended in its window and distinct repositories, and Metrics distinct repositories', async () => {
+describe('the payload of the api metrics route', () => {
+  it('names each repository of the jobs once', async () => {
     const { send } = await served({
       'cedarloom measures --json --since 7d --by day': JSON.stringify(PERIODS),
       'cedarloom measures --json --since 7d --rows': JSON.stringify(ROWS),
       'cedarloom measures --json --since 7d': JSON.stringify(
         measuresOf('2026-12-07T00:00:00.000Z', '2026-12-09T00:00:00.000Z'),
       ),
-      'cedarloom tasks --json': JSON.stringify(TASKS),
+      'cedarloom tasks --json': '[]',
     });
-    const [, cost] = await send('GET', '/api/cost?since=7d&by=day');
-    expect([cost.tasks.map(({ issue }: { issue: number }) => issue), cost.repos]).toEqual([
-      [2, 3],
-      ['acme/site', 'acme/app'],
-    ]);
     const [metricsStatus, flow] = await send('GET', '/api/metrics?since=7d');
     expect([metricsStatus, flow.repos]).toEqual([200, ['acme/site', 'acme/app']]);
   });
@@ -1347,23 +1287,17 @@ describe('the payload of the cost and api metrics routes', () => {
 
 describe('the scope of the cost and api metrics routes', () => {
   it('passes one repository or several owners as flags, and runs nothing for a name a command could take for a flag', async () => {
+    const none = { weeks: [], repos: [] };
     const { send, ran } = await served({
-      'cedarloom measures --json --since 7d --by day --repo acme/site': '[]',
-      'cedarloom measures --json --since 7d --by day --owner acme --owner beta': '[]',
-      'cedarloom measures --json --since 7d --rows': '[]',
-      'cedarloom tasks --json': '[]',
+      'cedarloom measures --cost --json --repo acme/site': JSON.stringify(none),
+      'cedarloom measures --cost --json --owner acme --owner beta': JSON.stringify(none),
     });
-    const empty = { periods: [], rows: [], tasks: [], repos: [] };
-    expect(await send('GET', '/api/cost?since=7d&by=day&repo=acme/site')).toEqual([200, empty]);
-    expect(await send('GET', '/api/cost?since=7d&by=day&owner=acme&owner=beta')).toEqual([200, empty]);
-    expect(await send('GET', '/api/metrics?since=7d&repo=--help/x')).toEqual([
-      400,
-      { code: 'api.bad-fields', params: { issues: ['repo'] } },
-    ]);
-    expect(ran.filter((line) => line.includes('--by day')).map((line) => line.split('--by day ')[1])).toEqual([
-      '--repo acme/site',
-      '--owner acme --owner beta',
-    ]);
+    expect(await send('GET', '/api/cost?repo=acme/site')).toEqual([200, none]);
+    expect(await send('GET', '/api/cost?owner=acme&owner=beta')).toEqual([200, none]);
+    const refused = [400, { code: 'api.bad-fields', params: { issues: ['repo'] } }];
+    expect(await send('GET', '/api/cost?repo=--help/x')).toEqual(refused);
+    expect(await send('GET', '/api/metrics?since=7d&repo=--help/x')).toEqual(refused);
+    expect(commands(ran)).toEqual(['measures', 'measures']);
   });
 });
 

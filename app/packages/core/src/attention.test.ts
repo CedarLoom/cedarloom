@@ -8,7 +8,15 @@ import type { Finding } from './finding.ts';
 const NOW = Date.parse('2026-12-14T12:00:00.000Z');
 const ago = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString();
 
-const health = { running: true, pid: 4242, polled: ago(2), ended: null, sessionProvider: 'claude', maxWorkers: 2 };
+const health = {
+  running: true,
+  pid: 4242,
+  polled: ago(2),
+  began: null,
+  ended: null,
+  sessionProvider: 'claude',
+  maxWorkers: 2,
+};
 const pull = {
   repo: 'acme/app',
   number: 20,
@@ -272,6 +280,21 @@ describe('attention thresholds', () => {
     expect(attentionItems(polled(20, config), NOW)).toEqual([]);
     expect(attentionItems(polled(31, config), NOW)).toEqual([
       { code: 'attention.poll-stale', severity: 'error', params: { minutes: 31, limit: 30 } },
+    ]);
+  });
+
+  it('reports a running round past the limit as that, and not as a stale last poll', () => {
+    const round = (began: string | null): AttentionReads => {
+      const overview = { health: { ...health, polled: ago(40), began }, pullRequests: [], inProgress: [] };
+      return { ...polled(40, shown({})), overview };
+    };
+    // Running within the limit, stuck past it, then finished, which leaves the last poll's own age.
+    expect(attentionItems(round(ago(5)), NOW)).toEqual([]);
+    expect(attentionItems(round(ago(35)), NOW)).toEqual([
+      { code: 'attention.round-long', severity: 'error', params: { minutes: 35, limit: 10 } },
+    ]);
+    expect(attentionItems(round(null), NOW)).toEqual([
+      { code: 'attention.poll-stale', severity: 'error', params: { minutes: 40, limit: 10 } },
     ]);
   });
 

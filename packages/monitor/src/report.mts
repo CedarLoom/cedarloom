@@ -13,8 +13,8 @@ import { skillScript } from '@cedarloom/shared/skills';
 import { stateFolder } from '@cedarloom/shared/state';
 import { holds, readLog } from '@cedarloom/shared/log';
 import { rounds } from '@cedarloom/shared/task-filters';
-import { fold, hoursToMerge, medians, read, score, shares, tokensKnown, total, type Shares } from '@cedarloom/watcher/tasks';
-import { endedInQueue, type Tokens } from '@cedarloom/shared/task-record';
+import { fold, hoursToMerge, medians, read, score, shares, tokensKnown, type Shares } from '@cedarloom/watcher/tasks';
+import { endedInQueue, total, type Tokens } from '@cedarloom/shared/task-record';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 const HELP = `Usage report data: the usage scan, the mishap log, the watcher's tasks and held starts as one JSON document.

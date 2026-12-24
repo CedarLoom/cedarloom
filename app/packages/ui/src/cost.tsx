@@ -1,288 +1,253 @@
-import type { CostWindow } from '@cedarloom/core';
-import { Anchor, Button, Group, Stack } from '@mantine/core';
-import { ChevronRight } from 'lucide-react';
-import { useNavigate, useSearch } from '@tanstack/react-router';
-import { type ReactNode, useState } from 'react';
-import type { Api } from './api.ts';
-import { agentColor } from './chart-color.ts';
-import { ChartFrame } from './chart-frame.tsx';
-import { ticks } from './chart-ticks.ts';
-import { Choice } from './choice.tsx';
 import {
-  byActivity,
-  costTiles,
-  type JobRow,
-  type Period,
-  perKind,
-  perModel,
-  periodsOf,
-  topMerged,
-} from './cost-measures.ts';
-import { Listing } from './listing.tsx';
+  COST_PARTS,
+  COST_SIZES,
+  COST_UNITS,
+  type CostFigures,
+  type CostSize,
+  type CostUnit,
+  type MergeCosts,
+} from '@cedarloom/core';
+import { Anchor, Group, SegmentedControl, Stack, Text } from '@mantine/core';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
+import type { Api } from './api.ts';
+import { chartColor } from './chart-color.ts';
+import { ChartFrame, type Place, type Tip } from './chart-frame.tsx';
+import { ticks } from './chart-ticks.ts';
 import { Load } from './load.tsx';
-import { ServerScoped, useMeasureQuery } from './repo-scope.tsx';
 import { text } from './message.ts';
-import type { components } from './openapi.d.ts';
+import { ServerScoped, useMeasureQuery } from './repo-scope.tsx';
 import { Section } from './section.tsx';
-import { ItemLink, itemOf, workText } from './starts.tsx';
-import { numberText, percentText, tokensText } from './task-format.ts';
-import { Tiles } from './tiles.tsx';
-import { When } from './when.tsx';
+import { costText, numberText, tokensText } from './task-format.ts';
+import type { CostSearch } from './view-search.ts';
 
-type Report = components['schemas']['CostReport'];
+type Change = MergeCosts['weeks'][number]['changes'][number];
+// A week as the chart draws it: its figures in the size and unit shown.
+type Bar = { day: string; changes: readonly Change[]; figures: CostFigures };
 
-// The widest a period's bar gets, so a few periods do not draw slabs.
+// The widest a week's bar gets, the room of a character of a label, and the share of the plot kept free above the bars.
 const WIDEST = 48;
+const CHAR = 7;
+const HEADROOM = 1.25;
 
-// A period by its start's UTC date, as measures names it.
-const dayOf = (period: Period): string => period.since.slice(0, 10);
+const keys = () =>
+  COST_PARTS.map((part, index) => ({ part, name: text('ui.cost.part', { part }), color: chartColor(index) }));
+const NO_SWATCH = <span style={{ width: 10, flex: 'none' }} />;
 
-// A period's height: its agents' tokens per merged change stacked.
-const heightOf = (period: Period): number => period.agents.reduce((sum, [, tokens]) => sum + tokens, 0);
+const plain = (name: string, value: string): Tip['values'][number] => ({ name, value, color: '', swatch: NO_SWATCH });
+const factName = (fact: 'merges' | 'tenth' | 'unmerged' | 'unknown' | 'setting' | 'version'): string =>
+  text('ui.cost.fact', { fact });
 
-// A bar per period, its agents' tokens per merged change stacked; each period's tooltip names every agent's.
-const Chart = ({ periods, by }: { periods: Period[]; by: CostWindow['by'] }): ReactNode => {
-  const agents = [...new Set(periods.flatMap((period) => period.agents.map(([agent]) => agent)))].toSorted();
-  const keys = agents.map((agent) => ({ name: agent, color: agentColor(agent) }));
+// The changes of a kind in a week: the name of a single one, else how many different ones.
+const changesOf = (changes: readonly Change[], kind: Change['kind']): Tip['values'] => {
+  const names = [...new Set(changes.filter((change) => change.kind === kind).map(({ name }) => name))];
+  const [only] = names;
+  if (only === undefined) return [];
+  return [plain(factName(kind), names.length === 1 ? only : String(names.length))];
+};
+
+const tipOf = ({ day, changes, figures }: Bar, x: number, valueText: (value: number | null) => string): Tip => ({
+  title: text('ui.chart.week', { week: day }),
+  x,
+  y: figures.median ?? 0,
+  values: [
+    ...keys().map(({ part, name, color }) => ({ name, color, value: valueText(figures.parts[part]) })),
+    plain(factName('merges'), numberText(figures.merges)),
+    plain(factName('tenth'), valueText(figures.tenth)),
+    plain(factName('unmerged'), valueText(figures.unmerged)),
+    ...(figures.unknown > 0 ? [plain(factName('unknown'), numberText(figures.unknown))] : []),
+    ...changesOf(changes, 'setting'),
+    ...changesOf(changes, 'version'),
+  ],
+});
+
+// A week's parts stacked, and its median above them.
+const Stacked = ({ bar, at, place, label }: { bar: Bar; at: number; place: Place; label: string }): ReactNode => {
+  const { xOf, yOf, band } = place;
+  const width = Math.min(band * 0.6, WIDEST);
+  // The top of the parts stacked so far.
+  let below = 0;
+  return (
+    <g>
+      {keys().map(({ part, color }) => {
+        const from = below;
+        below += bar.figures.parts[part];
+        return (
+          <rect
+            key={part}
+            x={xOf(at) - width / 2}
+            y={yOf(below)}
+            width={width}
+            height={yOf(from) - yOf(below)}
+            fill={color}
+          />
+        );
+      })}
+      {bar.figures.median !== null && (
+        <text x={xOf(at)} y={yOf(bar.figures.median) - 6} textAnchor="middle">
+          {label}
+        </text>
+      )}
+    </g>
+  );
+};
+
+// The dashed line before a week with changes, named by a single change, else by how many; a name too long for the band is cut.
+const Marker = ({ changes, at, place }: { changes: readonly Change[]; at: number; place: Place }): ReactNode => {
+  const { xOf, band, base } = place;
+  const x = xOf(at) - band / 2;
+  const names = new Set(
+    changes.map(({ kind, name }) => (kind === 'setting' ? name.slice(name.lastIndexOf('.') + 1) : name)),
+  );
+  const [only = ''] = names;
+  const shown = names.size === 1 ? only : text('ui.cost.changes', { count: names.size });
+  const room = Math.floor((band - 8) / CHAR);
+  return (
+    <g>
+      <line x1={x} x2={x} y1={8} y2={base} stroke="var(--cl-ink-2)" strokeDasharray="4 4" />
+      {room >= 4 && (
+        <text x={x + 4} y={18}>
+          {shown.length > room ? `${shown.slice(0, room - 1)}…` : shown}
+        </text>
+      )}
+    </g>
+  );
+};
+
+const Chart = ({ bars, unit }: { bars: readonly Bar[]; unit: CostUnit }): ReactNode => {
+  const valueText = unit === 'usd' ? costText : tokensText;
   return (
     <ChartFrame
-      label={text('ui.cost.chart', { by })}
-      legend={keys}
+      label={text('ui.cost.chart', { unit })}
+      legend={keys()}
       legendLabel={text('ui.cost.legend')}
-      x={{ bands: periods.map((period) => dayOf(period).slice(5)) }}
-      y={{ ticks: ticks(Math.max(0, ...periods.map(heightOf))), text: tokensText }}
-      tips={periods.map((period, index) => {
-        const spent = new Map(period.agents);
-        return {
-          title: by === 'day' ? dayOf(period) : text('ui.chart.week', { week: dayOf(period) }),
-          x: index,
-          y: heightOf(period),
-          values: keys.map(({ name, color }) => ({ name, color, value: tokensText(spent.get(name) ?? 0) })),
-        };
-      })}
-      marks={({ xOf, band, yOf }) => {
-        const width = Math.min(band * 0.6, WIDEST);
-        return periods.map((period, index) => {
-          // The top of the agents stacked so far.
-          let below = 0;
-          return (
-            <g key={period.since}>
-              {period.agents.map(([agent, tokens]) => {
-                const from = below;
-                below += tokens;
-                return (
-                  <rect
-                    key={agent}
-                    x={xOf(index) - width / 2}
-                    y={yOf(below)}
-                    width={width}
-                    height={yOf(from) - yOf(below)}
-                    fill={agentColor(agent)}
-                  />
-                );
-              })}
-            </g>
-          );
-        });
-      }}
+      height={280}
+      x={{ bands: bars.map(({ day }) => day.slice(5)) }}
+      y={{ ticks: ticks(HEADROOM * Math.max(0, ...bars.map(({ figures }) => figures.median ?? 0))), text: valueText }}
+      tips={bars.map((bar, index) => tipOf(bar, index, valueText))}
+      marks={(place) =>
+        bars.map((bar, index) => (
+          <g key={bar.day}>
+            {bar.changes.length > 0 && <Marker changes={bar.changes} at={index} place={place} />}
+            <Stacked bar={bar} at={index} place={place} label={valueText(bar.figures.median)} />
+          </g>
+        ))
+      }
     />
   );
 };
 
-// A count of tool calls, or none where no job of the period counted them.
-const callsText = (period: Period, kind: 'failed' | 'repeated'): string =>
-  period.calls === null ? text('ui.tasks.none') : String(period.calls[kind]);
-
-// A period's row: its button opens or closes its jobs under it, its chevron pointing down while they show.
-const periodRow = (period: Period, open: string | null, toggle: (since: string) => void): [string, ...ReactNode[]] => [
-  period.since,
-  <Anchor
-    component="button"
-    type="button"
-    aria-expanded={open === period.since}
-    onClick={() => toggle(period.since)}
-    style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}
-  >
-    <ChevronRight
-      size={14}
-      aria-hidden
-      style={{ flex: 'none', transform: open === period.since ? 'rotate(90deg)' : undefined }}
-    />
-    {dayOf(period)}
-  </Anchor>,
-  String(period.merges),
-  percentText(period.firstTryRate),
-  tokensText(period.tokensPerMerge),
-  <Stack gap={0}>
-    {period.agents.map(([agent, tokens]) => (
-      <span key={agent}>{`${agent} ${tokensText(tokens)}`}</span>
-    ))}
-  </Stack>,
-  callsText(period, 'failed'),
-  callsText(period, 'repeated'),
-];
-
-const jobRow = (job: JobRow): [string, ...ReactNode[]] => [
-  job.job,
-  <ItemLink item={itemOf({ repo: job.repo, number: job.issue ?? job.pr })} />,
-  workText(job.kind),
-  job.agent ?? text('ui.tasks.none'),
-  job.outcome ?? text('ui.tasks.none'),
-  tokensText(job.tokens),
-  job.calls === null ? text('ui.tasks.none') : String(job.calls.failed),
-  job.calls === null ? text('ui.tasks.none') : String(job.calls.repeated),
-];
-
-// The periods as a chart and a newest-first table that folds the empty ones and opens a period's jobs under its row.
-const Periods = ({ periods, by }: { periods: Period[]; by: CostWindow['by'] }): ReactNode => {
-  const [open, setOpen] = useState<string | null>(null);
-  const [empties, setEmpties] = useState(false);
-  const { active, empty } = byActivity(periods);
-  const listed = empties ? periods.toReversed() : active;
-  const opened = listed.find((period) => period.since === open);
+const Costs = ({ weeks, size, unit }: { weeks: MergeCosts['weeks']; size: CostSize; unit: CostUnit }): ReactNode => {
+  const bars = weeks.map(({ since, changes, sizes }) => ({
+    day: since.slice(0, 10),
+    changes,
+    figures: sizes[size][unit],
+  }));
+  const sum = (of: 'unmerged' | 'unknown'): number => bars.reduce((all, { figures }) => all + figures[of], 0);
+  const unknown = sum('unknown');
+  const unsized = size === 'all' ? 0 : weeks.reduce((all, week) => all + week.unsized, 0);
   return (
-    <Section title={text('ui.cost.section', { section: 'periods' })}>
-      {periods.length > 0 && <Chart periods={periods} by={by} />}
-      <Listing
-        columns={['period', 'merges', 'first_try', 'per_merged', 'agents', 'failed_calls', 'repeated_calls']}
-        numbers={['merges', 'first_try', 'per_merged', 'failed_calls', 'repeated_calls']}
-        empty={text('ui.empty')}
-        rows={listed.map((period) => periodRow(period, open, (since) => setOpen(since === open ? null : since)))}
-        open={
-          opened && {
-            key: opened.since,
-            detail: (
-              <Section title={text('ui.cost.section', { section: 'jobs', period: dayOf(opened) })}>
-                <Listing
-                  columns={['task', 'kind', 'agent', 'outcome', 'tokens', 'failed_calls', 'repeated_calls']}
-                  numbers={['tokens', 'failed_calls', 'repeated_calls']}
-                  empty={text('ui.empty')}
-                  rows={opened.jobs.map(jobRow)}
-                />
-              </Section>
-            ),
-          }
-        }
-      />
-      {empty.length > 0 && (
-        <Group>
-          <Button size="compact-sm" variant="default" onClick={() => setEmpties(!empties)}>
-            {text('ui.cost.empty', { shown: empties ? 'yes' : 'no', count: empty.length })}
-          </Button>
-        </Group>
+    <Stack gap="xs">
+      <Chart bars={bars} unit={unit} />
+      <Text>
+        {text('ui.cost.unmerged', {
+          cost: unit === 'usd' ? costText(sum('unmerged')) : tokensText(sum('unmerged')),
+          unit,
+        })}
+      </Text>
+      <Text size="sm" c="dimmed">
+        {text('ui.cost.lines')}{' '}
+        <Anchor
+          inherit
+          underline="always"
+          renderRoot={(props) => (
+            <Link to="/history" search={({ org, repo }) => ({ org, repo, since: '90d', kind: 'action' })} {...props} />
+          )}
+        >
+          {text('ui.cost.history')}
+        </Anchor>
+      </Text>
+      {unsized > 0 && (
+        <Text size="sm" c="dimmed">
+          {text('ui.cost.unsized', { count: unsized })}
+        </Text>
       )}
-    </Section>
-  );
-};
-
-const tileName = (tile: 'tokens' | 'merges' | 'per_merged' | 'first_try'): string => text('ui.cost.tile', { tile });
-
-// The window's key numbers.
-const CostTotals = ({ report }: { report: Report }): ReactNode => {
-  const { tokens, merges, perMerge, firstTry } = costTiles(report);
-  return (
-    <Tiles
-      tiles={[
-        { name: tileName('tokens'), value: tokensText(tokens) },
-        { name: tileName('merges'), value: String(merges) },
-        { name: tileName('per_merged'), value: tokensText(perMerge) },
-        { name: tileName('first_try'), value: percentText(firstTry) },
-      ]}
-    />
-  );
-};
-
-// The measures of one read: the window's key numbers, then per period, per model, per job kind and the merged changes
-// with the most tokens.
-const Measures = ({ report, by }: { report: Report; by: CostWindow['by'] }): ReactNode => {
-  return (
-    <Stack gap="xl">
-      <CostTotals report={report} />
-      <Periods periods={periodsOf(report)} by={by} />
-      <Section title={text('ui.cost.section', { section: 'models' })}>
-        <Listing
-          columns={['model', 'per_merged']}
-          numbers={['per_merged']}
-          empty={text('ui.empty')}
-          rows={perModel(report.tasks).map(({ model, tokens }) => [model, model, tokensText(tokens)])}
-        />
-      </Section>
-      <Section title={text('ui.cost.section', { section: 'kinds' })}>
-        <Listing
-          columns={['kind', 'jobs', 'tokens']}
-          numbers={['jobs', 'tokens']}
-          empty={text('ui.empty')}
-          rows={perKind(report.rows).map(({ kind, jobs, tokens }) => [
-            kind,
-            workText(kind),
-            numberText(jobs),
-            tokensText(tokens),
-          ])}
-        />
-      </Section>
-      <Section title={text('ui.cost.section', { section: 'top' })}>
-        <Listing
-          columns={['task', 'tokens', 'merged']}
-          numbers={['tokens']}
-          empty={text('ui.empty')}
-          rows={topMerged(report.tasks, 20).map(({ task, tokens }) => [
-            `${itemOf({ repo: task.repo, number: task.issue ?? task.pr })} ${task.start}`,
-            <ItemLink item={itemOf({ repo: task.repo, number: task.issue ?? task.pr })} />,
-            tokensText(tokens),
-            task.end === null ? text('ui.tasks.none') : <When time={task.end} />,
-          ])}
-        />
-      </Section>
+      {unknown > 0 && (
+        <Text size="sm" c="dimmed">
+          {text('ui.cost.unknown', { count: unknown, unit })}
+        </Text>
+      )}
     </Stack>
   );
 };
 
-// A 90-day window draws weeks, and leaving it goes back to days.
-const windowed = (since: CostWindow['since'], shown: CostWindow): CostWindow => {
-  if (since === '90d') return { since, by: 'week' };
-  return { since, by: shown.since === '90d' ? 'day' : shown.by };
-};
+// A choice of a few values shown side by side.
+const Switch = <T extends string>({
+  name,
+  value,
+  data,
+  choose,
+}: {
+  name: string;
+  value: T;
+  data: { value: T; label: string }[];
+  choose: (value: T) => void;
+}): ReactNode => (
+  <SegmentedControl<T>
+    aria-label={name}
+    className="switch"
+    size="xs"
+    // A label fading between the two themes' colors is below text contrast on the way.
+    transitionDuration={0}
+    value={value}
+    data={data}
+    onChange={choose}
+  />
+);
 
 /**
- * Tokens per merged change over a chosen window, from `cedarloom measures --json` per period and per job and from
- * `cedarloom tasks --json`, of the filter's repositories; another window or filter reads the commands again.
+ * What a merged pull request cost per week of the last eight, from `cedarloom measures --cost --json`, for the filter's
+ * repositories: the median split into its parts, by size and in dollars or tokens, as the address names.
  */
 export const Cost = ({ client }: { client: Api }): ReactNode => {
   const search = useSearch({ from: '/cost' });
-  const shown: CostWindow = { since: search.since ?? '7d', by: search.by ?? 'day' };
+  const { size = 'all', unit = 'usd' } = search;
   const navigate = useNavigate();
-  const setShown = (next: CostWindow): void =>
+  const choose = (next: CostSearch): void =>
     void navigate({ to: '/cost', search: { ...search, ...next }, replace: true });
   const scope = useMeasureQuery();
   return (
-    <Stack>
-      <Group align="flex-end">
-        <Choice
-          name={text('ui.cost.filter', { filter: 'since' })}
-          value={shown.since}
-          values={['7d', '30d', '90d'] as const}
-          label={(since) => text('ui.cost.since', { since })}
-          choose={(since) => setShown(windowed(since, shown))}
-        />
-        <Choice
-          name={text('ui.cost.filter', { filter: 'by' })}
-          value={shown.by}
-          values={['day', 'week'] as const}
-          label={(by) => text('ui.cost.by', { by })}
-          choose={(by) => setShown({ ...shown, by })}
-        />
-      </Group>
+    <Section
+      title={text('ui.cost.title')}
+      aside={
+        <Group gap="xs">
+          <Switch
+            name={text('ui.cost.switch', { of: 'size' })}
+            value={size}
+            data={COST_SIZES.map((value) => ({ value, label: text('ui.cost.size', { size: value }) }))}
+            choose={(value) => choose({ size: value })}
+          />
+          <Switch
+            name={text('ui.cost.switch', { of: 'unit' })}
+            value={unit}
+            data={COST_UNITS.map((value) => ({ value, label: text('ui.cost.unit', { unit: value }) }))}
+            choose={(value) => choose({ unit: value })}
+          />
+        </Group>
+      }
+    >
+      <Text c="dimmed">{text('ui.cost.basis', { unit })}</Text>
       <Load
-        key={JSON.stringify([shown, scope])}
-        queryKey={['cost', { ...shown, ...scope }]}
-        request={() => client.GET('/api/cost', { params: { query: { ...shown, ...scope } } })}
+        key={JSON.stringify(scope)}
+        queryKey={['cost', scope]}
+        request={() => client.GET('/api/cost', { params: { query: scope } })}
       >
-        {(report) => (
-          <ServerScoped names={report.repos} refs={report.tasks.map(({ repo }) => repo)}>
-            <Measures report={report} by={shown.by} />
+        {({ weeks, repos }) => (
+          <ServerScoped names={repos} refs={null}>
+            <Costs weeks={weeks} size={size} unit={unit} />
           </ServerScoped>
         )}
       </Load>
-    </Stack>
+    </Section>
   );
 };

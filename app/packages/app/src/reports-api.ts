@@ -1,7 +1,6 @@
 import {
   ModelChoicesQuery,
   CostGroupsQuery,
-  CostWindow,
   ChoiceQuery,
   MeasureScope,
   MeasureWindow,
@@ -20,7 +19,8 @@ import {
   modelOverrides,
   setModel,
   costGroups,
-  costReport,
+  costJobs,
+  mergeCosts,
   flow,
   gateDecide,
   attentionMark,
@@ -126,7 +126,8 @@ const readsOf = <T>(name: string, schema: z.ZodType<T>, { now, stored }: Machine
   };
 };
 
-// GET /api/cost and /api/metrics: the measures of a window for a scope. GET /api/cost/groups: the tokens, time and cost of a
+// GET /api/cost: what a merged pull request of a scope cost per week. GET /api/cost/jobs: the jobs that ended in a window.
+// GET /api/metrics: the measures of a window for a scope. GET /api/cost/groups: the tokens, time and cost of a
 // window per plugin, skill, subagent, MCP server, model or account. GET /api/report: the usage report's data of a window.
 export const measureRoutes = (
   app: FastifyInstance,
@@ -136,16 +137,17 @@ export const measureRoutes = (
   const { exec } = machine;
   const { answer, kept } = replies(machine.version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  // The window as ?since=7d&by=day, the scope as ?repo=a/b&owner=c: only these values reach the command line.
-  const cost = {
-    schema: { querystring: CostWindow.extend(MeasureScope.shape), response: { 200: BODIES.cost, ...ERRORS } },
-  };
-  // The cost of each window and scope asked answers with its last read while a fresh one runs.
+  // The scope as ?repo=a/b&owner=c: only these values reach the command line. The cost of each scope asked answers with
+  // its last read while a fresh one runs.
   const costs = readsOf('cost', BODIES.cost, machine);
-  routes.get('/api/cost', cost, async ({ query: { since, by, ...scope } }, reply) => {
-    const scoped = scopeOf(scope);
-    const key = JSON.stringify([since, by, scoped]);
-    return kept(reply, await costs.answer(key, () => costReport(exec, { since, by }, scoped)));
+  const cost = { schema: { querystring: MeasureScope, response: { 200: BODIES.cost, ...ERRORS } } };
+  routes.get('/api/cost', cost, async ({ query }, reply) => {
+    const scoped = scopeOf(query);
+    return kept(reply, await costs.answer(JSON.stringify(scoped), () => mergeCosts(exec, scoped)));
+  });
+  const jobs = readsOf('cost-jobs', BODIES.costJobs, machine);
+  routes.get('/api/cost/jobs', windowRead(BODIES.costJobs), async ({ query: { since } }, reply) => {
+    return kept(reply, await jobs.answer(since, () => costJobs(exec, since)));
   });
   const window = {
     schema: {
@@ -160,7 +162,7 @@ export const measureRoutes = (
   const reports = readsOf('report', BODIES.report, machine);
   // Each window and group is a report of its own, remembered the same way.
   const groups = readsOf('cost-groups', BODIES.costGroups, machine);
-  reset.push(costs.reset, reports.reset, groups.reset);
+  reset.push(costs.reset, jobs.reset, reports.reset, groups.reset);
   routes.get('/api/report', windowRead(BODIES.report), async ({ query: { since } }, reply) =>
     kept(reply, await reports.answer(since, () => report(exec, since))),
   );
