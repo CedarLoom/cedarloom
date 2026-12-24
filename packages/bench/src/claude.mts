@@ -1,6 +1,6 @@
 // A bench session on Claude Code, whose output streams its tokens, models, account and tool calls.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -59,13 +59,14 @@ function accountOf(env: Env, session: string | null): string | null {
 const SIGNED_OUT = /\b(?:Not logged in|Invalid API key|OAuth token has expired|Please run \/login)\b/i;
 
 // Runs claude in cwd and counts its tokens as its output streams them for the cap, and by the result's usage once it ends: its assistant messages, each once by its id, subagents' too.
+// Each session has a memory folder of its own.
 // Past cap, after timeoutMs, when stop is called, or once it ends, its process group is killed. error: the text of an error result, or why there
 // was no result. models: the models its assistant messages name, its subagents' left out.
 async function session(w: Worker, prompt: string, { cwd, dir, env, cap, timeoutMs, plugin, plugins, keep, onStop, log }: SessionRun): Promise<Session> {
-  mkdirSync(join(dir, 'memory'), { recursive: true });
+  const memory = mkdtempSync(join(dir, 'memory-'));
   const pinned = pinEnv(cwd, env, { envFile: join(dir, ENV_FILE) });
   if (pinned.note) log(pinned.note);
-  writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(cwd, plugin === undefined ? [] : [INLINE]), ...workerStyle(cwd), autoMemoryDirectory: join(dir, 'memory'), env: pinned.env }, null, 2)}\n`);
+  writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(cwd, plugin === undefined ? [] : [INLINE]), ...workerStyle(cwd), autoMemoryDirectory: memory, env: pinned.env }, null, 2)}\n`);
   const pluginDirs = [...(plugin === undefined ? [] : [plugin]), ...plugins];
   const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...agent(w.agent).flags(w), ...pluginDirs.flatMap((d) => ['--plugin-dir', d]), '--settings', join(dir, 'settings.json'), prompt];
   const { child, kill, ended } = runGroup(requireProgram('claude'), argv, { cwd, env, stdio: ['ignore', 'pipe', 'ignore'], timeoutMs });
