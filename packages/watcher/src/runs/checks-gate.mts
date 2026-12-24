@@ -13,7 +13,7 @@ import { authorLogin } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { keptBranchRules } from '../branch-rules.mts';
 import { headChecks, labelsOf, message, readJobs, repoConfig, repositoryOf, sameLabel } from '../common.mts';
-import { restackTo } from '../stack.mts';
+import { restackDue, restackTo } from '../stack.mts';
 import { refusal } from '../starts/lost-runner.mts';
 import { withoutBots } from '../watch.mts';
 import { reviewStanding, verifyHead } from './changes.mts';
@@ -186,12 +186,12 @@ function restand(state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>,
   return null;
 }
 
-// The follow-up jobs of the watcher (cedarloom.mts, the pull request follow-ups) on the run's pull request at the head the run last
+// The follow-up and regenerate jobs of the watcher (cedarloom.mts, the pull request follow-ups) on the run's pull request at the head the run last
 // pushed: running while one has not ended, else the heads those that ended clean left in their worktrees (Job left), which their
 // workers may have pushed to the run's branch, as a push by anyone else may not.
 function followUpOf(state: RunState, push: Pushed): 'running' | string[] {
   const repo = (state.repo ?? '').toLowerCase();
-  const found = readJobs().jobs.filter((j) => j.followUp && j.repo.toLowerCase() === repo && j.pr === push.pr && j.head === push.headSha);
+  const found = readJobs().jobs.filter((j) => (j.followUp || j.regenerate) && j.repo.toLowerCase() === repo && j.pr === push.pr && j.head === push.headSha);
   return found.some((j) => !j.handled) ? 'running' : found.flatMap((j) => j.left ?? []);
 }
 
@@ -203,6 +203,16 @@ function followUpOf(state: RunState, push: Pushed): 'running' | string[] {
 // merged, as its branch may be gone), head must descend from that push, and its commits, new trees and new blobs read as their IDs name them, none
 // but the base branch's own keeping CI from running (verifyHead). The worktree moves to it, recorded as pr.pushed, and the gate reads it
 // again. Else the step fails as for a push by anyone else, also where the head of a merged pull request cannot be fetched.
+// The heads the pull request of a stack's part had, newest first, which the part above it may still hold: a part is rebased itself when the
+// one under it merges.
+const headsOf = (repo: string, part: number) => listRuns({ only: isFlowRun }).runs.filter((r) => sameRepo(r.repo, repo) && r.pr === part).flatMap((r) => readJournal(r.runId).events.filter((e): e is Pushed => e.event === 'pr.pushed').map((e) => e.headSha)).toReversed();
+// Whether the gate of the open run rebases its stacked part, at head, on its next turn (restackPush), so its conflict is no worker's yet.
+export function restacks(state: RunState, head: string, def: string): boolean {
+  const repo = state.repo ?? '', { clone, stack: lower } = runStart(state);
+  if (lower === null || clone === null || state.branch === null) return false;
+  const part = repositoryOf(repo).pullRequest(repo, lower);
+  return part.state !== 'CLOSED' && restackDue(clone, { branch: state.branch, head, def, lower: { number: lower, state: part.state, head: part.headRefOid }, seen: headsOf(repo, lower) }) !== null;
+}
 // The run's part, pushed at push.headSha, brought up to date with the part below it, #lower, or the default branch (landing), once that
 // merged: rebased by the watcher (stack.mts, decision 0023), signed where the base's rules or git's config sign, and recorded as the run's
 // push, as a worker's push is. True where it pushed. A conflict fails the run: the owner takes the pull request. A lower part closed
@@ -216,9 +226,7 @@ function restackPush(runId: string, state: RunState, push: Pushed, lower: number
   const own = hookFreeGit(clone);
   const sign = () => read(`the rules of ${landing}`, () => provider.branchRules(repo, landing).signedCommits) || read('git config', () => gitSigns(own));
   let done: string | string[] | null;
-  // The heads the part below it had, which this part may still hold: that part is rebased itself when the one under it merges.
-  const seen = listRuns({ only: isFlowRun }).runs.filter((r) => sameRepo(r.repo, repo) && r.pr === lower).flatMap((r) => readJournal(r.runId).events.filter((e): e is Pushed => e.event === 'pr.pushed').map((e) => e.headSha)).toReversed();
-  try { done = restackTo(clone, { branch, head: push.headSha, def: landing, lower: { number: lower, state: part.state, head: part.headRefOid }, seen, sign }, () => {}, own); } catch (e) {
+  try { done = restackTo(clone, { branch, head: push.headSha, def: landing, lower: { number: lower, state: part.state, head: part.headRefOid }, seen: headsOf(repo, lower), sign }, () => {}, own); } catch (e) {
     if (part.state === 'CLOSED') throw e;
     throw new Unread(`pull request #${push.pr} not restacked: ${message(e)}`);
   }
