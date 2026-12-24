@@ -48,8 +48,7 @@ const GROUP_OF: Partial<Record<string, SettingGroup>> = {
 };
 
 /** The group a top-level key of the config, or a setting of a `watch` entry, shows in. */
-const groupOf = (key: string): SettingGroup =>
-  (Object.hasOwn(GROUP_OF, key) ? GROUP_OF[key] : undefined) ?? 'other';
+const groupOf = (key: string): SettingGroup => (Object.hasOwn(GROUP_OF, key) ? GROUP_OF[key] : undefined) ?? 'other';
 
 /** A setting of a project or an organization: its value in effect, the layer it comes from and what the picked place holds. */
 export interface SettingRow {
