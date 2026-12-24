@@ -153,7 +153,8 @@ export const giteaApi = (run: Run, flavor: GiteaFlavor) => {
   const getRepo = (repo: string) => get<GtRepo>(`/repos/${repoPath(repo)}`).data;
   const getPr = (repo: string, n: number | string) => get<GtPr>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}`).data;
 
-  const getReviews = (repo: string, n: number | string) => all<GtReview>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/reviews`);
+  // Without the login's own drafts: a review not submitted yet has no time, and only its author sees it.
+  const getReviews = (repo: string, n: number | string) => all<GtReview>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/reviews`).filter((r) => r.state.toUpperCase() !== 'PENDING');
 
   return { flavor, http, get, send, all, unlessNotFound, unlessUnsupported, getRepo, getPr, getReviews };
 };

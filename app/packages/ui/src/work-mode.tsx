@@ -53,7 +53,8 @@ export const WorkModeControl = ({
   const Current = ICONS[mode];
   return (
     <Stack gap={4} align="flex-start">
-      <Menu position="bottom-start" withinPortal>
+      {/* Mantine's focus placeholder is a focusable child a menu may not hold; the first item takes the focus without it. */}
+      <Menu position="bottom-start" withinPortal withInitialFocusPlaceholder={false}>
         <Menu.Target>
           <Button
             size="compact-xs"
