@@ -112,7 +112,7 @@ const HealthTiles = ({
 // A count against its cap: a meter where the cap is a number, else the count and the cap in words.
 const GaugeCell = ({ scope, cap: kind, gauge }: { scope: string; cap: 'workers' | 'pulls'; gauge: Gauge }) => {
   const { used, cap } = gauge;
-  const value = text('ui.health.cap', { used, cap: cap ?? 'none' });
+  const value = text('ui.health.cap', { used, cap });
   if (typeof cap !== 'number') return value;
   return (
     <Group gap="xs" wrap="nowrap">

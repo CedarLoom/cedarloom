@@ -1781,7 +1781,7 @@ msgstr "{failed} fehlgeschlagen, {warned, plural, one {# Warnung} other {# Warnu
 
 #. js-lingui-explicit-id
 msgid "ui.health.cap"
-msgstr "{cap, select, auto {{used} von einer automatischen Grenze} none {{used}, ohne Grenze} other {{used} von {cap}}}"
+msgstr "{cap, select, auto {{used} von einer automatischen Grenze} other {{used} von {cap}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.folded"
@@ -2625,7 +2625,7 @@ msgstr "{name} {until, select, no {OK} near {nahe Grenze} limited {begrenzt} key
 
 #. js-lingui-explicit-id
 msgid "ui.top.bell"
-msgstr "{count, plural, =0 {Nichts wartet auf Sie} one {# Eintrag wartet auf Sie} other {# Einträge warten auf Sie}}{complete, select, true {} other { in den bisherigen Abfragen; Home fragt den Rest ab}}"
+msgstr "{count, plural, =0 {Nichts wartet auf Sie} one {# Eintrag wartet auf Sie} other {# Einträge warten auf Sie}}{problems, plural, =0 {} one {, davon # Problem} other {, davon # Probleme}}{complete, select, true {} other { in den bisherigen Abfragen; der Eingang fragt den Rest ab}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.checks-more"
@@ -2682,14 +2682,6 @@ msgstr "Vorschläge nicht gelesen"
 #. js-lingui-explicit-id
 msgid "ui.inbox.none"
 msgstr "{picked, select, group {In dieser Gruppe ist gerade nichts.} dismissed {Nichts ist verworfen.} other {Nichts wartet auf Sie. Genießen Sie die Ruhe.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.inbox.open"
-msgstr "Eingang öffnen"
-
-#. js-lingui-explicit-id
-msgid "ui.inbox.close"
-msgstr "Eingang schließen"
 
 #. js-lingui-explicit-id
 msgid "ui.sidebar.link"
@@ -2942,6 +2934,10 @@ msgstr "{on, select, true {An} other {Aus}}"
 #. js-lingui-explicit-id
 msgid "ui.project.unset"
 msgstr "Nicht gesetzt"
+
+#. js-lingui-explicit-id
+msgid "ui.project.automatic"
+msgstr "Automatisch"
 
 #. js-lingui-explicit-id
 msgid "ui.project.copy"
