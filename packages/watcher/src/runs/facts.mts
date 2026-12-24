@@ -9,6 +9,7 @@ import type { OwnerPaths } from '@cedarloom/config/config';
 import { type Flow, type FlowStep, type Gate, GATE_FIELDS, type TransitionOutcome } from '@cedarloom/config/flow';
 import type { RunModels } from '@cedarloom/config/model-override';
 import { blockedPaths } from '@cedarloom/contracts/owner-paths';
+import { GitFailed } from '@cedarloom/extensions/verify';
 import { DECISION_FILE, type DecisionGroup, type DecisionRecord, type DecisionStart } from '@cedarloom/flow/decisions';
 import type { LeafFlowStep } from '@cedarloom/flow/flow-exec';
 import { loadFlowById } from '@cedarloom/flow/flows';
@@ -251,6 +252,8 @@ export const newFlowRunId = () => `flow-${Date.now()}-${randomBytes(4).toString(
 export class Unread extends Error {}
 export type Pushed = Extract<JournalEvent, { event: 'pr.pushed' }>;
 export const lastPush = (runId: string) => readJournal(runId).events.findLast((e): e is Pushed => e.event === 'pr.pushed');
+// Throws e on where it is a failed git of an extension's store: that says nothing of the run, so no catch takes it for the end of a step.
+export const rethrowGit = (e: unknown): void => { if (e instanceof GitFailed) throw e; };
 export const read = <T,>(what: string, f: () => T): T => { try { return f(); } catch (e) { throw new Unread(`${what} not read: ${message(e)}`); } };
 // The head the run's gates last judged to stand (restand), which the poll merges the run's pull request at; null before one did. A head
 // the run's pull request holds in its place, as a follow-up left it, the poll leaves to the run, which judges it or reviews it again.

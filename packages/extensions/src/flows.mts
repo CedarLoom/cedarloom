@@ -7,9 +7,10 @@ import { builtInFolder, isBuiltIn } from '@cedarloom/contracts/built-in';
 import { manifestErrors } from '@cedarloom/contracts/manifest';
 import { isObject } from '@cedarloom/contracts/schema';
 import { resolveConfig } from '@cedarloom/config/config';
-import { extensionOf, type FlowTemplate, MAX_FLOW_BYTES, stepSkillsOf, validateFlowTemplate } from '@cedarloom/config/flow';
+import { extensionOf, type FlowTemplate, isAgentStep, MAX_FLOW_BYTES, stepSkillsOf, validateFlowTemplate } from '@cedarloom/config/flow';
 import { REVIEWS } from '@cedarloom/config/model-override';
 import { MAX_SKILL_BYTES } from '@cedarloom/shared/skills';
+import { escaped } from '@cedarloom/shared/child';
 import { shown } from './facts.mts';
 import { verifyPluginDir } from './plugins.mts';
 import { approvedExtension } from './run.mts';
@@ -43,11 +44,12 @@ function templateOf(id: string, verified: VerifiedExtension, env: NodeJS.Process
   try {
     const template = validateFlowTemplate(raw, { layer: 'extension', baseFloor });
     if (template.id !== id) throw new Error(`its id ${template.id} is not ${id}, the id its extension and file name give`);
-    for (const skill of stepSkillsOf(template.steps)) skillFolder(skill, verified);
+    for (const skill of new Set(stepSkillsOf(template.steps))) skillFolder(skill, verified);
     return template;
   } catch (e) {
     if (e instanceof GitFailed) throw e;
-    throw new Error(`${file}: ${(e as Error).message}`);
+    // The message quotes the file's keys and values, which ext add prints before anyone approved it.
+    throw new Error(`${file}: ${escaped((e as Error).message)}`);
   }
 }
 
@@ -81,21 +83,34 @@ export const approvedSkillFolder = (skill: string, env: NodeJS.ProcessEnv): stri
 export const approvedCommits = (skills: readonly string[], env: NodeJS.ProcessEnv): string[] =>
   [...new Set(skills.flatMap((skill) => extensionOf(skill) ?? []))].sort().map((id) => boundTo(id, approvedExtension(id, env)));
 
+type Step = FlowTemplate['steps'][number];
 // The steps of a template, those of parallel branches after theirs, under the branch's name.
-const stepsOf = (steps: FlowTemplate['steps'], prefix = ''): { at: string; step: FlowTemplate['steps'][number] }[] =>
+const stepsOf = (steps: FlowTemplate['steps'], prefix = ''): { at: string; step: Step }[] =>
   steps.flatMap((step) => [{ at: `${prefix}${step.id}`, step }, ...(step.kind === 'parallel' ? step.branches.flatMap((b) => stepsOf(b.steps, `${prefix}${step.id}/${b.id}/`)) : [])]);
 
-/** What ext approve shows of the flows a verified extension ships: write access, skills with their files, whether it skips reviews, and each step as it is written. */
+// What a step's workers run on, where the template says so.
+function runsOn(step: Step): string | null {
+  if (step.kind === 'fanOut') return step.targets.map((t) => [t.agent, t.model, t.effort].filter(Boolean).join(' ')).join(', ');
+  if (step.kind !== 'merge' && !isAgentStep(step)) return null;
+  return step.model !== undefined ? [step.agent, step.model, step.effort].filter(Boolean).join(' ') : step.modelRole !== undefined ? `the ${step.modelRole} role` : null;
+}
+// What a registered script writes that its write access, which is of the workspace alone, does not say.
+const WRITES: Partial<Record<string, string>> = { triage: ', which sets labels on tickets', 'write-ticket': ', which rewrites the ticket' };
+
+/** What ext approve shows of the flows a verified extension ships: write access, scripts, models, skills with their files, who reviews, and each step as it is written. */
 export function flowFacts(verified: VerifiedExtension, env: NodeJS.ProcessEnv): string[] {
   return templatesOf(verified, env).flatMap((template) => {
     const steps = stepsOf(template.steps), skills = [...new Set(stepSkillsOf(template.steps))];
-    const named = (pick: (step: FlowTemplate['steps'][number]) => boolean) => steps.filter(({ step }) => pick(step)).map(({ at }) => shown(at)).join(', ');
-    const writing = named((step) => step.writeAccess === 'workspace'), reviewing = named((step) => 'role' in step && REVIEWS.has(step.role ?? ''));
+    const named = (tell: (step: Step) => string | null) => steps.flatMap(({ at, step }) => { const told = tell(step); return told === null ? [] : [`step ${shown(at)}${told}`]; }).join('; ');
+    const on = (step: Step) => { const model = runsOn(step); return model === null ? '' : ` on ${escaped(model)}`; };
+    const reviewing = named((step) => ('role' in step && REVIEWS.has(step.role ?? '') ? `${'skill' in step && step.skill !== undefined ? `, by the extension's skill ${shown(step.skill)}` : ', by its text'}${on(step)}` : null));
     const filesOf = (skill: string) => readdirSync(skillFolder(skill, verified), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => shown(relative(verified.realFolder, join(e.parentPath, e.name)))).sort();
     return [
       `Flow ${shown(template.id)}, ${shown(template.name)}: ${shown(template.description)}`,
-      `  reviews: ${template.noReviews ? 'skipped, as the flow runs none at any risk class' : reviewing ? `step ${reviewing}` : 'no step reviews'}`,
-      `  writes the workspace: ${writing ? `step ${writing}` : 'no step'}`,
+      `  reviews: ${template.noReviews ? 'skipped, as the flow runs none at any risk class' : reviewing || 'no step reviews'}`,
+      `  writes the workspace: ${named((step) => (step.writeAccess === 'workspace' ? '' : null)) || 'no step'}`,
+      `  scripts: ${named((step) => (step.kind === 'script' && step.script !== undefined ? ` runs ${step.script}${WRITES[step.script] ?? ''}` : null)) || 'none'}`,
+      `  models: ${named((step) => on(step) || null) || 'as your config sets them'}`,
       ...(skills.length ? skills.map((skill) => `  skill ${shown(skill)}, whose files a worker is told of: ${filesOf(skill).join(', ')}`) : ['  skills: none of its own']),
       ...(template.gates ? [`  gates: ${shown(template.gates)}`] : []),
       ...(template.followUps === undefined ? [] : [`  follow-ups: ${template.followUps}`]),

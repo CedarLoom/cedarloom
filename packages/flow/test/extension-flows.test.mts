@@ -51,6 +51,7 @@ test('ext add refuses an extension whose flow is broken, reaches past the extens
     assert.equal(r.status, 1);
     assert.match(r.stderr, why);
   };
+  refused(flow({ '\u001b[2J\nApproved acme': 1 }), /unknown key \?\[2J\?Approved acme/);
   refused(flow({ entry: 'gone' }), /flows\/clean\.flow\.json: /);
   refused(flow({ id: 'builtin/clean' }), /must start with the extension's id/);
   refused(flow({ id: 'other/clean' }, [{ ...step, skill: 'other/tidy' }]), /its id other\/clean is not acme\/clean/);

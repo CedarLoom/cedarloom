@@ -10,7 +10,7 @@ import { readArtifact, type RunState } from '@cedarloom/flow/journal';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { type Config, labelsOf, message } from '../common.mts';
-import { flowWorktree, runSandbox } from './facts.mts';
+import { flowWorktree, rethrowGit, runSandbox } from './facts.mts';
 
 // The instruction files a run's steps name, as its start read them: { "<file>": { "sha256", "text" } }. Steps are briefed from it, never
 // from the file, which a worker or the owner may change while the run goes on.
@@ -80,9 +80,10 @@ export const pickAt = (clone: string, base: string, repo: string): PickAt => {
   return { git, ref: `refs/remotes/origin/${base}`, modelFloor: modelFloors(resolveConfig({ project: null, repo, skipProject: true }).models), fetch: () => { git('fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`); } };
 };
 
-// The template of id a flow run follows (planOf), as the repository's commit holds it; one it cannot load throws FlowValidationError.
+// The template of id a flow run follows (planOf), as the repository's commit holds it; one it cannot load throws FlowValidationError,
+// but a failed git of its extension's (GitFailed), which would else pass for a template that is gone or looser.
 export function pickable(id: string, flow: Flow, at: PickAt): { template: FlowTemplate; planHash: string } {
-  try { return loadFlowAtRef(id, { ...at, flow }); } catch (e) { throw new FlowValidationError(`template ${id}: ${message(e).split('\n')[0] ?? ''}`); }
+  try { return loadFlowAtRef(id, { ...at, flow }); } catch (e) { rethrowGit(e); throw new FlowValidationError(`template ${id}: ${message(e).split('\n')[0] ?? ''}`); }
 }
 
 // The template and step a run of the repository whose config is flow follows (packages/config/src/flow-select.mts selectTemplate). Every rule's pick,

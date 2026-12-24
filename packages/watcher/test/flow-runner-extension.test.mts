@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gitProgram } from '@cedarloom/shared/git';
+import { FLOW } from '@cedarloom/config/flow';
+import { GitFailed } from '@cedarloom/extensions/verify';
 import { readJournal, reduceRun } from '@cedarloom/flow/journal';
 import { runsNoReviews } from '../src/runs/facts.mts';
+import { pickable } from '../src/runs/plan.mts';
 import { advanceFlowRun, end, jobs, poll, root, start, startFlowRun, starts } from './flow-runner-env.mts';
 
 const EXT = fileURLToPath(new URL('../../extensions/src/ext.mts', import.meta.url));
@@ -36,6 +39,16 @@ test('extension flow: a worker gets the skill of the approved commit, and a run 
   const second = startFlowRun(start('acme/audit', { branch: 'cedarloom/2-x', issue: 2 }));
   const run = reduceRun(second, readJournal(second).events);
   assert.equal(runsNoReviews(run), true);
+  // A failed git of the store ends no run, and passes for no template that is gone, which would leave the run on a looser one.
+  const bin = join(root, 'broken-bin'), path = process.env['PATH'];
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'git'), '#!/bin/sh\nexit 128\n');
+  chmodSync(join(bin, 'git'), 0o755);
+  process.env['PATH'] = `${bin}:${path}`;
+  try {
+    assert.throws(() => pickable('acme/audit', FLOW, { git: () => '', ref: 'HEAD', modelFloor: {} }), GitFailed);
+    await assert.rejects(advanceFlowRun(second), GitFailed);
+  } finally { process.env['PATH'] = path; }
   publish('Look at version two.\n');
   ext('update', 'acme');
   ext('approve', 'acme', '--confirm', 'acme');

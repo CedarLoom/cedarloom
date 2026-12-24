@@ -14,7 +14,7 @@ import { headChecks, labelsOf, message, readJobs, repoConfig, repositoryOf, same
 import { restackTo } from '../stack.mts';
 import { withoutBots } from '../watch.mts';
 import { reviewStanding, verifyHead } from './changes.mts';
-import { flowWorktree, HEAD_JUDGED, isFlowRun, lastPush, mergeHead, type Pushed, read, runSandbox, runStart, Unread } from './facts.mts';
+import { flowWorktree, HEAD_JUDGED, isFlowRun, lastPush, mergeHead, type Pushed, read, rethrowGit, runSandbox, runStart, Unread } from './facts.mts';
 import { runPlan } from './plan.mts';
 import { runGit } from './push.mts';
 
@@ -103,7 +103,7 @@ export function pullRequestGate(runId: string, state: RunState, step: Extract<Le
 function restand(state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>, head: string): { outcome: 'findings' | 'retry' } | null {
   if (mergeHead(state) === head) return null;
   const { base, baseBranch, review, stack } = runStart(state);
-  const judged = <T,>(f: () => T): T => { try { return f(); } catch (e) { throw new Error(`its verdicts were not judged at ${head}: ${message(e)}`); } };
+  const judged = <T,>(f: () => T): T => { try { return f(); } catch (e) { rethrowGit(e); throw new Error(`its verdicts were not judged at ${head}: ${message(e)}`); } };
   // A stacked run's head is a rebase onto the part below it, never on the base the run started at: the poll's review gate judges its verdicts.
   const onRunBase = () => stack === null && baseBranch !== null && judged(() => hookFreeGit(flowWorktree(state.runId))('merge-base', `refs/remotes/origin/${baseBranch}`, head).trim()) === base;
   if (state.verdicts.length && review !== null && !state.verdicts.some((v) => v.headSha === head) && onRunBase()) {

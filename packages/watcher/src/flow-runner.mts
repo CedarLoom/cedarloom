@@ -171,7 +171,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
             now = reduceRun(runId, readJournal(runId).events);
             if (step.kind === 'gate') return pullRequestGate(runId, now, step);
           } catch (e) {
-            if (!(e instanceof Unread)) throw e;
+            if (!(e instanceof Unread || e instanceof GitFailed)) throw e;
             log(`${now.repo} flow run ${runId} step ${step.id}: ${e.message}, tried again next poll`, 'warn');
             return STEP_PENDING;
           }
@@ -296,11 +296,13 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         failStep(p, `its worker did not start: ${why}`);
         hold(`${what} failed: its worker did not start: ${why}`, null);
       };
+      // A failed git of an extension's store says nothing of the step, which waits for the next poll.
+      const failed = (e: unknown) => (e instanceof GitFailed ? hold(`${what} waits for its worker: ${message(e)}`) : fail(message(e)));
       // The repository's config as its default branch sets it: a watch entry's clone is the owner's checkout, whose config no run reads.
       let cfg: Resolved;
       try { cfg = defaultConfig(poll, repo); } catch (e) { return hold(`${what} waits for its worker: ${repo}'s config was not read: ${message(e)}`); }
       let candidates: Candidate[], override: boolean, effort: string | undefined;
-      try { ({ candidates, override, effort } = candidatesOf(p, cfg, risk, !asked)); } catch (e) { return fail(message(e)); }
+      try { ({ candidates, override, effort } = candidatesOf(p, cfg, risk, !asked)); } catch (e) { return failed(e); }
       const read = threadOf(state, cfg, poll.appBot);
       if ('hold' in read) return hold(`${what} waits for its worker: ${read.hold}`);
       if ('fail' in read) return fail(read.fail);
@@ -335,10 +337,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         // The step's own outputs folder, made anew: only the outputs its text names are copied in (valueOf).
         rmSync(outputs, { recursive: true, force: true });
         text = briefOf(p, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage) : '', asks, hands ? handOffBranch(runId) : null, outputs, canRead);
-      } catch (e) {
-        if (e instanceof GitFailed) return hold(`${what} waits for its worker: ${message(e)}`);
-        return fail(message(e));
-      }
+      } catch (e) { return failed(e); }
       let pushed = false;
       try {
         recordStart(p);

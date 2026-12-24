@@ -26,7 +26,7 @@ import { changesOf, reviewStanding } from './changes.mts';
 import { checkDecisionChange, ensureDecisionRecord } from './decisions.mts';
 import { parseDraft, readDraftFile, RUN_DRAFT, runDraft, seedDraft, writesDraft } from './draft.mts';
 import { endFlowRun, stopFlowRun } from './end.mts';
-import { checkBodyOf, DRAFTS, type FlowHooks, flowWorktree, ISSUE_BODY, recordJson, RERUN_ASKED, runSandbox, runStart, TEXT, TEXT_MS, unbuilt } from './facts.mts';
+import { checkBodyOf, DRAFTS, type FlowHooks, flowWorktree, ISSUE_BODY, recordJson, RERUN_ASKED, rethrowGit, runSandbox, runStart, TEXT, TEXT_MS, unbuilt } from './facts.mts';
 import { type AgentStep, agentStepsOf, type MergeTarget, mergeTargetsOf, type Place, placeFields, placeName, placeOf, placeSide, planStep, recordTargetHead, samePlace, stepRuns } from './places.mts';
 import { authors, looserThan, pickable, pickTemplate, planOf, runPlan } from './plan.mts';
 import { fetched, handedFiles, landHandOff, PR_TEXT } from './push.mts';
@@ -226,7 +226,7 @@ function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentS
   if (verdict === undefined || typeof verdict === 'string') return fail(`its worker recorded no verdict on ${head} in ${VERDICTS}`);
   if (verdict.verdict === 'void') return fail('its review reported void');
   let judged: ReturnType<typeof reviewStanding>;
-  try { judged = reviewStanding(state, tree, head, parsed); } catch (e) { return fail(`its verdicts were not judged: ${message(e)}`); }
+  try { judged = reviewStanding(state, tree, head, parsed); } catch (e) { rethrowGit(e); return fail(`its verdicts were not judged: ${message(e)}`); }
   const { found, fresh, unheld, failing } = judged;
   // The step's own verdict must count: a fail its worker recorded under other gates or on another base would otherwise leave the
   // standing to earlier steps' passes.
@@ -323,6 +323,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   let again = false;
   if (!broken && step.step.writeAccess === 'workspace' && step.tree === flowWorktree(runId)) {
     try { escalated = escalate(runId); } catch (e) {
+      rethrowGit(e);
       const why = `the run's changes were not judged: ${message(e).split('\n')[0] ?? ''}`;
       // Without a transition, a replay throws, so the run's advance ends it failed should the end below not be recorded.
       ended({ outcome: 'failed', reason: why });
@@ -335,7 +336,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
       again = now !== undefined && isAgentStep(now) && now.transitions.escalated !== undefined;
     }
     if (transition !== 'fail' && !again && !unbuilt(state, step.tree)) {
-      try { ensureDecisionRecord(runId, latest, step.tree, job.flow.step, summary); } catch (e) { [transition, reason] = ['fail', `its decision record was not written: ${message(e).split('\n')[0] ?? ''}`]; }
+      try { ensureDecisionRecord(runId, latest, step.tree, job.flow.step, summary); } catch (e) { rethrowGit(e); [transition, reason] = ['fail', `its decision record was not written: ${message(e).split('\n')[0] ?? ''}`]; }
     }
   }
   if (!broken && transition !== 'fail' && step.tree === flowWorktree(runId)) {
