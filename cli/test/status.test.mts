@@ -28,10 +28,10 @@ test('cli: status and status --json print the stored counts while they are fresh
   writeFileSync(counts, JSON.stringify(stored));
   const status = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status');
   assert.equal(status.status, 0, status.stderr);
-  assert.equal(status.stdout.split('\n')[0], 'cedarloom: 2 running, 7 owner steps, next o/r#5');
+  assert.equal(status.stdout.split('\n')[0], 'cedarloom: 0 running, 7 owner steps, next o/r#5');
   const json = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json');
   assert.equal(json.status, 0, json.stderr);
-  assert.deepEqual(JSON.parse(json.stdout).counts, stored);
+  assert.deepEqual(JSON.parse(json.stdout).counts, { ...stored, running: 0 });
 });
 
 test('cli: status with a stopped watcher prints the last counts with their age, the jobs and the watcher step as they are now, and --refresh asks the host', () => {

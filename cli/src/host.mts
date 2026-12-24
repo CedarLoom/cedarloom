@@ -10,7 +10,7 @@ import { gate, started } from './process.mts';
 import { isObject, warn } from './values.mts';
 
 export type Capability = 'repository' | 'issues';
-// An operation call.mts runs: it refuses any other.
+// An operation call.mts knows, of either capability: it refuses any other, and one of the other capability.
 export type Operation = (typeof OPERATIONS)[Capability]['reads' | 'writes'][number];
 type Call = { repo: string | null; args: unknown[] };
 // Calls per process at most, and processes at once: each is a Node process whose calls run one after another, so a list is spread over

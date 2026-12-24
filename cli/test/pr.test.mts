@@ -81,6 +81,6 @@ test('cli: pr, overview and todo --local print the rows of a poll 20 minutes ago
     ['needs-human', 'o/r#3', 'labelled cl:needs-human: a merge conflict'],
     ['needs-human', 'o/r#1', 'labelled cl:needs-human: blocked'],
   ]);
-  for (const command of ['pr', 'todo']) assert.match(cli.env({ PATH: '/usr/bin:/bin' })(command, '--local').stderr, /^warning: o\/r: only the newest 3 open pull requests are read$/m);
+  for (const command of ['pr', 'overview', 'todo']) assert.match(cli.env({ PATH: '/usr/bin:/bin' })(command, '--local').stderr, /^warning: o\/r: only the newest 3 open pull requests are read$/m);
   assert.deepEqual(host.calls(), []);
 });

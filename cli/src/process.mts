@@ -83,7 +83,7 @@ const settled = (file: string, child: ChildProcess, input: string | undefined) =
 // The process groups that run under a time limit. No signal of the terminal reaches a group of its own, so one that stops this command
 // ends them first.
 const groups = new Set<number>();
-const STOPS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+const STOPS = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'] as const;
 const listening = (on: boolean) => { for (const signal of STOPS) process[on ? 'on' : 'off'](signal, stopAll); };
 function stopAll(signal: NodeJS.Signals) {
   for (const pid of groups) killGroup(pid);

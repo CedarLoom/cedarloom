@@ -54,16 +54,16 @@ export async function liveCounts(print: boolean, watched: Watched): Promise<Coun
   return notRead ? null : summary;
 }
 
-// The stored counts while they are younger than STATUS_TTL by their own time, not the file's, which statusline moves when it starts a
-// refresh; with a stopped watcher those of any age, but the workers that run now and its own step, which counts read while it ran
-// (watcher) lack. null when there are none.
+// The stored counts of a running watcher while they are younger than STATUS_TTL by their own time, not the file's, which statusline moves
+// when it starts a refresh; of a stopped one at any age, with the workers that run now and its own step, which counts read while it
+// ran (watcher) lack. null when there are none.
 export function storedCounts(watched: Watched): Counts | null {
   try {
     const { watcher, ...counts } = JSON.parse(readFileSync(statusFile(), 'utf8')) as Counts & { watcher?: boolean };
     const age = Date.now() - Date.parse(counts.at);
     if (!(age >= 0)) return null;
-    if (age < STATUS_TTL) return counts;
-    return watched['running'] === true ? null : { ...counts, running: watched.runningWorkers ?? counts.running, steps: counts.steps + (watcher ? 1 : 0) };
+    if (watched['running'] === true) return age < STATUS_TTL ? counts : null;
+    return { ...counts, running: watched.runningWorkers ?? counts.running, steps: counts.steps + (watcher ? 1 : 0) };
   } catch { return null; }
 }
 
