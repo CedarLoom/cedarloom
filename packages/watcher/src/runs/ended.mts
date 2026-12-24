@@ -40,7 +40,7 @@ export function flowEnded(state: RunState, again = false) {
       if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${repo} flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
       return;
     }
-  }
+  } else if (state.outcome === 'proposals-only') log(`${repo} flow run ${state.runId}: it left no drafts list, so no plan is filed`);
   // A link of a chain that goes on keeps its issue's claim for the next flow's run, which the poll starts (followChains).
   // A chain's run recorded before its end (flowEnding) whose chain does not go on settles here like any other: its entry goes first, and a
   // failed settlement below records it again, so settleFlowRuns does not settle it a second time.
