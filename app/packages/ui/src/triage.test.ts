@@ -31,7 +31,7 @@ const last: Last = {
 };
 
 it('last triage: each repository lists its tickets with the labels set, what a thin one leaves open or why it got none', async () => {
-  const repos = ['acme/app', 'acme/site'].map((repo) => ({ repo, paused: false, clone: null }));
+  const repos = ['acme/app', 'acme/site'].map((repo) => ({ repo, workMode: 'build' as const, clone: null }));
   const watched = { answered: okAnswer({ repos, findings: [] }), again: () => {}, refresh: () => {} };
   const html = await renderView(
     '/kaizen',

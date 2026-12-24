@@ -209,14 +209,16 @@ export type MergeFlowStep = {
   transitions: StepTransitions;
 };
 
-export type FlowStep =
+// stage: the name of the part of the flow the app shows the step in, which changes no run.
+export type FlowStep = (
   | AgentFlowStep
   | ScriptFlowStep
   | GateFlowStep
   | EndFlowStep
   | ParallelFlowStep
   | FanOutFlowStep
-  | MergeFlowStep;
+  | MergeFlowStep
+) & { stage?: string | undefined };
 
 export type PartialGate = Partial<Gate>;
 export type FlowLayer = 'builtin' | 'user' | 'project';

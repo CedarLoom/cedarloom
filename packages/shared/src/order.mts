@@ -87,8 +87,8 @@ export function entryValue<K extends 'workMode' | 'priority' | 'session' | 'need
 }
 // repo's own entry, under its owner or alone.
 export const entryOf = (watch: Watch, repo: string): Entry | undefined => named(named(watch.owners, repo.split('/')[0] ?? '')?.repos, repo) ?? named(watch.repos, repo);
-// repo's mode: the one its watch entries set, else build.
-export const modeOf = (watch: Watch, repo: string): Mode => entryValue(watch, repo, 'workMode') ?? 'build';
+// repo's mode: the one its watch entries set, else fix: building is the user's choice.
+export const modeOf = (watch: Watch, repo: string): Mode => entryValue(watch, repo, 'workMode') ?? 'fix';
 // repo's session provider: its own entry's, under its owner or alone, else its owner's, else fallback (the top-level session).
 export function sessionOf(watch: Watch, repo: string, fallback: string): string {
   return entryValue(watch, repo, 'session') ?? fallback;

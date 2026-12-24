@@ -11,7 +11,8 @@
 // rate with its 95% interval, and paired differences, per risk class from bench.jsonl.
 // Usage: node bench.mts init
 //        node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier]
-//          [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <template>] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run --json]
+//          [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <id>] [--review <agent>:<model>[:<effort>]] [--set <key>=<JSON>]...
+//          [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run --json]
 //        node bench.mts add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]
 //        node bench.mts remove <owner/repo#n> [--suite <name>] [--scope user|project]
 //        node bench.mts list [--json]
@@ -33,17 +34,17 @@ import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { stateFolder } from '@cedarloom/shared/state';
 import { benchLines, changes, currentModel, labelOf, MARGIN, reportByRisk, type Run, type Scorer, SCORERS } from '@cedarloom/watcher/bench-lines';
 import { ofSplit, type Split, SPLITS, suiteDoc, suiteOf } from '@cedarloom/watcher/bench-suite';
-import { clean, gapsOf, rescore } from './grade.mts';
+import { clean, gapLines, rescore } from './grade.mts';
 import { type Current, details, estimateOf, heldRuns, keptLines, matrix, promote, promoteLines, reportLines, type Role, stepReport } from './report.mts';
-import { runSuite } from './run.mts';
-import { addTask, BENCH_OFF, clone, compared, init, listSuites, namedSuite, ofRisk, plan, refuseUnread, removeTask, type Scope, SCOPES, suggest, suggestLines, suites, withPicks } from './suite.mts';
+import { readied, runSuite, userDoc } from './run.mts';
+import { addTask, BENCH_OFF, clone, compared, init, listSuites, namedSuite, ofRisk, plan, removeTask, type Scope, SCOPES, suggest, suggestLines, suites, withPicks } from './suite.mts';
 
-const USAGE = 'usage: node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier] [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <template>] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run --json], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>], rescore [<suite>] [--missing] [--scorer checks|findings], screen [<suite name or file>], promote [<suite name or file>] [--json], clean or report [<suite>] [--since <time>] [--latest]';
+const USAGE = 'usage: node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier] [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <id>] [--review <agent>:<model>[:<effort>]] [--set <key>=<JSON>]... [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run --json], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>], rescore [<suite>] [--missing] [--scorer checks|findings], screen [<suite name or file>], promote [<suite name or file>] [--json], clean or report [<suite>] [--since <time>] [--latest]';
 // The options each command takes.
-const TAKES: Record<string, string[]> = { run: ['k', 'split', 'compare', 'risk', 'task', 'config', 'grade', 'effort', 'mode', 'flow', 'dry-run', 'json'], rescore: ['missing', 'scorer'], clean: [], screen: [], promote: ['json'], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since', 'latest'] };
+const TAKES: Record<string, string[]> = { run: ['k', 'split', 'compare', 'risk', 'task', 'config', 'grade', 'effort', 'mode', 'flow', 'review', 'set', 'dry-run', 'json'], rescore: ['missing', 'scorer'], clean: [], screen: [], promote: ['json'], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since', 'latest'] };
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, task: { type: 'string', multiple: true }, config: { type: 'string', multiple: true }, grade: { type: 'string' }, effort: { type: 'string' }, mode: { type: 'string' }, flow: { type: 'string' }, split: { type: 'string' }, compare: { type: 'string' }, risk: { type: 'string' }, missing: { type: 'boolean' }, scorer: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' }, latest: { type: 'boolean' }, repo: { type: 'string' }, pick: { type: 'string' }, json: { type: 'boolean' }, 'dry-run': { type: 'boolean' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, task: { type: 'string', multiple: true }, config: { type: 'string', multiple: true }, grade: { type: 'string' }, effort: { type: 'string' }, mode: { type: 'string' }, flow: { type: 'string' }, review: { type: 'string' }, set: { type: 'string', multiple: true }, split: { type: 'string' }, compare: { type: 'string' }, risk: { type: 'string' }, missing: { type: 'boolean' }, scorer: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' }, latest: { type: 'boolean' }, repo: { type: 'string' }, pick: { type: 'string' }, json: { type: 'boolean' }, 'dry-run': { type: 'boolean' } } });
   const [command = '', given, ...extra] = positionals;
   const options = (Object.keys(values) as (keyof typeof values)[]).filter((k) => values[k] !== undefined);
   if (!Object.hasOwn(TAKES, command) || extra.length || options.some((o) => !TAKES[command]!.includes(o))) throw new Error(USAGE);
@@ -74,7 +75,7 @@ async function main() {
     const named = given === undefined || SUITE_NAME.test(given);
     const file = named ? namedSuite(given ?? config.bench.suites[0]!) : resolve(given);
     const suite = suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file);
-    const lines = suite.tasks.flatMap((t) => { const gaps = gapsOf(t, process.env); return gaps.length ? [`${t.title}: its prompt does not state: ${gaps.map((g) => escaped(g)).join('; ')}`] : []; });
+    const lines = gapLines(suite, process.env);
     console.log(lines.length ? lines.join('\n') : `${suite.name}: each prompt states what its reference tests check`);
     if (lines.length) process.exitCode = 1;
     return;
@@ -165,12 +166,12 @@ async function main() {
   const file = named ? namedSuite(given ?? config.bench.suites[0]!) : resolve(given);
   const risk = values.risk as Risk | undefined;
   if (risk !== undefined && !RISKS.includes(risk)) throw new Error(`--risk takes ${RISKS.join(', ')}, not ${escaped(risk)}`);
-  const picks = { tasks: values.task, configs: values.config, grade: values.grade, efforts: values.effort?.split(','), mode: values.mode, flow: values.flow };
+  const picks = { tasks: values.task, configs: values.config, grade: values.grade, efforts: values.effort?.split(','), mode: values.mode, flow: values.flow, review: values.review, set: values.set };
   const all = withPicks(suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file), picks, config.grades);
   const read = risk === undefined ? ofSplit(all, split) : ofRisk(ofSplit(all, split), risk);
   if (!read.tasks.length) throw new Error(`${file}: no task of the ${split} split${risk === undefined ? '' : ` and the ${risk} risk class`}; bench run --split all runs every task, and a task takes its class from its risk: tag, else its suite's risk`);
   const suite = values.compare === undefined ? read : compared(read, values.compare);
-  refuseUnread(suite, config.models.levels);
+  readied(suite, repo, process.env, userDoc(config));
   if (values['dry-run']) {
     const estimate = estimateOf(suite, k, benchLines(process.env), originRepo(repo) ?? null);
     const planned = { suite: suite.name, tasks: suite.tasks.map((t) => t.title), configurations: suite.configurations.map(labelOf), k, runs: suite.tasks.length * suite.configurations.length * k, estimate };

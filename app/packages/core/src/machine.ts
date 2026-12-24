@@ -38,7 +38,6 @@ export const CliFix = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('watcher-stop') }),
   z.strictObject({ kind: z.literal('watcher-poll') }),
   z.strictObject({ kind: z.literal('config-set'), key: FixConfigKey, value: FixConfigValue }),
-  z.strictObject({ kind: z.literal('repo-resume'), repo: RepoName }),
   z.strictObject({ kind: z.literal('cap-double'), task: IssueRef }),
 ]);
 export type CliFix = z.infer<typeof CliFix>;

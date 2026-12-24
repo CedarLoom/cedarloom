@@ -12,6 +12,14 @@ import { accepted, useRequest } from './request.ts';
 
 const estimateKey = (task: string): readonly [string, string] => ['score-estimate', task];
 
+/** Names the jobs of a task that cannot be scored, as their transcript cannot be read; nothing without one. */
+export const Unreadable = ({ jobs = [] }: { jobs?: string[] | undefined }): ReactNode =>
+  jobs.length > 0 && (
+    <Text size="sm" c="dimmed">
+      {text('ui.score.unreadable', { jobs: jobs.join(', ') })}
+    </Text>
+  );
+
 // The estimate and confirmation controls: shows the estimated input tokens and due jobs, and runs nothing until confirmed.
 const Confirmation = ({
   estimate,
@@ -47,6 +55,7 @@ const Confirmation = ({
           ))}
         </List>
       )}
+      <Unreadable jobs={estimate.unreadable} />
       <Group gap="xs">
         <Button loading={busy} disabled={!ready} onClick={confirm}>
           {text('ui.score.confirm')}
