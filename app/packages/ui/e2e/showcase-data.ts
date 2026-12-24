@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { healthReport } from './fixtures.ts';
+import { agentsRead } from './view-fixtures.ts';
 import {
+  AgentSetup,
   AttentionMarks,
   AttentionThresholds,
   ChoicesMade,
@@ -15,6 +17,7 @@ import {
   NeedsHumanNever,
   OwnerStepsResult,
   ProposalList,
+  ProjectSettings,
   ProjectStates,
   RubricScores,
   RunListResult,
@@ -63,16 +66,9 @@ import {
   mishaps,
 } from './showcase-watcher.ts';
 
-// What the projects read adds to each repository: its default branch, a merged pull request and a clean clone in step.
+// What the projects read adds to each repository: its default branch and a clean clone in step.
 const REPO_STATUS = {
   defaultBranch: 'main',
-  latestMerged: {
-    number: 212,
-    title: 'fix: keep the queue order',
-    author: 'ada',
-    merged: '2026-12-10T09:20:00Z',
-    url: 'https://github.com/example/example/pull/212',
-  },
   unreleased: 4,
   clone: { branch: 'main', behind: 0, ahead: 0, dirty: false },
 };
@@ -520,6 +516,7 @@ export const ANSWERS: Record<string, unknown> = {
       levels: 'default',
     },
     resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
+    inEffect: { merge: true, mode: 'away' },
     repo: APP,
   }),
   'GET /api/watcher/repos': WatchedRepos.parse({
@@ -532,10 +529,9 @@ export const ANSWERS: Record<string, unknown> = {
   }),
   'GET /api/projects': ProjectStates.parse({
     projects: [
-      { repo: FIELD, openIssues: 7, release: null, checks: 'SUCCESS', ...REPO_STATUS },
+      { repo: FIELD, release: null, checks: 'SUCCESS', ...REPO_STATUS },
       {
         repo: TIDE,
-        openIssues: 23,
         release: {
           tag: 'v3.8.0',
           published: '2026-12-09T16:05:00Z',
@@ -546,7 +542,6 @@ export const ANSWERS: Record<string, unknown> = {
       },
       {
         repo: APP,
-        openIssues: 14,
         release: {
           tag: 'v2.1.4',
           published: '2026-12-02T10:40:00Z',
@@ -557,7 +552,6 @@ export const ANSWERS: Record<string, unknown> = {
       },
       {
         repo: CLI,
-        openIssues: 3,
         release: {
           tag: 'v0.9.2',
           published: '2026-11-21T08:15:00Z',
@@ -616,6 +610,42 @@ export const ANSWERS: Record<string, unknown> = {
         config: null,
       },
     ],
+  }),
+};
+
+// The organization is watched as a whole, with a limit for each project, and the web app sets its own number of workers.
+const OWNER = ['watch', 'owners', 'larkspur-studio'];
+const settings = SettingsRead.parse(ANSWERS['GET /api/settings']);
+const byUser = (name: string, value: unknown) => ({ value, layer: 'user', key: [...OWNER, 'repos', APP, name] });
+const byDefault = (name: string, value: unknown) => ({ ...byUser(name, value), layer: 'default' });
+/** What the settings of a project and of its organization ask for beside ANSWERS. */
+export const PROJECT: Record<string, unknown> = {
+  'GET /api/agents': AgentSetup.parse({ ...agentsRead, repo: APP }),
+  'GET /api/settings': {
+    ...settings,
+    values: {
+      ...settings.values,
+      user: {
+        merge: true,
+        mode: 'away',
+        watch: { owners: { 'larkspur-studio': { maxOpenPullRequests: 8, repos: { [APP]: { maxWorkers: 3 } } } } },
+      },
+    },
+  },
+  'GET /api/projects/settings': ProjectSettings.parse({
+    repo: APP,
+    settings: {
+      workMode: byDefault('workMode', 'build'),
+      merge: { value: true, layer: 'user', key: ['merge'] },
+      priority: { value: 'high', layer: 'project', key: ['priority'] },
+      needsHuman: byDefault('needsHuman', 'critical'),
+      session: byDefault('session', 'plain'),
+      maxWorkers: byUser('maxWorkers', 3),
+      maxOpenPullRequests: byUser('maxOpenPullRequests', 8),
+      areas: byDefault('areas', {}),
+      'flow.default': { value: 'builtin/implement', layer: 'default', key: ['flow', 'default'] },
+      'flow.select': { value: [], layer: 'default', key: ['flow', 'select'] },
+    },
   }),
 };
 

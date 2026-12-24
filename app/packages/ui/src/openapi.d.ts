@@ -6604,7 +6604,6 @@ export interface components {
     ProjectStatesInput: {
       projects: {
         repo: string;
-        openIssues: number;
         release: {
           tag: string;
           published: string | null;
@@ -6613,15 +6612,6 @@ export interface components {
         } | null;
         checks: ('SUCCESS' | 'FAILURE' | 'ERROR' | 'PENDING' | 'EXPECTED') | null;
         defaultBranch: string | null;
-        latestMerged: {
-          number: number;
-          title: string;
-          author: string | null;
-          /** Format: date-time */
-          merged: string;
-          /** Format: uri */
-          url: string;
-        } | null;
         unreleased: number | null;
         clone: {
           branch: string | null;
@@ -11076,7 +11066,6 @@ export interface components {
     ProjectStates: {
       projects: {
         repo: string;
-        openIssues: number;
         release: {
           tag: string;
           published: string | null;
@@ -11085,15 +11074,6 @@ export interface components {
         } | null;
         checks: ('SUCCESS' | 'FAILURE' | 'ERROR' | 'PENDING' | 'EXPECTED') | null;
         defaultBranch: string | null;
-        latestMerged: {
-          number: number;
-          title: string;
-          author: string | null;
-          /** Format: date-time */
-          merged: string;
-          /** Format: uri */
-          url: string;
-        } | null;
         unreleased: number | null;
         clone: {
           branch: string | null;

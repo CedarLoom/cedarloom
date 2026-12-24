@@ -8,7 +8,7 @@ import { useAttention } from './attention.tsx';
 import { restartText, type Updated, updateCli } from './cli-update.tsx';
 import type { PaletteCommand } from './command-palette.ts';
 import { configKey } from './config-clone.ts';
-import { GITHUB } from './github-page.ts';
+import { GITHUB, ownerOf, shortRepoOf } from './github-page.ts';
 import { type InboxPick, inboxRows } from './inbox-rows.ts';
 import { dataOf, useAnswer } from './load.tsx';
 import { REREAD_MS } from './palette-actions.tsx';
@@ -183,7 +183,11 @@ export const usePaletteEntities = (
   const inbox = inboxRows(attention.layout, reads).map((row) =>
     inboxEntry(row, reads, { client, queries }, (group) => void navigate({ to: '/inbox', search: { group } })),
   );
-  const projects = projectEntries(watched, (repo) => void navigate({ to: '/projects', search: { repo } }));
+  const projects = projectEntries(
+    watched,
+    (repo) =>
+      void navigate({ to: '/projects/$owner/$repo', params: { owner: ownerOf(repo), repo: shortRepoOf(repo) } }),
+  );
   const entities = [
     ...inbox,
     ...taskEntries(reads.tasks ?? [], jobs),

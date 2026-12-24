@@ -141,7 +141,6 @@ export const ProjectStates = z.strictObject({
   projects: z.array(
     z.strictObject({
       repo: RepoName,
-      openIssues: z.int().nonnegative(),
       release: z
         .strictObject({
           tag: z.string(),
@@ -151,15 +150,6 @@ export const ProjectStates = z.strictObject({
         .nullable(),
       checks: CheckState.nullable(),
       defaultBranch: z.string().nullable(),
-      latestMerged: z
-        .strictObject({
-          number: z.int().positive(),
-          title: z.string(),
-          author: z.string().nullable(),
-          merged: z.iso.datetime(),
-          url: z.url({ protocol: /^https$/ }),
-        })
-        .nullable(),
       unreleased: z.int().nonnegative().nullable(),
       clone: z
         .strictObject({

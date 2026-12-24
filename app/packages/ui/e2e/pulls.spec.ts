@@ -11,6 +11,7 @@ import {
   tasks,
   tilesOf,
   viewWith,
+  fits,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -29,19 +30,6 @@ const answers: Answers = {
 const show = async (page: Page, path: string, more: Answers = {}): Promise<void> => {
   await page.clock.install({ time: new Date('2026-12-10T12:00:00.000Z') });
   await viewWith(page, { ...answers, ...more }, path);
-};
-// Neither the page nor a table in it scrolls sideways at the viewport's 1280 px.
-const fits = async (page: Page): Promise<void> => {
-  const wide = await page
-    .getByRole('main')
-    .evaluate(
-      (main) =>
-        document.documentElement.scrollWidth > document.documentElement.clientWidth ||
-        [main, ...main.querySelectorAll('*')].some(
-          (box) => box.scrollWidth > box.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(box).overflowX),
-        ),
-    );
-  expect(wide).toBe(false);
 };
 
 test('the pull requests view lists those that need the owner first and leads to a pull request page', async ({

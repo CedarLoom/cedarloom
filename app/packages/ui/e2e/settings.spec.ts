@@ -11,7 +11,7 @@ import {
   accessibleInBoth,
   inBothSchemes,
 } from './fixtures.ts';
-import { featuresOf, settingsRead, usageAnswer } from './view-fixtures.ts';
+import { agentsRead, featuresOf, settingsRead, usageAnswer } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -170,30 +170,6 @@ const structuredCompareRows: EditableRow[] = [
   }),
   rowWithSet('hooks', [true, false], 'claude plugin enable cedarloom'),
 ];
-
-// What two roles and a command reviewer run.
-const inEffect = (role: string, model: object) => ({ role, risk: null, models: [model] });
-const resolved = { layer: 'default', grade: null, effortTo: null, candidates: [], command: null };
-const agents = {
-  repo: 'acme/app',
-  agents: ['claude', 'codex', 'antigravity', 'opencode'],
-  knownModels: {
-    claude: ['opus', 'sonnet', 'haiku'],
-    codex: ['gpt-6.2-sol', 'gpt-6.1-terra'],
-    antigravity: ['gemini-4-neon-high'],
-    opencode: [],
-  },
-  inEffect: [
-    inEffect('review', { ...resolved, layer: 'project', command: 'review-bot' }),
-    inEffect('verify', { ...resolved, candidates: [{ agent: 'codex', model: 'gpt-6', effort: 'xhigh' }] }),
-    inEffect('light', {
-      ...resolved,
-      grade: 'standard',
-      candidates: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }],
-    }),
-  ],
-  fableFallback: null,
-};
 
 test('the features tab of Settings groups compact rows with toggles, shows config source only when set, and switches in the chosen scope', async ({
   page,
@@ -451,7 +427,7 @@ test('settings: the Config and Agents tabs open from their addresses', async ({ 
     page,
     {
       'GET /api/config': () => [200, compared],
-      'GET /api/agents': () => [200, agents],
+      'GET /api/agents': () => [200, agentsRead],
       'GET /api/settings': () => [200, settingsRead],
     },
     '/settings?tab=config',
@@ -556,7 +532,7 @@ test('the view of agents edits model roles in the picked config layer', async ({
   await viewWith(
     page,
     {
-      'GET /api/agents': () => [200, agents],
+      'GET /api/agents': () => [200, agentsRead],
       'GET /api/settings': () => [200, settingsRead],
       'POST /api/settings': () => [200, settingsRead],
     },
@@ -574,6 +550,8 @@ test('the view of agents edits model roles in the picked config layer', async ({
   await light.getByRole('combobox', { name: 'In the local config' }).selectOption('Grade');
   await light.getByRole('combobox', { name: 'Grade', exact: true }).selectOption('fast');
   await light.getByRole('button', { name: 'Save' }).click();
+  expect(sent).toEqual([]);
+  await light.getByRole('button', { name: 'Confirm' }).click();
   await expect(light.getByRole('status')).toHaveText('Saved Light tasks in the local config.');
   expect(sent).toEqual([['/api/settings', { path: ['models', 'light'], scope: 'local', value: 'fast' }]]);
 });

@@ -298,6 +298,20 @@ export const dashboards: Answers = {
   'GET /api/watcher/runs': () => [200, watcherRuns],
 };
 
+// Neither the page nor a table in it scrolls sideways.
+export const fits = async (page: Page): Promise<void> => {
+  const wide = await page
+    .getByRole('main')
+    .evaluate(
+      (main) =>
+        document.documentElement.scrollWidth > document.documentElement.clientWidth ||
+        [main, ...main.querySelectorAll('*')].some(
+          (box) => box.scrollWidth > box.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(box).overflowX),
+        ),
+    );
+  expect(wide).toBe(false);
+};
+
 // The page in a color scheme passes axe.
 export const accessibleIn = async (page: Page, colorScheme: 'light' | 'dark'): Promise<void> => {
   await page.emulateMedia({ colorScheme });

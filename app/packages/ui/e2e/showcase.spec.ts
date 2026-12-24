@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { ANSWERS, SHOWN } from './showcase-data.ts';
+import { ANSWERS, PROJECT, SHOWN } from './showcase-data.ts';
 import * as extensions from './showcase-extensions.ts';
 import { FIELD, NOW } from './showcase-tasks.ts';
 
@@ -26,6 +26,9 @@ const SHOTS: {
   { name: 'board', path: '/board' },
   { name: 'board-filtered', path: `/board?repo=${SHOWN.repo}` },
   { name: 'projects', path: '/projects' },
+  { name: 'project', path: `/projects/${SHOWN.app}` },
+  { name: 'project-settings', path: `/projects/${SHOWN.app}?tab=settings`, answers: PROJECT },
+  { name: 'organization', path: '/projects/larkspur-studio', answers: PROJECT },
   { name: 'history', path: '/history' },
   { name: 'tasks', path: '/tasks' },
   {
