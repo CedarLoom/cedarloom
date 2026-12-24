@@ -5,6 +5,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
 import { sh } from '@cedarloom/shared/child';
+import { pushedIn } from './calls.mts';
 import { GIT_VALUES, SHELLS } from './commands.mts';
 import { plainTag } from './github.mts';
 import { lookup } from './lookups.mts';
@@ -172,7 +173,14 @@ function lookupFolders(text: string): { dirs: string[]; envs: string[] } | null 
       if (read > MOST_TEXT || !add(value)) return null;
     }
   }
-  return { dirs, envs };
+  // An option that starts a push in a folder leads there from each of those, and moves no other push of the command.
+  const started = pushedIn(command).map((folders) => folders.reduce<string[] | null>((from, folder) => {
+    const there = from && from.length <= MOST ? reach(from, folder) : null;
+    return there && [...new Set([...from!, ...there])];
+  }, dirs));
+  if (started.includes(null)) return null;
+  dirs = [...new Set([...dirs, ...started.flat() as string[]])];
+  return dirs.length <= MOST ? { dirs, envs } : null;
 }
 // The parts of a plain line: blanks; a redirect to another descriptor or /dev/null; what joins commands and the brackets of a subshell; and a word
 // without a quote or in one pair, which holds nothing a shell expands or unquotes, also one that reads the word again.
