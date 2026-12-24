@@ -351,6 +351,8 @@ const path = (page: Page) => {
     case 'commit': return `commit/${page.sha}`;
     case 'checks': return `commit/${page.sha}/checks`;
     case 'alert': return `security/${page.alert}/${page.number}`;
+    case 'rules': return 'settings/rules';
+    case 'settings': return 'settings';
   }
 };
 

@@ -105,3 +105,12 @@ export function rulesCovering(rulesets: Ruleset[], defaultBranch: string, target
   const covers = (patterns: string[]) => patterns.some((p) => refMatcher(p, defaultBranch)(ref));
   return new Set(rulesets.filter((r) => r.active && !r.bypassed && r.target === target && covers(r.include) && !covers(r.exclude)).flatMap((r) => r.rules));
 }
+// What no active GitHub ruleset of repo blocks, a line each: deleting or moving tag, its newest release's (none where nothing releases),
+// and force pushes to or deletion of the branch stable, where it exists. cedarloom setup and doctor both print these lines.
+export function refWarnings({ repo, defaultBranch, rulesets, stable, tag }: { repo: string; defaultBranch: string; rulesets: Ruleset[]; stable: boolean; tag?: string | undefined }): { tag?: string; stable?: string } {
+  const lacks = (target: 'branch' | 'tag', ref: string, rules: string[]) => { const types = rulesCovering(rulesets, defaultBranch, target, ref); return !rules.every((rule) => types.has(rule)); };
+  return {
+    ...(tag !== undefined && lacks('tag', `refs/tags/${tag}`, ['deletion', 'update']) ? { tag: `No active ruleset of ${repo} blocks deleting and moving the release tag ${tag}: add a tag ruleset with "Restrict deletions" and "Restrict updates".` } : {}),
+    ...(stable && lacks('branch', 'refs/heads/stable', ['deletion', 'non_fast_forward']) ? { stable: `No active ruleset of ${repo} blocks force pushes to and deletion of the branch stable: add a branch ruleset with "Restrict deletions" and "Block force pushes".` } : {}),
+  };
+}

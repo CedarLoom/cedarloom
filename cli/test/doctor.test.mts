@@ -5,7 +5,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 import { installSessionProvider, linkGit } from '../../packages/shared/test/ext-provider.mts';
-import { CLI, parses, PLUGINS, setup, VERSION } from './fixtures.mts';
+import { CLI, fakeHost, parses, PLUGINS, setup, VERSION } from './fixtures.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 
 // The NODE_OPTIONS under which the Directory answers each path of files with its text, and any other request with a 404.
@@ -208,7 +208,7 @@ test('cli: doctor names the host rules each watched repository lacks, notes a pr
   const folder = copyPlugin(join(home, 'copy'));
   const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
   writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
-  const met = { branch: 'main', guarded: true, missing: [], unread: [], uncertain: [], bypassed: [], optional: [], changed: null };
+  const met = { branch: 'main', guarded: true, missing: [], unread: [], uncertain: [], bypassed: [], optional: [], checked: true, refs: {}, pages: { rules: 'https://github.com/o/r/settings/rules', settings: 'https://github.com/o/r/settings' }, changed: null };
   const answers = {
     'o/kept': { ...met, changed: ['signedCommits'] },
     'o/part': { ...met, missing: ['main: Block force pushes'], unread: ['classic branch protection'] },
@@ -220,11 +220,31 @@ test('cli: doctor names the host rules each watched repository lacks, notes a pr
   writeFileSync(join(home, 'copy', 'packages', 'watcher', 'src', 'host-rules.mts'), `const answer = ${JSON.stringify(answers)}[process.argv[2]];\nif (answer) console.log(JSON.stringify(answer)); else { console.error(${JSON.stringify(errors)}[process.argv[2]]); process.exitCode = 1; }\n`);
   const checks = Object.fromEntries(JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.map((c: { id: unknown }) => [c.id, c]));
   assert.deepEqual(['free', 'gone', 'kept', 'part', 'hidden', 'bare', 'down'].map((r) => checks[`ruleset:o/${r}`].status), ['advice', 'fail', 'pass', 'warn', 'warn', 'fail', 'fail']);
+  assert.match(checks['ruleset:o/free'].text, /own checks are the only protection there$/);
   assert.ok(checks['ruleset:o/gone'].text.includes(' repos.o/gone '), checks['ruleset:o/gone'].text);
   assert.ok(checks['ruleset:o/gone'].text.includes('cedarloom config set watch.owners.o.repos.o/gone.enabled false'), checks['ruleset:o/gone'].text);
   // Neither a repository switched off nor one the watcher does not poll gets a check.
   assert.deepEqual([checks['ruleset:o/off'], checks['ruleset:u/none']], [undefined, undefined]);
   for (const [repo, named] of [['kept', 'signedCommits'], ['part', 'main: Block force pushes'], ['part', 'classic branch protection'], ['hidden', 'may be in what is not readable: main: Block force pushes'], ['hidden', 'classic? protection'], ['bare', 'main: Restrict deletions'], ['down', 'HTTP 502']]) assert.ok(checks[`ruleset:o/${repo}`].text.includes(named), checks[`ruleset:o/${repo}`].text);
+});
+
+test('cli: doctor names a default branch without a required check while merge is on, and each kind of security alert that is off or not readable', () => {
+  const { home, cli } = setup(JSON.stringify({ merge: true, watch: { repos: { 'o/bare': {}, 'o/held': {}, 'o/own': {}, 'o/still': {} } }, repos: { 'o/own': { branchRules: { requiredChecks: ['test'] } }, 'o/still': { merge: false, alerts: { enabled: false } } } }));
+  fakeHost(home, (_capability, operation, repo, args) => {
+    if (operation === 'defaultBranch') return { name: 'main', head: null, files: [null] };
+    if (operation !== 'alerts') return undefined;
+    if (repo === 'o/bare' && args[1] === 'dependabot') return new Error('gh: Dependabot alerts are disabled for this repository. (HTTP 403)');
+    if (repo === 'o/bare' && args[1] === 'secret-scanning') return new Error('gh: Resource not accessible by personal access token (HTTP 403)');
+    return repo === 'o/still' ? new Error('gh: Not Found (HTTP 404)') : [];
+  });
+  const answer = (checked: boolean) => ({ branch: 'main', guarded: true, missing: [], unread: [], uncertain: [], bypassed: [], optional: [], checked, refs: {}, changed: null });
+  const answers = { 'o/bare': answer(false), 'o/held': answer(true), 'o/own': answer(false), 'o/still': answer(false) };
+  const watcher = join(home, 'host', 'packages', 'watcher'), own = realpathSync(watcher);
+  rmSync(watcher);
+  cpSync(own, watcher, { recursive: true, filter: (from) => !from.includes('/test') });
+  writeFileSync(join(watcher, 'src', 'host-rules.mts'), `console.log(JSON.stringify(${JSON.stringify(answers)}[process.argv[2]]));\n`);
+  const checks = JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.filter((c: { id: string }) => /^(required-check|alerts):/.test(c.id)).map((c: { id: string; status: string }) => [c.id, c.status]);
+  assert.deepEqual(checks, [['required-check:o/bare', 'warn'], ['alerts:o/bare:dependabot', 'advice'], ['alerts:o/bare:secret-scanning', 'warn']]);
 });
 
 test('cli: doctor runs each Claude Code hook with planted input on a temporary state folder, and fails one that exits non-zero or lets the planted merge through', () => {

@@ -3,12 +3,13 @@
 // Usage: node host-rules.mts <owner/repo>
 // Prints one JSON document: branch, the default branch; guarded, whether a rule compared protects it or a rule source this login may not read could; missing, the rules not found, by
 // their names at the host; unread, what this login or this provider's read does not show; uncertain, the branch rules not found that a source this login may not read could hold; bypassed, the rule sources this login may
-// always bypass; optional, the rules of the default branch it has not that are the owner's choice; changed, the rules that differ from the last read kept, null where none was. Exit 0; 1 a failed read; 2 a usage error.
+// always bypass; optional, the rules of the default branch it has not that are the owner's choice; checked, whether that branch requires a check, null unread; refs, the lines on a GitHub release tag
+// and branch stable no ruleset protects (refWarnings), which missing leaves out; pages, the host's settings pages of its rules and its other settings; changed, the rules that differ from the last read kept, null where none was. Exit 0; 1 a failed read; 2 a usage error.
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import type { BranchRules, RepositorySetting, RepositorySettings, Ruleset } from '@cedarloom/contracts/tracker';
-import { rulesCovering } from '@cedarloom/contracts/tracker-rules';
+import { refWarnings, rulesCovering } from '@cedarloom/contracts/tracker-rules';
 import { printableJson } from '@cedarloom/shared/child';
 import { help } from '@cedarloom/shared/help';
 import { refreshedBranchRules } from './branch-rules.mts';
@@ -22,7 +23,7 @@ const GITEA: Names = { branch: { pull: 'Disable push', checks: 'Enable status ch
 const HOSTS: Record<string, Names> = {
   github: {
     branch: { pull: 'Require a pull request before merging (in a ruleset)', checks: 'Require status checks to pass', force: 'Block force pushes', deletion: 'Restrict deletions' },
-    tag: { update: 'Restrict updates', deletion: 'Restrict deletions', creation: 'Restrict creations (first put the app that releases on the bypass list)' },
+    tag: { creation: 'Restrict creations (first put the app that releases on the bypass list)' },
     settings: {
       immutableReleases: 'Enable release immutability', autoMerge: 'Allow auto-merge', deleteMergedBranches: 'Automatically delete head branches',
       dependencyAlerts: 'Dependabot alerts', dependencyUpdates: 'Dependabot security updates', secretScanning: 'Secret Protection (secret scanning)', pushProtection: 'Push protection',
@@ -37,17 +38,21 @@ const HOSTS: Record<string, Names> = {
   azure: { branch: { pull: 'a required branch policy', checks: 'Build validation' }, optional: { resolvedThreads: 'Check for comment resolution' }, unread: ['the permissions Force push, Create tag, Bypass policies and Edit policies'] },
 };
 
-export type Compared = { branch: string; guarded: boolean; missing: string[]; unread: string[]; uncertain: string[]; bypassed: string[]; optional: string[] };
-export function compared(host: string, facts: { branch: string; rules: BranchRules; rulesets: Ruleset[]; tag: string | null; settings: RepositorySettings }): Compared {
-  const { branch, rules, rulesets, tag, settings } = facts, names = HOSTS[host];
+// Whether a branch requires a check before a merge, by its rules, or on GitLab by a setting of the repository; null where the login may not read that setting.
+export const requiresCheck = (host: string, rules: BranchRules, settings: () => RepositorySettings): boolean | null =>
+  (HOSTS[host]?.branch.checks ? rules.requiredChecks.length > 0 || rules.other.includes('workflows') : settings().mergeNeedsPipeline ?? null);
+
+export type Compared = { branch: string; guarded: boolean; missing: string[]; unread: string[]; uncertain: string[]; bypassed: string[]; optional: string[]; checked: boolean | null; refs: ReturnType<typeof refWarnings> };
+export function compared(host: string, facts: { repo: string; branch: string; rules: BranchRules; rulesets: Ruleset[]; tag: string | null; stable: boolean; settings: RepositorySettings }): Compared {
+  const { repo, branch, rules, rulesets, tag, stable, settings } = facts, names = HOSTS[host];
   if (!names) throw new Error(`no list of the rules of ${host}`);
   // A branch rule the login may bypass is there, and bypassed names its source; one of a tag protects nothing from this login.
-  const types = rulesCovering(rulesets.map((r) => ({ ...r, bypassed: false })), branch, 'branch', `refs/heads/${branch}`);
+  const checked = requiresCheck(host, rules, () => settings), types = rulesCovering(rulesets.map((r) => ({ ...r, bypassed: false })), branch, 'branch', `refs/heads/${branch}`);
   const has: Record<BranchRule, boolean> = {
     // Azure DevOps takes a change by a pull request alone once any policy is required.
     // Classic protection's approvals need one too; GitLab's bind a merge request alone.
     pull: types.has('pull_request') || (host === 'github' && rules.approvals > 0) || (host === 'azure' && types.size > 0),
-    checks: rules.requiredChecks.length > 0,
+    checks: checked === true,
     force: rules.noForcePush,
     deletion: rules.noDeletion,
   };
@@ -70,16 +75,19 @@ export function compared(host: string, facts: { branch: string; rules: BranchRul
     bypassed: rules.bypassed,
     // With a source unread, a rule not found may be there.
     optional: rules.unread.length ? [] : (Object.entries(names.optional) as [Choice, string][]).flatMap(([rule, name]) => (rules[rule] ? [] : [name])),
+    checked,
+    refs: host === 'github' ? refWarnings({ repo, defaultBranch: branch, rulesets, stable, tag: tag ?? undefined }) : {},
   };
 }
 
 function read(repo: string) {
-  const provider = repositoryOf(repo);
+  const provider = repositoryOf(repo), host = namesOf(repo).repository;
   // First, as its error names a repository that is gone and a plan without rulesets.
   const rulesets = provider.rulesets(repo);
   const branch = provider.repository(repo).defaultBranch;
   const { rules, changed } = refreshedBranchRules(provider, provider.login(), repo, branch);
-  return { ...compared(namesOf(repo).repository, { branch, rules, rulesets, tag: provider.latestRelease(repo), settings: provider.repositorySettings(repo) }), changed };
+  const facts = { repo, branch, rules, rulesets, tag: provider.latestRelease(repo), stable: host === 'github' && provider.branchHead(repo, 'stable') !== null, settings: provider.repositorySettings(repo) };
+  return { ...compared(host, facts), pages: { rules: provider.webUrl(repo, { kind: 'rules' }), settings: provider.webUrl(repo, { kind: 'settings' }) }, changed };
 }
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
