@@ -46,7 +46,7 @@ export const WorkModeControl = ({
   const Current = ICONS[mode];
   return (
     <Stack gap={4} align="flex-start">
-      <Menu position="bottom-start" withinPortal withInitialFocusPlaceholder={false} transitionProps={{ duration: 0 }}>
+      <Menu position="bottom-start" withinPortal withInitialFocusPlaceholder={false}>
         <Menu.Target>
           <Button
             size="compact-xs"

@@ -667,7 +667,6 @@ test('flow chain: Delete of a flow names the chain saved since the flow was show
 
 test('flow chain: Delete names what uses an own chain first', async ({ page }) => {
   const sent: Sent[] = [];
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize(FLOW_VIEWPORT);
   await viewWith(page, chainAnswers(sent), '/flows?id=mine');
   await expect(chainFlows(page, 'Mine')).toHaveText(['Quick', 'Implement with review']);
