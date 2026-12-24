@@ -101,6 +101,11 @@ export async function run(level: LogLevel) {
         writeJson(POLL_STATE, { at: new Date().toISOString(), ms: Date.now() - pollBegan, red: Object.fromEntries([...memory.red].flatMap(([repo, r]) => (r.since === undefined ? [] : [[repo, { oid: r.oid, since: before?.red?.[repo]?.oid === r.oid ? before.red[repo].since : new Date(r.since).toISOString() }]]))) });
       }
     } catch (e) { log(`poll.json not written: ${message(e)}`, 'error'); }
+    // A failed poll read no machine and checked no room: the last ones would pass for current.
+    if (failed) {
+      delete self.machine;
+      for (const s of self.scopes ?? []) delete (s as { room?: unknown }).room;
+    }
     self.polled = new Date().toISOString();
     try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
     writeNotes();
