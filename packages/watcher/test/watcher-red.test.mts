@@ -5,16 +5,18 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { installSessionProvider, linkGit } from '../../shared/test/ext-provider.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
+import type { Memory } from '../src/common.mts';
+import { pollOf } from './poll-memory.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-red-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
+process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
-mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 // o/a is listed first; one worker at most, which a running worker elsewhere takes. red-main has a flow other than the default, so what is
 // tested here holds under any flow.
-const config = (over = {}) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, merge: true, flow: { triggers: { 'red-main': { flow: 'builtin/implement-review' } } }, repos: { 'o/g': { providers: { repository: 'gitlab', issues: 'github' } } }, watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } }, ...over }));
+const config = (over = {}) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, merge: true, flow: { triggers: { 'red-main': { flow: 'builtin/implement-review' } } }, repos: { 'o/g': { providers: { repository: 'gitlab', issues: 'github' } } }, watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } }, ...over }));
 config();
 
 const RED = 'b'.repeat(40);
@@ -41,15 +43,15 @@ writeFileSync(prsFile, '[]');
 const contextsFile = join(root, 'contexts');
 // While it exists, gh refuses a rerun.
 const refusedFile = join(root, 'refused');
-const context = (run, conclusion, startedAt) => JSON.stringify({ name: 'unit', status: 'COMPLETED', conclusion, startedAt, completedAt: startedAt, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/${run}0`, checkSuite: { workflowRun: { databaseId: run, workflow: { name: 'ci' } } } });
+const context = (run: number, conclusion: string, startedAt: string) => JSON.stringify({ name: 'unit', status: 'COMPLETED', conclusion, startedAt, completedAt: startedAt, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/${run}0`, checkSuite: { workflowRun: { databaseId: run, workflow: { name: 'ci' } } } });
 const ownRed = `${context(12, 'FAILURE', '2026-12-07T06:00:00Z')}\n`;
 writeFileSync(contextsFile, ownRed);
 // The checks o/r's recent pull requests report, one JSON line each: ci's lint and unit run on pull requests too.
 const prChecksFile = join(root, 'pr-checks');
-const prCheck = (conclusion) => ['lint', 'unit'].map((name) => `${JSON.stringify({ name, status: 'COMPLETED', conclusion: name === 'unit' ? conclusion : 'SUCCESS', checkSuite: { workflowRun: { workflow: { name: 'ci' } } } })}\n`).join('');
+const prCheck = (conclusion: string) => ['lint', 'unit'].map((name) => `${JSON.stringify({ name, status: 'COMPLETED', conclusion: name === 'unit' ? conclusion : 'SUCCESS', checkSuite: { workflowRun: { workflow: { name: 'ci' } } } })}\n`).join('');
 writeFileSync(prChecksFile, prCheck('SUCCESS'));
-const head = (name, state) => `{"target":{"oid":"${name === 'r' ? RED : 'd'.repeat(40)}","statusCheckRollup":{"state":"${state}"}}}`;
-const repo = (name, state) => `{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${name === 'r' ? RED : 'd'.repeat(40)}","statusCheckRollup":{"state":"${state}"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}`;
+const head = (name: string, state: string) => `{"target":{"oid":"${name === 'r' ? RED : 'd'.repeat(40)}","statusCheckRollup":{"state":"${state}"}}}`;
+const repo = (name: string, state: string) => `{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${name === 'r' ? RED : 'd'.repeat(40)}","statusCheckRollup":{"state":"${state}"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}`;
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 input=''
 read -r state < '${stateFile}'
@@ -88,7 +90,7 @@ case "$*" in
 esac
 `, { mode: 0o755 });
 linkGit(bin);
-process.env.PATH = bin;
+process.env['PATH'] = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
 
 // A session provider: busy runs, a job whose id starts with rerun has ended asking for a rerun, every other job has ended with its reason.
@@ -97,28 +99,29 @@ const result = id.startsWith('rerun') ? { question: null, reason: null, rerun: '
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id === 'busy' ? 'running' : 'done', result } : { job: id, stopped: true }));
 `);
 const busy = { job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
-const jobs = (list) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify(list));
-const memory = (red) => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), readyWaits: new Map(), labelers: new Map(), retried: new Map(), red, empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Map(), machine: { incident: null } });
+const jobs = (list: object[]) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify(list));
+const memory = (red: Memory['red']): Memory => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), readyWaits: new Map(), labelers: new Map(), retried: new Map(), red, empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Map(), machine: { incident: null } });
 // The log lines of one cycle, and the gh calls it made; given, the memory of an earlier cycle of the same watcher run.
-const run = (red, given) => {
+const run = (red: Memory['red'] | undefined, given?: Memory) => {
   writeFileSync(calls, '');
-  const lines = [];
+  const lines: string[] = [];
   const log = console.log;
-  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
+  console.log = (line: unknown) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   // A fresh memory is a new watcher run, and so is the log's hold tracking.
   if (!given) logAt('info');
-  const mem = given ?? memory(red);
+  const mem = given ?? memory(red!);
   try { cycle(mem); } finally { console.log = log; }
   return { lines, gh: readFileSync(calls, 'utf8'), mem };
 };
 const { cycle } = await import('../src/poll/cycle.mts');
 const { pollWorkflows } = await import('../src/select/red.mts');
+const { resolveConfig } = await import('@cedarloom/config/config');
 const { logAt, notes } = await import('../src/common.mts');
 const { flowEnded } = await import('../src/issues.mts');
 const { RERUN_ASKED } = await import('../src/flow-runner.mts');
 const { appendEvent, listRuns, readJournal, recordArtifact, reduceRun, runDir } = await import('@cedarloom/flow/journal');
 // The journal of runId, an ended red fix's flow run for RED, without a pull request; asked: its build's reason.
-const redRun = (runId, ended, asked) => {
+const redRun = (runId: string, ended: { outcome: 'failed'; reason: string }, asked?: string) => {
   appendEvent(runId, { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'critical', issue: null, pr: null, branch: 'cedarloom/red-bbbbbbb', taskKeys: [] });
   const start = join(root, 'start.json');
   writeFileSync(start, JSON.stringify({ red: { oid: RED } }));
@@ -135,7 +138,7 @@ const redRun = (runId, ended, asked) => {
 const forget = () => rmSync(join(dir, 'reruns.json'), { force: true });
 
 // What a red main leaves in the tracker: any issue write, and any needs-human label. Both none: the red state is the watcher's notes.
-const tracked = (gh) => gh.split('\n').filter((l) => /^issue (create|edit|reopen|close|comment) /.test(l) || (l.includes('needs-human') && !l.startsWith('label create ')));
+const tracked = (gh: string) => gh.split('\n').filter((l: string) => /^issue (create|edit|reopen|close|comment) /.test(l) || (l.includes('needs-human') && !l.startsWith('label create ')));
 // The owner steps the watcher's notes hold for o/r's red default branch: not the one on its rules, as it requires no check.
 const ownerNotes = () => [...notes.values()].filter((n) => n.hold === 'owner' && n.key.startsWith('o/r main') && n.key !== 'o/r main rules');
 // The one of them for its red fix.
@@ -164,8 +167,8 @@ test('watcher red default branch: a fix flow run that ended without a pull reque
     // The one owner step names the commit, the failed check, the run and its end, and links the checks.
     const [entry, ...more] = ownerNotes();
     assert.deepEqual(more, []);
-    assert.equal(entry.key, 'o/r main red fix');
-    assert.equal(entry.text, 'red at bbbbbbb (ci / unit): flow run flow-red-1 of builtin/implement-review ended failed without a fix that merged, and no other starts for this commit. Fix it yourself: https://github.com/o/r/commit/' + RED + '/checks');
+    assert.equal(entry!.key, 'o/r main red fix');
+    assert.equal(entry!.text, 'red at bbbbbbb (ci / unit): flow run flow-red-1 of builtin/implement-review ended failed without a fix that merged, and no other starts for this commit. Fix it yourself: https://github.com/o/r/commit/' + RED + '/checks');
     assert.deepEqual(tracked(first.gh), []);
     // The next poll adds none, and a branch that is green again ends the step.
     jobs([busy]);
@@ -195,8 +198,8 @@ test('watcher red default branch: a failed job whose runner log says no runner t
 });
 
 test('watcher red default branch: a run rerun once is not rerun again where the host keeps it at attempt 1, by the poll after a restart or a fix run that asks, and the commit waits while it runs; one the host refused does not count, and an unreadable record reruns nothing', () => {
-  const red = (status, conclusion, attempt = 1) => writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion, status, attempt, workflowId: 3, createdAt: '2026-12-07T06:00:00Z', headRepository: 'o/r' })}\n`);
-  const reruns = (gh) => gh.split('\n').filter((l) => l.startsWith('run rerun ')).length;
+  const red = (status: string, conclusion: string | null, attempt = 1) => writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion, status, attempt, workflowId: 3, createdAt: '2026-12-07T06:00:00Z', headRepository: 'o/r' })}\n`);
+  const reruns = (gh: string) => gh.split('\n').filter((l: string) => l.startsWith('run rerun ')).length;
   try {
     forget();
     jobs([busy]);
@@ -232,8 +235,8 @@ test('watcher red default branch: a run rerun once is not rerun again where the 
 });
 
 test('watcher red rerun asked: a fix flow run whose build found no cause in the code gets the failed runs rerun once, and a commit still red after it raises one owner step that quotes the cause', () => {
-  const attempt = (n) => writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion: 'failure', status: 'completed', attempt: n, workflowId: 3, createdAt: '2026-12-07T06:00:00Z', headRepository: 'o/r' })}\n`);
-  const end = (runId) => {
+  const attempt = (n: number) => writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion: 'failure', status: 'completed', attempt: n, workflowId: 3, createdAt: '2026-12-07T06:00:00Z', headRepository: 'o/r' })}\n`);
+  const end = (runId: string) => {
     redRun(runId, { outcome: 'failed', reason: 'a step failed' }, `${RERUN_ASKED}The runner lost its network.`);
     writeFileSync(calls, '');
     flowEnded(reduceRun(runId, readJournal(runId).events));
@@ -241,7 +244,7 @@ test('watcher red rerun asked: a fix flow run whose build found no cause in the 
   };
   forget();
   // The poll that started the fix checked the commit's runs.
-  const checked = () => new Map([['o/r', { oid: RED, checked: true, fixed: true }]]);
+  const checked = (): Memory['red'] => new Map([['o/r', { oid: RED, checked: true, fixed: true }]]);
   try {
     attempt(1);
     const asked = end('flow-red-2');
@@ -304,8 +307,8 @@ test('watcher red default branch: a failed push-only run holds no merge and star
 
 const WORKFLOW = '.github/workflows/refresh.yml';
 const TITLE = `Workflow failed: ${WORKFLOW}`;
-const wfRun = (id, conclusion, event = 'schedule') => JSON.stringify({ id, name: 'refresh', path: WORKFLOW, event, conclusion, status: 'completed', attempt: 1, workflowId: 9, createdAt: `2026-12-0${id}T06:00:00Z`, url: `https://github.com/o/r/actions/runs/${id}` });
-const workflowCase = (runs, issues) => {
+const wfRun = (id: number, conclusion: string, event = 'schedule') => JSON.stringify({ id, name: 'refresh', path: WORKFLOW, event, conclusion, status: 'completed', attempt: 1, workflowId: 9, createdAt: `2026-12-0${id}T06:00:00Z`, url: `https://github.com/o/r/actions/runs/${id}` });
+const workflowCase = (runs: string[], issues: object[]) => {
   writeFileSync(runsFile, `${runs.join('\n')}\n`);
   writeFileSync(issuesFile, JSON.stringify(issues));
   jobs([busy]);
@@ -320,10 +323,10 @@ test('watcher red workflow: a failed scheduled run opens one owner issue that qu
   const gh = workflowCase([wfRun(8, 'success', 'push'), wfRun(7, 'failure')], []);
   const created = gh.filter((l) => l.startsWith(`issue create -R o/r --title ${TITLE} --label cl:needs-human `));
   assert.equal(created.length, 1, gh.join('\n'));
-  assert.match(created[0], /actions\/runs\/7/);
-  assert.match(created[0], /refresh \/ Fetch the directory/);
-  assert.match(created[0], /Error: the directory answered 503/);
-  assert.doesNotMatch(created[0], /Set up job/);
+  assert.match(created[0]!, /actions\/runs\/7/);
+  assert.match(created[0]!, /refresh \/ Fetch the directory/);
+  assert.match(created[0]!, /Error: the directory answered 503/);
+  assert.doesNotMatch(created[0]!, /Set up job/);
 });
 
 test('watcher red workflow: the owner issue of a failed GitLab pipeline links it and quotes no job log', () => {
@@ -339,17 +342,17 @@ esac
 `, { mode: 0o755 });
   writeFileSync(issuesFile, '[]');
   writeFileSync(calls, '');
-  pollWorkflows('o/g', 'main', memory(new Map()));
+  pollWorkflows('o/g', 'main', pollOf(resolveConfig({ project: null, repo: 'o/g' }), memory(new Map())));
   const created = readFileSync(calls, 'utf8').split('\n').filter((l) => l.startsWith('issue create -R o/g --title Workflow failed: .gitlab-ci.yml '));
   assert.equal(created.length, 1);
-  assert.match(created[0], /pipelines\/7/);
+  assert.match(created[0]!, /pipelines\/7/);
   assert.doesNotMatch(readFileSync(calls, 'utf8'), /internal-host/);
 });
 
 test('watcher red workflow: a newer failed run updates workflow issue, and the run it quotes already changes nothing', () => {
   const edit = workflowCase([wfRun(8, 'failure')], openIssue).find((l) => l.startsWith('issue edit 6 -R o/r '));
-  assert.match(edit, /--title Workflow failed: \.github\/workflows\/refresh\.yml --add-label cl:needs-human /);
-  assert.match(edit, /actions\/runs\/8/);
+  assert.match(edit!, /--title Workflow failed: \.github\/workflows\/refresh\.yml --add-label cl:needs-human /);
+  assert.match(edit!, /actions\/runs\/8/);
   const again = workflowCase([wfRun(7, 'failure')], openIssue);
   assert.ok(!again.some((l) => l.startsWith('issue edit 6 ') || l.startsWith(`issue create -R o/r --title ${TITLE}`)), again.join('\n'));
 });
@@ -360,7 +363,7 @@ test('watcher red workflow: a passing run closes workflow issue', () => {
 });
 
 test('watcher red default branch: adopts a green fix pull request containing the red commit, ignores one without it, and falls back on failure or close', () => {
-  const pr = (number, headRefOid, conclusion = 'SUCCESS') => ({
+  const pr = (number: number, headRefOid: string, conclusion = 'SUCCESS') => ({
     number,
     url: `https://github.com/o/r/pull/${number}`,
     title: `fix ${number}`,
@@ -437,7 +440,7 @@ test('watcher red default branch: adopts a green fix pull request containing the
 });
 
 test('watcher red trigger: with red-main off for the repository no fix starts, merges stay held and the owner gets one step that names the layer, which ends once it is on; outside its activeHours the fix waits', () => {
-  const fix = (trigger, mode = 'build') => config({ watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r'), workMode: mode } } }, repos: { 'o/r': { flow: { triggers: { 'red-main': trigger } } } } });
+  const fix = (trigger: object, mode = 'build') => config({ watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r'), workMode: mode } } }, repos: { 'o/r': { flow: { triggers: { 'red-main': trigger } } } } });
   try {
     fix({ enabled: false });
     jobs([busy]);
@@ -447,7 +450,7 @@ test('watcher red trigger: with red-main off for the repository no fix starts, m
     assert.ok(!off.lines.some((l) => l.includes('the fix of red')), off.lines.join('\n'));
     assert.equal(fixStep(), `red at bbbbbbb (ci / unit): the trigger red-main is off (local), so no fix run starts. Fix it yourself: https://github.com/o/r/commit/${RED}/checks`);
     assert.deepEqual(tracked(off.gh), []);
-    const hour = new Date().getHours(), at = (h) => `${String((hour + h) % 24).padStart(2, '0')}:00`;
+    const hour = new Date().getHours(), at = (h: number) => `${String((hour + h) % 24).padStart(2, '0')}:00`;
     // Switched on while the repository is in work mode watch, the step ends too.
     fix({ enabled: true }, 'watch');
     run(undefined, off.mem);
@@ -469,20 +472,20 @@ test('watcher red trigger: a red fix runs the flow red-main has for its reposito
   const link = join(bin, 'git'), system = realpathSync(link);
   rmSync(link);
   writeFileSync(link, `#!/bin/sh\ncase " $* " in *" fetch "*" origin "*) exit 0 ;; esac\nexec '${system}' "$@"\n`, { mode: 0o755 });
-  const started = (repo) => {
+  const started = (repo: string): [unknown[][], string] => {
     config({ session: providerScript, sandbox: 'none', repos: { [repo]: { flow: { triggers: { 'red-main': { flow: 'builtin/implement-review' } } } } }, flow: { select: [{ when: { risk: ['elevated'] }, template: 'builtin/implement' }] } });
     jobs([]);
     // A home that does not exist: the host check cannot read the machine's load and allows 2.
-    process.env.HOME = join(root, 'no-home');
+    process.env['HOME'] = join(root, 'no-home');
     const { lines } = run(new Map());
-    process.env.HOME = root;
+    process.env['HOME'] = root;
     const runs = listRuns().runs.filter((r) => r.repo === 'o/r');
     for (const r of runs) rmSync(runDir(r.runId), { recursive: true, force: true });
     return [runs.map((r) => [r.template, r.risk, r.branch]), lines.join('\n')];
   };
   try {
     for (const [repo, template] of [['o/r', 'builtin/implement-review'], ['o/a', 'builtin/implement']]) {
-      const [runs, lines] = started(repo);
+      const [runs, lines] = started(repo!);
       assert.deepEqual(runs, [[template, 'elevated', 'cedarloom/red-bbbbbbb']], lines);
     }
   } finally {

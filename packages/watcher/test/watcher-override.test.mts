@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,10 +8,11 @@ import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { gitAt, initRepo } from '../../shared/test/git-repo.mts';
 import { SPEC } from '../../shared/test/spec.mts';
 import { UNEDITED } from './unedited.mts';
+import { memory } from './poll-memory.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-override-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
+process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(root, 'data') });
@@ -55,23 +56,22 @@ case "$*" in
   *) ;;
 esac
 `, { mode: 0o755 });
-process.env.PATH = `${bin}:${process.env.PATH}`;
-mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+process.env['PATH'] = `${bin}:${process.env['PATH']}`;
+mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
 const { openFlowRuns, stopFlowRun } = await import('../src/flow-runner.mts');
 const { gitProgram } = await import('@cedarloom/shared/git');
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
-// The log lines of one cycle with no job running, and the issues it started a build worker for.
+// The log lines of one cycle with no job running.
 const run = () => {
   writeFileSync(join(dir, 'jobs.json'), '[]');
-  const lines = [];
+  const lines: string[] = [];
   const log = console.log;
-  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
+  console.log = (line: unknown) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   logAt('info');
   try { cycle(memory()); } finally { console.log = log; }
-  return { lines, started: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => j.issue) };
+  return { lines };
 };
 
 // Runs fn while the clone's origin, an SSH alias that names o/a, reaches a repository of one commit here through a fake ssh.
@@ -79,21 +79,21 @@ const origin = join(root, 'a-origin');
 mkdirSync(origin);
 initRepo(origin);
 writeFileSync(join(bin, 'fake-ssh'), `#!/bin/sh\nexec '${gitProgram()}' upload-pack '${origin}'\n`, { mode: 0o755 });
-const withOrigin = (fn) => {
+const withOrigin = (fn: () => void) => {
   Object.assign(process.env, { GIT_SSH_COMMAND: join(bin, 'fake-ssh'), GIT_SSH_VARIANT: 'simple' });
   gitAt(clone)('remote', 'set-url', 'origin', 'ghalias:o/a.git');
   try { fn(); } finally {
-    delete process.env.GIT_SSH_COMMAND;
-    delete process.env.GIT_SSH_VARIANT;
+    delete process.env['GIT_SSH_COMMAND'];
+    delete process.env['GIT_SSH_VARIANT'];
     gitAt(clone)('remote', 'set-url', 'origin', 'https://github.com/o/a.git');
   }
 };
 
 // The user config: o/a watched in its clone, on the provider above, with the implement trigger on, recheckShare 0.4 and the limits given.
-const configure = (limits) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...limits.host, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone, ...limits.repo } } }, flow: { default: 'builtin/implement-review', triggers: { implement: { enabled: true } }, recheckShare: 0.4 } }));
+const configure = (limits: { host: object; repo: object }) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...limits.host, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone, ...limits.repo } } }, flow: { default: 'builtin/implement-review', triggers: { implement: { enabled: true } }, recheckShare: 0.4 } }));
 const stopAll = () => { for (const r of openFlowRuns()) stopFlowRun(r.runId); };
 
-const modelsOf = (n) => openFlowRuns().find((r) => r.issue === n)?.models ?? null;
+const modelsOf = (n: number) => openFlowRuns().find((r) => r.issue === n)?.models ?? null;
 const opus = [{ agent: 'claude', model: 'opus', effort: 'high' }];
 
 test('model override: a writer\'s cl:model:frontier runs every step of the elevated issue on frontier; a non-writer\'s label is ignored and recorded with the login', () => withOrigin(() => {
@@ -125,23 +125,24 @@ test('model override: the owner\'s stored override replaces the issue\'s labels,
   writeFileSync(join(dir, 'overrides.json'), JSON.stringify({ 'O/A#4': { from: 'app', at: '2026-12-01T00:00:00Z', texts: ['Model:build:frontier', 'effort:review:max'] } }));
   try {
     run();
-    const { build, review, ignored } = modelsOf(4);
+    const { build, review, ignored } = modelsOf(4)!;
     assert.deepEqual(build, { candidates: opus, from: 'app', asked: ['Model:build:frontier'] });
-    assert.deepEqual([review.candidates.map((c) => c.effort), review.from, review.asked], [['max'], 'app', ['effort:review:max']]);
+    assert.deepEqual([review!.candidates.map((c: { effort?: string }) => c.effort), review!.from, review!.asked], [['max'], 'app', ['effort:review:max']]);
     assert.deepEqual(ignored, [{ what: 'cl:model:build:opus', why: 'the override set with cedarloom model replaces the labels' }]);
   } finally { rmSync(join(dir, 'overrides.json'), { force: true }); stopAll(); }
 }));
 
 test('model set: refuses a review below the elevated issue\'s floor and keeps none; takes a build override and clear drops it; choices offer no review below it', () => {
   configure({ host: { maxWorkers: 3 }, repo: {} });
-  const model = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, '../src/cedarloom.mts'), 'model', ...args], { env: process.env, encoding: 'utf8' });
+  const model = (...args: string[]) => spawnSync(process.execPath, [join(import.meta.dirname, '../src/cedarloom.mts'), 'model', ...args], { env: process.env, encoding: 'utf8' });
   const low = model('set', 'o/a#2', 'cli', 'model:review:fast');
   assert.equal(low.status, 2, low.stderr);
   assert.match(low.stderr, /o\/a#2 \(elevated\): review: model:review:fast: .*the floor of review at elevated/);
   assert.deepEqual(JSON.parse(model('list').stdout), { overrides: {}, grades: {} });
   const set = model('set', 'o/a#2', 'app', 'model:build:fast');
   assert.equal(set.status, 0, set.stderr);
-  assert.deepEqual(Object.entries(JSON.parse(set.stdout).overrides).map(([k, o]) => [k, o.from, o.texts]), [['o/a#2', 'app', ['model:build:fast']]]);
+  const kept: Record<string, { from: string; texts: string[] }> = JSON.parse(set.stdout).overrides;
+  assert.deepEqual(Object.entries(kept).map(([k, o]) => [k, o.from, o.texts]), [['o/a#2', 'app', ['model:build:fast']]]);
   assert.deepEqual(JSON.parse(set.stdout).grades['o/a#2'].claude.fast, ['haiku']);
   assert.deepEqual(JSON.parse(model('clear', 'o/a#2').stdout), { overrides: {}, grades: {} });
   const { risk, choices } = JSON.parse(model('choices', 'o/a#2').stdout);
@@ -152,14 +153,15 @@ test('model set: refuses a review below the elevated issue\'s floor and keeps no
 
 test('model set: a vendor is one of the agents, set beside a model and an effort of its step, and refused with a model it does not serve; choices list the flow\'s steps and the active vendors', () => {
   configure({ host: { maxWorkers: 3, agents: ['claude', 'codex'] }, repo: {} });
-  const model = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, '../src/cedarloom.mts'), 'model', ...args], { env: process.env, encoding: 'utf8' });
+  const model = (...args: string[]) => spawnSync(process.execPath, [join(import.meta.dirname, '../src/cedarloom.mts'), 'model', ...args], { env: process.env, encoding: 'utf8' });
   const { steps, choices, efforts } = JSON.parse(model('choices', 'o/a#2').stdout);
   assert.deepEqual(steps, ['build', 'review', 'verify']);
   assert.deepEqual(efforts['effort:build:high'], { alone: true, vendors: ['claude', 'codex'] });
   assert.ok(choices.includes('vendor:build:codex') && choices.includes('vendor:claude') && !choices.includes('vendor:build:opencode'), choices.join(' '));
   const own = model('set', 'o/a#2', 'app', 'vendor:build:codex', 'model:build:fast', 'effort:build:high');
   assert.equal(own.status, 0, own.stderr);
-  assert.deepEqual(Object.values(JSON.parse(own.stdout).overrides).map((o) => o.texts), [['vendor:build:codex', 'model:build:fast', 'effort:build:high']]);
+  const overrides: Record<string, { texts: string[] }> = JSON.parse(own.stdout).overrides;
+  assert.deepEqual(Object.values(overrides).map((o) => o.texts), [['vendor:build:codex', 'model:build:fast', 'effort:build:high']]);
   const wrong = model('set', 'o/a#2', 'cli', 'vendor:build:codex', 'model:build:opus');
   assert.equal(wrong.status, 2, wrong.stderr);
   assert.match(wrong.stderr, /o\/a#2 \(elevated\): build: model:build:opus, vendor:build:codex: codex does not serve opus/);
@@ -169,7 +171,7 @@ test('model set: a vendor is one of the agents, set beside a model and an effort
 
 test('model set and clear: --expect refuses a write when the override changed since it was read, and leaves it as it is', () => {
   configure({ host: { maxWorkers: 3 }, repo: {} });
-  const model = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, '../src/cedarloom.mts'), 'model', ...args], { env: process.env, encoding: 'utf8' });
+  const model = (...args: string[]) => spawnSync(process.execPath, [join(import.meta.dirname, '../src/cedarloom.mts'), 'model', ...args], { env: process.env, encoding: 'utf8' });
   const first = model('set', 'o/a#2', 'app', 'model:build:fast', '--expect', 'none');
   assert.equal(first.status, 0, first.stderr);
   const at = JSON.parse(first.stdout).overrides['o/a#2'].at;
@@ -177,6 +179,7 @@ test('model set and clear: --expect refuses a write when the override changed si
   assert.equal(stale.status, 2, stale.stderr);
   assert.match(stale.stderr, new RegExp(`o/a#2: its override changed since you read it \\(now set at ${at}, not none\\)`));
   assert.equal(model('clear', 'o/a#2', '--expect', '2020-01-01T00:00:00.000Z').status, 2);
-  assert.deepEqual(Object.values(JSON.parse(model('list').stdout).overrides).map((o) => o.texts), [['model:build:fast']]);
+  const left: Record<string, { texts: string[] }> = JSON.parse(model('list').stdout).overrides;
+  assert.deepEqual(Object.values(left).map((o) => o.texts), [['model:build:fast']]);
   assert.equal(model('clear', 'o/a#2', '--expect', at).status, 0);
 });
