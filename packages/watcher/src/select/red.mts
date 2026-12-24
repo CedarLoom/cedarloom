@@ -10,7 +10,7 @@ import { budget } from '@cedarloom/providers/registry';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost } from '@cedarloom/shared/thread';
-import { branchKey, COMMIT, type Config, log, type Memory, message, namesOf, note, noteHeld, notes, own, type Poll, repositoryOf, trackerOf } from '../common.mts';
+import { branchKey, COMMIT, type Config, log, type Memory, message, namesOf, note, noteHeld, notes, own, type Poll, repositoryOf, rerunRecorded, rerunRefused, rerunsOf, trackerOf } from '../common.mts';
 import { ownerIssue } from '../ends.mts';
 import { fenced, PAUSED } from '../merge/comments.mts';
 import { hostedCandidates } from '../model-servers.mts';
@@ -19,6 +19,7 @@ import { type FlowHooks, RERUN_ASKED } from '../runs/facts.mts';
 import { pickAt, pickFlow } from '../runs/plan.mts';
 import { startFlowRun } from '../runs/start.mts';
 import { admitted, queue, scopeHeld } from '../starts.mts';
+import { limited, refusal } from '../starts/lost-runner.mts';
 import { failedStep, infraReruns, NOT_PASSED, stepLog, type StepLog, type WorkflowRun } from '../starts/failed-runs.mts';
 import { adoptRed, type DefaultHead, isRed, redTask } from '../watch.mts';
 
@@ -45,14 +46,24 @@ export const withLogs = (repo: string, runs: WorkflowRun[]): WorkflowRun[] => ru
 // runs with the logs that can decide a rerun (a lost runner): read only while each run is on its first attempt, as infraReruns needs.
 export const rerunLogs = (repo: string, runs: WorkflowRun[]) => (runs.every((r) => r.attempt === 1) ? withLogs(repo, runs) : runs);
 // Reruns the failed jobs of runs and returns them; a refused rerun returns none, so the caller goes on as without one (reruns before it stay).
-export function rerunAll(repo: string, runs: WorkflowRun[], poll: Pick<Memory, 'seen'>, at: string): WorkflowRun[] {
-  try {
-    for (const r of runs) repositoryOf(repo).rerunFailed(repo, r.id);
-    return runs;
-  } catch (e) {
-    note(poll, `${at} rerun`, `refused: ${message(e)}`, 'warn');
-    return [];
+// red: the commit of the default branch the runs are of. Each rerun of one is recorded first, so one whose record would be lost never
+// runs; one the host is known to have refused, or turned down for its rate limit, does not count.
+export function rerunAll(repo: string, runs: WorkflowRun[], poll: Pick<Memory, 'seen'>, at: string, red?: string): WorkflowRun[] {
+  for (const r of runs) {
+    if (red !== undefined) rerunRecorded(repo, null, red, r.id);
+    try { repositoryOf(repo).rerunFailed(repo, r.id); } catch (e) {
+      if (red !== undefined && (refusal(e) || limited(e) || budget.paused())) rerunRefused(repo, null, red);
+      note(poll, `${at} rerun`, `refused: ${message(e)}`, 'warn');
+      return [];
+    }
   }
+  return runs;
+}
+// runs of the default branch's commit oid, with each the watcher started again past its first attempt, as Forgejo gives every run attempt 1.
+// A record that cannot be read throws, so nothing runs again.
+function counted(repo: string, oid: string, runs: CiRun[]): CiRun[] {
+  const again = new Set(rerunsOf(repo, null, oid).flatMap((r) => (r.refused ? [] : [r.run])));
+  return runs.map((r) => (again.has(r.id) ? { ...r, attempt: Math.max(r.attempt, 2) } : r));
 }
 // The last lines of each failed step of runs (withLogs); a log that was not read gives why as its line.
 export const failedLogs = (runs: WorkflowRun[]): StepLog[] => runs.flatMap((r) => r.jobs.flatMap((j) => j.steps.filter((s) => s.conclusion === 'failure')
@@ -126,9 +137,12 @@ export function fixRed(repo: string, base: string, oid: string, failed: string[]
     let reran: WorkflowRun[] = [];
     let rerunning = false;
     try {
-      const newest = newestRuns(repo, oid);
-      rerunning = newest.some((r) => r.attempt > 1 && r.status !== 'completed');
-      if (!rerunning) reran = rerunAll(repo, infraReruns(rerunLogs(repo, failedRuns(repo, newest))), poll, at);
+      const runsAgain = (runs: CiRun[]) => runs.some((r) => r.attempt > 1 && r.status !== 'completed');
+      let newest = newestRuns(repo, oid);
+      // By the host's count first, which holds the fix also while the watcher's own cannot be read.
+      rerunning = runsAgain(newest);
+      if (!rerunning) rerunning = runsAgain(newest = counted(repo, oid, newest));
+      if (!rerunning) reran = rerunAll(repo, infraReruns(rerunLogs(repo, failedRuns(repo, newest))), poll, at, oid);
     } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`, 'warn'); }
     if (rerunning) { noteHeld(poll, at, `${red}, a rerun runs`, 'merges'); return null; }
     if (reran.length) { log(`${at}: ${red}, reran ${reran.map((r) => `${r.name} (${r.id})`).join(', ')}: the runs failed outside the code`, 'info', 'merges'); return null; }
@@ -235,11 +249,11 @@ export function redRunEnded(state: RunState, { oid }: { oid: string }) {
   if (!cause) return;
   const seen = { seen: new Map() };
   try {
-    const runs = newestOid(repo) === oid ? failedRuns(repo, newestRuns(repo, oid)).filter((r) => r.attempt === 1) : null;
+    const runs = newestOid(repo) === oid ? failedRuns(repo, counted(repo, oid, newestRuns(repo, oid))).filter((r) => r.attempt === 1) : null;
     if (runs === null) log(`${at}: rerun not run: the default branch has a newer commit`, 'warn');
     else if (!runs.length) log(`${at}: rerun not run: no failed run is on its first attempt`, 'warn');
     else {
-      const reran = rerunAll(repo, runs, seen, at);
+      const reran = rerunAll(repo, runs, seen, at, oid);
       if (reran.length) log(`${at}: flow run ${state.runId} found no cause in the code (${cause.split('\n')[0]}), reran ${reran.map((r) => `${r.name} (${r.id})`).join(', ')} once`);
     }
   } catch (e) { log(`${at}: runs not read: ${message(e)}`, 'warn'); }

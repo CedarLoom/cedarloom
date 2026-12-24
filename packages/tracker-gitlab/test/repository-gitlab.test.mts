@@ -217,6 +217,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
   assert.equal(callOp('completedRuns', 'o/r', 'main').length, 2);
   callOp('rerunFailed', 'o/r', 287);
   assert.deepEqual(callOp('alerts', 'o/r', 'code-scanning'), []);
+  assert.deepEqual([callOp('alertTool', 'o/r'), callOp('alertUpdates', 'o/r')], ['none', {}]);
   const [open] = callOp('openPullRequests', [{ repo: 'o/r', list: 1 }]);
   assert.deepEqual([open?.count, open?.head, open?.prs?.[0]?.mergeStateStatus, open?.prs?.[0]?.checks.length], [1, { oid: SHA, state: 'PENDING' }, 'BLOCKED', 6]);
   assert.equal(callOp('commitChecks', 'o/r', SHA).length, 6);
@@ -382,8 +383,8 @@ test('gitlab alerts: none below Ultimate, only open numbered findings (detected/
     ],
   });
   assert.deepEqual(on.alerts('o/r', 'code-scanning'), [
-    { number: 12, severity: 'high', ecosystem: null, package: null, manifest: null, patched: null },
-    { number: 13, severity: 'high', ecosystem: null, package: null, manifest: null, patched: null },
+    { number: 12, severity: 'high', ecosystem: null, package: null, manifest: null, patched: null, createdAt: null },
+    { number: 13, severity: 'high', ecosystem: null, package: null, manifest: null, patched: null, createdAt: null },
   ]);
   assert.deepEqual(on.alerts('o/r', 'secret-scanning'), []);
 });
