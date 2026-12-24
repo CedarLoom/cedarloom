@@ -741,19 +741,20 @@ void test('config: a malformed scheduleHours, limit or label is refused', () => 
       [{ user: { watch: { owners: { acme: { maxOpenPullRequests: n } } } } }, /watch\.owners\["acme"\]\.maxOpenPullRequests: must be a whole number from 1 to 1000/],
       [{ project: { limits: { maxOpenPullRequests: n } } }, /cedarloom\.json: limits\.maxOpenPullRequests: must be a whole number from 1 to 1000/],
     ]),
-    ...[0, 129, 2.5, '3'].map((n) => [{ user: { watch: { repos: { 'owner/repo': { maxWorkers: n } } } } }, /watch\.repos\["owner\/repo"\]\.maxWorkers: must be a whole number from 1 to 128/]),
+    ...[0, 129, 2.5, '3'].map((n) => [{ user: { watch: { repos: { 'owner/repo': { maxWorkers: n } } } } }, /watch\.repos\["owner\/repo"\]\.maxWorkers: must be "auto" or a whole number from 1 to 128/]),
+    [{ project: { limits: { maxWorkers: 'auto' } } }, /cedarloom\.json: limits\.maxWorkers: must be a whole number from 1 to 128/],
     [{ user: { limits: { maxWorkers: 1 } } }, /limits: unknown key/],
     ...['', 'a,b', ' ready', 'ready ', '-ready', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ user: { labels: { ready: label } } }, /labels\.ready: must be a label name of 1 to 50 characters/]),
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-void test('config: a repository\'s limits come from its watch entry, else its priority, and a project value counts only below them', () => {
+void test('config: a repository\'s limits come from its watch entry, else the host\'s, never its priority, and a project value counts only below them', () => {
   const limits = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).limits;
   const entry = (e: object) => ({ watch: { repos: { 'owner/repo': e } } });
-  assert.deepEqual(limits(undefined, undefined), { maxWorkers: 2, maxOpenPullRequests: 2 });
-  assert.deepEqual(limits(entry({ priority: 'high' }), { limits: { maxWorkers: 3 } }), { maxWorkers: 3, maxOpenPullRequests: 4 });
+  assert.deepEqual(limits(undefined, undefined), { maxWorkers: 'auto', maxOpenPullRequests: 20 });
+  assert.deepEqual(limits(entry({ priority: 'high' }), { limits: { maxWorkers: 3 } }), { maxWorkers: 3, maxOpenPullRequests: 20 });
   assert.deepEqual(limits(entry({ maxWorkers: 6, maxOpenPullRequests: 3 }), { limits: { maxWorkers: 6 } }), { maxWorkers: 6, maxOpenPullRequests: 3 });
-  assert.deepEqual(limits(entry({ priority: 'low' }), { limits: { maxWorkers: 2, maxOpenPullRequests: 6 } }), { maxWorkers: 1, maxOpenPullRequests: 1 });
+  assert.deepEqual(limits({ maxOpenPullRequests: 5, ...entry({ priority: 'low', maxWorkers: 'auto' }) }, { limits: { maxOpenPullRequests: 6 } }), { maxWorkers: 'auto', maxOpenPullRequests: 5 });
   assert.equal(resolveConfig(setup({ project: { limits: { maxWorkers: 1 } } })).limits, null);
 });
 

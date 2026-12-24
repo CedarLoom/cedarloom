@@ -14,6 +14,10 @@ export const valueText = (value: JsonValue): string => {
   return typeof value === 'object' ? JSON.stringify(value) : String(value);
 };
 
+/** The value of the setting `name`: a worker cap of auto in words, any other as valueText reads it. */
+export const settingText = (name: string, value: JsonValue): string =>
+  value === 'auto' && name.split('.').at(-1) === 'maxWorkers' ? text('ui.project.automatic') : valueText(value);
+
 /** The link that takes the value of `name` out of a config, named by the layer that holds `back`, the value that then applies. */
 export const BackLink = ({
   name,
@@ -29,7 +33,7 @@ export const BackLink = ({
   ref?: Ref<HTMLButtonElement> | undefined;
 }): ReactNode => {
   const label = text('ui.setting.back', { origin: back.origin });
-  const applies = back.value === undefined ? '' : valueText(back.value);
+  const applies = back.value === undefined ? '' : settingText(name, back.value);
   return (
     <Tooltip
       label={text('ui.setting.back.about', { known: String(applies !== ''), value: applies })}
