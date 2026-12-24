@@ -9,7 +9,7 @@ test('events: pull requests group by repository in lower case, each number once'
 
 test('events: hints before a sleep make one early cycle, and a hint ends a sleep that runs', async () => {
   const w = waker();
-  const ended = (sleep) => Promise.race([sleep.then(() => true), new Promise((done) => setImmediate(() => done(false)))]);
+  const ended = (sleep: Promise<unknown>) => Promise.race([sleep.then(() => true), new Promise((done) => setImmediate(() => done(false)))]);
   w.hint();
   w.hint();
   assert.equal(await ended(w.sleep(60_000)), true);
@@ -22,9 +22,9 @@ test('events: hints before a sleep make one early cycle, and a hint ends a sleep
 test('events: a probe reads each watched repository once, wakes on a change, and backs off per repository after a failure', () => {
   let clock = 0, paused = false;
   const failing = new Set();
-  const state = { 'o/r': 'a', 'o/s': 'x' };
-  const reads = [], logs = [];
-  const p = prober((repo) => { reads.push(repo); if (failing.has(repo)) throw new Error('HTTP 502'); return state[repo]; }, (line) => logs.push(line), () => paused, () => clock);
+  const state: Record<string, string> = { 'o/r': 'a', 'o/s': 'x' };
+  const reads: string[] = [], logs: string[] = [];
+  const p = prober((repo) => { reads.push(repo); if (failing.has(repo)) throw new Error('HTTP 502'); return state[repo]!; }, (line) => logs.push(line), () => paused, () => clock);
   p.watch([{ repo: 'o/r', number: 1 }, { repo: 'o/r', number: 2 }, { repo: 'o/s', number: 3 }], []);
   assert.deepEqual(reads, ['o/r', 'o/s']);
   assert.equal(p.changed(), false);

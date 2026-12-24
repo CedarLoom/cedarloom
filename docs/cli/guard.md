@@ -1,0 +1,29 @@
+# cedarloom guard
+
+Shows the [guard](../plugins/github.md#guard)'s rules ([Guard rules](../plugins/guard.md)) and what it answers for a call. Both commands only read.
+
+## `cedarloom guard list [--repo <owner/repo>] [--json]`
+
+Prints whether the guard is on, and each rule with its id, what the guard does with a match (`refuse` or `allow`), the row of `actions` that decides it, and what it matches. The action is the one that holds in the current folder. With `--repo`, whether the guard is on is read for that repository.
+
+`--json` prints `{"on", "locked", "repo", "rules"}`. `locked` says whether the guard is locked on this machine. Each rule holds:
+
+- `id`, `provider`, `description` and `kind`: `pattern` (the words of the call decide), `check` (the guard looks something up) or `both`.
+- `match`: what the rule matches, a list of `{"check"}` in words.
+- `action`: `refuse` or `allow`. `row`: the row of `actions` that decides it, or null.
+- `reason`: what the refusal tells the session to do. `logs`: which passing calls it logs, or null.
+- `lifts`: the rules an `allow` lifts. `layer`: the config layer that sets the rule. `state`: `on`, `off`, `changed` or `locked`.
+
+## `cedarloom guard test (<command> | --path <path>) [--json]`
+
+Prints what the guard answers when a session in the current folder runs `<command>` in its shell, or writes the file `<path>` with its file tool. It asks the function the hook asks. It runs nothing of the tested command, reads no network and writes no log. As in the hook, the config and the check of a push read the local repository with git.
+
+The answer holds for every agent; where they differ, it is `depends`. A worker's differs in two calls: the guard refuses it a comment marked as dictated and a change of a settings file's `env`. A session cannot ask about an owner's file: the guard refuses any command that names one, unless its program is known to read only.
+
+- `passes`, `logged` (it passes, and the guard notes it in `watcher.log`) or `refused`, with the refusal's text.
+- `depends`: the answer needs what the command did not ask, such as an issue's labels on GitHub, the tags of a remote, the new text of a settings file, or which agent runs the session. It names each open question, and the answer where the best reply to each lifts the refusal. An `actions.ready` list by label may count as unmet, which reads `refused`.
+- Below, each rule the call meets, the one that decides marked with `*`.
+
+Give the command as one quoted word: `cedarloom guard test "gh pr merge 5"`. Exit code 0 whatever the answer, 1 on an error, 2 on a usage error.
+
+`--json` prints `{"on", "locked", "outcome", "otherwise", "rule", "reason", "asks", "rules"}`: `otherwise` is the other answer of `depends`, else null, `asks` the open questions, `rule` the id that decides or null, and `rules` the rules the call meets as `guard list` prints them.

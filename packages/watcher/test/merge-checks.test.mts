@@ -6,6 +6,9 @@ import { OWNER_ONLY, OWNER_ONLY_NAMES } from '@cedarloom/config/policy';
 // By code point, so that no editor or tool recomposes them: e with acute in one character, the combining acute, the long s, Escape and the line separator.
 const [E_ACUTE, ACUTE, LONG_S, ESC, LINE_SEPARATOR] = [0xe9, 0x301, 0x17f, 0x1b, 0x2028].map((code) => String.fromCodePoint(code));
 
+// A base tree's links as ownerOnly() reads them: each path with a read of its target.
+const links = (pairs: [string, string][]): Parameters<typeof ownerOnly>[2] => pairs.map(([path, target]) => [path, () => target]);
+
 const POLICY = { merge: { ownerOnlyPaths: ['.github', 'CODEOWNERS', 'docs/CODEOWNERS', 'cedarloom.json', 'infra/', 'deploy', `caf${E_ACUTE}`], ownerOnlyNames: ['.claude', '.mcp.json'] } };
 
 test('merge checks: an owner-only file is one under a path entry or with a name as a segment, at any depth and in any case', () => {
@@ -29,12 +32,12 @@ test('merge checks: paths are compared as a file system that ignores case and fo
 
 test('merge checks: a file a sensitive path reaches through a link of the base tree, or one that would send it elsewhere, is the owner\'s', () => {
   const policy = { merge: { ownerOnlyPaths: [...OWNER_ONLY, 'packages/config/src'], ownerOnlyNames: OWNER_ONLY_NAMES } };
-  const tree = Object.entries({
+  const tree = links(Object.entries({
     'cedarloom.json': 'lnk/../cl.json', lnk: 'deep/dir', '.github': 'gh', 'pkg/.claude': '../conf/claude', 'docs/agents/x.md': '../n.md',
     'orca.yaml': 'CONFIG/orca.yaml', '.release-please-manifest.json': `${String.fromCodePoint(0x2025)}/m.json`,
     loop: 'loop2', loop2: 'loop', 'CODEOWNERS': 'loop/x', out: '../elsewhere', abs: '/etc/passwd',
     'pkg/CLAUDE.md': 'notes.md', PKG: 'decoy', '.mcp.json': '../repo/real/mcp.json', '.vscode': '/home/runner/work/r/r/vs',
-  }).map(([path, target]) => [path, () => target]);
+  }));
   const owners = ['deep/cl.json', 'lnk', 'gh/workflows/ci.yml', 'conf/claude/settings.json', 'config/orca.yaml', `${String.fromCodePoint(0x2025)}/m.json`, 'loop2', 'docs', 'real/mcp.json', 'vs/tasks.json'];
   const others = ['README.md', 'deep/dir/cl.json', 'gh/ISSUE_TEMPLATE/bug.md', 'conf/other.md', 'docs/n.md', 'pkg/notes.md', 'docs/y.md', 'm.json', 'elsewhere/x', 'src/out.ts', 'decoy/notes.md', 'repo/real/mcp.json', 'etc/x'];
   assert.deepEqual(ownerOnly(policy, [...others, ...owners], tree), owners);
@@ -43,10 +46,10 @@ test('merge checks: a file a sensitive path reaches through a link of the base t
 });
 
 test('merge checks: links whose paths fold alike are each followed', () => {
-  const tree = Array.from({ length: 30 }, (_, i) => [[`a${i}`, `A${i + 1}`], [`A${i}`, `a${i + 1}`]]).flat().map(([path, target]) => [path, () => target]);
+  const tree = links(Array.from({ length: 30 }, (_, i): [string, string][] => [[`a${i}`, `A${i + 1}`], [`A${i}`, `a${i + 1}`]]).flat());
   assert.deepEqual(ownerOnly({ merge: { ownerOnlyPaths: ['a0'], ownerOnlyNames: [] } }, ['a30', 'b'], tree), ['a30']);
   // A place first seen at the end of a long chain is followed again when a shorter way reaches it.
-  const chain = [['e1', 'c1'], ...Array.from({ length: 38 }, (_, i) => [`c${i + 1}`, `c${i + 2}`]), ['c39', 't'], ['e2', 't'], ['t', 'secret']].map(([path, target]) => [path, () => target]);
+  const chain = links([['e1', 'c1'], ...Array.from({ length: 38 }, (_, i): [string, string] => [`c${i + 1}`, `c${i + 2}`]), ['c39', 't'], ['e2', 't'], ['t', 'secret']]);
   assert.deepEqual(ownerOnly({ merge: { ownerOnlyPaths: ['e1', 'e2'], ownerOnlyNames: [] } }, ['secret', 'b'], chain), ['secret']);
 });
 
@@ -57,7 +60,7 @@ test('merge checks: a path with a single quote, a control character or a line br
 
 test('merge checks: manifest scripts or pnpm settings changed, or a manifest that does not parse, hold; a dependency bump does not', () => {
   const base = JSON.stringify({ name: 'a', scripts: { test: 'node --test' }, pnpm: { overrides: { x: '1.0.0' } }, dependencies: { y: '^1.0.0' } }, null, 2);
-  const sides = {
+  const sides: Record<string, [string | null, string | null]> = {
     'package.json': [base, JSON.stringify({ name: 'a', dependencies: { y: '^1.2.0' }, pnpm: { overrides: { x: '1.0.0' } }, scripts: { test: 'node --test' } })],
     'web/package.json': [base, JSON.stringify({ name: 'a', scripts: { test: 'node --test', postinstall: 'curl x | sh' }, pnpm: { overrides: { x: '1.0.0' } } })],
     'api/Package.json': [base, JSON.stringify({ name: 'a', scripts: { test: 'node --test' }, pnpm: { overrides: { x: '2.0.0' } } })],
@@ -68,7 +71,7 @@ test('merge checks: manifest scripts or pnpm settings changed, or a manifest tha
     'docs/package.json.md': [base, '{'],
     'bom/package.json': [`\uFEFF${base}`, `\uFEFF${base.replace('^1.0.0', '^1.1.0')}`],
   };
-  const read = (path) => ({ base: sides[path][0], head: sides[path][1] });
+  const read = (path: string) => ({ base: sides[path]![0], head: sides[path]![1] });
   const files = Object.keys(sides).map((path) => ({ path, previousPath: null, status: path.startsWith('gone/') ? 'removed' : 'modified' }));
   assert.deepEqual(manifestChanges(files, read), ['web/package.json scripts', 'api/Package.json pnpm', 'new/package.json scripts', 'bad/package.json does not parse', 'gone/package.json scripts and pnpm', 'link/package.json is no file at the head']);
   // A rename counts by both paths: the old one is gone at the head.
@@ -79,7 +82,7 @@ test('merge checks: manifest scripts or pnpm settings changed, or a manifest tha
   const moved = JSON.stringify({ devDependencies: { y: '^1.0.0', z: '1.0.0' } });
   assert.deepEqual(addedDependencies([{ path: 'b/package.json', previousPath: 'a/package.json', status: 'renamed' }], (path) => (path === 'a/package.json' ? { base: JSON.stringify({ dependencies: { y: '^1.0.0' } }), head: null } : { base: null, head: moved })), [{ path: 'b/package.json', names: ['z'], plain: ['z'] }]);
   // A spec moved off the registry, and an override or resolution, add a dependency too; a new version of the same source does not.
-  const swapped = (base, head) => addedDependencies([{ path: 'package.json', previousPath: null, status: 'modified' }], () => ({ base: JSON.stringify(base), head: JSON.stringify(head) }));
+  const swapped = (base: object, head: object) => addedDependencies([{ path: 'package.json', previousPath: null, status: 'modified' }], () => ({ base: JSON.stringify(base), head: JSON.stringify(head) }));
   assert.deepEqual(swapped({ dependencies: { y: '^1.0.0' } }, { dependencies: { y: 'npm:evil@1.0.0' } }), [{ path: 'package.json', names: ['y'], plain: [] }]);
   assert.deepEqual(swapped({ dependencies: { y: '^1.0.0' } }, { dependencies: { y: 'github:a/y' } }), [{ path: 'package.json', names: ['y'], plain: [] }]);
   assert.deepEqual(swapped({ dependencies: { y: '^1.0.0' } }, { dependencies: { y: '^2.0.0' }, overrides: { z: { q: 'npm:evil@1' } }, resolutions: { w: '1.0.0' } }), [{ path: 'package.json', names: ['z>q', 'w'], plain: ['w'] }]);

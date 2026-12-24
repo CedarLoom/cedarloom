@@ -4,19 +4,24 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { admit, capacity, cpuBusy, endContainers, estimate, followUpThrottle, idleJobs, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE } from '../src/capacity.mts';
+import { admit, capacity, cpuBusy, endContainers, estimate, followUpThrottle, idleJobs, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE, type HostConfig, type Machine, type Readings, type Sample } from '../src/capacity.mts';
+import type { Candidate, Job } from '../src/common.mts';
 import { throttleFollowUps } from '../src/poll/machine-checks.mts';
 import { readAccount } from '@cedarloom/providers/accounts/run';
+import type { Usage } from '@cedarloom/config/account-usage';
+import type { Account, AgentUsage, Lines, Window } from '@cedarloom/hosts/agent/contract';
+import type { Agent } from '@cedarloom/hosts/registry';
 
 const GiB = 2 ** 30;
 const MiB = 2 ** 20;
-const OFF = { state: 'off', why: 'usage.enabled is false' };
-const CONFIG = { maxWorkers: 'auto', reservePct: 10, compressorPct: 25, hardCompressorPct: 35, minFreeMiB: 64, hardMinFreeMiB: 16, holdCpuPct: 85, hardCpuPct: 98, holdLoadPerCore: 1, hardLoadPerCore: 2, containerIdleMinutes: 60, usage: 'auto' };
-const LINES = { claude: { fiveHour: 90, weekly: 95 }, codex: { fiveHour: 90, weekly: 95 }, antigravity: { fiveHour: 90, weekly: 95 } };
+const OFF: Usage = { state: 'off', why: 'usage.enabled is false' };
+const CONFIG: HostConfig = { maxWorkers: 'auto', reservePct: 10, compressorPct: 25, hardCompressorPct: 35, minFreeMiB: 64, hardMinFreeMiB: 16, holdCpuPct: 85, hardCpuPct: 98, holdLoadPerCore: 1, hardLoadPerCore: 2, containerIdleMinutes: 60, usage: 'auto' };
+const LINES: Record<Agent, Lines> = { claude: { fiveHour: 90, weekly: 95 }, codex: { fiveHour: 90, weekly: 95 }, antigravity: { fiveHour: 90, weekly: 95 }, copilot: { fiveHour: 90, weekly: 95 }, opencode: { fiveHour: 90, weekly: 95 } };
 // A 10 GiB machine keeps a 1 GiB reserve; with a 1 GiB estimate, available memory of 2 GiB leaves room for one more worker. Its CPU use is
 // unread unless a test sets it, so the load average decides.
-const machine = (fields = {}) => ({ available: 2 * GiB, free: 2 * GiB, compressor: 0, total: 10 * GiB, pressure: 1, swapped: 100 * GiB, cpu: null, load: 1, cores: 8, diskFree: 50 * GiB, ...fields });
-const decide = ({ memory = {}, ...fields } = {}) => admit({ machine: machine(), memory: { estimate: GiB, pending: 0, lastSwapped: 100 * GiB, lastSwappedAt: -60_000, ...memory }, usage: OFF, burn: { b5: null, b7: null }, config: CONFIG, working: 1, others: 0, candidate: { agent: 'claude', model: 'opus' }, lines: LINES, diskFloor: 20 * GiB, now: 0, ...fields });
+const machine = (fields: Partial<Machine> = {}): Machine => ({ available: 2 * GiB, free: 2 * GiB, compressor: 0, total: 10 * GiB, pressure: 1, swapped: 100 * GiB, cpu: null, load: 1, cores: 8, diskFree: 50 * GiB, ...fields });
+type Input = Parameters<typeof admit>[0];
+const decide = ({ memory = {}, ...fields }: Partial<Omit<Input, 'memory'>> & { memory?: Partial<Input['memory']> } = {}) => admit({ machine: machine(), memory: { estimate: GiB, pending: 0, lastSwapped: 100 * GiB, lastSwappedAt: -60_000, ...memory }, usage: OFF, burn: { b5: null, b7: null }, config: CONFIG, working: 1, others: 0, candidate: { agent: 'claude', model: 'opus' }, lines: LINES, diskFloor: 20 * GiB, now: 0, ...fields });
 
 test('host capacity: little available memory starts fewer workers, plenty starts more up to the cores', () => {
   assert.equal(decide().limit, 2);
@@ -34,7 +39,7 @@ test('host capacity: memory exactly at the reserve plus the estimate admits one 
 });
 
 test('host capacity: swap growing faster than its rate, critical pressure, load at all cores and disk at the floor each hold every start, warn pressure none', () => {
-  const held = (fields) => { const { limit, limitedBy } = decide(fields); return [limit, limitedBy]; };
+  const held = (fields: Parameters<typeof decide>[0]) => { const { limit, limitedBy } = decide(fields); return [limit, limitedBy]; };
   assert.deepEqual(held({ machine: machine({ swapped: 100 * GiB + SWAP_RATE + 1 }) }), [1, 'memory']);
   assert.deepEqual(held({ machine: machine({ pressure: 2 }) }), [2, 'memory']);
   assert.deepEqual(held({ machine: machine({ pressure: 4 }) }), [1, 'memory']);
@@ -46,7 +51,7 @@ test('host capacity: swap growing faster than its rate, critical pressure, load 
 });
 
 test('host capacity: swap growth holds at the rate over a short span and at the burst plus the drift over a long one', () => {
-  const limit = (swapped, lastSwappedAt) => decide({ machine: machine({ swapped }), memory: { lastSwappedAt } }).limit;
+  const limit = (swapped: number, lastSwappedAt: number) => decide({ machine: machine({ swapped }), memory: { lastSwappedAt } }).limit;
   // A minute apart: growth at the rate starts, a byte more holds; seconds apart, the growth counts over a minute.
   assert.equal(limit(100 * GiB + SWAP_RATE, -60_000), 2);
   assert.equal(limit(100 * GiB + SWAP_RATE + 1, -60_000), 1);
@@ -72,7 +77,7 @@ test('host capacity: an unreadable machine allows at most 2, an invalid host.jso
   assert.equal(decide({ machine: null }).limit, 2);
   assert.equal(decide({ machine: null, config: { ...CONFIG, maxWorkers: 1 } }).limit, 1);
   assert.deepEqual([decide({ config: null }).limit, decide({ config: null }).limitedBy], [0, 'ceiling']);
-  const spent = { state: 'on', agents: [{ agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [{ agent: 'claude', id: '1', active: true, disabled: false, status: 'relogin_required', age: 10, five: null, seven: null, models: {} }] }] };
+  const spent: Usage = { state: 'on', agents: [{ agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [{ agent: 'claude', id: '1', active: true, disabled: false, status: 'relogin_required', age: 10, five: null, seven: null, models: {} }] }] };
   assert.deepEqual([decide({ usage: spent }).limit, decide({ usage: spent }).limitedBy], [0, 'account']);
 });
 
@@ -134,19 +139,19 @@ test('host capacity: vm_stat and sysctl give available memory, free, compressor,
 });
 
 // The readings of a macOS machine with 10 GiB of memory, a 1 GiB reserve, room for the given number of 1 GiB workers and no usage reader.
-const VM = (gib, swapouts, compressor = 0, inactive = 0) => `Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: ${gib * 65536}.\nPages inactive: ${inactive * 65536}.\nPages purgeable: 0.\nPages occupied by compressor: ${compressor * 65536}.\nSwapins: 0.\nSwapouts: ${swapouts}.\n`;
-const reader = ({ room = 1, swapouts = 100, vmStat, ps = '1 0 1000 /sbin/launchd\n', usage = (agents) => agents.map((agent) => ({ agent, reader: 'none', state: 'unknown', why: 'not on PATH' })) } = {}) => () => ({
-  platform: 'darwin', ps: () => ps, vmStat: () => vmStat ?? VM(room + 1, swapouts), sysctl: () => '1\n', procVmstat: () => '', usage, total: 10 * GiB, free: 0, load: 1, parallelism: 6, diskFree: 50 * GiB,
+const VM = (gib: number, swapouts: number, compressor = 0, inactive = 0) => `Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: ${gib * 65536}.\nPages inactive: ${inactive * 65536}.\nPages purgeable: 0.\nPages occupied by compressor: ${compressor * 65536}.\nSwapins: 0.\nSwapouts: ${swapouts}.\n`;
+const reader = ({ room = 1, swapouts = 100, vmStat, ps = '1 0 1000 /sbin/launchd\n', usage = (agents) => agents.map((agent) => ({ agent, reader: 'none', state: 'unknown', why: 'not on PATH' })) }: { room?: number; swapouts?: number; vmStat?: string; ps?: string; usage?: Readings['usage'] } = {}) => (): Readings => ({
+  platform: 'darwin', ps: () => ps, vmStat: () => vmStat ?? VM(room + 1, swapouts), sysctl: () => '1\n', procVmstat: () => '', usage, total: 10 * GiB, free: 0, cpu: null, load: 1, parallelism: 6, diskFree: 50 * GiB,
 });
-const folder = (files = {}) => {
+const folder = (files: Record<string, unknown> = {}) => {
   const dir = mkdtempSync(join(tmpdir(), 'cl-host-'));
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), typeof text === 'string' ? text : JSON.stringify(text));
   return dir;
 };
 // Ten sampled sessions of 1 GiB each: a measured estimate of 1 GiB.
-const SAMPLED = { swap: [], reserves: [], matched: [], samples: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((pid) => ({ pid, bytes: GiB, at: 1 })) };
-const OPUS = { agent: 'claude', model: 'opus' };
-const check = (dir, read, working = 0, candidates = [OPUS]) => capacity({ folder: dir, working, byAgent: { claude: working }, lines: LINES, diskFloor: GiB, candidates, jobs: ['job-1'] }, measure(dir, [...new Set(candidates.map((c) => c.agent))], read));
+const SAMPLED: { swap: []; reserves: []; matched: []; samples: Sample[] } = { swap: [], reserves: [], matched: [], samples: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((pid) => ({ pid, bytes: GiB, at: 1 })) };
+const OPUS: Candidate = { agent: 'claude', model: 'opus' };
+const check = (dir: string, read: () => Readings, working = 0, candidates: Candidate[] = [OPUS]) => capacity({ folder: dir, working, byAgent: { claude: working }, lines: LINES, diskFloor: GiB, candidates, jobs: ['job-1'] }, measure(dir, [...new Set(candidates.map((c) => c.agent))], read));
 
 test('host capacity: an empty or corrupt memory samples file measures with the seed', () => {
   // Room for two 1 GiB workers is less than the 3 GiB seed needs; room for three is enough.
@@ -160,7 +165,7 @@ test('host capacity: the "auto" ceiling is every core, on a Mac with efficiency 
   // A Mac with 6 performance and 12 efficiency cores, and a Linux machine with 4 cores, each with room for 40 workers.
   const mac = () => ({ ...reader({ room: 40 })(), parallelism: 18 });
   const linux = () => ({ ...reader()(), platform: 'linux', procVmstat: () => 'pswpin 0\npswpout 0\n', free: 41 * GiB, parallelism: 4 });
-  for (const [read, limit] of [[mac, 18], [linux, 4]]) {
+  for (const [read, limit] of [[mac, 18], [linux, 4]] as const) {
     const { limit: got, limitedBy } = check(folder({ 'worker-memory.json': SAMPLED }), read);
     assert.deepEqual([got, limitedBy], [limit, 'ceiling']);
   }
@@ -178,7 +183,7 @@ test('host capacity: a reserved start is charged to memory, a start that only fi
 
 test('host capacity: a reserved start\'s pending ends on sample of a new session tree, or once its job no longer runs', () => {
   // Hours later, its worker still unmeasured, a reserve holds.
-  const at = (dir, ps, jobs) => capacity({ folder: dir, working: 0, byAgent: {}, lines: LINES, diskFloor: GiB, candidates: [OPUS], jobs }, measure(dir, ['claude'], reader({ room: 1, ps })), () => Date.now() + 5 * H).fits;
+  const at = (dir: string, ps: string, jobs: string[]) => capacity({ folder: dir, working: 0, byAgent: {}, lines: LINES, diskFloor: GiB, candidates: [OPUS], jobs }, measure(dir, ['claude'], reader({ room: 1, ps })), () => Date.now() + 5 * H).fits;
   const idle = '1 0 1000 /sbin/launchd\n';
   const dir = folder({ 'worker-memory.json': SAMPLED });
   reserved(dir, Date.now(), 'job-1');
@@ -235,20 +240,20 @@ test('host capacity: job end stops the containers its worktree started, on conta
   });
   chmodSync(join(bin, 'podman'), 0o755);
   chmodSync(join(bin, 'docker'), 0o755);
-  const path = process.env.PATH;
+  const path = process.env['PATH'];
   let any, docker;
   try {
-    process.env.PATH = bin;
+    process.env['PATH'] = bin;
     any = endContainers(worktree, null);
     docker = endContainers(worktree, 'docker');
-  } finally { process.env.PATH = path; }
+  } finally { process.env['PATH'] = path; }
   assert.deepEqual(any, { stopped: ['podman app'], kept: [] });
   assert.deepEqual(docker, { stopped: [], kept: [] });
 });
 
 test('host capacity: prechecks seconds apart hold every start once swap grows faster than its rate over a minute, and start again when it shrinks', () => {
   const dir = folder({ 'worker-memory.json': SAMPLED });
-  const at = (pages, t) => capacity({ folder: dir, working: 0, byAgent: {}, lines: LINES, diskFloor: GiB, candidates: [OPUS], jobs: [] }, measure(dir, ['claude'], reader({ room: 5, swapouts: pages })), () => t).fits;
+  const at = (pages: number, t: number) => capacity({ folder: dir, working: 0, byAgent: {}, lines: LINES, diskFloor: GiB, candidates: [OPUS], jobs: [] }, measure(dir, ['claude'], reader({ room: 5, swapouts: pages })), () => t).fits;
   // A precheck every 10 seconds while swap grows by 1.5 times the rate a minute (65536 pages of 16 KiB per step).
   const fits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((k) => at(100 + 65536 * k, 10 ** 12 + 10_000 * k));
   assert.deepEqual(fits, [true, true, true, true, true, false, false, false, false, false, false, false, false]);
@@ -270,30 +275,30 @@ test('host capacity: a reading that fails or cannot be read allows at most 2, an
 
 // Hardcoded readings, fresh now: windows that reset in four hours and three days.
 const H = 3_600_000;
-const window = (pct) => ({ pct, resetsAt: Date.now() + 4 * H });
-const account = (agent, id, p5, { models = {}, active = true } = {}) => ({ agent, id, active, disabled: false, status: 'ok', age: 0, five: window(p5), seven: { pct: 10, resetsAt: Date.now() + 72 * H }, models });
-const readings = (...agents) => reader({ room: 5, usage: (wanted) => agents.filter((h) => wanted.includes(h.agent)) });
+const window = (pct: number): Window => ({ pct, resetsAt: Date.now() + 4 * H });
+const account = (agent: Agent, id: string, p5: number, { models = {}, active = true }: { models?: Account['models']; active?: boolean } = {}): Account => ({ agent, id, active, disabled: false, status: 'ok', age: 0, five: window(p5), seven: { pct: 10, resetsAt: Date.now() + 72 * H }, models });
+const readings = (...agents: AgentUsage[]) => reader({ room: 5, usage: (wanted) => agents.filter((h) => wanted.includes(h.agent)) });
 
 test('host capacity: Claude reads the signed-in account through Claude Code\'s get_usage, and unknown without claude', async () => {
   // The answer captured from Claude Code 2.1.334, its spend settings cleared; the stand-in answers only a get_usage request and stays up as Claude Code does.
   const answer = fileURLToPath(new URL('fixtures/claude/get-usage.jsonl', import.meta.url));
   const claude = folder({ claude: `#!/bin/sh\nread line\ncase "$line" in *'"subtype":"get_usage"'*) /bin/cat '${answer}' ;; esac\nexec /bin/sleep 30\n` });
   chmodSync(join(claude, 'claude'), 0o755);
-  const path = process.env.PATH;
+  const path = process.env['PATH'];
   try {
-    process.env.PATH = claude;
+    process.env['PATH'] = claude;
     assert.deepEqual(await readAccount('claude'), { agent: 'claude', reader: 'claude get_usage', state: 'read', accounts: [{
       agent: 'claude', id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0,
       five: { pct: 72, resetsAt: 1796773200780 }, seven: { pct: 53, resetsAt: 1797080400780 }, models: { fable: { five: null, seven: { pct: 0, resetsAt: 1797080400000 } } },
     }] });
-    process.env.PATH = folder();
+    process.env['PATH'] = folder();
     assert.equal((await readAccount('claude')).state, 'unknown');
-  } finally { process.env.PATH = path; }
+  } finally { process.env['PATH'] = path; }
 });
 
 test('host capacity: a held reading holds Claude starts and names the cause, and a Codex candidate starts', () => {
-  const claude = { agent: 'claude', reader: 'pool/acc', state: 'unknown', why: 'its lines unreadable: pool failed', hold: true };
-  const codex = { agent: 'codex', model: 'gpt-x', effort: 'high' };
+  const claude: AgentUsage = { agent: 'claude', reader: 'pool/acc', state: 'unknown', why: 'its lines unreadable: pool failed', hold: true };
+  const codex: Candidate = { agent: 'codex', model: 'gpt-x', effort: 'high' };
   const read = readings(claude, { agent: 'codex', reader: 'codex-auth', state: 'read', accounts: [account('codex', '1', 10)] });
   const held = check(folder({ 'worker-memory.json': SAMPLED }), read, 0, [OPUS]);
   assert.deepEqual([held.fits, held.limitedBy], [false, 'usage-lines']);
@@ -302,8 +307,8 @@ test('host capacity: a held reading holds Claude starts and names the cause, and
 });
 
 test('host capacity: an Antigravity account with room admits a Gemini candidate while every Claude account is at its line', () => {
-  const gemini = { agent: 'antigravity', model: 'gemini-4-neon-high' };
-  const agy = { agent: 'antigravity', id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0, five: null, seven: null, models: { [gemini.model]: { five: window(20), seven: { pct: 30, resetsAt: null } } } };
+  const gemini: Candidate = { agent: 'antigravity', model: 'gemini-4-neon-high' };
+  const agy: Account = { agent: 'antigravity', id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0, five: null, seven: null, models: { [gemini.model]: { five: window(20), seven: { pct: 30, resetsAt: null } } } };
   const read = readings({ agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [account('claude', '1', 90), account('claude', '2', 95, { active: false })] }, { agent: 'antigravity', reader: 'agy usage', state: 'read', accounts: [agy] });
   const held = check(folder({ 'worker-memory.json': SAMPLED }), read, 0, [OPUS]);
   assert.deepEqual([held.fits, held.limitedBy], [false, 'usage-5h']);
@@ -312,8 +317,8 @@ test('host capacity: an Antigravity account with room admits a Gemini candidate 
 });
 
 test('host capacity: an opus candidate whose model window is full is skipped and the sonnet candidate below it starts', () => {
-  const sonnet = { agent: 'claude', model: 'sonnet' };
-  const models = { opus: { five: null, seven: { pct: 96, resetsAt: null } }, sonnet: { five: null, seven: { pct: 20, resetsAt: null } } };
+  const sonnet: Candidate = { agent: 'claude', model: 'sonnet' };
+  const models: Account['models'] = { opus: { five: null, seven: { pct: 96, resetsAt: null } }, sonnet: { five: null, seven: { pct: 20, resetsAt: null } } };
   const read = readings({ agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [account('claude', '1', 10, { models })] });
   const picked = check(folder({ 'worker-memory.json': SAMPLED }), read, 0, [OPUS, sonnet]);
   assert.deepEqual([picked.fits, picked.candidate], [true, sonnet]);
@@ -322,7 +327,7 @@ test('host capacity: an opus candidate whose model window is full is skipped and
 test('host capacity: each agent\'s usage sample counts that agent\'s workers', () => {
   const dir = folder({ 'worker-memory.json': SAMPLED });
   const read = readings({ agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [account('claude', '1', 10)] }, { agent: 'codex', reader: 'codex', state: 'read', accounts: [account('codex', '1', 10)] });
-  const codex = { agent: 'codex', model: 'gpt-x', effort: 'high' };
+  const codex: Candidate = { agent: 'codex', model: 'gpt-x', effort: 'high' };
   capacity({ folder: dir, working: 3, byAgent: { claude: 1, codex: 2 }, lines: LINES, diskFloor: GiB, candidates: [OPUS, codex], jobs: [] }, measure(dir, ['claude', 'codex'], read));
   const saved = JSON.parse(readFileSync(join(dir, 'usage-samples.json'), 'utf8'));
   assert.deepEqual([saved.claude.reading.working, saved.codex.reading.working], [1, 2]);
@@ -330,7 +335,7 @@ test('host capacity: each agent\'s usage sample counts that agent\'s workers', (
 
 test('host capacity: a usage term holds the candidate agent\'s workers alone, beside the workers on other agents', () => {
   // 80 points of Claude 5-hour room at 40 per worker-hour over the 2-hour look-ahead: one Claude worker.
-  const usage = { state: 'on', agents: [{ agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [account('claude', '1', 10)] }] };
+  const usage: Usage = { state: 'on', agents: [{ agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [account('claude', '1', 10)] }] };
   const fields = { machine: machine({ available: 40 * GiB }), usage, burn: { b5: 40, b7: null } };
   // One Codex worker runs: the Claude start fits.
   assert.deepEqual([decide({ ...fields, working: 1, others: 1 }).limit, decide({ ...fields, working: 1, others: 1 }).limitedBy], [2, 'usage-5h']);
@@ -374,13 +379,13 @@ test('host capacity: hard threshold pauses follow-ups and resumes them once read
   // Past each hard threshold (compressor >= 35%, free <= 16 MiB, load >= 2x cores, critical pressure) pauses running follow-ups and names the figure.
   const byCompressor = followUpThrottle(studio({ compressor: 16 * GiB }), CONFIG, followUps);
   assert.deepEqual([byCompressor.action, byCompressor.jobs], ['pause', ['f1', 'f2']]);
-  assert.match(byCompressor.reason, /compressor 16\.0 GiB/);
+  assert.match(byCompressor.reason!, /compressor 16\.0 GiB/);
   const byFree = followUpThrottle(studio({ free: 0 }), CONFIG, followUps);
   assert.deepEqual([byFree.action, byFree.jobs], ['pause', ['f1', 'f2']]);
-  assert.match(byFree.reason, /free memory 0\.0 GiB/);
+  assert.match(byFree.reason!, /free memory 0\.0 GiB/);
   const byLoad = followUpThrottle(studio({ load: 80 }), CONFIG, followUps);
   assert.deepEqual([byLoad.action, byLoad.jobs], ['pause', ['f1', 'f2']]);
-  assert.match(byLoad.reason, /load 80\.0 at or above 36\.0/);
+  assert.match(byLoad.reason!, /load 80\.0 at or above 36\.0/);
   assert.equal(followUpThrottle(studio({ pressure: 4 }), CONFIG, followUps).action, 'pause');
   // Hysteresis: paused follow-ups stay paused while any reading stays in the hold band, and resume once all recover below hold.
   const paused = [{ job: 'f1', paused: true }, { job: 'f2', paused: true }];
@@ -390,39 +395,39 @@ test('host capacity: hard threshold pauses follow-ups and resumes them once read
   const resumed = followUpThrottle(studio({ compressor: 6 * GiB, free: 115 * MiB, load: 8 }), CONFIG, paused);
   assert.deepEqual([resumed.action, resumed.jobs], ['resume', ['f1', 'f2']]);
   // Watcher wiring: pauses only running follow-ups (never build workers or follow-ups waiting on the owner), opens and closes their unwatched wait, and resumes them on recovery.
-  const jobs = [
+  const jobs: Job[] = [
     { job: 'b1', sessionProvider: 'plain', repo: 'o/r', issue: 1, branch: 'feat/1-a', started: '2026-12-15T10:00:00.000Z' },
     { job: 'f1', sessionProvider: 'plain', repo: 'o/r', pr: 2, followUp: true, branch: 'feat/2-b', started: '2026-12-15T10:00:00.000Z' },
     { job: 'f2', sessionProvider: 'terminal', repo: 'o/r', pr: 3, followUp: true, branch: 'feat/3-c', started: '2026-12-15T10:00:00.000Z', waited: [{ cause: 'owner', from: '2026-12-15T10:02:00.000Z' }] },
   ];
   const running = new Set(['o/r:feat/1-a', 'o/r#2', 'o/r#3']);
-  const calls = [];
-  const act = (job, cmd) => { calls.push([job.job, cmd]); return cmd === 'pause' ? { paused: true } : { resumed: true }; };
+  const calls: [string, string][] = [];
+  const act = (job: Job, cmd: 'pause' | 'resume') => { calls.push([job.job, cmd]); return cmd === 'pause' ? { paused: true } : { resumed: true }; };
   assert.equal(throttleFollowUps(jobs, running, { config: CONFIG, machine: studio({ compressor: 16 * GiB, free: 0, load: 80 }) }, act, Date.parse('2026-12-15T10:05:00.000Z')), true);
   assert.deepEqual(calls, [['f1', 'pause']]);
-  assert.equal(jobs[0].paused, undefined);
-  assert.equal(jobs[1].paused, true);
-  assert.equal(jobs[2].paused, undefined);
-  assert.deepEqual(jobs[1].waited, [{ cause: 'unwatched', from: '2026-12-15T10:05:00.000Z' }]);
+  assert.equal(jobs[0]!.paused, undefined);
+  assert.equal(jobs[1]!.paused, true);
+  assert.equal(jobs[2]!.paused, undefined);
+  assert.deepEqual(jobs[1]!.waited, [{ cause: 'unwatched', from: '2026-12-15T10:05:00.000Z' }]);
   // Still in hysteresis band: no resume call.
   assert.equal(throttleFollowUps(jobs, running, { config: CONFIG, machine: studio({ compressor: 10 * GiB }) }, act, Date.parse('2026-12-15T10:08:00.000Z')), false);
   // Readings recover: resumes f1 and closes its wait.
   assert.equal(throttleFollowUps(jobs, running, { config: CONFIG, machine: studio() }, act, Date.parse('2026-12-15T10:11:00.000Z')), true);
   assert.deepEqual(calls, [['f1', 'pause'], ['f1', 'resume']]);
-  assert.equal(jobs[1].paused, undefined);
-  assert.deepEqual(jobs[1].waited, [{ cause: 'unwatched', from: '2026-12-15T10:05:00.000Z', to: '2026-12-15T10:11:00.000Z' }]);
+  assert.equal(jobs[1]!.paused, undefined);
+  assert.deepEqual(jobs[1]!.waited, [{ cause: 'unwatched', from: '2026-12-15T10:05:00.000Z', to: '2026-12-15T10:11:00.000Z' }]);
 });
 
 test('host capacity: a follow-up paused 30 minutes resumes under the same pressure and is not paused again', () => {
-  const jobs = [{ job: 'f1', sessionProvider: 'plain', repo: 'o/r', pr: 2, followUp: true, branch: 'feat/2-b', started: '2026-12-15T10:00:00.000Z' }];
-  const running = new Set(['o/r#2']), calls = [];
-  const act = (job, cmd) => { calls.push([job.job, cmd]); return cmd === 'pause' ? { paused: true } : { resumed: true }; };
+  const jobs: Job[] = [{ job: 'f1', sessionProvider: 'plain', repo: 'o/r', pr: 2, followUp: true, branch: 'feat/2-b', started: '2026-12-15T10:00:00.000Z' }];
+  const running = new Set(['o/r#2']), calls: [string, string][] = [];
+  const act = (job: Job, cmd: 'pause' | 'resume') => { calls.push([job.job, cmd]); return cmd === 'pause' ? { paused: true } : { resumed: true }; };
   const hard = { config: CONFIG, machine: machine({ free: 0, pressure: 4 }) };
   throttleFollowUps(jobs, running, hard, act, Date.parse('2026-12-15T10:05:00.000Z'));
   assert.equal(throttleFollowUps(jobs, running, hard, act, Date.parse('2026-12-15T10:34:59.000Z')), false);
   assert.equal(throttleFollowUps(jobs, running, hard, act, Date.parse('2026-12-15T10:35:00.000Z')), true);
   assert.equal(throttleFollowUps(jobs, running, hard, act, Date.parse('2026-12-15T10:40:00.000Z')), false);
-  assert.deepEqual([calls, jobs[0].paused, jobs[0].waited], [[['f1', 'pause'], ['f1', 'resume']], undefined, [{ cause: 'unwatched', from: '2026-12-15T10:05:00.000Z', to: '2026-12-15T10:35:00.000Z' }]]);
+  assert.deepEqual([calls, jobs[0]!.paused, jobs[0]!.waited], [[['f1', 'pause'], ['f1', 'resume']], undefined, [{ cause: 'unwatched', from: '2026-12-15T10:05:00.000Z', to: '2026-12-15T10:35:00.000Z' }]]);
 });
 
 test('host capacity: measured CPU use decides over the load average, which stands in only where CPU use is unread', () => {
@@ -441,7 +446,8 @@ test('host capacity: measured CPU use decides over the load average, which stand
 });
 
 test('host capacity: Windows, whose load average is 0, is read by its CPU use, and a failed CPU reading wedges nothing', () => {
-  const windows = (cpu) => () => ({ ...reader()(), platform: 'win32', free: 41 * GiB, load: 0, parallelism: 4, cpu });
+  // Object.assign, not a spread: cpu takes readings Readings does not allow, as a broken reader gives.
+  const windows = (cpu: number | null | undefined) => () => Object.assign(reader()(), { platform: 'win32', free: 41 * GiB, load: 0, parallelism: 4 }, { cpu });
   const idle = check(folder({ 'worker-memory.json': SAMPLED }), windows(0.1), 3);
   assert.deepEqual([idle.limit, idle.limitedBy], [4, 'ceiling']);
   const held = check(folder({ 'worker-memory.json': SAMPLED }), windows(0.95), 3);
@@ -463,7 +469,7 @@ test('host capacity: CPU use is the busy share of every core between two counter
 
 test('host capacity: a job whose worker has not run for the idle minutes stops its containers once, until it runs again', () => {
   const idle = new Map();
-  const at = (minutes, runs) => idleJobs([{ job: 'w', runs }, { job: 'r', runs: true }], idle, minutes * 60_000, 60);
+  const at = (minutes: number, runs: boolean) => idleJobs([{ job: 'w', runs }, { job: 'r', runs: true }], idle, minutes * 60_000, 60);
   assert.deepEqual([at(0, false), at(59, false), at(60, false), at(120, false)], [[], [], ['w'], []]);
   // Its worker runs again: the count starts over.
   assert.deepEqual([at(121, true), at(122, false), at(181, false), at(182, false)], [[], [], [], ['w']]);

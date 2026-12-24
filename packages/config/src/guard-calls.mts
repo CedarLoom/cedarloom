@@ -2,7 +2,7 @@
 // issue script set once per process (ownerLabels), the escapes of a path and a text, and the quick actions of a GitLab text.
 import { fold } from '@cedarloom/shared/fold';
 import { ownerOnlyLabel, riskLabel, sessionRisks, type OwnerLabels } from './settings-guard.mts';
-import { DISPATCH, FILLED, GL_REMOVAL, held, LABEL, MERGE, RELEASE } from './guard-names.mts';
+import { FILLED, held } from './guard-names.mts';
 
 // The positional words of a gh call without its empty words, option values and options; its help flags; and its arguments
 // without the first positional word, for gh and for glab, which reads options as gh does. Without values only the -R/--repo value is skipped. With values every --name without = and
@@ -143,7 +143,7 @@ const QUICK_UNLABEL = new Set(['unlabel', 'remove_label']);
 // or quoted name between spaces, commas and parentheses.
 const QUICK_NAMES = /"([^"]*)"|([^\s,()~"]+)/g;
 
-// The category of the quick actions in a text, or null: a merge or approval (also /submit_review approve); a pipeline run or a tag;
+// The rule of the quick actions in a text, or null: a merge or approval (also /submit_review approve); a pipeline run or a tag;
 // unless allow (actions.removals), a duplicate, move, promotion or status; a label set that names an owner's label (ownerLabel), a label by
 // number, labels the guard cannot read, or labels copied from another issue (/copy_metadata); a risk label or every label taken off
 // (/unlabel), and labels replaced (/relabel, /board_move, which drops the other lists' labels). quoted: the text is GraphQL or JSON
@@ -151,16 +151,16 @@ const QUICK_NAMES = /"([^"]*)"|([^\s,()~"]+)/g;
 export function quickCategory(text: string, allow: boolean, quoted = false) {
   for (const [, raw = '', args = ''] of text.matchAll(quoted ? QUOTED : QUICK)) {
     const name = raw.toLowerCase();
-    if (QUICK_MERGE.has(name) || (name === 'submit_review' && /\bapprove\b/i.test(args))) return MERGE;
-    if (QUICK_RELEASE.has(name) && held(RELEASE)) return RELEASE;
-    if (QUICK_DISPATCH.has(name) && held(DISPATCH)) return DISPATCH;
-    if (!allow && QUICK_REMOVAL.has(name)) return GL_REMOVAL;
-    if (name === 'copy_metadata') return LABEL;
+    if (QUICK_MERGE.has(name) || (name === 'submit_review' && /\bapprove\b/i.test(args))) return 'gitlab-merge';
+    if (QUICK_RELEASE.has(name) && held('gitlab-release')) return 'gitlab-release';
+    if (QUICK_DISPATCH.has(name) && held('gitlab-dispatch')) return 'gitlab-dispatch';
+    if (!allow && QUICK_REMOVAL.has(name)) return 'gitlab-removal';
+    if (name === 'copy_metadata') return 'gitlab-owner-label';
     const unlabel = QUICK_UNLABEL.has(name);
     if (!QUICK_LABEL.has(name) && !unlabel) continue;
-    if (quoted || filled(args) || name === 'relabel' || name === 'board_move') return LABEL;
+    if (quoted || filled(args) || name === 'relabel' || name === 'board_move') return 'gitlab-owner-label';
     const names = [...args.matchAll(QUICK_NAMES)].map(([, quoted, bare]) => quoted ?? bare ?? '');
-    if (names.some((n) => /^\d+$/.test(n)) || (unlabel ? !names.length || riskLabelIn(names) : ownerLabel(names))) return LABEL;
+    if (names.some((n) => /^\d+$/.test(n)) || (unlabel ? !names.length || riskLabelIn(names) : ownerLabel(names))) return 'gitlab-owner-label';
   }
   return null;
 }

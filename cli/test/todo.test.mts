@@ -165,9 +165,28 @@ test('cli: push-only todo lists the watcher\'s note of a failed push-only run on
   const todo = cli.env({ PATH: '/usr/bin:/bin' });
   const owner = () => JSON.parse(todo('todo', '--json').stdout).steps.filter((s: { kind: string }) => s.kind === 'owner').map((s: { target: unknown; reason: unknown; page: unknown }) => [s.target, s.reason, s.page]);
   assert.deepEqual(owner(), [['o/r main push-only', 'failed at caf2ab7, merges go on: Release https://github.com/o/r/actions/runs/7', 'https://github.com/o/r/actions/runs/7']]);
+  notes('owner', 'failed at caf2ab7, merges go on: Release http://[::1]:3000/o/r/job(main)/7');
+  assert.equal(owner()[0][2], 'http://[::1]:3000/o/r/job(main)/7');
   notes(null, 'none failed at b643505');
   assert.deepEqual(owner(), []);
   assert.equal(todo('todo', '--check', 'owner', 'o/r main push-only').stdout, 'done: no longer open\n');
+});
+
+test('cli: todo gives a used-up red fix the checks page, not a link in its worker\'s words, and an unread config file the page on the config', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  fakeHost(home, hostAnswer);
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  const at = '2026-12-14T06:20:00.000Z', hold = 'owner';
+  writeFileSync(join(state, 'notes.json'), JSON.stringify([
+    { at, hold, key: 'o/r main red fix', text: 'red at caf2ab7: its build worker found no cause in the code: npm is down <https://status.example.com>. Fix it yourself: https://github.com/o/r/commit/caf2ab7/checks' },
+    { at, hold, key: '/home/me/cedarloom.json', text: 'notify.heartbeat: must be a ping URL, as https://hc-ping.com/<uuid>' },
+  ]));
+  const { steps } = JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json').stdout);
+  assert.deepEqual(steps.filter((s: { kind: string }) => s.kind === 'owner').map((s: { target: string; page: string }) => [s.target, s.page]), [
+    ['o/r main red fix', 'https://github.com/o/r/commit/caf2ab7/checks'],
+    ['/home/me/cedarloom.json', 'https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md'],
+  ]);
 });
 
 test('cli: todo names a hold that comes back after the label\'s removal, with the sensitive paths of the pull request', () => {
