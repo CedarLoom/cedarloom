@@ -91,7 +91,7 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number'>[], poll: Poll
   const drop = (job: Job) => { poll.jobs.splice(poll.jobs.indexOf(job), 1); writeJobs(poll.jobs); };
   const open = new Set(prs.map((pr) => pr.number));
   for (const at of poll.reviewsAsked.keys()) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) poll.reviewsAsked.delete(at);
-  for (const kept of [poll.enqueued, poll.stale, poll.left, poll.stopped]) for (const at of kept?.keys() ?? []) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) kept?.delete(at);
+  for (const kept of [poll.enqueued, poll.stale, poll.conflicts, poll.left, poll.stopped]) for (const at of kept?.keys() ?? []) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) kept?.delete(at);
   for (const job of poll.jobs.filter((j): j is Job & { pr: number } => j.pr !== undefined && ofRepo(j) && !open.has(j.pr))) {
     // A person took it: no stop, closed event or cleanup until its handback.
     if (prTaken(poll, repo, job.pr, job.branch)) continue;
