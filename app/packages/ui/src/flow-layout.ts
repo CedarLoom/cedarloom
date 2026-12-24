@@ -1,264 +1,208 @@
-import { Graph, layout } from '@dagrejs/dagre';
-import type { components } from './openapi.d.ts';
+import { linksOf, stagesOf, type StepLink } from './flow-stages.ts';
+import { type FlowStep, stepName, transitionsOf } from './flow-step.ts';
+import { text } from './message.ts';
 
-export type FlowStep = components['schemas']['FlowShowResult']['template']['steps'][number];
-export type FlowCheck = components['schemas']['FlowShowResult']['extensionChecks'][number];
-export type FlowRun = components['schemas']['RunList']['runs'][number];
-
-/** One outcome of a step: a side outcome (fail, rejected or escalated into an end step) shows as a marker. */
-export interface OutcomeRow {
-  outcome: string;
-  target: string;
-  side: boolean;
-}
-
-/** A parallel branch (with its step count) or a fanOut target (with its model), drawn as a lane inside its step. */
-export type StepLane = { title: string; steps: number } | { title: string; model: string };
-
-export interface PlacedStep {
-  step: FlowStep;
+interface Box {
   x: number;
   y: number;
   width: number;
   height: number;
-  outcomes: OutcomeRow[];
-  lanes: StepLane[];
 }
 
-export interface PlacedEdge {
+export interface PlacedStep extends Box {
+  step: FlowStep;
+  /** The end steps it can end the run at by another outcome than `fail`. */
+  ends: string[];
+}
+
+/** A stage's box around its steps. */
+export interface PlacedStage extends Box {
+  name: string;
+  steps: string[];
+}
+
+/** A line from step to step: straight down to the next one, back up in a lane on the left, or past steps in one on the right. */
+export interface PlacedEdge extends StepLink {
   id: string;
-  from: string;
-  outcome: string;
-  to: string;
-  side: boolean;
+  route: 'straight' | 'back' | 'skip';
+  points: [number, number][];
+  /** Its outcomes, and for a lane its target, in a box of this place and width; none on a step's only line. */
+  label: { text: string; x: number; y: number; width: number } | null;
 }
 
-interface FlowLayout {
+export interface FlowLayout {
+  stages: PlacedStage[];
   steps: PlacedStep[];
   edges: PlacedEdge[];
+  width: number;
+  height: number;
 }
 
-/** Sizes of a step card; flows.css draws the card at the same sizes. */
-const CARD = { width: 232, head: 52, row: 24, lane: 28, pad: 8 } as const;
-const GAP = { node: 28, rank: 72, lane: 56, end: 24 } as const;
-const SIDE_OUTCOMES = new Set(['fail', 'rejected', 'escalated']);
+/** Sizes of the cards and stage boxes; flows.css draws them at the same sizes. */
+const CARD = { min: 260, max: 440, height: 60 } as const;
+const STAGE = { head: 40, pad: 16, gap: 12, steps: 28 } as const;
+/** The lanes: the room between two, and the free height between two lines in one. */
+const LANE = { gap: 14, clear: 8 } as const;
+/** The room for the words on a lane's line, between the stages and the lanes. */
+const WORDS = { letter: 6.2, pad: 20, max: 170 } as const;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+type Side = 'back' | 'skip';
+interface Lane {
+  link: StepLink;
+  side: Side;
+  leaves: number;
+  enters: number;
+  at: number;
+}
 
-const asRecord = (value: unknown): Record<string, unknown> | null => (isRecord(value) ? value : null);
+const laneText = (link: StepLink): string => `${link.outcomes.join(', ')}: ${stepName(link.to)}`;
 
-const asString = (record: Record<string, unknown>, key: string): string => {
-  const value = record[key];
-  return typeof value === 'string' ? value : '';
-};
-
-/** Reads the `transitions` map of a step record as `[outcome, target]` pairs. */
-export const transitionsOf = (step: FlowStep): [string, string][] => {
-  const raw = asRecord(step['transitions']);
-  if (raw === null) return [];
-  return Object.entries(raw).filter((pair): pair is [string, string] => typeof pair[1] === 'string');
-};
-
-/** Optional string property of a step record, for display in the diagram and inspector. */
-export const stepField = (step: Readonly<Record<string, unknown>>, key: string): string | undefined => {
-  const value = step[key];
-  return typeof value === 'string' && value !== '' ? value : undefined;
-};
-
-/** The outcomes a transition may name, as the format takes them. */
-export const TRANSITION_OUTCOMES = ['ok', 'fail', 'findings', 'approved', 'rejected', 'escalated', 'retry'] as const;
-const AGGREGATE_OUTCOMES = ['ok', 'fail'] as const;
-
-/** The schema outcomes `step` may still add: ok and fail for parallel and fanOut steps, none for an end step. */
-export const freeOutcomes = (step: FlowStep): string[] => {
-  if (step.kind === 'end') return [];
-  const allowed = step.kind === 'parallel' || step.kind === 'fanOut' ? AGGREGATE_OUTCOMES : TRANSITION_OUTCOMES;
-  const used = new Set(transitionsOf(step).map(([outcome]) => outcome));
-  return allowed.filter((name) => !used.has(name));
-};
-
-const branchLane = (entry: unknown, index: number): StepLane[] => {
-  const rec = asRecord(entry);
-  if (rec === null) return [];
-  const count = Array.isArray(rec['steps']) ? rec['steps'].length : 0;
-  return [{ title: asString(rec, 'id') || `branch-${String(index + 1)}`, steps: count }];
-};
-
-const targetLane = (entry: unknown, index: number): StepLane[] => {
-  const rec = asRecord(entry);
-  if (rec === null) return [];
-  const effort = asString(rec, 'effort');
-  const model = [asString(rec, 'model'), effort === '' ? '' : `(${effort})`].filter(Boolean).join(' ');
-  return [{ title: asString(rec, 'agent') || `target-${String(index + 1)}`, model }];
-};
-
-/** The lanes of a parallel step's branches or a fanOut step's targets. */
-const lanesOf = (step: FlowStep): StepLane[] => {
-  if (step.kind === 'parallel' && Array.isArray(step['branches'])) return step['branches'].flatMap(branchLane);
-  if (step.kind === 'fanOut' && Array.isArray(step['targets'])) return step['targets'].flatMap(targetLane);
-  return [];
-};
-
-/** The outcomes of each step, a side outcome being fail, rejected or escalated into an end step. */
-const outcomesOf = (step: FlowStep, ends: ReadonlySet<string>): OutcomeRow[] =>
-  transitionsOf(step).map(([outcome, target]) => ({
-    outcome,
-    target,
-    side: SIDE_OUTCOMES.has(outcome) && ends.has(target),
-  }));
-
-/** Height of a step card: its head, its lanes, one row per outcome and, when `addRow`, the new-outcome row. */
-const cardHeight = (step: FlowStep, outcomes: number, lanes: number, addRow: boolean): number => {
-  if (step.kind === 'end') return CARD.head;
-  const laneBlock = lanes === 0 ? 0 : lanes * CARD.lane + CARD.pad;
-  return CARD.head + laneBlock + (outcomes + (addRow ? 1 : 0)) * CARD.row + CARD.pad;
-};
-
-// dagre breaks cycles in the order nodes were added, so the entry goes first to stay at the top.
-const rankedLayout = (cards: readonly PlacedStep[], edges: readonly PlacedEdge[], entry: string): void => {
-  const graph = new Graph();
-  graph.setGraph({ rankdir: 'TB', nodesep: GAP.node, ranksep: GAP.rank, marginx: 0, marginy: 0 });
-  graph.setDefaultEdgeLabel(() => ({}));
-  const ordered = cards.toSorted((a, b) => Number(b.step.id === entry) - Number(a.step.id === entry));
-  for (const card of ordered) graph.setNode(card.step.id, { width: card.width, height: card.height });
-  for (const edge of edges) if (graph.hasNode(edge.from) && graph.hasNode(edge.to)) graph.setEdge(edge.from, edge.to);
-  layout(graph);
-  for (const card of cards) {
-    const { x, y } = graph.node(card.step.id);
-    card.x = x - card.width / 2;
-    card.y = y - card.height / 2;
+// Where the lines of one side meet each card. All lines into a card share one place; those that leave it are ordered so that
+// a longer lane never runs through a shorter one of the same card.
+const portsOf = (cards: readonly PlacedStep[], links: readonly StepLink[], side: Side) => {
+  const ports = new Map<string, number>();
+  for (const { step, y } of cards) {
+    const leaves = links.filter((link) => link.from === step.id).map((link) => `to ${link.to}`);
+    const enters = links.some((link) => link.to === step.id) ? ['in'] : [];
+    const down = side === 'back' ? [...leaves, ...enters] : [...enters, ...leaves.toReversed()];
+    for (const [index, port] of down.entries())
+      ports.set(`${step.id} ${port}`, y + (CARD.height * (index + 1)) / (down.length + 1));
   }
+  return ports;
 };
 
-// End steps that only side outcomes reach sit in one column beside the flow, each level with its topmost source.
-const placeEndLane = (lane: PlacedStep[], ranked: readonly PlacedStep[], edges: readonly PlacedEdge[]): void => {
-  const byId = new Map(ranked.map((card) => [card.step.id, card]));
-  const sourceY = (id: string): number =>
-    Math.min(...edges.filter((e) => e.to === id).map((e) => byId.get(e.from)?.y ?? Number.POSITIVE_INFINITY));
-  const left = ranked.length === 0 ? 0 : Math.max(...ranked.map((c) => c.x + c.width)) + GAP.lane;
-  let next = ranked.length === 0 ? 0 : Math.min(...ranked.map((c) => c.y));
-  for (const card of lane.toSorted((a, b) => sourceY(a.step.id) - sourceY(b.step.id))) {
-    const wanted = sourceY(card.step.id);
-    card.x = left;
-    card.y = Math.max(next, Number.isFinite(wanted) ? wanted : next);
-    next = card.y + card.height + GAP.end;
+// The lanes of one side, the shortest line nearest the stages, each in the first lane that is free along its height.
+const lanesOf = (cards: readonly PlacedStep[], links: readonly StepLink[], side: Side): Lane[] => {
+  const place = new Map(cards.map((card, index) => [card.step.id, index]));
+  const span = (link: StepLink): number => Math.abs((place.get(link.to) ?? 0) - (place.get(link.from) ?? 0));
+  const short = links.toSorted((a, b) => span(a) - span(b));
+  const ports = portsOf(cards, short, side);
+  const lanes: Lane[] = [];
+  for (const link of short) {
+    const leaves = ports.get(`${link.from} to ${link.to}`) ?? 0;
+    const enters = ports.get(`${link.to} in`) ?? 0;
+    const [top, bottom] = [Math.min(leaves, enters) - LANE.clear, Math.max(leaves, enters) + LANE.clear];
+    const taken = new Set(
+      lanes
+        .filter((lane) => Math.min(lane.leaves, lane.enters) < bottom && Math.max(lane.leaves, lane.enters) > top)
+        .map((lane) => lane.at),
+    );
+    let at = 0;
+    while (taken.has(at)) at += 1;
+    lanes.push({ link, side, leaves, enters, at });
   }
+  return lanes;
+};
+
+const wordsWidth = (lanes: readonly Lane[]): number =>
+  Math.min(WORDS.max, Math.max(...lanes.map(({ link }) => laneText(link).length)) * WORDS.letter + WORDS.pad);
+
+// The room one side takes: the words, then the lanes.
+const sideOf = (lanes: readonly Lane[]): { words: number; width: number } => {
+  if (lanes.length === 0) return { words: 0, width: 0 };
+  const words = wordsWidth(lanes);
+  return { words, width: words + (Math.max(...lanes.map((lane) => lane.at)) + 1) * LANE.gap };
+};
+
+const edgeOf = (link: StepLink) => ({ ...link, id: `${link.from}:${link.to}` });
+
+// A lane's line leaves its card sideways, runs outside every stage and comes back in.
+const laneEdge = ({ link, side, leaves, enters, at }: Lane, stage: Box, card: Box, words: number): PlacedEdge => {
+  const back = side === 'back';
+  const [edge, box] = back ? [card.x, stage.x] : [card.x + card.width, stage.x + stage.width];
+  const out = words + (at + 0.5) * LANE.gap;
+  const lane = back ? box - out : box + out;
+  return {
+    ...edgeOf(link),
+    route: side,
+    points: [
+      [edge, leaves],
+      [lane, leaves],
+      [lane, enters],
+      [edge, enters],
+    ],
+    label: { text: laneText(link), x: back ? box - words : box, y: leaves, width: words },
+  };
+};
+
+const straightEdge = (link: StepLink, from: PlacedStep, to: PlacedStep, only: boolean): PlacedEdge => {
+  const x = from.x + from.width / 2;
+  const bottom = from.y + from.height;
+  return {
+    ...edgeOf(link),
+    route: 'straight',
+    points: [
+      [x, bottom],
+      [x, to.y],
+    ],
+    label: only
+      ? null
+      : { text: link.outcomes.join(', '), x: x + 6, y: bottom + STAGE.steps / 2 - 1, width: from.width / 2 - 6 },
+  };
+};
+
+const endsOf = (step: FlowStep, ends: ReadonlySet<string>): string[] => [
+  ...new Set(
+    transitionsOf(step).flatMap(([outcome, target]) => (outcome !== 'fail' && ends.has(target) ? [target] : [])),
+  ),
+];
+
+// The stages and their cards from top to bottom, before the lanes say how far from the left they stand.
+const stacked = (steps: readonly FlowStep[], entry: string, editable: boolean) => {
+  const endSteps = steps.filter((step) => step.kind === 'end');
+  const ends = new Set(endSteps.map((step) => step.id));
+  const groups = stagesOf(steps, entry);
+  // A draft shows its ends as cards too, to select, connect and remove them.
+  if (editable && endSteps.length > 0) groups.push({ name: text('ui.flows.stage-ends'), steps: endSteps });
+  const stages: PlacedStage[] = [];
+  const cards: PlacedStep[] = [];
+  let y = 0;
+  for (const { name, steps: inside } of groups) {
+    const height = STAGE.head + inside.length * (CARD.height + STAGE.steps) - STAGE.steps + STAGE.pad;
+    stages.push({ name, steps: inside.map((step) => step.id), x: 0, y, width: 0, height });
+    for (const [index, step] of inside.entries()) {
+      const top = y + STAGE.head + index * (CARD.height + STAGE.steps);
+      cards.push({ step, ends: endsOf(step, ends), x: 0, y: top, width: 0, height: CARD.height });
+    }
+    y += height + STAGE.gap;
+  }
+  return { stages, cards, height: Math.max(0, y - STAGE.gap) };
 };
 
 /**
- * Lays a flow template out top to bottom with dagre, ranking the steps along their main outcomes, with steps of one rank
- * side by side. Side outcomes into end steps take no part in the ranking, and the end steps only they reach
- * sit in one column beside the flow. The steps come back in reading order: the ranked ones, then that column.
+ * Lays a flow out as one column of stages within `room` pixels of width, as far as its cards may shrink. The way that meets the
+ * most steps runs straight down; a way back runs in a lane on the left, a way past steps in one on the right, so no line
+ * crosses a card. End steps are no cards but names on the steps that lead there, except in an editable draft.
  */
-export const layoutFlow = (steps: readonly FlowStep[], entry: string, editable: boolean): FlowLayout => {
-  const ids = new Set(steps.map((s) => s.id));
-  const ends = new Set(steps.filter((s) => s.kind === 'end').map((s) => s.id));
-  const cards: PlacedStep[] = steps.map((step) => {
-    const outcomes = outcomesOf(step, ends);
-    const lanes = lanesOf(step);
-    const height = cardHeight(step, outcomes.length, lanes.length, editable && freeOutcomes(step).length > 0);
-    return { step, x: 0, y: 0, width: CARD.width, height, outcomes, lanes };
+export const layoutFlow = (steps: readonly FlowStep[], entry: string, editable: boolean, room: number): FlowLayout => {
+  const { stages, cards, height } = stacked(steps, entry, editable);
+  const inFlow = cards.filter((card) => card.step.kind !== 'end');
+  const place = new Map(inFlow.map((card, index) => [card.step.id, index]));
+  const ahead = (link: StepLink): number => (place.get(link.to) ?? 0) - (place.get(link.from) ?? 0);
+  const links = linksOf(inFlow.map((card) => card.step));
+  const back = lanesOf(
+    inFlow,
+    links.filter((link) => ahead(link) <= 0),
+    'back',
+  );
+  const skip = lanesOf(
+    inFlow,
+    links.filter((link) => ahead(link) > 1),
+    'skip',
+  );
+  const [left, right] = [sideOf(back), sideOf(skip)];
+  const width = Math.min(CARD.max, Math.max(CARD.min, room - left.width - right.width - 2 * STAGE.pad));
+  for (const stage of stages) Object.assign(stage, { x: left.width, width: width + 2 * STAGE.pad });
+  for (const card of cards) Object.assign(card, { x: left.width + STAGE.pad, width });
+  const [stage, card] = [stages[0], cards[0]];
+  const edges = inFlow.flatMap((from, index) => {
+    const to = inFlow[index + 1];
+    const leaving = links.filter((link) => link.from === from.step.id);
+    const link = leaving.find((one) => one.to === to?.step.id);
+    return link === undefined || to === undefined ? [] : [straightEdge(link, from, to, leaving.length === 1)];
   });
-  const edges: PlacedEdge[] = cards.flatMap((card) =>
-    card.outcomes
-      .filter((row) => ids.has(row.target))
-      .map((row) => ({
-        id: `${card.step.id}:${row.outcome}:${row.target}`,
-        from: card.step.id,
-        outcome: row.outcome,
-        to: row.target,
-        side: row.side,
-      })),
-  );
-  const mainTargets = new Set(edges.filter((e) => !e.side).map((e) => e.to));
-  const inLane = (card: PlacedStep): boolean =>
-    ends.has(card.step.id) && !mainTargets.has(card.step.id) && edges.some((e) => e.to === card.step.id);
-  const ranked = cards.filter((card) => !inLane(card));
-  rankedLayout(
-    ranked,
-    edges.filter((e) => !e.side),
-    entry,
-  );
-  const lane = cards.filter(inLane);
-  placeEndLane(lane, ranked, edges);
-  // By the middle of the card: dagre centers the cards of one rank, so their top edges differ with their heights.
-  const reading = (a: PlacedStep, b: PlacedStep): number => a.y + a.height / 2 - (b.y + b.height / 2) || a.x - b.x;
-  return { steps: [...ranked.toSorted(reading), ...lane.toSorted(reading)], edges };
-};
-
-const bfsParents = (steps: readonly FlowStep[], entry: string): Map<string, { from: string; edgeId: string }> => {
-  const byId = new Map(steps.map((s) => [s.id, s]));
-  const parent = new Map<string, { from: string; edgeId: string }>();
-  const queue = byId.has(entry) ? [entry] : [];
-  const seen = new Set(queue);
-  while (queue.length > 0) {
-    const id = queue.shift() ?? '';
-    const step = byId.get(id);
-    if (step === undefined) continue;
-    for (const [label, target] of transitionsOf(step)) {
-      if (!byId.has(target) || seen.has(target)) continue;
-      seen.add(target);
-      parent.set(target, { from: id, edgeId: `${id}:${label}:${target}` });
-      queue.push(target);
-    }
-  }
-  return parent;
-};
-
-/** Computes the active step ids and traversed edge ids leading from `entry` to every step holding live runs. */
-export const activeRunPaths = (
-  steps: readonly FlowStep[],
-  entry: string,
-  runsMap: ReadonlyMap<string, FlowRun[]>,
-): { activeSteps: Set<string>; activeEdges: Set<string> } => {
-  const parent = bfsParents(steps, entry);
-  const activeSteps = new Set<string>();
-  const activeEdges = new Set<string>();
-  for (const [stepId, list] of runsMap.entries()) {
-    if (list.length === 0) continue;
-    activeSteps.add(stepId);
-    let cursor: string | undefined = stepId;
-    while (cursor !== undefined) {
-      const link = parent.get(cursor);
-      if (link === undefined) break;
-      activeEdges.add(link.edgeId);
-      cursor = link.from;
-    }
-  }
-  return { activeSteps, activeEdges };
-};
-
-const templateRuns = (runs: readonly FlowRun[], templateId: string): FlowRun[] =>
-  runs.filter((run) => run.template === templateId && (run.status === undefined || run.status === 'open'));
-
-/** Groups active runs of `templateId` by their current step id. */
-export const runsByStep = (runs: readonly FlowRun[], templateId: string): Map<string, FlowRun[]> => {
-  const map = new Map<string, FlowRun[]>();
-  for (const run of templateRuns(runs, templateId)) {
-    if (run.step === null) continue;
-    const list = map.get(run.step) ?? [];
-    list.push(run);
-    map.set(run.step, list);
-  }
-  return map;
-};
-
-/** Counts open owner gates on runs of `templateId`. */
-export const openGateCount = (runs: readonly FlowRun[], templateId: string): number =>
-  templateRuns(runs, templateId).reduce(
-    (sum, run) =>
-      sum + Object.values(run.gates).filter((gate) => gate.kind === 'owner' && gate.status === 'open').length,
-    0,
-  );
-
-/** Extension checks whose hook point names this step's id or role. */
-export const checksForStep = (checks: readonly FlowCheck[], step: FlowStep): FlowCheck[] => {
-  const role = stepField(step, 'role');
-  return checks.filter((check) => {
-    const head = check.point.split('.')[0];
-    return (
-      check.point === step.id || head === step.id || (role !== undefined && (check.point === role || head === role))
-    );
-  });
+  if (stage !== undefined && card !== undefined)
+    for (const lane of [...back, ...skip])
+      edges.push(laneEdge(lane, stage, card, lane.side === 'back' ? left.words : right.words));
+  return { stages, steps: cards, edges, width: left.width + width + 2 * STAGE.pad + right.width, height };
 };

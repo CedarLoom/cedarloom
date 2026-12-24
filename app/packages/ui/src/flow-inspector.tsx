@@ -14,7 +14,8 @@ import {
   whenLabels,
   WRITE_ACCESS,
 } from './flow-draft.ts';
-import { checksForStep, type FlowRun, type FlowStep, freeOutcomes, stepField, transitionsOf } from './flow-layout.ts';
+import type { FlowRun } from './flow-runs.ts';
+import { checksForStep, type FlowStep, freeOutcomes, stepField, transitionsOf } from './flow-step.ts';
 import { ExtensionChecks } from './flow-panels.tsx';
 import { Failed, refusalText } from './load.tsx';
 import { text } from './message.ts';
@@ -252,6 +253,7 @@ const SettingsRead = ({ draft, shown, onPick }: Pick<InspectorProps, 'draft' | '
 };
 
 const READ_KEYS = [
+  'stage',
   'role',
   'modelRole',
   'agent',
@@ -375,6 +377,20 @@ const kindPropsOf = (p: InspectorProps & { step: FlowStep }, onPatch: KindProps[
   onPatch,
 });
 
+const StageField = ({
+  step,
+  onPatch,
+}: {
+  step: FlowStep;
+  onPatch: (patch: Record<string, unknown>) => void;
+}): ReactNode => (
+  <Field
+    label={text('ui.flows.edit.stage')}
+    value={stepField(step, 'stage') ?? ''}
+    onChange={(stage) => onPatch({ stage })}
+  />
+);
+
 const StepEdit = (p: InspectorProps & { step: FlowStep }): ReactNode => {
   const { step } = p;
   const stepIds = p.draft.template.steps.map((s) => s.id);
@@ -404,6 +420,7 @@ const StepEdit = (p: InspectorProps & { step: FlowStep }): ReactNode => {
           onChange={(writeAccess) => onPatch({ writeAccess })}
         />
       )}
+      {step.kind !== 'end' && <StageField step={step} onPatch={onPatch} />}
       <KindFields key={step.id} {...kindPropsOf(p, onPatch)} />
       {takesWhen(step.kind) && <WhenFields key={`${step.id}-when`} step={step} onPatch={onPatch} />}
       {step.kind !== 'end' && (

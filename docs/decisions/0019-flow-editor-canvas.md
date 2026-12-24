@@ -4,26 +4,29 @@ Builds on [0013](0013-flow-templates-and-run-journal.md) and [0017](0017-app-in-
 
 ## Context
 
-The view drew each template with its own SVG layout code. A template of twenty steps, such as `builtin/implement-review`, overflowed its box sideways, and every step's fail edge ran as a long curve into the same end steps, so the lower half of the diagram was crossing lines and overlapping labels. Zoom, pan, an overview and connecting steps by dragging would each have grown that code further.
+A flow such as `builtin/implement-review` has fourteen steps and more than twenty lines between them: the way a good run takes, ways back to an earlier step and ways past steps. Placed in ranks by a graph layout, the steps stand apart from the part of the work they belong to, and lines run behind cards, so nobody can follow where one goes. Zoom, pan, keyboard focus and connecting steps by dragging are what a canvas library brings.
 
 ## Decision
 
-- The canvas is [React Flow](https://reactflow.dev) (`@xyflow/react`, MIT), and [dagre](https://github.com/dagrejs/dagre) (`@dagrejs/dagre`, MIT) lays it out in ranks from left to right. Both are pinned in the workspace catalog. React Flow brings zoom (wheel, pinch, buttons), pan (dragging the background, Space and drag), a minimap, keyboard focus and selection of steps and edges, moving steps, and connecting handles by dragging.
-- A side outcome is `fail`, `rejected` or `escalated` into an end step. It takes no part in the ranking: it shows as a row on its step (`fail → failed`), and its edge is drawn only while its step or its target is hovered or selected. An end step only side outcomes reach sits in one lane below the flow, each under its first source.
-- Each outcome of a step is a row with a source handle. Dragging a used outcome's handle to a step moves that transition; dragging the new-outcome row asks which unused outcome the schema allows to add. The canvas changes the draft through the same functions as the step panel and the Definition tab, so all three show one template.
-- The panel beside the canvas belongs to the selected step, or to the flow settings when none is selected. A built-in template shows them to read, with Duplicate to edit; a draft shows only the fields of the step's kind. A palette adds a step of a kind where it is dropped, or below the selected step with Enter.
+- The canvas is [React Flow](https://reactflow.dev) (`@xyflow/react`, MIT). [dagre](https://github.com/dagrejs/dagre) (`@dagrejs/dagre`, MIT) puts the steps in order; the app places them and draws the lines itself. Both are pinned in the workspace catalog.
+- A step takes an optional `stage`, the name of the part of the flow it belongs to. It changes no run: the hash an open run holds leaves it out, so a run goes on when a stage is renamed. A step without one joins the stage of the step before it, and a flow that names none gets its stages from the kinds of its steps.
+- The view Steps shows the stages in one column, each a box around its cards. The way that meets the most steps runs straight down the column. A way back runs in a lane on the left, a way past steps in a lane on the right, and each names its outcome and its target. Lanes lie outside the boxes, so no line crosses a card; a browser test compares the drawn lines with the cards of every shipped flow.
+- All cards have one size, whatever they hold: an icon, the name, one line on what the step does, and up to eight squares for the tasks running there, stuck ones first. An end is a word on the step that leads to it, and only a draft shows the ends as cards too, to select, connect and remove them. `fail` into an end shows in the panel alone, since almost every step has it.
+- Hovering or selecting a step fades the lines of the others. The lines the running tasks took, as the run journal lists their steps, are marked.
+- On a draft, a drag from one step to another asks which outcome leads there. The canvas changes the draft through the same functions as the step panel and the Definition tab, so all three show one template.
+- The panel beside the canvas belongs to the selected step, or to the flow settings when none is selected. A built-in template shows them to read, with Duplicate to edit; a draft shows only the fields of the step's kind. The palette adds a step to the stage of the selected one.
 - Every change of a draft, from the canvas, the panel or the Definition tab, goes on one undo history kept in the page. A changed draft goes to `cedarloom flow validate` (the template on stdin) once editing pauses; the refusal names the step the CLI's message names, and the canvas marks that step.
-- A flow opens fitted when the whole fits at a readable zoom, else at that zoom from its entry side with the selected step in view. Fit to view shows the whole flow.
-- Moved steps keep their place while the template stays open in the page, and each unsaved draft keeps its own. The flow file holds no layout: the template schema refuses keys it does not know, and positions in the file would change its `planHash`, which runs and saves compare, whenever a step moves. Reset layout returns to dagre's layout.
+- The page view is as tall as the flow and scrolls with the page. Full screen zooms and pans, with a minimap.
 
 ## Consequences
 
-- The UI bundle grows by React Flow, its store (`zustand`) and d3's zoom and drag parts, and by dagre and its graph library.
-- Auto layout stays the source of every position; a hand-tuned layout cannot be shared through the file.
-- A mouse wheel zooms the canvas, and so does a two-finger scroll on a trackpad; panning is by dragging.
+- The UI bundle holds React Flow, its store (`zustand`) and d3's zoom and drag parts, and dagre and its graph library.
+- Steps cannot be moved by hand: a place that is free to choose cannot keep the lines off the cards. The order follows from the outcomes, the grouping from the stage names, so everyone sees the same picture of a flow.
+- A flow with many ways back is wider, one lane for each that overlaps another. On a phone the canvas scrolls sideways in its own box.
 
 ## Rejected options
 
-- **elkjs** for the layout. Its layered layout routes edges well, but its license, EPL-2.0 or GPL-3.0, is outside the dependency allow-list.
-- **Extending the own SVG layout.** Zoom, pan, a minimap, hit testing and drag to connect are what React Flow is, and maintaining them would grow the code past what the view needs.
-- **Positions in the flow file**, under a `layout` key or on each step. The schema, `planHash` and every reader of the file would change for something that does not change how a run goes.
+- **elkjs** for the layout. Its layered layout routes edges around nodes, but its license, EPL-2.0 or GPL-3.0, is outside the dependency allow-list.
+- **dagre's own places and edge routes.** Its edges bend at the ranks they pass and know nothing of the cards' and stages' boxes there.
+- **An own canvas.** Zoom, pan, a minimap, hit testing and drag to connect are what React Flow is.
+- **Positions in the flow file**, under a `layout` key or on each step. The schema and every reader of the file would change for something the order and the stages already say.

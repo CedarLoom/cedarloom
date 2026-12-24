@@ -2765,11 +2765,7 @@ msgstr "Flow-Diagramm für {name}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.node-label"
-msgstr "Schritt {id} ({kind}), {runs, plural, one {# aktiver Lauf} other {# aktive Läufe}}, {checks, plural, one {# Erweiterungsprüfung} other {# Erweiterungsprüfungen}}"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.outline.invalid"
-msgstr "Ungültig"
+msgstr "Schritt {id} ({kind}), {runs, plural, one {# aktiver Lauf} other {# aktive Läufe}}{stuck, plural, =0 {} other { (# hängen)}}, {checks, plural, one {# Erweiterungsprüfung} other {# Erweiterungsprüfungen}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.resolved-skill"
@@ -2780,8 +2776,52 @@ msgid "ui.flows.resolved-instruction"
 msgstr "Anweisungsdatei"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.stage"
+msgstr "{stage, select, prepare {Vorbereiten} build {Bauen} review {Review} merge {Mergen} other {{stage}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.stage-ends"
+msgstr "Enden"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.step-line"
+msgstr "{step, select, script {Skript} agent {Agent} writer {Agent, schreibt Code} gate_owner {du entscheidest} gate_checks {wartet auf die Checks} gate_merged {wartet auf den Merge} gate_review {wartet auf das Review} gate_spec {wartet auf die Spec} parallel {{count, plural, one {# Zweig} other {# Zweige gleichzeitig}}} fanOut {{count, plural, one {# Modell} other {# Modelle an einer Aufgabe}}} merge {ein Ergebnis aus mehreren} end {beendet den Lauf} other {{step}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.step-line-when"
+msgstr "{line}, nur bei bestimmten Labels"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.ends"
+msgstr "endet: {ends}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.stuck"
+msgstr "{count} hängen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.running"
+msgstr "{count} laufen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.tasks"
+msgstr "{count, plural, one {# Aufgabe} other {# Aufgaben}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.mark"
+msgstr "{mark, select, running {läuft} again {neuer Versuch} stuck {hängt} other {{mark}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.move-outcome"
+msgstr "{outcome}, jetzt zu {target}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.stage"
+msgstr "Phase"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.transitions"
-msgstr "Übergänge"
+msgstr "Ergebnisse"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.active-runs"
@@ -2949,7 +2989,7 @@ msgstr "Läuft nur ohne jedes dieser Labels"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.when-hint"
-msgstr "Die Labels des Tickets, eines pro Zeile; @risk steht für ein Risiko-Label jeder Klasse, @refine für das Refine-Label. Ein ausgelassener Schritt geht über seinen ok-Übergang weiter."
+msgstr "Die Labels des Tickets, eines pro Zeile; @risk steht für ein Risiko-Label jeder Klasse, @refine für das Refine-Label. Ein ausgelassener Schritt geht über sein Ergebnis ok weiter."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.text"
@@ -3005,11 +3045,11 @@ msgstr "Ergebnis"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.add-transition"
-msgstr "Übergang hinzufügen"
+msgstr "Ergebnis hinzufügen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.remove-transition"
-msgstr "Übergang {outcome} entfernen"
+msgstr "Ergebnis {outcome} entfernen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.gate-review"
@@ -3037,31 +3077,23 @@ msgstr "Neu laden"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.a11y-node"
-msgstr "Enter oder Leertaste wählt den Schritt, dann verschieben ihn die Pfeiltasten."
+msgstr "Enter oder Leertaste wählt den Schritt."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.a11y-node-static"
 msgstr "Enter oder Leertaste wählt den Schritt."
 
 #. js-lingui-explicit-id
-msgid "ui.flows.canvas.a11y-moved"
-msgstr "Schritt nach {x}, {y} verschoben"
-
-#. js-lingui-explicit-id
 msgid "ui.flows.canvas.a11y-edge"
-msgstr "Entf entfernt diesen Übergang."
+msgstr "Entf entfernt dieses Ergebnis."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.minimap"
 msgstr "Übersichtskarte des Flows"
 
 #. js-lingui-explicit-id
-msgid "ui.flows.canvas.outline"
-msgstr "Schritte in Reihenfolge"
-
-#. js-lingui-explicit-id
 msgid "ui.flows.canvas.edge"
-msgstr "Übergang {outcome} von {from} nach {to}"
+msgstr "Ergebnis {outcome} von {from} nach {to}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.exit-full-screen"
@@ -3088,28 +3120,8 @@ msgid "ui.flows.canvas.full-screen"
 msgstr "Vollbild"
 
 #. js-lingui-explicit-id
-msgid "ui.flows.canvas.reset-layout"
-msgstr "Layout zurücksetzen"
-
-#. js-lingui-explicit-id
 msgid "ui.flows.canvas.pick-outcome"
 msgstr "Ergebnis von {from} nach {to}"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.canvas.side-outcome"
-msgstr "{outcome} → {target}"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.canvas.add-outcome"
-msgstr "+ Ergebnis"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.canvas.branch-steps"
-msgstr "{count, plural, one {# Schritt} other {# Schritte}}"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.canvas.lane-group"
-msgstr "Parallele Spuren von {id}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.keys.title"
@@ -3117,15 +3129,11 @@ msgstr "Tastenkürzel"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.keys.tab"
-msgstr "Zwischen Schritten, Übergängen und Bedienelementen wechseln"
+msgstr "Zwischen Schritten, Ergebnissen und Bedienelementen wechseln"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.keys.select"
-msgstr "Den fokussierten Schritt oder Übergang auswählen"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.keys.move"
-msgstr "Den ausgewählten Schritt verschieben"
+msgstr "Den fokussierten Schritt oder das fokussierte Ergebnis auswählen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.keys.rename"
@@ -3133,7 +3141,7 @@ msgstr "Den ausgewählten Schritt umbenennen (auch per Doppelklick)"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.keys.delete"
-msgstr "Den ausgewählten Schritt oder Übergang entfernen (auch Rücktaste)"
+msgstr "Den ausgewählten Schritt oder das ausgewählte Ergebnis entfernen (auch Rücktaste)"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.keys.escape"
@@ -3149,7 +3157,7 @@ msgstr "Die rückgängig gemachte Änderung wiederholen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.keys.palette"
-msgstr "Auf einem Palette-Eintrag: diesen Schritt unter dem ausgewählten einfügen"
+msgstr "Auf einem Palette-Eintrag: diesen Schritt in die Phase des ausgewählten einfügen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.check.idle"
@@ -3762,11 +3770,11 @@ msgstr "Parallel"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.kind.fanOut"
-msgstr "Auffächern"
+msgstr "Mehrere Modelle"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.kind.merge"
-msgstr "Zusammenführen"
+msgstr "Ergebnis wählen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.kind.end"

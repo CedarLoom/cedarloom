@@ -1,7 +1,7 @@
 import { ChoiceRisk, FlowShow, type JsonValue } from '@cedarloom/core';
 import type { Api } from './api.ts';
 import { cloneQuery } from './config-clone.ts';
-import { type FlowStep, transitionsOf } from './flow-layout.ts';
+import { type FlowStep, transitionsOf } from './flow-step.ts';
 import { refusalText } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -45,8 +45,9 @@ export const KIND_LABELS = {
   end: 'ui.flows.kind.end',
 } as const satisfies Record<(typeof STEP_KINDS)[number], string>;
 export const GROUP_LABELS = { steps: 'ui.flows.palette.steps', control: 'ui.flows.palette.control' } as const;
+/** Whether the format knows a step's kind. */
+export const isKind = (kind: string): kind is keyof typeof KIND_LABELS => Object.hasOwn(KIND_LABELS, kind);
 /** The name of a step's kind as the editor shows it; a kind the format does not know shows as it is. */
-const isKind = (kind: string): kind is keyof typeof KIND_LABELS => Object.hasOwn(KIND_LABELS, kind);
 export const kindLabel = (kind: string): string => (isKind(kind) ? text(KIND_LABELS[kind]) : kind);
 
 /** A script step's form: a registered CedarLoom script, or the owner's command (run), which the other form's keys leave. */
@@ -185,14 +186,14 @@ const renameTarget = (step: FlowStep, oldId: string, nextId: string): FlowStep =
 
 const REQUIRED_STEP_KEYS = new Set(['id', 'kind', 'writeAccess']);
 const KIND_FIELDS: Record<string, readonly string[]> = {
-  skill: ['role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'when', 'transitions'],
-  instruction: ['role', 'modelRole', 'agent', 'model', 'effort', 'text', 'file', 'when', 'transitions'],
-  script: ['role', 'script', 'args', 'run', 'exits', 'when', 'transitions'],
-  gate: ['role', 'gateKind', 'transitions'],
+  skill: ['stage', 'role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'when', 'transitions'],
+  instruction: ['stage', 'role', 'modelRole', 'agent', 'model', 'effort', 'text', 'file', 'when', 'transitions'],
+  script: ['stage', 'role', 'script', 'args', 'run', 'exits', 'when', 'transitions'],
+  gate: ['stage', 'role', 'gateKind', 'transitions'],
   end: ['role', 'outcome'],
-  parallel: ['role', 'branches', 'transitions'],
-  fanOut: ['role', 'skill', 'text', 'targets', 'transitions'],
-  merge: ['role', 'from', 'strategy', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'transitions'],
+  parallel: ['stage', 'role', 'branches', 'transitions'],
+  fanOut: ['stage', 'role', 'skill', 'text', 'targets', 'transitions'],
+  merge: ['stage', 'role', 'from', 'strategy', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'transitions'],
 };
 
 /** Whether a step of kind may name the labels its ticket needs to run it. */
@@ -329,10 +330,13 @@ export const nextStepId = (steps: readonly { id: string }[], kind: string): stri
   return `${kind.toLowerCase()}-${String(index)}`;
 };
 
-/** Adds a step of `kind` with the fields that kind always has. */
-export const addStep = (template: FlowTemplate, id: string, kind: string): FlowTemplate => ({
+/** Adds a step of `kind` with the fields that kind always has, in `stage` where one is given. */
+export const addStep = (template: FlowTemplate, id: string, kind: string, stage?: string): FlowTemplate => ({
   ...template,
-  steps: [...template.steps, pruneKindFields({ id, kind, writeAccess: 'read-only' }, kind)],
+  steps: [
+    ...template.steps,
+    pruneKindFields({ id, kind, writeAccess: 'read-only', ...(stage !== undefined && { stage }) }, kind),
+  ],
 });
 
 const dropTarget = (step: FlowStep, stepId: string): FlowStep => {

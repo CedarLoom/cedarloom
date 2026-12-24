@@ -155,13 +155,13 @@
   min-height: 18px;
 }
 
-/* The page view: a sidebar that stays in view (controls, then the outline) beside the diagram, which is as tall as its
-   steps. Full screen covers the page with the sidebar's controls and a canvas that zooms and pans. */
+/* The page view: the controls, which stay in view, above the diagram, which is as tall as its steps. Full screen covers the
+   page with the controls and a canvas that zooms and pans. */
 .flows-diagram {
-  display: grid;
-  grid-template-columns: 12rem minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: var(--cl-space-sm);
-  align-items: start;
+  min-width: 0;
 }
 
 /* The step panel stays usable beside Full screen, so a step can be renamed or edited there. */
@@ -176,27 +176,11 @@
 }
 
 .flows-diagram[data-full="true"] {
-  grid-template-columns: 18rem minmax(0, 1fr);
   position: fixed;
   inset: 0 calc(300px + 2 * var(--cl-space-sm)) 0 0;
   z-index: 100;
   padding: var(--cl-space-sm);
   background: var(--cl-page);
-}
-
-.flows-side {
-  position: sticky;
-  top: 3.5rem;
-  display: flex;
-  flex-direction: column;
-  gap: var(--cl-space-sm);
-  max-height: calc(100dvh - 4.5rem);
-  overflow-y: auto;
-}
-
-.flows-diagram[data-full="true"] .flows-side {
-  position: static;
-  max-height: 100%;
 }
 
 .flows-scroll {
@@ -208,7 +192,8 @@
 }
 
 .flows-diagram[data-full="true"] .flows-scroll {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -226,95 +211,8 @@
   cursor: default;
 }
 
-.flows-outline ol {
-  display: flex;
-  flex-direction: column;
-  gap: var(--cl-space-2xs);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.flows-outline-step {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cl-space-xs);
-  width: 100%;
-  padding: var(--cl-space-2xs) var(--cl-space-xs);
-  border: 1px solid transparent;
-  border-radius: var(--cl-radius-sm);
-  background: none;
-  color: var(--cl-ink);
-  font: inherit;
-  font-size: var(--cl-type-caption-font-size);
-  text-align: left;
-  cursor: pointer;
-}
-
-.flows-outline-step:hover {
-  background: var(--cl-surface);
-}
-
-.flows-outline-step[data-seen="true"] {
-  border-color: var(--cl-line);
-  background: var(--cl-surface);
-  font-weight: 600;
-}
-
-.flows-outline-step[data-selected="true"] {
-  border-color: var(--cl-accent);
-}
-
-.flows-outline-id {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* A fixed slot, so a run count or a mark moves no step. */
-.flows-outline-state {
-  display: flex;
-  flex: none;
-  justify-content: flex-end;
-  gap: var(--cl-space-2xs);
-  min-width: 2.75rem;
-}
-
-.flows-outline-invalid {
-  color: var(--cl-danger-text);
-}
-
 @media (max-width: 700px) {
-  .flows-diagram {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* The outline becomes a strip under the top bar; the controls scroll away with the page. */
-  .flows-side {
-    display: contents;
-  }
-
-  .flows-outline {
-    position: sticky;
-    top: 2.75rem;
-    z-index: 2;
-    overflow-x: auto;
-    background: var(--cl-page);
-  }
-
-  .flows-outline ol {
-    flex-direction: row;
-  }
-
-  .flows-outline-step {
-    width: auto;
-    white-space: nowrap;
-  }
-
   .flows-diagram[data-full="true"] {
-    display: flex;
-    flex-direction: column;
     inset: 0 0 40dvh;
   }
 
@@ -323,11 +221,6 @@
     left: var(--cl-space-sm);
     width: auto;
     height: calc(40dvh - 2 * var(--cl-space-sm));
-  }
-
-  .flows-diagram[data-full="true"] .flows-scroll {
-    flex: 1;
-    min-height: 0;
   }
 }
 
@@ -361,20 +254,45 @@
   outline-offset: 2px;
 }
 
-.flows-card {
-  position: relative;
+.flows-stage-box {
   display: flex;
-  flex-direction: column;
+  justify-content: space-between;
   box-sizing: border-box;
+  padding: 10px 16px;
   border: 1px solid var(--cl-line);
-  border-radius: var(--cl-radius-md);
-  background: var(--cl-surface);
-  color: var(--cl-ink);
-  box-shadow: var(--cl-shadow-raised);
+  border-radius: var(--cl-radius-lg);
+  background: var(--cl-raised);
+  color: var(--cl-ink-2);
+  font-size: 12px;
+  line-height: 20px;
 }
 
-.flows-card[data-entry="true"] {
-  border-left: 3px solid var(--cl-accent);
+.flows-stage-name {
+  color: var(--cl-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.flows-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  grid-template-rows: 1fr 1fr;
+  align-items: center;
+  column-gap: 10px;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-raised);
+}
+
+.flows-card[data-kind="end"] {
+  border-style: dashed;
+}
+
+.flows-card[data-active="true"] {
+  border-color: var(--cl-accent);
 }
 
 .flows-card[data-selected="true"] {
@@ -382,134 +300,101 @@
   box-shadow: 0 0 0 1px var(--cl-accent);
 }
 
-.flows-card[data-kind="end"] {
-  border-style: dashed;
-  background: var(--cl-raised);
-}
-
-.flows-card[data-end-outcome="failed"],
-.flows-card[data-end-outcome="stopped"] {
-  border-color: var(--cl-danger);
-}
-
-.flows-card[data-end-outcome="done"],
-.flows-card[data-end-outcome="merged"] {
-  border-color: var(--cl-success);
-}
-
-.flows-card-head {
+.flows-card-icon {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-content: center;
-  height: 52px;
-  padding: 0 12px;
-  box-sizing: border-box;
+  grid-row: 1 / -1;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-accent-soft);
 }
 
-.flows-card-title {
+.flows-card-title,
+.flows-card-line,
+.flows-card-note,
+.flows-edge-words > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.flows-card-title {
   font-size: 13px;
   font-weight: 600;
 }
 
-.flows-card-meta {
-  grid-column: 1 / -1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.flows-card-line {
+  grid-column: 2;
+  color: var(--cl-ink-2);
+  font-size: 12px;
+}
+
+.flows-card-notes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 170px;
+}
+
+.flows-card-note {
+  padding: 0 7px;
+  border: 1px solid var(--cl-line);
+  border-radius: 999px;
   color: var(--cl-ink-2);
   font-size: 11px;
+  line-height: 16px;
 }
 
-.flows-card-badges {
-  display: inline-flex;
-  gap: 4px;
-  align-items: center;
-}
-
-.flows-card-runs,
-.flows-card-checks {
-  display: inline-flex;
-  align-items: center;
-  height: 16px;
-  padding: 0 6px;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.flows-card-runs {
-  background: var(--cl-accent);
-  color: var(--cl-on-accent);
-}
-
-.flows-card-checks {
-  border: 1px solid var(--cl-line);
-  color: var(--cl-ink-2);
-}
-
-.flows-card-checks[data-attached="true"] {
+.flows-card-note[data-attached="true"] {
   border-color: var(--cl-accent);
   color: var(--cl-ink);
 }
 
-.flows-card-lanes,
-.flows-card-outcomes {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.flows-card-lanes {
-  margin: 0 8px 8px;
-  border: 1px dashed var(--cl-line);
-  border-radius: var(--cl-radius-sm);
-}
-
-.flows-card-lanes li {
+.flows-tasks {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
   align-items: center;
-  height: 27px;
-  padding: 0 8px;
+  justify-content: flex-end;
+  gap: 3px;
+  color: var(--cl-ink-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.flows-tasks-stuck {
+  margin-left: 3px;
+  color: var(--cl-danger-text);
+}
+
+/* One running task: a square, round while it tries again and with a gap while it is stuck, so no state is a color alone. */
+.flows-task {
+  box-sizing: border-box;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--cl-success);
+}
+
+.flows-task[data-mark="again"] {
+  border-radius: 50%;
+  background: var(--cl-warn-line);
+}
+
+.flows-task[data-mark="stuck"] {
+  border: 3px solid var(--cl-danger);
+  background: none;
+}
+
+.flows-legend {
+  color: var(--cl-ink-2);
   font-size: 12px;
 }
 
-.flows-card-lanes li + li {
-  border-top: 1px dashed var(--cl-line);
-}
-
-.flows-card-lanes .flows-card-meta {
-  grid-column: auto;
-}
-
-.flows-card-outcomes {
-  border-top: 1px solid var(--cl-line);
-  padding-top: 4px;
-}
-
-.flows-card-outcome {
-  position: relative;
-  display: flex;
-  justify-content: flex-end;
+.flows-legend > span {
+  display: inline-flex;
   align-items: center;
-  height: 24px;
-  padding: 0 14px 0 12px;
-  font-size: 11px;
-  font-family: var(--cl-font-mono);
-}
-
-.flows-card-outcome[data-side="true"] {
-  color: var(--cl-ink-2);
-}
-
-.flows-card-add {
-  color: var(--cl-accent);
-  font-family: var(--cl-font-family);
+  gap: 6px;
 }
 
 .flows-card .react-flow__handle {
@@ -518,12 +403,9 @@
   border-width: 1.5px;
 }
 
-.flows-card-outcome[data-side="true"] .react-flow__handle {
-  border-style: dashed;
-}
-
-.flows-card-add .react-flow__handle {
-  border-color: var(--cl-accent);
+/* A read-only flow connects nothing: its handles only hold the ends of the lines. */
+.flows-card .react-flow__handle:not(.connectable) {
+  visibility: hidden;
 }
 
 .flows-card .react-flow__handle.connectingto,
@@ -531,13 +413,46 @@
   background: var(--cl-accent);
 }
 
-.flows-edge-side path.react-flow__edge-path,
+/* The words on a line, on the page's color so the line does not run through them. */
+.flows-edge-words {
+  position: absolute;
+  display: flex;
+  justify-content: center;
+  transform: translateY(-50%);
+  color: var(--cl-ink-2);
+  font-size: 11px;
+  line-height: 13px;
+}
+
+.flows-edge-words > span {
+  padding: 0 4px;
+  background: var(--cl-page);
+}
+
+.flows-edge-words[data-route="straight"] {
+  justify-content: flex-start;
+}
+
+.flows-edge-words[data-route="straight"] > span {
+  background: none;
+}
+
+.flows-edge-words[data-route="back"] {
+  color: var(--cl-warn-text);
+}
+
 .flows-edge-back path.react-flow__edge-path {
+  stroke: var(--cl-warn-text);
   stroke-dasharray: 5 4;
 }
 
-.flows-edge-side path.react-flow__edge-path {
-  stroke: var(--cl-danger);
+.flows-edge-faded {
+  opacity: 0.25;
+}
+
+/* Hidden, not dimmed: dimmed words would be too faint to read. */
+.flows-edge-words[data-faded="true"] {
+  visibility: hidden;
 }
 
 .react-flow__edge.animated path.react-flow__edge-path,
@@ -546,35 +461,24 @@
   stroke-width: 2;
 }
 
-.flows-card[data-active="true"] {
-  border-color: var(--cl-accent);
-  animation: flows-pulse 1.6s ease-in-out infinite;
-}
-
-@keyframes flows-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 1px var(--cl-accent);
-  }
-  50% {
-    box-shadow: 0 0 0 4px var(--cl-accent-soft);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .flows-card[data-active="true"],
   .flows-canvas .react-flow__edge.animated path {
     animation: none;
   }
 }
 
 .flows-controls {
+  position: sticky;
+  top: 3.5rem;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   gap: var(--cl-space-xs);
+  padding-block: var(--cl-space-2xs);
+  background: var(--cl-page);
 }
 .flows-check {
-  width: 100%;
+  width: 14rem;
 }
 .flows-check .mantine-Button-inner {
   justify-content: flex-start;
@@ -699,9 +603,6 @@
   height: 1px;
 }
 
-.flows-card .flows-card-side {
-  visibility: hidden;
-}
 .flows-fields {
   display: grid;
   gap: var(--cl-space-xs);

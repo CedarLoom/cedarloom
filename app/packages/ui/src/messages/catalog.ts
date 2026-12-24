@@ -342,23 +342,17 @@ export const MESSAGE_IDS = [
   'ui.flow.waits.totals',
   'ui.flows.active-runs',
   'ui.flows.canvas.a11y-edge',
-  'ui.flows.canvas.a11y-moved',
   'ui.flows.canvas.a11y-node',
   'ui.flows.canvas.a11y-node-static',
-  'ui.flows.canvas.add-outcome',
-  'ui.flows.canvas.branch-steps',
   'ui.flows.canvas.controls',
   'ui.flows.canvas.edge',
   'ui.flows.canvas.exit-full-screen',
   'ui.flows.canvas.fit',
   'ui.flows.canvas.full-screen',
-  'ui.flows.canvas.lane-group',
   'ui.flows.canvas.minimap',
-  'ui.flows.canvas.outline',
+  'ui.flows.canvas.move-outcome',
   'ui.flows.canvas.pick-outcome',
   'ui.flows.canvas.redo',
-  'ui.flows.canvas.reset-layout',
-  'ui.flows.canvas.side-outcome',
   'ui.flows.canvas.undo',
   'ui.flows.canvas.zoom-in',
   'ui.flows.canvas.zoom-out',
@@ -457,6 +451,7 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.script-command',
   'ui.flows.edit.script-mode',
   'ui.flows.edit.skill',
+  'ui.flows.edit.stage',
   'ui.flows.edit.stale-notice',
   'ui.flows.edit.step-id',
   'ui.flows.edit.strategy',
@@ -470,10 +465,10 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.when-lacks',
   'ui.flows.edit.write-access',
   'ui.flows.empty',
+  'ui.flows.ends',
   'ui.flows.invalid',
   'ui.flows.keys.delete',
   'ui.flows.keys.escape',
-  'ui.flows.keys.move',
   'ui.flows.keys.palette',
   'ui.flows.keys.redo',
   'ui.flows.keys.rename',
@@ -492,10 +487,10 @@ export const MESSAGE_IDS = [
   'ui.flows.layer',
   'ui.flows.list-label',
   'ui.flows.local',
+  'ui.flows.mark',
   'ui.flows.needs-you',
   'ui.flows.no-valid',
   'ui.flows.node-label',
-  'ui.flows.outline.invalid',
   'ui.flows.palette.add',
   'ui.flows.palette.control',
   'ui.flows.palette.label',
@@ -505,7 +500,14 @@ export const MESSAGE_IDS = [
   'ui.flows.panel.settings',
   'ui.flows.resolved-instruction',
   'ui.flows.resolved-skill',
+  'ui.flows.running',
+  'ui.flows.stage',
+  'ui.flows.stage-ends',
+  'ui.flows.step-line',
+  'ui.flows.step-line-when',
+  'ui.flows.stuck',
   'ui.flows.tab',
+  'ui.flows.tasks',
   'ui.flows.transitions',
   'ui.flows.triggers-link',
   'ui.flows.uses.kind',
@@ -1387,23 +1389,17 @@ export interface MessagePlaceholders {
   'ui.flow.waits.totals': 'active' | 'ci' | 'limit' | 'owner' | 'queue' | 'total';
   'ui.flows.active-runs': never;
   'ui.flows.canvas.a11y-edge': never;
-  'ui.flows.canvas.a11y-moved': 'x' | 'y';
   'ui.flows.canvas.a11y-node': never;
   'ui.flows.canvas.a11y-node-static': never;
-  'ui.flows.canvas.add-outcome': never;
-  'ui.flows.canvas.branch-steps': 'count';
   'ui.flows.canvas.controls': never;
   'ui.flows.canvas.edge': 'from' | 'outcome' | 'to';
   'ui.flows.canvas.exit-full-screen': never;
   'ui.flows.canvas.fit': never;
   'ui.flows.canvas.full-screen': never;
-  'ui.flows.canvas.lane-group': 'id';
   'ui.flows.canvas.minimap': never;
-  'ui.flows.canvas.outline': never;
+  'ui.flows.canvas.move-outcome': 'outcome' | 'target';
   'ui.flows.canvas.pick-outcome': 'from' | 'to';
   'ui.flows.canvas.redo': never;
-  'ui.flows.canvas.reset-layout': never;
-  'ui.flows.canvas.side-outcome': 'outcome' | 'target';
   'ui.flows.canvas.undo': never;
   'ui.flows.canvas.zoom-in': never;
   'ui.flows.canvas.zoom-out': never;
@@ -1502,6 +1498,7 @@ export interface MessagePlaceholders {
   'ui.flows.edit.script-command': never;
   'ui.flows.edit.script-mode': never;
   'ui.flows.edit.skill': never;
+  'ui.flows.edit.stage': never;
   'ui.flows.edit.stale-notice': never;
   'ui.flows.edit.step-id': never;
   'ui.flows.edit.strategy': never;
@@ -1515,10 +1512,10 @@ export interface MessagePlaceholders {
   'ui.flows.edit.when-lacks': never;
   'ui.flows.edit.write-access': never;
   'ui.flows.empty': never;
+  'ui.flows.ends': 'ends';
   'ui.flows.invalid': never;
   'ui.flows.keys.delete': never;
   'ui.flows.keys.escape': never;
-  'ui.flows.keys.move': never;
   'ui.flows.keys.palette': never;
   'ui.flows.keys.redo': never;
   'ui.flows.keys.rename': never;
@@ -1537,10 +1534,10 @@ export interface MessagePlaceholders {
   'ui.flows.layer': 'layer';
   'ui.flows.list-label': never;
   'ui.flows.local': never;
+  'ui.flows.mark': 'mark';
   'ui.flows.needs-you': never;
   'ui.flows.no-valid': never;
-  'ui.flows.node-label': 'checks' | 'id' | 'kind' | 'runs';
-  'ui.flows.outline.invalid': never;
+  'ui.flows.node-label': 'checks' | 'id' | 'kind' | 'runs' | 'stuck';
   'ui.flows.palette.add': 'kind';
   'ui.flows.palette.control': never;
   'ui.flows.palette.label': never;
@@ -1550,7 +1547,14 @@ export interface MessagePlaceholders {
   'ui.flows.panel.settings': never;
   'ui.flows.resolved-instruction': never;
   'ui.flows.resolved-skill': never;
+  'ui.flows.running': 'count';
+  'ui.flows.stage': 'stage';
+  'ui.flows.stage-ends': never;
+  'ui.flows.step-line': 'count' | 'step';
+  'ui.flows.step-line-when': 'line';
+  'ui.flows.stuck': 'count';
   'ui.flows.tab': 'tab';
+  'ui.flows.tasks': 'count';
   'ui.flows.transitions': never;
   'ui.flows.triggers-link': never;
   'ui.flows.uses.kind': 'kind';
