@@ -33,6 +33,8 @@ import { resolveAppBot } from './repositories.mts';
 
 // The least time between the end of a poll and one a change or `poll` wakes early, so they cost at most a poll a minute (docs/watcher/index.md#change-probe).
 const HINT_GAP = 60_000;
+// The least time between two signs of life of a round.
+const BEAT_GAP = 30_000;
 // Sends the queued notices through the notify providers.
 export async function sendNotices(userFile: string | undefined) {
   for (const queued of pending.splice(0)) await notify(queued, userFile, log, extensionNotify);
@@ -112,13 +114,20 @@ export async function run(level: LogLevel) {
     }
     self.polled = new Date().toISOString();
     delete self.began;
+    delete self.beat;
     try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
     writeNotes();
+  };
+  // The round's sign of life, which it gives between its steps: a round that hangs in one gives none, however long the others take.
+  memory.beat = () => {
+    if (Date.now() - Date.parse(self.beat ?? '') < BEAT_GAP) return;
+    self.beat = new Date().toISOString();
+    try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
   };
   for (;;) {
     pollDone = false;
     pollBegan = Date.now();
-    self.began = new Date(pollBegan).toISOString();
+    self.began = self.beat = new Date(pollBegan).toISOString();
     try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
     try {
       try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); }

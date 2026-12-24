@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { COLLECTOR, collectorVersion } from '@cedarloom/monitor/otel';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { withLock } from '@cedarloom/shared/lock';
 import { changeOf, type ConfigChange } from './actions.mts';
 import { type Edit, edit, keyOf } from './config-edit.mts';
-import { agentIn, loaderPath, userFile } from './plugin.mts';
+import { agentIn, loaderPath, stateFolder, userFile } from './plugin.mts';
 import { run } from './process.mts';
 import { type Doc, isObject } from './values.mts';
 import { wake } from './wake.mts';
@@ -15,8 +16,14 @@ import { wake } from './wake.mts';
 // watcher's own loader accepted the result, through a temporary file and a rename, config set and setup keeping the file it replaces
 // as <file>.bak, and wakes a running watcher so it reads it.
 // planned: for setup, the user config's bytes its plan was made from, null for none.
-let configChange: ConfigChange | undefined;
+// One write at a time, from its read of the file to the rename, so of two at once the second edits what the first wrote.
 export function write(c: Edit | Edit[], planned?: Buffer | null, quiet = false) {
+  mkdirSync(stateFolder(), { recursive: true, mode: 0o700 });
+  withLock(join(stateFolder(), 'config-write.lock'), () => replace(c, planned, quiet), 30_000);
+  wake(quiet ? () => undefined : console.log);
+}
+let configChange: ConfigChange | undefined;
+function replace(c: Edit | Edit[], planned: Buffer | null | undefined, quiet: boolean) {
   const one = Array.isArray(c) ? undefined : c;
   const scope = one?.name === 'config set' ? one.scope : 'user';
   // The repository here: the owner and local scopes' section, and the layers a project value is checked over.
@@ -111,7 +118,6 @@ export function write(c: Edit | Edit[], planned?: Buffer | null, quiet = false) 
     console.log(`written: ${file}`);
     if (backup) console.log(`backup: ${backup}`);
   }
-  wake(quiet ? () => undefined : console.log);
 }
 
 // The repository here, as the loader finds it from origin; null without one. Where the config here is refused, it is read again

@@ -66,6 +66,7 @@ it('extracts repository, number and start time for capped jobs and places unnumb
         pid: 1,
         polled: '2026-11-19T05:00:00.000Z',
         began: null,
+        beat: null,
         ended: null,
         sessionProvider: 'claude',
         maxWorkers: 2,

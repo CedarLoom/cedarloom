@@ -1126,6 +1126,7 @@
               },
               "polled": { "type": ["string", "null"] },
               "began": { "type": ["string", "null"] },
+              "beat": { "type": ["string", "null"] },
               "ended": { "type": ["string", "null"] },
               "sessionProvider": { "type": "string" },
               "maxWorkers": {
@@ -1135,7 +1136,7 @@
                 ]
               }
             },
-            "required": ["running", "pid", "polled", "began", "ended", "sessionProvider", "maxWorkers"]
+            "required": ["running", "pid", "polled", "began", "beat", "ended", "sessionProvider", "maxWorkers"]
           },
           "limits": {
             "type": "array",
@@ -9976,6 +9977,7 @@
               },
               "polled": { "type": ["string", "null"] },
               "began": { "type": ["string", "null"] },
+              "beat": { "type": ["string", "null"] },
               "ended": { "type": ["string", "null"] },
               "sessionProvider": { "type": "string" },
               "maxWorkers": {
@@ -9985,7 +9987,7 @@
                 ]
               }
             },
-            "required": ["running", "pid", "polled", "began", "ended", "sessionProvider", "maxWorkers"],
+            "required": ["running", "pid", "polled", "began", "beat", "ended", "sessionProvider", "maxWorkers"],
             "additionalProperties": false
           },
           "limits": {

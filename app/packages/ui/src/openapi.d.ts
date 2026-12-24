@@ -7012,6 +7012,7 @@ export interface components {
         pid: number | null;
         polled: string | null;
         began: string | null;
+        beat: string | null;
         ended: string | null;
         sessionProvider: string;
         maxWorkers: number | string;
@@ -11420,6 +11421,7 @@ export interface components {
         pid: number | null;
         polled: string | null;
         began: string | null;
+        beat: string | null;
         ended: string | null;
         sessionProvider: string;
         maxWorkers: number | string;
