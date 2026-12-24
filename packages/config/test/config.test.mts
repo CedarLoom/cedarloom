@@ -665,6 +665,7 @@ void test('config: reviewBots.logins is coderabbitai[bot] while no layer sets it
   assert.deepEqual(bots(set('a[bot]')), [['a[bot]'], 'user']);
   assert.deepEqual(bots(set('a[bot]'), set('b[bot]')), [['a[bot]', 'b[bot]'], 'project']);
   assert.deepEqual(bots(set()), [[], 'user']);
+  assert.deepEqual(bots(set('a[bot]'), set()), [['a[bot]'], 'user']);
   assert.throws(() => bots({ reviewBots: { fix: { routine: false } } }), /reviewBots\.fix/);
 });
 

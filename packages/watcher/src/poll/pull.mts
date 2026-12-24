@@ -2,7 +2,7 @@
 import { levelFor } from '@cedarloom/config/config';
 import { checkStates } from '@cedarloom/config/merge';
 import { keep } from '@cedarloom/config/policy';
-import { inActiveHours, triggerState } from '@cedarloom/config/triggers';
+import type { FlowStep } from '@cedarloom/config/flow';
 import type { Thread } from '@cedarloom/contracts/tracker';
 import { budget } from '@cedarloom/providers/registry';
 import { onOf } from '@cedarloom/shared/metrics';
@@ -19,11 +19,11 @@ import { leaveQueue, type QueueState, queueState } from '../merge/merge-queue.mt
 import { labelsAddedBy, type Release, releaseCause, releaseOf, releasePasses } from '../merge/release.mts';
 import { postFindings } from '../merge/review-gate.mts';
 import { requestReviews } from '../merge/reviewers.mts';
-import { flowRunsOf, runsOf } from '../records/flow-runs.mts';
+import { flowRunsOf, listedOf, runsOf } from '../records/flow-runs.mts';
 import { type Decision, hasLabel, isOwnAuthor, type Pr } from '../records/pull-request.mts';
 import { prKeys, prTaken } from '../records/takes.mts';
 import { gateDecision, type GateHolder, takeMoved, unsandboxed } from '../run-journal.mts';
-import { openFlowRuns, runsNoReviews, runStart } from '../runs/facts.mts';
+import { isFlowRun, openFlowRuns, runsNoReviews, runStart } from '../runs/facts.mts';
 import { pickable, pickAt } from '../runs/plan.mts';
 import { markStopped, provider } from '../starts.mts';
 import { movedReviews, reviewAfterOf } from '../starts/brief.mts';
@@ -31,7 +31,7 @@ import { asPending, type Lost, rerunLost } from '../starts/lost-runner.mts';
 import { followUpPull, mergedInCode, reviewPull } from '../starts/pull-follow-up.mts';
 import { greenWait, held, releaseComment, staleSession, withoutBots, WORKTREE_MINUTES } from '../watch.mts';
 import { decidePull, handedBack, reviewThreads } from './decide-pull.mts';
-import { CARE_TRIGGER, isJobOf, ownerTakes, type PullAct, type PullHold, type PullPoll } from './pull-poll.mts';
+import { CARE_TRIGGER, careHeldOf, isJobOf, ownerTakes, type PullAct, type PullHold, type PullPoll } from './pull-poll.mts';
 import type { RepoPoll } from './repo.mts';
 
 // The key of a release pull request's note: one that is red or old is the owner's step, with its cause; one gone green and young, or closed, is no more.
@@ -46,13 +46,6 @@ export function endPullNotes({ repo, prs, poll }: RepoPoll) {
     try { if (repositoryOf(repo).pullRequest(repo, number).state !== 'OPEN') note(poll, n.key, 'closed'); } catch (e) { note(poll, `${n.key} state`, `not read, its note stays: ${message(e)}`, 'warn'); }
   }
 }
-// What CARE_TRIGGER holds of the care of the repository's pull requests: its workers, never a rerun, a merge in code or a merge.
-function careHeldOf(cfg: RepoPoll['cfg']): PullPoll['careHeld'] {
-  const { on, onLayer } = triggerState(cfg, CARE_TRIGGER);
-  if (!on) return { why: `the trigger ${CARE_TRIGGER} is off (${onLayer})`, hold: 'owner' };
-  const spec = cfg.flow.triggers[CARE_TRIGGER]!;
-  return inActiveHours(spec, new Date()) ? null : { why: `outside activeHours ${spec.activeHours} of the trigger ${CARE_TRIGGER}`, hold: 'start' };
-}
 // Notes a release pull request that is red or old as the owner's step. waiting: its lost jobs that the watcher starts again, which are
 // no red ones.
 function noteRelease({ repo, cfg, poll }: RepoPoll, pr: Pr, waiting: Lost | null) {
@@ -66,17 +59,28 @@ function noteRelease({ repo, cfg, poll }: RepoPoll, pr: Pr, waiting: Lost | null
     else if (notes.get(releaseAt(repo, pr.number).toLowerCase())?.hold === 'owner' && checkStates(checks).every((c) => c.state === 'green')) note(poll, releaseAt(repo, pr.number), 'green and recent');
   } catch (e) { note(poll, `${releaseAt(repo, pr.number)} checks`, `not read, its note stays: ${message(e)}`, 'warn'); }
 }
+// Whether a flow has a review step, a branch's included.
+const hasReview = (steps: readonly FlowStep[]): boolean => steps.some((s) => s.role === 'review' || s.role === 'securityReview' || (s.kind === 'parallel' && s.branches.some((b) => hasReview(b.steps))));
 function pullOf(r: RepoPoll, pr: Pr): PullPoll {
   const { repo, poll, cfg, base, clone, repoBot } = r;
   const at = `${repo}#${pr.number}`;
   // The flow runs of it, which take its build job's role there.
   const flowRuns = flowRunsOf(poll, repo, pr);
   // Where no flow of it reviews, it has no review gate but for a verdict that asks for the owner, and no review follow-up: CI and the
-  // merge rules decide. A run of your own trigger that continued its branch did not build it. A flow that cannot be read keeps the review.
+  // merge rules decide. A run of your own trigger that continued its branch did not build it. A flow that cannot be read keeps the review, as
+  // does a run journal that cannot be read, which may be of the run that built it.
   let none: boolean | undefined;
   const built = (r: (typeof flowRuns)[number]) => r.issue !== null || r.trigger === null || runStart(r).continued === null;
   const careReviews = () => {
-    try { return pickable(cfg.flow.triggers[CARE_TRIGGER]!.flow, cfg.flow, pickAt(clone(), base, repo)).template.noReviews !== true; } catch (e) {
+    const unread = listedOf(poll).unreadable.find((u) => isFlowRun(u.runId));
+    if (unread) {
+      note(poll, `${at} flow`, `its review stays: flow run ${unread.runId}'s journal not read: ${unread.error}`, 'warn');
+      return true;
+    }
+    try {
+      const { template } = pickable(cfg.flow.triggers[CARE_TRIGGER]!.flow, cfg.flow, pickAt(clone(), base, repo));
+      return template.noReviews !== true || hasReview(template.steps);
+    } catch (e) {
       note(poll, `${at} flow`, `not read, its review stays: ${message(e)}`, 'warn');
       return true;
     }

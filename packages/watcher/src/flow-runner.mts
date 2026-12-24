@@ -132,7 +132,6 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
         let now = reduceRun(runId, readJournal(runId).events);
         const step = ctx.step, place: Place = { branchPath: [...ctx.branchPath] }, when = whenOf(step);
         // Once settled otherwise, the run starts no other step of this plan.
-        if (settlesFirst(step)) settled ??= settleTicket(runId, now, plan, hooks);
         if (settled !== null) return STEP_PENDING;
         // A step whose when the ticket's labels do not meet as its turn comes is skipped; one that started runs on, whatever they are now.
         if (when && !running(now, step.id, place)) {
@@ -146,6 +145,8 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
             return { outcome: 'ok', output: new Skipped(why) };
           }
         }
+        if (settlesFirst(step)) settled = settleTicket(runId, now, plan, hooks);
+        if (settled !== null) return STEP_PENDING;
         const onPr = readsPr(step);
         if (step.kind === 'gate' && !onPr) {
           if (!now.gates[`${step.id}.${ctx.occurrence}`]) started(runId, step, place);

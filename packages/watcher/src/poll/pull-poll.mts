@@ -1,8 +1,9 @@
 // One open pull request as a poll judges it, which the steps that act on it take.
+import { inActiveHours, triggerState } from '@cedarloom/config/triggers';
 import type { Thread } from '@cedarloom/contracts/tracker';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { type Job, ownerLabel, type OwnerStep } from '../common.mts';
+import { type Config, type Job, ownerLabel, type OwnerStep } from '../common.mts';
 import type { QueueState } from '../merge/merge-queue.mts';
 import type { Release } from '../merge/release.mts';
 import type { flowRunsOf } from '../records/flow-runs.mts';
@@ -12,6 +13,13 @@ import type { RepoPoll } from './repo.mts';
 
 // The shipped trigger of the care of open pull requests.
 export const CARE_TRIGGER = 'pull-requests';
+// What CARE_TRIGGER holds of the care of the repository's pull requests: its workers, never a rerun, a merge in code or a merge.
+export function careHeldOf(cfg: Pick<Config, 'flow' | 'sources'>): PullPoll['careHeld'] {
+  const { on, onLayer } = triggerState(cfg, CARE_TRIGGER);
+  if (!on) return { why: `the trigger ${CARE_TRIGGER} is off (${onLayer})`, hold: 'owner' };
+  const spec = cfg.flow.triggers[CARE_TRIGGER]!;
+  return inActiveHours(spec, new Date()) ? null : { why: `outside activeHours ${spec.activeHours} of the trigger ${CARE_TRIGGER}`, hold: 'start' };
+}
 // One pull request of a repository as this poll judges it.
 export type PullPoll = {
   r: RepoPoll;

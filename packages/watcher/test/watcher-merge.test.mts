@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -1247,6 +1247,28 @@ test('watcher merge: a flow of the trigger pull-requests that does not load keep
   assert.match(m.seen.get('o/a#10 flow'), /^not read, its review stays: template gone: /);
 });
 
+test('watcher merge: a copy of the fix flow with a review step reviews though it keeps noReviews, and a flow run journal that cannot be read keeps the review', () => {
+  holdsMain();
+  const flows = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'flows'), copy = join(flows, 'fix-and-review.flow.json');
+  const shipped = JSON.parse(readFileSync(new URL('../../../plugins/cedarloom/skills/workflow/assets/flows/fix-pull-request.flow.json', import.meta.url), 'utf8'));
+  const [fix, ...rest] = shipped.steps;
+  const steps = [{ ...fix, transitions: { ...fix.transitions, ok: 'review' } }, { id: 'review', kind: 'skill', writeAccess: 'read-only', role: 'review', skill: 'code-review', transitions: { ok: 'checks', findings: 'failed', fail: 'failed' } }, ...rest];
+  const runId = 'flow-unread-1';
+  mkdirSync(flows, { recursive: true });
+  try {
+    writeFileSync(copy, JSON.stringify({ ...shipped, id: 'fix-and-review', steps }));
+    const m = memory();
+    waitsForReview(unbuilt('critical', care({ flow: 'fix-and-review' }), {}, [], m));
+    assert.equal(m.seen.get('o/a#10 flow'), undefined);
+    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'critical', issue: null, pr: 10, branch: 'feat/7-x', taskKeys: [] });
+    for (const f of readdirSync(runDir(runId))) if (f.endsWith('.jsonl')) writeFileSync(join(runDir(runId), f), 'no json\n{}\n');
+    waitsForReview(unbuilt('critical', {}));
+  } finally {
+    rmSync(copy, { force: true });
+    rmSync(runDir(runId), { recursive: true, force: true });
+  }
+});
+
 // #10 with a run of template, started by trigger and going on on its branch where continued, which adds the verdict given.
 const withRun = (template, flow, { trigger = null, continued = false, verdict = null } = {}) => {
   const runId = 'flow-care-10', head = tip('feat/7-x');
@@ -1279,7 +1301,7 @@ test('watcher merge: while the trigger pull-requests is off no fix and no review
   const WAITS = 'waits for you at https://github.com/o/a/pull/10 (the trigger pull-requests is off (user)), no worker starts: ';
   const review = care({ enabled: false, flow: 'builtin/implement-review' });
   for (const [flow, options, needs] of [[OFF, { conclusion: 'FAILURE' }, 'CI red: checks'], [OFF, { threads: [THREAD] }, `1 unresolved review thread(s) at ${tip('feat/7-x')}`], [review, {}, `a review, no valid verdicts at ${tip('feat/7-x')}: a full review`]]) {
-    assert.equal(unbuilt('critical', flow, options), `${WAITS}${needs}`);
+    assert.equal(unbuilt('critical', flow, options), WAITS + needs);
     assert.equal(notes.get('o/a#10')?.hold, 'owner');
   }
   // Its next poll that needs no worker ends the step.

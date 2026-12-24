@@ -149,7 +149,7 @@ function gather(root: string): Facts {
     const repo = originRepo(root) ?? null;
     const c = resolveConfig({ project: root, repo: repo ?? undefined });
     const org = organizationRules();
-    config = { repo, sandbox: c.sandbox, providers: c.providers, reviewBots: c.reviewBots.logins, rules: c.features.rules, rulesExtra: org !== undefined && !('error' in org) };
+    config = { repo, sandbox: c.sandbox, providers: c.providers, reviewBots: c.sources['reviewBots.logins'] === 'default' ? [] : c.reviewBots.logins, rules: c.features.rules, rulesExtra: org !== undefined && !('error' in org) };
   } catch (e) {
     config = { error: ((e as Error).message.split('\n')[0] ?? '').replace(/[\p{Cc}\p{Cf}]/gu, '?') };
   }

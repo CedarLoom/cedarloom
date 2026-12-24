@@ -104,6 +104,21 @@ test('watcher refused start: a continue after a usage limit that Antigravity ref
   assert.deepEqual(jobs().filter((j) => j.repo === 'o/x').map((j) => [j.job, j.agent, j.first]), [['job-claude', 'claude', 'old']]);
 });
 
+test('watcher: while the trigger pull-requests is off a follow-up and a review that stopped at a usage limit wait, and one handed back at build continues', () => {
+  const role = { build: { candidates: [{ agent: 'claude', model: 'opus' }] } };
+  const user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8'), config = JSON.parse(before);
+  const next = (job) => {
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', sessionProvider: providerScript, repo: 'o/x', pr: 9, followUp: true, branch: 'feat/9-x', agent: 'claude', role, limited: true, outcome: true, started: new Date().toISOString(), ...job }]));
+    run(memory());
+    return jobs().filter((j) => j.repo === 'o/x').map((j) => j.job);
+  };
+  try {
+    writeFileSync(user, JSON.stringify({ ...config, flow: { ...config.flow, triggers: { ...config.flow.triggers, 'pull-requests': { enabled: false } } } }));
+    assert.deepEqual([next({}), next({ review: true }), next({ stage: 'build' })], [['old'], ['old'], ['job-claude']]);
+  } finally { writeFileSync(user, before); }
+  assert.deepEqual(next({ review: true }), ['job-claude']);
+});
+
 test('watcher refused start: a job waiting after its usage limit whose every candidate agent refused its work ends as failed, and one whose agent refused a start this hour waits', () => {
   const role = { build: { candidates: [{ agent: 'antigravity', model: 'gemini-x-high' }] } };
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'gone', sessionProvider: providerScript, repo: 'o/x', pr: 9, followUp: true, branch: 'feat/9-x', agent: 'claude', role, limited: true, outcome: true, started: new Date().toISOString() }]));
