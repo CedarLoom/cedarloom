@@ -85,7 +85,7 @@ function missing(repo: string): boolean {
 // repositories were not listed since the watcher started.
 export function endUnpolled(repos: string[], unread: string[], poll: Poll) {
   const watched = new Set(repos.map((repo) => repo.toLowerCase()));
-  const unlisted = new Set(Object.entries(poll.cfg.watch.owners).flatMap(([owner, o]) => (o?.enabled !== false && !poll.discovered.has(owner.toLowerCase()) ? [owner.toLowerCase()] : [])));
+  const unlisted = new Set(Object.entries(poll.cfg.watch.owners).flatMap(([owner, o]) => (o?.workMode !== 'off' && !poll.discovered.has(owner.toLowerCase()) ? [owner.toLowerCase()] : [])));
   const held = fold(readTasks(TASKS)).filter(waits).filter((t) => t.outcome === null);
   for (const [repo, tasks] of Map.groupBy(held, (t) => t.repo.toLowerCase())) {
     if (watched.has(repo) ? !unread.includes(repo) : unlisted.has(repo.split('/')[0] ?? '')) continue;

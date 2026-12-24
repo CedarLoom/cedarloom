@@ -2291,7 +2291,7 @@ test('a cards view mounts on its own tab and in the section slots, not in a head
   assert.deepEqual(command('all'), ['commands[0].repos']);
 });
 
-test('a command with repos gets each enabled watched repository that has a clone, from the watch config and the last poll, and the approval names it', async (t) => {
+test('a command with repos gets each watched repository that has a clone, from the watch config and the last poll, and the approval names it', async (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'cedarloom-ext-repos-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const { env } = makeEnv(root, { XDG_CONFIG_HOME: join(root, 'config'), XDG_DATA_HOME: join(root, 'data') });
@@ -2306,7 +2306,7 @@ test('a command with repos gets each enabled watched repository that has a clone
   clone(join(root, 'work', 'off'), 'acme/off');
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({
-    watch: { owners: { acme: { repos: { 'acme/app': { path: app }, 'acme/off': { path: join(root, 'work', 'off'), enabled: false }, 'acme/gone': { path: join(root, 'work', 'gone') } } } } },
+    watch: { owners: { acme: { repos: { 'acme/app': { path: app }, 'acme/off': { path: join(root, 'work', 'off'), workMode: 'off' }, 'acme/gone': { path: join(root, 'work', 'gone') } } } } },
   }));
   mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
   writeFileSync(join(root, 'state', 'cedarloom', 'watcher', 'pulls.json'), JSON.stringify({ repos: { 'acme/polled': { polled: '2026-12-18T10:00:00.000Z' }, 'old/left': { polled: '2026-12-18T10:00:00.000Z' } }, pulls: {} }));

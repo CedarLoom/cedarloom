@@ -1,8 +1,8 @@
 // The repositories the watcher works in, from the user config and the host.
 import { REPO_NAME } from '@cedarloom/contracts/names';
-import { enabledOf } from '@cedarloom/shared/order';
+import { entryOf, modeOf } from '@cedarloom/shared/order';
 import { entryNames, host, hostEach, type Resolved } from './plugin.mts';
-import { type PolledPulls } from './polled-pulls.mts';
+import { type PolledPulls, readPolledPulls } from './polled-pulls.mts';
 import { same, warn } from './values.mts';
 
 // A repository an owner owns, as the repository provider lists it.
@@ -10,22 +10,28 @@ export type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boole
 export const ownerRepositories = (owner: string) => host<Listed[]>('repository', 'ownerRepositories', null, owner);
 
 export const PUSH = ['ADMIN', 'MAINTAIN', 'WRITE'];
-// Whether the watcher polls r: a repository with a watch entry, else one of a watch.owners login it would list (watchable in the
-// plugin's packages/watcher/src/watch.mts): not archived or a fork, one it can push to, switched on.
+// Whether discovery takes r of a watched owner (watchable in the plugin's packages/watcher/src/watch.mts): not archived or a fork, one it can push to.
+const discovered = (r: Listed) => !r.isArchived && !r.isFork && PUSH.includes(r.viewerPermission ?? '');
+// Whether the watcher polls r: a repository with a watch entry, else one of a watch.owners login it discovers, its mode not off.
 export const watched = (cfg: Resolved, r: Listed) => entryNames(cfg).some((k) => same(k, r.nameWithOwner))
-  || (Object.keys(cfg.watch.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && !r.isArchived && !r.isFork
-    && PUSH.includes(r.viewerPermission ?? '') && enabledOf(cfg.watch, r.nameWithOwner));
-// The watched repositories: those with a watch entry, and each switched-on watch.owners login's own ones, not archived or forks, that
-// it can push to; of them those switched on. When polled holds a fresh discovery entry in pulls.json for a switched-on owner, all of
+  || (Object.keys(cfg.watch.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && discovered(r) && modeOf(cfg.watch, r.nameWithOwner) !== 'off');
+// Refuses a repository of a watched owner that has no entry and that discovery skips, such as a fork: the watcher does not poll it.
+export async function refuseUndiscovered({ watch }: Pick<Resolved, 'watch'>, repo: string) {
+  const owner = Object.keys(watch.owners).find((o) => same(o, repo.split('/')[0] ?? ''));
+  if (owner === undefined || entryOf(watch, repo) !== undefined || readPolledPulls()?.fresh.has(repo.toLowerCase())) return;
+  if (!(await ownerRepositories(owner)).some((r) => same(r.nameWithOwner, repo) && discovered(r))) throw new Error(`${repo}: not watched, as the watcher finds no such repository of ${owner} it may push to that is no fork and not archived; watch it first: cedarloom watch add ${repo}`);
+}
+// The watched repositories: those with a watch entry, and each watch.owners login's own ones, not archived or forks, that
+// it can push to; of them, and of the owners, those whose work mode is not off. When polled holds a fresh discovery entry in pulls.json for such an owner, all of
 // that owner's entries in pulls.json stand for its listing without calling the host, so any stale repository among them still reads live.
 export async function watchedRepos(cfg: Resolved, polled?: PolledPulls | null): Promise<string[]> {
   const { watch } = cfg;
   const all = new Map<string, string>();
-  const owners = Object.keys(watch.owners).filter((o) => watch.owners[o]?.enabled !== false);
+  const owners = Object.keys(watch.owners).filter((o) => watch.owners[o]?.workMode !== 'off');
   const uncached: string[] = [];
   const cachedByOwner = new Map<string, string[]>();
   for (const owner of owners) {
-    if (polled?.owners.has(owner.toLowerCase())) cachedByOwner.set(owner, polled.known.filter((r) => same(r.split('/')[0] ?? '', owner) && enabledOf(cfg.watch, r)));
+    if (polled?.owners.has(owner.toLowerCase())) cachedByOwner.set(owner, polled.known.filter((r) => same(r.split('/')[0] ?? '', owner) && modeOf(cfg.watch, r) !== 'off'));
     else uncached.push(owner);
   }
   // Each uncached owner's listing at once; one not listed is left out.
