@@ -18,7 +18,7 @@ const revertOf = (agent: string) => {
     return { agent, unread: true as const };
   }
 };
-// The merge grade of pull request pr of repo (grade.mts), read once it would merge: its body's merge risk lines where self, the
+// The merge grade of pull request pr of repo (grade.mts), read once it would merge: its body's (body) merge risk lines where self, the
 // watcher's login, opened it; the risk labels of its closing issues and of the issues of its build job and of the flow runs of it
 // (flowRunsOf), high where one cannot be read (a rate limit still stops the poll); whether one of those runs ran as critical
 // work (a run's class), as its body's closing line is its worker's text; and the revert rate of its agent in tasks.jsonl, high where that cannot be read. Its build job: the newest job
@@ -40,10 +40,10 @@ export function issuesOfPull(repo: string, pr: Pr, jobs: Job[], runs: ReturnType
   for (const r of runs) for (const n of [r.issue, ...(r.batch?.issues ?? [])]) if (n !== null) refs.set(`${issueHome(r)}#${n}`.toLowerCase(), { repo: issueHome(r), number: n });
   return refs;
 }
-export function mergeGrade(repo: string, pr: Pr, issues: ReturnType<typeof issuesOfPull>, jobs: Job[], runs: ReturnType<typeof flowRunsOf>, labelledCritical: boolean, self: string, appBot?: string | null): Graded {
+export function mergeGrade(repo: string, pr: Pr, body: string, issues: ReturnType<typeof issuesOfPull>, jobs: Job[], runs: ReturnType<typeof flowRunsOf>, labelledCritical: boolean, self: string, appBot?: string | null): Graded {
   const built = builtBy(repo, pr, jobs);
   return grade({
-    body: isOwnAuthor(pr.author?.login, self, appBot) ? repositoryOf(repo).pullRequest(repo, pr.number).body : null,
+    body: isOwnAuthor(pr.author?.login, self, appBot) ? body : null,
     issues: [...issues.values()].map((i) => {
       const ref = `${i.repo}#${i.number}`;
       try { return { ref, risk: issueRisk(i.repo, i.number) }; } catch (e) {

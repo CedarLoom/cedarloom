@@ -174,7 +174,7 @@ const mishapCauses: components['schemas']['MishapLog']['causes'] = [
 
 const overviewFixture: components['schemas']['WatcherOverview'] = {
   since: iso(0),
-  health: { running: true, pid: 10, polled: iso(1), ended: null, sessionProvider: 'plain', maxWorkers: 2 },
+  health: { running: true, pid: 10, polled: iso(1), began: null, ended: null, sessionProvider: 'plain', maxWorkers: 2 },
   limits: [],
   actions: null,
   inProgress: [],

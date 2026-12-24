@@ -36,7 +36,7 @@ import { inventoryOf } from './records/inventory.mts';
 import { hasLabel } from './records/pull-request.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import type { WorkerFailure } from '@cedarloom/flow/journal';
-import { type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, VERSION, writeJobs, writeJson } from './common.mts';
+import { isTaken, type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, VERSION, writeJobs, writeJson } from './common.mts';
 
 // An agent whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
 export const NO_RESULT_ENDS = 3;
@@ -305,7 +305,9 @@ function local<C extends Candidate>(poll: Poll, measured: Measured, order: C[]) 
   const byAgent = workersByAgent(poll);
   // A reserve counts while its job may still run: not handled and not waiting after its usage limit.
   const jobs = poll.jobs.filter((j) => !j.handled && !j.limited).map((j) => j.job);
-  const decision = capacity({ folder: DIR, working: running.size, byAgent, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, { ...measured, config });
+  // A slot alone is no worker at work: a flow run between its steps, a worker waiting for its owner, a taken task.
+  const active = poll.jobs.filter((j) => !j.handled && !j.limited && running.has(live(j)) && !poll.waiting.has(live(j)) && !isTaken(j)).length + (poll.claimed ? 1 : 0);
+  const decision = capacity({ folder: DIR, working: running.size, active, byAgent, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, { ...measured, config });
   const { limit, limitedBy, reason, other } = decision;
   poll.machine.room = { limit, limitedBy, reason, other, at: Date.now() };
   return decision;

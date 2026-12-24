@@ -98,6 +98,7 @@ export const overview = {
     running: true,
     pid: 48213,
     polled: minutesBefore(2),
+    began: null,
     ended: null,
     sessionProvider: 'plain',
     maxWorkers: 3,

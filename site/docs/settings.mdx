@@ -53,7 +53,7 @@ Each model role is a grade (`frontier`, `standard` or `fast`), which runs that g
 
 Every key this page does not list goes in your user config, never in this file, and so do `rules` (your user config or its `repos` section) and `needsHuman` `"never"` or a name of `levels`. `cedarloom config schema --json` prints each key with the scopes that take it (`x-scopes`: `user`, `owner`, `local`, `project`).
 
-`app` holds the thresholds of the app's Home, which its Settings view edits: `app.stalePollMinutes` (default 10), the minutes after which the watcher's last poll shows red; `app.failedTaskHours` (default 24), the hours within which a task that gave up shows red; and `app.usageNearPoints` (default 5), the points below its usage line within which an account shows amber. Each is a whole number of 1 or more ([Watcher config](../../docs/watcher/config.md#keys)).
+`app` holds the thresholds of the app's Home, which its Settings view edits: `app.stalePollMinutes` (default 10), the minutes after which the watcher's last poll, or a round that still runs, shows red; `app.failedTaskHours` (default 24), the hours within which a task that gave up shows red; and `app.usageNearPoints` (default 5), the points below its usage line within which an account shows amber. Each is a whole number of 1 or more ([Watcher config](../../docs/watcher/config.md#keys)).
 
 In depth: [Watcher config](../../docs/watcher/config.md#keys)
 
@@ -156,14 +156,14 @@ The share of every core's time spent busy, over the last minute or more, above w
     <dt id="host-cpu-holdPct"><code>cpu.holdPct</code></dt>
     <dd>
       <p><strong>Type</strong> integer · <strong>Allowed</strong> 10 to 100 · <strong>Default</strong> <code>85</code></p>
-      <p>The percent of CPU use above which every new start is held. <code>100</code> holds none.</p>
+      <p>The percent of CPU use above which new starts are held; with no worker running and none starting, one may still start unless CPU use is above <code>cpu.hardPct</code>. <code>100</code> holds none.</p>
     </dd>
   </div>
   <div>
     <dt id="host-cpu-hardPct"><code>cpu.hardPct</code></dt>
     <dd>
       <p><strong>Type</strong> integer · <strong>Allowed</strong> 10 to 100 (at least <code>cpu.holdPct</code>) · <strong>Default</strong> <code>98</code></p>
-      <p>The percent of CPU use above which running follow-ups pause until readings recover. <code>100</code> pauses none.</p>
+      <p>The percent of CPU use above which running follow-ups pause until readings recover, and no worker starts even when none runs. <code>100</code> pauses none.</p>
     </dd>
   </div>
 </dl>
@@ -188,14 +188,14 @@ The 1-minute load average per core at which starts hold and running follow-ups p
     <dt id="host-load-holdPerCore"><code>load.holdPerCore</code></dt>
     <dd>
       <p><strong>Type</strong> number · <strong>Allowed</strong> 0.1 to 20 · <strong>Default</strong> <code>1</code></p>
-      <p>The 1-minute load average per core at or above which every new start is held.</p>
+      <p>The 1-minute load average per core at or above which new starts are held; with no worker running and none starting, one may still start below <code>load.hardPerCore</code>.</p>
     </dd>
   </div>
   <div>
     <dt id="host-load-hardPerCore"><code>load.hardPerCore</code></dt>
     <dd>
       <p><strong>Type</strong> number · <strong>Allowed</strong> 0.1 to 20 (at least <code>load.holdPerCore</code>) · <strong>Default</strong> <code>2</code></p>
-      <p>The 1-minute load average per core at or above which running follow-ups pause until readings recover.</p>
+      <p>The 1-minute load average per core at or above which running follow-ups pause until readings recover, and no worker starts even when none runs.</p>
     </dd>
   </div>
 </dl>

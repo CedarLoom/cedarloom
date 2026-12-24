@@ -36,7 +36,7 @@ process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 
 const { fillOrigins } = await import('../src/records/origin.mts');
 const { tasksNow } = await import('../src/tasks.mts');
-const item = (title: string, association: string, author: object | null, labels: string[] = []) => ({ title, authorAssociation: association, author, labels: { nodes: labels.map((name) => ({ name })) } });
+const item = (title: string, association: string, author: object | null, labels: string[] = [], body = '') => ({ title, body, authorAssociation: association, author, labels: { nodes: labels.map((name) => ({ name })) } });
 const user = (login: string) => ({ __typename: 'User', login });
 const queued = (repo: string, issue: number | null, pr: number | null = null) => ({ event: 'queued', at: '2026-12-01T09:00:00.000Z', repo, issue, pr });
 const record = (events: object[]) => writeFileSync(join(watcher, 'tasks.jsonl'), events.map((e) => `${JSON.stringify(e)}\n`).join(''));
@@ -49,12 +49,12 @@ const fill = (now: number, prs: object[] = []) => {
   try { fillOrigins(['o/r', 'O/old'], { seen: new Map(), configs: new Map(), pulls: new Map([['o/r', { repo: 'o/r', prs }]]) } as never, now); } finally { console.log = log; }
   return readFileSync(calls, 'utf8').split('\n').filter(Boolean);
 };
-const shown = () => tasksNow().map((t) => [t.issue ?? t.pr, t.title, t.author, t.authorGroup, t.risk, t.priority]);
+const shown = () => tasksNow().map((t) => [t.issue ?? t.pr, t.title, t.author, t.authorGroup, t.risk, t.priority, t.size]);
 
 test('origin: the title, author, author group, risk and priority of each task, one read for them all; what no read gives stays unknown and is read again', () => {
   record([1, 2, 3, 4, 5, 6, 7, 8].map((n) => queued('o/r', n)).concat(queued('o/r', null, 9), queued('o/r', null, 10)));
   const items = {
-    1: item('Name the files', 'MEMBER', user('Ada'), ['cl:p3', 'cl:p1', 'cl:risk:elevated', 'cl:risk:routine']),
+    1: item('Name the files', 'MEMBER', user('Ada'), ['cl:p3', 'cl:p1', 'cl:risk:elevated', 'cl:risk:routine'], '**Size:** M'),
     2: item('Export hangs', 'CONTRIBUTOR', user('rita'), ['cl:risk:high']),
     // An app is a bot though trustedAuthors names it.
     3: item('Bump the runner', 'NONE', { __typename: 'Bot', login: 'helper' }),
@@ -71,35 +71,35 @@ test('origin: the title, author, author group, risk and priority of each task, o
   const gh = fill(now, [{ number: 9, title: 'Listed', author: { login: 'app/dependabot' }, labels: [] }]);
   assert.deepEqual(gh.filter((c) => c.includes('issueOrPullRequest')).map((c) => [...c.matchAll(/number: (\d+)/g)].map((m) => Number(m[1])).sort((a, b) => a - b)), [[1, 2, 3, 4, 5, 6, 7, 8, 10]]);
   const all = [
-    [1, 'Name the files', 'Ada', 'team', 'elevated', 'p1'],
-    [2, 'Export hangs', 'rita', 'outside', null, null],
-    [3, 'Bump the runner', 'helper[bot]', 'bot', null, null],
-    [4, 'Left behind', null, 'outside', null, null],
-    [5, 'Fix a typo', 'reader', 'outside', null, null],
-    [6, 'Add a theme', 'Friend', 'team', null, null],
-    [7, 'Speed up', 'own', 'team', 'critical', null],
-    [8, null, null, null, null, null],
-    [9, 'Listed', 'dependabot[bot]', 'bot', null, null],
-    [10, 'A change', 'rita', 'outside', null, null],
+    [1, 'Name the files', 'Ada', 'team', 'elevated', 'p1', 'M'],
+    [2, 'Export hangs', 'rita', 'outside', null, null, null],
+    [3, 'Bump the runner', 'helper[bot]', 'bot', null, null, null],
+    [4, 'Left behind', null, 'outside', null, null, null],
+    [5, 'Fix a typo', 'reader', 'outside', null, null, null],
+    [6, 'Add a theme', 'Friend', 'team', null, null, null],
+    [7, 'Speed up', 'own', 'team', 'critical', null, null],
+    [8, null, null, null, null, null, null],
+    [9, 'Listed', 'dependabot[bot]', 'bot', null, null, null],
+    [10, 'A change', 'rita', 'outside', null, null, null],
   ];
   assert.deepEqual(shown(), all);
   // Issue 8 is asked for again after an hour, alone.
   assert.deepEqual(fill(now + HOUR / 2), []);
   writeFileSync(hub, JSON.stringify({ access: {}, items: { 8: item('Late', 'OWNER', user('own')) } }));
   assert.equal(fill(now + HOUR).filter((c) => c.includes('issueOrPullRequest')).length, 1);
-  assert.deepEqual(shown()[7], [8, 'Late', 'own', 'team', null, null]);
+  assert.deepEqual(shown()[7], [8, 'Late', 'own', 'team', null, null, null]);
   // Every task has its origin: no poll reads any again.
   assert.deepEqual(fill(now + 5 * HOUR), []);
   // Access granted since counts for the next issue of that author.
   record([queued('o/r', 11)]);
   writeFileSync(hub, JSON.stringify({ access: { reader: 'write' }, items: { 11: item('Now a writer', 'MEMBER', user('reader')) } }));
   fill(now + 6 * HOUR);
-  assert.deepEqual(shown(), [[11, 'Now a writer', 'reader', 'team', null, null]]);
+  assert.deepEqual(shown(), [[11, 'Now a writer', 'reader', 'team', null, null, null]]);
   // The owner of an outside tracker is not the repository's; no name moves the terminal.
   record([{ event: 'ended', at: '2026-12-01T10:00:00.000Z', repo: 'o/r', issue: 12, pr: null, tracker: 'x/t', job: 'j', kind: 'build', start: '2026-12-01T09:00:00.000Z', outcome: 'failed' }]);
   writeFileSync(hub, JSON.stringify({ access: {}, items: { 12: item('Elsewhere', 'OWNER', user('ow\u001b\u202Ener')) } }));
   fill(now + 7 * HOUR);
-  assert.deepEqual(shown(), [[12, 'Elsewhere', 'ow  ner', 'outside', null, null]]);
+  assert.deepEqual(shown(), [[12, 'Elsewhere', 'ow  ner', 'outside', null, null, null]]);
   // A repository that is not watched is not read.
   record([queued('o/off', 1)]);
   assert.deepEqual(fill(now + 8 * HOUR), []);

@@ -144,7 +144,7 @@ The worker has its own copy of the project. The files in your folder stay as the
 
 Read the pull request as in [your first change](/guides/your-first-change#step-6-read-the-pull-request). Two things are different:
 
-- **Done when** has one row per point of the ticket, marked met or not met.
+- **Done when** has one row per point of the ticket, marked met, not met or not checked. The watcher does not merge a pull request with a row not met or not checked until you accept it.
 - No second agent has reviewed the change. The default flow for tickets, [Implement](/concepts#the-implement-flow), relies on the project's own checks. To add reviews for every ticket, run `cedarloom config set flow.default builtin/implement-review`.
 
 If the check fails, the watcher starts another worker to fix it, at most twice. You do nothing.

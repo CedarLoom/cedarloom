@@ -46,7 +46,7 @@ export const usageText = (used: number | null, shows: UsageShows, digits = 0): s
 export const UsageSwitch = (): ReactNode => (
   <SegmentedControl<UsageShows>
     aria-label={text('ui.usage.switch')}
-    className="usage-switch"
+    className="switch"
     fullWidth
     size="xs"
     // A label fading between the two themes' colors is below text contrast on the way.
