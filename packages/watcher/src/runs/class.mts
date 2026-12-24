@@ -53,7 +53,7 @@ function countedText(state: RunState, home: string, n: number, appBot: string | 
   const trust = issueTrust({ repo, home, cfg, appBot, writes: writers((login) => repositoryOf(repo).permission(repo, login)) });
   const item = trackerOf(home).read(home, n, true);
   if (trust.waits(item)) throw new Error('a bot wrote or edited it, and the GitHub App bot login was not read');
-  return trust.issue(item) ? item.body : null;
+  return trust.counts(item) ? item.body : null;
 }
 
 // Settles the run on its ticket before its first step without a when starts: null where the step starts, 'again' where the run's class changed,

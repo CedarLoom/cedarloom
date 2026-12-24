@@ -58,7 +58,7 @@ export type AzurePr = {
   forkSource?: unknown;
   repository?: { id?: string; name?: string; project?: { id?: string; name?: string } };
 };
-type AzureThreadComment = { id: number; parentCommentId?: number; content?: string; publishedDate?: string; lastUpdatedDate?: string; commentType?: string | number; isDeleted?: boolean; author?: AzureIdentity };
+type AzureThreadComment = { id: number; parentCommentId?: number; content?: string; publishedDate?: string; lastUpdatedDate?: string; lastContentUpdatedDate?: string; commentType?: string | number; isDeleted?: boolean; author?: AzureIdentity };
 export type AzureThread = {
   id: number;
   status?: string | number;

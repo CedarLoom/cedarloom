@@ -103,7 +103,7 @@ function readBatch(s: ReadyStart, item: Item): Fresh {
   const found = leadRisk === 'critical' || !group || !classed(item) ? [] : group.issues.slice(1).flatMap((m) => {
     try {
       const it = trackerOf(home).read(home, m, true), h = it.labels.map((l) => l.name.toLowerCase());
-      const ok = !it.pullRequest && it.number === m && it.state === 'OPEN' && sameRepo(it.repo, home) && h.includes(ready.toLowerCase()) && ![names.session, names.needsHuman, names.deferred].some((l) => h.includes(l.toLowerCase())) && classed(it) && trust.issue(it);
+      const ok = !it.pullRequest && it.number === m && it.state === 'OPEN' && sameRepo(it.repo, home) && h.includes(ready.toLowerCase()) && ![names.session, names.needsHuman, names.deferred].some((l) => h.includes(l.toLowerCase())) && classed(it) && trust.counts(it);
       if (trust.waits(it)) readAgain(s);
       const itRisk = ok ? taskRisk(home, it.labels.map((l) => l.name)) : 'critical';
       if (itRisk === 'critical') return [];
@@ -124,15 +124,15 @@ function readBatch(s: ReadyStart, item: Item): Fresh {
 }
 // The risk the run starts at and its models, once they have room; null where they wait.
 function freshModels(s: ReadyStart, { risk, retry, overridden, now }: Turn, item: Item, { leadRisk, batched }: Fresh, hold: HoldStart): { freshRisk: Risk; models: RunModels } | null {
-  const { l: { repo, home, cfg, writes, poll, ref, waiting }, issue } = s;
-  const { trustedAuthors, models: { build } } = cfg;
+  const { l: { repo, home, cfg, poll, ref, waiting }, issue } = s;
+  const { models: { build } } = cfg;
   const n = issue.number;
   const freshRisk = batched.reduce((r, b) => higher(r, b.risk), leadRisk);
   const freshRisky = freshRisk === 'critical';
   const freshLevelBuild = cfg.models.levels?.build[freshRisk] ?? build;
   const freshOwn = freshRisky || retry ? freshLevelBuild : buildFor(freshLevelBuild, sizeOfAll([item.body, ...batched.map((b) => b.item.body)].map(size)));
   // The task's model override from its labels (runModels): its build starts on the override's candidates alone.
-  const models = runModels(home, n, ref(n), item.labels.map((l) => l.name), freshRisk, cfg, (login) => writes(login) || trustedAuthors.some((a) => a.toLowerCase() === login.toLowerCase()), poll);
+  const models = runModels(home, n, ref(n), item.labels.map((l) => l.name), freshRisk, cfg, s.trust.account, poll);
   if (models === null) {
     readAgain(s);
     hold('not started: its model override (overrides.json or its labels) was not read, tried again next poll');
@@ -161,10 +161,10 @@ function placeOf(s: ReadyStart, item: Item, freshRisk: Risk, hold: HoldStart): P
   const { l: { repo, home, base, cfg, poll, inside, ready, ref }, c: { stacked }, trust, issue, group } = s;
   const n = issue.number;
   // A retry continues the branch its retried worker pushed, also after the issue's title or labels changed, while it is there.
-  const pushed = inside ? retriedBranch(trackerOf(home).comments(home, n, false), poll.self ?? '', n) : undefined;
+  const pushed = inside ? retriedBranch(trackerOf(home).comments(home, n, false).filter(trust.edits), poll.self ?? '', n) : undefined;
   const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
   // An issue whose text does not count starts no run.
-  if (!trust.issue(item)) {
+  if (!trust.counts(item)) {
     if (trust.waits(item)) {
       readAgain(s);
       hold('not started: a bot wrote or edited it, and the GitHub App bot login was not read this poll');

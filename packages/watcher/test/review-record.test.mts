@@ -18,7 +18,7 @@ function worktree(result?: object) {
 }
 const review = (over: Partial<Parameters<typeof publish>[0]> = {}) => ({ job: 'j1', repo: 'O/r', pr: 7, head: HEAD, worktree: worktree(), ...over });
 const recordFile = (repo: string, pr: number) => join(process.env['XDG_STATE_HOME']!, 'cedarloom', 'watcher', 'reviews', repo, `${pr}-${HEAD}.md`);
-const comment = (body: string): Text => ({ kind: 'comment', author: 'me', association: 'OWNER', body: `${body}\n\n<!-- cedarloom: agent -->`, at: '2026-12-01T10:00:00Z', url: '' });
+const comment = (body: string): Text => ({ kind: 'comment', author: 'me', association: 'OWNER', body: `${body}\n\n<!-- cedarloom: agent -->`, at: '2026-12-01T10:00:00Z', url: '', editors: [] });
 const publishAs = (d: Parameters<typeof publish>[0], findings: Finding[], summary: boolean, sensitive: (files: string[]) => string[] = () => []) => {
   let body = '';
   publish(d, findings, summary, sensitive, (text) => { body = text; });

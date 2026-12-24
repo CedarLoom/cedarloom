@@ -31,6 +31,7 @@ test('CODEOWNERS: a comment names no owner, and a long line of comment signs is 
 test('held starts: the reason after each lead, and quick on a line that repeats a lead', () => {
   const said: [string, string | null][] = [
     ['held: load: load 27.0 at or above 18 cores', 'load: load 27.0 at or above 18 cores'],
+    ['held: cpu: cpu 90% busy, above 85%', 'cpu: cpu 90% busy, above 85%'],
     ['follow-up held: ceiling: ceiling 2, behind acme/tool#3', 'ceiling: ceiling 2'],
     ['due, held: paused', 'paused'],
     ['not picked: blocked by #4, behind acme/tool#3', 'blocked by #4'],

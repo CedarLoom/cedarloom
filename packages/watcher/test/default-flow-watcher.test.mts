@@ -6,11 +6,12 @@ import { test } from 'node:test';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { gitAt, initRepo } from '../../shared/test/git-repo.mts';
 import { SPEC } from '../../shared/test/spec.mts';
+import { memory } from './poll-memory.mts';
 import { UNEDITED } from './unedited.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'default-flow-watcher-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
+process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(root, 'data') });
@@ -61,8 +62,8 @@ case "$*" in
   *) ;;
 esac
 `, { mode: 0o755 });
-process.env.PATH = `${bin}:${process.env.PATH}`;
-mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+process.env['PATH'] = `${bin}:${process.env['PATH']}`;
+mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
@@ -74,13 +75,12 @@ const { startFlowRun } = await import('../src/flow-runner.mts');
 const { batchCommand } = await import('../src/batch-command.mts');
 const { flowEnded } = await import('../src/issues.mts');
 const { reduceRun, readJournal } = await import('@cedarloom/flow/journal');
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // The log lines of one cycle with no job running, and the issues it started a flow run for.
 const run = () => {
   writeFileSync(join(dir, 'jobs.json'), '[]');
-  const lines = [];
+  const lines: string[] = [];
   const log = console.log;
-  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
+  console.log = (line: unknown) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   logAt('info');
   try { cycle(memory()); } finally { console.log = log; }
   return { lines, started: lines.flatMap((l) => /^o\/a#(\d+): flow run \S+ of \S+ (?:started on|continues) /.exec(l)?.[1] ?? []).map(Number) };
@@ -90,19 +90,19 @@ const run = () => {
 const origin = join(root, 'a-origin');
 mkdirSync(origin);
 initRepo(origin);
-writeFileSync(join(bin, 'fake-ssh'), `#!/bin/sh\nexec '${gitProgram()}' upload-pack '${origin}'\n`, { mode: 0o755 });
-const withOrigin = (fn) => {
+writeFileSync(join(bin, 'fake-ssh'), `#!/bin/sh\nexec '${gitProgram()!}' upload-pack '${origin}'\n`, { mode: 0o755 });
+const withOrigin = (fn: () => void) => {
   Object.assign(process.env, { GIT_SSH_COMMAND: join(bin, 'fake-ssh'), GIT_SSH_VARIANT: 'simple' });
   gitAt(clone)('remote', 'set-url', 'origin', 'ghalias:o/a.git');
   try { fn(); } finally {
-    delete process.env.GIT_SSH_COMMAND;
-    delete process.env.GIT_SSH_VARIANT;
+    delete process.env['GIT_SSH_COMMAND'];
+    delete process.env['GIT_SSH_VARIANT'];
     gitAt(clone)('remote', 'set-url', 'origin', 'https://github.com/o/a.git');
   }
 };
 
 // The user config: o/a watched in its clone, on the provider above, with the implement trigger on unless build is false, recheckShare 0.4 and the limits given.
-const configure = (limits, build = true, flow = {}) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...limits.host, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone, ...limits.repo } } }, flow: { triggers: { implement: { enabled: build } }, recheckShare: 0.4, ...flow } }));
+const configure = (limits: { host: object; repo: object }, build = true, flow = {}) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...limits.host, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone, ...limits.repo } } }, flow: { triggers: { implement: { enabled: build } }, recheckShare: 0.4, ...flow } }));
 // The issues of the open flow runs.
 const runIssues = () => openFlowRuns().map((r) => r.issue).sort((a, b) => a! - b!);
 const stopAll = () => { for (const r of openFlowRuns()) stopFlowRun(r.runId); };
@@ -115,8 +115,8 @@ test('ready issue starts plain: a ready issue that flow.select leaves to flow.de
   assert.deepEqual(runs.map((r) => [r.repo, r.issue, r.template, r.risk, r.branch, r.taskKeys]), [['o/a', 2, 'builtin/implement', 'elevated', 'feat/2-issue-2', ['o/a#2']]]);
   assert.ok(readFileSync(calls, 'utf8').split('\n').includes('api -X POST repos/o/a/issues/2/labels -f labels[]=cl:session'));
   // The run keeps the review config the default branch's config gave at its start, which its review steps judge freshness by.
-  const start = runs[0].artifacts.find((a) => a.name === 'start.json');
-  assert.equal(JSON.parse(readArtifact(runs[0].runId, start.id).toString('utf8')).review.recheckShare, 0.4);
+  const start = runs[0]!.artifacts.find((a) => a.name === 'start.json');
+  assert.equal(JSON.parse(readArtifact(runs[0]!.runId, start!.id).toString('utf8')).review.recheckShare, 0.4);
   stopAll();
 }));
 
@@ -124,11 +124,11 @@ test('batch run: with flow.batch on, ready issues of one cl:batch label start on
   configure({ host: { maxWorkers: 2 }, repo: {} }, true, { batch: { enabled: true, flow: 'builtin/shape' } });
   writeFileSync(calls, '');
   assert.deepEqual(run().started, [2]);
-  const [batch] = openFlowRuns();
+  const batch = openFlowRuns()[0]!;
   assert.deepEqual([openFlowRuns().length, batch.issue, batch.template, batch.batch, batch.taskKeys, batch.risk], [1, 2, 'builtin/shape', { issues: [4], hardFiles: 100 }, ['o/a#2', 'o/a#4'], 'elevated']);
   const sent = readFileSync(calls, 'utf8').split('\n');
   assert.ok(sent.includes('api -X POST repos/o/a/issues/2/labels -f labels[]=cl:session') && sent.includes('api -X POST repos/o/a/issues/4/labels -f labels[]=cl:session'));
-  assert.deepEqual(JSON.parse(readArtifact(batch.runId, batch.artifacts.find((a) => a.name === 'batch-issues.json').id).toString('utf8')).map((i) => i.number), [4]);
+  assert.deepEqual(JSON.parse(readArtifact(batch.runId, batch.artifacts.find((a) => a.name === 'batch-issues.json')!.id).toString('utf8')).map((i: { number: number }) => i.number), [4]);
   stopAll();
   configure({ host: { maxWorkers: 2 }, repo: {} });
   assert.deepEqual(run().started, [2, 4]);
@@ -156,6 +156,13 @@ test('batch run: a ready issue with a risk label but without the ready form star
   stopAll();
 }));
 
+// The list of the groups, the one batch command that gives the planned ones.
+const listed = () => {
+  const result = batchCommand(['list']);
+  assert.ok('planned' in result);
+  return result;
+};
+
 test('batch hand: a group started by hand needs flow.batch on, shows with what the last read planned until the next read finds none, ends when its batch starts, and drops by its issue', () => withOrigin(() => {
   configure({ host: { maxWorkers: 2 }, repo: {} });
   assert.throws(() => batchCommand(['start', 'o/a#2', 'o/a#4']), /flow\.batch\.enabled is off/);
@@ -167,16 +174,16 @@ test('batch hand: a group started by hand needs flow.batch on, shows with what t
   assert.throws(() => batchCommand(['drop', 'o/a#4']), /in no group started by hand/);
   batchCommand(['start', 'o/a#2', 'o/a#4']);
   assert.deepEqual(run().started, [2]);
-  const { planned, hand } = batchCommand(['list']);
+  const { planned, hand } = listed();
   assert.deepEqual(planned.map((p) => [p.repo, p.batches.map((b) => [b.issues, b.by.split(' ')[0]])]), [['o/a', [[[2, 4], 'hand']]]]);
   assert.deepEqual([hand, openFlowRuns().map((r) => r.batch?.issues)], [[], [[4]]]);
   run();
-  assert.deepEqual(batchCommand(['list']).planned, []);
+  assert.deepEqual(listed().planned, []);
   stopAll();
 }));
 
 test('batch end: a batch run that ends failed gives each of its issues to the owner and drops each claim, a done one only the claims', () => {
-  const ended = (outcome) => {
+  const ended = (outcome: 'failed' | 'done') => {
     const runId = `flow-${Date.now()}-${(++shaped).toString(16).padStart(8, '0')}`;
     appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'elevated', issue: 2, pr: null, branch: 'feat/2-issue-2', taskKeys: ['o/a#2', 'o/a#4'], batch: { issues: [4], hardFiles: 100 } });
     appendEvent(runId, { event: 'run.ended', outcome });
@@ -194,7 +201,7 @@ test('batch end: a batch run whose ready check refused one issue gives that one 
   const runId = `flow-${Date.now()}-${(++shaped).toString(16).padStart(8, '0')}`;
   const body = '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n\n**Risk:** routine\n\n**Size:** S\n';
   appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'elevated', issue: 2, pr: null, branch: 'feat/2-issue-2', taskKeys: ['o/a#2', 'o/a#4'], batch: { issues: [4], hardFiles: 100 } });
-  for (const [name, kind, text] of [['issue.md', 'issue-body', body], ['batch-issues.json', 'batch-issues', JSON.stringify([{ number: 4, title: 'Issue 4', body: body.replace('**Size:** S\n', '') }])]]) {
+  for (const [name, kind, text] of [['issue.md', 'issue-body', body], ['batch-issues.json', 'batch-issues', JSON.stringify([{ number: 4, title: 'Issue 4', body: body.replace('**Size:** S\n', '') }])]] as const) {
     writeFileSync(join(root, name), text);
     recordArtifact(runId, { sourcePath: join(root, name), name, kind });
   }
@@ -211,7 +218,7 @@ test('batch end: a batch run whose ready check refused one issue gives that one 
 // The Shape run of builtin/full on issue n of o/a that ended done, its file step naming filed where given and an earlier step naming
 // earlier, settled by the watcher's end of a flow run (runs/ended.mts flowEnded).
 let shaped = 0;
-const shapeEnded = (n, filed, earlier, batch) => {
+const shapeEnded = (n: number, filed?: number[], earlier?: number[], batch?: { issues: number[]; hardFiles: number }) => {
   const runId = `flow-${Date.now()}-${(++shaped).toString(16).padStart(8, '0')}`;
   appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/shape', risk: 'routine', issue: n, pr: null, branch: `shape/${n}`, taskKeys: [`o/a#${n}`, ...(batch ? batch.issues.map((m) => `o/a#${m}`) : [])], ...(batch ? { batch } : {}), chainOf: 'builtin/full', next: ['builtin/implement-review'] });
   if (batch) {
@@ -230,7 +237,7 @@ const shapeEnded = (n, filed, earlier, batch) => {
   return runId;
 };
 // The open runs a chain's run started, as [issue, template, depth, chain, next].
-const followers = (parent) => openFlowRuns().filter((r) => r.parentRunId === parent).map((r) => [r.issue, r.template, r.chainDepth, r.chainOf, r.next]);
+const followers = (parent: string) => openFlowRuns().filter((r) => r.parentRunId === parent).map((r) => [r.issue, r.template, r.chainDepth, r.chainOf, r.next]);
 
 test('chain full runs shape then build: a start of builtin/full starts its Shape run with Implement with review to follow, and a done Shape run starts Implement with review on the same issue', () => withOrigin(() => {
   configure({ host: { maxWorkers: 2 }, repo: {} }, false);
