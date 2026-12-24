@@ -113,7 +113,7 @@ msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} round {Round} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} main {Checks on main} release {Last release} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Template} failure_rate {Failure rate} average {Average run time} clone {Clone} created_by {Created by} active {Active time} configuration {Configuration} other {{column}}}"
+msgstr "{column, select, check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} round {Round} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} main {Checks on main} release {Last release} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Template} failure_rate {Failure rate} average {Average run time} clone {Clone} created_by {Created by} active {Active time} configuration {Configuration} judge {Judge} shared_tasks {Tasks you both scored} agreement {Agrees with you} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -1665,7 +1665,7 @@ msgstr "Usage against the lines"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.meter"
-msgstr "{agent} account {account}: {window, select, fiveHour {5-hour window} other {7-day window}}"
+msgstr "{agent} account {account}: {window, select, fiveHour {5-hour window} sevenDay {7-day window} other {{window} window}}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.value"
@@ -1677,11 +1677,11 @@ msgstr "Account {account}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.window"
-msgstr "{window, select, fiveHour {5h} other {7d}}"
+msgstr "{window, select, fiveHour {5h} sevenDay {7d} other {{window}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.tag"
-msgstr "{tag, select, active {Active} other {At line}}"
+msgstr "{tag, select, active {Active} off {Off} other {At line}}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.resets"
@@ -1689,7 +1689,7 @@ msgstr "{when, select, null {No use in this window} other {Resets {when}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.none"
-msgstr "The watcher has read no usage yet."
+msgstr "No agent of your user config has an account to read."
 
 #. js-lingui-explicit-id
 msgid "ui.usage.chart"
@@ -1929,7 +1929,7 @@ msgstr "Key numbers"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.section"
-msgstr "{section, select, tokens {Tune and scorer tokens} rates {Pass rate per day by scorer} failed {Failed runs} causes {Ranked causes} mishaps {Causes by Seen lines} proposals {Proposals} unscored {Unscored tasks} other {{section}}}"
+msgstr "{section, select, tokens {Tune and scorer tokens} rates {Pass rate per day by scorer} failed {Failed runs} causes {Ranked causes} mishaps {Causes by Seen lines} proposals {Proposals} unscored {Unscored tasks} judges {How often each judge agrees with you} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.chart"
@@ -1949,7 +1949,7 @@ msgstr "local session"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.empty"
-msgstr "{section, select, rates {No rubric scorer graded a run in this window. CedarLoom grades a sample of the watcher's finished jobs with its rubric scorers.} failed {No graded run failed in this window.} causes {No ranked causes in this window. The kaizen skill ranks the causes of failed jobs, owner corrections and failed rubric scores, and files a proposal issue for each cause that recurs.} mishaps {No mishap has a Seen line yet. An agent logs a mishap under its cause when a job fails, the owner corrects it, a rule blocks its work or it wastes effort, and cedarloom mishaps lists the log by cause.} other {None.}}"
+msgstr "{section, select, rates {No rubric scorer graded a run in this window. CedarLoom grades a sample of the watcher's finished jobs with its rubric scorers.} failed {No graded run failed in this window.} judges {No judge scored a task yet.} causes {No ranked causes in this window. The kaizen skill ranks the causes of failed jobs, owner corrections and failed rubric scores, and files a proposal issue for each cause that recurs.} mishaps {No mishap has a Seen line yet. An agent logs a mishap under its cause when a job fails, the owner corrects it, a rule blocks its work or it wastes effort, and cedarloom mishaps lists the log by cause.} other {None.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.tab"
@@ -1998,6 +1998,46 @@ msgstr "Score picked ({count}, about {tokens} input tokens)"
 #. js-lingui-explicit-id
 msgid "ui.score.many.state"
 msgstr "{state, select, scoring {Scoring…} scored {Scored} failed {Not graded} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.owner-score.of"
+msgstr "Your score of {task}"
+
+#. js-lingui-explicit-id
+msgid "ui.owner-score.open"
+msgstr "Your score"
+
+#. js-lingui-explicit-id
+msgid "ui.owner-score.verdict"
+msgstr "{verdict, select, good {Good} usable {Usable} bad {Bad} other {{verdict}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.owner-score.reason"
+msgstr "{reason, select, right_result {Right result} too_much_code {Too much code} hard_to_read {Hard to read} asked_too_much {Asked too much} wrong_scope {Wrong scope} other {{reason}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.owner-score.note"
+msgstr "Note (optional)"
+
+#. js-lingui-explicit-id
+msgid "ui.owner-score.save"
+msgstr "Save reasons and note"
+
+#. js-lingui-explicit-id
+msgid "ui.owner-score.kept"
+msgstr "Saved"
+
+#. js-lingui-explicit-id
+msgid "ui.owner-score.wrong"
+msgstr "The judge was wrong"
+
+#. js-lingui-explicit-id
+msgid "ui.owner-score.was-wrong"
+msgstr "You said the judge was wrong"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.too-few"
+msgstr "too few to say"
 
 #. js-lingui-explicit-id
 msgid "ui.score.open"
@@ -2404,12 +2444,8 @@ msgid "ui.top.start"
 msgstr "Start"
 
 #. js-lingui-explicit-id
-msgid "ui.top.usage"
-msgstr "{name} 5h {five} · 7d {week}"
-
-#. js-lingui-explicit-id
 msgid "ui.top.free"
-msgstr "{name} {until, select, no {OK} near {near limit} limited {limited} other {limited until {until}}}"
+msgstr "{name} {until, select, no {OK} near {near limit} limited {limited} keys {pays per use} unknown {has no usage reading} other {limited until {until}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.top.bell"
@@ -4366,6 +4402,14 @@ msgstr "Not known"
 #. js-lingui-explicit-id
 msgid "ui.pull.tile"
 msgstr "{tile, select, follow_ups {Follow-ups} cost {Cost so far (estimate)} cost_running {Without the worker running now} score {Score} score_open {Given once it is merged or closed} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.no-windows"
+msgstr "{why, select, api_key {API key: pays per use, without a usage limit} no_credentials {Not signed in, so there is no usage to read} relogin_required {Needs a new sign-in before its usage can be read} other {Gives no usage reading}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.read"
+msgstr "Read {when}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.health-title"

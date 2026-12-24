@@ -164,6 +164,7 @@ writeFileSync(triggerFile, JSON.stringify({ enabled: true, trigger: 'schedule', 
 // Once online (the pr rows), it also answers for pull request #10.
 const { host } = fakeHost(home, (capability, operation, repo, args, data) => {
   if (operation === 'defaultBranch') return { name: 'main', head: null, files: args[1].map(() => null) };
+  if (operation === 'projectFacts') return args[0].map((name) => ({ release: { tag: 'v1.0.0', published: '2026-12-01T10:00:00Z', url: `https://github.com/${name}/releases/tag/v1.0.0` }, unreleased: 3, defaultBranch: 'main', checks: 'SUCCESS' }));
   if (!data.online) return undefined;
   const pr = { number: 10, url: `https://github.com/${repo}/pull/10`, state: 'OPEN', title: 'feat: a widget', author: { login: 'me' }, headRefName: 'feat/1-widget', headRefOid: 'abc', baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: 'CLEAN', reviewDecision: '', createdAt: '2026-01-01T00:00:00Z', closedAt: null, mergedAt: null };
   if (operation === 'openPullRequests') return args[0].map(() => ({ count: 1, prs: [{ ...pr, checks: [] }], head: null }));
@@ -212,13 +213,13 @@ const DOCUMENTS = [
   ['report', () => ['report', '--json', '--since', '7d']],
   ['doctor', () => ['doctor', '--json'], 1],
   ['usage', () => ['usage', '--json']],
-  ['usage-since', () => ['usage', '--json', '--since', '24h']],
-  ['accounts', () => ['accounts', '--json']],
+  ['accounts-since', () => ['accounts', '--json', '--since', '24h']],
   ['status', () => ['status', '--json'], 1],
   ['resources', () => ['resources', '--json']],
   ['resources-since', () => ['resources', '--json', '--since', '24h']],
   ['watch-list', () => ['watch', 'list', '--json']],
   ['project', () => ['project', REPO, '--json']],
+  ['project-list', () => ['project', '--json']],
   ['logs', () => ['logs', '--json', '--since', '7d', '--level', 'info', '-n', '50']],
   ['choices', () => ['choices', '--json', '--since', '7d']],
   ['history', () => ['history', '--json', '--since', '7d']],
@@ -283,7 +284,7 @@ for (const [name, args, status = 0] of DOCUMENTS) {
     const fits = schema(name);
     assert.ok(fits(JSON.parse(out.stdout)), `cedarloom ${argv.join(' ')}: ${ajv.errorsText(fits.errors)}`);
     // An unreadable journal still fits, with no run, gate or verdict in it to check.
-    if (name === 'accounts') assert.deepEqual(JSON.parse(out.stdout).agents.find((h) => h.agent === 'claude').accounts.map((a) => a.id), ['1']);
+    if (name === 'accounts-since') assert.deepEqual(JSON.parse(out.stdout).agents.find((h) => h.agent === 'claude').accounts.map((a) => a.id), ['1']);
     if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.risk, r.step, Object.keys(r.gates)]).sort(), [['b3', 'routine', 'build', []], ['flow-30', 'routine', null, [`owner-${head}`]]]);
     // A valid and an invalid template both fit: the schema takes either entry.
     if (name === 'flow-list') assert.deepEqual(JSON.parse(out.stdout).templates.filter((t) => t.layer === 'user').map((t) => [t.id, 'error' in t]), [['broken', true], ['triage', false]]);

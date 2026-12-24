@@ -1,4 +1,4 @@
-import { ProposalList } from '@cedarloom/core';
+import { ProposalList, RubricScores } from '@cedarloom/core';
 import { expect, type Locator, type Page, type Request, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
@@ -89,12 +89,13 @@ const expectKaizenScores = async (page: Page, panel: Locator): Promise<void> => 
   await expect(panel.getByRole('listitem').filter({ hasText: 'Proposals' })).toHaveText('Proposals2');
   await expect(panel.getByRole('listitem').filter({ hasText: 'Open issues' })).toHaveText('Open issues1');
   await expect(panel.getByRole('listitem').filter({ hasText: 'Closed issues' })).toHaveText('Closed issues1');
-  await expect(table(2).locator('td:first-child')).toHaveText([
+  await expect(table(2)).toHaveText(['claude sonnet1275%', 'codex gpt-63too few to say']);
+  await expect(table(3).locator('td:first-child')).toHaveText([
     'gate skipped before push',
     'repeated failing command',
     'unchanged files reread',
   ]);
-  await expect(table(2).nth(0).getByRole('link', { name: '#1310 open' })).toHaveAttribute(
+  await expect(table(3).nth(0).getByRole('link', { name: '#1310 open' })).toHaveAttribute(
     'href',
     'https://github.com/acme/kaizen/issues/1310',
   );
@@ -358,4 +359,30 @@ test('choices view: newest first with level and risk, kept by risk and level, an
   await panel.getByRole('combobox', { name: 'Window' }).selectOption('Last 24 hours');
   await expect(panel).toContainText('No choice was made for you in this window that the risk, level and filter keep.');
   await accessibleInBoth(page);
+});
+
+test('kaizen: "The judge was wrong" on a judge\'s row keeps that verdict, and the row says so', async ({ page }) => {
+  const sent: unknown[] = [];
+  const scores = RubricScores.parse(recordedRead('scores.json'));
+  const [first, ...others] = scores.failed;
+  const corrected = { ...scores, failed: [{ ...first, wrong: true }, ...others] };
+  const panel = page.getByRole('main');
+  await viewWith(
+    page,
+    {
+      ...kaizenAnswers,
+      'GET /api/scores': () => [200, sent.length === 0 ? scores : corrected],
+      'POST /api/score/wrong': (request) => {
+        sent.push(request.postDataJSON());
+        return [200, { output: 'kept' }];
+      },
+    },
+    '/kaizen',
+  );
+  const row = panel.getByRole('row', { name: /acme\/app#42/ });
+  await row.getByRole('button', { name: 'The judge was wrong' }).click();
+  await expect(row).toContainText('You said the judge was wrong');
+  expect(sent).toEqual([{ job: 'acme-app-42-1', scorer: 'efficiency' }]);
+  // A local session has no job to name.
+  await expect(panel.getByRole('row', { name: /local session/ }).getByRole('button')).toHaveCount(0);
 });

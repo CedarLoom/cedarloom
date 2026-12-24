@@ -5,7 +5,7 @@ import { Health } from './health.tsx';
 import { Logs } from './logs.tsx';
 import { text } from './message.ts';
 import { ResourcesView } from './resources.tsx';
-import { useUsage } from './usage-lines.tsx';
+import { useAccounts } from './use-accounts.ts';
 import { ViewTabs } from './view-tabs.tsx';
 
 /**
@@ -14,7 +14,7 @@ import { ViewTabs } from './view-tabs.tsx';
  */
 export const HealthTabs = ({ client }: { client: Api }): ReactNode => {
   // The server keeps the usage readings it is asked for, so the chart's day has no gap while Logs is open.
-  useUsage(client);
+  useAccounts(client);
   return (
     <ViewTabs
       tabs={['overview', 'resources', 'logs']}

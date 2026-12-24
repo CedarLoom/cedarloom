@@ -55,14 +55,16 @@ const documents: [string, string, () => unknown][] = [
     'triggers-remove',
     'triggers-run',
     'triggers-test',
-    'usage',
     'watch-list',
   ].map((name): [string, string, () => unknown] => [`${name}.json`, name, () => fixture(`${name}.json`)]),
   ['pr-list.json', 'pr', () => fixture('pr-list.json')],
+  ['project-list.json', 'project-list', () => fixture('project-list.json')],
   ['config-show-full.json', 'config-show', () => fixture('config-show-full.json')],
   ['proposals.json', 'proposals-list', () => fixture('proposals.json')],
   ['bench-add.json', 'bench-add-dry-run', () => fixture('bench-add.json')],
   ['score-estimate.json', 'score-dry-run', () => fixture('score-estimate.json')],
+  // accounts --json --since: the recorded reading alone, with no reading before it.
+  ['accounts.json', 'accounts-since', () => ({ ...fixture('accounts.json'), past: [] })],
   // resources --json --since: the fake command prints the current document with the recorded past.
   [
     'resources.json with resources-past.json',

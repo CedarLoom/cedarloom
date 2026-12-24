@@ -10,6 +10,7 @@ import {
   accessibleInBoth,
   endedOverview,
   homeTasks,
+  polled,
   postedPaths,
 } from './fixtures.ts';
 
@@ -41,7 +42,7 @@ const WATCHER_STOPPED_TEXT =
 // The overview of a watcher with process `pid`.
 const withPid = (pid: number) => ({ ...overview, health: { ...overview.health, pid } });
 
-test('the home view states what needs you, shows the watcher and keeps it while it asks again a minute later', async ({
+test('the home view states what needs you, shows the watcher and keeps it while it asks again after a poll', async ({
   page,
 }) => {
   // Twelve minutes after the last poll, two more than the threshold.
@@ -83,7 +84,10 @@ test('the home view states what needs you, shows the watcher and keeps it while 
   await expect(panel).toContainText('not picked: blocked by acme/app#12');
   await accessibleInBoth(page);
   await expectProblemCards(attention);
-  await page.clock.runFor(60_000);
+  // Without a poll it reads nothing again.
+  await page.clock.runFor(61_000);
+  expect(asked).toBe(1);
+  await polled(page);
   await expect.poll(() => asked).toBe(2);
   // While the second answer is open, the first stays and no loader shows.
   await expect(panel).toContainText('4242');
@@ -246,7 +250,7 @@ test('the home view pauses in a hidden tab and asks again once it shows', async 
   const panel = page.getByRole('main');
   await expect(panel).toContainText('4242');
   await hide(true);
-  await page.clock.runFor(61_000);
+  await polled(page);
   await hide(false);
   await expect(panel).toContainText('5555');
 });

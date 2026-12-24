@@ -25,6 +25,7 @@ const hoursAgo = (hours: number): string => new Date(NOW - hours * 3_600_000).to
 const pullBase = { checks: 'pending', botChecks: [], mergeState: 'blocked', review: null, watcher: null };
 const overview: Schemas['WatcherOverview'] = {
   since: hoursAgo(24),
+  reads: [],
   health: {
     running: true,
     pid: 4242,
@@ -307,7 +308,7 @@ it('board matrix: renders a row per repository, all five state columns, legend t
   expect(data.next?.url).toBe('https://github.com/acme/app/issues/25');
   expect(boardRefs(overview, queue, [])).toContain('acme/cedarloom');
 
-  const html = await renderBoard({ overview, queue, todo: { steps: [], findings: [] } });
+  const html = await renderBoard({ overview, queue, todo: { steps: [], reads: [], findings: [] } });
   expect(html).toContain('role="table"');
   expect(html).toContain('aria-label="Tasks by repository and state"');
   expect(html).toContain('Repository');
@@ -514,7 +515,7 @@ it('board matrix hold: a queued task carries the logins it is assigned to and wh
 it('board last read once: prints the last read notice once even when overview and owner steps both come from memory', async () => {
   const threeMinutesAgo = NOW - 3 * 60_000;
   const html = await renderBoard(
-    { overview, queue, todo: { steps: [], findings: [] } },
+    { overview, queue, todo: { steps: [], reads: [], findings: [] } },
     { overview: threeMinutesAgo, todo: threeMinutesAgo },
   );
   expect(html.match(/From the last read,/g)).toHaveLength(1);
