@@ -13,11 +13,11 @@ Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(ro
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/a': {} } } }));
 
-// gh for issue #7 of o/a, open, its labels in labels.json, and its pull request #8, whose added labels it keeps in pr-labels: it keeps each comment posted in comments.jsonl and lists them, and fails each
+// gh for issue #7 of o/a, open, its labels in labels.json, the pull requests that close it in closed-by.json, and its pull request #8, whose added labels it keeps in pr-labels: it keeps each comment posted in comments.jsonl and lists them, and fails each
 // call that adds a label with HTTP 502 while the file down exists.
 const bin = join(root, 'bin');
 mkdirSync(bin);
-const labels = join(root, 'labels.json'), posted = join(root, 'comments.jsonl'), down = join(root, 'down'), prLabels = join(root, 'pr-labels'), prPosted = join(root, 'pr-comments');
+const labels = join(root, 'labels.json'), posted = join(root, 'comments.jsonl'), down = join(root, 'down'), prLabels = join(root, 'pr-labels'), prPosted = join(root, 'pr-comments'), closedBy = join(root, 'closed-by.json');
 writeFileSync(labels, JSON.stringify(['cl:session', 'cl:ready-for-agent']));
 writeFileSync(join(bin, 'gh'), `#!/usr/bin/env node
 const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('node:fs');
@@ -40,12 +40,28 @@ if (args[0] === 'issue' && args[1] === 'comment') { appendFileSync(${JSON.string
 if (line.startsWith('api repos/o/a/issues/7/comments')) { process.stdout.write(existsSync(${JSON.stringify(posted)}) ? readFileSync(${JSON.stringify(posted)}, 'utf8') : ''); process.exit(0); }
 if (args[0] === 'pr' && args[1] === 'comment') { appendFileSync(${JSON.stringify(prPosted)}, readFileSync(0, 'utf8') + '\\n'); process.exit(0); }
 if (args[0] === 'api' && args[1] === 'graphql' && line.includes('defaultBranchRef')) { console.log(JSON.stringify({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: '1'.repeat(40), statusCheckRollup: { state: 'SUCCESS' } } }, f0: null, f1: null, f2: null, f3: null } } })); process.exit(0); }
-if (args[0] === 'api' && args[1] === 'graphql') { console.log(JSON.stringify({ data: { repository: { issue: { state: 'OPEN', labels: { nodes: has.map((name) => ({ name })) }, closedByPullRequestsReferences: { nodes: [] } } } } })); process.exit(0); }
+if (args[0] === 'api' && args[1] === 'graphql') { console.log(JSON.stringify({ data: { repository: { issue: { state: 'OPEN', labels: { nodes: has.map((name) => ({ name })) }, closedByPullRequestsReferences: { nodes: existsSync(${JSON.stringify(closedBy)}) ? JSON.parse(readFileSync(${JSON.stringify(closedBy)}, 'utf8')) : [] } } } } })); process.exit(0); }
+if (path.includes('/git/matching-refs/')) { console.log('[]'); process.exit(0); }
+if (args[0] === 'pr' && args[1] === 'view') { console.log(JSON.stringify({ number: 8, url: 'https://github.com/o/a/pull/8', state: 'OPEN', author: { login: 'me' }, headRefName: 'feat/7-v', headRefOid: 'd'.repeat(40), baseRefName: 'main', isCrossRepository: false, labels: [], statusCheckRollup: [] })); process.exit(0); }
 `, { mode: 0o755 });
 process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 
 const { flowEnded, flowHooks, settleFlowRuns } = await import('../src/issues.mts');
 const { appendEvent, readJournal, recordArtifact, reduceRun } = await import('@cedarloom/flow/journal');
+const { CANCELLED } = await import('../src/runs/facts.mts');
+// A run of issue 7 that ended with outcome, on a tracker without its earlier comments and labels.
+const ended = (runId: string, outcome: string, { reason, more = {}, before = [] }: { reason?: string; more?: object; before?: Parameters<typeof appendEvent>[1][] } = {}) => {
+  writeFileSync(labels, JSON.stringify(['cl:session', 'cl:ready-for-agent']));
+  for (const file of [posted, prLabels, closedBy]) rmSync(file, { force: true });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'routine', issue: 7, pr: null, branch: 'feat/7-v', taskKeys: ['o/a#7'], ...more });
+  for (const event of before) appendEvent(runId, event);
+  const state = () => reduceRun(runId, readJournal(runId).events);
+  flowHooks.ending(state());
+  appendEvent(runId, { event: 'run.ended', outcome, ...(reason === undefined ? {} : { reason }) });
+  return state();
+};
+const labelled = () => JSON.parse(readFileSync(labels, 'utf8'));
+const recorded = () => Object.keys(JSON.parse(readFileSync(join(dir, 'unsettled.json'), 'utf8')));
 
 test('flow run settle: a flow run end whose tracker call fails settles its issue on a later poll, with one owner comment', () => {
   const runId = 'flow-settle-7';
@@ -124,4 +140,37 @@ test('flow run at needsHuman never: a run without a pull request leaves its queu
   appendEvent(escalated, { event: 'run.ended', outcome: 'escalated', reason: 'fix rounds spent' });
   flowEnded(reduceRun(escalated, readJournal(escalated).events));
   assert.deepEqual([existsSync(prLabels), readFileSync(prPosted, 'utf8').startsWith('CedarLoom took (needsHuman never):')], [false, true]);
+});
+
+test('flow run end cut off: an issue run a stop cut off before its settlement goes to its owner on the next poll, and a settled one leaves no record', () => {
+  ended('flow-cut-7', 'failed');
+  settleFlowRuns();
+  assert.deepEqual([labelled(), recorded()], [['cl:needs-human'], []]);
+  flowEnded(ended('flow-whole-7', 'done'));
+  assert.deepEqual([labelled(), recorded()], [[], []]);
+});
+
+test('flow run of a reopened issue: a failed run goes to its owner though a pull request that closed the issue merged before, and one with an open pull request does not', () => {
+  for (const [state, wants] of [['MERGED', ['cl:needs-human']], ['OPEN', []]] as const) {
+    const run = ended(`flow-reopened-${state.toLowerCase()}`, 'failed');
+    writeFileSync(closedBy, JSON.stringify([{ number: 5, state, isCrossRepository: false, headRefName: 'feat/7-old' }]));
+    flowEnded(run);
+    assert.deepEqual(labelled(), wants, state);
+  }
+});
+
+test('flow run of a chain: one whose worker stalled goes to its owner, as a retry would start the default flow; one of no chain is retried', (t) => {
+  const config = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), watch: { repos: { 'o/a': { needsHuman: 'elevated' } } } }));
+  t.after(() => writeFileSync(config, before));
+  const stalled = [{ event: 'step.started', step: 'build', kind: 'skill' }, { event: 'step.ended', step: 'build', outcome: 'failed', transition: 'fail', failure: 'stalled' }] as Parameters<typeof appendEvent>[1][];
+  flowEnded(ended('flow-alone-7', 'failed', { before: stalled }));
+  assert.deepEqual(labelled(), ['cl:ready-for-agent']);
+  flowEnded(ended('flow-chained-7', 'failed', { before: stalled, more: { chainOf: 'builtin/full' } }));
+  assert.deepEqual(labelled(), ['cl:needs-human']);
+});
+
+test('flow run cancelled: its open pull request goes to its owner', () => {
+  flowEnded(ended('flow-cancelled-7', 'stopped', { reason: CANCELLED, before: [{ event: 'pr.pushed', pr: 8, headSha: 'd'.repeat(40) }] }));
+  assert.equal(readFileSync(prLabels, 'utf8').trim(), 'labels[]=cl:needs-human');
 });

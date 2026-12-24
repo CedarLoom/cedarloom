@@ -96,7 +96,7 @@ async function execStaticScript(
 // with the last line it wrote, or why it did not end; one that changed the worktree fails, naming the change, and so does one whose
 // worktree cannot be read before it runs (a worker left a git config hookFreeGit refuses, say), which then does not run.
 // keep: a later command step names the step's output, which the run then keeps (recordOutput).
-export async function runScript(runId: string, state: RunState, step: Extract<LeafFlowStep, { kind: 'script' }>, tree: string, place: Place, keep: boolean): Promise<{ outcome: TransitionOutcome; output?: unknown }> {
+export async function runScript(runId: string, state: RunState, step: Extract<LeafFlowStep, { kind: 'script' }>, tree: string, place: Place, keep: boolean): Promise<{ outcome: TransitionOutcome; output?: unknown } | typeof STEP_PENDING> {
   if (step.run !== undefined) return runCommand(runId, state, step, tree, place, keep);
   const desc = resolveStaticScript(step.script);
   let before: WorktreeSnapshot;
@@ -142,6 +142,11 @@ export async function runScript(runId: string, state: RunState, step: Extract<Le
     } finally { rmSync(tmp, { recursive: true, force: true }); }
   } else {
     ({ status, said, printed } = await (step.script === 'stale-check' ? staleCheck(runId, state, step.id, tree) : execStaticScript(desc, step, contextArgs(state, desc.context), tree, own)));
+    // A call of the stale check that failed says nothing of the work: the step tries it again, as the check before a push does (staleWork).
+    if (step.script === 'stale-check' && status !== 0 && status !== 1 && status !== 3) {
+      log(`${state.repo} flow run ${runId} step ${step.id}: its ticket not checked for stale work, tried again next poll: ${said}`, 'warn');
+      return STEP_PENDING;
+    }
   }
   if (keep && printed !== null) recordOutput(runId, state, step.id, place, printed);
   try { verifyWriteAccess(tree, 'read-only', before); } catch (e) {
