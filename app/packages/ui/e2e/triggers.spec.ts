@@ -111,7 +111,7 @@ test('the Triggers page shows and edits the state and flow of each shipped trigg
   await expect(redMain).toContainText('Set by the local config');
   await inBothSchemes(page, 'triggers');
   // The CLI starts red-main and alerts by hand for no one.
-  const runNow = { name: 'Run now' };
+  const runNow = { name: 'Try it now' };
   await expect(redMain.getByRole('button', runNow)).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'alerts' }).getByRole('button', runNow)).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'maintain' }).getByRole('button', runNow)).toHaveCount(1);
@@ -127,4 +127,66 @@ test('the Triggers page shows and edits the state and flow of each shipped trigg
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(form).toHaveCount(0);
   expect(puts).toEqual([{ scope: 'local', enabled: false, flow: 'quick-fix', activeHours: '08:00-20:00' }]);
+});
+
+test('the trigger form asks when first, then saves one instruction as a flow of one step with its trigger', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const sent: { path: string; body: unknown }[] = [];
+  const kept = (path: string, answer: unknown) => (request: { postDataJSON: () => unknown }) => {
+    sent.push({ path, body: request.postDataJSON() });
+    return [200, answer] as [number, unknown];
+  };
+  const hash = '1'.repeat(64);
+  await viewWith(
+    page,
+    {
+      ...answers,
+      'GET /api/flows/catalog': () => [200, recordedRead('flow-catalog.json')],
+      'POST /api/triggers/preview': () => [
+        200,
+        {
+          repo: 'acme/app',
+          trigger: 'pr.opened',
+          state: false,
+          since: null,
+          matches: [],
+          nextDue: null,
+          mergesLeft: null,
+        },
+      ],
+      'POST /api/flows/save': kept('save', { id: 'x1', file: '/x', previousPlanHash: null, planHash: hash }),
+      'PUT /api/triggers/greet': kept('put', { repo: 'acme/app', triggers: TRIGGERS }),
+      'POST /api/triggers/greet/run': kept('run', {
+        name: 'greet',
+        repo: 'acme/app',
+        started: true,
+        runId: 'flow-1',
+        flow: 'x1',
+        step: null,
+        cursor: null,
+      }),
+    },
+    '/triggers?clone=acme/app',
+  );
+  await page.getByRole('button', { name: 'Add trigger' }).click();
+  const form = page.getByRole('dialog', { name: 'Add trigger' });
+  await expect(form.getByLabel('Step')).toHaveCount(0);
+  await form.getByText('When something happens').click();
+  await form.getByRole('combobox', { name: 'Event' }).click();
+  await page.getByRole('option', { name: /^pr\.opened/ }).click();
+  await form.getByText('One skill').click();
+  await inBothSchemes(page, 'trigger-skill');
+  await form.getByText('One instruction').click();
+  await form.getByLabel('Instruction', { exact: false }).last().fill('Say what the change does.');
+  await form.getByLabel('Name').fill('greet');
+  await form.getByRole('button', { name: 'Try it now' }).click();
+  expect(sent).toEqual([]);
+  await form.getByRole('group', { name: 'Try trigger greet' }).getByRole('button', { name: 'Try it now' }).click();
+  await expect(page.getByText('Started run flow-1.')).toBeVisible();
+  expect(sent.map((s) => s.path)).toEqual(['save', 'put', 'run']);
+  const id = expect.stringMatching(/^trigger-greet-[0-9a-f]{8}$/) as unknown;
+  expect(sent[0]?.body).toMatchObject({ scope: 'user', expect: 'none', template: { id } });
+  expect(sent[1]?.body).toMatchObject({ scope: 'user', enabled: true, trigger: 'pr.opened', flow: id });
 });

@@ -1,6 +1,6 @@
 import './triggers.css';
 import { type ConfigScope, triggerOverride } from '@cedarloom/core';
-import { Anchor, Box, Button, Code, Group, Paper, Stack, Switch, Text, Title } from '@mantine/core';
+import { Anchor, Box, Button, Checkbox, Code, Group, Paper, Stack, Switch, Text, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -23,6 +23,7 @@ import {
   formatFilter,
   formatWindow,
   removeTrigger,
+  replacedStep,
   runsByHand,
   runTrigger,
   saveTrigger,
@@ -38,6 +39,7 @@ import {
   triggersQueryKey,
 } from './trigger-draft.ts';
 import { type FieldError, TriggerModal, useEvents } from './trigger-modal.tsx';
+import { deleteStep, isStepFlow, newStepFlowId, readStep, type ReadStep, saveStep } from './trigger-step.ts';
 import type { TriggersSearch } from './view-search.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 
@@ -48,6 +50,21 @@ const feedbackOf = <T,>(
   res: { ok: true; data: T } | { ok: false; error: string },
   done: (data: T) => Feedback,
 ): Feedback => (res.ok ? done(res.data) : { tone: 'bad', message: res.error });
+
+const startedFeedback = ({ runId }: { runId: string }): Feedback => ({
+  tone: 'ok',
+  message: text('ui.triggers.run-started', { runId }),
+});
+
+const FeedbackLine = ({ feedback }: { feedback: Feedback }): ReactNode => (
+  <div className="triggers-status" role="status">
+    {feedback !== null && (
+      <Text size="xs" c={feedback.tone === 'bad' ? 'red' : 'dimmed'}>
+        {feedback.message}
+      </Text>
+    )}
+  </div>
+);
 
 const TriggerCloneChoice = ({
   watched,
@@ -100,6 +117,8 @@ interface CardProps {
   onEdit: (row: TriggerRow, sets: TriggerSets | null) => void;
   onDuplicate: (row: TriggerRow) => void;
   onChanged: () => void;
+  // Shows a result above the list, where the card it is about may be gone.
+  onNotice: (notice: Feedback) => void;
 }
 
 const dryRunFeedback = (d: { wouldRun: boolean; readyChecks: number; reasons: string[] }): Feedback => ({
@@ -109,10 +128,10 @@ const dryRunFeedback = (d: { wouldRun: boolean; readyChecks: number; reasons: st
     : text('ui.triggers.test-blocked', { reasons: d.reasons.join('; ') }),
 });
 
-const useCardActions = ({ client, clone, scope, row, onChanged }: CardProps) => {
+const useCardActions = ({ client, clone, scope, row, onChanged, onNotice }: CardProps) => {
   const [busy, setBusy] = useState<'toggle' | 'test' | 'run' | 'delete' | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<'delete' | 'run' | null>(null);
   const runToggle = async (enabled: boolean): Promise<void> => {
     setBusy('toggle');
     setFeedback(null);
@@ -138,18 +157,21 @@ const useCardActions = ({ client, clone, scope, row, onChanged }: CardProps) => 
     setFeedback(null);
     const res = await runTrigger(client, clone, row.name);
     setBusy(null);
-    setFeedback(feedbackOf(res, ({ runId }) => ({ tone: 'ok', message: text('ui.triggers.run-started', { runId }) })));
+    setConfirming(null);
+    setFeedback(feedbackOf(res, startedFeedback));
     if (res.ok) onChanged();
   };
   // Deletes the entry of the layer the card names; where a lower layer still sets the trigger, the card stays, naming that layer.
-  // A default trigger no layer changed has none, and its card shows no Delete button.
-  const runDelete = async (): Promise<void> => {
+  // A default trigger no layer changed has none, and its card shows no Delete button. withStep: its one-step flow goes too.
+  const runDelete = async (withStep: boolean): Promise<void> => {
     if (row.layer === 'default') return;
     setBusy('delete');
     setFeedback(null);
     const res = await removeTrigger(client, clone, row.name, row.layer);
+    const kept = res.ok && withStep ? await deleteStep(client, clone, row.flow) : null;
     setBusy(null);
-    setConfirming(false);
+    setConfirming(null);
+    if (kept !== null) onNotice({ tone: 'bad', message: kept });
     const { layer } = row;
     setFeedback(
       feedbackOf(res, () => ({ tone: 'ok', message: text('ui.triggers.deleted', { name: row.name, layer }) })),
@@ -180,7 +202,7 @@ const CardTitle = ({ id, row }: { id: string; row: TriggerRow }): ReactNode => (
   </Group>
 );
 
-// Test and Run now, which need the clone the trigger runs in; Run now only where the CLI starts the trigger by hand.
+// Test and Try it now, which need the clone the trigger runs in; Try it now only where the CLI starts the trigger by hand.
 const DryRunButtons = ({
   hasClone,
   byHand,
@@ -204,9 +226,8 @@ const DryRunButtons = ({
       <Button
         size="compact-xs"
         variant="default"
-        disabled={!hasClone || actions.busy !== null}
-        loading={actions.busy === 'run'}
-        onClick={() => void actions.runNow()}
+        disabled={!hasClone || actions.busy !== null || actions.confirming !== null}
+        onClick={() => actions.setConfirming('run')}
       >
         {text('ui.triggers.action.run')}
       </Button>
@@ -270,8 +291,8 @@ const DeleteButton = ({
     size="compact-xs"
     variant="default"
     color="red"
-    disabled={actions.busy !== null || actions.confirming || !(hasClone || row.layer === 'user')}
-    onClick={() => actions.setConfirming(true)}
+    disabled={actions.busy !== null || actions.confirming !== null || !(hasClone || row.layer === 'user')}
+    onClick={() => actions.setConfirming('delete')}
   >
     {text('ui.triggers.action.delete')}
   </Button>
@@ -328,10 +349,55 @@ const CardGrid = ({ row, clone, scope, sets }: Pick<CardProps, 'row' | 'clone' |
   );
 };
 
+// Asks before the trigger's entry goes, and offers to delete the one-step flow with it, where the same layer names both.
+const DeleteConfirm = ({
+  row,
+  actions,
+}: {
+  row: TriggerRow;
+  actions: ReturnType<typeof useCardActions>;
+}): ReactNode => {
+  const own = isStepFlow(row.flow) && row.flowLayer === row.layer;
+  const [withStep, setWithStep] = useState(own);
+  return (
+    <ConfirmBox
+      label={text('ui.triggers.delete-label', { name: row.name })}
+      prompt={text('ui.triggers.delete-prompt', { name: row.name, layer: row.layer })}
+      sending={actions.busy === 'delete'}
+      confirmLabel={text('ui.triggers.action.delete')}
+      onConfirm={() => void actions.runDelete(withStep)}
+      onCancel={() => actions.setConfirming(null)}
+    >
+      {own && (
+        <Checkbox
+          label={text('ui.triggers.delete-flow', { flow: row.flowName ?? row.flow })}
+          description={text('ui.triggers.delete-flow-hint')}
+          checked={withStep}
+          disabled={actions.busy !== null}
+          onChange={(e) => setWithStep(e.currentTarget.checked)}
+        />
+      )}
+    </ConfirmBox>
+  );
+};
+
+const RunConfirm = ({ row, actions }: { row: TriggerRow; actions: ReturnType<typeof useCardActions> }): ReactNode => (
+  <ConfirmBox
+    label={text('ui.triggers.try-label', { name: row.name })}
+    prompt={text('ui.triggers.try-prompt')}
+    sending={actions.busy === 'run'}
+    confirmLabel={text('ui.triggers.action.run')}
+    onConfirm={() => void actions.runNow()}
+    onCancel={() => actions.setConfirming(null)}
+  >
+    {null}
+  </ConfirmBox>
+);
+
 const TriggerCard = (props: CardProps): ReactNode => {
   const { clone, scope, row, sets, onEdit, onDuplicate } = props;
   const actions = useCardActions(props);
-  const { feedback, confirming, setConfirming, runDelete, busy } = actions;
+  const { feedback, confirming } = actions;
   const id = `trigger-card-${row.name}`;
   return (
     <Paper withBorder radius="md" p="md" role="group" aria-labelledby={id}>
@@ -349,30 +415,14 @@ const TriggerCard = (props: CardProps): ReactNode => {
           />
         </Group>
         <CardGrid row={row} clone={clone} scope={scope} sets={sets} />
-        {confirming && (
-          <ConfirmBox
-            label={text('ui.triggers.delete-label', { name: row.name })}
-            prompt={text('ui.triggers.delete-prompt', { name: row.name, layer: row.layer })}
-            sending={busy === 'delete'}
-            confirmLabel={text('ui.triggers.action.delete')}
-            onConfirm={() => void runDelete()}
-            onCancel={() => setConfirming(false)}
-          >
-            {null}
-          </ConfirmBox>
-        )}
+        {confirming === 'delete' && <DeleteConfirm row={row} actions={actions} />}
+        {confirming === 'run' && <RunConfirm row={row} actions={actions} />}
         {!row.supported && row.unsupportedReason !== null && (
           <Text size="xs" c="dimmed">
             {row.unsupportedReason}
           </Text>
         )}
-        <div className="triggers-status" role="status">
-          {feedback !== null && (
-            <Text size="xs" c={feedback.tone === 'bad' ? 'red' : 'dimmed'}>
-              {feedback.message}
-            </Text>
-          )}
-        </div>
+        <FeedbackLine feedback={feedback} />
       </Stack>
     </Paper>
   );
@@ -432,7 +482,27 @@ const prepareSubmit = (
   return { ok: false, error: { field: fieldOf(built.errorKey), message: text(built.errorKey) } };
 };
 
-const useTriggerEditor = (client: Api, clone: string | undefined) => {
+type Submitted = { ok: true } | { ok: false; error: string };
+
+// Writes the trigger, before it the flow of its one step, which goes back to what it was where the trigger is refused.
+const writeTrigger = async (
+  client: Api,
+  { clone, source }: Pick<EditorState, 'clone' | 'source'>,
+  draft: TriggerDraft,
+  { name, body }: { name: string; body: TriggerPutBody },
+): Promise<Submitted> => {
+  if (draft.run === 'flow' || body.scope === 'project') return saveTrigger(client, clone, name, body);
+  const before = replacedStep(draft, source);
+  const flow = before?.id ?? newStepFlowId(name);
+  const step = await saveStep(client, clone, flow, draft, before);
+  if (!step.ok) return step;
+  const res = await saveTrigger(client, clone, name, { ...body, flow });
+  if (res.ok) return res;
+  const left = await step.data.undo();
+  return { ok: false, error: left === null ? res.error : `${res.error} ${left}` };
+};
+
+const useTriggerEditor = (client: Api, clone: string | undefined, onNotice: (notice: Feedback) => void) => {
   const queries = useQueryClient();
   const [state, setState] = useState<EditorState>(EMPTY_EDITOR);
   const tokenRef = useRef(0);
@@ -440,12 +510,14 @@ const useTriggerEditor = (client: Api, clone: string | undefined) => {
   cloneRef.current = clone;
   const reset = () => {
     tokenRef.current += 1;
+    onNotice(null);
     setState(EMPTY_EDITOR);
   };
   useEffect(reset, [clone]);
   const refresh = () =>
-    ['triggers', 'settings'].forEach((read) => void queries.invalidateQueries({ queryKey: [read] }));
-  const submit = async (): Promise<void> => {
+    ['triggers', 'settings', 'flows'].forEach((read) => void queries.invalidateQueries({ queryKey: [read] }));
+  // Saves the draft, then with `run` starts the saved trigger once.
+  const submit = async (run: boolean): Promise<void> => {
     if (state.draft === null || state.busy) return;
     if (state.clone !== cloneRef.current) {
       reset();
@@ -459,14 +531,25 @@ const useTriggerEditor = (client: Api, clone: string | undefined) => {
     }
     const token = ++tokenRef.current;
     setState((s) => ({ ...s, busy: true, error: null }));
-    const res = await saveTrigger(client, owner, prepared.name, prepared.body);
-    if (tokenRef.current === token)
+    const res = await writeTrigger(client, state, state.draft, prepared);
+    const tried = res.ok && run ? await runTrigger(client, owner, prepared.name) : null;
+    if (tokenRef.current === token) {
       setState((s) => (res.ok ? EMPTY_EDITOR : { ...s, busy: false, error: { field: 'form', message: res.error } }));
+      // The form is gone once the trigger is saved, so its run's start or refusal shows above the list.
+      if (tried !== null) onNotice(feedbackOf(tried, startedFeedback));
+    }
     if (res.ok) refresh();
   };
-  const openWith = (initial: TriggerDraft, source: TriggerSource | null) => {
-    tokenRef.current += 1;
-    setState({ clone, draft: initial, source, byScope: { [initial.scope]: initial }, busy: false, error: null });
+  const openWith = (initial: TriggerDraft, source: TriggerSource | null, failed: string | null = null) => {
+    reset();
+    const error = failed === null ? null : { field: 'form' as const, message: failed };
+    setState({ clone, draft: initial, source, byScope: { [initial.scope]: initial }, busy: false, error });
+  };
+  // Opens the form of `row` once its one-step flow, if it runs one, is read; one that is not read shows as the flow it is, with why.
+  const openRow = async (row: TriggerRow, open: (own: ReadStep | null, failed: string | null) => void) => {
+    const token = ++tokenRef.current;
+    const read = await readStep(client, clone, row.flow);
+    if (tokenRef.current === token) open(read.ok ? read.data : null, read.ok ? null : read.error);
   };
   return {
     ...state,
@@ -474,9 +557,10 @@ const useTriggerEditor = (client: Api, clone: string | undefined) => {
       setState((s) => ({ ...s, draft: next, byScope: { ...s.byScope, [next.scope]: next } })),
     switchScope: (next: ConfigScope) => setState((s) => applyScope(s, next)),
     openNew: (flow: string | undefined, scope: ConfigScope) => openWith(emptyDraft(flow, scope), null),
-    openEdit: (source: TriggerSource, scope: ConfigScope) =>
-      openWith(draftFromRow(source.row, scope, source.sets), source),
-    openDuplicate: (row: TriggerRow, scope: ConfigScope) => openWith(duplicateDraft(row, scope), null),
+    openEdit: ({ row, sets }: Omit<TriggerSource, 'own'>, scope: ConfigScope) =>
+      void openRow(row, (own, failed) => openWith(draftFromRow(row, scope, sets, own), { row, sets, own }, failed)),
+    openDuplicate: (row: TriggerRow, scope: ConfigScope) =>
+      void openRow(row, (own, failed) => openWith(duplicateDraft(row, scope, own), null, failed)),
     close: reset,
     submit,
     refresh,
@@ -493,6 +577,7 @@ const TriggersListBody = ({
   onEdit,
   onDuplicate,
   onChanged,
+  onNotice,
 }: Omit<CardProps, 'row' | 'sets'> & {
   data: TriggerList;
   flow: string | undefined;
@@ -525,6 +610,7 @@ const TriggersListBody = ({
           onEdit={onEdit}
           onDuplicate={onDuplicate}
           onChanged={onChanged}
+          onNotice={onNotice}
         />
       ))}
     </Stack>
@@ -587,7 +673,8 @@ const useSets = (client: Api, clone: string | undefined) => {
 export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode => {
   const [scope, setScope] = useState<ConfigScope>('user');
   const effectiveScope: ConfigScope = search.clone === undefined ? 'user' : scope;
-  const editor = useTriggerEditor(client, search.clone);
+  const [notice, setNotice] = useState<Feedback>(null);
+  const editor = useTriggerEditor(client, search.clone, setNotice);
   // Asked for before the form opens, so the form shows its fields at once.
   useEvents({ client, clone: search.clone });
   const { setsOf, failed } = useSets(client, search.clone);
@@ -596,6 +683,7 @@ export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode 
       <TriggersToolbar watched={watched} search={search} onAdd={() => editor.openNew(search.flow, effectiveScope)} />
       <ScopePick repo={search.clone ?? null} scope={effectiveScope} pick={setScope} label={text('ui.agents.scopes')} />
       {failed !== null && <Failed message={failed} focus={false} />}
+      <FeedbackLine feedback={notice} />
       <Load
         queryKey={[...triggersQueryKey(search.clone)]}
         request={() => client.GET('/api/triggers', { params: { query: cloneQuery(search.clone) } })}
@@ -611,6 +699,7 @@ export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode 
             onEdit={(row, sets) => editor.openEdit({ row, sets }, effectiveScope)}
             onDuplicate={(row) => editor.openDuplicate(row, effectiveScope)}
             onChanged={editor.refresh}
+            onNotice={setNotice}
           />
         )}
       </Load>
@@ -625,7 +714,8 @@ export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode 
         onChange={editor.setDraft}
         onScope={editor.switchScope}
         onClose={editor.close}
-        onSave={() => void editor.submit()}
+        onSave={() => void editor.submit(false)}
+        onTry={() => void editor.submit(true)}
       />
     </Stack>
   );

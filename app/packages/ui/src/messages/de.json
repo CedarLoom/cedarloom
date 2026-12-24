@@ -1756,6 +1756,7 @@
       ", ",
       ["checks", "plural", { "one": ["#", " Erweiterungsprüfung"], "other": ["#", " Erweiterungsprüfungen"] }]
     ],
+    "ui.flows.of-triggers": ["Von Triggern angelegt"],
     "ui.flows.outline.invalid": ["Ungültig"],
     "ui.flows.palette.add": ["Schritt ", ["kind"], " hinzufügen: auf die Fläche ziehen oder Eingabe drücken"],
     "ui.flows.palette.control": ["Steuerung"],
@@ -3685,13 +3686,17 @@
     "ui.triggers.action.delete": ["Löschen"],
     "ui.triggers.action.duplicate": ["Duplizieren"],
     "ui.triggers.action.edit": ["Bearbeiten"],
-    "ui.triggers.action.run": ["Jetzt starten"],
+    "ui.triggers.action.run": ["Jetzt ausprobieren"],
     "ui.triggers.action.test": ["Testen"],
     "ui.triggers.back-to-flows": ["Zurück zu Flows"],
     "ui.triggers.builtin": ["Eingebaut"],
     "ui.triggers.clear-filter": ["Alle Auslöser anzeigen"],
     "ui.triggers.clone-hint": [
       "Es werden nur Auslöser der Benutzerebene angezeigt. Wählen Sie einen überwachten Repository-Klon, um Überschreibungen zu sehen, zu testen oder sofort zu starten."
+    ],
+    "ui.triggers.delete-flow": ["Auch den Flow mit einem Schritt löschen: ", ["flow"]],
+    "ui.triggers.delete-flow-hint": [
+      "Ein noch offener Lauf davon endet dann als fehlgeschlagen. Ein Flow, den noch etwas verwendet, bleibt."
     ],
     "ui.triggers.delete-label": ["Trigger ", ["name"], " löschen"],
     "ui.triggers.delete-prompt": [
@@ -3737,11 +3742,16 @@
     "ui.triggers.err.flow": ["Einen Flow wählen."],
     "ui.triggers.err.name": ["Der Name muss aus 2 bis 64 Kleinbuchstaben, Ziffern oder Bindestrichen bestehen."],
     "ui.triggers.err.project-empty": ["Die Projektebene erfordert mindestens ein einschränkendes Feld."],
+    "ui.triggers.err.skill": ["Wählen Sie einen Skill."],
+    "ui.triggers.err.text": ["Schreiben Sie die Anweisung."],
     "ui.triggers.err.window": ["Das Ratenlimit erfordert positive ganze Zahlen für Läufe und Minuten."],
     "ui.triggers.field.active-hours": ["Aktive Zeiten"],
     "ui.triggers.field.assignees": ["Zuständige"],
     "ui.triggers.field.authors": ["Autoren"],
     "ui.triggers.field.branches": ["Branches"],
+    "ui.triggers.field.chain-hint": [
+      "Eine Kette läuft auf einem Issue: Nur ein Ereignis eines Issues oder das Ende eines Laufs darauf startet sie."
+    ],
     "ui.triggers.field.conclusions": ["Ergebnisse"],
     "ui.triggers.field.count": ["Merges"],
     "ui.triggers.field.count-hint": [
@@ -3768,6 +3778,7 @@
         }
       ]
     ],
+    "ui.triggers.field.instruction": ["Anweisung"],
     "ui.triggers.field.labels": ["Labels"],
     "ui.triggers.field.minutes": ["Fenster (Minuten)"],
     "ui.triggers.field.models": ["Modelle"],
@@ -3788,21 +3799,30 @@
     ],
     "ui.triggers.field.repeat": ["Wiederholung"],
     "ui.triggers.field.reviewers": ["Reviewer"],
+    "ui.triggers.field.run": ["Ausführen"],
     "ui.triggers.field.runs": ["Max. Läufe"],
     "ui.triggers.field.scope": ["Ebene"],
+    "ui.triggers.field.skill": ["Skill"],
     "ui.triggers.field.state": ["Status"],
     "ui.triggers.field.states": ["Review-Status"],
     "ui.triggers.field.statuses": ["Status"],
     "ui.triggers.field.step": ["Schritt"],
-    "ui.triggers.field.step-entry": ["Der erste Schritt des Flows"],
     "ui.triggers.field.templates": ["Vorlagen"],
     "ui.triggers.field.time": ["Uhrzeit"],
     "ui.triggers.field.timezone": ["Zeitzone"],
     "ui.triggers.field.timezone-machine": ["Zeit des Rechners mit dem Watcher"],
     "ui.triggers.field.weekday": ["Wochentag"],
+    "ui.triggers.field.when": ["Wann"],
     "ui.triggers.field.window": ["Ratenlimit"],
     "ui.triggers.field.workflows": ["Workflows"],
+    "ui.triggers.field.writes": ["Darf es Dateien ändern?"],
     "ui.triggers.filtered": ["Gefiltert auf Flow ", ["flow"], "."],
+    "ui.triggers.flow-kept": [
+      "Der Flow ",
+      ["flow"],
+      " bleibt, da ihn etwas verwendet oder eine Konfiguration nicht lesbar war: ",
+      ["uses"]
+    ],
     "ui.triggers.flow-picked": ["Keine Ebene setzt ihn; eine Regel in flow.select geht vor"],
     "ui.triggers.inherit": ["Geerbt"],
     "ui.triggers.inherit-time": ["Die Zeit erben"],
@@ -3853,8 +3873,12 @@
     "ui.triggers.repeat.monthly": ["Jeden Monat"],
     "ui.triggers.repeat.weekdays": ["Montag bis Freitag"],
     "ui.triggers.repeat.weekly": ["Jede Woche"],
+    "ui.triggers.run": [
+      ["run", "select", { "flow": ["Einen Flow"], "skill": ["Einen Skill"], "other": ["Eine Anweisung"] }]
+    ],
     "ui.triggers.run-started": ["Lauf ", ["runId"], " gestartet."],
     "ui.triggers.set-time": ["Eine andere Zeit als ", ["at"], " setzen"],
+    "ui.triggers.starts-at": ["Beginnt beim Schritt ", ["step"], " des Flows."],
     "ui.triggers.state": [["state", "select", { "on": ["An"], "other": ["Aus"] }]],
     "ui.triggers.test-blocked": ["Würde nicht laufen: ", ["reasons"]],
     "ui.triggers.test-ok": ["Würde laufen (", ["checks"], " Bereitschaftsprüfungen)."],
@@ -3876,7 +3900,42 @@
       ["state", "select", { "on": ["an"], "other": ["aus"] }],
       ")."
     ],
+    "ui.triggers.trusted": [
+      [
+        "category",
+        "select",
+        {
+          "issues": ["Nur ein Issue, dessen Text von vertrauten Konten stammt, startet einen Lauf."],
+          "other": [
+            "Ein offener Pull Request startet nur dann einen Lauf, wenn der Watcher ihn geöffnet hat; ein gemergter oder geschlossener auch, wenn jemand mit Schreibrecht ihn geöffnet hat."
+          ]
+        }
+      ]
+    ],
+    "ui.triggers.try-label": ["Trigger ", ["name"], " ausprobieren"],
+    "ui.triggers.try-prompt": [
+      "Jetzt einen Lauf ohne Ereignis starten? Er arbeitet im Repository und verbraucht Kontingent."
+    ],
+    "ui.triggers.try-save-prompt": [
+      "Den Trigger speichern und jetzt einen Lauf ohne Ereignis starten? Er arbeitet im Repository und verbraucht Kontingent."
+    ],
     "ui.triggers.unsupported": ["Nicht unterstützt"],
+    "ui.triggers.when": [["when", "select", { "schedule": ["Nach Zeitplan"], "other": ["Wenn etwas passiert"] }]],
+    "ui.triggers.writes": [
+      ["writes", "select", { "yes": ["Ja, in einem Pull Request"], "other": ["Nein, nur berichten"] }]
+    ],
+    "ui.triggers.writes-hint": [
+      [
+        "writes",
+        "select",
+        {
+          "yes": [
+            "Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen."
+          ],
+          "other": ["Läuft einmal und endet dann. Das Ergebnis steht beim Lauf."]
+        }
+      ]
+    ],
     "ui.unreachable": [
       "Die CedarLoom-App antwortet nicht. Starten Sie cedarloom-app neu und öffnen Sie den ausgegebenen Link."
     ],

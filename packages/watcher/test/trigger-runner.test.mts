@@ -142,6 +142,24 @@ test('trigger runner pull request: a pull request event\'s run continues its hea
   }
 });
 
+test('trigger runner past pull request: a merged one starts a run on a branch of its own, with its description only from an author with write access, and one a stranger closed starts nothing', () => {
+  const cfg = configure({ after: { enabled: true, trigger: 'pr.merged', flow: 'builtin/implement-review' }, gone: { enabled: true, trigger: 'pr.closed', flow: 'builtin/implement-review' } });
+  const stranger = { author: { login: 'stranger' }, isCrossRepository: true };
+  const p = poll();
+  const cases: [Partial<PullRequest>, [string, string][]][] = [
+    [{ state: 'MERGED' }, [['cedarloom/after-9', 'A change.\n'], ['cedarloom/gone-9', 'A change.\n']]],
+    [{ state: 'MERGED', ...stranger }, [['cedarloom/after-9', ''], ['cedarloom/gone-9', '']]],
+    [{ state: 'CLOSED', ...stranger }, []],
+    [{ state: 'OPEN' }, []],
+  ];
+  fire(cfg, p, T(0), io([]).io);
+  cases.forEach(([pull, want], i) => {
+    const { starts, io: given } = io([pullEvent(9, i + 1)], { pull });
+    fire(cfg, p, T(10 + i), given);
+    assert.deepEqual(starts.map((s) => [s.branch, s.body]), want, JSON.stringify(pull));
+  });
+});
+
 test('trigger runner same second: an event held after another of the same second started fires once the hold lifts', () => {
   const cfg = configure({ tied: { enabled: true, trigger: 'issue.opened', flow: 'builtin/implement-review' } });
   const p = poll();

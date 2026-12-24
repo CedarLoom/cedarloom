@@ -4,6 +4,7 @@ import { cloneQuery } from './config-clone.ts';
 import { refusalText } from './load.tsx';
 import type { components } from './openapi.d.ts';
 import type { CandidateItem } from './role-candidates.tsx';
+import { isStepFlow, type OneStep, type ReadStep } from './trigger-step.ts';
 
 export type TriggerList = components['schemas']['TriggerList'];
 export type TriggerRow = TriggerList['triggers'][number];
@@ -15,7 +16,7 @@ export type TriggerEvent = components['schemas']['TriggerEvents']['events'][numb
 export type TriggerRunResult = components['schemas']['TriggerRunResult'];
 
 /** Form state for adding or editing a flow trigger definition or project override. */
-export interface TriggerDraft {
+export interface TriggerDraft extends OneStep {
   isNew: boolean;
   // A default trigger: outside the project scope its draft holds only what the scope itself sets, blank for what it inherits.
   builtin: boolean;
@@ -41,6 +42,8 @@ export interface TriggerDraft {
   precheck: string[];
 }
 
+const NO_STEP: OneStep = { run: 'flow', skill: '', text: '', writes: false };
+
 const NAME_RE = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 
 /** Initial draft for creating a new trigger, pre-filling `flow` when filtered. */
@@ -62,6 +65,7 @@ export const emptyDraft = (flow = 'builtin/implement', scope: ConfigScope = 'use
   minutes: '',
   models: [],
   precheck: [],
+  ...NO_STEP,
 });
 
 /** Validation error message keys returned by `buildPutBody`. */
@@ -70,13 +74,17 @@ type DraftErrorKey =
   | 'ui.triggers.err.window'
   | 'ui.triggers.err.count'
   | 'ui.triggers.err.project-empty'
-  | 'ui.triggers.err.flow';
+  | 'ui.triggers.err.flow'
+  | 'ui.triggers.err.skill'
+  | 'ui.triggers.err.text';
 
 /** The form field a draft error belongs to; `form` for one that belongs to no single field. */
-export type DraftField = 'name' | 'flow' | 'count' | 'limits' | 'form';
+export type DraftField = 'name' | 'flow' | 'step' | 'count' | 'limits' | 'form';
 const FIELD_OF: Partial<Record<DraftErrorKey, DraftField>> = {
   'ui.triggers.err.name': 'name',
   'ui.triggers.err.flow': 'flow',
+  'ui.triggers.err.skill': 'step',
+  'ui.triggers.err.text': 'step',
   'ui.triggers.err.window': 'limits',
   'ui.triggers.err.count': 'count',
 };
@@ -116,9 +124,14 @@ export type TriggerSets = Record<ConfigScope, TriggerOverride>;
 
 /** Draft of an existing trigger row for editing in `scope`. Project scope starts empty so only newly entered narrowing fields are
  * written and `enabled` defaults to true (disable switch off); a default trigger's other scopes start from what `sets` holds. */
-export const draftFromRow = (row: TriggerRow, scope: ConfigScope, sets?: TriggerSets | null): TriggerDraft => {
+export const draftFromRow = (
+  row: TriggerRow,
+  scope: ConfigScope,
+  sets?: TriggerSets | null,
+  own: ReadStep | null = null,
+): TriggerDraft => {
   const { builtin, name, trigger } = row;
-  const head = { isNew: false, builtin, name, scope, trigger };
+  const head = { isNew: false, builtin, name, scope, trigger, ...(builtin || own === null ? NO_STEP : own.step) };
   if (scope === 'project') return { ...head, enabled: true, flow: row.flow, ...fieldsOf({}) };
   if (!builtin) return { ...head, enabled: row.enabled, flow: row.flow, ...fieldsOf(row) };
   const set = sets?.[scope] ?? {};
@@ -140,15 +153,29 @@ export const withEvent = (draft: TriggerDraft, event: TriggerEvent): TriggerDraf
 };
 
 /** A new trigger's draft with every field of `row`, named `<name>-copy`, switched on, in the user or local config. */
-export const duplicateDraft = (row: TriggerRow, scope: ConfigScope): TriggerDraft => ({
-  ...draftFromRow(row, scope === 'project' ? 'user' : scope),
+export const duplicateDraft = (row: TriggerRow, scope: ConfigScope, own: ReadStep | null = null): TriggerDraft => ({
+  ...draftFromRow(row, scope === 'project' ? 'user' : scope, null, own),
   isNew: true,
   enabled: true,
   name: `${row.name.slice(0, 59)}-copy`,
 });
 
-/** The trigger an open form edits: its row, and what each scope sets on it, null while unread, which only a default trigger's form needs. */
-export type TriggerSource = { row: TriggerRow; sets: TriggerSets | null };
+/** The trigger an open form edits: its row, what each scope sets on it, null while unread, which only a default trigger's form needs,
+ * and the one-step flow it runs, if any. */
+export type TriggerSource = { row: TriggerRow; sets: TriggerSets | null; own: ReadStep | null };
+
+/** The one-step flow a save of the draft replaces: the trigger's, where the draft's scope is the one that names it. Another scope gets a
+ * flow of its own, as the trigger's holds for each scope that names it. */
+export const replacedStep = (draft: TriggerDraft, source: TriggerSource | null): ReadStep | null =>
+  source !== null && source.row.flowLayer === draft.scope ? source.own : null;
+
+/** The draft with run `run`: a pick of a flow starts blank where the draft's is a one-step flow, and a step is only a flow's. */
+export const withRun = (draft: TriggerDraft, run: TriggerDraft['run']): TriggerDraft => ({
+  ...draft,
+  run,
+  step: '',
+  flow: run === 'flow' && isStepFlow(draft.flow) ? '' : draft.flow,
+});
 
 /** Switches the edit draft to `next`, reusing any previously edited draft for that scope or rebuilding from `source`. */
 export const switchDraftScope = (
@@ -157,7 +184,8 @@ export const switchDraftScope = (
   next: ConfigScope,
   saved?: Partial<Record<ConfigScope, TriggerDraft>>,
 ): TriggerDraft =>
-  saved?.[next] ?? (source !== null ? draftFromRow(source.row, next, source.sets) : { ...draft, scope: next });
+  saved?.[next] ??
+  (source !== null ? draftFromRow(source.row, next, source.sets, source.own) : { ...draft, scope: next });
 
 /** Filters `triggers` to those targeting `flow` when `flow` is set. */
 export const filterByFlow = (triggers: readonly TriggerRow[], flow: string | undefined): TriggerRow[] =>
@@ -334,6 +362,8 @@ const definitionBody = (
   const filter = parseFilter(draft);
   if (draft.scope === 'project') return buildProjectBody(draft, filter, win.value, count.value);
   const flow = draft.flow.trim();
+  if (draft.run === 'skill' && draft.skill === '') return { ok: false, errorKey: 'ui.triggers.err.skill' };
+  if (draft.run === 'instruction' && draft.text.trim() === '') return { ok: false, errorKey: 'ui.triggers.err.text' };
   if (flow === '') return { ok: false, errorKey: 'ui.triggers.err.flow' };
   const models = modelsOf(draft);
   return {
@@ -422,7 +452,9 @@ export const saveTrigger = (
  * trigger, or a draft not yet complete. */
 export const previewBody = (draft: TriggerDraft): TriggerPreviewBody | null => {
   if (draft.builtin || draft.scope === 'project') return null;
-  const built = buildPutBody({ ...draft, name: 'preview', scope: 'user' });
+  // What it matches does not hang on the one step, whose flow is written only by a save.
+  const flow = draft.run === 'flow' ? draft.flow : 'preview';
+  const built = buildPutBody({ ...draft, name: 'preview', scope: 'user', run: 'flow', flow });
   if (!built.ok || !('trigger' in built.body)) return null;
   const { scope: _, ...definition } = built.body;
   return definition;

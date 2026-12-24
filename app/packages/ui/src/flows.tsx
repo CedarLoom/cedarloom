@@ -30,6 +30,7 @@ import { type DeleteTarget, FlowDeleteModal, FlowPreviewModal } from './flow-pre
 import { type Answered, dataOf, Load, refusalText, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { isStepFlow } from './trigger-step.ts';
 import { type FlowsSearch } from './view-search.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 import { FlowStage } from './flow-workspace.tsx';
@@ -570,7 +571,11 @@ const FlowsBody = (props: BodyProps): ReactNode => {
       <div className="flows-shell">
         <TemplateList templates={templates} chains={props.chains} selectedId={shownIdOf(s)} onSelect={s.onSelect} />
         {s.chain.open ? (
-          <ChainStage page={s.chain} flows={chainable(templates)} clone={search.clone} />
+          <ChainStage
+            page={s.chain}
+            flows={chainable(templates).filter((t) => !isStepFlow(t.id))}
+            clone={search.clone}
+          />
         ) : (
           <FlowStage
             client={client}

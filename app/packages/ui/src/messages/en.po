@@ -3265,7 +3265,7 @@ msgstr "Test"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.action.run"
-msgstr "Run now"
+msgstr "Try it now"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.action.delete"
@@ -3507,10 +3507,6 @@ msgstr "Press Enter after each name."
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.event-none"
 msgstr "No event matches."
-
-#. js-lingui-explicit-id
-msgid "ui.triggers.field.step-entry"
-msgstr "The flow's first step"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.limits"
@@ -4111,3 +4107,87 @@ msgstr "Not known"
 #. js-lingui-explicit-id
 msgid "ui.pull.tile"
 msgstr "{tile, select, follow_ups {Follow-ups} cost {Cost so far (estimate)} cost_running {Without the worker running now} score {Score} score_open {Given once it is merged or closed} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.when"
+msgstr "When"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when"
+msgstr "{when, select, schedule {On a schedule} other {When something happens}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.run"
+msgstr "Run"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.run"
+msgstr "{run, select, flow {A flow} skill {One skill} other {One instruction}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.skill"
+msgstr "Skill"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.instruction"
+msgstr "Instruction"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.writes"
+msgstr "May it change files?"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.writes"
+msgstr "{writes, select, yes {Yes, in a pull request} other {No, only report}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.writes-hint"
+msgstr "{writes, select, yes {Runs once and puts its change in a pull request, which no reviewer reads: your merge rules decide the rest. A run that changes nothing ends failed.} other {Runs once, then ends. Its result is on the run.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.chain-hint"
+msgstr "A chain runs on an issue: only an event of an issue, or the end of a run on one, starts it."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.starts-at"
+msgstr "Starts at the step {step} of the flow."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.try-label"
+msgstr "Try trigger {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.try-prompt"
+msgstr "Start one run now, without an event? It works in the repository and spends usage."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.try-save-prompt"
+msgstr "Save the trigger and start one run now, without an event? It works in the repository and spends usage."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.delete-flow"
+msgstr "Also delete its one-step flow {flow}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.delete-flow-hint"
+msgstr "A run of it that is still open then ends failed. A flow something else uses stays."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.flow-kept"
+msgstr "The flow {flow} stays, as something uses it or a config could not be read: {uses}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.skill"
+msgstr "Pick a skill."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.text"
+msgstr "Write the instruction."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.of-triggers"
+msgstr "Written by triggers"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.trusted"
+msgstr "{category, select, issues {Only an issue whose text is by accounts you trust starts a run.} other {An open pull request starts a run only where the watcher opened it; a merged or closed one, also where someone with write access did.}}"
