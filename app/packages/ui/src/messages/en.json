@@ -2753,10 +2753,7 @@
           "steps": ["Reading the owner steps from GitHub"],
           "checks": ["Reading the checks of cedarloom doctor"],
           "repos": ["Reading the watched repositories from cedarloom watch list"],
-          "owner": ["Searching GitHub for pull requests labeled needs-owner"],
-          "status": ["Reading the watcher's status from GitHub"],
           "logs": ["Reading the watcher's last log lines"],
-          "list": ["Reading the watcher's workers"],
           "other": [["reads"]]
         }
       ]

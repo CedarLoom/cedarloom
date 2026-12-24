@@ -2924,10 +2924,7 @@
           "steps": ["Liest Ihre Schritte von GitHub"],
           "checks": ["Liest die Prüfungen von cedarloom doctor"],
           "repos": ["Liest die beobachteten Repositorys aus cedarloom watch list"],
-          "owner": ["Sucht auf GitHub Pull Requests mit dem Label needs-owner"],
-          "status": ["Liest den Status des Watchers von GitHub"],
           "logs": ["Liest die letzten Logzeilen des Watchers"],
-          "list": ["Liest die Worker des Watchers"],
           "other": [["reads"]]
         }
       ]
