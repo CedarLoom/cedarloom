@@ -99,12 +99,16 @@ export const StepCard = ({ data, selected }: NodeProps<StepCardNode>): ReactNode
         className="flows-card-in"
       />
       <StepIcon kind={step.kind} />
-      <span className="flows-card-title" title={step.id}>
-        {stepName(step.id)}
+      <span className="flows-card-row">
+        <span className="flows-card-title" title={step.id}>
+          {stepName(step.id)}
+        </span>
+        <Notes data={data} />
       </span>
-      <Notes data={data} />
-      <span className="flows-card-line">{lineOf(step)}</span>
-      <Tasks marks={data.marks} />
+      <span className="flows-card-row">
+        <span className="flows-card-line">{lineOf(step)}</span>
+        <Tasks marks={data.marks} />
+      </span>
       {box !== null && <Branches box={box} data={data} />}
       {/* Every line starts here; on a draft a drag from it asks which outcome leads to the step it is dropped on. */}
       <Handle

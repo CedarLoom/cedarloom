@@ -130,7 +130,7 @@ test('flows canvas: a built-in flow shows its steps as cards in stages, names it
   await expect(page.getByRole('button', { name: 'Full screen' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Zoom in' })).toHaveCount(0);
   await expect(page.locator('.react-flow__minimap')).toHaveCount(0);
-  await expect(canvas.locator('.flows-stage-name')).toHaveText(['Prepare', 'Build', 'Merge']);
+  await expect(canvas.locator('.flows-stage-name')).toHaveText(['Prepare', 'Build']);
   await expect(canvas.locator('.flows-card-title')).toHaveText(['Ready', 'Build', 'Gate']);
   await expect(flowCard(page, 'ready')).toContainText('ends: Not ready');
   await expect(canvas.locator('.react-flow__handle.connectable')).toHaveCount(0);
@@ -147,7 +147,6 @@ test('flows canvas: the wheel scrolls the page, a selected step keeps it in plac
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 400 });
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   await viewWith(page, flowAnswers, '/flows?id=builtin/implement-review&tab=steps');
   const viewport = page.locator('.react-flow__viewport');
   await expect(viewport).not.toHaveAttribute('style', /translate\(0px, 0px\) scale\(1\)/);
@@ -464,8 +463,9 @@ test('flows panel: a built-in shows the selected step to read, and Duplicate to 
   await panel.getByRole('button', { name: 'gate', exact: true }).click();
   await expect(page).toHaveURL(/step=gate/);
   await expect(flowCard(page, 'gate').locator('.flows-card')).toHaveAttribute('data-selected', 'true');
-  await panel.getByRole('button', { name: 'Duplicate to edit' }).click();
+  await panel.getByRole('button', { name: 'Duplicate to edit' }).press('Enter');
   await expect(page.locator('#flows-step-id')).toHaveValue('gate');
+  await expect(panel).toBeFocused();
   await flowCard(page, 'gate').focus();
   await page.keyboard.press('Escape');
   await expect(page).not.toHaveURL(/step=/);

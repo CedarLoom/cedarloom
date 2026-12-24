@@ -98,6 +98,8 @@ const toCard = (p: DiagramProps, card: PlacedStep, now: number, onToggle: () => 
   return {
     id,
     type: 'step',
+    // A step that cannot be dragged would else hand its double click to the canvas, which zooms.
+    className: 'nopan',
     position: { x: card.x, y: card.y },
     width: card.width,
     height: card.height,
@@ -132,6 +134,11 @@ interface EdgeView {
   taken: ReadonlySet<string>;
 }
 
+const arrowColor = (edge: PlacedEdge, view: EdgeView): string => {
+  if (view.taken.has(edge.id)) return 'var(--cl-accent)';
+  return edge.route === 'back' ? 'var(--cl-warn-text)' : 'var(--cl-ink-2)';
+};
+
 const toEdges = (edges: readonly PlacedEdge[], view: EdgeView, editable: boolean): CanvasEdge[] =>
   edges.map((edge) => {
     const faded = view.focus !== undefined && edge.from !== view.focus && edge.to !== view.focus;
@@ -151,7 +158,9 @@ const toEdges = (edges: readonly PlacedEdge[], view: EdgeView, editable: boolean
         type: MarkerType.ArrowClosed,
         width: 14,
         height: 14,
-        ...(edge.route === 'back' && { color: 'var(--cl-warn-text)' }),
+        // One size, also on a line drawn thicker.
+        markerUnits: 'userSpaceOnUse',
+        color: arrowColor(edge, view),
       },
       ariaLabel: text('ui.flows.canvas.edge', { from: edge.from, outcome: edge.outcomes.join(', '), to: edge.to }),
     };
@@ -384,8 +393,11 @@ const pageViewOf = (layout: FlowLayout, avail: number) => {
   const wide = layout.width + 2 * PAGE_PAD;
   const zoom = avail > 0 ? Math.min(1, Math.max(PAGE_MIN_ZOOM, avail / wide)) : 1;
   const width = Math.max(avail, wide * zoom);
+  const x = (width - layout.width * zoom) / 2;
   return {
-    view: { x: (width - layout.width * zoom) / 2, y: PAGE_PAD * zoom, zoom },
+    view: { x, y: PAGE_PAD * zoom, zoom },
+    // Where the flow is wider than the page, the cards show first and the lanes on their left are a scroll away.
+    start: width > avail ? x + (layout.stages[0]?.x ?? 0) * zoom - PAGE_PAD : 0,
     width,
     height: (layout.height + 2 * PAGE_PAD) * zoom,
   };
@@ -536,6 +548,7 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
   const view = { focus: ev.hovered ?? selectedStep, selectedEdge: ev.selectedEdge, taken };
   const edges = toEdges(layout.edges, view, !p.readOnly);
   const page = pageViewOf(layout, avail);
+  useLayoutEffect(() => scrollRef.current?.scrollTo({ left: page.start }), [page.start]);
   const opening = () => openingView(layout, selectedStep, ev.wrapRef.current);
   useOpenedAt(ev.wrapRef, selectedStep);
   const { full, setFull } = useFullScreen(ev.flowRef, page.view, avail, opening);

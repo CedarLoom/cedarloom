@@ -47,7 +47,7 @@ export interface FlowLayout {
 }
 
 /** Sizes of the cards and stage boxes; flows.css draws them at the same sizes. */
-const CARD = { min: 260, max: 440, height: 60 } as const;
+const CARD = { min: 300, max: 440, height: 60 } as const;
 const STAGE = { head: 40, pad: 16, gap: 12, steps: 28 } as const;
 /** A parallel step's box: its head, and the cards of its branches, at most `columns` branches beside each other. */
 const BOX = { head: 48, name: 20, card: 48, gap: 8, pad: 12, branch: 168, columns: 4 } as const;
