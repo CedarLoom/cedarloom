@@ -380,6 +380,10 @@
       ]
     ],
     "ui.bench.confirm": ["Hinzufügen"],
+    "ui.bench.contaminated": [
+      ["runs", "plural", { "one": ["#", " verunreinigter Lauf fehlt"], "other": ["#", " verunreinigte Läufe fehlen"] }],
+      " hier: Der Worker kann die Antwort gelesen haben."
+    ],
     "ui.bench.empty": [
       "Noch keine Bench-Läufe. Dieser Befehl führt eine Suite aus und schreibt jeden Lauf in bench.jsonl im Zustandsordner von CedarLoom:"
     ],
@@ -451,7 +455,7 @@
         "select",
         {
           "variant": [
-            "die Wahl ist keine volle Konfiguration des installierten Plugins, ihre Modelle allein wurden also nicht gemessen."
+            "die Wahl ist keine volle Konfiguration des installierten Plugins mit Ihren Einstellungen, ihre Modelle allein wurden also nicht gemessen."
           ],
           "flow": ["die Wahl lief als Flow, ihre Modelle wurden also nur in diesem Flow gemessen."],
           "layer": [
@@ -602,6 +606,9 @@
     ],
     "ui.bench.run.planning": ["Die Läufe werden geplant…"],
     "ui.bench.run.repo": ["Repository"],
+    "ui.bench.run.review": ["Reviewer"],
+    "ui.bench.run.review-hint": ["agent:model oder agent:model:effort; leer behält jede Konfiguration ihren eigenen"],
+    "ui.bench.run.review-rule": ["Schreiben Sie ihn als agent:model oder agent:model:effort."],
     "ui.bench.run.running": [
       "Die Suite ",
       ["suite"],
@@ -916,6 +923,7 @@
           "build": ["Bau"],
           "follow_up": ["Nacharbeit"],
           "conflict": ["Konflikt"],
+          "configuration": ["Konfiguration"],
           "variant": ["Variante"],
           "version": ["CedarLoom-Version"],
           "pass_at_k": ["pass@k"],

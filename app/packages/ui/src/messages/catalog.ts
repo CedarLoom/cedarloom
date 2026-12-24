@@ -77,6 +77,7 @@ export const MESSAGE_IDS = [
   'ui.bench.chart',
   'ui.bench.checks',
   'ui.bench.confirm',
+  'ui.bench.contaminated',
   'ui.bench.empty',
   'ui.bench.file',
   'ui.bench.filter',
@@ -122,6 +123,9 @@ export const MESSAGE_IDS = [
   'ui.bench.run.plan',
   'ui.bench.run.planning',
   'ui.bench.run.repo',
+  'ui.bench.run.review',
+  'ui.bench.run.review-hint',
+  'ui.bench.run.review-rule',
   'ui.bench.run.running',
   'ui.bench.run.source',
   'ui.bench.run.source-option',
@@ -1133,6 +1137,7 @@ export interface MessagePlaceholders {
   'ui.bench.chart': 'x' | 'y';
   'ui.bench.checks': 'count';
   'ui.bench.confirm': never;
+  'ui.bench.contaminated': 'runs';
   'ui.bench.empty': never;
   'ui.bench.file': 'file';
   'ui.bench.filter': 'filter';
@@ -1178,6 +1183,9 @@ export interface MessagePlaceholders {
   'ui.bench.run.plan': 'configurations' | 'k' | 'runs' | 'tasks';
   'ui.bench.run.planning': never;
   'ui.bench.run.repo': never;
+  'ui.bench.run.review': never;
+  'ui.bench.run.review-hint': never;
+  'ui.bench.run.review-rule': never;
   'ui.bench.run.running': 'started' | 'suite';
   'ui.bench.run.source': never;
   'ui.bench.run.source-option': 'source';

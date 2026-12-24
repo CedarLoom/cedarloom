@@ -364,6 +364,10 @@
       ]
     ],
     "ui.bench.confirm": ["Add"],
+    "ui.bench.contaminated": [
+      ["runs", "plural", { "one": ["#", " contaminated run is"], "other": ["#", " contaminated runs are"] }],
+      " left out: the worker may have read the answer."
+    ],
     "ui.bench.empty": [
       "No bench runs yet. This command runs a suite and records each run in bench.jsonl in the CedarLoom state folder:"
     ],
@@ -431,7 +435,7 @@
         "select",
         {
           "variant": [
-            "the pick is not a full configuration of the installed plugin, so its models alone were not measured."
+            "the pick is not a full configuration of the installed plugin on your settings, so its models alone were not measured."
           ],
           "flow": ["the pick ran a flow, so its models were measured in that flow alone."],
           "layer": ["an owner, local or project config sets it, which a user config change would not override."],
@@ -566,6 +570,9 @@
     ],
     "ui.bench.run.planning": ["Planning the runs…"],
     "ui.bench.run.repo": ["Repository"],
+    "ui.bench.run.review": ["Reviewer"],
+    "ui.bench.run.review-hint": ["agent:model or agent:model:effort; empty keeps each configuration's own"],
+    "ui.bench.run.review-rule": ["Write it as agent:model or agent:model:effort."],
     "ui.bench.run.running": [
       "The suite ",
       ["suite"],
@@ -857,6 +864,7 @@
           "build": ["Build"],
           "follow_up": ["Follow-up"],
           "conflict": ["Conflict"],
+          "configuration": ["Configuration"],
           "variant": ["Variant"],
           "version": ["CedarLoom version"],
           "pass_at_k": ["pass@k"],
