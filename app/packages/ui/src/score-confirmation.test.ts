@@ -3,11 +3,11 @@ import { canConfirmScore, nextScoreStep } from './score-confirmation.ts';
 
 const due = {
   task: 'acme/site#7',
+  unreadable: [],
   jobs: [
     { job: 'acme-site-7-1', scorers: ['efficiency', 'procedure-compliance'], tokens: 14_200 },
     { job: 'acme-site-7-2', scorers: ['efficiency'], tokens: 6_800 },
   ],
-  unreadable: [],
   tokens: 21_000,
 };
 
