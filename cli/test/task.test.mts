@@ -23,7 +23,7 @@ test('cli: task --json finds the record by its issue or pull request and adds th
       ['f2', 'follow-up', 'opus', 'high', 'abc123', 1],
     ]);
     // active, waits and metrics count until now.
-    assert.deepEqual(t.workers.map(({ active: _, waits: __, metrics: ___, tokens: ____, ...w }: Record<string, unknown>) => w), [
+    assert.deepEqual(t.workers.map((w: object) => Object.fromEntries(Object.entries(w).filter(([k]) => !['active', 'waits', 'metrics', 'tokens'].includes(k)))), [
       { job: 'f3', kind: 'follow-up', agent: 'codex', model: 'gpt', effort: 'low', sessionProvider: 'plain', status: 'running', started: '2026-12-01T12:00:00.000Z', branch: 'b9', lastProgress: null },
     ]);
   }
