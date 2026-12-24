@@ -10,6 +10,8 @@ import { gate, started } from './process.mts';
 import { isObject, warn } from './values.mts';
 
 export type Capability = 'repository' | 'issues';
+// An operation call.mts runs: it refuses any other.
+export type Operation = (typeof OPERATIONS)[Capability]['reads' | 'writes'][number];
 type Call = { repo: string | null; args: unknown[] };
 // Calls per process at most, and processes at once: each is a Node process whose calls run one after another, so a list is spread over
 // all of them.
@@ -18,7 +20,7 @@ const callGate = gate(PROCESSES);
 
 // The answers of calls of operation, in order: each call's result, or an Error with its first error line. A process that fails fails
 // each of its calls, with the first line of its stderr that names an error (Node puts the failed file's location first), else its first.
-export async function calls<T>(script: string, capability: Capability, operation: string, list: Call[]): Promise<(T | Error)[]> {
+export async function calls<T>(script: string, capability: Capability, operation: Operation, list: Call[]): Promise<(T | Error)[]> {
   const size = Math.min(BATCH, Math.ceil(list.length / PROCESSES));
   const parts = Array.from({ length: Math.ceil(list.length / size) || 0 }, (_, i) => list.slice(i * size, i * size + size));
   const answered = await Promise.all(parts.map(async (part) => {
@@ -51,7 +53,7 @@ function noteChange(repo: string) {
 }
 
 // The result of one call; its error thrown. A write is noted also where it failed, as it may have reached the host all the same.
-export async function call<T>(script: string, capability: Capability, operation: string, repo: string | null, ...args: unknown[]): Promise<T> {
+export async function call<T>(script: string, capability: Capability, operation: Operation, repo: string | null, ...args: unknown[]): Promise<T> {
   const [answer] = await calls<T>(script, capability, operation, [{ repo, args }]);
   if (repo && WRITES.has(operation)) noteChange(repo);
   if (answer instanceof Error) throw answer;
