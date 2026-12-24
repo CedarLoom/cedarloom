@@ -54,7 +54,6 @@ export const claude = {
   install: (ref) => [`claude plugin marketplace add ${REPOSITORY}#${ref}`, `claude plugin install ${PLUGIN_ID} --scope user`],
   repair: null,
   projectFolders: true,
-  benchesNewModels: true,
   marksSubagents: true,
   envVersion: (env) => /^claude-code_(\d+)-(\d+)-(\d+)(?:_|$)/.exec(env['AI_AGENT'] ?? '')?.slice(1).join('.') ?? null,
   stateFolder: claudeFolder,

@@ -11,6 +11,7 @@ import { message, namesOf, note, type Poll, type Queued, type repoConfig, reposi
 import { requiresCheck } from '../host-rules.mts';
 import { flowRunsOf } from '../records/flow-runs.mts';
 import type { Pr } from '../records/pull-request.mts';
+import { ALERT_POLL } from '../select/alert-runs.mts';
 import type { RedBranch } from './default-branch.mts';
 import type { SessionReads } from './sessions.mts';
 
@@ -51,6 +52,16 @@ export type RepoPoll = Pick<RepoRead, 'base' | 'defaultHead' | 'codeowners' | 'p
   updated: boolean;
   mergedNumbers: Set<number>;
 };
+// What is due of repo, with prs open pull requests: its alerts and its ready issues (`poll` reads those at once; the next read is 10
+// minutes after it), and its issues in the owner's queue. A repository with none of these, no open pull request and a default branch
+// not red at its last read needs no config this poll: nothing reads it.
+export function dueOf(repo: string, poll: Poll, prs: number) {
+  const at = repo.toLowerCase();
+  const alertsDue = Date.now() - (poll.alerted.get(at) ?? 0) >= ALERT_POLL;
+  const issuesDue = poll.asked || Date.now() - (poll.issuesRead.get(at) ?? 0) >= ALERT_POLL;
+  const queued = poll.queued.get(at) ?? [];
+  return { alertsDue, issuesDue, queued, configRead: prs > 0 || alertsDue || issuesDue || poll.red.has(at) || queued.length > 0 };
+}
 // The open pull requests of repo, oldest first.
 export function openPulls(repo: string, poll: Poll): Pr[] {
   // By this poll's count of them (readHeads): none costs no call, and a list of the count plus 10 one GraphQL point up to 49 asked, where 100 cost three
