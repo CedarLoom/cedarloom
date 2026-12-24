@@ -999,7 +999,7 @@ test('flow runner pull request body: the build step\'s worker gives the title an
     writeFileSync(join(dir, 'large.png'), Buffer.alloc(5 * 1024 * 1024 + 1));
     symlinkSync(join(dir, 'a.png'), join(dir, 'link.png'));
   };
-  const shots = { Summary: ['a.png', 'b.jpg', 'text.png', 'tail.png', 'large.png', 'link.png', 'gone.png', '../result.png'].map((f) => `${f}: ![x](.cedarloom/screenshots/${f})`).join('\n\n'), 'Done when': '- It builds: met, `true` passes.', 'Merge risk': risk.join('\n') };
+  const shots = { Summary: ['a.png', 'b.jpg', 'text.png', 'tail.png', 'large.png', 'link.png', 'gone.png', '../result.png', 'nine.png', 'ten.png', 'eleven.png'].map((f) => `${f}: ![x](.cedarloom/screenshots/${f})`).join('\n\n'), 'Done when': '- It builds: met, `true` passes.', 'Merge risk': risk.join('\n') };
   const shown = () => readFileSync(join(root, 'pr-body.md'), 'utf8').split('\n').filter((l) => /^\S+: (?:!|N\/A)/.test(l));
   const refusals = [
     'text.png: N/A (picture not uploaded: its content is not the image its name says)',
@@ -1008,10 +1008,21 @@ test('flow runner pull request body: the build step\'s worker gives the title an
     'link.png: N/A (picture not uploaded: it is no regular file)',
     'gone.png: N/A (picture not uploaded: no such file)',
     '../result.png: N/A (picture not uploaded: its name is no plain PNG or JPEG file name)',
+    'nine.png: N/A (picture not uploaded: no such file)',
+    'ten.png: N/A (picture not uploaded: no such file)',
+    'eleven.png: N/A (picture not uploaded: a pull request takes 10 pictures)',
   ];
   assert.equal((await shipped(shots, undefined, false, save)).pr, 7);
   assert.deepEqual(shown(), [`a.png: ![x](https://github.com/user-attachments/assets/${png.length})`, `b.jpg: ![x](https://github.com/user-attachments/assets/${jpeg.length})`, ...refusals]);
   assert.equal((await shipped(shots, undefined, false, save, { uploads: 1 })).pr, 7);
+  assert.deepEqual(shown(), [`a.png: ![x](https://github.com/user-attachments/assets/${png.length})`, 'b.jpg: N/A (picture not uploaded: the upload failed)', ...refusals]);
+  // An upload whose pull request cannot be read back after it failed is not begun again: a later poll puts the text right.
+  const cut = await shipped(shots, undefined, false, save, { uploads: 1, unread: true });
+  const uploads = () => readFileSync(join(root, 'gh.log'), 'utf8').split('\n').filter((l) => l.includes('--attach')).length;
+  assert.equal(uploads(), 1);
+  gh({ origin: join(root, `origin-${n}`), branch: cut.branch, checks: [], uploads: 1 });
+  await advanceFlowRun(cut.runId);
+  assert.equal(uploads(), 0);
   assert.deepEqual(shown(), [`a.png: ![x](https://github.com/user-attachments/assets/${png.length})`, 'b.jpg: N/A (picture not uploaded: the upload failed)', ...refusals]);
 });
 

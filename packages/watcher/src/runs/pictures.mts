@@ -4,13 +4,14 @@ import { lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MAX_ARTIFACT_BYTES, readArtifact, recordArtifact } from '@cedarloom/flow/journal';
+import { REPOSITORY_PROVIDERS } from '@cedarloom/contracts/tracker';
 import { workerTools } from '@cedarloom/providers/session/registry';
-import { log, message, repositoryOf } from '../common.mts';
+import { log, message, namesOf, repositoryOf } from '../common.mts';
 const { screenshots: SCREENSHOTS } = workerTools;
 
 const MAX_PICTURES = 10;
 // A Markdown image of a file in SCREENSHOTS: its alternative text and the file's path below that folder.
-const PICTURE = new RegExp(String.raw`!\[([^\]\n]*)\]\(\s*<?(?:\./)?${SCREENSHOTS.replaceAll('.', String.raw`\.`)}([^)>\n]*)>?[^)\n]*\)`, 'g');
+const PICTURE = new RegExp(String.raw`!\[([^[\]\n]*)\]\(\s*<?(?:\./)?${SCREENSHOTS.replaceAll('.', String.raw`\.`)}([^)>\n]*)>?[^)\n]*\)`, 'g');
 // A file name that needs no escape in Markdown, on a command line or in a path, with the format it claims.
 const NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,99}\.(?:(png)|jpe?g)$/i;
 // The artifact of each picture a pull request text names, by its path in the worktree.
@@ -42,8 +43,8 @@ export const without = (body: string, refused: (path: string) => string | null) 
   body.replace(PICTURE, (whole, _alt: string, file: string) => { const why = refused(`${SCREENSHOTS}${file.trim()}`); return why === null ? whole : `N/A (picture not uploaded: ${why})`; });
 
 // Copies the pictures body names from files, the worktree of step's worker, into the run's artifacts, each checked on that copy: a
-// regular file behind no link, at most 5 MiB, that is the PNG or JPEG its name says, the first MAX_PICTURES of them. One refused shows as N/A with
-// the reason in the body it gives. before: the pictures of the run's last text, which stand for a file this worktree does not hold (a
+// regular file behind no link, at most 5 MiB, that is the PNG or JPEG its name says, the first MAX_PICTURES files it names. One refused shows as
+// N/A with the reason in the body it gives. before: the pictures of the run's last text, which stand for a file this worktree does not hold (a
 // hand-off worker has its own) and for one whose content did not change, so no picture is uploaded again for nothing.
 export function takePictures(runId: string, step: string, files: string, body: string, before: Pictures): { body: string; pictures: Pictures } {
   const folder = ['.cedarloom', SCREENSHOTS].every((f) => lstatSync(join(files, f.replace(/\/$/, '')), { throwIfNoEntry: false })?.isDirectory());
@@ -51,7 +52,7 @@ export function takePictures(runId: string, step: string, files: string, body: s
   const take = (path: string): string | null => {
     const name = path.slice(SCREENSHOTS.length), claims = NAME.exec(name);
     if (!claims) return 'its name is no plain PNG or JPEG file name';
-    if (Object.keys(pictures).length >= MAX_PICTURES) return `a pull request takes ${MAX_PICTURES} pictures`;
+    if (Object.keys(pictures).length + refused.size >= MAX_PICTURES) return `a pull request takes ${MAX_PICTURES} pictures`;
     const file = folder ? lstatSync(join(files, path), { throwIfNoEntry: false }) : undefined, kept = before[path];
     if (!file) { if (kept === undefined) return 'no such file'; pictures[path] = kept; return null; }
     if (!file.isFile()) return 'it is no regular file';
@@ -66,27 +67,33 @@ export function takePictures(runId: string, step: string, files: string, body: s
     const path = `${SCREENSHOTS}${file.trim()}`;
     if (refused.has(path) || Object.hasOwn(pictures, path)) continue;
     let why: string | null;
-    try { why = take(path); } catch (e) { why = message(e).includes(files) ? 'it was not read' : message(e); }
+    // The error may name a path of this machine, and the body may be public.
+    try { why = take(path); } catch (e) { why = 'it was not read'; log(`${files}: picture ${path} not read: ${message(e)}`, 'warn'); }
     if (why !== null) refused.set(path, why);
   }
   return { body: without(body, (path) => refused.get(path) ?? null), pictures };
 }
 
 // Whether the host of repo takes the upload of a pull request's pictures.
-export const takesPictures = (repo: string) => repositoryOf(repo).uploadPullRequestImages !== undefined;
+export const takesPictures = (repo: string) => REPOSITORY_PROVIDERS[namesOf(repo).repository]?.support.uploadPullRequestImages === undefined;
 
-// Makes body, which names pictures, the body of pull request pr with each uploaded. A failed upload is logged and not tried again, as an
-// upload cannot be undone: the pictures it left out show as N/A, and those it uploaded stay. A failed edit of the body then throws.
-export function uploadPictures(runId: string, repo: string, pr: number, body: string, pictures: Pictures) {
-  const provider = repositoryOf(repo), tmp = mkdtempSync(join(tmpdir(), 'cedarloom-pictures-'));
-  try {
-    mkdirSync(join(tmp, SCREENSHOTS), { recursive: true });
-    for (const [path, id] of Object.entries(pictures)) writeFileSync(join(tmp, path), readArtifact(runId, id));
-    writeFileSync(join(tmp, 'body.md'), body);
-    provider.uploadPullRequestImages!(repo, pr, join(tmp, 'body.md'), Object.keys(pictures).map((path) => join(tmp, path)));
-  } catch (e) {
-    log(`${repo}#${pr}: pictures not uploaded: ${message(e)}`, 'warn');
-    const now = provider.pullRequest(repo, pr).body ?? '';
-    provider.editPullRequestBody(repo, pr, without(now.includes(`](${SCREENSHOTS}`) ? now : body, () => 'the upload failed'));
-  } finally { rmSync(tmp, { recursive: true, force: true }); }
+// A body without the targets of its images, to tell whether two hold the same text.
+const linksOut = (body: string) => body.replace(/\r\n?/g, '\n').replace(/!\[([^[\]\n]*)\]\([^)\n]*\)/g, '![$1]').trim();
+// Makes body, which names pictures, the body of pull request pr with each uploaded. An upload cannot be undone, so it is tried once: where
+// it failed, or tried says an earlier call began it, the pictures it left out show as N/A and those it uploaded stay.
+export function uploadPictures(runId: string, repo: string, pr: number, body: string, pictures: Pictures, tried: boolean) {
+  const provider = repositoryOf(repo);
+  if (!tried) {
+    const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-pictures-'));
+    try {
+      mkdirSync(join(tmp, SCREENSHOTS), { recursive: true });
+      for (const [path, id] of Object.entries(pictures)) writeFileSync(join(tmp, path), readArtifact(runId, id));
+      writeFileSync(join(tmp, 'body.md'), body);
+      provider.uploadPullRequestImages(repo, pr, join(tmp, 'body.md'), Object.keys(pictures).map((path) => join(tmp, path)));
+      return;
+    } catch (e) { log(`${repo}#${pr}: pictures not uploaded: ${message(e)}`, 'warn'); } finally { rmSync(tmp, { recursive: true, force: true }); }
+  }
+  // The pull request holds this text once an upload got as far as writing it, with a link for each picture it uploaded.
+  const now = provider.pullRequest(repo, pr).body ?? '';
+  provider.editPullRequestBody(repo, pr, without(linksOut(now) === linksOut(body) ? now : body, () => 'the upload failed'));
 }

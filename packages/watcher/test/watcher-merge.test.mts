@@ -625,7 +625,7 @@ test('watcher merge: gate flow run pull request: a pull request a flow run holds
 });
 
 const ROWS = '**Done when:**\n- **Met:** The page loads.\n- **Not met:** The logo is dark. It waits on the design.\n- The print view: not checked, no printer here.\n\n';
-const UNMET = 'Done when rows not met or not checked: Not met: The logo is dark. It waits on the design.; The print view: not checked, no printer here.';
+const UNMET = 'Done when rows not met or not checked: "Not met: The logo is dark. It waits on the design.", "The print view: not checked, no printer here."';
 
 test('watcher merge: unmet rows hold: a Done when row that is not met or not checked takes cl:needs-human whoever opened the pull request, with one comment per head, and at needsHuman never stays open and says why', () => {
   holdsMain();
@@ -663,9 +663,14 @@ test('watcher merge: unmet rows accepted: the owner\'s approval of the gate that
     writeFileSync(headFile, `${head}\n`);
     gateCommand(['approve', 'o/a#10']);
     const later = gate([10], { ...body(ROWS.replace('\n\n', '\n- **Not met:** A later row.\n\n'), LOW), labels, m: seen() });
-    assert.ok(later.lines.some((l) => l.startsWith('o/a#10: not merged, ') && l.endsWith('Not met: A later row.')), later.lines.join('\n'));
+    assert.ok(later.lines.some((l) => l.startsWith('o/a#10: not merged, ') && l.endsWith('"Not met: A later row."')), later.lines.join('\n'));
     const merged = gate([10], { ...body(ROWS, LOW), labels, m: seen() });
     assert.ok(merged.lines.includes(`o/a#10: merged ${head}; the owner accepted ${UNMET}`), merged.lines.join('\n'));
+    // One of the accepted rows met since leaves the other accepted; a grade that rose to high since is not.
+    const fewer = gate([10], { ...body(ROWS.replace('**Not met:** The', '**Met:** The'), LOW), labels, m: seen() });
+    assert.ok(fewer.lines.some((l) => l.startsWith(`o/a#10: merged ${head}; the owner accepted `)), fewer.lines.join('\n'));
+    const rose = gate([10], { ...body(ROWS, ONE_WAY), labels, m: seen() });
+    assert.ok(rose.lines.some((l) => l.startsWith('o/a#10: not merged, labelled cl:needs-human: merge grade high')), rose.lines.join('\n'));
     rmSync(runDir(runId), { recursive: true, force: true });
     prRun(other, head);
     gate([10], body('', ONE_WAY));

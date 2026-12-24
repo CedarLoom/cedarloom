@@ -23,6 +23,8 @@ const { pullRequestFields: PR_FIELDS, flowDraft: FLOW_DRAFT } = workerTools;
 export const PR_TEXT = 'pull-request';
 // The kind of the record that the run's pull request carries a PR_TEXT: it holds that artifact's ID.
 const PR_POSTED = 'pull-request-posted';
+// The kind of the record that the upload of a PR_TEXT's pictures began, which holds that artifact's ID.
+const PR_UPLOADING = 'pull-request-uploading';
 
 // Puts the worktree's head on the run's pull request, recorded as pr.pushed: pushes it to the run's branch with a lease on the head the
 // run last pushed there, else on the head it continued (runStart) or none, then opens the pull request where the run has none, or takes
@@ -190,12 +192,12 @@ function textOf(runId: string, state: RunState, head: string): { title: string; 
   const first = body.split(/\r\n?|\n/).filter((l) => l.trim() !== '').slice(0, closings.length).map((l) => l.trimEnd());
   return { title, body: agentPost(!closings.length || closings.every((c) => first.includes(c)) ? body : `${closings.join('\n')}\n\n${body}`), text: text?.id ?? null, pictures: uploads ? pictures : null };
 }
-// Records that the run's pull request carries the text of PR_TEXT artifact id (PR_POSTED).
-function posted(runId: string, id: string) {
+// Records that the run's pull request carries the text of PR_TEXT artifact id (PR_POSTED), or that the upload of its pictures began.
+function posted(runId: string, id: string, kind = PR_POSTED) {
   const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-pr-'));
   try {
     writeFileSync(join(tmp, 'posted'), id);
-    recordArtifact(runId, { sourcePath: join(tmp, 'posted'), name: `pull-request-posted-${id}`, kind: PR_POSTED });
+    recordArtifact(runId, { sourcePath: join(tmp, 'posted'), name: `${kind}-${id}`, kind });
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 // Puts the run's newest text on its pull request pr as its body where the run has not posted it yet (PR_POSTED): a fix step's worker
@@ -205,6 +207,8 @@ function postText(runId: string, state: RunState, pr: number) {
   const last = state.artifacts.findLast((a) => a.kind === PR_POSTED);
   if (!text || (last && readArtifact(runId, last.id).toString('utf8') === text.id)) return;
   const { body, pictures } = textOf(runId, state, lastPush(runId)?.headSha ?? ''), repo = state.repo ?? '';
-  try { if (pictures) uploadPictures(runId, repo, pr, body, pictures); else repositoryOf(repo).editPullRequestBody(repo, pr, body); } catch (e) { throw new Unread(`the text of pull request #${pr} not updated: ${message(e)}`); }
+  const tried = state.artifacts.some((a) => a.kind === PR_UPLOADING && a.name === `${PR_UPLOADING}-${text.id}`);
+  if (pictures && !tried) posted(runId, text.id, PR_UPLOADING);
+  try { if (pictures) uploadPictures(runId, repo, pr, body, pictures, tried); else repositoryOf(repo).editPullRequestBody(repo, pr, body); } catch (e) { throw new Unread(`the text of pull request #${pr} not updated: ${message(e)}`); }
   posted(runId, text.id);
 }

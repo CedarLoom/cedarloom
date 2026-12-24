@@ -249,12 +249,14 @@ What each grade does:
 
 A pull request that the watcher opened after GitHub refused the worker's `gh pr create` carries the worker's summary, with no merge risk lines, so it grades high. The grade reads the pull request, its closing issues and `tasks.jsonl` again on each poll that would merge it. The body's lines stand for the worker's review: no per-head review record exists, so a follow-up's push keeps the build's lines.
 
+Under one gh login the watcher, the workers and you post as the same account, so a review comment cannot gate a merge: it is advisory. The hard gate is CI, GitHub's merge state, the sensitive paths, the test check, the Done when rows and the merge grade. Protect the default branch with a ruleset that requires the checks.
+
 ## Rows not met
 
-A row of a `Done when` section of the pull request's body, a list item, checkbox, line or table row whose status is `not met` or `not checked`, holds the merge in every risk class, whoever opened the pull request. The status stands first (`- **Not met:** <item>`), in a table cell of its own, or after the item and a colon or dash (`- <item>: not met, <reason>`); the first one a row states counts. Text in code blocks and HTML comments does not count, and neither does an unticked checkbox without those words.
+A row of a `Done when` section of the pull request's body, a list item, checkbox, line or table row whose status is `not met` or `not checked`, holds the merge in every risk class, whoever opened the pull request. The status stands first (`- **Not met:** <item>`), in a table cell, or after the item and a colon, dash, bracket or full stop (`- <item>: not met, <reason>`); the first one a row states counts. The section runs to the next heading of its level, and sub-headings belong to it. Text in code blocks and HTML comments does not count, and neither does an unticked checkbox without those words.
 
 - It gets one comment per head that names the rows, and `cl:needs-human`. Where an open flow run holds the pull request, it opens the same owner gate as a high grade, with the rows in its summary.
-- `cedarloom gate approve <owner/repo#n>` accepts the rows the gate names at that head. The run's journal and `cedarloom history` keep the decision, and the merge line names the rows. A row the body gained since is not accepted, and removing the label accepts nothing.
+- `cedarloom gate approve <owner/repo#n>` accepts the rows the gate names at that head, at most 10. The run's journal and `cedarloom history` keep the decision, and the merge line names the rows. A row written since is not accepted, nor a merge grade that rose to high since, and removing the label accepts nothing.
 - Without an open flow run there is no gate: merge it yourself, or push a head whose rows are met and edit the body.
 - At `needsHuman` `"never"` the pull request stays open without the label, and its comment says why.
 
@@ -262,11 +264,9 @@ A row of a `Done when` section of the pull request's body, a list item, checkbox
 
 A flow run's worker saves the pictures of its change as PNG or JPEG files in `.cedarloom/screenshots/` of its worktree and names them in the pull request's text, as `![<what it shows>](.cedarloom/screenshots/<name>.png)`. The watcher copies them into the run's artifacts and uploads those copies when it opens the pull request or updates its text.
 
-- It takes at most 10 regular files of at most 5 MB each, follows no link, and refuses a file whose content is not the image its name says. A refused file shows as `N/A` with the reason, and the step goes on.
-- On GitHub it uploads with `gh pr edit --attach`, which needs no browser and no commit. That needs a `gh` with the flag and write access, and GitHub Enterprise Server takes no upload. Where an upload fails, the pictures left out show as `N/A` and `watcher.log` names the reason. On GitLab, Gitea, Forgejo and Azure DevOps every picture shows as `N/A`, as their upload is not built.
+- It takes the first 10 files the text names, regular files of at most 5 MB each, follows no link, and refuses a file whose content is not the image its name says. A refused file shows as `N/A` with the reason, and the step goes on.
+- On GitHub it uploads with `gh pr edit --attach`, which needs no browser and no commit. That needs a `gh` with the flag and write access, and GitHub Enterprise Server takes no upload. It tries an upload once: where it fails, the pictures left out show as `N/A` and `watcher.log` names the reason. On GitLab, Gitea, Forgejo and Azure DevOps every picture shows as `N/A`, as their upload is not built.
 - Workers are told to show invented data only. **A picture on a public repository is public, and an upload cannot be undone.**
-
-Under one gh login the watcher, the workers and you post as the same account, so a review comment cannot gate a merge: it is advisory. The hard gate is CI, GitHub's merge state, the sensitive paths, the test check, the Done when rows and the merge grade. Protect the default branch with a ruleset that requires the checks.
 
 ## Limits
 

@@ -263,6 +263,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.deepEqual(call('mergeQueue', repo, 22), { required: false, queued: false, removed: null });
     assert.throws(() => call('enqueuePullRequest', repo, 22, HEAD_SHA), /unsupported/i);
     assert.throws(() => call('dequeuePullRequest', repo, 22), /unsupported/i);
+    assert.throws(() => call('uploadPullRequestImages', repo, 22, 'body.md', []), /uploads no pictures/);
     for (const op of ['stackPullRequest', 'mergeStack'] as const) assert.throws(() => call(op, repo, 22, 23), /no stacked pull requests/, op);
 
     // Checks (statuses latest iteration + uniterated + policy evaluations, and ownChecks verifies build-policy runId)

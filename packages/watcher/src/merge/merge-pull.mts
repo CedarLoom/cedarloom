@@ -1,8 +1,10 @@
 // The merge of one ready pull request: its base's queue and stack, what holds it for the owner, and what is said after it.
+import { createHash } from 'node:crypto';
 import { levelFor } from '@cedarloom/config/config';
 import { GRADE_HIGH, type Graded, gradeComment, inHours } from '@cedarloom/config/grade';
 import type { ComparedFile } from '@cedarloom/contracts/tracker';
 import { inForce } from '@cedarloom/contracts/tracker-rules';
+import { MAX_SUMMARY } from '@cedarloom/flow/journal';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { heldRows } from '@cedarloom/shared/issue-text';
 import { sameRepo } from '@cedarloom/shared/repository';
@@ -74,14 +76,13 @@ function updateHead({ r, pr, fence }: PullAct, tip: string): string {
 const STALE_HOLD = 60 * 60_000;
 // How the base takes the merge: at tip, through its merge queue or not, and as part of a stack or not.
 type MergeWay = { tip: string; queue: boolean; stacked: boolean };
-// The most held rows a comment, a gate and a log line name, and the most characters of each.
-const ROWS_SHOWN = 12;
-const ROW_SHOWN = 200;
-// The Done when rows of body that hold the merge, as they are named to the owner; none where every row is met.
-function rowsOf(body: string): string[] {
-  const rows = heldRows(body).map((row) => row.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').trim().slice(0, ROW_SHOWN));
-  return rows.length > ROWS_SHOWN ? [...rows.slice(0, ROWS_SHOWN), `and ${rows.length - ROWS_SHOWN} more`] : rows;
-}
+// The most held rows a comment, a gate and a log line name, and the most characters of each, which fit a gate's summary.
+const ROWS_SHOWN = 10;
+const ROW_SHOWN = 140;
+// The Done when rows of body that hold the merge, as they are named to the owner, each in quotes, a cut one with the hash of its whole
+// text, so an approval of one covers no other; none where every row is met.
+const rowsOf = (body: string): string[] => [...new Set(heldRows(body).map((row) => row.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').replaceAll('"', "'").trim()))]
+  .map((row) => `"${row.length > ROW_SHOWN ? `${row.slice(0, ROW_SHOWN)}... [${createHash('sha256').update(row).digest('hex').slice(0, 12)}]` : row}"`);
 // What a merge would land, judged by its paths, its grade, the Done when rows of its text and the merge.before steps: the owner's, a wait, or the merge.
 function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   const { r: { repo, poll, cfg, names, base, clone, repoBot, appUnread, redFixes }, pr, at, flowRuns, labelledCritical, holder, approved, release, all, fence } = a;
@@ -126,20 +127,21 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   const graded: Graded | null = kaizen.length ? { grade: 'high', reasons: [`${kaizen.join(', ')} is a filed kaizen proposal`, ...(own?.reasons ?? [])], lines: own?.lines ?? [] } : own;
   const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
   fence();
-  // The owner approved the owner gate of this head: it merges past its high grade.
-  const high = graded?.grade === 'high', approvedHigh = high && approved(pr.headRefOid);
-  // The rows its text says are not met or not checked hold it at every level, whoever opened it, until they are met or the owner
-  // approved the gate that names them: one approved for less covers no row written later at the same head.
-  const rows = rowsOf(body), unmet = rows.length ? `Done when rows not met or not checked: ${rows.join('; ')}` : '';
+  // The rows its text says are not met or not checked hold it at every level, whoever opened it, until they are met or accepted.
+  const high = graded?.grade === 'high', rows = rowsOf(body), firstRows = rows.slice(0, ROWS_SHOWN);
+  const unmet = rows.length ? `Done when rows not met or not checked: ${firstRows.join(', ')}${rows.length > ROWS_SHOWN ? ` and ${rows.length - ROWS_SHOWN} more` : ''}` : '';
+  // An approval of the owner gate of this head covers what that gate names alone: the high grade, which it names first, and its rows,
+  // so not a grade that rose or a row written since.
   const holding = high || rows.length ? holder() : null, asked = holding ? gateSummary(holding.runId, pr.headRefOid) : '';
-  const accepted = unmet !== '' && asked.includes(unmet) && approved(pr.headRefOid), owed = unmet !== '' && !accepted;
+  const coversRows = rows.every((row) => asked.includes(row)), ok = asked !== '' && approved(pr.headRefOid);
+  const approvedHigh = high && ok && asked.startsWith('merge grade high'), accepted = unmet !== '' && ok && coversRows, owed = unmet !== '' && !accepted;
   // The owner gate of the head, in the run that holds it, where one does and waits at no gate of its own: one decision at a time.
-  const gate = holding && !holding.waits && (asked === '' || asked.includes(unmet)) ? holding : null;
+  const gate = holding && !holding.waits ? holding : null;
   const asksHigh = high && (mergeAt !== 'never' || kaizen.length > 0) && !approvedHigh;
   const reasons = [...(high && !approvedHigh ? [why] : []), ...(owed ? [unmet] : [])].join('; ');
   if (owed && !lastPost(all, poll.self ?? '', `${ROWS_HELD} ${pr.headRefOid}:`)) {
     const open = mergeAt === 'never' && hold.owner === null && !asksHigh;
-    const say = () => comment(repo, pr.number, rowsComment(pr.headRefOid, rows, open ? null : names.needsHuman, gate && hold.owner === null ? at : null));
+    const say = () => comment(repo, pr.number, rowsComment(pr.headRefOid, firstRows, rows.length - firstRows.length, open ? null : names.needsHuman, gate && hold.owner === null && rows.length <= ROWS_SHOWN && (asked === '' || coversRows) ? at : null));
     if (open) defaulted({ repo, n: pr.number, kind: 'left open', ask: 'never', reason: unmet }, say, cfg.answers); else say();
     fence();
   }
@@ -152,11 +154,11 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
     if (asksHigh && graded && !lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
     fence();
     line = `not merged, labelled ${names.needsHuman}: ${named}${reasons}`;
-    if (gate) ownerGate(gate, repo, pr.number, pr.headRefOid, reasons);
+    if (gate) ownerGate(gate, repo, pr.number, pr.headRefOid, reasons.slice(0, MAX_SUMMARY));
     ownerTakes(a, line, step);
   } else if (owed) {
     line = `not merged, left open: ${named}${unmet}`;
-    if (gate) ownerGate(gate, repo, pr.number, pr.headRefOid, reasons);
+    if (gate) ownerGate(gate, repo, pr.number, pr.headRefOid, reasons.slice(0, MAX_SUMMARY));
   } else if (graded?.grade === 'medium' && cfg.mergeHours !== false && d.fix === undefined && !inHours(cfg.mergeHours, new Date())) {
     // A red default branch holds every other merge, so its fix waits for no hours.
     line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;
