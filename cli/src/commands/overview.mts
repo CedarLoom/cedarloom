@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { type Scope } from '@cedarloom/shared/order';
 import { RISKS } from '@cedarloom/shared/ranks';
+import type { Room } from '@cedarloom/watcher/capacity';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { inProgress, type Job, usage } from '../jobs.mts';
@@ -14,7 +15,7 @@ import { started } from '../process.mts';
 import { watchedRepos } from '../repositories.mts';
 import { startOrder, type StartRow, startTable, whatOf } from '../starts.mts';
 import { ago, table } from '../table.mts';
-import { HOUR, isObject, printable, same, warn } from '../values.mts';
+import { gib, HOUR, isObject, printable, same, warn } from '../values.mts';
 import { type Note, watcherNotes } from '../watcher-state.mts';
 
 // An entry of ready.json, which the watcher writes on each read of a repository's ready issues (pollIssues in the plugin's
@@ -183,7 +184,7 @@ async function overview(since: number) {
     const refOf = (x: { repo: string; number: number }) => `${same(x.repo, b.repo) ? '' : x.repo}#${x.number}`;
     return [{ ...i, hold: own === undefined || own instanceof Error ? null : i.labels.some((l) => same(l, own.deferred)), blocks: open?.length ?? null, blocking: open?.map(refOf) ?? null }];
   }) }));
-  return { since: from, health, limits: (s['scopes'] as Scope[] | undefined) ?? [], waits, actions, inProgress: inProgressJobs, pullRequests, merged, held, ready, next: order.slice(0, 10) };
+  return { since: from, health, limits: (s['scopes'] as (Scope & { room?: Room | null })[] | undefined) ?? [], waits, actions, inProgress: inProgressJobs, pullRequests, merged, held, ready, next: order.slice(0, 10) };
 }
 
 function printOverview(o: Overview) {
@@ -191,6 +192,12 @@ function printOverview(o: Overview) {
   console.log(`watcher: ${h.running ? `running, process ${h.pid}` : 'not running'}; last poll ${h.polled ? `${ago(h.polled)} ago (${h.polled})` : 'never'}`);
   console.log(`last end: ${h.ended === null ? 'none logged' : printable(h.ended)}`);
   console.log(`session ${h.sessionProvider}, maxWorkers ${h.maxWorkers}, ${o.inProgress.length} in progress`);
+  const host = o.limits.find((l) => l.name === 'host');
+  if (host?.room) {
+    const { limit, limitedBy, other } = host.room;
+    console.log(`${host.workers} working, room for ${Math.max(0, limit - host.workers)} more. Limit: ${limitedBy}`);
+    if (other) console.log(`  Largest other program: ${printable(other.name)} (${gib(other.bytes)})`);
+  }
   if (h.permissions) console.log(`permissions: ${h.permissions}`);
   // The tasks ended since o.since, as the merged section's.
   console.log(`ops waits: ${o.waits === null ? 'not read' : CAUSES.map((c) => `${c} ${o.waits![c]}h`).join(', ')}`);

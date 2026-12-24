@@ -92,7 +92,7 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 
 Two limits hold for a hook that uses a package:
 
-- A hook command names a file of the plugin, which imports the package, never a path into `node_modules`; and `plugins/cedarloom` holds no link, since Codex skips the hooks of a plugin folder with one.
+- A hook command names a file of the plugin, which imports the package, never a path into `node_modules`; and `plugins/cedarloom` holds no link, since Codex does not run the hooks of a plugin folder with one.
 - A sandbox that shows a worker the plugin folder alone hides the root `node_modules` of a checkout, so the hooks fail there and refuse the call. Give such a worker a build (`dist/plugins/<host>`), as every install has.
 
 ### Host files
