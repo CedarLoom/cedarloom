@@ -15,6 +15,11 @@ export function passingFor<T>(pass: (id: RuleId, thing?: string) => boolean, jud
   passing = pass;
   try { return judge(); } finally { passing = was; }
 }
+// Whether the watcher reads a repository or an owner's repositories, as the config says (hookSettings watches): packages/guard/src/guard-core.mts
+// sets it before it judges, none for a config it could not load.
+let read: (target: string) => boolean = () => false;
+export const watchedBy = (watches: typeof read) => { read = watches; };
+export const isWatched = (target: string) => read(target);
 // An edit of a GitHub issue's or pull request's text (pull): the items it names, null where unread, or the words of the gh edit call that name them, and its new
 // text: in a word of the call (texts), in a file (files) or as sent (exact).
 export type BodyEdit = { pull?: boolean; refs: { repo: string | null; n: string | null }[] | string[]; texts?: string[]; files?: string[]; exact?: string[] };

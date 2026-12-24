@@ -1,6 +1,6 @@
 // The security alerts of a repository: the issues and fix runs they start.
 import type { Selected } from '@cedarloom/config/flow-select';
-import { inActiveHours, triggerState } from '@cedarloom/config/triggers';
+import { inActiveHours, inMode, triggerState } from '@cedarloom/config/triggers';
 import { FlowValidationError } from '@cedarloom/config/flow';
 import { ALERT_KINDS, type AlertKind, type SecurityAlert } from '@cedarloom/contracts/tracker';
 import { readJournal, reduceRun } from '@cedarloom/flow/journal';
@@ -10,7 +10,6 @@ import { agentPost } from '@cedarloom/shared/thread';
 import { type Alert, alertTask, type AlertUpdates, type Handled, issueText, type OpenPr, reopen, REOPEN_DAYS, reopenText, retry, todo, triage, turnOf } from '../alerts.mts';
 import { ALERTS, branchKey, type Config, edited, key, message, note, noteHeld, type Poll, readJson, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
 import { issueState, ownerIssue } from '../ends.mts';
-import { PAUSED } from '../merge/comments.mts';
 import { listedOf, runsOf } from '../records/flow-runs.mts';
 import { flowHooks } from '../runs/ended.mts';
 import { alertsOf, isFlowRun } from '../runs/facts.mts';
@@ -40,9 +39,10 @@ function updatesOf(repo: string, poll: Poll): AlertUpdates {
 // group's task (alertTask). An alert key in alerts.json or in an open fix run is handled and gets nothing again, until the owner closes
 // the issue of its failed fix run (retry); an urgent alert's owner issue reopens once closed for REOPEN_DAYS. open: the open pull requests;
 // failing: the checks that fail one of them.
-export function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], failing: (pr: number) => string[], cfg: Config, poll: Poll, paused: boolean) {
+export function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], failing: (pr: number) => string[], cfg: Config, poll: Poll) {
   const build = cfg.models.build, spec = cfg.flow.triggers['alerts']!;
-  const { on: fix, onLayer } = triggerState(cfg, 'alerts');
+  // A fix the mode alone holds waits as one of a trigger that is on: no owner issue takes its place.
+  const { on, onLayer, mode } = triggerState(cfg, 'alerts'), fix = on || mode !== null;
   const read: Partial<Record<AlertKind, SecurityAlert[]>> = {};
   for (const kind of ALERT_KINDS) {
     try {
@@ -103,7 +103,7 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
     const first = group[0];
     if (!first) continue;
     const at = `${repo} ${first.kind} alert #${first.number}`;
-    if (paused) { noteHeld(poll, at, `fix held: ${PAUSED}`); continue; }
+    if (mode) { noteHeld(poll, at, `fix held: ${inMode(mode)}`); continue; }
     if (unread !== undefined) { noteHeld(poll, at, `fix held: ${unread}`); continue; }
     if (!inActiveHours(spec, new Date())) { noteHeld(poll, at, `fix held: outside activeHours ${spec.activeHours} of the trigger alerts`); continue; }
     const issue = group.map((a) => handled[a.key]?.retry).find((n) => n !== undefined);

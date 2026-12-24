@@ -25,7 +25,7 @@ it('keeps a cloned working tree root, also through a link, and drops every other
   mkdirSync(plain);
   const link = join(base, 'linked');
   symlinkSync(docs, link, 'junction');
-  const entry = { paused: false };
+  const entry = { workMode: 'build' as const };
   expect(
     changeRoots(
       [
