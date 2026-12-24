@@ -128,10 +128,16 @@ export function removeJob(root: string, id: string, job: { repo: string; worktre
     : starting(root, job.worktree) ? 'a job that is starting may have made its worktree'
     : cloned(job) ? foreignGit(job.worktree) : null;
   if (refused) return { job: id, removed: false as const, reason: refused, ...(mode.dryRun ? { dryRun: true as const } : {}) };
+  const named = typeof job.gitDir === 'string' && isAbsolute(job.gitDir);
+  const checkout = named || !at ? job : { ...job, gitDir: gitFolder(job) };
+  // Git says first whether the folder stays: a container engine takes long to answer and is asked for no folder that does.
+  if (!mode.dryRun) {
+    const first = decide(id, checkout, mode, true);
+    if ('out' in first) return first.out;
+  }
   // Read before the checks, so the removal follows them at once; a dry run removes none.
   const containers = mode.dryRun ? { containers: [], kept: [] } : jobContainers([job.worktree], undefined, () => id);
-  const named = typeof job.gitDir === 'string' && isAbsolute(job.gitDir);
-  const go = decide(id, named || !at ? job : { ...job, gitDir: gitFolder(job) }, mode);
+  const go = decide(id, checkout, mode);
   if ('out' in go) return go.out;
   dropWorktree(job.repo, job.worktree, cloned(job), at !== undefined);
   const left = dropBox();

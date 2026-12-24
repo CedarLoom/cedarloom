@@ -136,5 +136,6 @@ test('guard probe: a guard hook that does not start or cannot decide is a proble
   const probe = async (root: string) => (await import(pathToFileURL(join(root, '../../packages/guard/src/probe.mts')).href)).guardProblem();
   assert.equal(await probe(PLUGIN), null);
   assert.notEqual(await probe(broken('throws at import')), null);
+  assert.notEqual(await probe(broken('throws at import', { 'packages/shared/src/atomic-write.mts': "throw new Error('no module');" })), null);
   assert.notEqual(await probe(broken('throws at import', { 'plugins/cedarloom/hooks/guard/guard.mts': 'not javascript (' })), null);
 });
