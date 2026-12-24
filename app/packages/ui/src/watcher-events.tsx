@@ -1,28 +1,46 @@
-import { type QueryClient, useQueryClient } from '@tanstack/react-query';
+import { focusManager, type Query, type QueryClient, type QueryFilters, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
 
 // The reads each of the watcher's events changes; the stream's opening changes all, as no event tells of a change while
 // it was closed.
-const READS: Record<string, string[][]> = {
-  open: [['proposals'], ['journal'], ['task-runs']],
-  'proposals.changed': [['proposals']],
-  'run.changed': [['journal'], ['task-runs']],
+const PROPOSALS = [{ queryKey: ['proposals'] }];
+const RUNS = [{ queryKey: ['journal'] }, { queryKey: ['task-runs'] }];
+const STORE = ['overview', 'pulls', 'pull', 'todo', 'projects', 'queue', 'tasks', 'needs-owner'].map((key) => ({
+  queryKey: [key],
+}));
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+// An answer the server was reading anew as it gave it, or one of its kept answers on its way again (Received in load.tsx).
+const RENEWED = {
+  predicate: ({ state: { data, fetchStatus } }: Query): boolean => {
+    const kept = isObject(data) ? data['kept'] : null;
+    return isObject(kept) && (kept['reading'] === true || fetchStatus === 'fetching');
+  },
+};
+const READS: Record<string, QueryFilters[]> = {
+  // One on its way as the page opens the stream reads the store as it is now: asked twice, a page would load twice.
+  open: [...PROPOSALS, ...RUNS, ...STORE.map((read) => ({ ...read, fetchStatus: 'idle' as const })), RENEWED],
+  'proposals.changed': PROPOSALS,
+  'run.changed': RUNS,
+  'store.changed': STORE,
+  'answers.changed': [RENEWED],
 };
 const TYPES = Object.keys(READS);
 
-/** Reads the proposals, the run journal and the runs of tasks again each time `source`, the watcher's events, says they changed; returns how to stop. */
+/**
+ * Reads the data of the watcher and the kept answers of the server again each time `source`, the server's events, says they
+ * changed, in a hidden page once it shows; returns how to stop.
+ */
 export const followEvents = (source: EventTarget, queries: QueryClient): (() => void) => {
   // A first read in flight would take the invalidation as its own and keep what it read before the change.
-  const listeners = Object.entries(READS).map(
-    ([type, keys]) =>
-      [
-        type,
-        () => {
-          for (const queryKey of keys)
-            void queries.cancelQueries({ queryKey }).then(() => queries.invalidateQueries({ queryKey }));
-        },
-      ] as const,
-  );
+  const again = (reads: QueryFilters[]): void => {
+    const matched = new Set(reads.flatMap((filters) => queries.getQueryCache().findAll(filters)));
+    const refetchType = focusManager.isFocused() ? 'active' : 'none';
+    for (const { queryKey } of matched)
+      void queries
+        .cancelQueries({ queryKey, exact: true })
+        .then(() => queries.invalidateQueries({ queryKey, exact: true, refetchType }));
+  };
+  const listeners = Object.entries(READS).map(([type, reads]) => [type, () => again(reads)] as const);
   for (const [type, listener] of listeners) source.addEventListener(type, listener);
   return () => {
     for (const [type, listener] of listeners) source.removeEventListener(type, listener);

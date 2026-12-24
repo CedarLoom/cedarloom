@@ -519,6 +519,7 @@ export const ANSWERS: Record<string, unknown> = {
     findings: [],
   }),
   'GET /api/projects': ProjectStates.parse({
+    reads: [],
     projects: [
       { repo: FIELD, release: null, checks: 'SUCCESS', ...REPO_STATUS },
       {

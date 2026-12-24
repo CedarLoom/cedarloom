@@ -1,4 +1,4 @@
-import type { WatcherRuns, WorkMode } from '@cedarloom/core';
+import { type WatcherRuns, watcherSilent, type WorkMode } from '@cedarloom/core';
 import { type Answered, dataOf } from './load.tsx';
 import type { components } from './openapi.d.ts';
 import type { Tone } from './top-chip.tsx';
@@ -21,8 +21,6 @@ export const TONE: Record<WatcherLight, Tone> = {
   offline: 'bad',
 };
 
-const MINUTE = 60_000;
-
 /** What the light reads beside the runs: the overview's health and when it was read, and the stale-poll limit. */
 export interface LightReads {
   repos: readonly { workMode: WorkMode }[];
@@ -39,9 +37,7 @@ const pollLight = (started: string | null, { health, read, staleMinutes, now }: 
   const start = started === null ? 0 : Date.parse(started);
   if (health === null || read < start) return 'running';
   if (health.polled === null || Date.parse(health.polled) < start) return 'starting';
-  return staleMinutes !== null && now - Date.parse(health.beat ?? health.polled) > staleMinutes * MINUTE
-    ? 'stale'
-    : 'running';
+  return staleMinutes !== null && watcherSilent(health, staleMinutes, now) ? 'stale' : 'running';
 };
 
 // Watching while every repository's work mode starts nothing, failing while a check fails or warns, else by its polls.

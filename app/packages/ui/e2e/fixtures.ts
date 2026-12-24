@@ -97,6 +97,15 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
   await page.goto(new URL(path, target.url).href);
 };
 
+/** Tells the page that a poll of the watcher ended, as another tab that hears the server's events does. */
+export const polled = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const channel = new BroadcastChannel('cedarloom-events');
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel takes no target origin
+    channel.postMessage('store.changed');
+    channel.close();
+  });
+
 export const compared = {
   rows: [
     { agent: 'claude-code', key: 'version', suggested: '0.25.0', actual: '0.25.0', state: 'match' },
@@ -127,7 +136,7 @@ const pullRequests = [
 export const machine: Answers = {
   'GET /api/config': () => [200, compared],
   'GET /api/todo': () => [200, { ...ownerSteps, findings: [] }],
-  'GET /api/needs-owner': () => [200, { pullRequests }],
+  'GET /api/needs-owner': () => [200, { pullRequests, reads: [], findings: [] }],
   'GET /api/watcher': () => [200, { output: 'watcher: running, process 4\n' }],
   'GET /api/watcher/logs': () => [200, { output: 'polled acme/site\n' }],
   'GET /api/watcher/list': () => [200, { output: 'no workers\n' }],

@@ -43,7 +43,6 @@ export {
   setModel,
   attentionMark,
   attentionMarks,
-  needsOwner,
   ownerSteps,
   projectStates,
   entrySet,
@@ -124,7 +123,7 @@ export {
   triggersList,
   triggerTest,
 } from './triggers.ts';
-export { type WatcherEvent, watchWatcher } from './watcher-events.ts';
+export { type WatcherEvent, storeVersion, watchWatcher } from './watcher-events.ts';
 export {
   flowCatalog,
   flowChain,

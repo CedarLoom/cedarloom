@@ -74,12 +74,12 @@ export const compatRefusal = (compat: CliCompat): Refusal | null =>
 
 /**
  * Classifies a `command.shape` refusal of `cedarloom` by the version it carries: another version than the app's becomes
- * `cli.mismatch` without a raw JSON path; the same version, or another program such as `gh`, stays `command.shape` with `app` named.
+ * `cli.mismatch` without a raw JSON path; the same version stays `command.shape` with `app` named.
  */
 export const classifyShapeRefusal = (refusal: Refusal, app: string): Refusal => {
   if (refusal.code !== 'command.shape') return refusal;
-  const { version, program } = refusal.params;
-  if (program === 'cedarloom' && typeof version === 'string') {
+  const { version } = refusal.params;
+  if (typeof version === 'string') {
     const mismatch = compatRefusal(cliCompat({ version }, app));
     if (mismatch !== null) return mismatch;
   }

@@ -26,7 +26,6 @@ import {
 } from './machine.ts';
 import {
   capTask,
-  needsOwner,
   ownerSteps,
   projectStates,
   holdIssue,
@@ -77,9 +76,6 @@ const fake = (answers: Record<string, Executed | null>) => {
   };
   return { exec, ran };
 };
-
-const NEEDS_OWNER =
-  'gh search prs --label needs-owner --state open --owner acme --owner beta --json repository,number,title,url --limit 100';
 
 const agents = () => agentSetup(fake({ 'cedarloom config show --json': printed(recorded('config-show.json')) }).exec);
 
@@ -327,85 +323,6 @@ describe('the log lines', () => {
   });
 });
 
-describe('the needs-owner search', () => {
-  it("gives the needs-owner pull requests of the owners' repositories", async () => {
-    const { exec } = fake({ [NEEDS_OWNER]: printed(recorded('gh-needs-owner.json')) });
-    expect(await needsOwner(exec, ['acme', 'beta'])).toEqual({
-      ok: true,
-      value: {
-        pullRequests: [
-          {
-            repo: 'acme/docs',
-            number: 7,
-            title: 'feat: add the search page',
-            url: 'https://github.com/acme/docs/pull/7',
-          },
-        ],
-      },
-    });
-  });
-});
-
-// GitHub's answer of three repositories, the second one it did not find.
-const release = {
-  tagName: 'v1.2.0',
-  publishedAt: '2026-12-01T10:00:00Z',
-  url: 'https://github.com/acme/app/releases/1',
-};
-const answer = {
-  data: {
-    r0: {
-      latestRelease: release,
-      defaultBranchRef: { name: 'main', target: { statusCheckRollup: { state: 'FAILURE' } } },
-      refs: {
-        nodes: [
-          { name: 'v1.3.0-rc.1', compare: { aheadBy: 2 } },
-          { name: 'v1.2.0', compare: { aheadBy: 5 } },
-        ],
-      },
-    },
-    r1: null,
-    r2: {
-      latestRelease: null,
-      defaultBranchRef: null,
-      refs: { nodes: [{ name: 'v0.1.0', compare: { aheadBy: 3 } }] },
-    },
-  },
-  errors: [{ type: 'NOT_FOUND' }],
-};
-
-describe('the projects read of other providers', () => {
-  it('repo name azure: reads no repository of another provider from GitHub', async () => {
-    const asked: string[][] = [];
-    const exec: Exec = async (command, args) => {
-      asked.push([command, ...args]);
-      return printed(JSON.stringify(answer));
-    };
-    expect(await projectStates(exec, ['contoso/fabrikam/web'], new Map())).toEqual({
-      ok: true,
-      value: { projects: [], findings: [] },
-    });
-    expect(asked).toEqual([]);
-  });
-});
-
-const APP_PROJECT = {
-  repo: 'acme/app',
-  release: { tag: 'v1.2.0', published: '2026-12-01T10:00:00Z', url: 'https://github.com/acme/app/releases/1' },
-  checks: 'FAILURE',
-  defaultBranch: 'main',
-  unreleased: 5,
-  clone: { branch: 'feature', behind: 2, ahead: 1, dirty: true },
-};
-const DOCS_PROJECT = {
-  repo: 'beta/docs',
-  release: null,
-  checks: null,
-  defaultBranch: null,
-  unreleased: null,
-  clone: null,
-};
-
 // A clone two commits behind and one ahead of its upstream, with a change not committed.
 const cloneOn = (status: string, counts: Executed): Exec => {
   const answers: Record<string, Executed> = {
@@ -417,40 +334,18 @@ const cloneOn = (status: string, counts: Executed): Exec => {
 };
 const dirtyClone = cloneOn(' M a.txt\n', printed('2\t1\n'));
 
+const PROJECTS = 'cedarloom project --json';
+
 describe('the projects read', () => {
-  it('reads every repository with the names as variables, and leaves out one GitHub did not find with a warning', async () => {
-    const asked: string[][] = [];
-    const exec: Exec = async (command, args) => {
-      asked.push([command, ...args]);
-      return printed(JSON.stringify(answer), 1);
-    };
-    expect(
-      await projectStates(exec, ['acme/app', 'acme/gone', 'beta/docs'], new Map([['acme/app', dirtyClone]])),
-    ).toEqual({
-      ok: true,
-      value: {
-        projects: [APP_PROJECT, DOCS_PROJECT],
-        findings: [
-          { code: 'command.partial', severity: 'warning', params: { command: 'gh api graphql', exitCode: 1 } },
-        ],
-      },
-    });
-    const [[gh, api, graphql, flag, query, ...names] = []] = asked;
-    expect([gh, api, graphql, flag]).toEqual(['gh', 'api', 'graphql', '-f']);
-    expect(query).not.toMatch(/acme|beta|gone|docs/);
-    expect(names).toEqual([
-      '-f',
-      'o0=acme',
-      '-f',
-      'n0=app',
-      '-f',
-      'o1=acme',
-      '-f',
-      'n1=gone',
-      '-f',
-      'o2=beta',
-      '-f',
-      'n2=docs',
+  it('gives what cedarloom project read of each repository with the state of its clone, and a warning when it did not read all', async () => {
+    const { exec } = fake({ [PROJECTS]: printed(recorded('project-list.json'), 1) });
+    const read = await projectStates(exec, new Map([['acme/docs', dirtyClone]]));
+    expect(read.ok && read.value.projects.map(({ repo, unreleased, clone }) => [repo, unreleased, clone])).toEqual([
+      ['acme/docs', 3, { branch: 'feature', behind: 2, ahead: 1, dirty: true }],
+      ['acme/site', null, null],
+    ]);
+    expect(read.ok && read.value.findings).toEqual([
+      { code: 'command.partial', severity: 'warning', params: { command: PROJECTS, exitCode: 1 } },
     ]);
   });
 });
@@ -459,15 +354,13 @@ const filtered: Exec = async (command, args) =>
   args.includes('config') ? printed('filter.x.clean cmd\n') : dirtyClone(command, args);
 const withoutUpstream = cloneOn('', printed('', 128));
 
-describe('the clone state of a project', () => {
-  const only = { data: { r0: answer.data.r2 } };
-  const read = (clone: Exec) =>
-    projectStates(async () => printed(JSON.stringify(only)), ['acme/app'], new Map([['acme/app', clone]]));
-  const cloneOf = async (clone: Exec) => {
-    const done = await read(clone);
-    return done.ok ? done.value.projects[0]?.clone : undefined;
-  };
+const cloneOf = async (clone: Exec) => {
+  const { exec } = fake({ [PROJECTS]: printed(recorded('project-list.json')) });
+  const done = await projectStates(exec, new Map([['acme/docs', clone]]));
+  return done.ok ? done.value.projects[0]?.clone : undefined;
+};
 
+describe('the clone state of a project', () => {
   it('shows no clone whose configuration runs a clean filter', async () => {
     expect(await cloneOf(filtered)).toBeNull();
   });
@@ -498,7 +391,6 @@ describe('a document of another shape', () => {
     });
     const params = {
       command: 'cedarloom config compare',
-      program: 'cedarloom',
       field: '$.rows.0.key',
       expected: 'string',
       received: 'missing',
@@ -575,14 +467,6 @@ describe('the refusals', () => {
     expect(await configCompare(exec)).toEqual({
       ok: false,
       refusal: { code: 'command.unreadable', params: { command: 'cedarloom config compare' } },
-    });
-  });
-
-  it('refuses the needs-owner pull requests when gh is not installed', async () => {
-    const { exec } = fake({ [NEEDS_OWNER]: null });
-    expect(await needsOwner(exec, ['acme', 'beta'])).toEqual({
-      ok: false,
-      refusal: { code: 'command.missing', params: { command: 'gh' } },
     });
   });
 

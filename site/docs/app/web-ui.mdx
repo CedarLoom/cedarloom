@@ -50,7 +50,7 @@ The Filter button under the brand narrows Home (all but its attention list), Boa
 - A read that fails says why, with Try again, which reads again in place.
 - An answer from the app's memory stays when the read after it fails, with a note that says why and no Try again, since the app starts that read again at most once a minute. Until a first answer arrives, a failed read stands for that minute, so Try again within it shows the same failure.
 - When a read of Home, Board, Pull requests, Owner steps, Health or Shortcuts runs longer than two seconds, a line beside its loader says what it reads, such as pull requests from GitHub.
-- The views that read again every minute wait while their browser tab is hidden, and read at once when it shows again after a minute or more.
+- What the watcher stores is read again as each of its polls ends, or every minute once the last one is six minutes old, the rest every minute where its section says so. Both wait while their browser tab is hidden, and read once it shows again.
 
 ## Views
 
@@ -68,7 +68,7 @@ See at a glance what needs you, whether the watcher is healthy and what it is wo
 
 The first view when the app opens, at `/`. A verdict counts the problems and the items that wait for you, or says All clear. The attention list below it shows the problems in red first:
 
-- The watcher is not running, or its last poll is older than `app.stalePollMinutes` (default 10). While a round runs, its own age counts instead.
+- The watcher is not running, or gave no sign of life for `app.stalePollMinutes` (default 10). A round that goes on gives one at each step, so a long round alone is no problem.
 - A task gave up (failed, refused, timed out or stalled) within the last `app.failedTaskHours` (default 24). The task's outcome counts, not each job's: once the watcher retries it, the task leaves the list.
 - A check of `cedarloom doctor` failed.
 - CedarLoom took critical choices for you in the last 24 hours, counted in one row that leads to them.
@@ -81,7 +81,7 @@ The usage chip in the top bar shows the agent closest to its limit. Its card has
 
 The bell in the top bar counts the new problems and items and the open owner gates, and opens the same cards in a drawer, each with Mark seen and Dismiss.
 
-Below, from `cedarloom overview`: the watcher's health with since when it runs, from `cedarloom status`, its work in progress with the jobs set aside, from `cedarloom list`, your open and merged pull requests, held starts and the next start. It reads them again every minute.
+Below, from `cedarloom overview`: the watcher's health with since when it runs, from `cedarloom status`, its work in progress with the jobs set aside, from `cedarloom list`, your open and merged pull requests, held starts and the next start. It reads them again as each poll of the watcher ends.
 
 Latest warnings and errors shows the newest four warning and error lines of the watcher's log in the last 24 hours, as the Logs tab of Health shows them, with a link to it.
 
@@ -105,7 +105,7 @@ Follow every issue from ready to merged across your repositories.
 
 ![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](../../../app/docs/screenshots/board-light.png#gh-light-mode-only)![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](../../../app/docs/screenshots/board-dark.png#gh-dark-mode-only)
 
-From `cedarloom overview` and `queue`, read again every minute, and `cedarloom todo`, read when the view opens:
+From `cedarloom overview`, `queue` and `todo`, read again as each poll of the watcher ends:
 
 - Ready: issues in start order, each with its `cl:p` rank, its size and how many issues it unblocks. Blocked issues follow with their blockers.
 - In progress: each job with its age, and each job the watcher set aside, from `cedarloom list`.
@@ -128,7 +128,7 @@ From `cedarloom queue`: what starts next from every source, in start order. To t
 
 See your open pull requests and what each one waits for.
 
-From `cedarloom pr`, read again every minute: your open pull requests in the watched repositories, those that need you first, with why, or what the watcher last said. Each row has its checks, with the review bots' checks that nothing waits on below them, its merge state and review, the workers on it, when it opened and, where there is one, the next step: Open to merge, Open on GitHub or Double cap.
+From `cedarloom pr`, read again as each poll of the watcher ends: your open pull requests in the watched repositories, those that need you first, with why, or what the watcher last said. Each row has its checks, with the review bots' checks that nothing waits on below them, its merge state and review, the workers on it, when it opened and, where there is one, the next step: Open to merge, Open on GitHub or Double cap.
 
 A pull request opens its own page, from `cedarloom pr <owner/repo#n>`. While it is open, the page starts with what it waits for: you, a branch rule or the watcher. Then:
 
@@ -312,7 +312,7 @@ See whether the watcher runs, where it hits its limits and which checks fail.
 
 At `/health`, each read shown as soon as it answers: tiles for the watcher, its last poll and how many checks pass, with the count of failed and warning checks, then the failed checks and those with a warning. The checks are those of `cedarloom doctor`: the plugin, gh, the accounts, free disk, the machine config, the rulesets and the watcher. A failed check says what to do.
 
-From `cedarloom overview`, read again every minute: each scope's workers and open pull requests against their caps, as meters that turn amber once full. A worker without a pull request yet counts as open.
+From `cedarloom overview`, read again as each poll of the watcher ends: each scope's workers and open pull requests against their caps, as meters that turn amber once full. A worker without a pull request yet counts as open.
 
 From `cedarloom status`, read again every minute: the watcher's time down and restarts in the last 7 days, and a band of the week with its running and down stretches and a mark at each restart. A run whose log holds no end counts as running until the next one starts.
 
@@ -397,7 +397,7 @@ Its tabs, in this order:
 
 Wake the watcher or set a repository's work mode without a terminal.
 
-A link to Usage report, the watcher's status, its last log lines and `cedarloom list`, each loaded on its own, the repositories of `cedarloom watch list`, each with its work mode, and your open pull requests labeled `cl:needs-human`. Its button runs `cedarloom poll`, and each repository's work mode opens a menu of the four modes, which runs `cedarloom mode <owner/repo> <mode>`; these change only the watcher on this machine.
+A link to Usage report, the watcher's status, its last log lines and `cedarloom list`, each loaded on its own, the repositories of `cedarloom watch list`, each with its work mode, and the open pull requests in them labeled `cl:needs-human`, whoever opened them. Its button runs `cedarloom poll`, and each repository's work mode opens a menu of the four modes, which runs `cedarloom mode <owner/repo> <mode>`; these change only the watcher on this machine.
 
 ## Options
 
