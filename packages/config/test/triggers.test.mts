@@ -249,7 +249,7 @@ void test('triggers run starts a flow run: cedarloom triggers run starts the tri
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in "api repos/acme/app "*) echo '{"admin":false,"defaultBranch":"main"}' ;; *) exit 1 ;; esac\n`, { mode: 0o755 });
   const config = join(root, 'config');
   mkdirSync(join(config, 'cedarloom'), { recursive: true });
-  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ sandbox: 'none', watch: { repos: { 'acme/app': { path: clone } } }, flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/implement-review' } } } }));
+  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ sandbox: 'none', watch: { repos: { 'acme/app': { path: clone, workMode: 'build' } } }, flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/implement-review' } } } }));
   const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: config, XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env['PATH']}` };
   const out = spawnSync(process.execPath, [fileURLToPath(new URL('../../watcher/src/triggers-cli.mts', import.meta.url)), 'run', 'nightly', '--json'], { cwd: clone, env, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);

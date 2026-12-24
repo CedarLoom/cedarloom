@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
@@ -179,7 +180,7 @@ test('the runner reads a sandboxed job\'s transcripts in its private home, and n
   symlinkSync(join(m.env.HOME, 'outside'), join(projects('job-l'), '-w-job-l'));
   const logged: string[] = [];
   assert.deepEqual(graded(score({ env: m.env, since: SINCE, judge: () => ({ text: '{"label": "efficient"}', tokens: null }), now, log: (line) => logged.push(line) })), [['job-h', 'efficiency', 'efficient']]);
-  assert.deepEqual(logged, ['job-l: a transcript of its sessions is gone, not graded']);
+  assert.deepEqual(logged, ['job-l: a transcript of its sessions cannot be read, not graded']);
 });
 
 test('the judge switch: off grades nothing; on, the judge role\'s other vendor grades the sampled jobs by the chosen scorers', () => {
@@ -322,9 +323,10 @@ test('script scorers: efficiency counts repeated calls with no edit between and 
   assert.equal(untouched([transcript('edit test/a.test.mjs')]), null);
 });
 
-test('score many: several tasks give each its due jobs, and --unscored picks only tasks without a score row', () => {
-  const m = machine({ features: { judge: true }, models: { judge: [CLAUDE] }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean'], { issue: 7 }), ended('job-b', ['s-clean'], { issue: 9 }), ended('job-c', ['s-clean'], { issue: 11 })]);
-  writeFileSync(m.scores, `\n${JSON.stringify({ at: SINCE, scorer: 'verbosity', label: 'concise', score: 1, passed: true, reason: 'x', repo: 'acme/app', issue: 11, pr: 8, job: 'job-c', sessions: ['s-clean'], judge: null, tokens: null })}`);
+test('score many: several tasks give each its due jobs, and --unscored picks the tasks no judge scored, one with a script\'s grade alone among them', () => {
+  const m = machine({ features: { judge: true }, models: { judge: [CLAUDE] }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean'], { issue: 7 }), ended('job-b', ['s-clean'], { issue: 9 }), ended('job-c', ['s-clean'], { issue: 11 }), ended('job-d', ['s-clean'], { issue: 12 })]);
+  const row = (job: string, issue: number, scorer: string, judge: Candidate | null) => `\n${JSON.stringify({ at: SINCE, scorer, label: 'concise', score: 1, passed: true, reason: 'x', repo: 'acme/app', issue, pr: 8, job, sessions: ['s-clean'], judge, tokens: null })}`;
+  writeFileSync(m.scores, row('job-b', 9, 'tests-run', null) + row('job-c', 11, 'verbosity', CLAUDE));
   const run = (...args: string[]) => {
     const out = spawnSync(process.execPath, [SCORE, ...args], { env: m.env, encoding: 'utf8' });
     assert.equal(out.status, 0, out.stderr);
@@ -332,6 +334,54 @@ test('score many: several tasks give each its due jobs, and --unscored picks onl
   };
   const jobs = (answer: { tasks: { task: string; jobs: { job: string }[] }[] }) => answer.tasks.map((t) => [t.task, t.jobs.map((j) => j.job)]);
   assert.deepEqual(jobs(run('--task', 'acme/app#7', '--task', 'acme/app#9', '--dry-run')), [['acme/app#7', ['job-a']], ['acme/app#9', ['job-b']]]);
-  assert.deepEqual(jobs(run('--unscored', '--since', '2026-01-01', '--dry-run')), [['acme/app#7', ['job-a']], ['acme/app#9', ['job-b']]]);
+  assert.deepEqual(jobs(run('--unscored', '--since', '2026-01-01', '--dry-run')), [['acme/app#7', ['job-a']], ['acme/app#9', ['job-b']], ['acme/app#12', ['job-d']]]);
   assert.deepEqual(jobs(run('--unscored', '--since', '2026-01-01', '--repo', 'acme/other', '--dry-run')), []);
+});
+
+test('jobs of Codex, Antigravity, OpenCode and Copilot CLI are graded from their own transcripts, and a dry run names the jobs whose transcript cannot be read', () => {
+  const on = (agent: string, sessions: string[] | 'unreadable') => ({ ...ended(`job-${agent}`, []), agent, sessions });
+  const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['tests-run', 'verbosity'] } }, [on('codex', ['c-1']), on('antigravity', ['a-1']), on('opencode', ['o-1']), on('copilot', ['p-1']), { ...on('codex', 'unreadable'), job: 'job-none' }, { ...on('opencode', ['o-2']), job: 'job-gone' }]);
+  const lines = (...rows: object[]) => rows.map((r) => `${JSON.stringify(r)}\n`).join('');
+  const item = (payload: object) => ({ type: 'response_item', payload });
+  // Codex names a command and a patch inside a script; the failed script changed nothing.
+  const patch = '*** Begin Patch\n*** Update File: src/app.mts\n@@\n-greet\n+hello\n+world\n*** End Patch';
+  write(join(m.env.HOME, '.codex', 'sessions', '2026', '12', '11', 'rollout-2026-12-11T08-00-00-c-1.jsonl'), lines(
+    { type: 'session_meta', payload: { id: 'c-1', cwd: '/w' } },
+    item({ type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Rename the greeting.' }] }),
+    item({ type: 'custom_tool_call', call_id: 'k0', name: 'exec', input: `await tools.apply_patch(${JSON.stringify(patch)})` }),
+    item({ type: 'custom_tool_call_output', call_id: 'k0', output: [{ type: 'input_text', text: 'Script failed\nno match' }] }),
+    item({ type: 'custom_tool_call', call_id: 'k1', name: 'exec', input: `const patch = ${JSON.stringify(patch)};\nawait tools.apply_patch(patch);\ntext(await tools.exec_command({cmd: "npm test", workdir: "/w"}))` }),
+    item({ type: 'custom_tool_call_output', call_id: 'k1', output: [{ type: 'input_text', text: 'Script completed' }] }),
+  ));
+  // An Antigravity job's private home, whose worktree the host's job record names.
+  const job = join(m.env.XDG_STATE_HOME, 'cedarloom', 'session', 'plain', 'job-antigravity');
+  write(join(job, 'job.json'), JSON.stringify({ worktree: '/w' }));
+  write(join(job, 'home', '.gemini', 'antigravity-cli', 'brain', 'a-1', '.system_generated', 'logs', 'transcript_full.jsonl'), lines(
+    { type: 'USER_INPUT', content: 'Rename the greeting.' },
+    { type: 'PLANNER_RESPONSE', content: 'On it.', tool_calls: [{ name: 'edit_file', args: { Path: '/w/src/app.mts', Edits: [{ Target: 'greet', Replacement: 'hello\nworld' }] } }, { name: 'run_command', args: { CommandLine: 'npm test' } }] },
+    { type: 'GENERIC', status: 'DONE', content: 'Edited.' },
+    { type: 'GENERIC', status: 'ERROR', content: 'Timed out.' },
+  ));
+  mkdirSync(join(m.env.HOME, '.local', 'share', 'opencode'), { recursive: true });
+  const db = new DatabaseSync(join(m.env.HOME, '.local', 'share', 'opencode', 'opencode.db'));
+  db.exec('create table session (id text, directory text); create table message (id text, session_id text, time_created integer, data text); create table part (id text, message_id text, session_id text, time_created integer, data text)');
+  db.prepare('insert into session values (?, ?)').run('o-1', '/w');
+  db.prepare('insert into message values (?, ?, ?, ?)').run('m1', 'o-1', 1, '{"role":"assistant"}');
+  [{ type: 'tool', tool: 'edit', state: { status: 'completed', input: { filePath: '/w/src/app.mts', oldString: 'greet', newString: 'hello\nworld' } } }, { type: 'tool', tool: 'bash', state: { status: 'completed', input: { command: 'npm test' }, metadata: { exit: 0 } } }]
+    .forEach((part, i) => db.prepare('insert into part values (?, ?, ?, ?, ?)').run(`p${i}`, 'm1', 'o-1', i, JSON.stringify(part)));
+  db.close();
+  write(join(m.env.HOME, '.copilot', 'session-state', 'p-1', 'events.jsonl'), lines(
+    { type: 'session.start', data: { context: { cwd: '/w' } } },
+    { type: 'tool.execution_start', data: { toolCallId: 't1', toolName: 'edit', arguments: { path: '/w/src/app.mts', old_str: 'greet', new_str: 'hello\nworld' } } },
+    { type: 'tool.execution_complete', data: { toolCallId: 't1', success: true } },
+    { type: 'tool.execution_start', data: { toolCallId: 't2', toolName: 'bash', arguments: { command: 'npm test' } } },
+    { type: 'tool.execution_complete', data: { toolCallId: 't2', success: true } },
+  ));
+  const unreadable: string[] = [];
+  score({ env: m.env, since: SINCE, plan: [], unreadable, now, log: () => {} });
+  assert.deepEqual(unreadable, ['job-none', 'job-gone']);
+  const stats: string[] = [];
+  const rows = score({ env: m.env, since: SINCE, judge: (c, prompt) => { stats.push(/diff stat:\n(.*)/.exec(prompt)![1]!); return first(c, prompt); }, now, log: () => {} });
+  assert.deepEqual(graded(rows), ['codex', 'antigravity', 'opencode', 'copilot'].flatMap((a) => [[`job-${a}`, 'tests-run', 'passed'], [`job-${a}`, 'verbosity', 'concise']]));
+  assert.deepEqual(stats, Array(4).fill('src/app.mts +2 -1'));
 });

@@ -4,14 +4,14 @@ import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { Action } from './action.tsx';
 import type { Api } from './api.ts';
-import { StatusBadge } from './badge.tsx';
 import { WithFindings } from './findings.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { type Answer, Load, type Reads, Shown } from './load.tsx';
 import { Section } from './section.tsx';
 import { ItemLink } from './starts.tsx';
+import { WorkModeControl } from './work-mode.tsx';
 import { text } from './message.ts';
-import { unsureRepos, type WatchedRepos } from './watched-repos.ts';
+import type { WatchedRepos } from './watched-repos.ts';
 
 // What a cedarloom read printed, loaded on its own so a slow or failing read hides no other.
 const Printed = (read: {
@@ -56,8 +56,7 @@ const Pulls = ({ client, owners }: { client: Api; owners: string[] }): ReactNode
     </Load>
   );
 
-// Per repository the watcher polls, whether it is paused and the button that changes it, with the inverse button too while
-// the list is unsure, and their needs-owner pull requests; the shell's read of the repositories, which the filter shares,
+// Per repository the watcher polls, its work mode and the menu that changes it, and their needs-owner pull requests; the shell's read of the repositories, which the filter shares,
 // reads them anew after a change.
 const Repos = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
   <Shown {...watched} reads="repos">
@@ -66,30 +65,12 @@ const Repos = ({ client, watched }: { client: Api; watched: WatchedRepos }): Rea
         <Section title={text('ui.shortcuts.repos')}>
           <WithFindings findings={findings}>
             <Listing
-              columns={['repo', 'state', 'action']}
-              rows={repos.map(({ repo, paused }) => {
-                const action = (command: 'pause' | 'resume', key: string): ReactNode => (
-                  <Action
-                    key={key}
-                    label={text('ui.shortcuts.command', { command })}
-                    name={text('ui.shortcuts.command-repo', { command, repo })}
-                    request={() => client.POST(`/api/watcher/${command}`, { body: { repo } })}
-                    shown={({ output }) => output}
-                    done={watched.refresh}
-                  />
-                );
-                return [
-                  repo,
-                  <ItemLink key="repo" item={repo} />,
-                  <StatusBadge key="state" kind="watch" status={paused ? 'paused' : 'active'}>
-                    {text('ui.shortcuts.state', { paused: String(paused) })}
-                  </StatusBadge>,
-                  <Group key="action" align="flex-start">
-                    {action(paused ? 'resume' : 'pause', 'toggle')}
-                    {unsureRepos(watched) && action(paused ? 'pause' : 'resume', 'inverse')}
-                  </Group>,
-                ];
-              })}
+              columns={['repo', 'work_mode']}
+              rows={repos.map(({ repo, workMode }) => [
+                repo,
+                <ItemLink key="repo" item={repo} />,
+                <WorkModeControl key="mode" client={client} repo={repo} mode={workMode} done={watched.refresh} />,
+              ])}
               empty={text('ui.shortcuts.none')}
             />
           </WithFindings>
@@ -108,7 +89,7 @@ const Repos = ({ client, watched }: { client: Api; watched: WatchedRepos }): Rea
 
 /**
  * A link to the usage report, the watcher's status, its last log lines, its workers and the open needs-owner pull requests, and
- * the buttons that poll now and pause or resume a repository.
+ * the buttons that poll now and set a repository's work mode.
  */
 export const Shortcuts = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
   <Stack>

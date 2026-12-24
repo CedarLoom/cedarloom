@@ -4,7 +4,7 @@
 // recheck step at recheck never or without fix rounds. Review 0 also leaves out the security review, fix and recheck, as review.mts refuses
 // them. Each transition to such a step goes to that step's approved target, else its ok target; steps no transition reaches then drop.
 // Every kept step must still reach an end, and the plan is checked as 0010's dominance rule asks for that risk class.
-import { type Flow, FLOW, type FlowStep, type FlowTemplate, FlowValidationError, type Gate, effectiveGateFor, planHashOf, skipsReview, stepAt, type Points, verifyWriteDominance } from '@cedarloom/config/flow';
+import { type Flow, FLOW, type FlowStep, type FlowTemplate, FlowValidationError, type Gate, effectiveGateFor, runHashOf, skipsReview, stepAt, type Points, verifyWriteDominance } from '@cedarloom/config/flow';
 import { type Risk } from '@cedarloom/shared/ranks';
 
 export type FlowPlan = {
@@ -72,7 +72,7 @@ export function compileFlow(template: FlowTemplate, flow: Flow, risk: Risk): Flo
   verifyWriteDominance({ ...template, gates: undefined, followUps: undefined, entry, steps }, { risk, baseFloor: { followUps: flow.followUps, gates: { ...flow.gates, [risk]: gate } } });
   return {
     template: template.id,
-    planHash: planHashOf(template),
+    planHash: runHashOf(template),
     risk,
     gate,
     followUps: Math.min(template.followUps ?? flow.followUps, flow.followUps),

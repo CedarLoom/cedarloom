@@ -59,3 +59,31 @@ test('projects: each watched repository under its organization shows what the wa
   await expect(acme.getByRole('table')).toHaveCount(0);
   await accessibleInBoth(page);
 });
+
+test('projects: the menu of a row sets the work mode of its repository', async ({ page }) => {
+  let workMode = 'build';
+  const sent: unknown[] = [];
+  const answered = Promise.withResolvers<void>();
+  await viewWith(
+    page,
+    {
+      ...projectAnswers,
+      'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/app', workMode, clone: null }], findings: [] }],
+      'POST /api/watcher/mode': async (request) => {
+        sent.push(request.postDataJSON());
+        await answered.promise;
+        ({ workMode } = request.postDataJSON());
+        return [200, { output: `mode ${workMode} acme/app\n` }];
+      },
+    },
+    '/projects',
+  );
+  await page.getByRole('button', { name: 'Build: work mode of acme/app' }).click();
+  await expect(page.getByRole('menuitemradio')).toHaveCount(4);
+  await accessibleInBoth(page);
+  await page.getByRole('menuitemradio', { name: /^Fix/ }).click();
+  await expect(page.getByRole('button', { name: 'Build: work mode of acme/app' })).toBeFocused();
+  answered.resolve();
+  await expect(page.getByRole('button', { name: 'Fix: work mode of acme/app' })).toBeFocused();
+  expect(sent).toEqual([{ repo: 'acme/app', workMode: 'fix' }]);
+});

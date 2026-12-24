@@ -552,10 +552,10 @@
                   "type": "string",
                   "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                 },
-                "paused": { "type": "boolean" },
+                "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] },
                 "clone": { "type": ["string", "null"] }
               },
-              "required": ["repo", "paused", "clone"],
+              "required": ["repo", "workMode", "clone"],
               "additionalProperties": false
             }
           },
@@ -913,15 +913,16 @@
         "required": ["output"],
         "additionalProperties": false
       },
-      "WatchedRepoInput": {
+      "ModeChangeInput": {
         "type": "object",
         "properties": {
           "repo": {
             "type": "string",
             "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-          }
+          },
+          "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] }
         },
-        "required": ["repo"],
+        "required": ["repo", "workMode"],
         "additionalProperties": false
       },
       "ReportInput": {
@@ -4014,6 +4015,7 @@
                     "required": ["job", "scorers", "tokens"]
                   }
                 },
+                "unreadable": { "type": "array", "items": { "type": "string" } },
                 "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
                 "error": { "type": "string" }
               },
@@ -4043,9 +4045,10 @@
               "required": ["job", "scorers", "tokens"]
             }
           },
+          "unreadable": { "type": "array", "items": { "type": "string" } },
           "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
         },
-        "required": ["task", "jobs", "tokens"]
+        "required": ["task", "jobs", "unreadable", "tokens"]
       },
       "ImprovementsInput": {
         "type": "object",
@@ -5001,7 +5004,26 @@
                           "model": { "type": "string" },
                           "effort": { "type": "string" },
                           "variant": { "type": "string" },
+                          "review": {
+                            "type": "object",
+                            "properties": {
+                              "agent": { "type": "string" },
+                              "model": { "type": "string" },
+                              "effort": { "type": "string" }
+                            },
+                            "required": ["agent", "model"]
+                          },
                           "flow": { "type": "string" },
+                          "tokenCap": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                          "settings": {
+                            "type": "object",
+                            "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+                            "additionalProperties": { "$ref": "#/components/schemas/JsonValueInput" },
+                            "not": {
+                              "required": ["constructor"],
+                              "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+                            }
+                          },
                           "version": { "type": "string" }
                         },
                         "required": ["agent", "model", "variant"]
@@ -5019,11 +5041,33 @@
                     "model": { "type": "string" },
                     "effort": { "type": "string" },
                     "variant": { "type": "string" },
+                    "review": {
+                      "type": "object",
+                      "properties": {
+                        "agent": { "type": "string" },
+                        "model": { "type": "string" },
+                        "effort": { "type": "string" }
+                      },
+                      "required": ["agent", "model"]
+                    },
                     "flow": { "type": "string" },
+                    "tokenCap": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                    "settings": {
+                      "type": "object",
+                      "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+                      "additionalProperties": { "$ref": "#/components/schemas/JsonValueInput" },
+                      "not": {
+                        "required": ["constructor"],
+                        "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+                      }
+                    },
                     "version": { "type": "string" }
                   },
                   "required": ["agent", "model", "variant"]
                 },
+                "models": { "type": "array", "items": { "type": "string" } },
+                "reviewModels": { "type": "array", "items": { "type": "string" } },
+                "contaminated": { "type": "boolean", "const": true },
                 "run": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
                 "solved": { "type": "boolean" },
                 "capped": { "type": "boolean" },
@@ -5266,9 +5310,24 @@
           },
           "k": { "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 99 }, { "type": "null" }] },
           "mode": { "anyOf": [{ "type": "string", "enum": ["replay", "flow"] }, { "type": "null" }] },
-          "flow": { "anyOf": [{ "type": "string", "enum": ["builtin/implement-review"] }, { "type": "null" }] }
+          "flow": {
+            "anyOf": [
+              { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              { "type": "null" }
+            ]
+          },
+          "review": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^[a-z]+:[^:\\s\\u0000-\\u001f\\u007f-\\u009f]+(:[\\w.-]+)?$"
+              },
+              { "type": "null" }
+            ]
+          }
         },
-        "required": ["repo", "suite", "tasks", "configs", "grade", "efforts", "k", "mode", "flow"],
+        "required": ["repo", "suite", "tasks", "configs", "grade", "efforts", "k", "mode", "flow", "review"],
         "additionalProperties": false
       },
       "BenchPlanInput": {
@@ -5541,7 +5600,26 @@
                       "model": { "type": "string" },
                       "effort": { "type": "string" },
                       "variant": { "type": "string" },
+                      "review": {
+                        "type": "object",
+                        "properties": {
+                          "agent": { "type": "string" },
+                          "model": { "type": "string" },
+                          "effort": { "type": "string" }
+                        },
+                        "required": ["agent", "model"]
+                      },
                       "flow": { "type": "string" },
+                      "tokenCap": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                      "settings": {
+                        "type": "object",
+                        "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+                        "additionalProperties": { "$ref": "#/components/schemas/JsonValueInput" },
+                        "not": {
+                          "required": ["constructor"],
+                          "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+                        }
+                      },
                       "version": { "type": "string" }
                     },
                     "required": ["agent", "model", "variant"]
@@ -6237,18 +6315,6 @@
           {
             "type": "object",
             "properties": {
-              "kind": { "type": "string", "const": "repo-resume" },
-              "repo": {
-                "type": "string",
-                "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-              }
-            },
-            "required": ["kind", "repo"],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
               "kind": { "type": "string", "const": "cap-double" },
               "task": {
                 "type": "string",
@@ -6371,13 +6437,11 @@
                       "account": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
                       "pct": { "type": "number", "minimum": 0 }
                     },
-                    "required": ["account", "pct"],
-                    "additionalProperties": false
+                    "required": ["account", "pct"]
                   }
                 }
               },
-              "required": ["agent", "at", "fiveHour"],
-              "additionalProperties": false
+              "required": ["agent", "at", "fiveHour"]
             }
           }
         },
@@ -7639,6 +7703,9 @@
                 "builtin": { "type": "boolean" },
                 "enabled": { "type": "boolean" },
                 "enabledLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                "workMode": {
+                  "anyOf": [{ "type": "string", "enum": ["off", "watch", "fix", "build"] }, { "type": "null" }]
+                },
                 "flowLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "supported": { "type": "boolean" },
                 "unsupportedReason": { "type": ["string", "null"] },
@@ -7719,6 +7786,7 @@
                 "builtin",
                 "enabled",
                 "enabledLayer",
+                "workMode",
                 "flowLayer",
                 "supported",
                 "unsupportedReason",
@@ -9334,10 +9402,10 @@
                   "type": "string",
                   "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                 },
-                "paused": { "type": "boolean" },
+                "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] },
                 "clone": { "type": ["string", "null"] }
               },
-              "required": ["repo", "paused", "clone"],
+              "required": ["repo", "workMode", "clone"],
               "additionalProperties": false
             }
           },
@@ -9695,15 +9763,16 @@
         "required": ["output"],
         "additionalProperties": false
       },
-      "WatchedRepo": {
+      "ModeChange": {
         "type": "object",
         "properties": {
           "repo": {
             "type": "string",
             "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-          }
+          },
+          "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] }
         },
-        "required": ["repo"],
+        "required": ["repo", "workMode"],
         "additionalProperties": false
       },
       "Report": {
@@ -12894,6 +12963,7 @@
                     "additionalProperties": false
                   }
                 },
+                "unreadable": { "type": "array", "items": { "type": "string" } },
                 "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
                 "error": { "type": "string" }
               },
@@ -12926,9 +12996,10 @@
               "additionalProperties": false
             }
           },
+          "unreadable": { "type": "array", "items": { "type": "string" } },
           "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
         },
-        "required": ["task", "jobs", "tokens"],
+        "required": ["task", "jobs", "unreadable", "tokens"],
         "additionalProperties": false
       },
       "Improvements": {
@@ -13923,7 +13994,27 @@
                           "model": { "type": "string" },
                           "effort": { "type": "string" },
                           "variant": { "type": "string" },
+                          "review": {
+                            "type": "object",
+                            "properties": {
+                              "agent": { "type": "string" },
+                              "model": { "type": "string" },
+                              "effort": { "type": "string" }
+                            },
+                            "required": ["agent", "model"],
+                            "additionalProperties": false
+                          },
                           "flow": { "type": "string" },
+                          "tokenCap": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                          "settings": {
+                            "type": "object",
+                            "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+                            "additionalProperties": { "$ref": "#/components/schemas/JsonValue" },
+                            "not": {
+                              "required": ["constructor"],
+                              "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+                            }
+                          },
                           "version": { "type": "string" }
                         },
                         "required": ["agent", "model", "variant"],
@@ -13943,12 +14034,35 @@
                     "model": { "type": "string" },
                     "effort": { "type": "string" },
                     "variant": { "type": "string" },
+                    "review": {
+                      "type": "object",
+                      "properties": {
+                        "agent": { "type": "string" },
+                        "model": { "type": "string" },
+                        "effort": { "type": "string" }
+                      },
+                      "required": ["agent", "model"],
+                      "additionalProperties": false
+                    },
                     "flow": { "type": "string" },
+                    "tokenCap": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                    "settings": {
+                      "type": "object",
+                      "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+                      "additionalProperties": { "$ref": "#/components/schemas/JsonValue" },
+                      "not": {
+                        "required": ["constructor"],
+                        "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+                      }
+                    },
                     "version": { "type": "string" }
                   },
                   "required": ["agent", "model", "variant"],
                   "additionalProperties": false
                 },
+                "models": { "type": "array", "items": { "type": "string" } },
+                "reviewModels": { "type": "array", "items": { "type": "string" } },
+                "contaminated": { "type": "boolean", "const": true },
                 "run": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
                 "solved": { "type": "boolean" },
                 "capped": { "type": "boolean" },
@@ -14195,9 +14309,24 @@
           },
           "k": { "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 99 }, { "type": "null" }] },
           "mode": { "anyOf": [{ "type": "string", "enum": ["replay", "flow"] }, { "type": "null" }] },
-          "flow": { "anyOf": [{ "type": "string", "enum": ["builtin/implement-review"] }, { "type": "null" }] }
+          "flow": {
+            "anyOf": [
+              { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              { "type": "null" }
+            ]
+          },
+          "review": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^[a-z]+:[^:\\s\\u0000-\\u001f\\u007f-\\u009f]+(:[\\w.-]+)?$"
+              },
+              { "type": "null" }
+            ]
+          }
         },
-        "required": ["repo", "suite", "tasks", "configs", "grade", "efforts", "k", "mode", "flow"],
+        "required": ["repo", "suite", "tasks", "configs", "grade", "efforts", "k", "mode", "flow", "review"],
         "additionalProperties": false
       },
       "BenchPlan": {
@@ -14480,7 +14609,27 @@
                       "model": { "type": "string" },
                       "effort": { "type": "string" },
                       "variant": { "type": "string" },
+                      "review": {
+                        "type": "object",
+                        "properties": {
+                          "agent": { "type": "string" },
+                          "model": { "type": "string" },
+                          "effort": { "type": "string" }
+                        },
+                        "required": ["agent", "model"],
+                        "additionalProperties": false
+                      },
                       "flow": { "type": "string" },
+                      "tokenCap": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                      "settings": {
+                        "type": "object",
+                        "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+                        "additionalProperties": { "$ref": "#/components/schemas/JsonValue" },
+                        "not": {
+                          "required": ["constructor"],
+                          "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+                        }
+                      },
                       "version": { "type": "string" }
                     },
                     "required": ["agent", "model", "variant"],
@@ -15192,18 +15341,6 @@
               "value": { "type": "string", "pattern": "^[A-Za-z0-9._/:@]{1,128}$" }
             },
             "required": ["kind", "key", "value"],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "kind": { "type": "string", "const": "repo-resume" },
-              "repo": {
-                "type": "string",
-                "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-              }
-            },
-            "required": ["kind", "repo"],
             "additionalProperties": false
           },
           {
@@ -16648,6 +16785,9 @@
                 "builtin": { "type": "boolean" },
                 "enabled": { "type": "boolean" },
                 "enabledLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                "workMode": {
+                  "anyOf": [{ "type": "string", "enum": ["off", "watch", "fix", "build"] }, { "type": "null" }]
+                },
                 "flowLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "supported": { "type": "boolean" },
                 "unsupportedReason": { "type": ["string", "null"] },
@@ -16728,6 +16868,7 @@
                 "builtin",
                 "enabled",
                 "enabledLayer",
+                "workMode",
                 "flowLayer",
                 "supported",
                 "unsupportedReason",
@@ -19005,33 +19146,11 @@
         }
       }
     },
-    "/api/watcher/pause": {
+    "/api/watcher/mode": {
       "post": {
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WatchedRepoInput" } } }
-        },
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
-    "/api/watcher/resume": {
-      "post": {
-        "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WatchedRepoInput" } } }
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModeChangeInput" } } }
         },
         "responses": {
           "200": {

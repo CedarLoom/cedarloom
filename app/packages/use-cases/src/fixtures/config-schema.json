@@ -1663,7 +1663,7 @@
             "maxWorkers": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 64,
+              "maximum": 128,
               "description": "The most workers the watcher runs at once in this repository. A value here counts only where it is below what your user config gives: the repository's watch entry, else its priority (high 4, normal 2, low 1)."
             },
             "maxOpenPullRequests": {
@@ -13382,7 +13382,7 @@
         {
           "type": "integer",
           "minimum": 1,
-          "maximum": 64,
+          "maximum": 128,
           "description": "Workers"
         }
       ],
@@ -15309,7 +15309,7 @@
               "properties": {
                 "workMode": {
                   "enum": ["off", "watch", "fix", "build"],
-                  "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; build where neither sets one."
+                  "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
                 },
                 "priority": {
                   "enum": ["high", "normal", "low"],
@@ -16593,7 +16593,7 @@
                 "maxWorkers": {
                   "type": "integer",
                   "minimum": 1,
-                  "maximum": 64,
+                  "maximum": 128,
                   "description": "The most workers the watcher runs at once there."
                 },
                 "maxOpenPullRequests": {
@@ -16621,7 +16621,7 @@
                         },
                         "workMode": {
                           "enum": ["off", "watch", "fix", "build"],
-                          "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; build where neither sets one."
+                          "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
                         },
                         "priority": {
                           "enum": ["high", "normal", "low"],
@@ -17905,7 +17905,7 @@
                         "maxWorkers": {
                           "type": "integer",
                           "minimum": 1,
-                          "maximum": 64,
+                          "maximum": 128,
                           "description": "The most workers the watcher runs at once there."
                         },
                         "maxOpenPullRequests": {
@@ -17949,7 +17949,7 @@
                 },
                 "workMode": {
                   "enum": ["off", "watch", "fix", "build"],
-                  "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; build where neither sets one."
+                  "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
                 },
                 "priority": {
                   "enum": ["high", "normal", "low"],
@@ -19233,7 +19233,7 @@
                 "maxWorkers": {
                   "type": "integer",
                   "minimum": 1,
-                  "maximum": 64,
+                  "maximum": 128,
                   "description": "The most workers the watcher runs at once there."
                 },
                 "maxOpenPullRequests": {

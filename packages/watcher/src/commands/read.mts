@@ -15,7 +15,8 @@ import { memory } from '../memory-use.mts';
 import { heldFiles, type OwnerLists } from '../merge/hold.mts';
 import { readActiveTakes, takenOf } from '../records/takes.mts';
 import { resources } from '../records/watcher-process.mts';
-import { pastReadings } from '../resources.mts';
+import { pastReadings } from '../day-readings.mts';
+import type { Reading } from '../resources.mts';
 import { readCaps, timesOf } from '../starts.mts';
 import { runsOf } from '../supervisor.mts';
 import { since as sinceOf } from '../tasks.mts';
@@ -142,7 +143,7 @@ export function clones(input: string): Record<string, { clone: string; cloned: b
 }
 
 // `resources [--since <t>]`: what CedarLoom uses now, with the readings of its polls since then.
-export const resourcesSince = (since?: string) => ({ ...resources(), ...(since === undefined ? {} : { past: pastReadings(RESOURCES, sinceOf(since)) }) });
+export const resourcesSince = (since?: string) => ({ ...resources(), ...(since === undefined ? {} : { past: pastReadings<Reading>(RESOURCES, sinceOf(since)) }) });
 
 // `actions --since <t>`: the guard's action log since then, counted.
 export const actions = (since: string) => actionCounts(sinceOf(since));
