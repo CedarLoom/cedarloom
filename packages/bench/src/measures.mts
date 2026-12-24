@@ -2,7 +2,7 @@
 // range, the best one and what a clear answer would take. The report and the runs' JSON read them here, so both say the same.
 import { RISKS, SIZES } from '@cedarloom/shared/ranks';
 import { counts, type Run, rowsOf, SEVERITIES, SIGN_TASKS, t975, taskKey, tokensOf } from '@cedarloom/watcher/bench-lines';
-import { median } from '@cedarloom/watcher/tasks';
+import { median } from '@cedarloom/shared/task-record';
 
 // The owner's score of a try from 0 to 1 by its trial, null where they gave none.
 export type Owner = (trial: string) => number | null;
