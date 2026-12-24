@@ -10,13 +10,18 @@ import type { Decision, Pr, Text } from '../records/pull-request.mts';
 import type { GateHolder } from '../run-journal.mts';
 import type { RepoPoll } from './repo.mts';
 
+// The shipped trigger of the care of open pull requests.
+export const CARE_TRIGGER = 'pull-requests';
 // One pull request of a repository as this poll judges it.
 export type PullPoll = {
   r: RepoPoll;
   pr: Pr;
   at: string;
   flowRuns: ReturnType<typeof flowRunsOf>;
-  noReviews: boolean;
+  // Whether no flow of it reviews, so it needs no verdict: the flows of its runs, or, where none built it, that of CARE_TRIGGER.
+  noReviews: () => boolean;
+  // Why no fix and no review worker starts on it, as CARE_TRIGGER is off, which leaves it to the owner, or outside its hours; else null.
+  careHeld: { why: string; hold: 'owner' | 'start' } | null;
   labelledCritical: boolean;
   riskOf: () => Risk;
   holder: () => (GateHolder & { waits?: boolean }) | null;

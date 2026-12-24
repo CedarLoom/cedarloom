@@ -3,7 +3,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FlowValidationError, labelRisk, whenOf } from '@cedarloom/config/flow';
+import { type FlowStep, FlowValidationError, labelRisk, whenOf } from '@cedarloom/config/flow';
 import type { FlowPlan } from '@cedarloom/flow/flow-plan';
 import { appendEvent, recordArtifact, type RunState } from '@cedarloom/flow/journal';
 import { writers } from '@cedarloom/shared/precheck';
@@ -56,10 +56,13 @@ function countedText(state: RunState, home: string, n: number, appBot: string | 
   return trust.counts(item) ? item.body : null;
 }
 
-// Settles the run on its ticket before its first step without a when starts: null where the step starts, 'again' where the run's class changed,
+// Whether step waits until the run settled on its ticket: every step but one with a when that writes nothing in the worktree, as triage and
+// refine are.
+export const settlesFirst = (step: FlowStep) => whenOf(step) === undefined || step.writeAccess === 'workspace';
+// Settles the run on its ticket before its first such step (settlesFirst) starts: null where the step starts, 'again' where the run's class changed,
 // so its plan compiles anew, 'returned' where the ticket goes back to its start (run.returned), and 'wait' where the ticket was not read.
 export function settleTicket(runId: string, state: RunState, plan: FlowPlan, hooks: FlowHooks): 'again' | 'returned' | 'wait' | null {
-  const early = new Set(plan.steps.filter((s) => whenOf(s) !== undefined).map((s) => s.id));
+  const early = new Set(plan.steps.filter((s) => !settlesFirst(s)).map((s) => s.id));
   if (state.issue === null || !early.size || state.steps.some((s) => !early.has(s.step)) || (state.steps.every((s) => s.status === 'skipped') && labelRisk(runStart(state).labels, [labelsOf(issueHome(state)).risk]) !== null)) return null;
   if (state.returned !== null) return 'returned';
   const home = issueHome(state);

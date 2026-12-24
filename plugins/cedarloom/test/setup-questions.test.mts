@@ -60,10 +60,10 @@ test('setup questions: no sandbox asks nothing more; srt opens only the srt ques
   assert.deepEqual(next({ ...base, sandbox: 'podman' }, { ...withConfig, containers: { ...withConfig.containers, podman: false } }).decided, ['sandbox.keys', 'container.podman', 'codex.key']);
 });
 
-test('setup questions: each tracker, models choice and review bot answer opens its own questions', () => {
+test('setup questions: each tracker and models choice opens its own questions', () => {
   const base = { areas: 'tracker, models, reviewBots', agents: 'claude', 'tracker.scope': 'local', 'models.scope': 'project', 'reviewBots.scope': 'project' };
   assert.deepEqual(next({ ...base, tracker: 'github', models: 'default', reviewBots: 'none' }).asks, []);
-  assert.deepEqual(next({ ...base, tracker: 'jira', models: 'custom', reviewBots: 'coderabbitai[bot]' }).asks, [['cloud', 'datacenter'], 'only you', ['fast', 'standard', 'frontier'], ['fast', 'standard', 'frontier'], ['all', 'low', 'routine']]);
+  assert.deepEqual(next({ ...base, tracker: 'jira', models: 'custom', reviewBots: 'coderabbitai[bot]' }).asks, [['cloud', 'datacenter'], 'only you', ['fast', 'standard', 'frontier'], ['fast', 'standard', 'frontier']]);
   const gitlab = next({ ...base, tracker: 'gitlab', models: 'default', reviewBots: 'none' });
   assert.deepEqual([gitlab.asks, gitlab.decided], [[], ['tracker.cli.gitlab']]);
 });

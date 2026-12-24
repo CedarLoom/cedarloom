@@ -17,6 +17,7 @@ const IMPLEMENT_REVIEW = ['ready', 'classify', 'spec', 'build', 'stale', 'behavi
 const SHAPE = ['plan', 'refine', 'split', 'ready', 'approve', 'file', 'done', 'stopped', 'failed', 'unready'] as const;
 export const FLOW_STEPS = {
   'builtin/backlog': ['groom', 'done', 'failed'],
+  'builtin/fix-pull-request': ['fix', 'checks', 'done', 'failed'],
   'builtin/full': [...SHAPE, ...IMPLEMENT_REVIEW],
   'builtin/implement': ['triage', 'refine', 'write', 'build', 'rebuild', 'checks', 'merge', 'merged', 'stopped', 'failed', 'waits'],
   'builtin/implement-review': IMPLEMENT_REVIEW,

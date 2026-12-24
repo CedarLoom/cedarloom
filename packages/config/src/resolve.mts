@@ -92,13 +92,13 @@ export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSes
   const session = resolveSession(all, watch.settings.watch);
   const actions = resolveActions(all, watch.settings.watch);
   // The layer that decides each key, as it resolves: a switch any layer turns off names the first layer turning it off, merge the
-  // last user or local layer turning it on, a list the last layer adding to it, any other key the last layer that sets it (an object
+  // last user or local layer turning it on, a list the last layer adding to it (reviewBots.logins, whose empty list replaces its default, the last that sets it), any other key the last layer that sets it (an object
   // with no field set sets nothing); else default.
   const sourceOf = (key: string): Layer => {
     const keys = key.split('.');
     const set = found.filter(({ layer, settings }) => {
       const value = valueAt(settings, keys);
-      return layer !== 'default' && (ADDED_UP.includes(key) ? Array.isArray(value) && value.length > 0 : setsField(value));
+      return layer !== 'default' && (ADDED_UP.includes(key) && key !== 'reviewBots.logins' ? Array.isArray(value) && value.length > 0 : setsField(value));
     });
     const off = OFF_WINS.includes(key) ? set.find(({ settings }) => valueAt(settings, keys) === false) : undefined;
     return (off ?? set.findLast(({ layer }) => key !== 'merge' || layer !== 'project'))?.layer ?? 'default';

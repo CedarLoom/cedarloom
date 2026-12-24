@@ -142,7 +142,7 @@ export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
     `- ${gatesLine(result.flow)}`,
     ...result.models.review.map((r) => `- Reviewer ${reviewer(r)}`),
     `- trustedAuthors: ${result.trustedAuthors.join(', ') || 'none'}`,
-    `- reviewBots: ${result.reviewBots.logins.join(', ') || 'none'}; follow-ups fix their findings at ${RISKS.filter((r) => result.reviewBots.fix[r]).join(', ') || 'no risk class'}`,
+    `- reviewBots: ${result.reviewBots.logins.join(', ') || 'none'}; follow-ups fix their findings`,
     `- needsHuman: ${result.needsHuman ?? 'always'}: ${ASK_RULES[levelFor(result.answers, 'questions')]}`,
     `- actions.removals: ${result.passes.removals ? 'on: the guard lets you remove an issue or a Done when item without the consent label; first comment on the issue what you remove and why.' : 'off: a removal of an issue or a Done when item is the owner\'s.'}`,
   ].join('\n');

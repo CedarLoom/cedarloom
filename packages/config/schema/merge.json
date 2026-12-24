@@ -184,35 +184,13 @@
             "type": "string",
             "minLength": 1
           },
-          "description": "The review bots whose review threads and texts the watcher acts on: a follow-up fixes their findings and the merge waits for them. A bot counts only when listed; unset or empty, no review bot is waited on. Entries add up over the config layers."
-        },
-        "fix": {
-          "type": "object",
-          "additionalProperties": false,
-          "patternProperties": {
-            "^//": {}
-          },
-          "properties": {
-            "routine": {
-              "type": "boolean",
-              "default": true,
-              "description": "true: follow-ups fix the review bots' findings on a routine pull request; false sends them to you. Off where any layer turns it off."
-            },
-            "elevated": {
-              "type": "boolean",
-              "default": true,
-              "description": "true: follow-ups fix the review bots' findings on an elevated pull request; false sends them to you. Off where any layer turns it off."
-            },
-            "critical": {
-              "type": "boolean",
-              "default": true,
-              "description": "true: follow-ups fix the review bots' findings on a critical pull request, and on one whose risk class is unknown; false sends them to you. Off where any layer turns it off."
-            }
-          },
-          "description": "Whether follow-ups fix the review bots' findings, per risk class of the pull request: critical for work built as critical, else the class the first line that starts with Risk names in its build issue, else in its body, else critical."
+          "description": "The review bots whose review threads and texts the watcher acts on: a follow-up fixes their findings. The merge waits for no review of a bot. Unset, coderabbitai[bot] is the one; a set list replaces it, the lists of the config layers add up, and an empty one alone switches the bots off.",
+          "default": [
+            "coderabbitai[bot]"
+          ]
         }
       },
-      "description": "The review bots and the risk classes at which follow-ups fix their findings. The watcher never resolves a review bot's thread itself.",
+      "description": "The review bots whose findings follow-ups fix. The watcher never resolves a review bot's thread itself.",
       "examples": [
         {
           "logins": [
