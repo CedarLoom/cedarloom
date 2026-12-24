@@ -64,6 +64,8 @@ export type WorkerTools = {
   jobContainers: (folders: string[], engines?: string[], jobOf?: (folder: string) => string | undefined) => Containers;
   stopContainers: (found: Containers) => { stopped: string[]; kept: string[] };
   removeContainers: (found: Containers, shared?: { watched: Set<string>; engines: string[] }, only?: Set<string>) => { stopped: string[]; removed: string[]; images: string[]; volumes: string[]; kept: string[] };
+  // Removes the job folder id of root as a provider's cleanup does, its unsaved work saved to salvage first; reason: why it stays. dryRun: what it would do. worktree: why the worktree alone stays.
+  removeJob: (root: string, id: string, job: { repo: string; worktree: string; gitDir: string; branch: string; sandbox?: string; given?: string }, mode: { dryRun: true } | { salvage: string }) => { removed: boolean; reason?: string; salvaged?: string; worktree?: string; wouldRemove?: true; salvage?: true | string; containers?: { removed: string[]; kept: string[]; stopped?: string[]; images?: string[]; volumes?: string[] } };
   removeFolderImages: (parents: string[], engines: string[], now: number) => { images: string[]; kept: string[] };
   engine: (file: string, args: string[]) => string;
   operations: (worktree: string, git: Git) => string[];

@@ -61,6 +61,7 @@ export const opencode = {
     return env['OPENCODE_CONFIG_DIR'] || join(home, 'opencode');
   },
   noMainInterface: "OpenCode's main interface takes no model",
+  scratch: null,
   stateVar: 'OPENCODE_CONFIG_DIR',
   workerSettings: false,
   ownSandbox: false,

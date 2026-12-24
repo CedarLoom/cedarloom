@@ -1,5 +1,5 @@
-import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
 import { type Host, listErrors, listProblem, PLUGIN_ID, REPOSITORY } from './host.mts';
 
 // Claude Code's models and efforts. Rank for "never lower": the model first, then the effort. An effort below medium is refused on every agent.
@@ -52,6 +52,8 @@ export const claude = {
   envVersion: (env) => /^claude-code_(\d+)-(\d+)-(\d+)(?:_|$)/.exec(env['AI_AGENT'] ?? '')?.slice(1).join('.') ?? null,
   stateFolder: (env) => env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude'),
   noMainInterface: null,
+  // https://code.claude.com/docs/en/env-vars: CLAUDE_CODE_TMPDIR.
+  scratch: { root: ({ CLAUDE_CODE_TMPDIR: set }) => join(set && isAbsolute(set) ? set : process.platform === 'darwin' ? '/tmp' : tmpdir(), `claude-${process.getuid?.()}`), folder: null },
   stateVar: 'CLAUDE_CONFIG_DIR',
   workerSettings: true,
   ownSandbox: false,
