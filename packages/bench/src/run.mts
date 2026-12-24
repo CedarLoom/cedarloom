@@ -21,17 +21,18 @@ import { advanceFlowRun, type FlowHooks, flowWorktree, localSteps, startFlowRun 
 import { readResult } from '@cedarloom/providers/session/worker-files';
 import type { Status } from '@cedarloom/contracts/session';
 import { stateFolder } from '@cedarloom/shared/state';
-import { type Configuration, isObject, labelOf, leavesOf, modelLabel, type Reviewer, type Run, spent, type StepSpend } from '@cedarloom/watcher/bench-lines';
+import { type Configuration, type Defect, isObject, labelOf, leavesOf, modelLabel, type Reviewer, type Run, spent, type StepSpend } from '@cedarloom/watcher/bench-lines';
 import { reap } from '@cedarloom/shared/leftovers';
 import { requireProgram, withLockAsync } from '@cedarloom/shared/lock';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { diffReviewers, type Suite, type Task } from '@cedarloom/watcher/bench-suite';
 import { versionAt } from './claude.mts';
-import { atCommit, check, checkEnvOf, cloneAt, findingsLeft, gapLines, install, launched, readsAnswer, retainTrial, scoreKey, screen, writeReference } from './grade.mts';
+import { atCommit, check, checkEnvOf, cloneAt, contentOf, findingsLeft, gapLines, install, judged, launched, readsAnswer, retainTrial, scoreKey, screen, writeReference } from './grade.mts';
+import { factsOf, scopeOf } from './facts.mts';
 import { BENCH_REPO, changedSettings, configFolder, flowLabels, flowSteps, harness, type Launch, launches, ownFolders, usageRoom, withConfig } from './harness.mts';
 import { BENCH_HOSTS } from './hosts.mts';
 import { type Doc, type Env, said, type Session, sumOf, TRANSCRIPT_MAX, usageOf } from './session.mts';
-import { refuseUnread, riskOf } from './suite.mts';
+import { refuseUnread, riskOf, tagged } from './suite.mts';
 
 const RUN_MS = 60 * 60_000;
 // The variables that carry a forge credential, or name your state folder: a worker of the bench gets none.
@@ -139,8 +140,8 @@ function loaderRefusal(plugin: string, c: Configuration, user: Doc, env: Env, di
 }
 
 // source: where pinned versions come from, CedarLoom/cedarloom on GitHub; tests name a local repository. maxTokens: the tokens the
-// suite run may spend, none without it.
-type Options = { repo: string; k: number; maxTokens?: number | null; now?: () => Date; log?: (line: string) => void; timeoutMs?: number; source?: string };
+// suite run may spend, none without it. ccusage: the script that prices the runs, none installed without it.
+type Options = { repo: string; k: number; maxTokens?: number | null; now?: () => Date; log?: (line: string) => void; timeoutMs?: number; source?: string; ccusage?: string };
 
 // The models the runs of each configuration of suite start sessions of, by its label, with its user config over the project config in repo.
 // Throws what the config or the bench refuses of one: its settings, its flow, an agent whose tokens are unread, a rules file
@@ -222,7 +223,8 @@ function preflight(suite: Suite, repo: string, origin: string | null, config: Re
 
 // The latest bench run's state in the state folder: { suite, started, pid } while it runs, then also ended and stopped (why it stopped
 // early, null when it ran each planned run). The app reads it to tell a running suite from a stopped one.
-const BENCH_RUN = 'bench-run.json';
+export const BENCH_RUN = 'bench-run.json';
+export const BENCH_LOCK = 'bench-run.lock';
 
 // Runs each task in each configuration k times and appends each run to bench.jsonl as it ends. Before the first run it runs each
 // task's checks at its start and its merge, its reference files written over the clone, and refuses the suite, naming each task they
@@ -243,7 +245,7 @@ export async function runSuite(suite: Suite, options: Options): Promise<{ runs: 
     writeFileAtomic(file, JSON.stringify({ suite: suite.name, started, pid: process.pid, ...more }));
   };
   mkdirSync(folder, { recursive: true, mode: 0o700 });
-  return withLockAsync(join(folder, 'bench-run.lock'), async () => {
+  return withLockAsync(join(folder, BENCH_LOCK), async () => {
     state({});
     try {
       const ran = await suiteRuns(suite, { ...options, now }, started);
@@ -256,17 +258,19 @@ export async function runSuite(suite: Suite, options: Options): Promise<{ runs: 
   });
 }
 
+type FlowSession = Session & { rounds: number; halted?: string; reviewModels: string[]; steps: StepSpend[]; questions: number };
 // A flow run of c on prompt in clone: the watcher's flow runner runs c's flow template there with no forge, in the run's own
 // environment env (so no watcher on the machine sees it) and under config, the run's, its build steps on c's model and its reviews on c's review where it names one. Each agent step runs
 // as one session (session, on cap tokens and the time left of timeoutMs); a pull request step passes, as the task's checks grade the
 // run's end instead, and an owner gate is approved. The run's end leaves its final commit checked out in clone. rounds: the fix steps
-// it started; steps: each agent step's session and its tokens.
-async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: string, env: Env, config: ReturnType<typeof resolveConfig>, cap: number,timeoutMs: number, session: (w: Worker, prompt: string, cwd: string, cap: number, timeoutMs: number) => Promise<Session>, interrupted: () => boolean): Promise<Session & { rounds: number; halted?: string; reviewModels: string[]; steps: StepSpend[] }> {
+// it started; steps: each agent step's session and its tokens; questions: those its steps ended with.
+async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: string, env: Env, config: ReturnType<typeof resolveConfig>, cap: number, timeoutMs: number, session: (w: Worker, prompt: string, cwd: string, cap: number, timeoutMs: number) => Promise<Session>, interrupted: () => boolean): Promise<FlowSession> {
   // The flow runner reads its folders, and starts its script steps, from this process's environment.
   const yours = { ...process.env };
   const become = (to: Env) => { for (const name of Object.keys(process.env)) if (to[name] === undefined) delete process.env[name]; Object.assign(process.env, to); };
   become(env);
-  const out: Session & { rounds: number; halted?: string; reviewModels: string[]; steps: StepSpend[] } = { tokens: usageOf({}), account: null, capped: false, timedOut: false, error: null, halt: false, calls: '', transcript: '', models: [], reviewModels: [], rounds: 0, steps: [] };
+  const out: FlowSession = { tokens: usageOf({}), account: null, capped: false, timedOut: false, error: null, halt: false, calls: '', transcript: '', models: [], refused: 0, asked: 0, reviewModels: [], rounds: 0, steps: [], questions: 0 };
+  const plus = (a: number | null, b: number | null) => (a === null || b === null ? null : a + b);
   const deadline = Date.now() + timeoutMs;
   let head: string | null = null;
   try {
@@ -298,7 +302,7 @@ async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: str
         if (step.role === 'fix' && ran !== null) out.rounds++;
         if (ran !== null) out.steps.push({ step: step.step, agent: a, model, tokens: ran.tokens });
         if (ran?.halt) out.halted = a;
-        if (ran !== null) Object.assign(out, { tokens: sumOf(out.tokens, ran.tokens), account: out.account ?? ran.account, capped: ran.capped, timedOut: ran.timedOut, error: ran.error, halt: ran.halt, calls: out.calls + ran.calls, transcript: (out.transcript + ran.transcript).slice(-TRANSCRIPT_MAX) });
+        if (ran !== null) Object.assign(out, { tokens: sumOf(out.tokens, ran.tokens), account: out.account ?? ran.account, capped: ran.capped, timedOut: ran.timedOut, error: ran.error, halt: ran.halt, calls: out.calls + ran.calls, transcript: (out.transcript + ran.transcript).slice(-TRANSCRIPT_MAX), refused: plus(out.refused, ran.refused), asked: plus(out.asked, ran.asked), ...(ran.unmeasured ? { unmeasured: true as const } : {}) });
         // A review's model is not the configuration's: together they would name another row.
         if (ran !== null) {
           const into = a === c.agent && model === c.model ? out.models : out.reviewModels;
@@ -311,6 +315,7 @@ async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: str
         }
         let result: Status['result'] = null;
         try { result = readResult(step.tree, () => ''); } catch (e) { result = { question: null, reason: said(e) }; }
+        if (result?.question) out.questions++;
         step.end({ status: result?.reason ? 'failed' : 'done', result, ...(result?.reason ? { reason: result.reason } : {}) });
       }
     }
@@ -322,7 +327,7 @@ async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: str
 }
 
 // The suite run of runSuite, started at started.
-async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE }: Options, started: string): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
+async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE, ccusage = '' }: Options, started: string): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
   const env = workerEnv();
   const config = resolveConfig({ project: repo, env });
   const user = userDoc(config);
@@ -349,7 +354,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
   try {
     let screened;
     try { screened = await screen(suite, repo, refs, env, (s) => { stop = s; }, () => interrupted); } catch (e) { if (interrupted) return { runs, stopped: 'interrupted', refused }; throw e; }
-    const { wrong, references } = screened;
+    const { wrong, references, before } = screened;
     stop = null;
     if (interrupted) return { runs, stopped: 'interrupted', refused };
     if (wrong.length) throw new Error(`each task's checks must fail at its start and pass at its merge: ${wrong.join('; ')}`);
@@ -407,10 +412,19 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
         }
         const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
         // The tokens of the run's sessions so far, which a run that fails after them still counts toward maxTokens.
-        let workerTokens = usageOf({});
+        let workerTokens = usageOf({}), begun: number | null = null;
         // Read per run: an agent that updated itself during the suite shows in the report.
         const agentVersion = agentVersionOf(c.agent, env);
         let setup: string | undefined, texts: string | undefined;
+        const risk = riskOf(task, suite), size = tagged(task, 'size'), language = tagged(task, 'language');
+        // What each line of the run holds, however it ended, and how it is appended.
+        const about = () => ({ at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, content: contentOf(task, refs[t]!), ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, settings, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), ...(texts === undefined ? {} : { texts }), run: i, ...(risk === 'unknown' ? {} : { risk }), ...(size === undefined ? {} : { size }), ...(language === undefined ? {} : { language }) });
+        const record = (run: Run) => {
+          mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
+          // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
+          appendFileSync(file, `\n${JSON.stringify(run)}`);
+          runs.push(run);
+        };
         try {
           const clone = cloneAt(repo, refs[t]!.start, dir);
           const temp = join(dir, 'tmp');
@@ -422,25 +436,27 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
           await install(task, clone, runEnv, (k) => { stop = k; });
           const own = c.flow === undefined ? undefined : resolveConfig({ project: clone, repo: BENCH_REPO, env: runEnv });
           texts = textsOf(c, own === undefined ? null : flowSteps(c, clone, runEnv, own, [runRisk(task, suite)]).planHash);
-          const begun = Date.now();
+          begun = Date.now();
           // One session of worker sw on prompt in cwd: a replay's one, or a flow run's step's.
           const session = async (sw: Worker, prompt: string, cwd: string, cap: number, ms: number): Promise<Session> => {
             const s = await BENCH_HOSTS[sw.agent].session(sw, prompt, { cwd, dir, env: runEnv, cap, timeoutMs: ms, plugin, plugins: h.plugins, keep: config.bench.retainTrials > 0, onStop: (end) => { stop = end; }, log });
             workerTokens = sumOf(workerTokens, s.tokens);
             return s;
           };
-          const ran: Session & { rounds?: number; halted?: string; reviewModels?: string[]; steps?: StepSpend[] } = own === undefined ? await session(w, h.prompt, clone, tokenCap, timeoutMs) : await flowWork(c, runRisk(task, suite), task.prompt, clone, runEnv, own, tokenCap, timeoutMs, session, () => interrupted);
+          const ran: Session & Partial<Omit<FlowSession, keyof Session>> = own === undefined ? await session(w, h.prompt, clone, tokenCap, timeoutMs) : await flowWork(c, runRisk(task, suite), task.prompt, clone, runEnv, own, tokenCap, timeoutMs, session, () => interrupted);
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           const wallMs = Date.now() - begun;
           const checkEnv = checkEnvOf(runEnv);
           // The diff is read before the reference tests replace the worker's own.
-          let findings: number | null = null, trial: string | undefined, diff: string | undefined;
+          let findings: Defect[] | null = null, trial: string | undefined, diff: string | undefined, scope: Run['scope'], final: string | undefined;
           try {
             git(clone, 'add', '-A');
             // Untrimmed: git apply needs the patch's last line, blank context or binary data's end included.
             if (config.bench.retainTrials > 0) diff = hookFreeGit(clone)('diff', '--cached', '--binary', refs[t]!.start);
-            if (ran.error === null) findings = findingsLeft(task.prompt, git(clone, 'diff', '--cached', refs[t]!.start), reviewer, judge, counted);
+            scope = scopeOf(clone, refs[t]!.start);
+            final = git(clone, 'diff', '--cached', refs[t]!.start);
+            if (ran.error === null) findings = findingsLeft(task.prompt, final, reviewer, judge, counted);
           } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its diff was not read or reviewed: ${said(e)}`); }
           const checks: (number | null)[] = [], outputs: string[] = [];
           if (!ran.capped && !ran.timedOut && ran.error === null) {
@@ -456,11 +472,14 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
           if (diff !== undefined) {
             try { trial = retainTrial(env, suite.name, `${now().toISOString().replace(/\D/g, '')}-${createHash('sha256').update(`${task.title}\0${labelOf(c)}\0${i}`).digest('hex').slice(0, 8)}`, { diff, transcript: ran.transcript, checks: task.successCriteria.slice(0, outputs.length).map((command, n) => `$ ${command}\nexit ${checks[n] ?? 'killed'}\n${outputs[n]}`).join('\n\n') }, config.bench.retainTrials); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its trial was not kept: ${said(e)}`); }
           }
-          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, settings, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), ...(texts === undefined ? {} : { texts }),...(ran.models.length ? { models: ran.models.toSorted() } : {}), ...(ran.reviewModels?.length ? { reviewModels: ran.reviewModels.toSorted() } : {}), run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs, findings, ...(riskOf(task, suite) === 'unknown' ? {} : { risk: riskOf(task, suite) as Risk }), ...(readsAnswer(ran.calls, task.title) ? { contaminated: true as const } : {}), ...(trial === undefined ? {} : { trial }), ...(ran.rounds === undefined ? {} : { rounds: ran.rounds }), ...(ran.steps?.length ? { steps: ran.steps } : {}), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(typeof findings === 'number' ? { findings: scoreKey('findings', task, reviewer, judge) } : {}) } };
-          mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
-          // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
-          appendFileSync(file, `\n${JSON.stringify(run)}`);
-          runs.push(run);
+          const solved = checks.length > 0 && checks.every((s) => s === 0);
+          let score: Run['judge'] | null = null;
+          if (solved && final !== undefined) try { score = judged(task.prompt, final, judge, counted); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: the judge gave no score: ${said(e)}`); }
+          let facts: Awaited<ReturnType<typeof factsOf>> = {};
+          try { facts = await factsOf(dir, new Date(begun).toISOString(), wallMs, runEnv, ccusage); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its cost, waiting time and repeated calls were not read: ${said(e)}`); }
+          const questions = ran.questions === undefined ? ran.asked : ran.questions + (ran.asked ?? 0);
+          const run: Run = { ...about(), ...(ran.models.length ? { models: ran.models.toSorted() } : {}), ...(ran.reviewModels?.length ? { reviewModels: ran.reviewModels.toSorted() } : {}), solved, capped: ran.capped, timedOut: ran.timedOut, error: ran.error, ...(ran.error === null ? {} : { failure: ran.halt ? 'halt' : ran.unmeasured ? 'bench' : 'crash' }), checks, ...(checks.length ? { before: before[t]! } : {}), account: ran.account, tokens: ran.tokens, wallMs, findings: findings?.length ?? null, ...(findings === null ? {} : { defects: findings }), ...(score === null ? {} : { judge: score }), ...facts, ...(questions === null ? {} : { questions }), ...(ran.refused === null ? {} : { refused: ran.refused }), ...(scope === undefined ? {} : { scope }), ...(readsAnswer(ran.calls, task.title) ? { contaminated: true as const } : {}), ...(trial === undefined ? {} : { trial }), ...(ran.rounds === undefined ? {} : { rounds: ran.rounds }), ...(ran.steps?.length ? { steps: ran.steps } : {}), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(findings === null ? {} : { findings: scoreKey('findings', task, reviewer, judge) }), ...(score === null ? {} : { judge: scoreKey('judge', task, reviewer, judge) }) } };
+          record(run);
           log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error ?? (run.capped ? 'capped' : run.timedOut ? 'timed out' : run.solved ? 'solved' : 'unsolved')}${run.contaminated ? ', contaminated' : ''}, ${spent(run.tokens)} tokens, ${Math.round(wallMs / 1000)}s`);
           if (ran.halt) {
             const limited = ran.halted ?? c.agent;
@@ -472,10 +491,8 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
         } catch (e) {
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           // A run that could not run fails alone, as a worker's error does.
-          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, settings, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), ...(texts === undefined ? {} : { texts }),run: i, solved: false, capped: false, timedOut: false, error: escaped((e as Error).message), checks: [], account: null, tokens: workerTokens, wallMs: 0, findings: null };
-          mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
-          appendFileSync(file, `\n${JSON.stringify(run)}`);
-          runs.push(run);
+          const run: Run = { ...about(), solved: false, capped: false, timedOut: false, error: escaped((e as Error).message), failure: 'bench', checks: [], account: null, tokens: workerTokens, wallMs: begun === null ? 0 : Date.now() - begun, findings: null };
+          record(run);
           log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error}`);
         } finally {
           reap(dir);

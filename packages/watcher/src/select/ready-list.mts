@@ -12,7 +12,7 @@ import { refOf } from '../queue.mts';
 import { branchStem, PRIORITIES, priority } from '../ready.mts';
 import type { Pr } from '../records/pull-request.mts';
 import { queue } from '../starts.mts';
-import { createLabels, isOverrideLabel, takenIn } from './issue-reads.mts';
+import { createLabels, isOverrideLabel, labelledIssues, takenIn } from './issue-reads.mts';
 
 // What a poll reads the ready issues of home for, the repository itself or an outside tracker whose issues build in repo: head, the default
 // branch's commit; queued, its issues in the owner's queue; labelled, whether the labelled ones are read too.
@@ -61,7 +61,7 @@ export function readyList(input: ReadyInput): ReadyList | null {
   // an issue is read again on the next poll.
   const waiting = (host: boolean) => { if (host || !poll.readyWaits.has(repo.toLowerCase())) poll.readyWaits.set(repo.toLowerCase(), host); };
   if (labelled) createLabels(repo, [[ready, 'Ready for a CedarLoom worker'], ...PRIORITIES], poll);
-  const listed = labelled ? trackerOf(repo).list(repo, { state: 'open', label: ready, limit: 100 }) : [];
+  const listed = labelled ? labelledIssues(repo, ready) : [];
   // shortcut: the newest 100 ready issues only; page through gh api once a repository keeps more ready.
   // An issue a worker of jobs.json or an open flow run holds is not read again, also one whose claim was not labelled.
   const taken = takenIn(home);

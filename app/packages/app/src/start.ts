@@ -19,6 +19,7 @@ import {
 import coreGerman from '@cedarloom/core/messages/de.json' with { type: 'json' };
 import core from '@cedarloom/core/messages/en.json' with { type: 'json' };
 import {
+  answerStore,
   cliCompatibility,
   type ConfigRead,
   type Exec,
@@ -240,6 +241,14 @@ const machineOf = (io: AppIo, restart: Machine['restart']): Machine => {
     read: io.read,
     config: io.config,
     now: io.now,
+    stored: answerStore({
+      folder: join(io.stateDir, 'app-answers'),
+      env: io.env,
+      home: io.home,
+      version: io.version,
+      clock: io.clock,
+      fail: (error) => io.stderr(`${printableStack(error)}\n`),
+    }),
     version: io.version,
     restart,
   };

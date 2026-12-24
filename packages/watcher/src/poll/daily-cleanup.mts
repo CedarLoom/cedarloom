@@ -14,9 +14,10 @@ import { requireProgram } from '@cedarloom/shared/lock';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { profilesNamed } from '@cedarloom/shared/state';
 import { readHost } from '../capacity.mts';
-import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, jobsAt, lsofPaths, mayUnmount, mergedLookup, pruneDependencies, pruneUnlisted, retire, salvageDue, staleContainers, sweepCompileCache, sweepConversations, sweepRuns, sweepSessions, unlisted, UNLISTED_PROVIDERS } from '../cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, finished, jobsAt, lsofPaths, mayUnmount, mergedLookup, pruneDependencies, pruneUnlisted, retire, salvageDue, staleContainers, sweepCompileCache, sweepConversations, sweepRuns, sweepSessions, unlisted, UNLISTED_PROVIDERS } from '../cleanup.mts';
 import { record } from '../disk-use.mts';
 import { cleaned, type Cleaned, cloneDir, cloneOf, COMMIT, cwds, DIR, exec, HOUR, loader, log, message, MISHAP, missingJob, readJobs, removals, repoConfig, repositoryOf, SALVAGE, VERSION, writeJobs } from '../common.mts';
+import { missing } from '../dequeue.mts';
 import { configDirs, DISK_FLOOR, provider } from '../starts.mts';
 import { retireUnused, takenBy, unusedFolders, unusedHeld } from '../unused-folders.mts';
 const { jobContainers, removeContainers, removeFolderImages } = workerTools;
@@ -92,8 +93,8 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
             }
             throw e;
           }
-          // A job whose pull request has no closed event yet stays, so its pull request is not read.
-          const ends = job.pr === undefined || job.closed;
+          // A job whose worker has not finished, or whose pull request has no closed event yet, stays, so its pull request is not read.
+          const ends = finished(job, s.status) && (job.pr === undefined || job.closed);
           const pr = job.pr === undefined || !ends ? null : repositoryOf(repo).pullRequest(repo, job.pr);
           const why = ends ? retire(job, s.status, pr?.state ?? null, Date.now(), days) : null;
           if (why) {
@@ -161,9 +162,14 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
     } catch (e) { log(`cleanup: ${name} job folders not read: ${message(e)}`, 'warn'); }
   }
   try {
-    const expired = expiredRuns(jobs, Date.now(), daysKept * HOUR * 24, (repo, pr) => {
-      try { return repositoryOf(repo).pullRequest(repo, pr).state === 'OPEN'; } catch (e) {
-        stays(`runs of ${repo}#${pr}`, message(e), `cleanup: ${repo}#${pr} not read, its run journals kept: ${message(e)}`, 'warn');
+    const expired = expiredRuns(jobs, Date.now(), daysKept * HOUR * 24, ({ runId, repo: of, pr, branch }) => {
+      const repo = of ?? '';
+      try {
+        return (pr !== null && repositoryOf(repo).pullRequest(repo, pr).state === 'OPEN')
+          || (branch !== null && repositoryOf(repo).pullRequests(repo, { state: 'open', head: branch }).some((p) => p.headRefName === branch && !p.isCrossRepository));
+      } catch (e) {
+        try { if (missing(repo)) return false; } catch { /* Not known: the journal stays. */ }
+        stays(`run ${runId}`, message(e), `cleanup: the pull request of ${repo} flow run ${runId} not read, its journal kept: ${message(e)}`, 'warn');
         return true;
       }
     });

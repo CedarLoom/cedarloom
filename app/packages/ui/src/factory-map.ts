@@ -205,6 +205,16 @@ const collectNeedsAndReview = (overview: Watched, collector: Collector): void =>
   }
 };
 
+// The title GitHub gives a job's issue or pull request, else the one its task's record holds.
+const titleOf = (
+  { records }: Collector,
+  { repo, numbers, titles }: Watched['inProgress'][number],
+  index: number,
+): string | null => {
+  const title = titles[index] ?? '';
+  return title === '' ? (records.get(refKey(repo, numbers[index] ?? null))?.title ?? null) : title;
+};
+
 const collectWorking = (overview: Watched, collector: Collector): void => {
   for (const job of overview.inProgress) {
     const state: TaskState = job.status === 'needs-you' ? 'needs' : 'working';
@@ -233,7 +243,7 @@ const collectWorking = (overview: Watched, collector: Collector): void => {
         repo: job.repo,
         number,
         ref,
-        title: job.titles[index] ?? ref,
+        title: titleOf(collector, job, index) ?? ref,
         state,
         stuck,
         agent: null,

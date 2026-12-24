@@ -7,20 +7,26 @@
 // spend. init writes the user's default suite from the tasks suggest picks for the clone's repository. add, remove and list manage
 // the suites of the user and project suite folders; suggest lists merged tasks of one repository in the watcher's task log that add
 // would take and no suite holds, ranked, or picks a representative set, and writes nothing. add refuses a task whose prompt does not
-// state what its reference tests check, and screen lists such tasks of a suite. report gives each configuration's solve
-// rate with its 95% interval, and paired differences, per risk class from bench.jsonl.
+// state what its reference tests check, and screen lists such tasks of a suite. report gives each measure of each configuration, its solve
+// rate with its 95% interval, and paired differences, per risk class from bench.jsonl. runs lists the bench runs, show gives one of them or one of
+// its tries in full, export writes one as a file that may be shared, compare shows such files side by side, and stop ends the running one and keeps its finished tries. --ccusage names the script that prices the runs.
 // Usage: node bench.mts init
 //        node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier]
 //          [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <id>] [--review <agent>:<model>[:<effort>]] [--set <key>=<JSON>]...
-//          [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run --json]
+//          [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--ccusage <file>] [--dry-run --json]
 //        node bench.mts add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]
 //        node bench.mts remove <owner/repo#n> [--suite <name>] [--scope user|project]
 //        node bench.mts list [--json]
 //        node bench.mts suggest [--repo <owner/repo>] [--pick <n>]
 //        node bench.mts screen [<suite name or file>]
 //        node bench.mts promote [<suite name or file>] [--json]
+//        node bench.mts runs [--json]
+//        node bench.mts show <run> [<try>] [--json]
+//        node bench.mts export <run> [--with-titles]
+//        node bench.mts compare <file or run> <file or run>...
+//        node bench.mts stop
 //        node bench.mts report [<suite>] [--since <n>m|h|d | <date>] [--latest]
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -32,20 +38,26 @@ import { since as sinceOf } from '@cedarloom/watcher/tasks';
 import { originRepo, resolveConfig, SUITE_NAME } from '@cedarloom/config/config';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { stateFolder } from '@cedarloom/shared/state';
-import { benchLines, changes, currentModel, labelOf, MARGIN, reportByRisk, type Run, type Scorer, SCORERS } from '@cedarloom/watcher/bench-lines';
+import { benchLines, changes, counts, currentModel, labelOf, MARGIN, type Run, type Scorer, SCORERS } from '@cedarloom/watcher/bench-lines';
 import { ofSplit, type Split, SPLITS, suiteDoc, suiteOf } from '@cedarloom/watcher/bench-suite';
+import { compareLines, exportOf, readBenchFile } from './export.mts';
 import { clean, gapLines, rescore } from './grade.mts';
+import type { Owner } from './measures.mts';
+import { runsLines, runsOf, showLines, showRun, showTry, stop, tryLines } from './records.mts';
 import { type Current, details, estimateOf, heldRuns, keptLines, matrix, promote, promoteLines, reportLines, type Role, stepReport } from './report.mts';
 import { readied, runSuite, userDoc } from './run.mts';
 import { addTask, BENCH_OFF, clone, compared, init, listSuites, namedSuite, ofRisk, plan, removeTask, type Scope, SCOPES, suggest, suggestLines, suites, withPicks } from './suite.mts';
 
-const USAGE = 'usage: node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier] [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <id>] [--review <agent>:<model>[:<effort>]] [--set <key>=<JSON>]... [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run --json], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>], rescore [<suite>] [--missing] [--scorer checks|findings], screen [<suite name or file>], promote [<suite name or file>] [--json], clean or report [<suite>] [--since <time>] [--latest]';
+const USAGE = 'usage: node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier] [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <id>] [--review <agent>:<model>[:<effort>]] [--set <key>=<JSON>]... [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--ccusage <file>] [--dry-run --json], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>], rescore [<suite>] [--missing] [--scorer checks|findings|judge], screen [<suite name or file>], promote [<suite name or file>] [--json], runs [--json], show <run> [<try>] [--json], export <run> [--with-titles], compare <file or run> <file or run>..., stop, clean or report [<suite>] [--since <time>] [--latest]';
 // The options each command takes.
-const TAKES: Record<string, string[]> = { run: ['k', 'split', 'compare', 'risk', 'task', 'config', 'grade', 'effort', 'mode', 'flow', 'review', 'set', 'dry-run', 'json'], rescore: ['missing', 'scorer'], clean: [], screen: [], promote: ['json'], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since', 'latest'] };
+const TAKES: Record<string, string[]> = { run: ['k', 'split', 'compare', 'risk', 'task', 'config', 'grade', 'effort', 'mode', 'flow', 'review', 'set', 'ccusage', 'dry-run', 'json'], runs: ['json'], show: ['json'], export: ['with-titles'], compare: [], stop: [], rescore: ['missing', 'scorer'], clean: [], screen: [], promote: ['json'], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since', 'latest'] };
+
+const owner: Owner = () => null;
+const RUN_ID = /^\d{17}$/;
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, task: { type: 'string', multiple: true }, config: { type: 'string', multiple: true }, grade: { type: 'string' }, effort: { type: 'string' }, mode: { type: 'string' }, flow: { type: 'string' }, review: { type: 'string' }, set: { type: 'string', multiple: true }, split: { type: 'string' }, compare: { type: 'string' }, risk: { type: 'string' }, missing: { type: 'boolean' }, scorer: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' }, latest: { type: 'boolean' }, repo: { type: 'string' }, pick: { type: 'string' }, json: { type: 'boolean' }, 'dry-run': { type: 'boolean' } } });
-  const [command = '', given, ...extra] = positionals;
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, task: { type: 'string', multiple: true }, config: { type: 'string', multiple: true }, grade: { type: 'string' }, effort: { type: 'string' }, mode: { type: 'string' }, flow: { type: 'string' }, review: { type: 'string' }, set: { type: 'string', multiple: true }, ccusage: { type: 'string' }, split: { type: 'string' }, compare: { type: 'string' }, risk: { type: 'string' }, missing: { type: 'boolean' }, scorer: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' }, latest: { type: 'boolean' }, repo: { type: 'string' }, pick: { type: 'string' }, json: { type: 'boolean' }, 'with-titles': { type: 'boolean' }, 'dry-run': { type: 'boolean' } } });
+  const [command = '', given, ...more] = positionals, extra = command === 'show' ? more.slice(1) : command === 'compare' ? [] : more;
   const options = (Object.keys(values) as (keyof typeof values)[]).filter((k) => values[k] !== undefined);
   if (!Object.hasOwn(TAKES, command) || extra.length || options.some((o) => !TAKES[command]!.includes(o))) throw new Error(USAGE);
   if (command === 'add' || command === 'remove') {
@@ -56,6 +68,35 @@ async function main() {
     if (!SUITE_NAME.test(suite)) throw new Error(`--suite takes a name of letters, digits, - and _, not ${escaped(suite)}`);
     if (!SCOPES.includes(scope)) throw new Error(`--scope takes user or project, not ${escaped(scope)}`);
     console.log(command === 'add' ? addTask(given!, suite, scope, { dryRun: values['dry-run'] === true, json: values.json === true }) : removeTask(given!, suite, scope));
+    return;
+  }
+  if (command === 'runs' || command === 'stop') {
+    if (given !== undefined) throw new Error(USAGE);
+    if (command === 'stop') console.log(stop(process.env));
+    else { const runs = runsOf(process.env); console.log(values.json ? JSON.stringify(runs, null, 2) : runsLines(runs).join('\n')); }
+    return;
+  }
+  if (command === 'show') {
+    const n = more[0];
+    if (given === undefined || (n !== undefined && !/^[1-9]\d{0,5}$/.test(n))) throw new Error(USAGE);
+    if (n === undefined) { const run = showRun(process.env, given, owner); console.log(values.json ? JSON.stringify(run, null, 2) : showLines(run).join('\n')); return; }
+    const one = showTry(process.env, given, Number(n), owner);
+    console.log(values.json ? JSON.stringify(one, null, 2) : tryLines(one).join('\n'));
+    return;
+  }
+  if (command === 'export') {
+    if (given === undefined) throw new Error(USAGE);
+    const run = exportOf(process.env, given, owner, values['with-titles']), text = `${JSON.stringify(run, null, 2)}\n`, file = `cedarloom-bench-${given}.json`;
+    process.stdout.write(text);
+    const numbered = run.tasks.filter((t) => t.title === null).length;
+    if (values['with-titles'] && numbered) console.error(`tasks left as numbers, as their title may name a repository, a path or an address: ${numbered}`);
+    writeFileSync(file, text, { flag: 'wx', mode: 0o600 });
+    console.error(`wrote the above to ${resolve(file)}`);
+    return;
+  }
+  if (command === 'compare') {
+    if (given === undefined || !more.length) throw new Error(USAGE);
+    console.log(compareLines([given, ...more].map((name) => ({ name, file: RUN_ID.test(name) ? exportOf(process.env, name, owner) : readBenchFile(name) }))).join('\n'));
     return;
   }
   if (command === 'rescore') {
@@ -97,7 +138,7 @@ async function main() {
     };
     const all = benchLines(process.env);
     const repo = originRepo(top) ?? null;
-    const counted = heldRuns(all, suite, repo).filter((r) => r.error === null && r.contaminated !== true);
+    const counted = heldRuns(all, suite, repo).filter(counts);
     const left = counted.length - currentModel(counted).length;
     if (left) console.error(`held-out runs of ${suite.name} left out as on an earlier model of their alias, or older than models were recorded: ${left}`);
     const classes = promote(all, suite, repo, current);
@@ -118,10 +159,10 @@ async function main() {
     const newest = new Map<string, string>();
     for (const r of all) if (typeof r.started === 'string' && r.started > (newest.get(runOf(r)) ?? '')) newest.set(runOf(r), r.started);
     const runs = values.latest ? all.filter((r) => typeof r.started === 'string' && r.started === newest.get(runOf(r))) : all;
-    const table = reportLines(reportByRisk(runs, given, since)), after = keptLines(runs, process.env, given, since);
-    const changed = changes(runs.filter((r) => (given === undefined || r.suite === given) && (since === undefined || r.at >= since)));
+    const taken = runs.filter((r) => (given === undefined || r.suite === given) && (since === undefined || r.at >= since));
+    const table = reportLines(taken, owner), after = keptLines(runs, process.env, given, since), changed = changes(taken);
     const steps = stepReport(runs, given, since);
-    const lines = [...(table.length > 1 ? table : []), ...(steps.length ? ['', ...steps, ''] : []), ...changed, ...after];
+    const lines = [...table, ...(steps.length ? ['', ...steps, ''] : []), ...changed, ...after];
     console.log(lines.length ? lines.join('\n') : `no run in ${join(stateFolder(), 'bench.jsonl')}${given === undefined ? '' : ` of the suite ${escaped(given)}`}${values.since === undefined ? '' : ` since ${escaped(values.since)}`}`);
     return;
   }
@@ -182,7 +223,7 @@ async function main() {
   }
   if (values.json) throw new Error('bench run --json prints the plan: give --dry-run with it');
   console.error(`${plan(suite, k, config.bench.maxTokens)}; split ${split}${risk === undefined ? '' : `, risk ${risk}`}`);
-  const { runs, stopped, refused } = await runSuite(suite, { repo, k, maxTokens: config.bench.maxTokens });
+  const { runs, stopped, refused } = await runSuite(suite, { repo, k, maxTokens: config.bench.maxTokens, ccusage: values.ccusage ?? '' });
   console.log([matrix(suite, split, runs, refused), '', ...details(suite, runs, refused)].join('\n'));
   if (stopped !== null) throw new Error(`the bench stopped: ${stopped}`);
 }

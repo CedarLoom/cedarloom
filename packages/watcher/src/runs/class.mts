@@ -10,7 +10,7 @@ import { writers } from '@cedarloom/shared/precheck';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { type Config, labelsOf, log, message, repoConfig, repositoryOf, sameLabel, trackerOf } from '../common.mts';
 import { issueTrust } from '../issue-trust.mts';
-import { bodyOf, type FlowHooks, ISSUE_BODY, issueHome, runStart } from './facts.mts';
+import { bodyOf, type FlowHooks, ISSUE_BODY, issueHome, runStart, startedOf } from './facts.mts';
 import { pickAt, pickFlow } from './plan.mts';
 
 // Whether a ready ticket started the run alone, at its template's entry, so the implement trigger's flow is picked for it (plan.mts pickReadyFlow).
@@ -46,6 +46,18 @@ function returnWhy(state: RunState, plan: FlowPlan, cfg: Config, risk: Risk | nu
   return otherFlow(state, cfg, risk, now) ?? (cfg.flow.batch.enabled && risk !== 'critical' && state.tracker === null && !state.queued && !state.retry && stack === null ? 'flow.batch may group it with other tickets' : null);
 }
 
+// The runs whose class this watcher read at their ticket (settleTicket, readClass).
+const classRead = new Set<string>();
+// Whether the run started without a class and its journal alone gives the one it has, which a worker outside a sandbox could have written.
+export const classUnread = (state: RunState, hooks: FlowHooks): boolean => state.risk !== null && state.issue !== null && !classRead.has(state.runId) && Boolean(hooks.untrusted?.(state)) && startedOf(state.runId)?.risk === null;
+// Raises the class of such a run to its ticket's risk label as it is now, critical without one.
+export function readClass(state: RunState) {
+  const home = issueHome(state), labels = trackerOf(home).read(home, state.issue!, false).labels.map((l) => l.name);
+  const risk = labelRisk(labels, [labelsOf(home).risk]) ?? 'critical';
+  if (rankOf(risk, RISKS) > rankOf(state.risk!, RISKS)) appendEvent(state.runId, { event: 'run.escalated', fromRisk: state.risk!, toRisk: risk, reason: 'its ticket gives it no lower class now' });
+  classRead.add(state.runId);
+}
+
 // The body of issue n of home as it is now, null where its text does not count (issue-trust.mts).
 function countedText(state: RunState, home: string, n: number, appBot: string | null | undefined): string | null {
   const repo = state.repo ?? '', cfg = repoConfig(repo)?.cfg;
@@ -64,7 +76,8 @@ export const settlesFirst = (step: FlowStep) => whenOf(step) === undefined || st
 export function settleTicket(runId: string, state: RunState, plan: FlowPlan, hooks: FlowHooks): 'again' | 'returned' | 'wait' | null {
   const early = new Set(plan.steps.filter((s) => !settlesFirst(s)).map((s) => s.id));
   if (state.issue === null || !early.size || state.steps.some((s) => !early.has(s.step) && s.status !== 'skipped') || (state.steps.every((s) => s.status === 'skipped') && labelRisk(runStart(state).labels, [labelsOf(issueHome(state)).risk]) !== null)) return null;
-  if (state.returned !== null) return 'returned';
+  // Only a run that goes back at all (returnWhy): a forged entry ends no link of a chain well.
+  if (state.returned !== null && startedReady(state)) return 'returned';
   const home = issueHome(state);
   try {
     const item = trackerOf(home).read(home, state.issue, false), now = item.labels.map((l) => l.name);
@@ -72,6 +85,7 @@ export function settleTicket(runId: string, state: RunState, plan: FlowPlan, hoo
     // Without a class even now, as where its label was taken off again, the run counts as critical.
     if (state.risk === null) {
       appendEvent(runId, { event: 'run.classified', risk: risk ?? 'critical' });
+      classRead.add(runId);
       return 'again';
     }
     if (risk !== null && rankOf(risk, RISKS) > rankOf(state.risk, RISKS)) {

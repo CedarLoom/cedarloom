@@ -16,7 +16,8 @@ import {
   WRITE_ACCESS,
 } from './flow-draft.ts';
 import type { FlowRun } from './flow-runs.ts';
-import { checksForStep, type FlowStep, freeOutcomes, stepField, transitionsOf } from './flow-step.ts';
+import { branchPlace } from './flow-branches.ts';
+import { branchesOf, checksForStep, type FlowStep, freeOutcomes, stepField, transitionsOf } from './flow-step.ts';
 import { ExtensionChecks } from './flow-panels.tsx';
 import { Failed, refusalText } from './load.tsx';
 import { text } from './message.ts';
@@ -143,6 +144,8 @@ const gateNumber = (template: FlowDraft['template'], risk: string, field: string
 export interface InspectorProps {
   draft: FlowDraft;
   step: FlowStep | undefined;
+  /** Where the step sits: '' for the flow itself, else the branch, whose steps `draft` then holds as its own. */
+  scope: string;
   shown: FlowShowResult | null;
   runs: readonly FlowRun[];
   catalog: FlowCatalog | null;
@@ -345,6 +348,16 @@ const StepRead = (p: InspectorProps & { step: FlowStep }): ReactNode => {
           );
         })}
       </dl>
+      {branchesOf(step).length > 0 && (
+        <dl className="flows-panel-rows" aria-label={text('ui.flows.edit.branches')}>
+          {branchesOf(step).flatMap((branch) =>
+            branch.steps.map(({ id }) => {
+              const place = branchPlace(step.id, branch.id, id);
+              return <Row key={place} label={branch.id} value={id} onPick={() => p.onPick(place)} />;
+            }),
+          )}
+        </dl>
+      )}
       {transitionsOf(step).length > 0 && (
         <dl className="flows-panel-rows" aria-label={text('ui.flows.transitions')}>
           {transitionsOf(step).map(([outcome, target]) => (
@@ -376,6 +389,7 @@ const kindPropsOf = (p: InspectorProps & { step: FlowStep }, onPatch: KindProps[
   knownModels: p.knownModels,
   fanOuts: p.draft.template.steps.filter((s) => s.kind === 'fanOut').map((s) => s.id),
   onPatch,
+  onPick: p.onPick,
 });
 
 const StageField = ({
@@ -421,7 +435,7 @@ const StepEdit = (p: InspectorProps & { step: FlowStep }): ReactNode => {
           onChange={(writeAccess) => onPatch({ writeAccess })}
         />
       )}
-      {step.kind !== 'end' && <StageField step={step} onPatch={onPatch} />}
+      {step.kind !== 'end' && p.scope === '' && <StageField step={step} onPatch={onPatch} />}
       <KindFields key={step.id} {...kindPropsOf(p, onPatch)} />
       {takesWhen(step.kind) && <WhenFields key={`${step.id}-when`} step={step} onPatch={onPatch} />}
       {step.kind !== 'end' && (
@@ -487,7 +501,10 @@ export const FlowInspector = (p: InspectorProps): ReactNode => (
   <aside className="flows-inspector" aria-label={text('ui.flows.edit.inspector')} tabIndex={0}>
     <Stack gap="sm">
       {p.draft.readOnly && <ReadOnlyNote note={text('ui.flows.edit.readonly')} onDuplicate={p.onDuplicate} />}
-      <PanelHead title={p.step?.id ?? text('ui.flows.panel.settings')} kind={p.step?.kind} />
+      <PanelHead
+        title={p.step === undefined ? text('ui.flows.panel.settings') : `${p.scope}${p.step.id}`}
+        kind={p.step?.kind}
+      />
       {p.error !== undefined && (
         <Text size="xs" className="flows-panel-error">
           {p.error}

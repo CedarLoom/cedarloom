@@ -260,7 +260,7 @@ export function hostRoom(poll: Poll, role: Role) {
   const now = Date.now();
   const read = measure(DIR, agentsToMeasure, () => hostReadings(accountsMap(cfg.accounts)));
   // A start that passes --account (pickedAccountOf) runs on another account while the signed-in one is held.
-  const picks = (agent: Agent) => !judge && !role.leftover && cfg.sandbox === 'none' && capabilitiesOf(role.session ?? cfg.session, agent).account;
+  const picks = (agent: Agent) => !judge && cfg.sandbox === 'none' && capabilitiesOf(role.session ?? cfg.session, agent).account;
   const limits = readJson<Record<string, string>>(LIMITS, {});
   const { usage, paused, held, settled } = heldBy(signedInOnly(read.usage, (agent) => (accountsMap(cfg.accounts)?.[agent] ?? 'signed-in') === 'signed-in'), Object.fromEntries(Object.entries(limits).map(([k, t]) => [k, Date.parse(t)])), now, picks);
   if (settled.length) writeJson(LIMITS, Object.fromEntries(Object.entries(limits).filter(([k]) => !settled.includes(k))));
