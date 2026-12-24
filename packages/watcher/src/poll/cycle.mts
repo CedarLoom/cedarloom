@@ -235,6 +235,7 @@ export function cycle(memory: Memory) {
   memory.enqueued ??= new Map();
   memory.metRules ??= new Map();
   memory.stale ??= new Map();
+  memory.conflicts ??= new Map();
   memory.left ??= new Map();
   memory.queueless ??= new Map();
   memory.stopped ??= new Map();
