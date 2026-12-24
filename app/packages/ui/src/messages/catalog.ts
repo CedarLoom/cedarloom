@@ -503,6 +503,7 @@ export const MESSAGE_IDS = [
   'ui.flows.list-label',
   'ui.flows.local',
   'ui.flows.mark',
+  'ui.flows.more-tasks',
   'ui.flows.needs-you',
   'ui.flows.no-valid',
   'ui.flows.node-label',
@@ -1572,6 +1573,7 @@ export interface MessagePlaceholders {
   'ui.flows.list-label': never;
   'ui.flows.local': never;
   'ui.flows.mark': 'mark';
+  'ui.flows.more-tasks': 'count' | 'step';
   'ui.flows.needs-you': never;
   'ui.flows.no-valid': never;
   'ui.flows.node-label': 'checks' | 'id' | 'kind' | 'runs' | 'stuck';
