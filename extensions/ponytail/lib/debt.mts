@@ -10,18 +10,21 @@ export interface DebtEntry {
   readonly file: string;
   readonly line: number;
   readonly text: string;
-  /** When the line was last changed, in seconds since the epoch, as git blame reads it. */
-  readonly time: number;
+  /** When the line was last changed, in seconds since the epoch, as git blame reads it; null where the clone lacks the file's history. */
+  readonly time: number | null;
 }
 
-/** A clone's shortcut ledger at one commit: every marker, the oldest first. */
+/** A clone's shortcut ledger at one commit: every marker, the oldest first and those without a date last. */
 export interface Debt {
   readonly commit: string;
   readonly entries: readonly DebtEntry[];
+  /** The files at commit whose content a partial clone lacks, so their markers are not in entries. */
+  readonly unread: readonly string[];
 }
 
 // git in clone. It reads committed trees only, never the working tree, so no clean or smudge filter runs, and blame takes
 // --no-textconv: a repository's config names no program this runs. No fsmonitor, and no colour, which a user's config may force.
+// It never uses the network: a partial clone fetches no missing object, and as git before 2.45 ignores GIT_NO_LAZY_FETCH, no protocol is allowed.
 // It is ended once left, the milliseconds left to read, runs out.
 function git(clone: string, args: readonly string[], left: () => number = () => Infinity): string {
   const ms = left();
@@ -30,8 +33,12 @@ function git(clone: string, args: readonly string[], left: () => number = () => 
     timeout: Number.isFinite(ms) ? Math.max(1, ms) : undefined,
     maxBuffer: 64 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' },
   });
 }
+
+/** True for the error of a git call ended because its time ran out. */
+export const isLate = (error: unknown) => error !== null && typeof error === 'object' && 'code' in error && error.code === 'ETIMEDOUT';
 
 const exitsOne = (error: unknown) => error !== null && typeof error === 'object' && 'status' in error && error.status === 1;
 
@@ -57,6 +64,21 @@ function textOf(comment: string): string {
   return text.length > TEXT_LIMIT ? `${text.slice(0, TEXT_LIMIT - 3)}...` : text;
 }
 
+// The files at commit whose content the clone lacks, as a partial one does; git grep passes over them.
+function missing(run: Git, commit: string): string[] {
+  const lacking = new Set([...run(['rev-list', '--objects', '--missing=print', `${commit}^{tree}`]).matchAll(/^\?([0-9a-f]+)/gm)].map(([, oid]) => oid));
+  if (lacking.size === 0) return [];
+  let tree: string;
+  try {
+    tree = run(['ls-tree', '-r', '-z', commit]);
+  } catch (error) {
+    if (isLate(error)) throw error;
+    throw new Error('this partial clone lacks folders of the commit, and the page fetches nothing', { cause: error });
+  }
+  // Each record is <mode> <type> <object> TAB <file>, ended by NUL.
+  return tree.split('\0').flatMap((row) => (lacking.has(row.split(/[ \t]/, 3)[2]) ? [row.slice(row.indexOf('\t') + 1)] : []));
+}
+
 // Each file's marker lines at commit, by file.
 function markers(run: Git, commit: string): Map<string, { line: number; text: string }[]> {
   let out: string;
@@ -77,10 +99,22 @@ function markers(run: Git, commit: string): Map<string, { line: number; text: st
   return byFile;
 }
 
-// The author time of each of lines in file at commit, by line number, from one blame of those lines.
+// The author time of each of lines in file at commit, by line number, from one blame of those lines; none where the clone lacks the file's history.
 function blameTimes(run: Git, commit: string, file: string, lines: readonly number[]): Map<number, number> {
-  const out = run(['blame', '--no-textconv', '--line-porcelain', ...lines.flatMap((line) => ['-L', `${line},+1`]), commit, '--', file]);
+  const blame = (...flags: string[]) => run(['blame', '--no-textconv', '--line-porcelain', ...flags, ...lines.flatMap((line) => ['-L', `${line},+1`]), commit, '--', file]);
   const times = new Map<number, number>();
+  let out: string;
+  try {
+    out = blame();
+  } catch {
+    // blame.ignoreRevsFile may name a file the clone lacks, which ends git blame.
+    try {
+      out = blame('--no-ignore-revs-file');
+    } catch (error) {
+      if (isLate(error)) throw error;
+      return times;
+    }
+  }
   let at = 0;
   for (const row of out.split('\n')) {
     const header = /^[0-9a-f]{40,64} \d+ (\d+)/.exec(row);
@@ -92,17 +126,20 @@ function blameTimes(run: Git, commit: string, file: string, lines: readonly numb
 
 /**
  * The shortcut ledger of clone at its default branch: each marker comment with when its line last changed, the oldest first.
+ * It never uses the network: what a partial clone lacks is in unread, or has no date.
  * A git call still running when left, the milliseconds left to read, runs out is ended, and this throws.
  */
 export function debtOf(clone: string, left: () => number = () => Infinity): Debt {
   const run: Git = (args) => git(clone, args, left);
   const commit = commitOf(run);
+  const unread = missing(run, commit);
   const entries: DebtEntry[] = [];
   for (const [file, hits] of markers(run, commit)) {
     const times = blameTimes(run, commit, file, hits.map(({ line }) => line));
-    for (const { line, text } of hits) entries.push({ file, line, text, time: times.get(line) ?? 0 });
+    for (const { line, text } of hits) entries.push({ file, line, text, time: times.get(line) ?? null });
   }
-  return { commit, entries: entries.toSorted((a, b) => a.time - b.time || a.file.localeCompare(b.file) || a.line - b.line) };
+  const age = ({ time }: DebtEntry) => time ?? Number.MAX_SAFE_INTEGER;
+  return { commit, unread, entries: entries.toSorted((a, b) => age(a) - age(b) || a.file.localeCompare(b.file) || a.line - b.line) };
 }
 
 /** The https address of the GitHub repository clone's origin names, or null for an origin elsewhere or none. */

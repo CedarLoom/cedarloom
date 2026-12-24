@@ -1,7 +1,7 @@
 import { lstatSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { debtOf, githubOf, type DebtEntry } from './debt.mts';
+import { debtOf, githubOf, isLate, type Debt, type DebtEntry } from './debt.mts';
 import { sessionsOf } from './sessions.mts';
 
 const PUBLIC_BENCHMARK_URL = 'https://ponytail.dev/#benchmark';
@@ -9,6 +9,8 @@ const PUBLIC_BENCHMARK_URL = 'https://ponytail.dev/#benchmark';
 export const DEFAULT_BOARD_FOLDER = '~/.config/ponytail/band';
 // The oldest shortcuts a project card lists.
 const LISTED = 5;
+// The files a project card names of those it could not read.
+const NAMED = 3;
 // The published benchmark of the pinned package (its ponytail-gain skill): each figure against the same agent without ponytail.
 // shortcut: copied from the package's text, as the extension runs without node_modules; update them with the pin.
 const GAIN = [
@@ -93,9 +95,11 @@ const itemOf = (entry: DebtEntry, commit: string, github: string | null) => ({
   ...(github === null ? {} : { url: `${github}/blob/${commit}/${entry.file.split('/').map(encodeURIComponent).join('/')}#L${entry.line}` }),
 });
 
-// Why a read failed: the first line git wrote to standard error, else the error's first line.
+// Why a read failed: that git did not start, the first line git wrote to standard error, else the error's first line.
 function whyOf(error: unknown): string {
-  const stderr = error !== null && typeof error === 'object' && 'stderr' in error ? String(error.stderr) : '';
+  const { code, syscall, stderr: written } = error !== null && typeof error === 'object' ? error as { code?: unknown; syscall?: unknown; stderr?: unknown } : {};
+  if (syscall === 'spawnSync git') return code === 'ENOENT' ? 'git was not found on the PATH CedarLoom runs with.' : `git could not start (${String(code)}).`;
+  const stderr = typeof written === 'string' ? written : '';
   const message = error instanceof Error ? error.message : String(error);
   return [...stderr.split('\n'), ...message.split('\n')].map((line) => line.trim()).find((line) => line.length > 0) ?? '';
 }
@@ -113,25 +117,39 @@ function sessionStats(band: string | null, clone: string): { stats: NonNullable<
   }
 }
 
+const filesOf = (files: readonly string[]) => `${files.slice(0, NAMED).join(', ')}${files.length > NAMED ? ` and ${files.length - NAMED} more` : ''}`;
+
+// What a project card says of its shortcuts, and of what a partial clone lacks to read them all.
+function debtText({ entries, unread }: Debt): string {
+  const [oldest] = entries;
+  const listed = Math.min(entries.length, LISTED);
+  const undated = [...new Set(entries.flatMap(({ file, time }) => (time === null ? [file] : [])))];
+  return [
+    oldest === undefined ? (unread.length === 0 ? 'No shortcuts deferred.' : 'No shortcuts in the files read.')
+      : oldest.time === null ? `${listed} of them:` : `The oldest from ${dayOf(oldest.time)}; the ${listed} oldest:`,
+    ...(unread.length === 0 ? [] : [`Not read, as this partial clone lacks their content: ${filesOf(unread)}.`]),
+    ...(undated.length === 0 ? [] : [`Without a date, as their history could not be read: ${filesOf(undated)}.`]),
+  ].join(' ');
+}
+
 // A watched repository's card and its count of shortcuts: the oldest shortcuts, and its band sessions where the band keeps any;
 // a clone git cannot read, or not within left milliseconds, shows why, and counts none.
 function projectCard({ repo, clone }: Repo, band: string | null, left: () => number): { card: Card; shortcuts: number } {
   try {
-    const { commit, entries: debt } = debtOf(clone, left);
+    const debt = debtOf(clone, left);
+    const { commit, entries } = debt;
     const github = githubOf(clone, left);
     const sessions = sessionStats(band, clone);
-    const [oldest] = debt;
     const card: Card = {
       title: repo,
-      detail: `${oldest === undefined ? 'No shortcuts deferred.' : `The oldest from ${dayOf(oldest.time)}; the ${Math.min(debt.length, LISTED)} oldest:`}${sessions.why}`,
-      stats: [{ label: 'Shortcuts', value: debt.length }, ...sessions.stats],
-      items: debt.slice(0, LISTED).map((entry) => itemOf(entry, commit, github)),
+      detail: `${debtText(debt)}${sessions.why}`,
+      stats: [{ label: 'Shortcuts', value: entries.length }, ...sessions.stats],
+      items: entries.slice(0, LISTED).map((entry) => itemOf(entry, commit, github)),
       buttons: github === null ? [] : [{ label: 'Open on GitHub', url: github }],
     };
-    return { card, shortcuts: debt.length };
+    return { card, shortcuts: entries.length };
   } catch (error) {
-    const late = error !== null && typeof error === 'object' && 'code' in error && error.code === 'ETIMEDOUT';
-    return { card: { title: repo, detail: late ? LATE : `Not read: ${whyOf(error)}` }, shortcuts: 0 };
+    return { card: { title: repo, detail: isLate(error) ? LATE : `Not read: ${whyOf(error)}` }, shortcuts: 0 };
   }
 }
 

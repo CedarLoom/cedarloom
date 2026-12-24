@@ -173,6 +173,58 @@ await test('a clone without a checkout, as the watcher keeps one, is read at its
   });
 });
 
+await test('a missing blame.ignoreRevsFile leaves the shortcuts and their dates', () => {
+  withTempHome((home) => {
+    project(home);
+    const clone = join(home, 'work', 'my app');
+    git(clone, ['config', 'blame.ignoreRevsFile', '.git-blame-ignore-revs']);
+    const [card] = buildBoardsView(reading(home), DEFAULT_BOARD_FOLDER, [{ repo: 'acme/app', clone }]).cards.slice(2);
+    assert.equal(card?.detail, 'The oldest from 2026-01-02; the 4 oldest:');
+    assert.equal(card?.stats?.[0]?.value, 4);
+  });
+});
+
+await test('a partial clone is read without its remote: the card names the files it lacks and those without a date', () => {
+  withTempHome((home) => {
+    const source = join(home, 'source');
+    const clone = join(home, 'clone');
+    mkdirSync(source);
+    git(source, ['init', '-q', '-b', 'main']);
+    git(source, ['config', 'uploadpack.allowFilter', 'true']);
+    git(source, ['config', 'uploadpack.allowAnySHA1InWant', 'true']);
+    writeFileSync(join(source, 'changed.ts'), 'x;\n');
+    writeFileSync(join(source, 'kept.ts'), '// shortcut: kept\n');
+    writeFileSync(join(source, 'lacking.ts'), '// shortcut: never fetched\n');
+    git(source, ['add', '-A']);
+    git(source, ['commit', '-q', '-m', 'one']);
+    writeFileSync(join(source, 'changed.ts'), 'x;\n// shortcut: changed\n');
+    git(source, ['commit', '-qam', 'two']);
+    git(home, ['clone', '-q', '--filter=blob:none', '--no-checkout', pathToFileURL(source).href, clone]);
+    // Each fetches the content of its file at HEAD alone.
+    git(clone, ['cat-file', '-p', 'HEAD:changed.ts']);
+    git(clone, ['cat-file', '-p', 'HEAD:kept.ts']);
+    const read = () => {
+      const [card] = buildBoardsView(reading(home), DEFAULT_BOARD_FOLDER, [{ repo: 'acme/app', clone }]).cards.slice(2);
+      return [card?.detail, card?.items?.map(({ label }) => label)];
+    };
+    const expected = [
+      'The oldest from 2026-01-02; the 2 oldest: Not read, as this partial clone lacks their content: lacking.ts. Without a date, as their history could not be read: changed.ts.',
+      ['kept.ts:1', 'changed.ts:2'],
+    ];
+    // With its remote there, a read that fetched would list lacking.ts.
+    assert.deepEqual(read(), expected);
+    rmSync(source, { recursive: true });
+    assert.deepEqual(read(), expected);
+  });
+});
+
+await test('without git on PATH a card says so in words', () => {
+  withTempHome((home) => {
+    const result = spawnSync(process.execPath, [BIN, 'boards', JSON.stringify({ repos: [{ repo: 'acme/app', clone: home }] })], { encoding: 'utf8', input: '{}\n', env: { PATH: home, HOME: home } });
+    assert.equal(cardsOf(result.stdout)[2]?.['detail'], 'Not read: git was not found on the PATH CedarLoom runs with.');
+  });
+});
+
 await test('a repository left once the time to read clones is up says so', () => {
   withTempHome((home) => {
     project(home);
