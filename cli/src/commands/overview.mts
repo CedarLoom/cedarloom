@@ -6,7 +6,7 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import { type Scope } from '@cedarloom/shared/order';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import { RISKS } from '@cedarloom/shared/ranks';
-import { type Room } from '@cedarloom/watcher/capacity';
+import type { Room } from '@cedarloom/watcher/capacity';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { inProgress, type Job, usage } from '../jobs.mts';

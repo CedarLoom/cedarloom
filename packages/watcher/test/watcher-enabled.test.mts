@@ -46,7 +46,7 @@ test('watcher poll: a switched-off repository is not polled, a switched-on one u
   writeFileSync(calls, '');
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'j', sessionProvider: providerScript, repo: 'o/off', branch: 'feat/5-x', issue: 5, pr: 7, started: '2026-12-09T00:00:00Z', handled: true }]));
   const listed = (name) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE' });
-  const memory = { scoped: new Map(), refused: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(),
+  const memory = { machine: { incident: null }, scoped: new Map(), refused: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(),
     discovered: new Map([['beta', { at: Date.now(), listed: [listed('beta/app'), listed('beta/off')] }]]) };
   const { repos } = cycle(memory);
   assert.deepEqual(repos.map(([repo]) => repo).sort(), ['acme/api', 'beta/app', 'o/on']);
