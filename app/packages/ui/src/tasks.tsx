@@ -229,7 +229,9 @@ const Opened = ({ tasks, client }: { tasks: Task[]; client: Api }): ReactNode =>
   const navigate = useNavigate();
   const failed = useRecentRubricFailures(client);
   const back = (): void => void navigate({ to: '/tasks', search: true, state: { task: taskId } });
-  const task = tasks.find((one) => taskKey(one) === taskId);
+  // A later read of the tasks can hold the pull request the task had none of when it was opened.
+  const task =
+    tasks.find((one) => taskKey(one) === taskId) ?? tasks.find((one) => taskKey({ ...one, pr: null }) === taskId);
   if (task !== undefined) {
     return (
       <TaskDetail

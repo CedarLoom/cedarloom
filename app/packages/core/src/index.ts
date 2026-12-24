@@ -212,7 +212,7 @@ export {
   type TimeCause,
   WAIT_CAUSES,
 } from './measures.ts';
-export { NeedsOwner, PullList, PullListResult, PullQuery, PullView, PullViewResult } from './pulls.ts';
+export { PullList, PullListResult, PullQuery, PullView, PullViewResult } from './pulls.ts';
 export {
   Improvements,
   DismissType,
@@ -231,6 +231,14 @@ export {
   OwnerScore,
   OwnerVerdict,
 } from './kaizen.ts';
+export {
+  CausesFind,
+  CausesPlan,
+  type KaizenRunKind,
+  KaizenRunLine,
+  KaizenRunPath,
+  KaizenRunState,
+} from './kaizen-runs.ts';
 export { JsonValue } from './canonical-json.ts';
 export {
   APP_RELEASES_URL,

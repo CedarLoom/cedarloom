@@ -105,7 +105,7 @@ msgstr "{command} wurde vor seinem Ende gestoppt: Der Befehl lief über sein Zei
 
 #. js-lingui-explicit-id
 msgid "command.partial"
-msgstr "{command} wurde nach einer Warnung mit dem Exit-Code {exitCode} beendet, daher können Teile dieser Ansicht fehlen. Führen Sie den Befehl in einem Terminal aus, um die Warnung zu sehen."
+msgstr "{command} wurde nach einer Warnung mit dem Exit-Code {exitCode} beendet, daher können Teile dieser Ansicht fehlen{message, select, null {. Führen Sie den Befehl in einem Terminal aus, um die Warnung zu sehen.} other {: {message}}}"
 
 #. js-lingui-explicit-id
 msgid "journal.unreadable"
@@ -238,6 +238,10 @@ msgstr "{path} enthält keinen Bench-Laufzustand, den diese App lesen kann, dahe
 #. js-lingui-explicit-id
 msgid "bench.no-suggestion"
 msgstr "Der Bench schlägt die bestätigte Änderung für {risk}-Arbeit in der Suite {suite} nicht mehr vor. Prüfen Sie seinen Vergleich erneut."
+
+#. js-lingui-explicit-id
+msgid "kaizen.running"
+msgstr "{kind, select, score {Ein Bewertungslauf läuft} causes {Eine Suche nach Ursachen läuft} other {Ein Lauf läuft}} noch. Starten Sie den nächsten Lauf, wenn dieser endet, oder stoppen Sie ihn."
 
 #. js-lingui-explicit-id
 msgid "bench.running"

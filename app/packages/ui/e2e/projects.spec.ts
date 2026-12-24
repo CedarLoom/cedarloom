@@ -100,7 +100,9 @@ test('projects: the mode a failed reread still shows as checked is sent when pic
   await page.getByRole('menuitemradio', { name: /^Watch/ }).click();
   await expect(button).toHaveAttribute('aria-busy', 'false');
   await button.click();
-  await page.getByRole('menuitemradio', { name: /^Build/ }).press('Enter');
+  // The menu opens on the current mode, so a quick Enter never switches the repository off.
+  await expect(page.getByRole('menuitemradio', { name: /^Build/ })).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect
     .poll(() => sent)
     .toEqual([

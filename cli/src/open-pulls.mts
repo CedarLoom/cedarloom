@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { checkStates } from '@cedarloom/config/merge';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import { hostEach, type Labels, stateFolder } from './plugin.mts';
-import { type PolledPulls, type PrCheck, unchanged } from './polled-pulls.mts';
+import { newestOnly, type PolledPulls, type PrCheck, unchanged } from './polled-pulls.mts';
 import { allGreen, labelled } from './pulls.mts';
 import { readAt, storedEach } from './stored.mts';
 import { isObject, warn } from './values.mts';
@@ -51,7 +51,7 @@ async function openLists(repos: string[], polled: PolledPulls | null, local: boo
     const list = bucket ? [{ prs: bucket.prs }] : asked[next++] ?? [];
     if (bucket || (!local && !(list instanceof Error))) readAt(repos[k]!, bucket?.polled);
     // shortcut: the newest 100 open pull requests only; read on once a repository has more.
-    if (!(list instanceof Error) && (list[0]?.count ?? 0) > 100) warn(`${repos[k]}: only the newest 100 open pull requests are read`);
+    if (!(list instanceof Error)) newestOnly(repos[k]!, bucket ? bucket.cut : (list[0]?.count ?? 0) > 100, bucket?.prs.length ?? 100);
     return list;
   });
 }

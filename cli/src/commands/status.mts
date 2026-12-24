@@ -39,17 +39,17 @@ function attentionCounts(): { seen: number; resolved: number } | null {
   } catch (e) { warn(`attention: ${(e as Error).message}`); return null; }
 }
 
-async function status(json: boolean) {
+async function status(json: boolean, refresh: boolean) {
   // One process for all of it; a part it could not read is null, with its warning printed.
   const { resources: r, memory, runningWorkers, ...s } = watcher<Watched & { resources: Resources | null; memory: MemoryUse | null }>('status', '--full');
-  const live = (print: boolean) => liveCounts(print, { ...s, runningWorkers });
+  const watched: Watched = { ...s, runningWorkers };
   if (json) {
     let counts: Counts | null = null;
-    try { counts = storedCounts() ?? await live(false); } catch (e) { warn(`counts: ${(e as Error).message}`); }
+    try { counts = (refresh ? null : storedCounts(watched)) ?? await liveCounts(false, watched); } catch (e) { warn(`counts: ${(e as Error).message}`); }
     const agent = pluginAgent();
     return console.log(JSON.stringify({ counts, ...s, attention: attentionCounts(), resources: r, memory, version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
   }
-  try { if (!storedLine()) await live(true); } catch (e) { warn(`count line: ${(e as Error).message}`); }
+  try { if (refresh || !storedLine(watched)) await liveCounts(true, watched); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${String(s['pid'])}` : 'watcher: not running');
   if (endedByUpdate(s)) console.log('an update ended the watcher and did not start it again: cedarloom start');
   // Absent before a first start; null after a SIGKILL or a power loss.
@@ -78,8 +78,10 @@ async function status(json: boolean) {
 }
 
 export default command({
-  help: { order: 20, text: `  stop | status [--json]           stop or check the watcher (stop also stops its workers); status also counts running jobs, owner steps and your attention marks and names the next start;
+  help: { order: 20, text: `  stop | status [--json] [--refresh]
+                                   stop or check the watcher (stop also stops its workers); status also counts running jobs, owner steps and your attention marks and names the next start,
+                                   with a stopped watcher as last counted, unless --refresh counts again;
                                    --json adds when the watcher and its supervisor started and its runs of the last 7 days` },
-  parse: (args) => ({ name: 'status', json: scan(args, { json: {} }, 'status [--json]').has('json') }),
-  run: (c) => status(c.json),
+  parse(args) { const given = scan(args, { json: {}, refresh: {} }, 'status [--json] [--refresh]'); return { name: 'status', json: given.has('json'), refresh: given.has('refresh') }; },
+  run: (c) => status(c.json, c.refresh),
 });

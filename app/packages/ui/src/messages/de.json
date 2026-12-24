@@ -896,6 +896,7 @@
           "outcome": ["Ergebnis"],
           "score": ["Punkte"],
           "to_merge": ["Zeit bis zum Merge"],
+          "round": ["Runde"],
           "rounds": ["Runden"],
           "tokens": ["Tokens"],
           "phase": ["Phase"],
@@ -1322,6 +1323,10 @@
         }
       ]
     ],
+    "ui.display.about": [
+      "Wie die App in diesem Browser aussieht. Eine Änderung zeigt sich sofort und bleibt in diesem Browser."
+    ],
+    "ui.display.theme": ["Design"],
     "ui.doctor.plugin": [
       "CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigravity, OpenCode und Copilot CLI:"
     ],
@@ -1786,6 +1791,7 @@
     "ui.flows.edit.instruction-inline": ["Direkt"],
     "ui.flows.edit.instruction-mode": ["Woher die Anweisung kommt"],
     "ui.flows.edit.kind": ["Art"],
+    "ui.flows.edit.loop": ["Review-Runden"],
     "ui.flows.edit.merge-from": ["Führt die Ergebnisse zusammen von"],
     "ui.flows.edit.model": ["Modell"],
     "ui.flows.edit.model-role": ["Modellrolle"],
@@ -2214,7 +2220,37 @@
         }
       ]
     ],
-    "ui.kaizen.chart": ["Bestehensquote von ", ["scorer"], " je Tag"],
+    "ui.kaizen.ask": [
+      [
+        "kind",
+        "select",
+        {
+          "score": [["count", "plural", { "one": ["#", " Aufgabe bewerten"], "other": ["#", " Aufgaben bewerten"] }]],
+          "other": ["Ursachen in ", ["repo"], " finden"]
+        }
+      ],
+      "? Das braucht etwa ",
+      ["tokens"],
+      " Eingabe-Tokens; Ausgabe-Tokens sind nicht eingerechnet."
+    ],
+    "ui.kaizen.card": [
+      [
+        "card",
+        "select",
+        {
+          "score": ["Abgeschlossene Aufgaben bewerten"],
+          "own": ["Selbst bewerten"],
+          "causes": ["Ursachen finden"],
+          "decide": ["Über Vorschläge entscheiden"],
+          "other": [["card"]]
+        }
+      ]
+    ],
+    "ui.kaizen.chart": ["Bestandene und nicht bestandene Prüfungen von ", ["scorer"], " je Tag"],
+    "ui.kaizen.confirm": ["Starten"],
+    "ui.kaizen.cost": [
+      ["paid", "select", { "yes": ["Etwa ", ["tokens"], " Eingabe-Tokens"], "other": ["Kostenlos: kein Modell läuft"] }]
+    ],
     "ui.kaizen.dated": [
       [
         "status",
@@ -2271,20 +2307,53 @@
       ]
     ],
     "ui.kaizen.local": ["lokale Sitzung"],
+    "ui.kaizen.no-failures": ["Kein Projekt hat in diesem Zeitraum einen Fehlschlag."],
+    "ui.kaizen.pick": [["task"], " auswählen"],
+    "ui.kaizen.progress": [
+      ["done"],
+      " von ",
+      ["total", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }],
+      " fertig"
+    ],
+    "ui.kaizen.project": ["Projekt"],
+    "ui.kaizen.project-new": [["repo"], " (", ["count"], " neu)"],
+    "ui.kaizen.proposals": ["Vorschläge anzeigen"],
+    "ui.kaizen.result": [["result", "select", { "passed": ["Bestanden"], "other": ["Nicht bestanden"] }]],
+    "ui.kaizen.scored": [
+      [
+        "graded",
+        "plural",
+        {
+          "0": ["nicht bewertet"],
+          "one": [["passed"], " von ", "#", " Prüfung bestanden"],
+          "other": [["passed"], " von ", "#", " Prüfungen bestanden"]
+        }
+      ]
+    ],
     "ui.kaizen.section": [
       [
         "section",
         "select",
         {
           "tokens": ["Tokens für Tuning und Bewertung"],
-          "rates": ["Bestehensquote je Tag nach Bewerter"],
+          "rates": ["Bestandene und nicht bestandene Prüfungen je Tag nach Bewerter"],
           "failed": ["Nicht bestandene Läufe"],
           "causes": ["Gereihte Ursachen"],
           "mishaps": ["Ursachen nach Seen-Zeilen"],
           "proposals": ["Vorschläge"],
-          "unscored": ["Unbewertete Aufgaben"],
+          "actions": ["Was Sie tun können"],
           "judges": ["Wie oft jedes Bewertungsmodell mit Ihnen übereinstimmt"],
           "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.kaizen.start": [
+      [
+        "kind",
+        "select",
+        {
+          "score": [["count", "plural", { "one": ["#", " Aufgabe bewerten"], "other": ["#", " Aufgaben bewerten"] }]],
+          "other": ["Ursachen finden"]
         }
       ]
     ],
@@ -2302,6 +2371,52 @@
         }
       ]
     ],
+    "ui.kaizen.step": [
+      [
+        "step",
+        "select",
+        {
+          "read": ["Fehlschläge von ", ["repo"], " werden gelesen"],
+          "group": [
+            [
+              "failures",
+              "plural",
+              {
+                "one": ["#", " Fehlschlag von ", ["repo"], " wird nach Ursache gruppiert"],
+                "other": ["#", " Fehlschläge von ", ["repo"], " werden nach Ursache gruppiert"]
+              }
+            ]
+          ],
+          "other": [
+            ["repo"],
+            ": ",
+            [
+              "causes",
+              "plural",
+              {
+                "0": ["keine Ursache gefunden"],
+                "one": ["#", " Ursache gefunden"],
+                "other": ["#", " Ursachen gefunden"]
+              }
+            ],
+            ", ",
+            [
+              "proposals",
+              "plural",
+              { "0": ["kein neuer Vorschlag"], "one": ["#", " neuer Vorschlag"], "other": ["#", " neue Vorschläge"] }
+            ]
+          ]
+        }
+      ]
+    ],
+    "ui.kaizen.stop": ["Stoppen"],
+    "ui.kaizen.stopped": [
+      [
+        "kind",
+        "select",
+        { "score": ["Gestoppt. Eine Aufgabe, die vorher fertig war, behält ihre Bewertungen."], "other": ["Gestoppt."] }
+      ]
+    ],
     "ui.kaizen.tab": [
       [
         "tab",
@@ -2316,6 +2431,7 @@
         }
       ]
     ],
+    "ui.kaizen.tasks": [["card", "select", { "score": ["Aufgaben auswählen"], "other": ["Aufgaben anzeigen"] }]],
     "ui.kaizen.tile": [
       [
         "tile",
@@ -2347,6 +2463,59 @@
       ")"
     ],
     "ui.kaizen.too-few": ["zu wenige für eine Aussage"],
+    "ui.kaizen.waiting": [
+      [
+        "card",
+        "select",
+        {
+          "score": [
+            [
+              "count",
+              "plural",
+              {
+                "0": ["Keine Aufgabe der letzten 7 Tage wartet auf eine Bewertung."],
+                "one": ["#", " Aufgabe der letzten 7 Tage wartet auf eine Bewertung."],
+                "other": ["#", " Aufgaben der letzten 7 Tage warten auf eine Bewertung."]
+              }
+            ]
+          ],
+          "own": [
+            [
+              "count",
+              "plural",
+              {
+                "0": ["Keine in diesem Zeitraum abgeschlossene Aufgabe wartet auf Ihre Bewertung."],
+                "one": ["#", " in diesem Zeitraum abgeschlossene Aufgabe haben Sie nicht bewertet."],
+                "other": ["#", " in diesem Zeitraum abgeschlossene Aufgaben haben Sie nicht bewertet."]
+              }
+            ]
+          ],
+          "causes": [
+            [
+              "count",
+              "plural",
+              {
+                "0": ["Kein neuer Fehlschlag in diesem Zeitraum seit der letzten Suche."],
+                "one": ["#", " neuer Fehlschlag in diesem Zeitraum seit der letzten Suche."],
+                "other": ["#", " neue Fehlschläge in diesem Zeitraum seit der letzten Suche."]
+              }
+            ]
+          ],
+          "decide": [
+            [
+              "count",
+              "plural",
+              {
+                "0": ["Kein Vorschlag wartet auf Sie."],
+                "one": ["#", " Vorschlag wartet auf Sie."],
+                "other": ["#", " Vorschläge warten auf Sie."]
+              }
+            ]
+          ],
+          "other": [["count"]]
+        }
+      ]
+    ],
     "ui.kept": ["Aus der letzten Abfrage, ", ["ago"], "."],
     "ui.kept.failed": [
       "Die neueste Abfrage ist fehlgeschlagen: ",
@@ -2588,6 +2757,7 @@
     ],
     "ui.palette.back": ["Zurück zu den Befehlen"],
     "ui.palette.close": ["Befehlspalette schließen"],
+    "ui.palette.command": [["command", "select", { "poll": ["Jetzt abfragen"], "other": [["command"]] }]],
     "ui.palette.empty": ["Keine passenden Befehle."],
     "ui.palette.feature": [
       ["on", "select", { "true": [["feature"], " einschalten"], "other": [["feature"], " ausschalten"] }]
@@ -3127,9 +3297,7 @@
           "steps": ["Liest Ihre Schritte von GitHub"],
           "checks": ["Liest die Prüfungen von cedarloom doctor"],
           "repos": ["Liest die beobachteten Repositorys aus cedarloom watch list"],
-          "status": ["Liest den Status des Watchers von GitHub"],
           "logs": ["Liest die letzten Logzeilen des Watchers"],
-          "list": ["Liest die Worker des Watchers"],
           "other": [["reads"]]
         }
       ]
@@ -3323,27 +3491,6 @@
       " (Ausgabe-Tokens werden nicht mitgezählt)."
     ],
     "ui.score.job": [["job"], ": ", ["scorers"], " (", ["tokens"], " Tokens)"],
-    "ui.score.many.all": ["Alle ", ["count"], " angezeigten bewerten (etwa ", ["tokens"], " Eingabe-Tokens)"],
-    "ui.score.many.intro": [
-      [
-        "count",
-        "plural",
-        {
-          "one": ["#", " abgeschlossene Aufgabe hat keine Bewertung."],
-          "other": ["#", " abgeschlossene Aufgaben haben keine Bewertung."]
-        }
-      ]
-    ],
-    "ui.score.many.none": ["Jede abgeschlossene Aufgabe in diesem Filter hat eine Bewertung."],
-    "ui.score.many.pick": [["task"], " auswählen"],
-    "ui.score.many.picked": ["Ausgewählte bewerten (", ["count"], ", etwa ", ["tokens"], " Eingabe-Tokens)"],
-    "ui.score.many.state": [
-      [
-        "state",
-        "select",
-        { "scoring": ["Wird bewertet…"], "scored": ["Bewertet"], "failed": ["Nicht bewertet"], "other": [["state"]] }
-      ]
-    ],
     "ui.score.open": ["Bewerten"],
     "ui.score.session": ["Sitzung"],
     "ui.score.unreadable": ["Nicht bewertbar, weil das Transkript nicht lesbar ist: ", ["jobs"]],
@@ -3569,34 +3716,9 @@
         }
       ]
     ],
-    "ui.settings.tab": [
-      [
-        "tab",
-        "select",
-        {
-          "settings": ["Alle Einstellungen"],
-          "features": ["Features"],
-          "agents": ["Agenten"],
-          "config": ["Konfiguration"],
-          "shortcuts": ["Kurzwege"],
-          "extensions": ["Erweiterungen"],
-          "other": [["tab"]]
-        }
-      ]
-    ],
     "ui.settings.unavailable": [
       "Die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository: Wählen Sie eines mit Klon."
     ],
-    "ui.shortcuts.command": [["command", "select", { "poll": ["Jetzt abfragen"], "other": [["command"]] }]],
-    "ui.shortcuts.list": ["Worker, Koordinatoren und geplante Läufe"],
-    "ui.shortcuts.local": ["Die Schaltflächen auf dieser Seite ändern nur den Watcher auf diesem Rechner."],
-    "ui.shortcuts.logs": ["Letzte Protokollzeilen"],
-    "ui.shortcuts.needs-owner": ["Offene Pull Requests für dich"],
-    "ui.shortcuts.none": ["Keine."],
-    "ui.shortcuts.open-report": ["Nutzungsbericht öffnen"],
-    "ui.shortcuts.report": ["Nutzungsbericht"],
-    "ui.shortcuts.repos": ["Beobachtete Repositorys"],
-    "ui.shortcuts.watcher": ["Watcher"],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
     "ui.sidebar.link": [
       [
@@ -3797,6 +3919,7 @@
           "trends": ["Verlauf je Woche"],
           "phases": ["Zeit je Phase"],
           "owner": ["Ihre Zeit, getrennt von der Zeit der Agenten"],
+          "rounds": ["Runden der Review-Schleife"],
           "steps": ["Schritte ihrer Läufe"],
           "verdicts": ["Urteile der Reviews"],
           "findings": ["Review-Befunde"],
@@ -4445,6 +4568,12 @@
           "groups": ["Kosten je Gruppe"],
           "plugins": ["Plugins"],
           "settings": ["Einstellungen"],
+          "all": ["Alle Einstellungen"],
+          "features": ["Features"],
+          "agents": ["Agenten"],
+          "config": ["Konfiguration"],
+          "extensions": ["Erweiterungen"],
+          "display": ["Anzeige"],
           "other": [["view"]]
         }
       ]

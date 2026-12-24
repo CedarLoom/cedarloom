@@ -76,6 +76,7 @@ export const MESSAGE_IDS = [
   'history.not-found',
   'history.not-revertable',
   'journal.unreadable',
+  'kaizen.running',
   'node.version-unsupported',
   'project.clone-unknown',
   'run.streams-busy',
@@ -135,7 +136,7 @@ export interface MessagePlaceholders {
   'cli.unknown-flag': 'command' | 'flag';
   'command.failed': 'command' | 'exitCode' | 'message';
   'command.missing': 'command';
-  'command.partial': 'command' | 'exitCode';
+  'command.partial': 'command' | 'exitCode' | 'message';
   'command.shape': 'app' | 'command' | 'field' | 'version';
   'command.stopped': 'command';
   'command.unreadable': 'command';
@@ -170,6 +171,7 @@ export interface MessagePlaceholders {
   'history.not-found': 'at' | 'target';
   'history.not-revertable': 'target';
   'journal.unreadable': 'count';
+  'kaizen.running': 'kind';
   'node.version-unsupported': 'found' | 'required';
   'project.clone-unknown': 'clone';
   'run.streams-busy': 'limit';

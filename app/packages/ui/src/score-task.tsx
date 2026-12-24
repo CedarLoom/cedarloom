@@ -6,6 +6,7 @@ import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { dataOf, focused, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
+import { readAgain } from './owner-score.tsx';
 import { canConfirmScore, nextScoreStep, type ScoreStep } from './score-confirmation.ts';
 import { tokensText } from './task-format.ts';
 import { accepted, useRequest } from './request.ts';
@@ -118,7 +119,7 @@ const useScoreRunner = (
     if (next !== 'running') return;
     setStep(() => next);
     await scoring.send();
-    void queries.invalidateQueries({ queryKey: ['scores'] });
+    void readAgain(queries);
     setStep((current) => nextScoreStep(current, 'settled'));
     onSettled();
   };

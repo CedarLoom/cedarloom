@@ -6,10 +6,10 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import type { OwnerPaths } from '@cedarloom/config/config';
-import { type Flow, type FlowStep, type Gate, GATE_FIELDS, type TransitionOutcome } from '@cedarloom/config/flow';
+import { BRANCH_SUCCESS_OUTCOMES, type Flow, type FlowStep, type Gate, GATE_FIELDS, type TransitionOutcome } from '@cedarloom/config/flow';
 import type { RunModels } from '@cedarloom/config/model-override';
 import { blockedPaths } from '@cedarloom/contracts/owner-paths';
-import type { TriggerKind } from '@cedarloom/contracts/trigger-events';
+import type { TerminalOutcome, TriggerKind } from '@cedarloom/contracts/trigger-events';
 import { GitFailed } from '@cedarloom/extensions/verify';
 import { DECISION_FILE, type DecisionGroup, type DecisionRecord, type DecisionStart } from '@cedarloom/flow/decisions';
 import type { LeafFlowStep } from '@cedarloom/flow/flow-exec';
@@ -260,6 +260,13 @@ export const lastPush = (runId: string) => readJournal(runId).events.findLast((e
 // Throws e on where it is a failed git of an extension's store: that says nothing of the run, so no catch takes it for the end of a step.
 export const rethrowGit = (e: unknown): void => { if (e instanceof GitFailed) throw e; };
 export const read = <T,>(what: string, f: () => T): T => { try { return f(); } catch (e) { throw new Unread(`${what} not read: ${message(e)}`); } };
+// Whether the run ended in its review loop, before a gate came after it or once one sent it back there: failed, stopped or escalated. The loop opened the pull request before
+// its reviews were done, so nothing merges it but its owner.
+export function endedInLoop(state: RunState): boolean {
+  const last = state.steps.findLastIndex((s) => s.round !== undefined);
+  const gate = state.steps.slice(last).findLast((s) => s.kind === 'gate');
+  return last !== -1 && state.outcome !== null && !BRANCH_SUCCESS_OUTCOMES.has(state.outcome as TerminalOutcome) && (gate === undefined || gate.transition === 'retry');
+}
 // The head the run's merged gate last judged to stand (restand), which the poll merges the run's pull request at; null before one did. A head
 // the run's pull request holds in its place, as a follow-up left it, the poll leaves to the run, which judges it or reviews it again.
 export const mergeHead = (state: Pick<RunState, 'artifacts'>): string | null => state.artifacts.findLast((a) => a.kind === HEAD_JUDGED)?.name.slice(HEAD_JUDGED.length + 1) ?? null;

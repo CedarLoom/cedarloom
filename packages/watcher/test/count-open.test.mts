@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { appendEvent } from '@cedarloom/flow/journal';
 import type { Job, Poll } from '../src/common.mts';
-import { countOpen } from '../src/poll/repo.mts';
+import { countOpen, listCut } from '../src/poll/repo.mts';
 import type { Pr } from '../src/records/pull-request.mts';
 import { scopeHeld } from '../src/starts.mts';
 
@@ -43,4 +43,9 @@ test('limits: no limit of its own holds the 6 starts of a repository without a n
   assert.deepEqual(started({ priority: 'low', maxWorkers: 'auto' }, 20), [6, null]);
   assert.deepEqual(started({ priority: 'high', maxWorkers: 2 }, 20), [2, 'repo o/n maxWorkers 2 (2 running)']);
   assert.deepEqual(started({ priority: 'normal' }, 4), [4, 'host maxOpenPullRequests 4 (0 open, 4 starting)']);
+});
+
+test('open pull requests: a list of 200 is cut where the count says there are more, or no count came', () => {
+  const cut = (listed: number, count?: number) => listCut('o/R', Array.from({ length: listed }, (_, i) => pull(i + 1, 'b')), { open: new Map(count === undefined ? [] : [['o/r', count]]) } as unknown as Poll);
+  assert.deepEqual([cut(200, 312), cut(200), cut(200, 200), cut(12, 12), cut(12)], [true, true, false, false, false]);
 });

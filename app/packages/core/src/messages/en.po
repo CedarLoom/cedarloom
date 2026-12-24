@@ -105,7 +105,7 @@ msgstr "{command} was stopped before it ended: it ran past its time limit, print
 
 #. js-lingui-explicit-id
 msgid "command.partial"
-msgstr "{command} stopped with exit code {exitCode} after a warning, so parts of this view may be missing. Run it in a terminal to see the warning."
+msgstr "{command} stopped with exit code {exitCode} after a warning, so parts of this view may be missing{message, select, null {. Run it in a terminal to see the warning.} other {: {message}}}"
 
 #. js-lingui-explicit-id
 msgid "journal.unreadable"
@@ -238,6 +238,10 @@ msgstr "{path} holds no bench run state this app can read, so the latest suite r
 #. js-lingui-explicit-id
 msgid "bench.no-suggestion"
 msgstr "The bench no longer suggests the change you confirmed for {risk} work in the suite {suite}. Check its comparison again."
+
+#. js-lingui-explicit-id
+msgid "kaizen.running"
+msgstr "{kind, select, score {A score run} causes {A search for causes} other {A run}} is still going. Start another once it ends, or stop it."
 
 #. js-lingui-explicit-id
 msgid "bench.running"
