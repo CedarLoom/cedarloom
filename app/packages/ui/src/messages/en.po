@@ -4392,6 +4392,10 @@ msgid "ui.top.looked"
 msgstr "Last looked for work {when}"
 
 #. js-lingui-explicit-id
+msgid "ui.top.overdue"
+msgstr "Looking for work is overdue"
+
+#. js-lingui-explicit-id
 msgid "ui.top.what"
 msgstr "{light, select, watching {CedarLoom only watches your projects, so no new task starts} stopped {CedarLoom is stopped, so no task starts} crashed {CedarLoom stopped unexpectedly} missing {CedarLoom is not installed on this computer} offline {This page lost its connection to the app} other {CedarLoom does not say what it does}}"
 
@@ -4425,7 +4429,7 @@ msgstr "{memory}, {cores} cores"
 
 #. js-lingui-explicit-id
 msgid "ui.machine.limit"
-msgstr "{state, select, ok {New tasks wait from {limit}} hold {New tasks wait: it is at its limit of {limit}} other {New tasks wait and running follow-ups pause}}"
+msgstr "{state, select, ok {New tasks wait from {limit}} compressed {New tasks wait once too much memory is compressed} alone {One task may run although the computer is busy} hold {New tasks wait: it is at its limit of {limit}} compressor {New tasks wait: too much memory is compressed} free {New tasks wait: almost no memory is free} pressure {New tasks wait: the system reports memory pressure} swap {New tasks wait: swap use grows fast} room {New tasks wait: not enough memory for another task} other {New tasks wait and running follow-ups pause}}"
 
 #. js-lingui-explicit-id
 msgid "ui.machine.room"

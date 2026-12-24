@@ -96,6 +96,7 @@ export const Resources = z.object({
         percent: z.number().nonnegative(),
         limit: z.number().nonnegative(),
         state: z.enum(['ok', 'hold', 'hard']),
+        by: z.enum(['use', 'compressor', 'free', 'pressure', 'swap', 'room', 'alone']),
       }),
     )
     .nullable(),

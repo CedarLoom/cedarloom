@@ -43,7 +43,11 @@ export const stopping = <C extends { id: string; status: string }>(checks: reado
  * read `<kind>:<owner/repo>` or `<kind>:<owner/repo>:<part>`.
  */
 export const adviceGroups = <C extends { id: string }>(checks: readonly C[]): C[][] => [
-  ...Map.groupBy(checks, ({ id }) => id.replace(/:[^:/]+\/[^:]+/, ':*')).values(),
+  // A check without a project stands alone, also beside another of its id.
+  ...Map.groupBy(checks, (check) => {
+    const grouped = check.id.replace(/:[^:/]+\/[^:]+/, ':*');
+    return grouped === check.id ? check : grouped;
+  }).values(),
 ];
 
 /** A count against its cap: a number, `auto` or another word the watcher prints for a cap it sets itself, or none. */

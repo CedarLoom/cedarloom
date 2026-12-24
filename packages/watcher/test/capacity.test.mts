@@ -517,4 +517,11 @@ test('gates: the resource nearest to its limit leads, one past it holds, and one
   assert.deepEqual(gates({ cpu: 0.86 })[0], ['cpu', 86, 85, 'hold']);
   assert.deepEqual(gates({ diskFree: 20 * GiB, cpu: 0.99 }).map(([id, , , state]) => [id, state]), [['cpu', 'hard'], ['disk', 'hold'], ['memory', 'ok']]);
   assert.deepEqual(gates({ compressor: 3 * GiB })[0], ['memory', 40, 90, 'hold']);
+  // With a start check's context, a gate holds what a start would.
+  const idle = { active: 0, paused: false, estimate: 3 * GiB, pending: 0, lastSwapped: null, lastSwappedAt: null };
+  const first = (fields: Partial<Machine>, starts: Partial<typeof idle> = {}) => gatesOf(machine({ available: 6 * GiB, cpu: 0.4, diskFree: 60 * GiB, ...fields }), 100 * GiB, DEFAULTS, { ...idle, ...starts }).map((g) => [g.id, g.state, g.by])[0];
+  assert.deepEqual(first({ cpu: 0.9 }), ['cpu', 'ok', 'alone']);
+  assert.deepEqual(first({ cpu: 0.9 }, { active: 1 }), ['cpu', 'hold', 'use']);
+  assert.deepEqual(first({ cpu: 0.9 }, { paused: true }), ['cpu', 'hard', 'use']);
+  assert.deepEqual(first({ available: 2 * GiB }), ['memory', 'hold', 'room']);
 });

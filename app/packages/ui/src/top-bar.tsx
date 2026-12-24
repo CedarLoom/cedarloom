@@ -11,7 +11,7 @@ import { AttentionFailures, GroupChips, Problems, useAttention, useAttentionCoun
 import { NeverBanner } from './never-banner.tsx';
 import { CountBadge } from './count-badge.tsx';
 import { detectOs } from './github-page.ts';
-import { checkName } from './check-name.ts';
+import { checkKind, checkName } from './check-name.ts';
 import { stopping } from './health-measures.ts';
 import { inboxRows, ownerRepoGroups } from './inbox-rows.ts';
 import { dataOf, useAnswer } from './load.tsx';
@@ -60,6 +60,7 @@ const LIVE = new Set<WatcherLight>(['running', 'starting', 'failing', 'stale']);
 
 // When the watcher last looked for work, or that it does now; null before its first poll.
 const lookedLine = (light: WatcherLight, { began, polled }: WatcherRuns, now: number): string | null => {
+  if (light === 'stale') return text('ui.top.overdue');
   if (began !== null || light === 'starting') return text('ui.top.looking');
   return polled === null ? null : text('ui.top.looked', { when: relativeText(Date.parse(polled), now) });
 };
@@ -86,7 +87,7 @@ const watcherLines = (
   return [
     ...(runs !== null && LIVE.has(light) ? liveLines(light, runs, now) : [text('ui.top.what', { light })]),
     ...(failed === null && first !== undefined
-      ? [text('ui.top.fix', { name: checkName(first.id), more: fixes.length - 1 })]
+      ? [text('ui.top.fix', { name: checkName(checkKind(first.id)), more: fixes.length - 1 })]
       : []),
     ...(failed === null ? [] : [failed]),
   ];

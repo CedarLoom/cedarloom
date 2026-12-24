@@ -3,7 +3,7 @@ import { unlinkSync } from 'node:fs';
 import { workerHost } from '@cedarloom/providers/session/registry';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import type { Readings } from '../capacity.mts';
-import { DIR, isUp, type Job, JOBS, message, readJobs, readJson, STOP_REASON, type Watcher, WATCHER, writeJson } from '../common.mts';
+import { DIR, isUp, isTaken, type Job, JOBS, message, readJobs, readJson, STOP_REASON, type Watcher, WATCHER, writeJson } from '../common.mts';
 import { readResources, type Resources } from '../resources.mts';
 import { PLANNED_REASONS, type PlannedReason } from '../supervisor.mts';
 
@@ -59,9 +59,18 @@ export const takeStopIntent = (targets: TargetProc[]): PlannedReason | null => {
 // The variable through which the supervisor names itself and its start time to the watcher it starts: <pid> <ISO time>.
 export const SUPERVISOR = 'CEDARLOOM_SUPERVISOR';
 
+// The unhandled jobs as a start check counts them (atWork in starts.mts), read from their records alone.
+function workOf(open: Job[]) {
+  const reserving = open.filter((j) => !j.limited);
+  const busy = reserving.filter((j) => !j.stopped && !j.waitedOut && !isTaken(j) && !j.waited?.some((w) => w.cause === 'owner' && w.to === undefined));
+  const paused = busy.some((j) => j.paused);
+  return { active: busy.length - (paused ? 1 : 0), paused, reserving: reserving.map((j) => j.job) };
+}
+
 // What CedarLoom uses on this machine now (resources.mts): the jobs of jobs.json the watcher has not handled, and its own processes.
 export function resources(self?: number[], read?: () => Readings): Resources {
   const w = readJson<Watcher | null>(WATCHER, null);
-  const jobs = readJson<Job[]>(JOBS, []).filter((j) => !j.handled).map((j) => ({ job: j.job, repo: j.repo, number: j.pr ?? j.issue ?? null, agent: j.agent ?? null, model: j.model ?? null, started: j.started, worktree: j.worktree ?? null }));
-  return readResources({ jobs, supervisor: isUp(w?.supervisor) ? w.supervisor.pid : null, run: isUp(w) ? w.pid : null, plugin: PLUGIN, self, folder: DIR }, read);
+  const open = readJson<Job[]>(JOBS, []).filter((j) => !j.handled);
+  const jobs = open.map((j) => ({ job: j.job, repo: j.repo, number: j.pr ?? j.issue ?? null, agent: j.agent ?? null, model: j.model ?? null, started: j.started, worktree: j.worktree ?? null }));
+  return readResources({ jobs, supervisor: isUp(w?.supervisor) ? w.supervisor.pid : null, run: isUp(w) ? w.pid : null, plugin: PLUGIN, self, folder: DIR, work: workOf(open) }, read);
 }

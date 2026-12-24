@@ -77,10 +77,11 @@ export const usageRoutes = (app: FastifyInstance, { exec, now, version }: Machin
     if (scan === undefined || now() - scan.at >= SCAN_MS) scan = { at: now(), read: resources(exec) };
     const { read: running } = scan;
     const done = await running.catch((error: unknown) => {
-      scan = undefined;
+      // A newer scan may have replaced this one by now.
+      if (scan?.read === running) scan = undefined;
       throw error;
     });
-    if (!done.ok) scan = undefined;
+    if (!done.ok && scan?.read === running) scan = undefined;
     return done;
   };
   routes.get('/api/accounts', read(BODIES.accounts), async (_req, reply) => answer(reply, await accountsReport(exec)));

@@ -2323,7 +2323,14 @@
         "select",
         {
           "ok": ["New tasks wait from ", ["limit"]],
+          "compressed": ["New tasks wait once too much memory is compressed"],
+          "alone": ["One task may run although the computer is busy"],
           "hold": ["New tasks wait: it is at its limit of ", ["limit"]],
+          "compressor": ["New tasks wait: too much memory is compressed"],
+          "free": ["New tasks wait: almost no memory is free"],
+          "pressure": ["New tasks wait: the system reports memory pressure"],
+          "swap": ["New tasks wait: swap use grows fast"],
+          "room": ["New tasks wait: not enough memory for another task"],
           "other": ["New tasks wait and running follow-ups pause"]
         }
       ]
@@ -3786,6 +3793,7 @@
       ],
       ["waiting", "plural", { "0": [], "other": [", ", "#", " waiting"] }]
     ],
+    "ui.top.overdue": ["Looking for work is overdue"],
     "ui.top.start": ["Start"],
     "ui.top.watcher": [
       [

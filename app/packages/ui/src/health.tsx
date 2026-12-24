@@ -86,7 +86,15 @@ const Advice = ({ checks, client }: { checks: readonly Check[]; client: Api }): 
           if (first === undefined) return [];
           const { key, id, name, status, detail } = first;
           if (others.length === 0)
-            return [[key, name, detail, <RowAction client={client} fix={checkFix({ id: key, status, detail })} />]];
+            // Two checks of one id differ in what they found.
+            return [
+              [
+                `${key} ${detail}`,
+                name,
+                detail,
+                <RowAction client={client} fix={checkFix({ id: key, status, detail })} />,
+              ],
+            ];
           const projects = [first, ...others].map((check) => check.id.split(':')[1]);
           return [[key, checkName(id, projects.length), projects.join(', '), null]];
         })}

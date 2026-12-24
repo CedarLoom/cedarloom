@@ -7016,9 +7016,13 @@
                     "id": { "type": "string", "enum": ["cpu", "memory", "disk"] },
                     "percent": { "type": "number", "minimum": 0 },
                     "limit": { "type": "number", "minimum": 0 },
-                    "state": { "type": "string", "enum": ["ok", "hold", "hard"] }
+                    "state": { "type": "string", "enum": ["ok", "hold", "hard"] },
+                    "by": {
+                      "type": "string",
+                      "enum": ["use", "compressor", "free", "pressure", "swap", "room", "alone"]
+                    }
                   },
-                  "required": ["id", "percent", "limit", "state"]
+                  "required": ["id", "percent", "limit", "state", "by"]
                 }
               },
               { "type": "null" }
@@ -7193,9 +7197,13 @@
                     "id": { "type": "string", "enum": ["cpu", "memory", "disk"] },
                     "percent": { "type": "number", "minimum": 0 },
                     "limit": { "type": "number", "minimum": 0 },
-                    "state": { "type": "string", "enum": ["ok", "hold", "hard"] }
+                    "state": { "type": "string", "enum": ["ok", "hold", "hard"] },
+                    "by": {
+                      "type": "string",
+                      "enum": ["use", "compressor", "free", "pressure", "swap", "room", "alone"]
+                    }
                   },
-                  "required": ["id", "percent", "limit", "state"]
+                  "required": ["id", "percent", "limit", "state", "by"]
                 }
               },
               { "type": "null" }
@@ -16391,9 +16399,13 @@
                     "id": { "type": "string", "enum": ["cpu", "memory", "disk"] },
                     "percent": { "type": "number", "minimum": 0 },
                     "limit": { "type": "number", "minimum": 0 },
-                    "state": { "type": "string", "enum": ["ok", "hold", "hard"] }
+                    "state": { "type": "string", "enum": ["ok", "hold", "hard"] },
+                    "by": {
+                      "type": "string",
+                      "enum": ["use", "compressor", "free", "pressure", "swap", "room", "alone"]
+                    }
                   },
-                  "required": ["id", "percent", "limit", "state"],
+                  "required": ["id", "percent", "limit", "state", "by"],
                   "additionalProperties": false
                 }
               },
@@ -16579,9 +16591,13 @@
                     "id": { "type": "string", "enum": ["cpu", "memory", "disk"] },
                     "percent": { "type": "number", "minimum": 0 },
                     "limit": { "type": "number", "minimum": 0 },
-                    "state": { "type": "string", "enum": ["ok", "hold", "hard"] }
+                    "state": { "type": "string", "enum": ["ok", "hold", "hard"] },
+                    "by": {
+                      "type": "string",
+                      "enum": ["use", "compressor", "free", "pressure", "swap", "room", "alone"]
+                    }
                   },
-                  "required": ["id", "percent", "limit", "state"],
+                  "required": ["id", "percent", "limit", "state", "by"],
                   "additionalProperties": false
                 }
               },

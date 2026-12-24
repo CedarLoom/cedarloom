@@ -938,6 +938,7 @@ export const MESSAGE_IDS = [
   'ui.top.looked',
   'ui.top.looking',
   'ui.top.now',
+  'ui.top.overdue',
   'ui.top.start',
   'ui.top.watcher',
   'ui.top.what',
@@ -2063,6 +2064,7 @@ export interface MessagePlaceholders {
   'ui.top.looked': 'when';
   'ui.top.looking': never;
   'ui.top.now': 'waiting' | 'workers';
+  'ui.top.overdue': never;
   'ui.top.start': never;
   'ui.top.watcher': 'state';
   'ui.top.what': 'light';

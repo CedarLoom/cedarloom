@@ -53,6 +53,14 @@ const gateValue = ({ id, percent }: Gate, { cores, ...machine }: Resources['mach
   return text('ui.resources.of', { used: numberText(machine.usedBytes / GIB), total: gib(machine.totalBytes) });
 };
 
+// What the card says about the leading resource's limit.
+const limitKey = ({ state, by }: Gate): string => {
+  if (state === 'hard') return 'hard';
+  if (state === 'hold') return by === 'use' ? 'hold' : by;
+  if (by === 'compressor') return 'compressed';
+  return by === 'alone' ? 'alone' : 'ok';
+};
+
 const gateRow = (gate: Gate, machine: Resources['machine']): Row => ({
   name: text('ui.machine.gate', { id: gate.id }),
   percent: gate.percent,
@@ -78,14 +86,14 @@ const partRows = ({ components, machine }: Resources): Row[] =>
 
 // How many tasks run, and why new ones wait or how many more fit, as the last start check found it.
 const notes = (runs: WatcherRuns | null): string[] => {
-  const host = runs?.scopes.find(({ name }) => name === 'host');
+  // A stopped watcher keeps the counts of its last poll.
+  const host = runs?.running === true ? runs.scopes.find(({ name }) => name === 'host') : undefined;
   if (host === undefined) return [];
   const { workers, room } = host;
   const running = text('ui.top.now', { workers, waiting: 0 });
   if (room == null) return [running];
   const more = room.limit - workers;
-  const free = more > 0 && room.limitedBy !== 'busy';
-  return [running, free ? text('ui.machine.room', { more }) : text('ui.top.why', { limitedBy: room.limitedBy })];
+  return [running, more > 0 ? text('ui.machine.room', { more }) : text('ui.top.why', { limitedBy: room.limitedBy })];
 };
 
 const Rows = ({ title, rows }: { title: string; rows: readonly Row[] }): ReactNode => (
@@ -118,7 +126,7 @@ export const MachineChip = ({ client }: { client: Api }): ReactNode => {
   const [tight] = gates;
   if (read === null || tight === undefined) return <span className="top-machine" aria-hidden />;
   const label = `${text('ui.machine.gate', { id: tight.id })} ${percentText(tight.percent / 100)}`;
-  const limit = text('ui.machine.limit', { state: tight.state, limit: percentText(tight.limit / 100) });
+  const limit = text('ui.machine.limit', { state: limitKey(tight), limit: percentText(tight.limit / 100) });
   const uses = ORDER.flatMap((id) => gates.filter((gate) => gate.id === id)).map((gate) => gateRow(gate, read.machine));
   const parts = partRows(read);
   const lines = [limit, ...notes(runs)];
