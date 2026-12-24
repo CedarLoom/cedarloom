@@ -253,8 +253,8 @@ export function places([name = '', ...args]: string[], folders: string[], env: N
   const operands = words.filter((w) => w !== '' && !w.startsWith('-'));
   const paths = (list: string[]) => folders.flatMap((folder) => list.map((path) => from(folder, path)));
   if (EDITS.has(run) || (IN_PLACE.has(run) && words.some((w) => /^(?:-\w*i|--in-place)/.test(w)))) return { gone: [], made: paths(operands) };
-  // It writes its first operand's compiled form.
-  if (run === 'zcompile') return { gone: [], made: paths(operands.slice(0, 1).map((w) => (w.endsWith('.zwc') ? w : `${w}.zwc`))) };
+  // It writes its first operand's compiled form, and with -t only lists it.
+  if (run === 'zcompile') return { gone: [], made: words.includes('-t') ? [] : paths(operands.slice(0, 1).map((w) => (w.endsWith('.zwc') ? w : `${w}.zwc`))) };
   if (!PUTS.has(run)) return { gone: REMOVES.has(run) ? paths(operands) : [], made: [] };
   const into = words.flatMap((w, i) => (/^(?:-t|--target-directory)$/.test(w) ? [words[i + 1] ?? ''] : /^(?:-t|--target-directory=)(.+)$/.exec(w)?.slice(1) ?? [])).at(-1);
   const sources = into === undefined ? operands.slice(0, Math.max(1, operands.length - 1)) : operands.filter((w) => w !== into);

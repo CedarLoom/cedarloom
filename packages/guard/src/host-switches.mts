@@ -2,7 +2,7 @@
 // started with another config, a write of the installed plugin, or a host settings file. A file tool's write of settings is judged by
 // what it changes, as the guard reads its text; a shell command's is refused, as its text may come from anywhere. So is a change of what
 // the guard's hook starts from: PATH in Claude Code's settings and zsh's start file.
-import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readlinkSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { AGENTS, type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { ownerFiles, ownerFolders } from '@cedarloom/shared/state';
@@ -31,9 +31,12 @@ function linked(env: NodeJS.ProcessEnv, keys: Keys): (path: string) => boolean {
 // file of zsh, bash or fish ends a hook there.
 const startFiles = (env: NodeJS.ProcessEnv) => [home(env), env['ZDOTDIR'] || home(env)].flatMap((folder) => ['.zshenv', '.zshenv.zwc'].map((name) => join(folder, name)));
 const device = (path: string) => { try { return !statSync(path).isFile(); } catch { return false; } };
+// A path and each one its links lead to.
+const chain = (path: string, hops = 40): string[] => (hops && link(path) ? [path, ...chain(resolve(dirname(path), readlinkSync(path)), hops - 1)] : [path]);
 function startFile(env: NodeJS.ProcessEnv, keys: Keys) {
-  // Of one linked to a device, as to /dev/null to switch it off, the link alone.
-  const files = startFiles(env), file = identity(files.filter((path) => !device(path)), [], keys), links = files.flatMap((path) => entry(path, keys));
+  // Of one linked to a device, as to /dev/null to switch it off, the links alone.
+  const files = startFiles(env), file = identity(files.filter((path) => !device(path)), [], keys);
+  const links = files.flatMap((path) => chain(path)).filter((path) => link(path) || !device(path)).flatMap((path) => entry(path, keys));
   return {
     is: (path: string) => file.is(path) || entry(path, keys).some((key) => links.includes(key)),
     holds: (path: string) => file.holds(path) || keys(path).some((key) => links.some((l) => l.startsWith(`${key}/`))),
@@ -155,8 +158,12 @@ const envsOf = (text: string) => {
   try { strict = JSON.parse(unmarked(text)); } catch { /* none */ }
   return [env(json(unmarked(text))), env(strict)];
 };
-const envBlock = (text: string) => JSON.stringify(envsOf(text));
-const pathIn = (text: string) => envsOf(text)[0]?.['PATH'];
+const envBlock = (text: string) => envsOf(text).map((env) => JSON.stringify(env)).join('\n');
+// Whether after sets a PATH there, for either reader, that before does not.
+function setsPath(before: string, after: string): boolean {
+  const was = envsOf(before);
+  return envsOf(after).some((env, i) => env?.['PATH'] !== undefined && env['PATH'] !== was[i]?.['PATH']);
+}
 
 /** The rule of a file tool's call that writes the installed plugin or zsh's start file, or that turns the hooks or the plugin off or sets a
  * PATH in a host settings file; in a worker CedarLoom started (CEDARLOOM_WORKER), also of one that changes the env block of a Claude Code
@@ -174,8 +181,7 @@ export function switchedByFile(toolName: unknown, input: Record<string, unknown>
     const claude = claudeUser.is(path) || [resolve(path), whole(path)].some((p) => CLAUDE_SETTINGS.test(diskFold(p)));
     if (!claude) return null;
     if (env['CEDARLOOM_WORKER'] && envBlock(changed[0]) !== envBlock(changed[1])) return 'guard-switch';
-    const [was, is] = changed.map(pathIn);
-    return is !== undefined && is !== was ? 'guard-path' : null;
+    return setsPath(...changed) ? 'guard-path' : null;
   };
   return writeTargets(toolName, input).map((target) => ruleOf(toolPath(target, cwd, env))).find((rule) => rule !== null) ?? null;
 }
@@ -291,15 +297,20 @@ export function switchedByShell(command: string, calls: string[][], written: str
     const owned = identity([], ownerFolders(env), keys);
     if (reads.some(({ folders }) => folders.some((folder) => folder !== start && (plugin.is(folder) || owned.is(folder))))) return 'guard-switch';
   }
-  const moved = reads.flatMap(({ calls: ones, folders }) => ones.map((call) => places(call, folders, env)));
-  const gone = moved.flatMap((m) => m.gone), made = [...moved.flatMap((m) => m.made), ...reads.flatMap(({ targets, folders }) => targets.flatMap((r) => folders.map((folder) => from(folder, expand(shown(r), env)))))];
+  const changes = (some: typeof reads) => {
+    const moved = some.flatMap(({ calls: ones, folders }) => ones.map((call) => places(call, folders, env)));
+    return { gone: moved.flatMap((m) => m.gone), made: [...moved.flatMap((m) => m.made), ...some.flatMap(({ targets, folders }) => targets.flatMap((r) => folders.map((folder) => from(folder, expand(shown(r), env)))))] };
+  };
+  const { gone, made } = changes(reads);
   const off = [...gone, ...made].some((path) => plugin.is(path) || plugin.holds(path) || user.holds(path))
     // Behind a / the link is followed, into the checkout.
     || [...gone, ...made.filter((path) => !path.endsWith('/'))].some(isLinked)
     || made.some((path) => user.is(path) || projectSettings(path))
     || gone.some((path) => (user.is(path) || projectSettings(path)) && turnsOff(read(path), ''));
   if (off) return 'guard-switch';
-  // By its name alone where the shell fills in a folder before it, or a cd leads to one the guard cannot tell.
-  const zsh = startFile(env, keys), astray = reads.some((read) => strays(read.calls, read.folders, env));
-  return [...gone, ...made].some((path) => zsh.is(path) || zsh.holds(path) || (/\/\.zshenv(?:\.zwc)?$/.test(diskFold(path)) && (astray || /[$`]|\/~/.test(path)))) ? 'guard-shell' : null;
+  const zsh = startFile(env, keys);
+  if ([...gone, ...made].some((path) => zsh.is(path) || zsh.holds(path))) return 'guard-shell';
+  // By its name alone where the shell fills in a folder before it, or where an option or a cd leads a relative path, read below $ here, to one the guard cannot tell.
+  const astray = changes(reads.filter((read) => ELSEWHERE.test(command) || strays(read.calls, read.folders, env)).map((read) => ({ ...read, folders: ['/$'] })));
+  return [...gone, ...made, ...astray.gone, ...astray.made].some((path) => /\/\.zshenv(?:\.zwc)?$/.test(diskFold(path)) && /[$`]|\/~/.test(path)) ? 'guard-shell' : null;
 }
