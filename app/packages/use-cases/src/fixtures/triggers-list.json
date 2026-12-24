@@ -19,6 +19,7 @@
       "count": null,
       "filter": null,
       "activeHours": "02:00-06:00",
+      "waitHours": null,
       "timezone": null,
       "maxRunsPerWindow": {
         "runs": 1,
@@ -49,6 +50,7 @@
         "labels": ["cl:ready-for-agent"]
       },
       "activeHours": null,
+      "waitHours": null,
       "timezone": null,
       "maxRunsPerWindow": null,
       "models": null,
@@ -76,6 +78,7 @@
         "labels": ["ready"]
       },
       "activeHours": null,
+      "waitHours": null,
       "timezone": null,
       "maxRunsPerWindow": null,
       "models": null,
