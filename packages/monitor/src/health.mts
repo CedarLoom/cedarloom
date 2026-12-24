@@ -78,7 +78,8 @@ const defaults = (): Sources => {
       const w = json<{ pid?: number; started?: string; supervisor?: { pid: number; started: string } }>(join(folder, 'watcher.json'));
       const up = (p?: { pid?: number; started?: string } | null) => (p?.pid !== undefined && startTime(p.pid) === p.started ? p.pid : null);
       const jobs = liveJobs(folder).map((j) => ({ job: j.job, repo: j.repo ?? '', number: j.pr ?? j.issue ?? null, agent: j.agent ?? null, model: j.model ?? null, started: j.started ?? '', worktree: j.worktree ?? null }));
-      const rs = readResources({ jobs, supervisor: up(w?.supervisor), run: up(w), plugin: PLUGIN, folder });
+      // A container's processes are in this process table on Linux alone: elsewhere they run in a VM, and their listing, which takes seconds on a loaded machine, tells nothing here.
+      const rs = readResources({ jobs, supervisor: up(w?.supervisor), run: up(w), plugin: PLUGIN, folder }, undefined, undefined, undefined, process.platform === 'linux' ? undefined : () => null);
       return rs.components.find((c) => c.id === 'other')?.processes ?? 0;
     },
     goneStyles,

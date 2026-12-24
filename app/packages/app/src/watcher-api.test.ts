@@ -150,7 +150,7 @@ describe('the last answer of a slow read', () => {
   it('answers a slow read at once with its last answer and its age while a fresh read runs', async () => {
     const answers: Record<string, string | Promise<string>> = { [DOCTOR]: JSON.stringify(checks('pass')) };
     const { get, later } = await served(answers);
-    expect(await get('/api/setup')).toEqual([200, checks('pass'), undefined, undefined]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '0', undefined]);
     answers[DOCTOR] = new Promise<string>(() => undefined);
     later(61_500);
     expect(await get('/api/setup')).toEqual([200, checks('pass'), '61', undefined]);
@@ -206,7 +206,7 @@ describe('the reads that crawl GitHub', () => {
     async (url, line, printed, body) => {
       const answers: Record<string, string> = { [line]: printed };
       const { get, later } = await served(answers);
-      expect(await get(url)).toEqual([200, body, undefined, undefined]);
+      expect(await get(url)).toEqual([200, body, '0', undefined]);
       answers[line] = '';
       later(59_000);
       expect(await get(url)).toEqual([200, body, '59', undefined]);
@@ -269,7 +269,7 @@ describe('a first read that failed', () => {
     later(59_000);
     expect(await get('/api/setup')).toEqual([502, refusal, undefined, undefined]);
     later(1000);
-    expect(await get('/api/setup')).toEqual([200, checks('pass'), undefined, undefined]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '0', undefined]);
   });
 
   it('throws the error of a first read that threw, then answers api.internal for a minute without reading again', async () => {
@@ -284,7 +284,7 @@ describe('a first read that failed', () => {
     expect(await get('/api/setup')).toEqual([500, { code: 'api.internal', params: {} }, undefined, undefined]);
     expect(commands(ran)).toEqual(['doctor']);
     later(1000);
-    expect(await get('/api/setup')).toEqual([200, checks('pass'), undefined, undefined]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '0', undefined]);
   });
 });
 
@@ -497,7 +497,7 @@ describe('a pause or resume', () => {
   it('pauses a repository, answers with what cedarloom printed and reads the watched repositories anew', async () => {
     const answers = { 'cedarloom pause acme/site': 'paused acme/site\n', [LIST]: watching(false) };
     const { send, get, ran, later } = await served(answers);
-    expect(await get('/api/watcher/repos')).toEqual([200, watched(false), undefined, undefined]);
+    expect(await get('/api/watcher/repos')).toEqual([200, watched(false), '0', undefined]);
     later(10_000);
     answers[LIST] = watching(true);
     expect(await send('POST', '/api/watcher/pause', { repo: 'acme/site' })).toEqual([
@@ -1102,6 +1102,23 @@ describe('the cost route', () => {
     ]);
     expect(commands(ran)).toEqual(['measures', 'measures', 'tasks']);
   });
+
+  it('answers a window and scope again at once with its age while a fresh read runs, and another scope with its own', async () => {
+    const none = { periods: [], rows: [], tasks: [], repos: [] };
+    const answers: Record<string, string | Promise<string>> = {
+      'cedarloom measures --json --since 7d --by day': '[]',
+      'cedarloom measures --json --since 7d --rows': '[]',
+      'cedarloom tasks --json': '[]',
+      'cedarloom measures --json --since 7d --by day --repo acme/site': '[]',
+      'cedarloom measures --json --since 7d --rows --repo acme/site': '[]',
+    };
+    const { get, later } = await served(answers);
+    expect(await get('/api/cost?since=7d&by=day')).toEqual([200, none, '0', undefined]);
+    later(61_000);
+    expect(await get('/api/cost?since=7d&by=day&repo=acme/site')).toEqual([200, none, '0', undefined]);
+    answers['cedarloom tasks --json'] = new Promise<string>(() => undefined);
+    expect(await get('/api/cost?since=7d&by=day')).toEqual([200, none, '61', undefined]);
+  });
 });
 
 // The measures of a window as both `--by day` and the window alone print them, so Cost and Flow read the same lines.
@@ -1417,7 +1434,7 @@ describe('the usage report', () => {
     const answers: Record<string, string | Promise<string>> = { [line]: JSON.stringify(data) };
     const { get, ran, later } = await served(answers);
     const none = { sessions: [], tokens: [], calls: [], tasks: [], held: [], mishaps: [] };
-    expect(await get('/api/report?since=30d')).toEqual([200, none, undefined, undefined]);
+    expect(await get('/api/report?since=30d')).toEqual([200, none, '0', undefined]);
     answers[line] = new Promise<string>(() => undefined);
     later(61_000);
     expect(await get('/api/report?since=30d')).toEqual([200, none, '61', undefined]);
@@ -2477,11 +2494,11 @@ describe('POST /api/fix', () => {
       'cedarloom stop': 'watcher: stopped\n',
       'cedarloom start': 'watcher: started\n',
     });
-    expect(await get('/api/watcher')).toEqual([200, { output: 'running\n' }, undefined, undefined]);
+    expect(await get('/api/watcher')).toEqual([200, { output: 'running\n' }, '0', undefined]);
     expect(await send('POST', '/api/fix', { kind: 'watcher-stop' })).toEqual([200, { output: 'watcher: stopped\n' }]);
-    expect(await get('/api/watcher')).toEqual([200, { output: 'stopped\n' }, undefined, undefined]);
+    expect(await get('/api/watcher')).toEqual([200, { output: 'stopped\n' }, '0', undefined]);
     expect(await send('POST', '/api/fix', { kind: 'watcher-start' })).toEqual([200, { output: 'watcher: started\n' }]);
-    expect(await get('/api/watcher')).toEqual([200, { output: 'running again\n' }, undefined, undefined]);
+    expect(await get('/api/watcher')).toEqual([200, { output: 'running again\n' }, '0', undefined]);
   });
 
   it('rejects unknown fix kinds, an update, which runs only with the version check of POST /api/cli/update, or flag-like config values with 400 and runs nothing', async () => {

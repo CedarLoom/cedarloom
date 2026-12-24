@@ -9,9 +9,9 @@ import { RISKS } from '@cedarloom/shared/ranks';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { inProgress, type Job, usage } from '../jobs.mts';
-import { host, hostEach, type Labels, labelsOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, resolved, stateFolder, watcher } from '../plugin.mts';
+import { host, hostEach, type Labels, labelsOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, resolving, stateFolder, watcherAsync } from '../plugin.mts';
 import { type PrCheck, readPolledPulls } from '../polled-pulls.mts';
-import { run } from '../process.mts';
+import { started } from '../process.mts';
 import { allGreen, labelled } from '../pulls.mts';
 import { watchedRepos } from '../repositories.mts';
 import { startOrder, type StartRow, startTable, whatOf } from '../starts.mts';
@@ -70,26 +70,23 @@ type TaskWaitCause = (typeof CAUSES)[number];
 // host login in the watched repositories, and the titles of the issues and pull requests its jobs work on. A host read that fails warns
 // and leaves its part empty.
 async function overview(since: number) {
-  const s = watcher('status');
-  const cfg = resolved();
-  const jobs = inProgress(watcher<Job[]>('list'));
+  // One cutoff, to the second, for the reads and the filter.
+  const from = `${new Date(Date.now() - since).toISOString().slice(0, 19)}Z`;
+  const [s, cfg, listedJobs] = await Promise.all([watcherAsync('status'), resolving(), watcherAsync<Job[]>('list')]);
+  const jobs = inProgress(listedJobs);
   // Notes or reasons that cannot be read warn and leave those parts empty, as the host reads do theirs.
   let notes = new Map<string, Note>(), owned = new Map<string, Owned>();
   try { notes = watcherNotes(); } catch (e) { warn((e as Error).message); }
   try { owned = ownerReasons(); } catch (e) { warn((e as Error).message); }
   // While the watcher runs, status gives no end: the newest run of status's runs that ended gives it.
   const lastRun = ((s['runs'] as { end: string | null; cause: string | null; planned?: boolean | null }[] | undefined) ?? []).findLast((r) => r.end !== null);
-  let permissions: string | undefined;
   const probeAgent = cfg.models?.build?.candidates?.find((c) => Object.hasOwn(PLUGIN_AGENTS, c.agent) && !PLUGIN_AGENTS[c.agent as PluginAgent].experimental)?.agent ?? 'claude';
-  const probed = run(process.execPath, [pluginScript('packages/providers/src/session/run.mts'), cfg.session, 'capabilities', '--agent', probeAgent], { timeout: 15_000, killSignal: 'SIGKILL' });
-  if (probed.status !== 0) warn(`session provider capabilities not read: ${printable(probed.stderr.split('\n')[0] || `exit status ${probed.status}`)}`);
-  else {
-    try {
-      const caps = JSON.parse(probed.stdout) as { permissionMode?: unknown };
-      if (caps.permissionMode === false) permissions = "the provider's app";
-    } catch { warn('session provider capabilities not read: invalid JSON'); }
-  }
-  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.planned ? `planned (${lastRun.cause})` : lastRun.cause}` : null, sessionProvider: cfg.session, ...(permissions ? { permissions } : {}), maxWorkers: cfg.maxWorkers, log: String(s['log']) };
+  // These need no answer of the host, so they run beside its reads.
+  const local = Promise.all([
+    started(process.execPath, [pluginScript('packages/providers/src/session/run.mts'), cfg.session, 'capabilities', '--agent', probeAgent], { timeout: 15_000, killSignal: 'SIGKILL' }),
+    started(process.execPath, [pluginScript('packages/watcher/src/tasks.mts'), '--json', '--since', from]),
+    watcherAsync<{ days: { day: string; counts: Record<string, number> }[] }>('actions', '--since', from).catch((e: Error) => e),
+  ]);
   const kindOf = (j: Job) => (j.schedule ? 'scheduled' : j.followUp ? 'follow-up' : 'worker');
   // Whole numbers only.
   const numbersOf = (j: Job) => [...(j.issue === undefined ? [] : [j.issue]), ...(j.pr === undefined ? [] : [j.pr])].filter((n) => Number.isInteger(n) && n > 0);
@@ -121,8 +118,6 @@ async function overview(since: number) {
     if (item) ref(item.repo).numbers.add(item.n);
     if (red) ref(red).head = true;
   }
-  // One cutoff, to the second, for the reads and the filter.
-  const from = `${new Date(Date.now() - since).toISOString().slice(0, 19)}Z`;
   type Item = { title: string; state: string };
   type Ref = { repo: string; number: number };
   const items = [...refs.values()].flatMap((r) => [...r.numbers].map((number): Ref => ({ repo: r.repo, number })));
@@ -189,9 +184,18 @@ async function overview(since: number) {
   }).sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
   const merged = repos.flatMap((repo, k) => (value(mergedRead[k], `${repo}: merged pull requests`) ?? []).filter((p) => p.closedAt !== null && Date.parse(p.closedAt) >= Date.parse(from))
     .map((p) => ({ repo, number: p.number, title: p.title, url: p.url, mergedAt: p.closedAt! }))).sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
+  const [probed, listed, counted] = await local;
+  let permissions: string | undefined;
+  if (probed.status !== 0) warn(`session provider capabilities not read: ${printable(probed.stderr.split('\n')[0] || `exit status ${probed.status}`)}`);
+  else {
+    try {
+      const caps = JSON.parse(probed.stdout) as { permissionMode?: unknown };
+      if (caps.permissionMode === false) permissions = "the provider's app";
+    } catch { warn('session provider capabilities not read: invalid JSON'); }
+  }
+  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.planned ? `planned (${lastRun.cause})` : lastRun.cause}` : null, sessionProvider: cfg.session, ...(permissions ? { permissions } : {}), maxWorkers: cfg.maxWorkers, log: String(s['log']) };
   // The hours per wait cause of the tasks that ended within since, from the plugin's packages/watcher/src/tasks.mts; tasks it cannot list warn and leave null.
   let waits: Record<TaskWaitCause, number> | null = null;
-  const listed = run(process.execPath, [pluginScript('packages/watcher/src/tasks.mts'), '--json', '--since', from], { maxBuffer: 2 ** 30 });
   try {
     if (listed.status !== 0) throw new Error(listed.stderr.split('\n')[0] || `exit status ${listed.status}`);
     const ended = (JSON.parse(listed.stdout) as { end: string | null; waits: Record<TaskWaitCause, number> }[]).filter((t) => t.end !== null);
@@ -199,8 +203,8 @@ async function overview(since: number) {
   } catch (e) { warn(`task waits not read: ${(e as Error).message}`); }
   // The guard's action log counted per day and action from the day of from on, from the watcher script (docs/monitor.md#action-log);
   // one it cannot read warns and leaves null.
-  let actions: { days: { day: string; counts: Record<string, number> }[] } | null = null;
-  try { actions = watcher('actions', '--since', from); } catch (e) { warn(`action log not read: ${(e as Error).message}`); }
+  const actions = counted instanceof Error ? null : counted;
+  if (counted instanceof Error) warn(`action log not read: ${counted.message}`);
 
   const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo, n)?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), sessionProvider: j.sessionProvider, branch: j.branch, worktree: j.worktree, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits, lastProgress: j.lastProgress }));
   // Once it was read, a hold on an issue or pull request that is no longer open, or on a default branch no longer red, is over; one
