@@ -25,7 +25,7 @@ case "$*" in
   "pr list -R o/r --head feat/9-x "*) /bin/cat "${join(root, 'pulls.json')}" ;;
   "pr list -R o/r "*) echo '[]' ;;
   "issue view 6 "*) echo '{"number":6,"state":"CLOSED","labels":[]}' ;;
-  "issue view 9 "*) echo '{"number":9,"state":"OPEN","labels":[]}' ;;
+  "issue view 9 "*) echo "{\\"number\\":9,\\"state\\":\\"$(/bin/cat "${join(root, 'issue-9')}")\\",\\"labels\\":[]}" ;;
   "pr view 8 "*) echo '{"state":"OPEN","labels":[]}' ;;
   *) echo "cedarloom.json: refused" >&2; exit 1 ;;
 esac
@@ -163,9 +163,11 @@ test('watcher: a taken step job holds no slot once its issue closed, and its tak
 test('watcher: a taken step job holds its slot while a pull request of its branch is open, and none once each merged or closed', () => {
   const slots = takenStep('opened', 9);
   const pulls = (...closed: (string | null)[]) => writeFileSync(join(root, 'pulls.json'), JSON.stringify(closed.map((closedAt, i) => ({ number: 20 + i, title: 'x', url: '', headRefName: 'feat/9-x', headRefOid: 'a'.repeat(40), isCrossRepository: false, labels: [], createdAt: '2099-01-01T00:00:00Z', closedAt }))));
+  writeFileSync(join(root, 'issue-9'), 'OPEN');
   pulls();
   assert.deepEqual(slots().slots, ['o/r@feat/9-x']);
-  // The run's own closed, and a person opened another one.
+  // The run's own merged and closed the issue, and a person opened another one.
+  writeFileSync(join(root, 'issue-9'), 'CLOSED');
   pulls(null, '2099-01-02T00:00:00Z');
   assert.deepEqual(slots().slots, ['o/r@feat/9-x']);
   pulls('2099-01-03T00:00:00Z', '2099-01-02T00:00:00Z');
