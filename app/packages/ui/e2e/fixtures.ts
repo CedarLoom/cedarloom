@@ -151,6 +151,7 @@ export const overview = {
     running: true,
     pid: 4242,
     polled: '2026-11-19T05:58:00.000Z',
+    began: null,
     ended: null,
     sessionProvider: 'plain',
     maxWorkers: 'auto',
@@ -281,7 +282,7 @@ const watcherRuns = {
   running: true,
   started: '2026-11-15T06:00:00.000Z',
   polled: '2026-11-19T05:58:00.000Z',
-  polling: false,
+  began: null,
   waiting: 3,
   scopes: [{ name: 'host', workers: 2, room: { limit: 2, limitedBy: 'cpu' } }],
   runs: [

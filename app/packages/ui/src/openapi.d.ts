@@ -6259,6 +6259,7 @@ export interface components {
         | 'attention.owner-step'
         | 'attention.poll-stale'
         | 'attention.pull-needs-owner'
+        | 'attention.round-long'
         | 'attention.task-gave-up'
         | 'attention.usage-near'
         | 'attention.verdict'
@@ -6470,6 +6471,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -6581,6 +6583,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -6706,6 +6709,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -6849,6 +6853,7 @@ export interface components {
         running: boolean;
         pid: number | null;
         polled: string | null;
+        began: string | null;
         ended: string | null;
         sessionProvider: string;
         maxWorkers: number | string;
@@ -6970,6 +6975,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -7111,6 +7117,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -7365,6 +7372,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -7473,6 +7481,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -8334,6 +8343,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -8546,6 +8556,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -8738,6 +8749,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -8975,6 +8987,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -9175,6 +9188,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -9453,7 +9467,7 @@ export interface components {
       running: boolean;
       started: string | null;
       polled: string | null;
-      polling: boolean;
+      began: string | null;
       waiting: number | null;
       scopes: {
         name: string;
@@ -9489,6 +9503,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -9974,6 +9989,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -10434,6 +10450,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -10692,6 +10709,7 @@ export interface components {
         | 'attention.owner-step'
         | 'attention.poll-stale'
         | 'attention.pull-needs-owner'
+        | 'attention.round-long'
         | 'attention.task-gave-up'
         | 'attention.usage-near'
         | 'attention.verdict'
@@ -10903,6 +10921,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -11014,6 +11033,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -11139,6 +11159,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -11282,6 +11303,7 @@ export interface components {
         running: boolean;
         pid: number | null;
         polled: string | null;
+        began: string | null;
         ended: string | null;
         sessionProvider: string;
         maxWorkers: number | string;
@@ -11403,6 +11425,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -11544,6 +11567,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -11798,6 +11822,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -11906,6 +11931,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -12767,6 +12793,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -12979,6 +13006,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -13171,6 +13199,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -13408,6 +13437,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -13616,6 +13646,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -13894,7 +13925,7 @@ export interface components {
       running: boolean;
       started: string | null;
       polled: string | null;
-      polling: boolean;
+      began: string | null;
       waiting: number | null;
       scopes: {
         name: string;
@@ -13930,6 +13961,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -14415,6 +14447,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -14875,6 +14908,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'

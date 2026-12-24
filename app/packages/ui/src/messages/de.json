@@ -3108,6 +3108,7 @@
           "memory": ["Speicher"],
           "cpu": ["Prozessor"],
           "load": ["Prozessorlast"],
+          "busy": ["Prozessor ausgelastet, ein Worker darf laufen"],
           "disk": ["Plattenplatz"],
           "account": ["Agent-Konto"],
           "other": ["Agent-Nutzung"]
@@ -3845,6 +3846,7 @@
           "memory": ["Der Computer hat zu wenig Arbeitsspeicher frei"],
           "cpu": ["Der Computer ist ausgelastet"],
           "load": ["Der Computer ist ausgelastet"],
+          "busy": ["Der Computer ist ausgelastet, daher läuft nur eine Aufgabe"],
           "disk": ["Die Festplatte ist fast voll"],
           "other": ["Die Agenten haben ihre Nutzung vorerst aufgebraucht"]
         }

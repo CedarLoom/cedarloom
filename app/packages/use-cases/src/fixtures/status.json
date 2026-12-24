@@ -8,7 +8,7 @@
   "running": true,
   "pid": 63310,
   "polled": "2026-12-14T15:03:02.515Z",
-  "polling": false,
+  "began": null,
   "waiting": 4,
   "scopes": [
     {

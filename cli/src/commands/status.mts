@@ -58,6 +58,7 @@ async function status(json: boolean) {
   // Absent before a first start; null after a SIGKILL or a power loss.
   if ('ended' in s) console.log(`last end: ${String(s['ended'] ?? 'not logged')}`);
   console.log(`last poll ended: ${shown(s['polled'])}`);
+  if (typeof s['began'] === 'string') console.log(`a round has been running since ${s['began']}`);
   const host = machineLine(s['machine']);
   if (host) console.log(host);
   if (memory?.warning) console.log(`memory warning: ${printable(memory.warning)}`);

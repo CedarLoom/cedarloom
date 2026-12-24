@@ -157,6 +157,7 @@ export const WatcherOverview = z.object({
     running: z.boolean(),
     pid: z.int().nullable(),
     polled: z.string().nullable(),
+    began: z.string().nullable(),
     ended: z.string().nullable(),
     sessionProvider: z.string(),
     maxWorkers: z.union([z.int(), z.string()]),
@@ -261,8 +262,8 @@ export type StartQueue = z.infer<typeof StartQueue>;
 export const StartQueueResult = StartQueue.extend({ findings: z.array(Finding) });
 
 /**
- * `cedarloom status --json`: whether the watcher runs, when its run started, when its last poll ended and whether one runs
- * now, how many starts wait (null where not read), each scope's workers after that poll with the host's room as the last start
+ * `cedarloom status --json`: whether the watcher runs, when its run started, when its last poll ended and when the
+ * round that runs now began, how many starts wait (null where not read), each scope's workers after that poll with the host's room as the last start
  * check found it, and its runs of the last 7 days, oldest first; a run's end and cause are null while it runs and where its log holds no end. `planned` says whether the end was
  * planned, null while running.
  */
@@ -270,7 +271,7 @@ export const WatcherRuns = z.object({
   running: z.boolean(),
   started: z.iso.datetime().nullable(),
   polled: z.string().nullable(),
-  polling: z.boolean(),
+  began: z.string().nullable(),
   waiting: z.int().nullable(),
   scopes: z.array(
     z.object({

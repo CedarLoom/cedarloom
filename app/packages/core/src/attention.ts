@@ -46,12 +46,14 @@ const watcherItems = (
   now: number,
 ): Finding[] => {
   if (!health.running) return [red('attention.watcher-stopped')];
-  if (thresholds === null || health.polled === null) return [];
-  const age = now - Date.parse(health.polled);
+  // While a round runs, its own age counts, not the last poll's.
+  const since = health.began ?? health.polled;
+  if (thresholds === null || since === null) return [];
+  const age = now - Date.parse(since);
   // Compared before rounding, so a poll seconds past the limit is stale; shown in whole minutes as its relative time.
-  return age > thresholds.stalePollMinutes * MINUTE
-    ? [red('attention.poll-stale', { minutes: Math.floor(age / MINUTE), limit: thresholds.stalePollMinutes })]
-    : [];
+  if (age <= thresholds.stalePollMinutes * MINUTE) return [];
+  const code = health.began === null ? 'attention.poll-stale' : 'attention.round-long';
+  return [red(code, { minutes: Math.floor(age / MINUTE), limit: thresholds.stalePollMinutes })];
 };
 
 const gaveUp = (tasks: TaskRecords, { failedTaskHours }: AttentionThresholds, now: number): Finding[] =>
@@ -144,6 +146,10 @@ const restartItems = (runs: RunHistory | null, now: number): Finding[] => {
   return restart === null ? [] : [amber('attention.watcher-restarted', restart)];
 };
 
+// A round that runs is no stale poll, so health's poll age check says nothing beside it.
+const saysWatcher = (overview: AttentionReads['overview'], watcher: Finding[]): boolean =>
+  watcher.length > 0 || Boolean(overview?.health.began);
+
 // A job the watcher set aside past its wait limit, which cedarloom's list marks waited out: its work stays until the owner
 // looks. Its row links its first issue or pull request, the one a worker's job has.
 const setAsideItems = ({ inProgress }: NonNullable<AttentionReads['overview']>): Finding[] =>
@@ -184,15 +190,16 @@ export const attentionItems = (reads: AttentionReads, now: number): Finding[] =>
   const { overview, setup, health, tasks, steps, thresholds, runs } = reads;
   const stopped = overview !== null && !overview.health.running;
   const watcher = overview === null ? [] : watcherItems(overview, thresholds, now);
+  const aboutWatcher = saysWatcher(overview, watcher);
   return [
     ...watcher,
     ...(tasks === null || thresholds === null ? [] : gaveUp(tasks, thresholds, now)),
     ...(setup === null ? [] : checkItems(setup, 'fail', stopped)),
-    ...healthItems(health, 'fail', watcher.length > 0),
+    ...healthItems(health, 'fail', aboutWatcher),
     ...choiceItems(reads, now, true),
     ...ownerItems(overview, steps, stopped),
     ...(setup === null ? [] : checkItems(setup, 'warn', stopped)),
-    ...healthItems(health, 'warn', watcher.length > 0),
+    ...healthItems(health, 'warn', aboutWatcher),
     ...(overview === null ? [] : cappedItems(overview)),
     ...(overview === null ? [] : setAsideItems(overview)),
     ...usageItems(reads, now),

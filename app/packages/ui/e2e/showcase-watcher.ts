@@ -98,6 +98,7 @@ export const overview = {
     running: true,
     pid: 48213,
     polled: minutesBefore(2),
+    began: null,
     ended: null,
     sessionProvider: 'plain',
     maxWorkers: 3,
@@ -405,7 +406,7 @@ export const watcherRuns = {
   running: true,
   started: minutesBefore(2 * DAY - 1),
   polled: minutesBefore(1),
-  polling: false,
+  began: null,
   waiting: 3,
   scopes: [{ name: 'host', workers: 2 }],
   runs: [

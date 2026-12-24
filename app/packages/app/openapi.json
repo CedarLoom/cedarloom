@@ -43,6 +43,7 @@
               "attention.owner-step",
               "attention.poll-stale",
               "attention.pull-needs-owner",
+              "attention.round-long",
               "attention.task-gave-up",
               "attention.usage-near",
               "attention.verdict",
@@ -420,6 +421,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -581,6 +583,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -808,6 +811,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -1120,6 +1124,7 @@
                 ]
               },
               "polled": { "type": ["string", "null"] },
+              "began": { "type": ["string", "null"] },
               "ended": { "type": ["string", "null"] },
               "sessionProvider": { "type": "string" },
               "maxWorkers": {
@@ -1129,7 +1134,7 @@
                 ]
               }
             },
-            "required": ["running", "pid", "polled", "ended", "sessionProvider", "maxWorkers"]
+            "required": ["running", "pid", "polled", "began", "ended", "sessionProvider", "maxWorkers"]
           },
           "limits": {
             "type": "array",
@@ -1445,6 +1450,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -1707,6 +1713,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -2235,6 +2242,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -2407,6 +2415,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -4659,6 +4668,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -5067,6 +5077,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -5418,6 +5429,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -5869,6 +5881,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -6233,6 +6246,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -6855,7 +6869,7 @@
             ]
           },
           "polled": { "type": ["string", "null"] },
-          "polling": { "type": "boolean" },
+          "began": { "type": ["string", "null"] },
           "waiting": {
             "anyOf": [
               { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
@@ -6936,6 +6950,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -7028,7 +7043,7 @@
             }
           }
         },
-        "required": ["running", "started", "polled", "polling", "waiting", "scopes", "runs", "findings"]
+        "required": ["running", "started", "polled", "began", "waiting", "scopes", "runs", "findings"]
       },
       "ResourcesInput": {
         "type": "object",
@@ -7864,6 +7879,7 @@
                   "attention.owner-step",
                   "attention.poll-stale",
                   "attention.pull-needs-owner",
+                  "attention.round-long",
                   "attention.task-gave-up",
                   "attention.usage-near",
                   "attention.verdict",
@@ -8764,6 +8780,7 @@
                       "attention.owner-step",
                       "attention.poll-stale",
                       "attention.pull-needs-owner",
+                      "attention.round-long",
                       "attention.task-gave-up",
                       "attention.usage-near",
                       "attention.verdict",
@@ -9195,6 +9212,7 @@
               "attention.owner-step",
               "attention.poll-stale",
               "attention.pull-needs-owner",
+              "attention.round-long",
               "attention.task-gave-up",
               "attention.usage-near",
               "attention.verdict",
@@ -9581,6 +9599,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -9743,6 +9762,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -9970,6 +9990,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -10282,6 +10303,7 @@
                 ]
               },
               "polled": { "type": ["string", "null"] },
+              "began": { "type": ["string", "null"] },
               "ended": { "type": ["string", "null"] },
               "sessionProvider": { "type": "string" },
               "maxWorkers": {
@@ -10291,7 +10313,7 @@
                 ]
               }
             },
-            "required": ["running", "pid", "polled", "ended", "sessionProvider", "maxWorkers"],
+            "required": ["running", "pid", "polled", "began", "ended", "sessionProvider", "maxWorkers"],
             "additionalProperties": false
           },
           "limits": {
@@ -10622,6 +10644,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -10889,6 +10912,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -11436,6 +11460,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -11610,6 +11635,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -13941,6 +13967,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -14367,6 +14394,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -14730,6 +14758,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -15193,6 +15222,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -15573,6 +15603,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -16215,7 +16246,7 @@
             ]
           },
           "polled": { "type": ["string", "null"] },
-          "polling": { "type": "boolean" },
+          "began": { "type": ["string", "null"] },
           "waiting": {
             "anyOf": [
               { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
@@ -16299,6 +16330,7 @@
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
+                    "attention.round-long",
                     "attention.task-gave-up",
                     "attention.usage-near",
                     "attention.verdict",
@@ -16391,7 +16423,7 @@
             }
           }
         },
-        "required": ["running", "started", "polled", "polling", "waiting", "scopes", "runs", "findings"],
+        "required": ["running", "started", "polled", "began", "waiting", "scopes", "runs", "findings"],
         "additionalProperties": false
       },
       "Resources": {
@@ -17261,6 +17293,7 @@
                   "attention.owner-step",
                   "attention.poll-stale",
                   "attention.pull-needs-owner",
+                  "attention.round-long",
                   "attention.task-gave-up",
                   "attention.usage-near",
                   "attention.verdict",
@@ -18190,6 +18223,7 @@
                       "attention.owner-step",
                       "attention.poll-stale",
                       "attention.pull-needs-owner",
+                      "attention.round-long",
                       "attention.task-gave-up",
                       "attention.usage-near",
                       "attention.verdict",

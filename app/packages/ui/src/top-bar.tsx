@@ -58,8 +58,8 @@ const hostOf = (runs: WatcherRuns | null) => runs?.scopes.find(({ name }) => nam
 const LIVE = new Set<WatcherLight>(['running', 'starting', 'failing', 'stale']);
 
 // When the watcher last looked for work, or that it does now; null before its first poll.
-const lookedLine = (light: WatcherLight, { polling, polled }: WatcherRuns, now: number): string | null => {
-  if (polling || light === 'starting') return text('ui.top.looking');
+const lookedLine = (light: WatcherLight, { began, polled }: WatcherRuns, now: number): string | null => {
+  if (began !== null || light === 'starting') return text('ui.top.looking');
   return polled === null ? null : text('ui.top.looked', { when: relativeText(Date.parse(polled), now) });
 };
 

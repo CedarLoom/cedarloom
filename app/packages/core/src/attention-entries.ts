@@ -59,7 +59,7 @@ export const proposalEntry = ({ id, updatedAt }: ProposalList['proposals'][numbe
 
 /** What the entries of attention items rest on beyond the items themselves. */
 export interface EntryReads {
-  overview: { health: { ended: string | null; polled: string | null } } | null;
+  overview: { health: { ended: string | null; polled: string | null; began: string | null } } | null;
   tasks: TaskRecords | null;
   runs: RunHistory | null;
   steps: OwnerSteps | null;
@@ -91,6 +91,7 @@ const byParam =
 const ENTRIES: Partial<Record<Finding['code'], EntryOf>> = {
   'attention.watcher-stopped': (_params, { overview }) => [null, overview?.health.ended ?? null],
   'attention.poll-stale': (_params, { overview }) => [null, overview?.health.polled ?? null],
+  'attention.round-long': (_params, { overview }) => [null, overview?.health.began ?? null],
   'attention.watcher-restarted': (_params, { runs }) => [null, runs === null ? null : restartedAt(runs)],
   'attention.task-gave-up': (params, { tasks }) => [text(params['task']), taskEnd(text(params['task']), tasks)],
   'attention.check-failed': byParam('check'),

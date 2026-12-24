@@ -84,7 +84,8 @@ function closeTask(repo: string, n: number, issue: number | null): Event {
 // Merged or closed: each job of a pull request of repo that prs (its open ones) no longer lists is stopped if it runs or waits and
 // goes through the provider's cleanup (worktree, job folder, containers), and its review request is forgotten.
 // The provider refuses a worktree with work only this machine holds: the job stays, logged, for the next poll and the daily cleanup,
-// which salvages that work daysKept days after the close. A job it drops leaves jobs.json at once, so a worker without a sandbox among
+// which salvages that work daysKept days after the close. A job it kept (cleanupKept) is left to that cleanup and `cedarloom clean`,
+// with no read of its pull request. A job it drops leaves jobs.json at once, so a worker without a sandbox among
 // them is recorded (common.mts UNSANDBOXED) before this poll reads any owner gate approval.
 export function retireClosed(repo: string, prs: Pick<Pr, 'number'>[], poll: Poll) {
   const ofRepo = (j: Job) => sameRepo(j.repo, repo);
@@ -92,7 +93,7 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number'>[], poll: Poll
   const open = new Set(prs.map((pr) => pr.number));
   for (const at of poll.reviewsAsked.keys()) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) poll.reviewsAsked.delete(at);
   for (const kept of [poll.enqueued, poll.stale, poll.left, poll.stopped]) for (const at of kept?.keys() ?? []) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) kept?.delete(at);
-  for (const job of poll.jobs.filter((j): j is Job & { pr: number } => j.pr !== undefined && ofRepo(j) && !open.has(j.pr))) {
+  for (const job of poll.jobs.filter((j): j is Job & { pr: number } => j.pr !== undefined && ofRepo(j) && !open.has(j.pr) && !j.cleanupKept)) {
     // A person took it: no stop, closed event or cleanup until its handback.
     if (prTaken(poll, repo, job.pr, job.branch)) continue;
     try {
@@ -112,6 +113,7 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number'>[], poll: Poll
       ended(job, job.handled ? null : 'stopped', { status: 'stopped', result: null, reason: `its pull request ${state.toLowerCase()} while it ran` }, true);
       const out = provider(job.sessionProvider, 'cleanup', job.job) as Cleaned;
       if (out.removed) drop(job);
+      else job.cleanupKept = true;
       note(poll, `${repo}#${job.pr} worker ${job.job}`, `${state.toLowerCase()}, ${cleaned(out)}`);
     } catch (e) {
       if (job.handled && job.count === undefined && missingJob(e)) {

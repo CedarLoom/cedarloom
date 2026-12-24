@@ -4018,7 +4018,7 @@ msgstr "{basis}, without {tokens} tokens that have no price"
 
 #. js-lingui-explicit-id
 msgid "ui.room"
-msgstr "{working} working, room for {more} more. Limit: {limitedBy, select, ceiling {worker limit} memory {memory} cpu {processor} load {processor load} disk {disk space} account {agent account} other {agent usage}}"
+msgstr "{working} working, room for {more} more. Limit: {limitedBy, select, ceiling {worker limit} memory {memory} cpu {processor} load {processor load} busy {processor busy, one worker may run} disk {disk space} account {agent account} other {agent usage}}"
 
 #. js-lingui-explicit-id
 msgid "ui.room.other"
@@ -4126,7 +4126,7 @@ msgstr "{workers, plural, =0 {No task running} one {# task running} other {# tas
 
 #. js-lingui-explicit-id
 msgid "ui.top.why"
-msgstr "{limitedBy, select, ceiling {As many tasks run as may run at once} memory {The computer is short of memory} cpu {The computer is busy} load {The computer is busy} disk {The disk is almost full} other {The agents have used up their usage for now}}"
+msgstr "{limitedBy, select, ceiling {As many tasks run as may run at once} memory {The computer is short of memory} cpu {The computer is busy} load {The computer is busy} busy {The computer is busy, so only one task runs} disk {The disk is almost full} other {The agents have used up their usage for now}}"
 
 #. js-lingui-explicit-id
 msgid "ui.top.looking"

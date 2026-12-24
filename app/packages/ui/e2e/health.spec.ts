@@ -179,7 +179,7 @@ test('health shows planned watcher stops in neutral style with their reason and 
     running: true,
     started: '2026-11-16T06:00:00.000Z',
     polled: '2026-11-19T06:08:00.000Z',
-    polling: false,
+    began: null,
     waiting: 0,
     scopes: [],
     runs: [

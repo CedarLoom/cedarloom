@@ -18,6 +18,7 @@ const runs = (
   running: boolean,
   planned: boolean | null = null,
   polled: string | null = POLLED,
+  began: string | null = null,
 ): Answered<WatcherRuns> => ({
   answer: {
     response: new Response(null, { status: 200 }),
@@ -25,7 +26,7 @@ const runs = (
       running,
       started: running ? STARTED : null,
       polled,
-      polling: false,
+      began,
       waiting: 0,
       scopes: [],
       runs: [{ start: STARTED, end: null, cause: null, planned }],
@@ -52,6 +53,9 @@ it('watcher light: names each state of the watcher, the app and the command', ()
   expect(watcherLightOf(runs(true, null, null), reads())).toBe('starting');
   expect(watcherLightOf(runs(true, null, '2026-12-19T10:59:00.000Z'), reads())).toBe('starting');
   expect(watcherLightOf(runs(true, null, '2026-12-19T11:49:00.000Z'), reads())).toBe('stale');
+  const round = (began: string) => watcherLightOf(runs(true, null, '2026-12-19T11:30:00.000Z', began), reads());
+  expect(round('2026-12-19T11:55:00.000Z')).toBe('running');
+  expect(round('2026-12-19T11:49:00.000Z')).toBe('stale');
 });
 
 // One guard check whose earlier failure a later good run cleared, one host rule that is missing and one that failed.

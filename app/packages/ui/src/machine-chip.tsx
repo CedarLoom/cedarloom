@@ -84,7 +84,8 @@ const notes = (runs: WatcherRuns | null): string[] => {
   const running = text('ui.top.now', { workers, waiting: 0 });
   if (room == null) return [running];
   const more = room.limit - workers;
-  return [running, more > 0 ? text('ui.machine.room', { more }) : text('ui.top.why', { limitedBy: room.limitedBy })];
+  const free = more > 0 && room.limitedBy !== 'busy';
+  return [running, free ? text('ui.machine.room', { more }) : text('ui.top.why', { limitedBy: room.limitedBy })];
 };
 
 const Rows = ({ title, rows }: { title: string; rows: readonly Row[] }): ReactNode => (

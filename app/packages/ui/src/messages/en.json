@@ -2919,6 +2919,7 @@
           "memory": ["memory"],
           "cpu": ["processor"],
           "load": ["processor load"],
+          "busy": ["processor busy, one worker may run"],
           "disk": ["disk space"],
           "account": ["agent account"],
           "other": ["agent usage"]
@@ -3616,6 +3617,7 @@
           "memory": ["The computer is short of memory"],
           "cpu": ["The computer is busy"],
           "load": ["The computer is busy"],
+          "busy": ["The computer is busy, so only one task runs"],
           "disk": ["The disk is almost full"],
           "other": ["The agents have used up their usage for now"]
         }
