@@ -150,7 +150,7 @@ export function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: P
 const CHECKS_RED = /\b(checks|CI)\b[^.;,:]{0,40}\b(red|fail\w*)\b|\b(red|failing) (checks?|CI)\b/i;
 const CONFLICT = /\bmerge conflicts?\b|\bconflicts? with\b/i;
 // The words the briefs ask for (`the branch moved`, `the head moved`), and a worker's own for a refused push. The base branch moving is no case of it.
-const MOVED = /\bnot (as )?(a )?fast-forward\b|\bnon-fast-forward push (was )?(rejected|refused)\b|\b(rejected|refused) as (a )?non-fast-forward\b|\((non-fast-forward|fetch first)\)|(?<!\b(base|default|main) )\b(branch|head)( (\S*\/\S*|already|on origin|ha[sd]))* (moved|advanced)\b(?! the\b)/i;
+const MOVED = /\bnot (as )?(a )?fast-forward\b|\bnon-fast-forward push (was )?(rejected|refused)\b|\b(rejected|refused) as (a )?non-fast-forward\b|\((non-fast-forward|fetch first)\)|(?<!\b(base|default|main) )\b(branch|head)( [^\s/]+\/\S+)?( (already|on origin|ha[sd]))* (moved|advanced)\b(?! the\b)/i;
 export const GONE = 'its job folder is gone';
 export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'moved' | 'cancelled' | 'hours' | 'conflict'>, outcome: Outcome | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null): Reason | null {
   if (outcome === 'failed') {
