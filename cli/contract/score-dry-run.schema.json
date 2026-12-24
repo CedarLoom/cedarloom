@@ -38,6 +38,12 @@
         ]
       }
     },
+    "unreadable": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "tokens": {
       "type": "integer",
       "minimum": 0,
@@ -47,6 +53,7 @@
   "required": [
     "task",
     "jobs",
+    "unreadable",
     "tokens"
   ]
 }

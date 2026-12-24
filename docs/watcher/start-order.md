@@ -53,7 +53,7 @@ A candidate whose model window is at its line on every account is skipped, and s
 
 ### Usage samples
 
-Each agent's usage sample counts the workers running on that agent. Its log line shows the room per agent and account, and the reader each came from. The check keeps each agent's last reading in `usage-samples.json` in the state folder, with the lines an account has of its own; `cedarloom usage` prints it per account, with the lines in force ([CLI](../cli/usage.md)).
+Each agent's usage sample counts the workers running on that agent. Its log line shows the room per agent and account, and the reader each came from. The check, and each poll once an agent's kept reading is ten minutes old, keeps each agent's last reading in `usage-samples.json` in the state folder, with the lines an account has of its own, and in `usage.jsonl` each kept reading of the last 24 hours; `cedarloom usage` prints it per account, with the lines in force ([CLI](../cli/usage.md)).
 
 ### Memory per start
 
@@ -129,7 +129,7 @@ Its pull request still runs every review, check and merge rule; the worker cap, 
 
 ## Ready issues
 
-Where the default trigger `implement` is on, as it is unless a layer switches it off, and within its `activeHours` ([`flow.triggers`](config.md#flowtriggers)), the watcher also builds the issues you mark ready, yourself or through the [assistant](../skills.md#the-assistant). Switched off, it does none of this.
+In a repository in the [work mode](config.md#work-mode) `build`, where the default trigger `implement` is on, as it is unless a layer switches it off, and within its `activeHours` ([`flow.triggers`](config.md#flowtriggers)), the watcher also builds the issues you mark ready, yourself or through the [assistant](../skills.md#the-assistant). Switched off, it does none of this.
 
 - **Label.** On its first ready read of such a repository it creates `labels.ready` (`cl:ready-for-agent` by default) and the priority labels `cl:p1`, `cl:p2` and `cl:p3`, without `--force`, so a label of that name keeps its color and description.
 - **Read.** At start and then every 10 minutes, one `gh issue list` per repository lists its open issues with the label, the newest 100. The poll that `poll` wakes reads them at once, and the next 10 minutes count from that read; the alerts keep their own 10 minutes.

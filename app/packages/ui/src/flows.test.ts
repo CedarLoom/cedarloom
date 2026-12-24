@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import { api } from './api.ts';
-import { openGateCount, runsByStep } from './flow-layout.ts';
+import { openGateCount, runsByStep } from './flow-runs.ts';
 import { InboxGates } from './inbox-gates.tsx';
 import { FlowsView } from './flows.tsx';
 import type { components } from './openapi.d.ts';
@@ -130,7 +130,7 @@ const RUNS_UPDATED: RunList = {
   findings: [],
 };
 const WATCHED: WatchedRepos = {
-  answered: okAnswer({ repos: [{ repo: 'acme/app', paused: false, clone: '/src/app' }], findings: [] }),
+  answered: okAnswer({ repos: [{ repo: 'acme/app', workMode: 'build', clone: '/src/app' }], findings: [] }),
   again: () => {},
   refresh: () => {},
 };
@@ -175,13 +175,13 @@ describe('flows runs', () => {
     expect(await renderFlows('diagram', RUNS_INITIAL)).toContain('Step gate (gate), 0 active runs, 1 extension check');
     expect(await renderFlows('diagram', RUNS_INITIAL)).toContain('<span class="flows-count">0</span>');
     expect(
-      runsByStep(RUNS_UPDATED.runs, 'builtin/implement-review')
+      runsByStep(RUNS_UPDATED.runs, 'builtin/implement-review', SHOWN.template.steps)
         .get('gate')
         ?.map((r) => r.runId),
     ).toEqual(['run-2']);
     expect(openGateCount(RUNS_UPDATED.runs, 'builtin/implement-review')).toBe(1);
     const updated = await renderFlows('diagram', RUNS_UPDATED);
-    expect(updated).toContain('Step gate (gate), 1 active run, 1 extension check');
+    expect(updated).toContain('Step gate (gate), 1 active run (1 stuck), 1 extension check');
     expect(updated).toContain('<span class="flows-count">1</span>');
     const gates = await renderView(
       '/flows',

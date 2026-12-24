@@ -13,7 +13,7 @@ The reference pages state every rule, default and failure case:
 
 ## How it works
 
-The watcher polls every 3 minutes, sooner after a change on a pull request it handles ([Change probe](#change-probe)), without GitHub calls while the account's GitHub budget runs short ([Limits](config.md#limits)). Each poll reads every watched repository ([Which repositories](config.md#which-repositories)), then starts work in one order across them ([Start order](start-order.md#start-order)):
+The watcher polls every 3 minutes, sooner after a change on a pull request it handles ([Change probe](#change-probe)), without GitHub calls while the account's GitHub budget runs short ([Limits](config.md#limits)). Each poll reads every watched repository ([Which repositories](config.md#which-repositories)): the reads each one makes in any case first, for four repositories on GitHub at once in groups of eight, then one repository after the other, with what it decides, merges and writes. A repository whose first reads take over 15 seconds comes after the others. Then the poll starts work in one order across them ([Start order](start-order.md#start-order)):
 
 1. A red default branch gets a fix flow run ([Red default branch](follow-ups.md#red-default-branch)).
 2. A security alert gets a fix, by a flow run, or an issue for you ([Security alerts](scheduled.md#security-alerts)).
@@ -152,6 +152,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../packages/watcher/sr
   - `clean-now` (the request of `cedarloom clean`, which the next poll deletes as it reads it);
   - `disk.json` (the disk CedarLoom's leftovers use by kind and what the last cleanup kept, why: [Disk use](scheduled.md#disk-use); `status` and `doctor` print it);
   - `resources.jsonl` (one [resources](#resources) reading per poll, kept 24 hours and under 1 MiB);
+  - `usage.jsonl` (each agent's [usage](start-order.md#usage-samples) about every ten minutes, kept 24 hours and under 1 MiB);
   - `stop-reason.json` (the planned stop reason written before `SIGTERM` and removed once the watcher logs it);
   - `watcher.json` (its process and its supervisor's with their start times, the log level `start` gave them, when its last poll ended or, until its first, the last of the watcher before it, its last poll's `machine` readings and its end line).
 - The watcher's own clones go to `$XDG_DATA_HOME/cedarloom/clones/<owner>/<repo>` (`~/.local/share` when the variable is unset or not absolute), in lower case ([Which repositories](config.md#which-repositories)). The work a cleanup salvaged goes to `$XDG_STATE_HOME/cedarloom/salvage/`, one folder per job ([Salvage](scheduled.md#salvage)).

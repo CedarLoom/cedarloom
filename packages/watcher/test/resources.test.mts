@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { Readings } from '../src/capacity.mts';
-import { attribute, keepPoll, keepReading, parseCwds, parseProcesses, pastReadings, type Reading, readResources } from '../src/resources.mts';
+import { keepReading, pastReadings } from '../src/day-readings.mts';
+import { attribute, keepPoll, parseCwds, parseProcesses, type Reading, readResources } from '../src/resources.mts';
 
 const KiB = 1024, MiB = 2 ** 20;
 // pid ppid rss(KiB) %cpu command
@@ -132,7 +133,7 @@ test('readings keep the compressor and free memory, and lines without them still
   const warned: string[] = [];
   keepPoll(file, () => ({ ...readResources(CONTEXT, read, () => PS, () => CWD, () => null), at: '2026-12-15T12:00:00.000Z' }), (line) => warned.push(line));
   assert.deepEqual(warned, []);
-  const past = pastReadings(file, '2026-12-15T09:00:00.000Z');
+  const past = pastReadings<Reading>(file, '2026-12-15T09:00:00.000Z');
   assert.equal(past.length, 2);
   assert.deepEqual(past[0]!.machine, { usedBytes: 8 * 2 ** 30, pressure: 'normal' });
   assert.deepEqual(past[1]!.machine, { usedBytes: 32 * 2 ** 30 - 1750 * 16384, compressedBytes: 3000 * 16384, freeBytes: 750 * 16384, pressure: 'normal' });

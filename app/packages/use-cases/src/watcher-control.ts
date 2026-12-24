@@ -24,8 +24,8 @@ import {
   TaskRecords,
   WatcherOverview,
   WatcherRuns,
+  WorkMode,
 } from '@cedarloom/core';
-import { MODES } from '@cedarloom/shared/order';
 import { z } from 'zod';
 import { type Exec, stoppedEarly } from './command-runner.ts';
 import type { Opened } from './opened.ts';
@@ -177,7 +177,7 @@ export const capTask = (exec: Exec, { task, value }: CapChange): Promise<Opened<
 
 const WatchedClone = z.object({
   repo: RepoName,
-  workMode: z.enum(MODES),
+  workMode: WorkMode,
   clone: z.string(),
   cloned: z.boolean(),
 });
@@ -412,5 +412,5 @@ export const projectStates = async (
 /** Wakes the watcher for a poll now, or sets the mode of a watched repository; each changes only the local watcher. */
 export const watcherCommand = (
   exec: Exec,
-  command: readonly ['poll'] | readonly ['mode', string, 'watch' | 'build'],
+  command: readonly ['poll'] | readonly ['mode', string, WorkMode],
 ): Promise<Opened<string>> => printed(exec, 'cedarloom', command);

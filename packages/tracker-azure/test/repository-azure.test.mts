@@ -46,7 +46,7 @@ function withEnv<T>(vars: Record<string, string | undefined>, fn: () => T): T {
 
 const sentBy = (args: string[], input?: string) => {
   const payload = input ? JSON.parse(input) : {};
-  return { method: args[0]!, url: args[1]!, headers: payload.headers ?? {}, body: payload.body ? JSON.parse(payload.body) : undefined };
+  return { method: args[0]!, url: args[1]!, headers: payload.headers ?? {}, body: payload.body ? JSON.parse(payload.body) : undefined, bytes: Buffer.from(payload.base64 ?? '', 'base64').toString('latin1') };
 };
 type Sent = ReturnType<typeof sentBy>;
 function makeFakeRun(handler: (req: Sent, calls: Sent[]) => string) {
@@ -263,7 +263,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.deepEqual(call('mergeQueue', repo, 22), { required: false, queued: false, removed: null });
     assert.throws(() => call('enqueuePullRequest', repo, 22, HEAD_SHA), /unsupported/i);
     assert.throws(() => call('dequeuePullRequest', repo, 22), /unsupported/i);
-    assert.throws(() => call('uploadPullRequestImages', repo, 22, 'body.md', []), /uploads no pictures/);
+    call('uploadPullRequestImages', repo, 22, fileURLToPath(import.meta.url), []);
     for (const op of ['stackPullRequest', 'mergeStack'] as const) assert.throws(() => call(op, repo, 22, 23), /no stacked pull requests/, op);
 
     // Checks (statuses latest iteration + uniterated + policy evaluations, and ownChecks verifies build-policy runId)
@@ -757,5 +757,30 @@ test('azure repository: required reviewers come from the blocking reviewers poli
     assert.deepEqual(on.alerts('acme/web/app', 'code-scanning').map((a) => [a.number, a.severity]), [[9, 'critical']]);
     alerts = JSON.stringify({ status: 403, headers: {}, body: '{}' });
     assert.deepEqual(on.alerts('acme/web/app', 'code-scanning'), []);
+  });
+});
+
+test('azure repository: a picture becomes an attachment of the pull request under a name of its own, linked only below the organization', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'azure-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'body.md'), '![After](a.png)');
+  writeFileSync(join(dir, 'a.png'), 'picture');
+  withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'pat' }, () => {
+    // The url of the documented Attachment (Pull Request Attachments - Create, REST API 7.1).
+    const upload = (base: string) => {
+      const { run, calls } = makeFakeRun((req) => JSON.stringify({ status: req.method === 'POST' ? 201 : 200, headers: {}, body: JSON.stringify(req.method === 'POST' ? { id: 1, url: `${base}/p1/_apis/git/repositories/r1/pullRequests/22/attachments/a.png` } : {}) }));
+      return { calls, send: () => azureRepository(run).uploadPullRequestImages('acme/web/app', 22, join(dir, 'body.md'), [join(dir, 'a.png')]) };
+    };
+    const good = upload('https://dev.azure.com/acme');
+    good.send();
+    good.send();
+    const [first, edit, second] = good.calls;
+    assert.match(first!.url, /^https:\/\/dev\.azure\.com\/acme\/web\/_apis\/git\/repositories\/app\/pullrequests\/22\/attachments\/[\w-]+-a\.png\?api-version=7\.1$/);
+    assert.notEqual(first!.url, second!.url);
+    assert.deepEqual([first!.method, first!.headers['Content-Type'], first!.bytes], ['POST', 'application/octet-stream', 'picture']);
+    assert.deepEqual([edit!.method, edit!.body], ['PATCH', { description: '![After](https://dev.azure.com/acme/p1/_apis/git/repositories/r1/pullRequests/22/attachments/a.png)' }]);
+    const bad = upload('https://dev.azure.com/other');
+    assert.throws(bad.send, /not below/);
+    assert.deepEqual(bad.calls.at(-1)!.body, { description: '![After](a.png)' });
   });
 });
