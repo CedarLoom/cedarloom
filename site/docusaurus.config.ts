@@ -95,6 +95,7 @@ export default async (): Promise<Config> => ({
   plugins: [
     './skills-plugin.ts',
     './settings-plugin.ts',
+    './extension-plugin.ts',
     // The CLI's JSON contract, cli/contract/ (its version and a schema per --json document), served at schema/cli/: the URL each schema's $id names.
     () => ({name: 'cli-contract', postBuild: async ({outDir}) => cpSync(resolve(root, 'cli/contract'), resolve(outDir, 'schema/cli'), {recursive: true})}),
   ],

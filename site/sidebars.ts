@@ -10,7 +10,13 @@ const sidebars: SidebarsConfig = {
     {
       type: 'category',
       label: 'Concepts',
-      items: ['site/docs/concepts', 'site/docs/principles', 'site/docs/alongside', 'site/docs/recommended-setup', 'site/docs/skills', 'site/docs/lifecycle', 'site/docs/settings', 'site/docs/extensions'],
+      items: ['site/docs/concepts', 'site/docs/principles', 'site/docs/alongside', 'site/docs/recommended-setup', 'site/docs/skills', 'site/docs/lifecycle', 'site/docs/settings'],
+    },
+    {
+      type: 'category',
+      label: 'Extensions',
+      link: {type: 'doc', id: 'site/docs/extensions/index'},
+      items: ['site/docs/extensions/your-first-extension', 'site/docs/extensions/where-to-hook-in', 'site/docs/extensions/test-and-debug', 'site/docs/extensions/publish-and-update', 'site/docs/extensions/reference'],
     },
     'cli/README',
     {
