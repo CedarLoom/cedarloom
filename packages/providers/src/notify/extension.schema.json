@@ -7,8 +7,15 @@
     "send.input": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["title", "body"],
-      "properties": { "title": { "type": "string" }, "body": { "type": "string" } }
+      "required": ["title", "body", "kind"],
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "kind": { "type": "string" },
+        "repo": { "type": "string" },
+        "number": { "type": "integer" },
+        "url": { "type": "string" }
+      }
     },
     "send.output": {
       "anyOf": [
