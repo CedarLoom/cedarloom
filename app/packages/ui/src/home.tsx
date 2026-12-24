@@ -46,7 +46,7 @@ const OTHER_COLORS = [1, 3, 4, 5].map(chartColor);
 const FIRST = 10;
 const REFRESH_MS = 60_000;
 
-// A tile: its count, what it compares the count with, and the section it leads to.
+// A tile: its count, a dash until it is known, what it compares the count with, and the section it leads to.
 const Tile = ({
   tile,
   section,
@@ -55,7 +55,7 @@ const Tile = ({
 }: {
   tile: 'progress' | 'waits' | 'merged' | 'failed';
   section: string;
-  value: string;
+  value: number | null;
   children?: ReactNode;
 }): ReactNode => (
   <Paper
@@ -71,7 +71,7 @@ const Tile = ({
       {text('ui.home.tile', { tile })}
     </Text>
     <Text fz={32} fw={500} lh={1.2} style={{ fontVariantNumeric: 'tabular-nums' }}>
-      {value}
+      {value === null ? '–' : numberText(value)}
     </Text>
     <Group justify="space-between" gap="xs" mih={24}>
       {children}
@@ -79,42 +79,40 @@ const Tile = ({
   </Paper>
 );
 
-// The trends stay null until the tasks read answers, so their tiles show none rather than 0.
-const Tiles = ({
-  progress,
-  cap,
-  waits,
-  trends,
-}: {
-  progress: number;
-  cap: number | string;
-  waits: number;
-  trends: Trends | null;
-}): ReactNode => {
-  // The sections show only after the data loads, so a link to one scrolls there once, when they first show.
-  useEffect(() => {
-    document.getElementById(location.hash.slice(1))?.scrollIntoView();
-  }, []);
+// The jobs in progress against the cap.
+const ProgressTile = ({ overview }: { overview: Watched | null }): ReactNode => {
+  if (overview === null) return <Tile tile="progress" section="progress" value={null} />;
+  // A set-aside job holds no worker slot, so it does not count against the cap.
+  const progress = overview.inProgress.filter(({ status }) => status !== 'waited out').length;
+  const cap = overview.health.maxWorkers;
+  return (
+    <Tile tile="progress" section="progress" value={progress}>
+      <Text size="sm" c="dimmed">
+        {text('ui.home.cap', { cap: String(cap) })}
+      </Text>
+      {typeof cap === 'number' && (
+        <CapBar
+          used={progress}
+          cap={cap}
+          label={text('ui.home.tile', { tile: 'progress' })}
+          value={text('ui.health.cap', { used: progress, cap })}
+        />
+      )}
+    </Tile>
+  );
+};
+
+// The overview and the trends stay null until their reads answer, so their tiles show no count rather than 0.
+const Tiles = ({ overview, trends }: { overview: Watched | null; trends: Trends | null }): ReactNode => {
+  const waits = overview?.pullRequests.filter(({ needsOwner }) => needsOwner !== null).length ?? null;
   return (
     <SimpleGrid cols={{ base: 2, sm: 4 }}>
-      <Tile tile="progress" section="progress" value={String(progress)}>
-        <Text size="sm" c="dimmed">
-          {text('ui.home.cap', { cap: String(cap) })}
-        </Text>
-        {typeof cap === 'number' && (
-          <CapBar
-            used={progress}
-            cap={cap}
-            label={text('ui.home.tile', { tile: 'progress' })}
-            value={text('ui.health.cap', { used: progress, cap })}
-          />
-        )}
-      </Tile>
-      <Tile tile="waits" section="pulls" value={String(waits)} />
-      <Tile tile="merged" section="merged" value={numberText(trends?.merged.count ?? null)}>
+      <ProgressTile overview={overview} />
+      <Tile tile="waits" section="pulls" value={waits} />
+      <Tile tile="merged" section="merged" value={trends?.merged.count ?? null}>
         {trends !== null && <Sparkline days={trends.merged.days} color={MERGED} />}
       </Tile>
-      <Tile tile="failed" section="tasks" value={numberText(trends?.failed.count ?? null)}>
+      <Tile tile="failed" section="tasks" value={trends?.failed.count ?? null}>
         {trends !== null && (
           <>
             <Text size="sm" c="dimmed">
@@ -341,9 +339,10 @@ const overviewRefs = (overview: Watched): string[] => [
 ];
 
 /**
- * What needs the owner, from each read as it answers, as chips that open the Inbox; then tiles that count and lead to the overview's sections, the
- * watcher's health with the setup checks, its work in progress, the owner's open and merged pull requests, the tasks
- * that ended per day by outcome, held and next starts.
+ * What needs the owner, from each read as it answers, as chips that open the Inbox; then tiles that count, each once its
+ * read answers, and lead to the overview's sections, which show once the overview answers: the watcher's health with the
+ * setup checks, its work in progress, the owner's open and merged pull requests, the tasks that ended per day by
+ * outcome, held and next starts.
  */
 export const Home = ({ client }: { client: Api }): ReactNode => {
   const attention = useAttention(client, true);
@@ -354,29 +353,43 @@ export const Home = ({ client }: { client: Api }): ReactNode => {
   const journal = dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS).answered);
   // The filter offers and counts the repositories of the tasks the tiles and the chart count.
   const ended = tasks === null ? null : endedWithin(tasks.tasks, now);
+  const watched = dataOf(overview.answered);
+  const refs = watched === null ? null : [...overviewRefs(watched), ...(ended ?? []).map(({ repo }) => repo)];
   return (
     <Stack>
       <Paper withBorder radius="lg" p="md">
         <AttentionSummary client={client} attention={attention} excludeOverview />
       </Paper>
-      <Shown {...overview} reads="pulls">
-        {(answer) => (
-          <Scoped refs={[...overviewRefs(answer), ...(ended ?? []).map(({ repo }) => repo)]}>
-            {(keep) => (
-              <Watcher
-                client={client}
-                overview={scopedOverview(answer, keep)}
-                keep={keep}
-                tasks={ended?.filter(({ repo }) => keep(repo)) ?? null}
-                allTasks={tasks?.tasks.filter(({ repo }) => keep(repo)) ?? null}
-                checks={dataOf(answers.setup.answered)}
-                started={dataOf(answers.runs.answered)?.started ?? null}
-                journal={journal}
-              />
-            )}
-          </Scoped>
-        )}
-      </Shown>
+      <Scoped refs={refs}>
+        {(keep) => {
+          const trends =
+            ended === null
+              ? null
+              : trendsOf(
+                  ended.filter(({ repo }) => keep(repo)),
+                  now,
+                );
+          return (
+            <>
+              <Tiles overview={watched === null ? null : scopedOverview(watched, keep)} trends={trends} />
+              <Shown {...overview} reads="pulls">
+                {(answer) => (
+                  <Watcher
+                    client={client}
+                    overview={scopedOverview(answer, keep)}
+                    keep={keep}
+                    trends={trends}
+                    allTasks={tasks?.tasks.filter(({ repo }) => keep(repo)) ?? null}
+                    checks={dataOf(answers.setup.answered)}
+                    started={dataOf(answers.runs.answered)?.started ?? null}
+                    journal={journal}
+                  />
+                )}
+              </Shown>
+            </>
+          );
+        }}
+      </Scoped>
       <ExtensionSlotSection client={client} slot="home.widgets" contexts={[{}]} />
     </Stack>
   );
@@ -439,7 +452,7 @@ const Watcher = ({
   client,
   overview,
   keep,
-  tasks,
+  trends,
   allTasks,
   checks,
   started,
@@ -448,24 +461,19 @@ const Watcher = ({
   client: Api;
   overview: Watched;
   keep: (ref: string) => boolean;
-  tasks: Task[] | null;
+  trends: Trends | null;
   allTasks: Task[] | null;
   checks: SetupChecks | null;
   started: string | null;
   journal: components['schemas']['RunList'] | null;
 }): ReactNode => {
   const { since, health, inProgress, pullRequests, merged, held, next, findings } = overview;
-  const now = useNow();
-  const trends = tasks === null ? null : trendsOf(tasks, now);
+  // The sections show only after the data loads, so a link to one scrolls there once, when they first show.
+  useEffect(() => {
+    document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }, []);
   return (
     <WithFindings findings={[...findings, ...(journal?.findings ?? [])]}>
-      <Tiles
-        // A set-aside job holds no worker slot, so it does not count against the cap.
-        progress={inProgress.filter(({ status }) => status !== 'waited out').length}
-        cap={health.maxWorkers}
-        waits={pullRequests.filter(({ needsOwner }) => needsOwner !== null).length}
-        trends={trends}
-      />
       <FactoryMap overview={overview} tasks={allTasks} journal={journal} />
       <Health client={client} health={health} checks={checks} started={started} />
       <InProgress jobs={inProgress} />

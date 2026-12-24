@@ -71,7 +71,7 @@ export function pollDequeued(repo: string, poll: Poll) {
 
 // Whether the host answers the watcher's login that it has no repository repo; any other failed read throws. Without a login every private
 // repository looks missing, so the login is read first.
-function missing(repo: string): boolean {
+export function missing(repo: string): boolean {
   const host = repositoryOf(repo);
   if (!host.login()) throw new Error('the host names no login');
   try { host.viewerPermission(repo); return false; } catch (e) {
