@@ -79,4 +79,6 @@ esac
   assert.deepEqual(gone, { repo: 'o/gone', why: 'gh: Not Found (HTTP 404)' });
   assert.deepEqual([a.repo, a.why, a.branch, a.guarded], ['o/a', undefined, 'main', true]);
   assert.deepEqual(a.missing, ['main: Require status checks to pass', 'main: Block force pushes', 'the release tag v2: Restrict creations (first put the app that releases on the bypass list)', 'the settings: Allow auto-merge']);
+  // The rules themselves, for cedarloom project --branch-rules.
+  assert.deepEqual([a.rules.noDeletion, a.rules.requiredChecks, a.learned], [true, [], {}]);
 });

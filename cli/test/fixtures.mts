@@ -1,6 +1,6 @@
 // The CLI tests' fixtures: a home with this repository's plugin installed, a faked repository and issue provider, and a faked latest release.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -139,6 +139,14 @@ export type HostData = {
 // repository (merged), the comments by owner/repo#n (comments) and the checks state of a default branch's head by repository (branch).
 // The repositories of an owner (owned), the login's permission by repository (permission, else WRITE), and the link of a filed issue
 // (created). loggedOut fails the login, unread each call on its repositories, offline every call.
+// Has the host-rules.mts of fakeHost's plugin answer with answers, by repository; one without an answer gets none.
+export function fakeHostRules(home: string, answers: Record<string, object>) {
+  const watcher = join(home, 'host', 'packages', 'watcher'), own = realpathSync(watcher);
+  rmSync(watcher);
+  mkdirSync(join(watcher, 'src'), { recursive: true });
+  for (const entry of readdirSync(join(own, 'src'))) if (entry !== 'host-rules.mts') symlinkSync(join(own, 'src', entry), join(watcher, 'src', entry));
+  writeFileSync(join(watcher, 'src', 'host-rules.mts'), `const answers = ${JSON.stringify(answers)};\nfor (const repo of process.argv.slice(2)) if (answers[repo]) console.log(JSON.stringify({ repo, ...answers[repo] }));\n`);
+}
 export function hostAnswer(_capability: string, operation: string, repo: string, args: unknown[], data: HostData) {
   if (data.offline || data.unread?.includes(repo)) return new Error('gh: GraphQL: Something went wrong');
   const open = (r: string) => data.open?.[r] ?? [];

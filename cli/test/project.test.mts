@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fakeHost, type HostData, hostAnswer, setup } from './fixtures.mts';
+import { noRules } from '@cedarloom/contracts/tracker';
+import { fakeHost, fakeHostRules, type HostData, hostAnswer, setup } from './fixtures.mts';
 
 test('cli: project prints each setting of a watched repository with the layer it comes from and the key that sets it there', () => {
   const { home, cli } = setup(JSON.stringify({
@@ -29,4 +30,36 @@ test('cli: project prints each setting of a watched repository with the layer it
   const unwatched = project('o/r');
   assert.equal(unwatched.status, 1);
   assert.match(unwatched.stderr, /o\/r: not watched/);
+});
+
+test("cli: project --branch-rules names each rule in which CedarLoom's own differs from the host's", () => {
+  const { home, cli } = setup(JSON.stringify({
+    watch: { repos: { 'o/r': {}, 'o/free': {} } },
+    repos: { 'o/r': { branchRules: { signedCommits: true, linearHistory: false, approvals: 2, requiredChecks: ['test'] } } },
+  }));
+  fakeHost<HostData>(home, hostAnswer, {});
+  fakeHostRules(home, {
+    // The host has no signedCommits, has the linearHistory turned off here, asks for one approval less, and requires the same check.
+    'o/r': { branch: 'main', pages: { rules: 'https://github.com/o/r/settings/rules' }, rules: { ...noRules(), linearHistory: true, approvals: 1, requiredChecks: ['test'], codeOwners: true, other: ['workflows'], unread: ['classic branch protection'] }, learned: { resolvedThreads: true } },
+    'o/free': { why: 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)' },
+  });
+  const project = (...args: string[]) => cli.env({ PATH: '/usr/bin:/bin' })('project', ...args);
+  const out = project('o/r', '--branch-rules', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  const { rules, ...rest } = JSON.parse(out.stdout).branchRules;
+  assert.deepEqual(rest, { branch: 'main', page: 'https://github.com/o/r/settings/rules', unread: ['classic branch protection'], other: ['workflows'] });
+  assert.equal(rules.length, 13);
+  assert.deepEqual(rules.filter((r: { differs: boolean }) => r.differs), [
+    { name: 'signedCommits', read: true, host: false, off: false, added: true, learned: null, inForce: true, differs: true },
+    { name: 'linearHistory', read: true, host: true, off: true, added: null, learned: null, inForce: false, differs: true },
+    { name: 'approvals', read: true, host: 1, off: false, added: 2, learned: null, inForce: 2, differs: true },
+    { name: 'resolvedThreads', read: true, host: false, off: false, added: null, learned: true, inForce: true, differs: true },
+  ]);
+  const text = project('o/r', '--branch-rules').stdout;
+  assert.match(text, /^approvals +host 1; added 2; in force 2 \(differs\)$/m);
+  assert.match(text, /^codeOwners +host on; in force on$/m);
+  // A plan without branch rules, and no repository.
+  const free = project('o/free', '--branch-rules');
+  assert.deepEqual([free.status, project('--branch-rules').status], [1, 2]);
+  assert.match(free.stderr, /o\/free: this GitHub plan has no branch rules for a private repository/);
 });

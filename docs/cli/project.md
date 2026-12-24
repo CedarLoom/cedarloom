@@ -1,11 +1,15 @@
 # cedarloom project
 
-## `cedarloom project <owner/repo> [--json]`
+## `cedarloom project <owner/repo> [--branch-rules] [--json]`
 
 Prints the settings of one watched repository, as the watcher reads them with the `cedarloom.json` of its default branch, each with the config layer it comes from (`default`, `user`, `owner`, `local` or `project`): `workMode`, `merge`, `priority`, `needsHuman`, `session`, `maxWorkers`, `maxOpenPullRequests`, `areas`, `flow.default` and `flow.select`.
 
 - `maxWorkers` and `maxOpenPullRequests` are the repository's own limits, those of its priority where nothing sets one.
 - `--json` prints `{"repo", "settings": {"<name>": {"value", "layer", "key"}}}`: `key` is the path in the user config that sets the value for this repository alone; a top-level `needsHuman` overrides every repository's, so where one is set its key is the top-level one.
+- `--branch-rules` adds the rules of the default branch, read from the host now: a row for each rule of [`branchRules`](../watcher/config.md#branchrules) with what the host has, what that setting turns off or adds, what the host named when it refused a merge, and what is in force, which is what the watcher checks. A row whose rule in force is not the host's ends in `(differs)`. It changes nothing at the host. The host's merge queue and its rules against deletion and force pushes have no row, as `branchRules` does not set them.
+  - `not read` marks a rule the host does not have, or whose read CedarLoom has not built for it ([providers](../providers/matrix.md)). `not readable` names the rule sources this login may not see: a rule there shows as `none`.
+  - `--json` adds `"branchRules": {"branch", "page", "rules", "unread", "other"}`: `page` is the host's page of its rules, `other` its rule types CedarLoom does not know, and each of `rules` has `name`, `read`, `host`, `off`, `added`, `learned`, `inForce` and `differs`; `added` and `learned` are `null` where there is none.
+  - Rules that cannot be read end it with exit 1 and the reason.
 - A repository that is not watched ends it with exit 1.
 
 ## `cedarloom project [--json]`

@@ -1,10 +1,15 @@
 // cedarloom project: the settings of one watched repository, each with the layer it comes from and the key that sets it for this repository alone;
-// without one, what each watched repository holds on the host.
-import type { ProjectFacts } from '@cedarloom/contracts/tracker';
+// with --branch-rules, also the host's rules on its default branch beside CedarLoom's own. Without a repository, what each watched one
+// holds on the host.
+import { isDeepStrictEqual } from 'node:util';
+import { type BranchRules, noRules, type ProjectFacts, REPOSITORY_PROVIDERS } from '@cedarloom/contracts/tracker';
+import { BRANCH_RULE_NAMES, inForce, type RuleSet, withLearned } from '@cedarloom/contracts/tracker-rules';
+import { escaped, printableJson } from '@cedarloom/shared/child';
 import { areasOf, entryValue, priorityOf } from '@cedarloom/shared/order';
-import { repoArg, scan } from '../arguments.mts';
+import { repoArg, scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { keyOf } from '../config-edit.mts';
+import { hostRules, withoutRules } from '../doctor/branch-rules.mts';
 import { configsOf, type Resolved, repoConfigOf, resolving } from '../plugin.mts';
 import { readPolledPulls } from '../polled-pulls.mts';
 import { cedarloomFile, refuseUndiscovered, watchedRepos } from '../repositories.mts';
@@ -13,7 +18,7 @@ import { table } from '../table.mts';
 import { userDoc } from '../user-config.mts';
 import { isObject, same, warn } from '../values.mts';
 
-const USAGE = 'project [<owner/repo>] [--json]';
+const USAGE = 'project [<owner/repo> [--branch-rules]] [--json]';
 type Setting = { value: unknown; layer: string; key: string[] };
 
 // The config of repo as the watcher reads it, with the cedarloom.json of its default branch. key: where the user config sets the value for
@@ -43,15 +48,50 @@ function settingsOf(repo: string, cfg: Resolved): Record<string, Setting> {
   };
 }
 
-async function project(repo: string, json: boolean) {
+// The host's rules on repo's default branch, read now, beside those branchRules sets, a row for each rule the setting has. unread: what
+// this login may not read of them; other: the host's rule types CedarLoom does not know; page: where the host shows its rules.
+async function branchRulesOf(repo: string, cfg: Resolved) {
+  const line = (await hostRules([repo])).get(repo) ?? { why: 'no answer' };
+  if ('why' in line) throw new Error(withoutRules(repo, line.why) ?? `${repo}: branch rules not read: ${line.why}`);
+  const { branch, pages, rules: host, learned } = line as typeof line & { rules: BranchRules; learned: RuleSet };
+  const own = cfg.branchRules, holds = inForce(host, withLearned(own, learned)), support = REPOSITORY_PROVIDERS[cfg.providers?.['repository'] ?? '']?.support ?? {};
+  return {
+    branch,
+    page: pages?.rules ?? null,
+    // read: whether the host's rule is read, false where the host has no such rule or its provider does not read it yet; off: the host's
+    // counts for nothing here; added: checked beside it; learned: named by a refused merge; the last two null for none.
+    rules: BRANCH_RULE_NAMES.map((name) => ({
+      name, read: !['host', 'unbuilt'].includes(support[name]?.level ?? ''), host: host[name], off: own.off.includes(name), added: own.add[name] ?? null, learned: learned[name] ?? null,
+      inForce: holds[name], differs: !isDeepStrictEqual(host[name], holds[name]),
+    })),
+    unread: host.unread,
+    other: host.other,
+  };
+}
+function printBranchRules({ branch, page, rules, unread, other }: Awaited<ReturnType<typeof branchRulesOf>>) {
+  const none = noRules(), width = Math.max(...rules.map(({ name }) => name.length));
+  const say = (text: string) => console.log(escaped(text));
+  console.log('');
+  say(`branch rules of ${branch}${page ? `, at the host: ${page}` : ''}`);
+  for (const { name, read, host, off, added, learned, inForce: holds, differs } of rules) {
+    const shown = (value: unknown) => (isDeepStrictEqual(value, none[name]) ? 'none' : value === true ? 'on' : JSON.stringify(value));
+    say(`${name.padEnd(width)}  ${[`host ${read ? shown(host) : 'not read'}`, ...(off ? ['turned off here'] : []), ...(added === null ? [] : [`added ${shown(added)}`]), ...(learned === null ? [] : [`named by a refused merge ${shown(learned)}`]), `in force ${shown(holds)}${differs ? ' (differs)' : ''}`].join('; ')}`);
+  }
+  if (unread.length) say(`not readable: ${unread.join(', ')}`);
+  if (other.length) say(`rule types of the host that CedarLoom does not know: ${other.join(', ')}`);
+}
+
+async function project(repo: string, json: boolean, withBranchRules: boolean) {
   const cfg = await repoConfigOf(repo, await cedarloomFile(repo));
   const { owners, repos } = cfg.watch;
   if (![...Object.keys(owners), ...Object.keys(repos)].some((k) => same(k, repo) || same(k, repo.split('/')[0] ?? ''))) throw new Error(`${repo}: not watched; watch it first: cedarloom watch add ${repo} <path of its clone>`);
   await refuseUndiscovered(cfg, repo);
   const settings = settingsOf(repo, cfg);
-  if (json) return console.log(JSON.stringify({ repo, settings }, null, 2));
+  const branchRules = withBranchRules ? await branchRulesOf(repo, cfg) : undefined;
+  if (json) return console.log(printableJson({ repo, settings, branchRules }, 2));
   const width = Math.max(...Object.keys(settings).map((name) => name.length));
   for (const [name, { value, layer }] of Object.entries(settings)) console.log(`${name.padEnd(width)}  ${typeof value === 'string' ? value : JSON.stringify(value)} (${layer})`);
+  if (branchRules) printBranchRules(branchRules);
 }
 
 // Each watched repository on GitHub, whose provider alone gives these facts; one not read warns and is left out.
@@ -77,12 +117,13 @@ async function projects(json: boolean) {
 }
 
 export default command({
-  help: { order: 225, text: `  ${USAGE}   one watched repository's work mode, limits and flow settings, each with the config layer it comes from; without one, each
-                                   watched repository's checks, latest release and commits since on GitHub` },
+  help: { order: 225, text: `  ${USAGE}   one watched repository's work mode, limits and flow settings, each with the config layer it comes from; with --branch-rules,
+                                   the host's branch rules beside CedarLoom's own; without a repository, each watched one's checks, latest release and commits since on GitHub` },
   parse(args) {
-    const flags = scan(args, { json: {} }, USAGE, { max: 1 });
+    const flags = scan(args, { json: {}, 'branch-rules': {} }, USAGE, { max: 1 });
     const [repo] = flags.positionals;
-    return { name: 'project' as const, repo: repo === undefined ? null : repoArg(repo), json: flags.has('json') };
+    if (repo === undefined && flags.has('branch-rules')) throw new Usage(USAGE);
+    return { name: 'project' as const, repo: repo === undefined ? null : repoArg(repo), json: flags.has('json'), branchRules: flags.has('branch-rules') };
   },
-  run: (c) => (c.repo === null ? projects(c.json) : project(c.repo, c.json)),
+  run: (c) => (c.repo === null ? projects(c.json) : project(c.repo, c.json, c.branchRules)),
 });
