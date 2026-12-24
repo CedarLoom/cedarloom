@@ -1,4 +1,4 @@
-// Runs and re-exports @cedarloom/skills's audit/scripts/token-budget.mts (staged by skills-audit.mjs).
+// Runs and re-exports the audit skill's token-budget.mts.
 // Usage: node .github/scripts/token-budget.mjs <measure|protect|cut|baseline|check> [options]
 import { isMain } from './main.mjs';
 import { budget } from './skills-audit.mjs';
