@@ -122,11 +122,11 @@ export async function run(level: LogLevel) {
       // clean asks for it at once; its request goes as it is read, so that one request runs one cleanup.
       let asked = false;
       try { unlinkSync(CLEAN_NOW); asked = true; } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') log(`cleanup: ${CLEAN_NOW} not read: ${message(e)}`, 'warn'); }
-      const due = asked ? 'daily' : cleanupDue(memory.cleaned, cfg.watch.cleanupTime, Date.now(), freeAt(homedir()), DISK_FLOOR);
+      const due = asked ? 'asked' : cleanupDue(memory.cleaned, cfg.watch.cleanupTime, Date.now(), freeAt(homedir()), DISK_FLOOR);
       if (due) {
         memory.cleaned = Date.now();
-        try { cleanup(repos, cfg.daysKept, cfg.monitor.scripts, cfg.containerEngine, due === 'low disk'); } catch (e) { log(`cleanup failed: ${message(e)}`, 'error'); }
-        if (cfg.monitor.issues && due === 'daily') try { log(`health notices: ${fileHealthIssues(cfg, memory)}`); } catch (e) { log(`health notices not filed: ${message(e)}`, 'warn'); }
+        try { cleanup(repos, cfg.daysKept, cfg.monitor.scripts, cfg.containerEngine, due); } catch (e) { log(`cleanup failed: ${message(e)}`, 'error'); }
+        if (cfg.monitor.issues && due !== 'low disk') try { log(`health notices: ${fileHealthIssues(cfg, memory)}`); } catch (e) { log(`health notices not filed: ${message(e)}`, 'warn'); }
         try {
           const gone = retain(DIR, join(DIR, '..'), new Date(Date.now() - cfg.watch.logDays * 24 * HOUR).toISOString());
           if (gone.length) log(`cleanup: older than watch.logDays: ${gone.join(', ')}`);

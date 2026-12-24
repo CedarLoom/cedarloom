@@ -56,7 +56,7 @@ export function gitCategory(args: string[], command: string) {
   const huge = command.length > LONGEST;
   const set = options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))(=|$)/i.test(a) && options[k - 1] === '-c') || options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))=/i.test(options[k - 1] === '--config-env' ? a : a.startsWith('--config-env=') ? a.slice(13) : ''));
   const fresh = huge || [command, plainGit(command), bare(command)].some((text) => MAKES_TAGS.test(text));
-  const pushed = sub === 'push' ? pushedTags(rest, huge ? null : pushFolders(command, options), fresh, set, huge || SETS_PUSH.test(bare(command))) : null;
+  const pushed = sub === 'push' ? pushedTags(rest, huge ? null : pushFolders(command, options, rest), fresh, set, huge || SETS_PUSH.test(bare(command))) : null;
   if (pushed && [...pushed.tags, ...(pushed.unread ? [undefined] : [])].some((tag) => held('git-tag-push', tag))) return 'git-tag-push';
   return pushed?.unsure && held('git-push-unread') ? 'git-push-unread' : null;
 }

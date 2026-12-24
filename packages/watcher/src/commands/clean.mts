@@ -1,20 +1,21 @@
 // The subcommand clean: asks the running watcher for its cleanup, or lists what the cleanup would remove.
 import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { type Kept as Refused, PROVIDERS, type Status } from '@cedarloom/contracts/session';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { finished, jobsAt, lsofPaths, pruneDependencies, pruneUnlisted, quiet, retire, salvageDue, unlisted, UNLISTED_PROVIDERS, unlistedKept, walk } from '../cleanup.mts';
 import { CLEAN_NOW, DIR, HOUR, lead, loader, message, readJobs, readJson, repositoryOf, SALVAGE, type Watcher, WATCHER } from '../common.mts';
 import { provider } from '../starts.mts';
+import { takenBy, unusedFolders, unusedHeld } from '../unused-folders.mts';
 import { wakeNow } from './wake.mts';
 
-// A row of clean --dry-run: one job folder the cleanup covers, its age in days (since its start; for a folder no jobs.json record
+// A row of clean --dry-run: one job folder the cleanup covers, or a folder of the state folder by its name, its age in days (since its start; for a folder no jobs.json record
 // lists, since its last change), the size of its worktree (of the job folder for an unlisted one; null when not read) and what the
 // cleanup would do with it, why.
 type CleanRow = { job: string; repo: string | null; pr: number | null; age: number; bytes: number | null; verdict: 'remove' | 'salvage' | 'prune dependencies' | 'keep'; reason: string };
 
 // The cleanup's verdict on each job folder it covers (cleanup), changing nothing: each jobs.json job, then each job folder of
-// UNLISTED_PROVIDERS that no record lists. A built-in provider answers through its cleanup's --dry-run; an extension session provider, whose
+// UNLISTED_PROVIDERS that no record lists, then each folder of the state folder that no part of CedarLoom uses. A built-in provider answers through its cleanup's --dry-run; an extension session provider, whose
 // cleanup may not know that flag, is not asked.
 export function cleanPlan(): CleanRow[] {
   const now = Date.now(), day = 24 * HOUR;
@@ -75,6 +76,13 @@ export function cleanPlan(): CleanRow[] {
         if (dependencies.length) row(...pruned(dependencies)); else row('keep', keep);
       } catch (e) { row('keep', keep ?? `not checked: ${message(e)}`); }
     }
+  }
+  for (const folder of unusedFolders(join(DIR, '..'))) {
+    const row = (verdict: CleanRow['verdict'], reason: string, age: number) => rows.push({ job: basename(folder), repo: null, pr: null, age, bytes: size(folder), verdict, reason });
+    try {
+      const why = open ? unusedHeld(folder, { now, daysKept, held: open, taken: takenBy(roots, []) })?.why ?? null : 'the open files were not read';
+      row(why === null ? 'salvage' : 'keep', why ?? `no part of CedarLoom uses ${folder}; cedarloom clean moves it to ${SALVAGE}, the daily cleanup leaves it`, Math.floor((now - walk(folder).newest) / day));
+    } catch (e) { row('keep', `not checked: ${message(e)}`, 0); }
   }
   return rows;
 }
