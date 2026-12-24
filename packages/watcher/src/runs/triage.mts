@@ -11,6 +11,7 @@ import { agentPost } from '@cedarloom/shared/thread';
 import { addLabel, askOf, type Config, labelsOf, log, message, ownerLabel, ownerLift, repoConfig, sameLabel, trackerOf } from '../common.mts';
 import { defaulted, labelTimes } from '../ends.mts';
 import { fenced, questionComment } from '../merge/comments.mts';
+import { UNTRUSTED } from '../issue-trust.mts';
 import { priority } from '../ready.mts';
 import type { NoTriage, Triage } from '../triage.mts';
 import { triageOpen } from '../triage-open.mts';
@@ -21,7 +22,6 @@ import { issueHome, recordJson } from './facts.mts';
 // The journal's id of the question, and the kind of the artifact that holds the model's answer or why there is none.
 export const TRIAGE_QUESTION = 'triage';
 const TRIAGE = 'triage';
-const UNTRUSTED = 'its text is not by a trusted author alone';
 // The answers to the question on a thin ticket and to the one on a large ticket worth little, by letter; the first is recommended.
 const REFINE = 'Refine it first', SMALLER = 'Make it smaller', AS_IS = 'Build it as it is', DROP = 'Drop it';
 const THIN = [REFINE, AS_IS], LOW = [SMALLER, AS_IS, DROP];
@@ -39,7 +39,7 @@ export function triageNote(state: RunState): string | null {
   const found = foundOf(state);
   if (found === null) return null;
   const { risk } = labelsOf(issueHome(state));
-  if ('problem' in found && found.problem === UNTRUSTED) return `Its triage did not read it: ${UNTRUSTED}. No worker builds from such a text, whatever label the ticket has. Check the text, then file it yourself as a new ticket.`;
+  if ('problem' in found && found.problem === UNTRUSTED) return `Its triage did not read it: ${UNTRUSTED}. No worker builds from such a text, whatever label the ticket has.`;
   if ('problem' in found) return `Its triage gave no risk class: ${found.problem}. Set one of the labels \`${risk}:routine\`, \`${risk}:elevated\` and \`${risk}:critical\` on it: with one, the build starts without a triage.`;
   if (state.questions[TRIAGE_QUESTION]?.answer === DROP) return 'You chose to drop it, so nothing builds it. CedarLoom closes no ticket: close it yourself.';
   if (state.tracker === null || (found.enough && !found.low)) return null;
@@ -85,9 +85,9 @@ function answerOf(state: RunState, n: number, asked: QuestionState, { resumeOnRe
 
 // Runs the triage step once more: ok where the ticket has its class and may go on, fail where its owner has to act on it first, pending while
 // a question is open or the tracker did not answer.
-export async function runTriage(runId: string, state: RunState, step: string): Promise<End | typeof STEP_PENDING> {
+export async function runTriage(runId: string, state: RunState, step: string, appBot: string | null | undefined): Promise<End | typeof STEP_PENDING> {
   const n = state.issue;
-  if (n === null) return triageRun(state, step);
+  if (n === null) return triageRun(state, step, appBot);
   const home = issueHome(state), repo = state.repo ?? '', names = labelsOf(home);
   try {
     const cfg = repoConfig(repo)?.cfg;
@@ -110,9 +110,9 @@ export async function runTriage(runId: string, state: RunState, step: string): P
     if (!found) {
       // A class someone set since the run started needs no model.
       if (labelRisk(trackerOf(home).read(home, n, false).labels.map((l) => l.name), [names.risk]) !== null) return { outcome: 'ok' };
-      const { item, text, trusted } = ticketOf(repo, home, n, cfg);
-      // In the repository's own tracker the text is its author's, whom the start judged; an outside tracker's may have changed since.
-      const one = state.tracker !== null && !trusted ? { problem: UNTRUSTED } : (await askTriage(repo, home, [{ id: n, text }])).get(n)!;
+      const { item, text, trusted, waits } = ticketOf(repo, home, n, cfg, appBot);
+      if (waits) throw new Error('a bot wrote or edited the ticket, and the GitHub App bot login was not read');
+      const one = trusted ? (await askTriage(repo, home, [{ id: n, text }])).get(n)! : { problem: UNTRUSTED };
       found = 'problem' in one ? one : { ...one, low: one.priority === 3 && priority(item.labels) === null && size(item.body) === 'L' };
       recordJson(runId, 'triage.json', TRIAGE, step, found);
     }
@@ -139,12 +139,12 @@ export async function runTriage(runId: string, state: RunState, step: string): P
 }
 
 // Runs the triage step of a run of no ticket once more: one call for open tickets of its repository that lack a label, pending until none is left.
-async function triageRun(state: RunState, step: string): Promise<End | typeof STEP_PENDING> {
+async function triageRun(state: RunState, step: string, appBot: string | null | undefined): Promise<End | typeof STEP_PENDING> {
   const repo = state.repo ?? '';
   try {
     const cfg = repoConfig(repo)?.cfg;
     if (!cfg) throw new Error('its default branch was not read');
-    return (await triageOpen(repo, cfg, { run: state.runId })).length ? STEP_PENDING : { outcome: 'ok' };
+    return (await triageOpen(repo, cfg, { run: state.runId, appBot })).length ? STEP_PENDING : { outcome: 'ok' };
   } catch (e) {
     log(`${repo} flow run ${state.runId} step ${step}: tried again next poll: ${message(e)}`, 'warn');
     return STEP_PENDING;

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { gitAt } from '../../shared/test/git-repo.mts';
 import { advanceFlowRun, drop, flowEnded, flowWorktree, root, start, startFlowRun, stateOf } from './flow-runner-env.mts';
+import { bodyOf } from '../src/runs/facts.mts';
 import { change, lastComment, lift, prompts, reply, setTicket, ticket, work } from './flow-runner-ticket-env.mts';
 
 const FLOW = 'builtin/implement';
@@ -162,6 +163,18 @@ for (const [text, by] of [['body', { editor: 'stranger' }], ['title', { renamer:
   } finally { writeFileSync(user, kept); }
 });
 
+test('triage step: a ticket of the repository itself reaches the model after an edit of an account with write access, and goes to its owner after any other', async () => {
+  for (const [editor, asked] of [['me', 1], ['stranger', 0]] as const) {
+    setTicket(['cl:session'], { triage: [enough] });
+    change({ editor });
+    const runId = ready();
+    await advanceFlowRun(runId, hooks);
+    assert.equal(prompts().length, asked, editor);
+    if (asked) drop(runId);
+    else assert.deepEqual([stateOf(runId).outcome, ticket().labels], ['escalated', ['cl:needs-human']]);
+  }
+});
+
 test('triage step: without a usable answer after one retry the ticket goes to its owner without a class', async () => {
   setTicket(['cl:session'], { triage: ['It is routine.', { ...enough, labels: ['cl:risk:routine'] }] });
   const runId = ready();
@@ -189,6 +202,18 @@ test('refine step: a ticket its owner changed meanwhile is not overwritten and w
   work(runId, { body: 'The draft.' }, 'Drafted.', () => change({ body: 'The owner wrote this.' }));
   await advanceFlowRun(runId, hooks);
   assert.deepEqual([stateOf(runId).outcome, ticket().body, ticket().labels], ['escalated', 'The owner wrote this.', ['cl:risk:routine', 'cl:needs-human']]);
+});
+
+test('refine step: the checks of the build read the refined text only where every account that edited the ticket has write access', async () => {
+  for (const [editor, body] of [['me', 'The draft.'], ['stranger', 'not a ready spec\n']] as const) {
+    setTicket(['cl:session', 'cl:refine', 'cl:risk:routine']);
+    const runId = startFlowRun(start(FLOW, { risk: 'routine', branch: 'feat/1-x', labels: ['cl:ready-for-agent', 'cl:refine', 'cl:risk:routine'] }));
+    await advanceFlowRun(runId, hooks);
+    work(runId, { body: 'The draft.' }, 'Drafted.', () => change({ editor }));
+    await advanceFlowRun(runId, hooks);
+    assert.deepEqual([ticket().body, bodyOf(stateOf(runId))], ['The draft.', body], editor);
+    drop(runId);
+  }
 });
 
 test('run of a ready ticket: once its triage gave it a class, it goes back to its start where flow.select picks another flow for that class', async () => {
