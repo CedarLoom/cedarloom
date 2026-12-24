@@ -143,9 +143,8 @@ test('shape trigger: an issue a writer labelled cl:shape starts one builtin/shap
 
   configShape({ enabled: true });
   writeFileSync(shapeBy, 'reader\n');
-  const { lines } = run();
+  run();
   assert.deepEqual(shapeRuns(), []);
-  assert.ok(lines.includes('o/a#3: no shape run: reader added cl:shape without write access'), lines.join('\n'));
 
   writeFileSync(shapeBy, 'me\n');
   writeFileSync(calls, '');

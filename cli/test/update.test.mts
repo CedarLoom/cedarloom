@@ -304,8 +304,12 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   assert.equal(mismatch.status, 1);
   assert.match(mismatch.stderr, /^cedarloom \d+\.\d+\.\d+ does not run cedarloom 9\.11\.0 in Codex; bring both to one version: npm install --global @cedarloom\/cli@9\.11\.0$/m);
   assert.equal(run('codex', 'list', noClaude).status, 1);
+  // Every hook trusted for the files of an earlier version.
+  const hooks = ['pre_tool_use:0:0', 'pre_tool_use:1:0', 'session_start:0:0', 'session_start:0:1', 'session_start:1:0', 'session_start:1:1', 'subagent_start:0:0', 'user_prompt_submit:0:0'];
+  writeFileSync(join(codex, 'config.toml'), ['[plugins."cedarloom@cedarloom"]\nenabled = true', ...hooks.map((h) => `[hooks.state."cedarloom@cedarloom:hooks/codex.json:${h}"]\ntrusted_hash = "sha256:a"\ntrusted_content_hash = "sha256:b"`), ''].join('\n'));
   const codexUpdate = run('codex', 'update', noClaude);
   assert.equal(codexUpdate.status, 0, codexUpdate.stderr);
+  assert.match(codexUpdate.stderr, /^warning: Codex .*\/hooks\. .*"PreToolUse hook failed"/m);
   assert.equal(codexUpdate.calls, [
     'codex plugin marketplace remove cedarloom',
     'codex plugin marketplace add CedarLoom/cedarloom@plugin-v9.11.0',

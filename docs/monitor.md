@@ -80,6 +80,7 @@ It skips records it does not know and counts the lines it cannot parse. `--proje
 - **Sessions and models.** A row of a session and model costs what ccusage gives that session on that model. A session ccusage does not list, such as a sandboxed worker's, whose private home it is not shown, costs its tokens at the average that ccusage gives the model over the agent's other sessions, and has `estimated` `true`. ccusage names the reasoning tokens of an Antigravity or OpenCode session for all its models together, so they split by the models' output tokens. Codex sessions have one cost for all their models, which splits by the models' tokens.
 - **Tools, skills and subagents.** A row gets the share of its session's cost on each model that its [attributed tokens](#token-attribution) have of the session's tokens on that model, and always has `estimated` `true`. All kinds of tokens weigh the same in the share, so a row of mostly cache reads shows more than it cost.
 - **No cost.** `cost_usd` is `null` where ccusage is missing, fails or has no price for the model, as for a model newer than its version. The command says why once, on its error output. The scan run without the command, as the watcher runs it, computes no cost.
+- **Telemetry.** A session with [telemetry](#telemetry) has the cost of its own model requests in place of all of these.
 
 ### Groups
 
@@ -93,6 +94,27 @@ It skips records it does not know and counts the lines it cannot parse. `--proje
 
 Each token counts in one group, and the tokens of none are in the group without a name, so the groups of every `--by` sum to the sessions' totals. Groups of different `--by` overlap: a skill's turns include its tool calls, and a subagent's transcript its skills. The time of a group is that of its skills, subagents and MCP tools (of every tool for `inventory`), which overlaps where one runs inside another. Transcripts name no time per model or account.
 
+### Telemetry
+
+With `monitor.otel` on in the user config, off by default, the Claude Code and Codex workers send their OpenTelemetry events to a collector you run on this machine, and the scan takes a Claude Code session's tokens, cost and attribution from its model requests instead of estimating them from its transcript.
+
+1. Install the [OpenTelemetry Collector Contrib](https://github.com/open-telemetry/opentelemetry-collector-releases/releases/tag/v0.167.0) (`otelcol-contrib`) at version 0.167.0 on your PATH.
+2. `cedarloom config set monitor.otel true`, which is refused while the collector is missing.
+3. `cedarloom doctor` writes the collector's config to `otel/collector.json` in the state folder and prints the command that starts it. Run that command, for example as a service of your user, and run `cedarloom doctor` again to see it receive. Run it again after an update of CedarLoom or a change of `watch.logDays`, and restart the collector.
+
+- **Who sends.** Workers the watcher and the bench start without a sandbox: a sandboxed one does not reach the collector. A Codex worker in Orca sends nothing, nor does a Claude Code worker there while the main checkout's `.claude/settings.local.json` sets an `otelHeadersHelper`, which would outrank the worker's. Your own sessions send nothing either. While the switch is off, CedarLoom sets no telemetry variable on a worker.
+- **Where to.** `127.0.0.1:14318` alone. The worker's telemetry variables of your own settings, such as another endpoint, its headers or detailed tracing, and your `otelHeadersHelper` are set over; only managed settings outrank them. Codex goes past an HTTP proxy of its environment, as `127.0.0.1` is added to its `NO_PROXY`, and without the headers of its `OTEL_EXPORTER_OTLP_HEADERS`; Claude Code goes past a proxy by itself. A Codex whose `config.toml`, yours or `/etc/codex/config.toml`, has `otel` settings of its own keeps them and sends nothing here, as it would mix the two; `cedarloom doctor` says so. It does not see `otel` settings a company sets for Codex by device management or its cloud config: leave the switch off there. On a machine you share, another user's program could listen on that port while the collector is not running, so keep it running or the switch off.
+- **What is sent.** `OTEL_LOG_TOOL_DETAILS=1` gives the real names of skills, plugins, agents and MCP servers, and with them commands and tool input, which reach the collector and go no further; Codex always sends its tools' arguments too. Prompts, responses, tool output and request bodies are switched off at the worker (`OTEL_LOG_USER_PROMPTS`, `OTEL_LOG_ASSISTANT_RESPONSES`, `OTEL_LOG_TOOL_CONTENT` and `OTEL_LOG_RAW_API_BODIES` are `0`; for Codex `otel.log_user_prompt`, `otel.log_agent_responses`, `otel.log_guardian_assessments` and `otel.log_sse_deltas` are `false`, and `otel.tool_result.max_bytes` is `0`).
+- **What is stored.** The collector keeps a fixed list and drops everything else, whatever a newer agent version adds: of Claude Code the events `api_request`, `plugin_loaded`, `skill_activated` and `hook_execution_complete`, of Codex `codex.api_request`, `codex.websocket_request` and `codex.turn_cost`, each with its name, time, order, session id, model, cost, durations, token counts and the names of its agent, skill, plugin, MCP server and MCP tool. No prompt, response, tool input or output, command, body, error text, email, host or repository is stored, and metrics are not stored at all.
+- **How long.** `otel/events.jsonl` rotates at 10 MB, and a rotated file is deleted after [`watch.logDays`](watcher/config.md#keys) days, or once 100 newer ones exist. Delete the folder to drop all of it.
+
+A session's requests replace its estimate only where they hold at least the tokens of its transcript, so a session the collector missed a part of keeps the estimate, as does every session without events and every other agent's. In a session with them:
+
+- its token rows, skills, subagents and MCP tools, and its part of each `--by` group, have the requests' tokens and cost, with `estimated` `false`; an MCP tool has the requests that read its result;
+- a built-in tool, which no request names, keeps its share of the transcript's turns, at what the session's tokens cost on that model.
+
+`telemetry` in the JSON output sums the events of each counted session: its model requests with their time and cost, its hook runs with theirs, and the plugins it loaded. Codex gives a cost only where it estimates one, and little time where it works over a WebSocket.
+
 ## What is stored
 
 The scan writes no file, `report.mts` only `report-ready.json` in the state folder. The scan and the mishap list make no network call. `report.mts` reads, with `gh`, the label events of each merged task's issue, for its [hours from ready to merge](#task-records), for at most 2 minutes; the first read that fails ends the reads, and the tasks left unread get no value and a warning. Each time read goes into `report-ready.json`, by repository, issue and merge time, and is not read again: the label events before a merge do not change. Nothing else leaves the machine. Its output, the table or the JSON, holds only these fields, and the script refuses to print any other key:
@@ -105,6 +127,7 @@ The scan writes no file, `report.mts` only `report-ready.json` in the state fold
 - model names and token totals, per model and subagent type and attributed per tool, skill and subagent;
 - the time of each tool, skill and subagent in milliseconds, and costs in US dollars;
 - the hash of a session's [inventory](#inventory);
+- for a session with [telemetry](#telemetry), the number and time of its model requests and hook runs, and the names of the plugins it loaded;
 - the start and end of a session's foreground calls that watched CI;
 - with `monitor.context` on, token sums, call counts and causes per group, and tool result sizes in characters per tool;
 - an account: the first 12 hex digits of the SHA-256 of the Claude Code account id its transcript's session owner records name, `null` on the other agents;
@@ -369,7 +392,7 @@ Each default the [watcher](watcher/index.md) takes in place of asking you, at `n
 
 ## Held starts
 
-The watcher logs a start it holds to `watcher.log` in its state folder, again each time the text of its reason changes, at level `debug` while its class stays ([Log](watcher/index.md#log)), so a log at `warn`, `error` or `off` holds none. `cedarloom report --json` counts the held starts of the period per reason class, each start once until its class changes or another line about it ends the hold. The classes: `blocked` (an open blocking issue), `starts after` (a time or pull request of the issue's Starts after line), `red branch` (an earlier red fix runs), `rate limit`, `paused`, `conflict follow-up`, `machine` (memory, load, disk or a machine incident), `usage` (agent usage, account or model window), `worker cap`, `limit` (a scope's limit) and `other`. A hold for lack of capacity takes the class of the last model the watcher tried. It holds the classes and counts only, never a log line, and no agent or repository pick filters them. A log it cannot read leaves the counts empty with a warning.
+The watcher logs a start it holds to `watcher.log` in its state folder, again each time the text of its reason changes, at level `debug` while its class stays ([Log](watcher/index.md#log)), so a log at `warn`, `error` or `off` holds none. `cedarloom report --json` counts the held starts of the period per reason class, each start once until its class changes or another line about it ends the hold. The classes: `blocked` (an open blocking issue), `starts after` (a time or pull request of the issue's Starts after line), `red branch` (an earlier red fix runs), `rate limit`, `paused`, `conflict follow-up`, `machine` (memory, processor, load, disk or a machine incident), `usage` (agent usage, account or model window), `worker cap`, `limit` (a scope's limit) and `other`. A hold for lack of capacity takes the class of the last model the watcher tried. It holds the classes and counts only, never a log line, and no agent or repository pick filters them. A log it cannot read leaves the counts empty with a warning.
 
 ## Action log
 
@@ -386,11 +409,11 @@ With `features.guard` on, the [guard](plugins/github.md#guard) appends one line 
 
 ## JSON output
 
-`node <plugin folder>/node_modules/@cedarloom/monitor/src/scan.mjs --json` prints one object, `schema_version` 14:
+`node <plugin folder>/node_modules/@cedarloom/monitor/src/scan.mjs --json` prints one object, `schema_version` 15:
 
 | Field | Value |
 |---|---|
-| `schema_version` | `14`; a change to the fields below raises it |
+| `schema_version` | `15`; a change to the fields below raises it |
 | `since` | the start of the period (ISO 8601), `null` for `all` |
 | `files`, `sessions`, `skipped_lines` | transcript files read, sessions counted, lines that were not JSON |
 | `skipped_folders` | why each session profile folder the accounts provider named was not read, without its path |
@@ -398,6 +421,7 @@ With `features.guard` on, the [guard](plugins/github.md#guard) appends one line 
 | `calls` | one row per agent, repository, kind and name, rolled up from `usage`: `agent`, `repo`, `kind`, `name`, `count`, `errors`, `sessions` (distinct sessions), `last_used` (latest UTC ISO 8601 call time), `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, `wall_ms`, `plugin`, `mcp_server`, `cost_usd`, `estimated` |
 | `tokens` | one row per agent, project, session, day, model, account and subagent mark and type: `agent`, `project`, `repo`, `session`, `day`, `model`, `account`, `subagent` (`true` for a subagent transcript's tokens), `subagent_type` (the type a Claude Code or Codex subagent transcript names; left out without one), `reviewer` (`true` for a session below `--temp`), `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, `cost_usd`, `estimated` |
 | `inventories` | one row per counted session whose [inventory](#inventory) was recorded: `session`, `inventory` (the hash) |
+| `telemetry` | one row per session with [telemetry](#telemetry), left out without any: `agent`, `project`, `repo`, `session`, `requests` (model requests), `request_ms` (their time), `cost_usd` (`null` where none names a cost), `hooks` (hook events run), `hook_ms`, `plugins` (names of the plugins loaded) |
 | `groups` | with `--by`, one row per [group](#groups): `name` (`null` for the tokens of none), `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, `wall_ms`, `cost_usd` (of its tokens with a price, `null` without any), `unpriced_tokens`, `estimated` |
 
 ### Token attribution

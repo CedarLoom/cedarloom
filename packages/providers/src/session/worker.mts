@@ -15,6 +15,7 @@ import { hookFreeGit } from '@cedarloom/shared/git';
 import { requireProgram } from '@cedarloom/shared/lock';
 import { stateFolder, userFolder } from '@cedarloom/shared/state';
 import { accountsProvider } from '../accounts/registry.mts';
+import { telemetrySettings } from './otel.mts';
 import { mainCheckout, REPO_VARS } from './pinned-env.mts';
 import { JOB_ID, readJob } from './process.mts';
 import { BRIEF, readBrief, RESULT } from './worker-files.mts';
@@ -179,7 +180,7 @@ function pluginList(worktree: string, ms: number, account?: WorkerAccount, args:
 export function workerSettings(worktree: string, extraEnabled: string[] = [], ms = PLUGIN_LIST_MS, account?: WorkerAccount, reads: string[] = []) {
   const off = pluginList(worktree, ms, account).map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
   const on = account !== undefined ? [] : [CEDARLOOM, ...dependencies(), ...extraEnabled];
-  return { disableAllHooks: false, permissions: { deny: [...DENY, ...reads.map((folder) => `Edit(/${folder}/**)`)], ...(reads.length ? { allow: reads.map((folder) => `Read(/${folder}/**)`) } : {}) }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...on.map((id) => [id, true])]) };
+  return { disableAllHooks: false, ...telemetrySettings(), permissions: { deny: [...DENY, ...reads.map((folder) => `Edit(/${folder}/**)`)], ...(reads.length ? { allow: reads.map((folder) => `Read(/${folder}/**)`) } : {}) }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...on.map((id) => [id, true])]) };
 }
 
 // Claude Code's setting for short answers, for a worker's settings beside workerSettings: empty where the user or the project set their own.

@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { noRules } from '@cedarloom/contracts/tracker';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import type { Memory } from '../src/common.mts';
+import { memory as memoryAtStart } from './poll-memory.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import. A home that does not exist: the host check cannot
 // read the machine and allows 2.
@@ -20,13 +22,13 @@ const origin = join(root, 'o', 'a.git');
 const ssh = join(root, 'ssh');
 writeFileSync(ssh, `#!/bin/sh\nfor last; do :; done\ncd '${root}' && eval "exec git \${last#git-}"\n`, { mode: 0o755 });
 writeFileSync(join(root, '.gitconfig'), `[user]\n\tname = t\n\temail = t@example.com\n[core]\n\tsshCommand = ${ssh}\n[ssh]\n\tvariant = simple\n[commit]\n\tgpgsign = false\n`);
-const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 const work = join(root, 'work');
 mkdirSync(work);
 git(work, 'init', '--quiet', '-b', 'main');
-const commit = (file, text) => { writeFileSync(join(work, file), text); git(work, 'add', file); git(work, 'commit', '--quiet', '-m', file); };
+const commit = (file: string, text: string) => { writeFileSync(join(work, file), text); git(work, 'add', file); git(work, 'commit', '--quiet', '-m', file); };
 commit('b.txt', '1\n');
-for (const [branch, file, text] of [['feat/10-x', 'a.txt', '1\n'], ['feat/12-x', 'b.txt', '3\n'], ['release-please--main', 'c.txt', '1\n']]) {
+for (const [branch, file, text] of [['feat/10-x', 'a.txt', '1\n'], ['feat/12-x', 'b.txt', '3\n'], ['release-please--main', 'c.txt', '1\n']] as const) {
   git(work, 'switch', '--quiet', '-c', branch, 'main');
   commit(file, text);
 }
@@ -35,7 +37,7 @@ commit('b.txt', '2\n');
 mkdirSync(origin, { recursive: true });
 git(origin, 'init', '--quiet', '--bare');
 git(work, 'push', '--quiet', origin, 'main', 'feat/10-x', 'feat/12-x', 'release-please--main');
-const tip = (branch) => git(origin, 'rev-parse', `refs/heads/${branch}`);
+const tip = (branch: string) => git(origin, 'rev-parse', `refs/heads/${branch}`);
 const MAIN = tip('main');
 const clone = join(root, 'a');
 mkdirSync(clone);
@@ -45,7 +47,7 @@ git(clone, 'remote', 'add', 'origin', 'git@github.com:o/a.git');
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
-process.env.PATH = `${bin}:${process.env.PATH}`;
+process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 const starts = join(root, 'starts.log');
 const session = installSessionProvider(`import { appendFileSync } from 'node:fs';
 const args = process.argv.slice(2);
@@ -53,14 +55,14 @@ if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: t
 if (args[0] === 'start') appendFileSync(${JSON.stringify(starts)}, 'start\\n');
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-10' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
-mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, merge: true, reviewBots: { logins: ['coderabbitai[bot]'] }, session, flow: { default: 'builtin/implement-review' }, watch: { repos: { 'o/a': { path: clone } } } }));
+mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, merge: true, reviewBots: { logins: ['coderabbitai[bot]'] }, session, flow: { default: 'builtin/implement-review' }, watch: { repos: { 'o/a': { path: clone } } } }));
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
 
-const json = (value) => JSON.stringify(value).replaceAll("'", `'\\''`);
-const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+const json = (value: unknown) => JSON.stringify(value).replaceAll("'", `'\\''`);
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const LOST = 'The job was not acquired by Runner of type hosted even after multiple attempts';
 const REFUSED = 'The job was not started because recent account payments have failed';
 const CANCELLED = 'The run was canceled by @someone.';
@@ -71,23 +73,23 @@ const CANCELLED = 'The run was canceled by @someone.';
 // refuses: the host's error on a rerun; labels: its labels; stage: that its ended build job was handed back at; state and mergeable: its
 // merge state; checks: whether it has the red checks at all; fresh: whether the reruns before are forgotten; memory: the watcher's, a new
 // one as after its restart.
-const restarted = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
-function poll({ n = 10, branch = `feat/${n}-x`, minutes = 20, end = ago(minutes), says = LOST, unread = null, memory = restarted(), beside = null, step = null, lint = null, bot = false, refuses = null, labels = [], stage = 'merge', state = 'BLOCKED', mergeable = 'MERGEABLE', checks = true, fresh = true } = {}) {
+type PollOptions = { n?: number; branch?: string; minutes?: number; end?: string; says?: string; unread?: string | null; memory?: Memory; beside?: string | null; step?: number | null; lint?: number | null; bot?: boolean; refuses?: string | null; labels?: string[]; stage?: string | null; state?: string; mergeable?: string; checks?: boolean; fresh?: boolean };
+function poll({ n = 10, branch = `feat/${n}-x`, minutes = 20, end = ago(minutes), says = LOST, unread = null, memory = memoryAtStart(), beside = null, step = null, lint = null, bot = false, refuses = null, labels = [], stage = 'merge', state = 'BLOCKED', mergeable = 'MERGEABLE', checks = true, fresh = true }: PollOptions = {}) {
   const head = tip(branch);
-  const job = (id, name, conclusion, at, step) => ({ id, name, conclusion, startedAt: at, completedAt: at, steps: step ? [{ name: step, conclusion, startedAt: at, completedAt: at }] : [] });
+  const job = (id: number, name: string, conclusion: string, at: string, step?: string) => ({ id, name, conclusion, startedAt: at, completedAt: at, steps: step ? [{ name: step, conclusion, startedAt: at, completedAt: at }] : [] });
   const others = [
     job(81, 'mac', 'cancelled', end),
     ...(beside === null ? [] : [job(84, 'linux', 'cancelled', end, 'test')]),
     ...(step === null ? [] : [job(83, 'unit', 'failure', ago(step), 'test')]),
     ...(lint === null ? [] : [{ ...job(85, 'lint', 'success', ago(lint), 'lint'), startedAt: ago(minutes + 30) }]),
   ];
-  const jobs = [...others, job(82, 'gate', 'failure', others.map((j): string => j.completedAt).sort().at(-1), 'needs')];
+  const jobs = [...others, job(82, 'gate', 'failure', others.map((j): string => j.completedAt).sort().at(-1)!, 'needs')];
   const status = { __typename: 'StatusContext', context: 'CodeRabbit', state: 'FAILURE', targetUrl: 'https://example.com' };
   const rollup = checks ? [...(bot ? [{ ...status, startedAt: end }] : []), ...jobs.map((j) => ({ name: j.name, workflowName: 'ci', status: 'COMPLETED', conclusion: j.conclusion.toUpperCase(), startedAt: j.startedAt, completedAt: j.completedAt, detailsUrl: `https://github.com/o/a/actions/runs/41/job/${j.id}` }))]
     : [{ name: 'gate', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }];
   const pr = { number: n, url: `https://github.com/o/a/pull/${n}`, title: 'x', author: { login: 'me' }, headRefName: branch, headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: labels.map((name) => ({ name })), mergeable, mergeStateStatus: state, reviewDecision: '', statusCheckRollup: rollup, createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' };
   const run = { id: 41, name: 'ci', path: 'ci.yml', workflowId: 1, event: 'pull_request', status: 'completed', conclusion: 'failure', attempt: 1, headSha: head, headRepository: 'o/a', createdAt: '2026-12-08T00:00:00Z', updatedAt: end, url: 'https://github.com/o/a/actions/runs/41' };
-  const text = (...bodies) => `printf '%s\\n' ${bodies.map((b) => `'${json(b)}'`).join(' ')}`;
+  const text = (...bodies: unknown[]) => `printf '%s\\n' ${bodies.map((b) => `'${json(b)}'`).join(' ')}`;
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 echo "$*" >> '${calls}'
@@ -117,9 +119,9 @@ esac
   if (fresh) rmSync(join(dir, 'reruns.json'), { force: true });
   writeFileSync(calls, '');
   writeFileSync(starts, '');
-  const lines = [];
+  const lines: string[] = [];
   const log = console.log;
-  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
+  console.log = (line: unknown) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   logAt('info');
   try {
     cycle(memory);
@@ -138,15 +140,15 @@ esac
 // Dates the reruns before two hours back.
 const aged = () => {
   const reruns = JSON.parse(readFileSync(join(dir, 'reruns.json'), 'utf8'));
-  for (const list of Object.values(reruns)) for (const r of list) r.at = ago(120);
+  for (const list of Object.values<{ at: string }[]>(reruns)) for (const r of list) r.at = ago(120);
   writeFileSync(join(dir, 'reruns.json'), JSON.stringify(reruns));
 };
 const RERUN = ['run rerun 41 --failed -R o/a'];
-const quiet = ({ owner, comments, workers, stage }) => ({ owner, comments, workers, stage });
+const quiet = ({ owner, comments, workers, stage }: ReturnType<typeof poll>) => ({ owner, comments, workers, stage });
 const UNTOUCHED = { owner: false, comments: 0, workers: '', stage: 'merge' };
 
 test('lost runner: at stage merge the failed jobs run again 15, 30 and 60 minutes after no runner took one, then the owner gets that reason', () => {
-  for (const [at, [early, due]] of [[14, 16], [29, 31], [59, 61]].entries()) {
+  for (const [at, [early, due]] of ([[14, 16], [29, 31], [59, 61]] as const).entries()) {
     const wait = poll({ minutes: early, fresh: at === 0 });
     assert.deepEqual([wait.reruns, quiet(wait)], [[], UNTOUCHED], wait.line);
     const again = poll({ minutes: due, fresh: false });
@@ -191,7 +193,7 @@ test('lost runner: a rerun the host refuses goes to the owner with that reason, 
 });
 
 test('lost runner: the owner\'s label holds no rerun, also where an earlier poll of the same watcher found it not due', () => {
-  const memory = restarted(), end = ago(5), now = Date.now;
+  const memory = memoryAtStart(), end = ago(5), now = Date.now;
   const early = poll({ end, memory, labels: ['cl:needs-human'] });
   assert.deepEqual(early.reruns, [], early.line);
   Date.now = () => now() + 30 * 60_000;
@@ -215,7 +217,7 @@ test('lost runner: where the host refuses to say why a job ended, the rules for 
 });
 
 test('lost runner: a cancel by a person and a refusal that waiting cannot fix go to the owner at once', () => {
-  for (const [ended, why] of [[{ says: CANCELLED, beside: CANCELLED }, /its run was cancelled on request \(linux, mac\)/], [{ says: REFUSED }, /GitHub refused to start it, for billing or a policy/]]) {
+  for (const [ended, why] of [[{ says: CANCELLED, beside: CANCELLED }, /its run was cancelled on request \(linux, mac\)/], [{ says: REFUSED }, /GitHub refused to start it, for billing or a policy/]] as const) {
     const { reruns, owner, workers, line } = poll(ended);
     assert.deepEqual([reruns, owner, workers], [[], true, ''], line);
     assert.match(line, why);

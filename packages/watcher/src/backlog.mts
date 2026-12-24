@@ -16,10 +16,12 @@ import { gitProgram } from '@cedarloom/shared/git';
 import { help } from '@cedarloom/shared/help';
 import { hosted, runner } from '@cedarloom/providers/registry';
 import { REPO_NAME } from '@cedarloom/contracts/names';
-import type { Issue, IssueProvider, Post } from '@cedarloom/contracts/tracker';
+import { UNKNOWN_EDITOR, type Issue, type IssueProvider, type Post } from '@cedarloom/contracts/tracker';
 import type { Run } from '@cedarloom/contracts/tracker';
 import { childEnv } from '@cedarloom/shared/child';
 import { RATE_LIMIT } from '@cedarloom/config/policy';
+import { writers } from '@cedarloom/shared/precheck';
+import { appBotOf, type IssueTrust, issueTrust } from './issue-trust.mts';
 import { checkProposal, ProposalBadInput, recordProposals, type ProposalInput } from './proposals.mts';
 import { ownImages } from '@cedarloom/shared/images';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
@@ -84,16 +86,26 @@ export function fetchIssues(repo: string, state: 'open' | 'closed' | 'all', gh: 
   return { repo, state, fetchedAt: now().toISOString(), ...hostsOf(repo, gh).issues.inventory(repo, state) };
 }
 
-// Keeps text only of authors with write access (--trusted-only).
-export function trustedOnly(issues: Record<string, unknown>[], writes: (login: string) => boolean): Record<string, unknown>[] {
-  const trusted = (node: unknown) => {
-    const login = isObject(node) && isObject(node['author']) ? node['author']['login'] : null;
-    return typeof login === 'string' && writes(login);
+// Keeps text only of posts that count (issue-trust.mts), their editors' too (--trusted-only). An issue whose provider reads no editors along is
+// read again by itself, which gives its author, text and comments anew.
+export function trustedOnly(issues: Record<string, unknown>[], trust: Pick<IssueTrust, 'counts'>, host: Pick<IssueProvider, 'read' | 'comments'>, repo: string): Record<string, unknown>[] {
+  const nodesOf = (issue: Record<string, unknown>) => (isObject(issue['comments']) && Array.isArray(issue['comments']['nodes']) ? (issue['comments']['nodes'] as unknown[]).filter(isObject) : []);
+  const listed = (p: Post) => ({ author: { login: p.author }, body: p.body, createdAt: p.at, url: p.url, editors: p.editors, association: p.association });
+  const whole = (issue: Record<string, unknown>): Record<string, unknown> => {
+    if (Array.isArray(issue['editors'])) return issue;
+    const n = Number(issue['number']), item = host.read(repo, n, true);
+    return { ...issue, ...listed(item), title: item.title, url: issue['url'], comments: { ...(isObject(issue['comments']) ? issue['comments'] : {}), nodes: nodesOf(issue).length ? host.comments(repo, n, false).slice(0, nodesOf(issue).length).map(listed) : [] } };
   };
-  return issues.map((issue) => {
-    const comments = isObject(issue['comments']) && Array.isArray(issue['comments']['nodes']) ? issue['comments'] : { nodes: [] };
-    const nodes = trusted(issue) ? (comments['nodes'] as unknown[]).map((c) => (trusted(c) ? c : { ...(isObject(c) ? c : {}), body: null })) : [];
-    return { ...issue, ...(trusted(issue) ? {} : { title: null, body: null }), comments: { ...comments, nodes } };
+  // A list names no tie of an author to the repository, so its host is asked for their access.
+  const counts = (node: Record<string, unknown>) => trust.counts({
+    author: isObject(node['author']) && typeof node['author']['login'] === 'string' ? node['author']['login'] : null,
+    association: typeof node['association'] === 'string' && node['association'] !== 'NONE' ? node['association'] : 'COLLABORATOR',
+    editors: Array.isArray(node['editors']) ? node['editors'] as Post['editors'] : [UNKNOWN_EDITOR], body: '', at: '', url: '',
+  });
+  const plain = ({ editors: _editors, association: _association, ...node }: Record<string, unknown>) => node;
+  return issues.map((found) => {
+    const issue = whole(found), trusted = counts(issue);
+    return { ...plain(issue), ...(trusted ? {} : { title: null, body: null }), comments: { ...(isObject(issue['comments']) ? issue['comments'] : {}), nodes: trusted ? nodesOf(issue).map((c) => ({ ...plain(c), ...(counts(c) ? {} : { body: null }) })) : [] } };
   });
 }
 
@@ -384,18 +396,11 @@ function readLog(dir: string): LogEntry[] {
 
 const realGh: Gh = runner({ stderr: 'echo', maxBuffer: 1 << 28 });
 
-const writers = (repo: string) => {
-  const known = new Map<string, boolean>();
-  return (login: string) => {
-    if (!known.has(login)) {
-      let write = false;
-      if (/^(?!-)(?!.*\.\.)[A-Za-z0-9._-]+$/.test(login)) {
-        try { write = ['admin', 'write'].includes(hostsOf(repo, realGh).repository.permission(repo, login)); } catch (e) { if (e instanceof RateLimited) throw e; }
-      }
-      known.set(login, write);
-    }
-    return known.get(login) === true;
-  };
+// Whose text of repo's issues counts. An access the host does not tell counts as none, but for a rate limit, which ends the fetch.
+const trustOf = (repo: string) => {
+  const { trustedAuthors, providers } = resolveConfig({ project: null, repo });
+  const writes = writers((login) => { try { return hostsOf(repo, realGh).repository.permission(repo, login); } catch (e) { if (e instanceof RateLimited) throw e; return 'none'; } });
+  return issueTrust({ repo, home: repo, cfg: { trustedAuthors, providers }, appBot: appBotOf({ providers }), writes });
 };
 
 // Issue text reaches the terminal: JSON escapes C0 controls, this DEL, C1 controls and bidirectional marks.
@@ -434,7 +439,7 @@ function run(argv: string[], cwd: string, print: (s: string) => void): number {
     const inventory = {
       ...fetched,
       trustedOnly: only,
-      issues: only ? trustedOnly(fetched.issues, writers(repo)) : fetched.issues,
+      issues: only ? trustedOnly(fetched.issues, trustOf(repo), hostsOf(repo, realGh).issues, repo) : fetched.issues,
       baseline: { commit: git(root, 'rev-parse', 'HEAD'), branch: git(root, 'rev-parse', '--abbrev-ref', 'HEAD') },
     };
     const name = inventory.complete ? 'inventory.json' : 'inventory.partial.json';

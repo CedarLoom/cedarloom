@@ -100,7 +100,7 @@ test('plan accept: only with the label of a writer; files the ticked and the ans
     assert.equal(issues[7].comments.length, ++told);
     assert.deepEqual(issues[7].labels, ['cl:from-backlog', 'cl:needs-human']);
   };
-  refused([['triager']], /added by triager, who has no write access/);
+  refused([['triager']], /added by triager, whose labels do not count/);
   refused([['owner', '2026-12-14T04:00:20Z']], /added as the plan was filed/);
   refused([['triager'], ['owner']], /differ/, body.replace('- [ ] 5. ', '- 5. '));
   assert.equal(Object.keys(issues).length, 1);

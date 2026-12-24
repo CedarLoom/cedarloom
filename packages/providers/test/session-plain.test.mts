@@ -241,6 +241,22 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   assert.equal((await finished(codex.job)).status, 'done');
   assert.ok(log(codex.job).startsWith(`exec --json --approve-for-me -c sandbox_workspace_write.network_access=true --dangerously-bypass-hook-trust -m gpt-x -c model_reasoning_effort="xhigh" -c model_verbosity="low" ${PROMPT}`));
   provider('cleanup', codex.job);
+  // With monitor.otel (otel), Codex gets the collector's options before its own, and Claude Code its variables in its settings file.
+  const user = join(root, 'config', 'cedarloom', 'cedarloom.json');
+  mkdirSync(dirname(user), { recursive: true });
+  writeFileSync(user, JSON.stringify({ monitor: { otel: true } }));
+  const otel = (agentName: string) => {
+    const r = spawnSync(process.execPath, [SCRIPT, 'start', '--sandbox', 'none', '--agent', agentName, '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto'], { env: { ...env, XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return (JSON.parse(r.stdout) as { job: string }).job;
+  };
+  const sending = otel('codex'), told = otel('claude');
+  assert.equal((await finished(sending)).status, 'done');
+  assert.equal((await finished(told)).status, 'done');
+  assert.ok(log(sending).startsWith('-c otel.exporter={ otlp-http = { endpoint = "http://127.0.0.1:14318/v1/logs", protocol = "binary" } } -c otel.log_user_prompt=false -c otel.log_agent_responses=false -c otel.log_guardian_assessments=false -c otel.log_sse_deltas=false -c otel.tool_result.max_bytes=0 exec --json '), log(sending));
+  const variables = (job: string) => (JSON.parse(readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'settings.json'), 'utf8')) as { env: Record<string, string> }).env;
+  assert.deepEqual([variables(told)['OTEL_EXPORTER_OTLP_ENDPOINT'], variables(told)['OTEL_LOG_USER_PROMPTS']], ['http://127.0.0.1:14318', '0']);
+  for (const job of [sending, told]) provider('cleanup', job);
   const agy = provider('start', '--sandbox', 'none', '--agent', 'antigravity', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'bypassPermissions', '--model', 'gemini-x').out;
   assert.equal((await finished(agy.job)).status, 'done');
   assert.equal(log(agy.job), `--output-format json --dangerously-skip-permissions --model gemini-x -p ${PROMPT}\nrepo-${agy.job.slice(0, 8)}\n`);

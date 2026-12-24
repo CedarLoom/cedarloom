@@ -7,11 +7,12 @@ import { StatusBadge } from './badge.tsx';
 import { CapBar } from './cap-bar.tsx';
 import { ExportReport } from './export-report.tsx';
 import { WithFindings } from './findings.tsx';
-import { type CheckList, checkList, type Gauge, heldBars, scopeLimits } from './health-measures.ts';
+import { type CheckList, checkList, type Gauge, heldBars, hostRoom, scopeLimits } from './health-measures.ts';
 import { Empty, Listing } from './listing.tsx';
 import { type Answered, dataOf, type Renewed, Shown, useAnswer, useKeptNote } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { RoomLine } from './room-line.tsx';
 import { RowAction } from './row-action.tsx';
 import { checkFix } from './row-actions.ts';
 import { Section } from './section.tsx';
@@ -122,6 +123,11 @@ const GaugeCell = ({ scope, cap: kind, gauge }: { scope: string; cap: 'workers' 
       <Text size="sm">{value}</Text>
     </Group>
   );
+};
+
+const Room = ({ overview }: { overview: Schemas['WatcherOverview'] }): ReactNode => {
+  const room = hostRoom(overview);
+  return room === null ? null : <RoomLine room={room} />;
 };
 
 const Limits = ({ overview }: { overview: Schemas['WatcherOverview'] }): ReactNode => (
@@ -252,6 +258,7 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
         <Shown {...overview} reads="pulls">
           {(watched) => (
             <WithFindings findings={watched.findings}>
+              <Room overview={watched} />
               <Limits overview={watched} />
             </WithFindings>
           )}
