@@ -1,4 +1,4 @@
-import { extractCliVersion, LogQuery, Owner, ProjectStates, PullQuery, RepoName, WatchedRepos } from '@cedarloom/core';
+import { extractCliVersion, LogQuery, ProjectStates, PullQuery, RepoName, WatchedRepos } from '@cedarloom/core';
 import {
   inventory,
   capTask,
@@ -8,7 +8,6 @@ import {
   configCompare,
   entrySet,
   logLines,
-  needsOwner,
   projectSettings,
   projectStates,
   pullList,
@@ -62,7 +61,7 @@ const shown = ({ repos, findings }: WatchedClones): WatchedRepos => ({
 });
 
 // GET /api/watcher, /api/watcher/logs, /api/watcher/list and /api/watcher/repos: the watcher's status, its last log lines,
-// its workers and its repositories, each read on its own. GET /api/needs-owner: the needs-owner pull requests of owners.
+// its workers and its repositories, each read on its own.
 // POST /api/watcher/poll and /api/watcher/mode: the commands that change only the local watcher; a change of mode answers
 // once the repositories are read anew. POST /api/watcher/cap: sets the usage caps of a task's jobs.
 const shortcutRoutes = (
@@ -88,12 +87,6 @@ const shortcutRoutes = (
       answer: listed.answer.ok ? { ok: true, value: shown(listed.answer.value) } : listed.answer,
     });
   });
-  // One owner or several, as ?owner=a&owner=b; at most 10, since gh's search query has a length limit.
-  const owners = z.strictObject({ owner: z.union([Owner, z.array(Owner).min(1).max(10)]) });
-  const pulls = { schema: { querystring: owners, response: { 200: BODIES.needsOwner, ...ERRORS } } };
-  routes.get('/api/needs-owner', pulls, async ({ query: { owner } }, reply) =>
-    answer(reply, await needsOwner(exec, typeof owner === 'string' ? [owner] : owner)),
-  );
   routes.post('/api/watcher/poll', read(BODIES.output), async (_req, reply) =>
     output(reply, await watcherCommand(exec, ['poll'])),
   );
@@ -223,7 +216,7 @@ const configRoute = (app: FastifyInstance, machine: Machine): Remembered<unknown
   return compare.reset;
 };
 
-// GET /api/overview and GET /api/pulls, the owner's open pull requests, each kept, their /rows, what the files of this machine hold of them before the first answer, and GET /api/pulls/view, one of them; the resets of the kept.
+// GET /api/overview and GET /api/pulls, the owner's open pull requests, each kept, their /rows, what the files of this machine hold of them before the first answer, and GET /api/pulls/view, one of them, and GET /api/needs-owner, the labeled ones of every author, from the answer of /api/pulls; the resets of the kept.
 const pullRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown>['reset'][] => {
   const { exec, stored, version } = machine;
   const { answer, kept } = replies(version);
@@ -246,6 +239,12 @@ const pullRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown>
     .get('/api/pulls/rows', read(BODIES.pulls), async (_req, reply) =>
       kept(reply, await pulls.orRows(() => pullList(exec, true))),
     )
+    .get('/api/needs-owner', read(BODIES.needsOwner), async (_req, reply) => {
+      const { answer: listed, ...rest } = await pulls();
+      if (!listed.ok) return kept(reply, { ...rest, answer: listed });
+      const { needsHuman: pullRequests, reads, findings } = listed.value;
+      return kept(reply, { ...rest, answer: { ok: true, value: { pullRequests, reads, findings } } });
+    })
     .get('/api/pulls/view', view, async ({ query }, reply) => answer(reply, await pullView(exec, query.ref)));
   return [overview.reset, pulls.reset];
 };
@@ -270,7 +269,7 @@ const stepsRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown
  * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/pulls, /api/pulls/view, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
  * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/score/unscored, /api/improvements, /api/mishaps, /api/features, /api/accounts, /api/watcher/runs, /api/resources, /api/resources/past and
  * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/needs-human-never, /api/bench/suites and
- * /api/bench/candidate: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
+ * /api/bench/candidate: the reads of the cedarloom command. GET /api/bench: the bench's recorded runs.
  * The config, todo, status, repos, overview, pulls, projects, setup, cost and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer, after a start with the one stored before it, and start a fresh read at most once a minute.
  * The overview, pulls, todo and projects reads take what the watcher's polls store, and start one as that changes, not before.

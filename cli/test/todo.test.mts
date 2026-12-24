@@ -221,6 +221,24 @@ test('cli: todo names a hold that comes back after the label\'s removal, with th
   ]);
 });
 
+test('cli: todo says that the changed files of a polled pull request are not read, not that it changes none', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const state = join(home, 'state', 'cedarloom', 'watcher'), polled = new Date().toISOString();
+  mkdirSync(state, { recursive: true });
+  // The rows of a provider whose list of open pull requests gives no files, and one that changes none.
+  const { paths: _, ...row } = openPr('o/r', 1, 'DIRTY');
+  writeFileSync(join(state, 'pulls.json'), JSON.stringify({
+    repos: { 'o/r': { polled, merge: true, sensitivePaths: [], ownerPaths: OWNED } },
+    pulls: { 'o/r#1': row, 'o/r#2': { ...row, number: 2, files: [], changedFiles: 0 } },
+  }));
+  fakeHost<HostData>(home, hostAnswer, { heads: { 1: 'o/r' } });
+  const { steps } = JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json').stdout);
+  assert.deepEqual(steps.filter((s: { target: string }) => s.target).map((s: { target: string; reason: string }) => [s.target, s.reason]), [
+    ['o/r#2', 'labelled cl:needs-human: a merge conflict'],
+    ['o/r#1', 'labelled cl:needs-human: a merge conflict; its changed files are not read: the label may come back after removal'],
+  ]);
+});
+
 test('cli: todo lists steps from the watched pull requests in a fresh pulls.json with a host that fails every call, and --refresh or older entries read the host', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' }, 'o/idle': { path: '/tmp/o-idle' } } } }));
   const state = join(home, 'state', 'cedarloom', 'watcher');

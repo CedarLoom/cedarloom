@@ -58,8 +58,15 @@ function repositories(gh: (...args: string[]) => string, asks: { repo: string; f
   });
 }
 
+// Whether GitHub gave the fields names of a repository's answer: one that failed is no missing one.
+const gave = (r: Record<string, unknown>, ...names: string[]) => !names.some((name) => (r['failed'] as unknown[]).includes(name));
+const gaveFacts = (r: Record<string, unknown>) => gave(r, 'latestRelease', 'defaultBranchRef', 'refs');
+
 export const projectFacts = (gh: (...args: string[]) => string, repos: string[]): (ProjectFacts | null)[] =>
-  repositories(gh, repos.map((repo) => ({ repo, fields: FACTS }))).map((r) => r && factsOf(r as FactsNode));
+  repositories(gh, repos.map((repo) => ({ repo, fields: FACTS }))).map((r, i) => {
+    if (r && !gaveFacts(r)) throw new Error(`${repos[i]}: GitHub gave an error for its release, default branch or tags`);
+    return r && factsOf(r as FactsNode);
+  });
 
 export const pageReads = (gh: (...args: string[]) => string, asks: PageAsk[]): (PageRead | null)[] => {
   const fields = asks.map(({ repo, labels, items, pulls, comments, facts }) => ({ repo, fields: [
@@ -102,9 +109,9 @@ export const pageReads = (gh: (...args: string[]) => string, asks: PageAsk[]): (
       }) })),
       comments: pulls.flatMap(pullOf).flatMap(({ number, p }) => (p.comments && p.comments.totalCount <= 100 ? [{ number, comments: p.comments.nodes.map((c) => ({ author: actorLogin(c.author), body: c.body })) }] : [])),
       blocking: [...blocking.values()],
-      ...(facts ? { facts: factsOf(r as unknown as FactsNode) } : {}),
-      // A file that failed is no missing one: it is left out, so it is asked for again.
-      ...(facts && !(r['failed'] as unknown[]).includes('file') ? { file: !file || !('text' in file) ? null : typeof file.text !== 'string' || file.isTruncated ? false : file.text } : {}),
+      // What GitHub failed to give is left out, so it is asked for again.
+      ...(facts && gaveFacts(r) ? { facts: factsOf(r as unknown as FactsNode) } : {}),
+      ...(facts && gave(r, 'file') ? { file: !file || !('text' in file) ? null : typeof file.text !== 'string' || file.isTruncated ? false : file.text } : {}),
     };
   });
 };

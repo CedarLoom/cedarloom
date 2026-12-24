@@ -122,7 +122,7 @@ async function overview(since: number, localOnly: boolean) {
     repos = good;
   } catch (e) { login = ''; warn(`pull requests not read: ${(e as Error).message}`); }
   type Merged = { number: number; title: string; url: string; closedAt: string | null };
-  const [open, mergedRead, itemRead, blockRead, headRead] = await Promise.all([
+  const [{ rows: open }, mergedRead, itemRead, blockRead, headRead] = await Promise.all([
     openRows(login ? repos : [], { login, names, polled, owned, watcher: (key) => current.get(key) ?? notes.get(key)?.text ?? null, local: localOnly }),
     // shortcut: the newest 100 merged pull requests of the login in each repository; read on once the watcher merges more within since.
     storedEach<Merged[]>('repository', 'pullRequests', login ? repos.map((repo) => ({ repo, args: [repo, { state: 'merged', author: login, limit: 100 }] })) : []),

@@ -26,7 +26,6 @@ import {
 } from './machine.ts';
 import {
   capTask,
-  needsOwner,
   ownerSteps,
   projectStates,
   holdIssue,
@@ -77,9 +76,6 @@ const fake = (answers: Record<string, Executed | null>) => {
   };
   return { exec, ran };
 };
-
-const NEEDS_OWNER =
-  'gh search prs --label needs-owner --state open --owner acme --owner beta --json repository,number,title,url --limit 100';
 
 const agents = () => agentSetup(fake({ 'cedarloom config show --json': printed(recorded('config-show.json')) }).exec);
 
@@ -327,25 +323,6 @@ describe('the log lines', () => {
   });
 });
 
-describe('the needs-owner search', () => {
-  it("gives the needs-owner pull requests of the owners' repositories", async () => {
-    const { exec } = fake({ [NEEDS_OWNER]: printed(recorded('gh-needs-owner.json')) });
-    expect(await needsOwner(exec, ['acme', 'beta'])).toEqual({
-      ok: true,
-      value: {
-        pullRequests: [
-          {
-            repo: 'acme/docs',
-            number: 7,
-            title: 'feat: add the search page',
-            url: 'https://github.com/acme/docs/pull/7',
-          },
-        ],
-      },
-    });
-  });
-});
-
 // A clone two commits behind and one ahead of its upstream, with a change not committed.
 const cloneOn = (status: string, counts: Executed): Exec => {
   const answers: Record<string, Executed> = {
@@ -414,7 +391,6 @@ describe('a document of another shape', () => {
     });
     const params = {
       command: 'cedarloom config compare',
-      program: 'cedarloom',
       field: '$.rows.0.key',
       expected: 'string',
       received: 'missing',
@@ -491,14 +467,6 @@ describe('the refusals', () => {
     expect(await configCompare(exec)).toEqual({
       ok: false,
       refusal: { code: 'command.unreadable', params: { command: 'cedarloom config compare' } },
-    });
-  });
-
-  it('refuses the needs-owner pull requests when gh is not installed', async () => {
-    const { exec } = fake({ [NEEDS_OWNER]: null });
-    expect(await needsOwner(exec, ['acme', 'beta'])).toEqual({
-      ok: false,
-      refusal: { code: 'command.missing', params: { command: 'gh' } },
     });
   });
 
