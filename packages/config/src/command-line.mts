@@ -276,7 +276,7 @@ function main() {
   const scoped = (a: Action) => (a in MATCH_FIELDS ? `; allow ${result.scopes[a as Scoped].allow.map((l) => list(l.map(matchText))).join(' and ') || 'any'}; block ${list(result.scopes[a as Scoped].block.map(matchText))}` : '');
   for (const a of ACTIONS) console.log(`actions.${a}: ${RISKS.map((r) => `${r} ${result.answers[a][r]}`).join(', ')}${scoped(a)}`);
   console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}, auto ${on(result.scoring.auto)}`);
-  console.log(`bench: suites ${list(result.bench.suites)}, k ${result.bench.k}, maxTokens ${result.bench.maxTokens ?? 'none'}, auto ${on(result.bench.auto)}, retainTrials ${result.bench.retainTrials}`);
+  console.log(`bench: suites ${list(result.bench.suites)}, k ${result.bench.k}, maxTokens ${result.bench.maxTokens ?? 'none'}, retainTrials ${result.bench.retainTrials}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
   console.log(`watch.logLevel: ${result.watch.logLevel}`);
   console.log(`watch.logDays: ${result.watch.logDays}`);

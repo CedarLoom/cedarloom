@@ -33,18 +33,21 @@ export const isBotCheck = (bots: string[]) => (c: PrCheck) => !c.workflow && !!c
 // shortcut: an older failed run of a check that runs again reads as failure; pick the newest run of each, as allGreen does, if that misleads.
 export const checksState = (checks: PrCheck[]) => (!checks.length ? 'none' : allGreen(checks) ? 'success' : checks.some((c) => checkStates([c])[0]?.state === 'red') ? 'failure' : 'pending');
 
-type OpenPr = { number: number; title: string; url: string; headRefName: string; author: { login: string } | null; mergeStateStatus: string; reviewDecision: string; labels: { name: string }[]; checks: PrCheck[]; createdAt?: string };
-type Sources = { login: string; names: Map<string, Labels | Error>; polled: PolledPulls | null; owned: Map<string, Owned>; watcher: (key: string) => string | null };
+type OpenPr = { number: number; title: string; url: string; headRefName: string; author: { login: string } | null; mergeStateStatus: string; reviewDecision: string; labels: { name: string }[]; checks: PrCheck[]; createdAt?: string | null };
+// local: the pull requests of polled stand for the host's lists, and no comments are read.
+type Sources = { login: string; names: Map<string, Labels | Error>; polled: PolledPulls | null; owned: Map<string, Owned>; watcher: (key: string) => string | null; local: boolean };
 
 // The open pull requests of login in repos, each with its head branch, by repository and number. A read that fails warns.
-export async function openRows(repos: string[], { login, names, polled, owned, watcher }: Sources) {
+export async function openRows(repos: string[], { login, names, polled, owned, watcher, local }: Sources) {
   const value = <T,>(answer: T | Error | undefined, what: string): T | undefined => {
     if (answer instanceof Error) warn(`${what} not read: ${answer.message}`);
     return answer instanceof Error ? undefined : answer;
   };
-  const read = await hostEach<({ prs: OpenPr[] | null } | null)[]>('repository', 'openPullRequests', repos.map((repo) => ({ repo, args: [[{ repo, list: 100 }]] })));
+  const read: ((({ prs: OpenPr[] | null } | null)[]) | Error)[] = local
+    ? repos.map((repo) => [{ prs: polled?.fresh.get(repo.toLowerCase())?.prs ?? null }])
+    : await hostEach<({ prs: OpenPr[] | null } | null)[]>('repository', 'openPullRequests', repos.map((repo) => ({ repo, args: [[{ repo, list: 100 }]] })));
   const mine = repos.flatMap((repo, k) => (value(read[k], `${repo}: open pull requests`)?.[0]?.prs ?? []).filter((p) => p.author?.login === login).map((p) => ({ repo, p })));
-  const comments = await hostEach<{ author: string | null; body: string }[]>('issues', 'comments', mine.map(({ repo, p }) => ({ repo, args: [repo, p.number, false] })));
+  const comments = local ? [] : await hostEach<{ author: string | null; body: string }[]>('issues', 'comments', mine.map(({ repo, p }) => ({ repo, args: [repo, p.number, false] })));
   return mine.map(({ repo, p }, k) => {
     const key = `${repo}#${p.number}`.toLowerCase();
     const reason = needsHumanOf(p, key, (names.get(repo) as Labels).needsHuman, owned);

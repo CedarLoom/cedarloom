@@ -62,8 +62,6 @@ export type Host = {
   repair: string | null;
   // Whether the CLI keeps a folder per project with its sessions' transcripts and its auto memory, as CedarLoom reads them.
   projectFolders: boolean;
-  // Whether the watcher benches a model of the host that models.json gains (bench.auto).
-  benchesNewModels: boolean;
   // Whether the token rows of a subagent are marked as one; false: it runs as a session of its own, unmarked. true where CedarLoom reads no rows.
   marksSubagents: boolean;
   // The CLI's version as it names it in the environment of what it starts; null: the environment names none.

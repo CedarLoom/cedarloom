@@ -539,7 +539,7 @@
         }
       ]
     ],
-    "ui.bench.run.about": ["Führt cedarloom bench run im Klon des Repositorys aus, mit bench.auto an oder aus."],
+    "ui.bench.run.about": ["Führt cedarloom bench run im Klon des Repositorys aus."],
     "ui.bench.run.all-tasks": ["Jede Aufgabe des Dev-Splits"],
     "ui.bench.run.configs": ["Auszuführende Konfigurationen"],
     "ui.bench.run.configs-hint": ["agent:model oder agent:model:effort, jeweils mit Enter"],
@@ -3309,7 +3309,7 @@
             "Bewertet eine Stichprobe beendeter Watcher-Jobs mit Rubrik-Bewertern, wenn Sie cedarloom score ausführen. Automatische Durchläufe brauchen scoring.auto."
           ],
           "bench": [
-            "Führt die Benchmark-Suiten aus, die Sie starten, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen. Automatische Läufe brauchen bench.auto."
+            "Führt die Benchmark-Suiten aus, die Sie starten, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen."
           ],
           "kaizen": ["Reiht wiederkehrende Pannenursachen und legt Vorschlags-Issues dafür an."],
           "monitor": [
@@ -3361,9 +3361,6 @@
         {
           "scoring_auto": [
             "Lässt den Watcher selbst Bewertungsdurchläufe starten, auf Nutzungsraum, den der nächste 7-Tage-Reset verfallen ließe. Standardmäßig aus; braucht judge; nur Ihre Benutzerkonfiguration setzt es."
-          ],
-          "bench_auto": [
-            "Lässt den Watcher selbst Bench-Läufe starten, auf Nutzungsraum, den der nächste 7-Tage-Reset verfallen ließe, und einmal für jedes neue Claude-Modell. Standardmäßig aus; braucht bench; nur Ihre Benutzerkonfiguration setzt es."
           ],
           "monitor_analyze": [
             "Lässt den Watcher die wöchentliche Pannenanalyse für CedarLoom/cedarloom ausführen und Plan-Entwürfe anlegen. Standardmäßig aus; nur Ihre Benutzerkonfiguration setzt es."

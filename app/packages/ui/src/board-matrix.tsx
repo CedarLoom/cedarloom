@@ -38,14 +38,17 @@ const metaOf = (task: MatrixTask): string => {
   return parts.join(' · ');
 };
 
-const MatrixTotals = ({ totals }: { totals: Record<TaskState, number> }): ReactNode => (
+// A total, a dash until it is known.
+const countText = (count: number | null): string => (count === null ? '–' : String(count));
+
+const MatrixTotals = ({ totals }: Pick<BoardMatrixData, 'totals'>): ReactNode => (
   <ul className="matrix-totals" aria-label={text('ui.factory.legend')}>
     {TASK_STATES.map((state) => (
       <li key={state}>
         <TaskSquare state={state} size="sm" still />
         <span>{text('ui.board.matrix.state', { state })}</span>
-        <span className="matrix-total-count" data-warn={state === 'needs' && totals[state] > 0 ? 'true' : undefined}>
-          {String(totals[state])}
+        <span className="matrix-total-count" data-warn={state === 'needs' && totals.needs > 0 ? 'true' : undefined}>
+          {countText(totals[state])}
         </span>
       </li>
     ))}
@@ -146,7 +149,7 @@ const MatrixRow = ({
   </div>
 );
 
-const MatrixFooter = ({ totals }: { totals: Record<TaskState, number> }): ReactNode => (
+const MatrixFooter = ({ totals }: Pick<BoardMatrixData, 'totals'>): ReactNode => (
   <div role="row" className="matrix-row matrix-foot">
     <span role="rowheader" className="matrix-foot-label">
       {text('ui.board.matrix.all')}
@@ -158,7 +161,7 @@ const MatrixFooter = ({ totals }: { totals: Record<TaskState, number> }): ReactN
         className="matrix-foot-cell"
         data-highlight={state === 'needs' ? 'true' : undefined}
       >
-        {String(totals[state])}
+        {countText(totals[state])}
       </span>
     ))}
   </div>
@@ -220,7 +223,7 @@ const MatrixTable = ({
   onPick,
 }: {
   rows: readonly BoardMatrixRow[];
-  totals: Record<TaskState, number>;
+  totals: BoardMatrixData['totals'];
   filter: MatrixFilter;
   selection: MatrixSelection | null;
   onPick: (next: MatrixSelection) => void;
@@ -309,10 +312,11 @@ const PanelActions = ({ task, client }: { task: MatrixTask; client: Api }): Reac
 };
 
 const ReadyBadges = ({ task }: { task: MatrixTask }): ReactNode => {
+  if (task.state !== 'queued') return null;
   const hasUnblocks = task.unblocks !== null && task.unblocks > 0;
-  if (task.blockers.length === 0 && !hasUnblocks) return null;
+  // One line high also without a badge, as what the task unblocks can load after its row.
   return (
-    <Group gap={4}>
+    <Group gap={4} mih={22}>
       {hasUnblocks && (
         <span className="badge" data-tone="neutral">
           {text('ui.board.unblocks', { count: task.unblocks })}
