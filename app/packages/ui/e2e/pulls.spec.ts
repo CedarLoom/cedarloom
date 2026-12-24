@@ -34,10 +34,12 @@ const show = async (page: Page, path: string, more: Answers = {}): Promise<void>
 const fits = async (page: Page): Promise<void> => {
   const wide = await page
     .getByRole('main')
-    .evaluate((main) =>
-      [document.documentElement, main, ...main.querySelectorAll('*')].some(
-        (box) => box.scrollWidth > box.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(box).overflowX),
-      ),
+    .evaluate(
+      (main) =>
+        document.documentElement.scrollWidth > document.documentElement.clientWidth ||
+        [main, ...main.querySelectorAll('*')].some(
+          (box) => box.scrollWidth > box.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(box).overflowX),
+        ),
     );
   expect(wide).toBe(false);
 };
