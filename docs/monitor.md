@@ -305,7 +305,7 @@ A judge can be wrong, so you can score a finished task yourself: `good`, `usable
 - "The judge was wrong" on a judge's failed run in the app, or `cedarloom score --wrong <scorer> --job <job>`, keeps your verdict of that one check.
 - `cedarloom scores` and Kaizen show for each judge how much of its verdicts you share, over all tasks you both scored: your verdict of the check, else your score of the task, where `good` and `usable` pass. Under 10 such tasks it says "too few to say".
 - A `usable` or `bad` score with a reason other than `right-result`, or with a note, is a failure the [improvement step](#improvements) groups by cause: the reasons and the note go to the `improve` role's model. A check you called wrong is none.
-- `cedarloom score --try <trial> --mine` scores a bench run by its [retained trial](plugins/bench.md#retained-trials): `good` is 1, `usable` 0.5 and `bad` 0.
+- `cedarloom score --try <trial> --mine` scores a bench run by its [retained trial](plugins/bench.md#retained-trials): `good` is 1, `usable` 0.5 and `bad` 0. It counts instead of the [judge's score](plugins/bench.md#judge-score) of that run.
 
 ### Tokens per step
 
@@ -461,7 +461,7 @@ Attributed tokens overlap across kinds (for example, a skill's turns include its
 
 ### Time
 
-`wall_ms` sums the time of a row's calls in milliseconds. Calls that ran at the same time each count in full.
+`wall_ms` sums the time of a row's calls in milliseconds. Calls that ran at the same time each count in full; the scan's `--spans` gives each tool call's start and end in epoch milliseconds as `spans`, from which the bench counts them once.
 
 - **Tools:** from the call to its result. A call without a result yet counts none.
 - **Subagents:** from the spawn to its result or, for one that ran on in the background, to the last record of its own transcript.

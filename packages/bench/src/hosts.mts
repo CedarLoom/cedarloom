@@ -8,7 +8,7 @@ import { type BenchHost, usageOf } from './session.mts';
 // session starts nothing: a flow step may still pick it, as one whose run rose to a higher risk class.
 const unread = (program: string): Pick<BenchHost, 'session' | 'unread'> => {
   const why = `the bench cannot read the tokens of ${program}`;
-  return { session: () => Promise.resolve({ tokens: usageOf({}), account: null, capped: false, timedOut: false, error: why, halt: true, calls: '', transcript: '', models: [] }), unread: why };
+  return { session: () => Promise.resolve({ tokens: usageOf({}), account: null, capped: false, timedOut: false, error: why, halt: true, calls: '', transcript: '', models: [], unmeasured: true, refused: null, asked: null }), unread: why };
 };
 
 export const BENCH_HOSTS: Record<Agent, BenchHost> = {

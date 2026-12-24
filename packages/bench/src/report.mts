@@ -7,11 +7,12 @@ import { ENTRY } from '@cedarloom/watcher/queue';
 import { stepLines, stepsOf } from '@cedarloom/watcher/breakdown';
 import { median } from '@cedarloom/shared/task-record';
 import type { Risk } from '@cedarloom/shared/ranks';
-import { changes, clears, type Configuration, currentModel, labelOf, MARGIN, report, reportByRisk, rowOf, rowsOf, type Run, SIGN_TASKS, spent } from '@cedarloom/watcher/bench-lines';
+import { changes, clears, type Configuration, counts, currentModel, labelOf, MARGIN, report, reportByRisk, rowOf, rowsOf, type Run, SIGN_TASKS, tokensOf } from '@cedarloom/watcher/bench-lines';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { ofSplit, sameConfiguration, type Split, type Suite, type Task } from '@cedarloom/watcher/bench-suite';
 import { trialsOf } from './grade.mts';
 import { BENCH_HOSTS } from './hosts.mts';
+import { type Agreement, agreementOf, type Owner, type Row, type Part, partsOf } from './measures.mts';
 import type { Env } from './session.mts';
 
 // The tokens the k runs of each task of suite would spend, as report counts them: per configuration, the median of its earlier
@@ -21,28 +22,28 @@ export function estimateOf(suite: Suite, k: number, runs: Run[], repo: string | 
   let tokens = 0;
   const unestimated: string[] = [];
   for (const c of suite.configurations) {
-    const earlier = runs.filter((r) => r.error === null && r.contaminated !== true && r.suite === suite.name && sameRepo(r.repo, repo) && labelOf(r.configuration) === labelOf(c)).map((r) => spent(r.tokens));
+    const earlier = runs.filter((r) => r.error === null && r.contaminated !== true && r.suite === suite.name && sameRepo(r.repo, repo) && labelOf(r.configuration) === labelOf(c)).flatMap((r) => tokensOf(r) ?? []);
     if (earlier.length) tokens += Math.round(median(earlier) * suite.tasks.length * k);
     else unestimated.push(labelOf(c));
   }
   return { tokens, unestimated };
 }
 
-// The cell of runs, a failed run left out: pass@k (any run solved), pass^k (every run solved), the tokens per solved task by agent and
-// account (each account's tokens over the cell's solved runs, null with none solved) and the mean wall time of a run.
+// The cell of runs, those that count (counts): pass@k (any run solved), pass^k (every run solved), the tokens per solved task by agent and
+// account (each account's tokens over the cell's solved runs, null with none solved or the tokens of a run unread) and the mean wall time of a run.
 export function cellOf(all: Run[]) {
-  const runs = all.filter((r) => r.error === null);
+  const runs = all.filter(counts);
   const solved = runs.filter((r) => r.solved).length;
-  const byAccount = new Map<string, { agent: Agent; account: string | null; tokens: number }>();
+  const byAccount = new Map<string, { agent: Agent; account: string | null; tokens: number }>(), unread = runs.some((r) => tokensOf(r) === null);
   for (const r of runs) {
     const key = `${r.configuration.agent}\0${r.account}`;
     const sum = byAccount.get(key) ?? { agent: r.configuration.agent, account: r.account, tokens: 0 };
-    sum.tokens += spent(r.tokens);
+    sum.tokens += tokensOf(r) ?? 0;
     byAccount.set(key, sum);
   }
   return {
     k: runs.length, solved, passAtK: solved > 0 ? 1 : 0, passHatK: runs.length > 0 && solved === runs.length ? 1 : 0,
-    tokensPerSolved: solved ? [...byAccount.values()].map((s) => ({ ...s, tokens: Math.round(s.tokens / solved) })) : null,
+    tokensPerSolved: solved && !unread ? [...byAccount.values()].map((s) => ({ ...s, tokens: Math.round(s.tokens / solved) })) : null,
     wallMs: runs.length ? Math.round(runs.reduce((n, r) => n + r.wallMs, 0) / runs.length) : 0,
   };
 }
@@ -50,7 +51,7 @@ export function cellOf(all: Run[]) {
 // The columns of a suite's runs: each configuration once per models its runs ran (rowOf), once without any.
 type Column = { c: Configuration; row: string };
 const columnsOf = (suite: Suite, runs: Run[], row: (r: Run) => string): Column[] => suite.configurations.flatMap((c) => {
-  const rows = [...new Set(runs.filter((r) => r.error === null && sameConfiguration(r.configuration, c)).map(row))];
+  const rows = [...new Set(runs.filter((r) => counts(r) && sameConfiguration(r.configuration, c)).map(row))];
   return (rows.length ? rows : [labelOf(c)]).map((row) => ({ c, row }));
 });
 
@@ -68,8 +69,7 @@ export function matrix(suite: Suite, split: Split, runs: Run[], refused: Map<str
   };
   const columns = columnsOf(suite, runs, rowFor);
   const rows = [[`TASK (${split})`, ...columns.map((col) => col.row)], ...suite.tasks.map((t) => [t.heading === undefined ? t.title : `${t.title} ${t.heading}`, ...columns.map((col) => cell(t, col))])];
-  const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => r[i]!.length)));
-  return rows.map((r) => r.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd()).join('\n');
+  return table(rows).join('\n');
 }
 
 // Each refused configuration, one line with why; then each cell with runs, one line: pass@k, pass^k, the tokens per solved task by
@@ -78,7 +78,7 @@ export function details(suite: Suite, runs: Run[], refused: Map<string, string>)
   const rowFor = rowsOf(runs);
   return [...[...refused].map(([label, why]) => `${label}: refused, ${why}`), ...changes(runs), ...suite.tasks.flatMap((t) => columnsOf(suite, runs, rowFor).flatMap(({ row }) => {
     const m = cellOf(runs.filter((r) => r.task === t.title && rowFor(r) === row));
-    const tokens = m.tokensPerSolved === null ? 'none solved' : m.tokensPerSolved.map((s) => `${s.agent} ${s.account ?? (BENCH_HOSTS[s.agent].namesAccount ? 'unread account' : 'no account')} ${s.tokens}`).join(', ');
+    const tokens = m.tokensPerSolved === null ? (m.solved ? 'unread' : 'none solved') : m.tokensPerSolved.map((s) => `${s.agent} ${s.account ?? (BENCH_HOSTS[s.agent].namesAccount ? 'unread account' : 'no account')} ${s.tokens}`).join(', ');
     return m.k ? [`${t.title} ${row}: pass@${m.k} ${m.passAtK}, pass^${m.k} ${m.passHatK}, tokens per solved task ${tokens}, ${Math.round(m.wallMs / 1000)}s a run`] : [];
   }))];
 }
@@ -91,26 +91,54 @@ export function keptLines(all: Run[], env: Env, suite?: string, since?: string):
   return [...mine.slice(0, KEPT_SHOWN).map((r) => `${r.heading === undefined ? r.task : `${r.task} (${escaped(r.heading)})`} ${rowOf(r)} run ${r.run}: ${r.error === null ? (r.capped ? 'capped' : r.timedOut ? 'timed out' : 'unsolved') : `error, ${escaped(r.error)}`}: ${join(trialsOf(env, r.suite), r.trial!)}`), ...(mine.length > KEPT_SHOWN ? [`and ${mine.length - KEPT_SHOWN} more`] : [])];
 }
 
-// The report as a table of each risk class's configurations, then one line per paired difference.
-export function reportLines(classes: ReturnType<typeof reportByRisk>): string[] {
-  const rates = classes.flatMap((c) => c.rates.map((r) => ({ ...r, risk: c.risk })));
-  const differences = classes.flatMap((c) => c.differences.map((d) => ({ ...d, risk: c.risk })));
-  const contaminated = classes.reduce((n, c) => n + c.contaminated, 0);
+// A value of a measure as the report prints it; a score or a cost without one says so.
+export function shown(value: number | null, unit: Row['unit']): string {
+  if (value === null) return unit === 'score' ? 'not scored' : unit === 'usd' ? 'no price' : '-';
+  return { share: () => `${Math.round(value * 100)}%`, score: () => value.toFixed(2), count: () => String(Number(value.toFixed(2))), ms: () => `${(value / 60_000).toFixed(1)}m`, tokens: () => `${Math.round(value)}t`, usd: () => `$${value.toFixed(2)}` }[unit]();
+}
+// The name of a measure as a person reads it: tokensPerSolved as tokens per solved.
+const spelled = (key: string) => key.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
+export const table = (rows: string[][]): string[] => {
+  const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => r[i]!.length)));
+  return rows.map((r) => r.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd());
+};
+
+// Each part of the runs: its configurations, each under a number, then each measure with every configuration's value and likely range,
+// and the best one, clear or too close to call.
+export function partLines(parts: Part[]): string[] {
+  return parts.flatMap((s) => {
+    const nameOf = (setup: string) => `#${s.setups.findIndex((o) => o.setup === setup) + 1}`;
+    const verdict = (row: Row) => {
+      const more = row.more === null ? '' : `, at least ${row.more.tries} more tries, ${shown(row.more.usd, 'usd')}, ${(row.more.ms / 3_600_000).toFixed(1)}h`;
+      return `${row.best === null ? '-' : nameOf(row.best)}${row.verdict === 'clear' ? ', clear' : row.verdict === 'close' ? `, too close${more}` : ''}`;
+    };
+    return [
+      `${s.by === 'all' ? 'all tasks' : `${s.by} ${escaped(s.name)}`}:`,
+      ...s.setups.map((o) => `  ${nameOf(o.setup)} ${o.setup}: ${o.solved} of ${o.tries} tries solved on ${o.tasks} tasks${o.uncounted ? `, ${o.uncounted} not counted` : ''}`),
+      ...table([['MEASURE', ...s.setups.map((o) => nameOf(o.setup)), ...(s.setups.length > 1 ? ['BEST'] : [])], ...s.measures.map((row) => [spelled(row.key), ...row.setups.map((o) => `${shown(o.value, row.unit)}${o.low === null ? '' : ` (${shown(o.low, row.unit)} to ${shown(o.high, row.unit)})`}`), ...(s.setups.length > 1 ? [verdict(row)] : [])])]).map((l) => `  ${l}`),
+      '',
+    ];
+  });
+}
+
+// How often the judge agrees with the owner, once enough tries hold both scores; none before.
+export const agreementLines = ({ tries, agreed, share, reliable }: Agreement): string[] => (share === null ? [] : [`the judge agrees with your score on ${agreed} of ${tries} tries (${shown(share, 'share')})${reliable ? '' : ': the judge score is not reliable'}`]);
+
+// The report: the measures per risk class, size and language, then one line per paired difference of two solve rates in a risk class.
+export function reportLines(runs: Run[], owner: Owner): string[] {
   const n = (x: number | null) => (x === null ? '-' : x.toFixed(3));
   const interval = (low: number | null, high: number | null) => (low === null ? '- (fewer than 2 tasks)' : `${n(low)} to ${n(high)}`);
-  const rows = [['RISK', 'CONFIGURATION', 'TASKS', 'SOLVED', 'SOLVE RATE', 'SE', '95% INTERVAL', 'TOKENS/SOLVED', 'MIN/SOLVED', 'FINDINGS/RUN', 'ROUNDS/RUN'], ...rates.map((r) => [r.risk, r.configuration, String(r.tasks), `${r.solved}/${r.runs}`, n(r.rate), n(r.se), interval(r.low, r.high), r.tokensPerSolved === null ? '-' : `${r.tokensPerSolved}t`, r.minutesPerSolved === null ? '-' : `${r.minutesPerSolved}m`, r.findingsPerRun === null ? '-' : r.findingsPerRun.toFixed(2), r.roundsPerRun === null ? '-' : r.roundsPerRun.toFixed(2)])];
-  const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => r[i]!.length)));
   return [
-    ...rows.map((r) => r.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd()),
-    ...differences.map((d) => `${d.risk}: ${d.a} - ${d.b} on ${d.tasks} tasks: ${n(d.difference)}, SE ${n(d.se)}, 95% interval ${interval(d.low, d.high)}${d.separable ? '' : ', not separable'}`),
-    ...(contaminated ? [`${contaminated} contaminated run${contaminated === 1 ? '' : 's'} left out: the worker reached a forge or named its task's issue`] : []),
+    ...partLines(partsOf(runs, owner).filter((s) => s.by !== 'all')),
+    ...reportByRisk(runs).flatMap((c) => c.differences.map((d) => `${c.risk}: solve rate of ${d.a} - ${d.b} on ${d.tasks} tasks: ${n(d.difference)}, SE ${n(d.se)}, 95% interval ${interval(d.low, d.high)}${d.separable ? '' : ', not separable'}`)),
+    ...agreementLines(agreementOf(runs, owner)),
   ];
 }
 
 // Where the tokens of the runs report counts went, per configuration and flow step, as `cedarloom tasks --breakdown` counts a task's: the
 // runs that recorded their steps, a flow run's; none without one.
 export function stepReport(all: Run[], suite?: string, since?: string): string[] {
-  const runs = all.filter((r) => r.steps !== undefined && r.error === null && r.contaminated !== true && (suite === undefined || r.suite === suite) && (since === undefined || r.at >= since));
+  const runs = all.filter((r) => r.steps !== undefined && counts(r) && (suite === undefined || r.suite === suite) && (since === undefined || r.at >= since));
   const row = rowsOf(runs);
   return stepLines(stepsOf(runs.map((r) => ({ flow: row(r), rows: r.steps!.map((s) => ({ step: s.step, ...s.tokens })) }))), 'CONFIGURATION', 'RUNS');
 }
@@ -146,10 +174,10 @@ function verdictOf(d: ReturnType<typeof report>['differences'][number] | undefin
 // its 95% interval, tokens and minutes per solved task, and how it compares with the best (the highest rate of those that solved a task,
 // fewer tokens per solved task on a tie); the pick, the cheapest configuration by tokens per solved task that is the best or not
 // significantly worse, decided when at least two configurations ran, the best on SIGN_TASKS tasks or more, and no undecided
-// configuration is cheaper (undecided says which of these failed); and, for a decided pick of variant full without a version, the
+// configuration is cheaper and none as good has its tokens unread (undecided says which of these failed); and, for a decided pick of variant full without a version, the
 // models.build change of that class it suggests against current, and the models.review change where the pick names its reviewer, each
-// in held instead where the pick's variant, version or flow, or current, keeps a user config change from taking. models.verify is never
-// suggested: no configuration varies it.
+// in held instead where the pick's variant, version, flow, settings or tokenCap, or current, keeps a user config change from taking. models.verify is never
+// suggested: only settings vary it.
 // The runs promote judges: the suite's held-out runs in repo.
 export function heldRuns(all: Run[], suite: Suite, repo: string | null): Run[] {
   const heldout = new Set(ofSplit(suite, 'heldout').tasks.map((t) => t.title));
@@ -167,7 +195,7 @@ export function promote(all: Run[], suite: Suite, repo: string | null, current: 
     });
     const cost = (r: { tokensPerSolved: number | null }) => r.tokensPerSolved ?? Infinity;
     const pick = compared.filter((r) => r.verdict === 'best' || r.verdict === 'as good').toSorted((a, b) => cost(a) - cost(b))[0];
-    const open = pick === undefined ? [] : compared.filter((r) => r.verdict === 'undecided' && cost(r) < cost(pick));
+    const open = pick === undefined ? [] : compared.filter((r) => r !== pick && ((r.verdict === 'undecided' && cost(r) < cost(pick)) || (r.verdict !== 'worse' && r.solved > 0 && r.tokensPerSolved === null)));
     const undecided = pick === undefined ? null : compared.length < 2 ? 'alone' as const : best!.tasks < SIGN_TASKS ? 'tasks' as const : open.length ? 'cheaper' as const : null;
     const decided = pick !== undefined && undecided === null;
     const k = undecided !== 'cheaper' || open.some((r) => r.k === null) ? null : Math.max(...open.map((r) => r.k!));
@@ -192,7 +220,7 @@ export function promote(all: Run[], suite: Suite, repo: string | null, current: 
     }
     // Only a full configuration without a version or flow measured the models alone; a candidate on a host that needs an effort takes the one the run had.
     const reasonOf = ({ pick, was }: (typeof differing)[number]): Held | null =>
-      chosen!.variant !== 'full' || chosen!.version !== undefined ? 'variant' : chosen!.flow !== undefined ? 'flow' : BENCH_HOSTS[pick.agent].needsEffort && pick.effort === undefined ? 'effort' : was.sized === true ? 'sized' : was.held;
+      chosen!.variant !== 'full' || chosen!.version !== undefined || chosen!.settings !== undefined || chosen!.tokenCap !== undefined ? 'variant' : chosen!.flow !== undefined ? 'flow' : BENCH_HOSTS[pick.agent].needsEffort && pick.effort === undefined ? 'effort' : was.sized === true ? 'sized' : was.held;
     // The roles were measured together: where one is held, the other is too.
     const reasons = differing.map(reasonOf);
     const withheld = reasons.some((r) => r !== null);
@@ -213,7 +241,7 @@ const UNDECIDED = {
   cheaper: (pick: string, k: number | null) => `a cheaper configuration may be as good as ${pick}; ${k === null ? `more tasks decide it (${SIGN_TASKS} or more that both ran)` : `at least k ${k} runs per task would decide it`}`,
 };
 const HELD = {
-  variant: 'the pick is not a full configuration of the installed plugin, so its models alone were not measured',
+  variant: 'the pick is not a full configuration of the installed plugin on your settings, so its models alone were not measured',
   flow: 'the pick ran a flow, so its models were measured in that flow alone',
   layer: 'an owner, local or project config sets it, which a user config change would not override',
   flat: 'your user config sets it as one list for every risk class: set it per class to take this change',

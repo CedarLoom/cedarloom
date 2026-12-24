@@ -37,6 +37,7 @@ export { Refused } from './values.mts';
 export { plainFile, projectFolder } from './files.mts';
 export { gitEnv, originRepo, runGit, USAGE_REPO, usageRepo } from './origin.mts';
 export { resolveConfig, resolveProviders } from './resolve.mts';
+export { userErrors } from './layers.mts';
 export { hookSettings, removalOkFor } from './hook-settings.mts';
 export { configFacts, modelLine } from './hook-output.mts';
 export { configSchema } from './config-schema.mts';

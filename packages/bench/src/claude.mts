@@ -1,6 +1,6 @@
 // A bench session on Claude Code, whose output streams its tokens, models, account and tool calls.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -58,19 +58,23 @@ function accountOf(env: Env, session: string | null): string | null {
 // The error result of a Claude Code worker that is not signed in, or whose sign-in expired.
 const SIGNED_OUT = /\b(?:Not logged in|Invalid API key|OAuth token has expired|Please run \/login)\b/i;
 
+// The result of a tool call a PreToolUse hook refused, the guard's among them.
+const HOOK_REFUSAL = /PreToolUse:\S+ hook error/;
+
 // Runs claude in cwd and counts its tokens as its output streams them for the cap, and by the result's usage once it ends: its assistant messages, each once by its id, subagents' too.
+// Each session has a memory folder of its own.
 // Past cap, after timeoutMs, when stop is called, or once it ends, its process group is killed. error: the text of an error result, or why there
 // was no result. models: the models its assistant messages name, its subagents' left out.
 async function session(w: Worker, prompt: string, { cwd, dir, env, cap, timeoutMs, plugin, plugins, keep, onStop, log }: SessionRun): Promise<Session> {
-  mkdirSync(join(dir, 'memory'), { recursive: true });
+  const memory = mkdtempSync(join(dir, 'memory-'));
   const pinned = pinEnv(cwd, env, { envFile: join(dir, ENV_FILE) });
   if (pinned.note) log(pinned.note);
-  writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(cwd, plugin === undefined ? [] : [INLINE]), ...workerStyle(cwd), autoMemoryDirectory: join(dir, 'memory'), env: pinned.env }, null, 2)}\n`);
+  writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(cwd, plugin === undefined ? [] : [INLINE]), ...workerStyle(cwd), autoMemoryDirectory: memory, env: pinned.env }, null, 2)}\n`);
   const pluginDirs = [...(plugin === undefined ? [] : [plugin]), ...plugins];
   const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...agent(w.agent).flags(w), ...pluginDirs.flatMap((d) => ['--plugin-dir', d]), '--settings', join(dir, 'settings.json'), prompt];
   const { child, kill, ended } = runGroup(requireProgram('claude'), argv, { cwd, env, stdio: ['ignore', 'pipe', 'ignore'], timeoutMs });
   const messages = new Map<string, Tokens>(), models = new Set<string>();
-  let session: string | null = null, missing: string | null = null, result: Doc | null = null, capped = false, timedOut = false, stopped = false, calls = '', transcript = '';
+  let session: string | null = null, missing: string | null = null, result: Doc | null = null, capped = false, timedOut = false, stopped = false, calls = '', transcript = '', refused = 0, asked = 0;
   const tokens = (): Tokens => [...messages.values()].reduce(sumOf, usageOf({}));
   onStop(() => { stopped = true; kill(); });
   for await (const line of createInterface({ input: child.stdout! })) {
@@ -89,7 +93,8 @@ async function session(w: Worker, prompt: string, { cwd, dir, env, cap, timeoutM
     // A message of Claude Code itself names <synthetic>, which MODEL_ID refuses.
     if (event['type'] === 'assistant' && !event['parent_tool_use_id'] && typeof message['model'] === 'string' && MODEL_ID.test(message['model'])) models.add(message['model']);
     if (event['type'] === 'result') result = event;
-    if (event['type'] === 'assistant' && Array.isArray(message['content'])) for (const b of message['content']) if (isObject(b) && b['type'] === 'tool_use') calls += `${toolText(b['name'], b['input'])}\n`;
+    if (event['type'] === 'assistant' && Array.isArray(message['content'])) for (const b of message['content']) if (isObject(b) && b['type'] === 'tool_use') { calls += `${toolText(b['name'], b['input'])}\n`; if (b['name'] === 'AskUserQuestion') asked++; }
+    if (event['type'] === 'user' && Array.isArray(message['content'])) refused += message['content'].filter((b) => isObject(b) && b['type'] === 'tool_result' && b['is_error'] === true && HOOK_REFUSAL.test(typeof b['content'] === 'string' ? b['content'] : JSON.stringify(b['content']))).length;
     if (!capped && spent(tokens()) > cap) { capped = true; kill(); }
   }
   const exit = await ended;
@@ -98,10 +103,12 @@ async function session(w: Worker, prompt: string, { cwd, dir, env, cap, timeoutM
   const said = result !== null && result['is_error'] === true ? String(result['result'] ?? '') : '';
   const error = missing !== null && !stopped ? missing : capped || timedOut ? null : stopped ? 'interrupted' : result === null ? `claude printed no result (${end})` : result['is_error'] === true ? `claude ended with an error: ${escaped(said.split('\n')[0] ?? '')}` : null;
   const halt = error === null || stopped ? false : agent('claude').limitOf(JSON.stringify(result), Date.now()) !== null || SIGNED_OUT.test(said);
+  // A headless session lists what its permission rules refused, not what a hook did, in its result alone: without one the count is unread.
+  if (result !== null && Array.isArray(result['permission_denials'])) refused += result['permission_denials'].length;
   // The stream's usage is partial (the output of a message at its start), so a run that ended counts the result's own: modelUsage, which
   // holds every model of the session, its subagents' too.
   const total = result !== null && isObject(result['modelUsage']) ? Object.values(result['modelUsage']).filter(isObject).map((m) => usageOf({ input_tokens: m['inputTokens'], output_tokens: m['outputTokens'], cache_creation_input_tokens: m['cacheCreationInputTokens'], cache_read_input_tokens: m['cacheReadInputTokens'] })) : null;
-  return { tokens: total === null ? tokens() : total.reduce(sumOf, usageOf({})), account: accountOf(env, session), capped, timedOut, error, halt, calls, transcript, models: [...models] };
+  return { tokens: total === null ? tokens() : total.reduce(sumOf, usageOf({})), account: accountOf(env, session), capped, timedOut, error, halt, calls, transcript, models: [...models], ...(missing === null || stopped ? {} : { unmeasured: true as const }), refused: result === null ? null : refused, asked };
 }
 
 export const claude: BenchHost = { session, pluginFolders: true, namesAccount: true, needsEffort: true, installedVersion };

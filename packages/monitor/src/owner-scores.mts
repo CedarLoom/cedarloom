@@ -63,10 +63,11 @@ export function ownerScores(env: Env, events: Event[]): { tasks: Map<string, Tas
   return { tasks, checks };
 }
 
-// The owner's score of a bench try, from 0 to 1, by the trial its line in bench.jsonl names; null where they gave none.
-export function ownerTryScore(trial: string, env: Env = process.env): number | null {
-  const row = (rowsOf(env, 'owner-scores.jsonl') as Row[]).findLast((r) => 'trial' in r && r.trial === trial);
-  return row && 'verdict' in row ? VERDICTS[row.verdict] : null;
+// The owner's scores of the bench tries, read once: gives the one of a try, from 0 to 1, by the trial its line in bench.jsonl names,
+// null where they gave none.
+export function ownerTryScore(env: Env = process.env): (trial: string) => number | null {
+  const scores = new Map((rowsOf(env, 'owner-scores.jsonl') as Row[]).flatMap((r) => ('trial' in r ? [[r.trial, VERDICTS[r.verdict]] as const] : [])));
+  return (trial) => scores.get(trial) ?? null;
 }
 
 function append(row: Row): void {

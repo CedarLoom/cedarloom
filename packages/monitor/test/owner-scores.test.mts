@@ -76,9 +76,9 @@ test('owner scores: an issue keeps its score where another task\'s merge request
 
 test('owner scores: a try has the owner\'s score from 0 to 1, or none', () => {
   const m = machine(), trial = '20261211090000000-0a1b2c3d';
-  assert.equal(ownerTryScore(trial, m.env), null);
+  assert.equal(ownerTryScore(m.env)(trial), null);
   m.ok('owner-scores', 'score', '--try', trial, '--mine', 'usable');
-  assert.equal(ownerTryScore(trial, m.env), 0.5);
+  assert.equal(ownerTryScore(m.env)(trial), 0.5);
   assert.match(m.run('owner-scores', 'score', '--try', 'other', '--mine', 'good').stderr, /no bench run kept a try/);
 });
 
