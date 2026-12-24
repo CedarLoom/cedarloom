@@ -21,6 +21,8 @@ const Modes = ({ mode, pick }: { mode: WorkMode; pick: (next: WorkMode) => void 
         <Menu.RadioItem
           key={option}
           value={option}
+          // The menu opens on the current mode, so a second Enter switches nothing off.
+          data-autofocus={option === mode || undefined}
           closeMenuOnClick
           // Not the group's onChange, which skips the checked mode: after a failed reread that can be an outdated one.
           onClick={() => pick(option)}
