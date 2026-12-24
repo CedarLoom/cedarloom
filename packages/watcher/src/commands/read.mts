@@ -41,7 +41,8 @@ export function status() {
   try { atNever = loader(undefined, '{}').needsHuman === 'never'; } catch (e) { process.exitCode = 1; console.error(`warning: config not read, no needsHuman: ${message(e)}`); }
   const machine = w?.machine ?? readMachine();
   return {
-    running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, scopes: w?.scopes ?? [], machine, log,
+    running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, // A watcher that ended leaves its last room check behind, which says nothing now.
+    scopes: (w?.scopes ?? []).map((s) => (running === null && 'room' in s ? { ...s, room: null } : s)), machine, log,
     started: isUp(w) ? w.at ?? null : null, supervisor: isUp(sup) ? { pid: sup.pid, started: sup.at ?? null } : null, runs: runsOf(text, Date.now(), isUp(w) && w.level !== 'off'),
     ...(atNever ? { needsHuman: 'never' } : {}),
     // Null before the first cleanup.

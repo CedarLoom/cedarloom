@@ -28,7 +28,7 @@ const closedEvent = (pr: number, mergeCommit: string, at: string): Closed & { me
 test('tasks: one record per task from its queue to its merge, a pull request\'s events joined to its issue\'s, --since leaving out older ends', () => {
   const tokens = [{ agent: 'claude', model: 'claude-opus-5-5', account: 'ba36a4edd92d', subagent: false, input_tokens: 100, output_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 1000 }];
   const run = (sha: string, created: string, updated: string, conclusion: string | null, status = 'completed') => ({ headSha: sha, createdAt: `2026-12-01T${created}:00Z`, updatedAt: `2026-12-01T${updated}:00Z`, status, conclusion });
-  const text = (kind: Text['kind'], at: string, body: string, state?: string): Text => ({ url: '', kind, author: 'someone', association: 'OWNER', body, at: `2026-12-01T${at}:00Z`, ...(state ? { state } : {}) });
+  const text = (kind: Text['kind'], at: string, body: string, state?: string): Text => ({ url: '', editors: [], kind, author: 'someone', association: 'OWNER', body, at: `2026-12-01T${at}:00Z`, ...(state ? { state } : {}) });
   const label = (event: 'labeled' | 'unlabeled', name: string, at: string) => ({ event, label: name, at: `2026-12-01T${at}:00Z` });
   const closed = closing({ needsHuman: 'cl:needs-human', mergeCommit: null,
     repo: 'o/r', issue: null, pr: 9, state: 'merged', opened: '2026-12-01T10:50:00Z', at: '2026-12-01T14:00:00Z',
@@ -243,7 +243,7 @@ test('tasks: breakdown: a run whose sessions the run that continued it read agai
 });
 
 test('tasks: the causes of a follow-up: a review, red checks before the conflict that rides along, a review bot apart from a person', () => {
-  const text = (author: string): Text => ({ kind: 'comment', author, association: 'NONE', body: 'x', at: t('10:00'), url: 'u' });
+  const text = (author: string): Text => ({ kind: 'comment', author, association: 'NONE', body: 'x', at: t('10:00'), url: 'u', editors: [] });
   const f = (over: Partial<Extract<FollowUp, { n: number }>>): FollowUp => ({ n: 1, of: 3, head: 'a', reasons: [], failed: [], texts: [], ...over });
   const kinds = (d: FollowUp) => causesOf(d, ['bugbot[bot]']).map((c) => [c.kind, ...c.names]);
   assert.deepEqual(kinds(f({ review: true, texts: [text('me')] })), [['review']]);

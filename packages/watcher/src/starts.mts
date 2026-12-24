@@ -18,7 +18,7 @@ import { claudeProjects } from '@cedarloom/shared/state';
 import { heldBy, roomOf, routed, unpaused, type Usage } from '@cedarloom/config/account-usage';
 import { busyServers, ensureServer, hostedCandidates, planRoutine, provisionRoutine, type AnyCandidate } from './model-servers.mts';
 import { bucketKeyOf, pickModel } from '@cedarloom/config/model-pick';
-import { capacity, measure, readings as hostReadings, reserved, type Measured } from './capacity.mts';
+import { capacity, measure, readings as hostReadings, reserved, type Measured, type Room } from './capacity.mts';
 import { escaped } from '@cedarloom/shared/child';
 import { type Level } from '@cedarloom/shared/log';
 import { accountsMap, described, hookSettings, rowsOn, sandboxSessionWhy, type Grade } from '@cedarloom/config/config';
@@ -278,7 +278,10 @@ function local<C extends Candidate>(poll: Poll, measured: Measured, order: C[]) 
   for (const h of held.values()) byAgent[h] = (byAgent[h] ?? 0) + 1;
   // A reserve counts while its job may still run: not handled and not waiting after its usage limit.
   const jobs = poll.jobs.filter((j) => !j.handled && !j.limited).map((j) => j.job);
-  return capacity({ folder: DIR, working: running.size, byAgent, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, { ...measured, config });
+  const decision = capacity({ folder: DIR, working: running.size, byAgent, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, { ...measured, config });
+  const { limit, limitedBy, reason, other } = decision;
+  poll.machine.room = { limit, limitedBy, reason, other, at: Date.now() };
+  return decision;
 }
 // Called right before startWorker (after scope, label, trust, regenerate and fresh risk checks pass): a routine job planned for a model
 // server takes it where it answers, holds while it starts, and goes to the routine level's models on no server where it failed.
@@ -576,14 +579,20 @@ export const scopeHeld = (poll: Poll, repo: string, open: boolean, named?: strin
   const r = scopeRoom(scopesOf(poll, repo, usage(poll), named), open);
   return r.room < 1 ? r.by : null;
 };
-// Each scope's use against its limits, for `status`: the host, and each owner and repository with a worker or an open pull request.
-export function scopesNow(poll: Poll): Scope[] {
+// How long a start check stands for the host's room: ready issues, which ask for one, are read every 10 minutes.
+const ROOM_KEPT = 15 * 60_000;
+// Each scope's use against its limits, for `status`: the host, with the room its last start check found (null without a recent one),
+// and each owner and repository with a worker or an open pull request.
+export function scopesNow(poll: Poll): (Scope & { room?: Room | null })[] {
+  const { at = 0, ...checked } = poll.machine.room ?? {};
+  const room = Date.now() - at < ROOM_KEPT ? checked as Room : null;
   const use = usage(poll);
   const names = new Map([...poll.scoped].map(([k, s]) => [k, s.repo]));
   for (const k of use.keys()) if (!names.has(k)) names.set(k, k);
   const all = new Map<string, Scope>();
   for (const repo of names.values()) for (const s of scopesOf(poll, repo, use)) if (!all.has(s.name.toLowerCase())) all.set(s.name.toLowerCase(), s);
-  return [...all.values()].filter((s) => s.name === 'host' || s.workers || s.open);
+  // A worker that ended since the check leaves room, and then no memory holds a start.
+  return [...all.values()].flatMap((s) => (s.name === 'host' ? [{ ...s, room: room && s.workers < room.limit ? { ...room, other: null } : room }] : s.workers || s.open ? [s] : []));
 }
 // An HTTP 5xx answer from GitHub, as gh reports it (`HTTP 502`, `HTTP/2.0 500`).
 const SERVER_ERROR = /\bHTTP(?:\/[\d.]+)? 5\d\d\b/;

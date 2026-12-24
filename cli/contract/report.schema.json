@@ -390,6 +390,76 @@
               "estimated"
             ]
           }
+        },
+        "telemetry": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "agent": {
+                "type": "string"
+              },
+              "project": {
+                "type": "string"
+              },
+              "repo": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "session": {
+                "type": "string"
+              },
+              "requests": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "request_ms": {
+                "type": "number",
+                "minimum": 0
+              },
+              "cost_usd": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "hooks": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "hook_ms": {
+                "type": "number",
+                "minimum": 0
+              },
+              "plugins": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "agent",
+              "project",
+              "repo",
+              "session",
+              "requests",
+              "request_ms",
+              "cost_usd",
+              "hooks",
+              "hook_ms",
+              "plugins"
+            ]
+          }
         }
       },
       "required": [
