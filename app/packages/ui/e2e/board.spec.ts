@@ -585,3 +585,27 @@ test('an Owner step shows a refused answer in its row and reads the steps again'
   await expect(options.getByRole('button', { name: 'A: Start on Monday' })).toBeEnabled();
   await accessible(page);
 });
+
+test('pictures of Board and the owner steps before GitHub answers', async ({ page }) => {
+  const never = new Promise<Reply>(() => undefined);
+  const held = { ...machine, ...dashboards, 'GET /api/overview': () => never, 'GET /api/todo': () => never };
+  const rows = {
+    ...held,
+    'GET /api/overview/rows': (): Reply => [200, { ...overview, merged: [], findings: [] }],
+    'GET /api/todo/rows': (): Reply => [200, { ...ownerSteps, findings: [] }],
+  };
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await viewWith(page, held, '/board');
+  await expect(page.getByText('Reading pull requests from GitHub')).toBeVisible();
+  await expect.soft(page).toHaveScreenshot('rows-board-before.png');
+  await page.goto(new URL('/board?tab=steps', target.url).href);
+  await expect(page.getByText('Reading the owner steps from GitHub')).toBeVisible();
+  await expect.soft(page).toHaveScreenshot('rows-steps-before.png');
+  await page.unrouteAll();
+  await viewWith(page, rows, '/board');
+  await expect(page.getByRole('table')).toBeVisible();
+  await expect.soft(page).toHaveScreenshot('rows-board-after.png');
+  await page.goto(new URL('/board?tab=steps', target.url).href);
+  await expect(page.getByRole('table')).toBeVisible();
+  await expect.soft(page).toHaveScreenshot('rows-steps-after.png');
+});

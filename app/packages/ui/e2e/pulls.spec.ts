@@ -129,3 +129,20 @@ test('a merged pull request page shows its reviews, bot threads and whole timeli
   await fits(page);
   await inBothSchemes(page, 'pull-merged');
 });
+
+test('pictures of the pull requests before GitHub answers', async ({ page }) => {
+  const never = new Promise<[number, unknown]>(() => undefined);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await viewWith(page, { ...answers, 'GET /api/pulls': () => never }, '/pulls');
+  await expect(page.getByText('Reading pull requests from GitHub')).toBeVisible();
+  await expect.soft(page).toHaveScreenshot('rows-pulls-before.png');
+  await page.unrouteAll();
+  const rows = { ...PullList.parse(recordedRead('pr-list.json')), findings: [] };
+  await viewWith(
+    page,
+    { ...answers, 'GET /api/pulls': () => never, 'GET /api/pulls/rows': () => [200, rows] },
+    '/pulls',
+  );
+  await expect(page.getByRole('table')).toBeVisible();
+  await expect.soft(page).toHaveScreenshot('rows-pulls-after.png');
+});
