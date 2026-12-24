@@ -154,7 +154,7 @@ Where the default trigger `implement` is on, as it is unless a layer switches it
 
 A ready issue without a risk label is triaged before the flow is picked, whatever flow the trigger `implement`, a `flow.select` rule or `flow.default` names:
 
-1. Its run starts with the triage: in the named flow where that starts with a triage step that has a `when` and the rule names no `step`, else in `builtin/implement`.
+1. Its run starts with the triage: in the named flow where that starts with a triage step whose `when` the issue meets and the rule names no `step`, else in `builtin/implement`.
 2. The triage, or the refine step where the issue has the refine label, sets the risk label.
 3. The flow is picked by that class. Where it is another flow, or the rule names a `step`, the run builds nothing and gives the issue back: it gets its ready label again, and the next ready read starts it there. A flow without a triage step, as `builtin/implement-review`, still asks for the [ready form](#ready-issues), whatever the triage or your answer to it said: an issue in free text then waits with a comment that lists what is missing.
 

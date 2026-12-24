@@ -42,7 +42,7 @@ case "$*" in
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "issue list -R o/a --label cl:shape "*) echo '[{"number":3,"title":"Issue 3","labels":[{"name":"cl:shape"}],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":"Shape 3"}]' ;;
   "issue list -R o/a --label cl:refine "*) cat '${refineList}' ;;
-  "issue list -R o/a"*) printf '%s\\n' '[{"number":2,"title":"Issue 2","labels":[],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}}]' ;;
+  "issue list -R o/a"*) printf '%s\\n' '[{"number":2,"title":"Issue 2","labels":[{"name":"cl:risk:elevated"}],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}}]' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *collaborators/reader/permission*) echo '{"permission":"read"}' ;;
   *issues/[45]/timeline*) echo '{"event":"labeled","label":"cl:refine","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
@@ -53,7 +53,7 @@ case "$*" in
   *"/comments --jq"* | *"/comments --paginate"* | */dependencies/*) ;;
   "api repos/o/a/issues/3 "*) echo '{"number":3,"title":"Issue 3","state":"OPEN","labels":[{"name":"cl:shape"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Shape 3","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/3"}' ;;
   "api repos/o/a/issues/4 "*) echo '{"number":4,"title":"Issue 4","state":"OPEN","labels":[{"name":"cl:refine"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Refine 4","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/4"}' ;;
-  "api repos/o/a/issues/2 "*) echo '{"number":2,"title":"Issue 2","state":"OPEN","labels":[{"name":"cl:ready-for-agent"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 2","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/2"}' ;;
+  "api repos/o/a/issues/2 "*) echo '{"number":2,"title":"Issue 2","state":"OPEN","labels":[{"name":"cl:ready-for-agent"},{"name":"cl:risk:elevated"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 2","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/2"}' ;;
   "pr list"*) echo '[]' ;;
   *) ;;
 esac
@@ -103,7 +103,7 @@ test('ready before: a step that does not pass holds the start, with its reason i
   assert.deepEqual(started, []);
   assert.ok(lines.includes('o/a#2: not started: ready.before run freeze --strict (user): release freeze until Monday'), lines.join('\n'));
   assert.deepEqual(held(), ['not started: ready.before run freeze --strict (user): release freeze until Monday']);
-  assert.deepEqual(JSON.parse(readFileSync(join(root, 'freeze.json'), 'utf8')), { point: 'ready.before', repo: 'o/a', issue: 2, title: 'Issue 2', labels: ['cl:ready-for-agent'], risk: 'elevated', branch: 'feat/2-issue-2' });
+  assert.deepEqual(JSON.parse(readFileSync(join(root, 'freeze.json'), 'utf8')), { point: 'ready.before', repo: 'o/a', issue: 2, title: 'Issue 2', labels: ['cl:ready-for-agent', 'cl:risk:elevated'], risk: 'elevated', branch: 'feat/2-issue-2' });
 });
 
 test('ready before: a step that fails closed holds the start, and steps that pass let its flow run start', () => {

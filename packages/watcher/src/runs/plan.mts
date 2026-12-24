@@ -2,7 +2,7 @@
 import { modelFloors, Refused, resolveConfig } from '@cedarloom/config/config';
 import { type Selected, type SelectInput, selectTemplate } from '@cedarloom/config/flow-select';
 import { type PickedTrigger, triggerState } from '@cedarloom/config/triggers';
-import { effectiveGateFor, exitsOf, labelRisk, type Flow, type FlowLayer, type FlowStep, type FlowTemplate, FlowValidationError, GATE_FIELDS, type InstructionFile, isAgentStep, looser, type ModelFloor, resolveStaticScript, type TransitionOutcome, verifyPlaceholders } from '@cedarloom/config/flow';
+import { effectiveGateFor, exitsOf, labelRisk, type Flow, type FlowLayer, type FlowStep, type FlowTemplate, FlowValidationError, GATE_FIELDS, type InstructionFile, isAgentStep, looser, type ModelFloor, resolveStaticScript, type TransitionOutcome, verifyPlaceholders, whenUnmet } from '@cedarloom/config/flow';
 import { type OverrideStep, overrideSteps, REVIEWS } from '@cedarloom/config/model-override';
 import { compileFlow, type FlowPlan } from '@cedarloom/flow/flow-plan';
 import { FlowNotFoundError, loadFlowAtRef, loadFlowById } from '@cedarloom/flow/flows';
@@ -104,14 +104,15 @@ export const triages = (id: string, flow: Flow, at: PickAt): boolean => pickable
 
 // The template and step the run of a ready ticket of home starts on: pickFlow's, but builtin/implement for a ticket without a risk label where
 // that pick would not triage it first: its template's entry is no triage step with a when, which the run settles its class after
-// (class.mts settleTicket), or the pick starts at a step of its own. Once the class is set, the run goes back to its start for the flow that
+// (class.mts settleTicket), or the ticket does not meet that when, or the pick starts at a step of its own. Once the class is set, the run goes back to its start for the flow that
 // class picks (returnWhy).
 export function pickReadyFlow(cfg: Pick<Config, 'flow' | 'sources'>, home: string, input: SelectInput, at: PickAt): Selected {
   const picked = pickFlow(cfg, 'implement', input, at);
-  if (labelRisk(input.labels, [labelsOf(home).risk]) !== null) return picked;
+  const names = labelsOf(home);
+  if (labelRisk(input.labels, [names.risk]) !== null) return picked;
   const { entry, steps } = pickable(picked.template, cfg.flow, at).template;
   const first = steps.find((s) => s.id === entry);
-  return picked.step === undefined && first?.kind === 'script' && first.script === 'triage' && first.when !== undefined ? picked : { template: 'builtin/implement', layer: 'default' };
+  return picked.step === undefined && first?.kind === 'script' && first.script === 'triage' && first.when !== undefined && whenUnmet(first.when, input.labels, names) === null ? picked : { template: 'builtin/implement', layer: 'default' };
 }
 
 // The steps a plan runs that check a write: its reviews, fixes, rechecks and specs by role, and its gates by kind.
