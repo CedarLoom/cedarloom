@@ -60,7 +60,7 @@ else if (/^(pr|issue) list|--paginate/.test(args)) say('[]');
     return readFileSync(log, 'utf8');
   };
   // The reads that a change alone brings back: the question of an item, the merged list, the release, the comments and the project's facts.
-  const once = [/timelineItems/, /--state merged/, /releases\/latest/, /comments\(last/, /latestRelease/];
+  const once = [/viewer \{ login \}/, /--state merged/, /releases\/latest/, /comments\(last: 100\) \{ nodes \{ author/, /latestRelease/];
   const first = poll(), second = poll();
   for (const read of once) assert.match(first, read);
   for (const read of once) assert.doesNotMatch(second, read);
