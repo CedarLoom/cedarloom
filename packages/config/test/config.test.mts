@@ -484,7 +484,7 @@ void test('config: merge is on only where the owner turns it on and no layer tur
 void test('config: improve key error: features.improve in each layer is named with features.kaizen and never read, and the rest of its file applies', () => {
   const at = { ...setup({ user: { features: { improve: true, rules: false }, repos: { 'owner/repo': { features: { improve: true }, mode: 'away' } } }, project: { features: { improve: true, guard: true } } }), repo: 'owner/repo' };
   const resolved = resolveConfig(at);
-  assert.deepEqual(resolved.features, { rules: false, guard: true, away: true, scores: true, judge: false, bench: false, kaizen: false });
+  assert.deepEqual(resolved.features, { rules: false, guard: true, away: true, scores: true, judge: false, bench: false, kaizen: false, cswap: false, ponytail: false });
   assert.equal(resolved.mode, 'away');
   const user = join(at.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
   const rule = "features.improve: no such key, ignored; the kaizen skill's switch is features.kaizen";
@@ -502,7 +502,7 @@ void test('config: improve key error: features.improve in each layer is named wi
 void test('config: feature keys, feature set: each feature and the mode come from the last layer that sets them; a project config may only turn a feature on, may set none that calls a model, kaizen only in the user config, and may not set the mode', () => {
   assert.equal(resolveConfig(setup()).mode, 'here');
   const at = { ...setup({ user: { mode: 'away', features: { rules: false, scores: true, guard: false }, repos: { 'owner/repo': { features: { scores: false, away: false } } } }, project: { features: { rules: true, scores: true } } }), repo: 'owner/repo' };
-  assert.deepEqual(resolveConfig(at).features, { rules: true, guard: false, away: false, scores: true, judge: false, bench: false, kaizen: false });
+  assert.deepEqual(resolveConfig(at).features, { rules: true, guard: false, away: false, scores: true, judge: false, bench: false, kaizen: false, cswap: false, ponytail: false });
   assert.equal(resolveConfig(at).mode, 'away');
   for (const [files, message] of [
     ...['rules', 'guard', 'away', 'scores'].map((key) => [{ project: { features: { [key]: false } } }, new RegExp(`cedarloom\\.json: features\\.${key}: a project config may only turn a feature on`)]),
@@ -828,6 +828,8 @@ void test('config: --json gives sources per key: the layer that decides each fea
     judge: { key: 'features.judge', value: true, default: false, layer: 'user', model: true, scopes: ['user', 'owner', 'local'], project: null, offWins: false, parts: [{ key: 'scoring.auto', value: false, default: false, layer: 'default', model: true, scopes: ['user'], project: null, offWins: false }] },
     bench: { key: 'features.bench', value: true, default: false, layer: 'local', model: true, scopes: ['user', 'owner', 'local'], project: null, offWins: false, parts: [{ key: 'bench.auto', value: true, default: false, layer: 'user', model: true, scopes: ['user'], project: null, offWins: false }] },
     kaizen: { key: 'features.kaizen', value: false, default: false, layer: 'default', model: true, scopes: ['user'], project: null, offWins: false, parts: [] },
+    cswap: { key: 'features.cswap', value: false, default: false, layer: 'default', model: false, scopes: ['user'], project: null, offWins: false, parts: [] },
+    ponytail: { key: 'features.ponytail', value: false, default: false, layer: 'default', model: false, scopes: ['user'], project: null, offWins: false, parts: [] },
     alerts: { key: 'alerts.enabled', value: false, default: true, layer: 'user', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: true, parts: [{ key: 'flow.triggers.alerts.enabled', value: false, default: false, layer: 'project', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: false }] },
     monitor: { key: 'monitor.scripts', value: true, default: true, layer: 'default', model: false, scopes: ['user'], project: null, offWins: false, parts: [{ key: 'monitor.analyze', value: false, default: false, layer: 'default', model: true, scopes: ['user'], project: null, offWins: false }] },
     schedules: {
@@ -1615,7 +1617,7 @@ void test('config: --capabilities prints resolved capabilities as JSON without e
   assert.deepEqual(JSON.parse(run.stdout), {
     active: true,
     version,
-    features: { rules: true, guard: true, away: true, scores: true, judge: false, bench: true, kaizen: false },
+    features: { rules: true, guard: true, away: true, scores: true, judge: false, bench: true, kaizen: false, cswap: false, ponytail: false },
     providers: { repository: 'github', issues: 'gitlab' },
     skills: ['assistant', 'away', 'flows', 'setup', 'triggers', 'workflow'],
     githubHost: 'github.com',
@@ -1633,8 +1635,8 @@ void test('config: project extensions only request', () => {
   assert.equal(existsSync(join(stateHome, 'cedarloom', 'extensions')), false);
 
   // Invalid entries, duplicates, and user/local extensions are refused.
-  assert.throws(() => resolveConfig(setup({ project: { extensions: ['con'] } })), /extensions\[0\]: must be an extension catalog id or git URL/);
-  assert.throws(() => resolveConfig(setup({ project: { extensions: ['http://insecure.example/repo.git'] } })), /extensions\[0\]: must be an extension catalog id or git URL/);
+  assert.throws(() => resolveConfig(setup({ project: { extensions: ['con'] } })), /extensions\[0\]: must be cswap, ponytail or a git URL/);
+  assert.throws(() => resolveConfig(setup({ project: { extensions: ['http://insecure.example/repo.git'] } })), /extensions\[0\]: must be cswap, ponytail or a git URL/);
   assert.throws(() => resolveConfig(setup({ project: { extensions: ['cswap', 'cswap'] } })), /extensions\[1\]: duplicate extension request cswap/);
   assert.throws(() => resolveConfig(setup({ user: { extensions: ['cswap'] } })), /extensions: unknown key/);
 });

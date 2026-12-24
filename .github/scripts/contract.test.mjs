@@ -217,7 +217,6 @@ const DOCUMENTS = [
   ['bench-promote', () => ['bench', 'promote', '--json']],
   ['ext-add', () => ['ext', 'add', extension, '--json']],
   ['ext-list', () => ['ext', 'list', '--json']],
-  ['ext-catalog', () => ['ext', 'list', '--catalog', '--json']],
   ['run-list', () => ['run', 'list', '--json']],
   ['run-show', () => ['run', 'show', 'b3', '--json']],
   ['run-log', () => ['run', 'log', 'b3', '--from', '26', '--json']],

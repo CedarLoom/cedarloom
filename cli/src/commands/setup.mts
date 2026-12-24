@@ -5,8 +5,10 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
 import { shortAnswerSteps } from '@cedarloom/hosts/short-answers';
+import { escaped } from '@cedarloom/shared/child';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
+import { hostRules, withoutRules } from '../doctor/branch-rules.mts';
 import { type Edit, type SetKey } from '../config-edit.mts';
 import { write } from '../config-write.mts';
 import { extensionFindings } from '../extensions.mts';
@@ -80,10 +82,7 @@ async function setupCommand(command: Setup) {
 
   steps.push(...AGENTS.filter((a) => agents.includes(a)).flatMap((a) => shortAnswerSteps(a, c.path)));
 
-  if (cfg.extensions?.length) {
-    const extChecks = await extensionFindings(pluginFolder(), cfg.extensions);
-    for (const check of extChecks) steps.push(check.text);
-  }
+  for (const check of await extensionFindings(pluginFolder(), cfg.extensions ?? [])) steps.push(check.text);
 
   const missing = run(process.execPath, [script('labels.mts'), 'missing', repo], { input: JSON.stringify(await host<string[] | null>('issues', 'labelNames', repo, repo)) });
   if (missing.status !== 0) throw new Error(missing.stderr || 'the setup labels script failed');
@@ -135,6 +134,10 @@ async function setupCommand(command: Setup) {
   const warned = run(process.execPath, [script('warnings.mts'), repo]);
   const warnings = warned.status === 0 ? warned.stdout.split('\n').filter(Boolean) : [`the warnings were not read: ${warned.stderr.split('\n')[0] ?? ''}`];
   console.log(['warnings:', ...[...warnings, 'On a machine other people use too, run agents in a sandbox or under a separate OS user.'].map((w) => `  ${w}`)].join('\n'));
+  // What the repository's host lacks, as doctor names it, with the pages that set it: setup changes nothing there.
+  const rules = await hostRules(repo);
+  if ('why' in rules) console.log(withoutRules(repo, rules.why) ?? `the host's rules were not read: ${rules.why.split('\n')[0]}`);
+  else if (rules.missing.length) console.log([`missing at the host, for you to set${rules.pages ? ` (rules: ${rules.pages.rules}, settings: ${rules.pages.settings})` : ''}:`, ...rules.missing.map((m) => `  ${escaped(m)}`)].join('\n'));
 }
 
 // The agents setup selects by their programs on PATH, under the names the plugin's skills/setup/scripts/agents.mts takes.

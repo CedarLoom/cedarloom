@@ -75,7 +75,6 @@
               "extension.action-unconfirmed",
               "extension.action-unknown",
               "extension.ambiguous",
-              "extension.catalog-unknown",
               "extension.commit-changed",
               "extension.confirm-id",
               "extension.data",
@@ -84,6 +83,7 @@
               "extension.installed",
               "extension.kind",
               "extension.not-installed",
+              "extension.off",
               "extension.run-not-asking",
               "extension.run-unknown",
               "extension.runs-busy",
@@ -452,7 +452,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -461,6 +460,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -613,7 +613,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -622,6 +621,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -840,7 +840,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -849,6 +848,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -1477,7 +1477,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -1486,6 +1485,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -1633,7 +1633,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -1642,6 +1641,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -3884,7 +3884,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -3893,6 +3892,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -4273,7 +4273,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -4282,6 +4281,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -4624,7 +4624,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -4633,6 +4632,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -5075,7 +5075,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -5084,6 +5083,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -5439,7 +5439,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -5448,6 +5447,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -6110,7 +6110,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -6119,6 +6118,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -6599,7 +6599,8 @@
             "source": { "type": "string" },
             "commit": { "type": "string" },
             "approved": { "type": "boolean" },
-            "catalog": { "type": "string", "enum": ["match", "different-commit", "unlisted"] },
+            "builtIn": { "type": "boolean", "const": true },
+            "replaces": { "type": "string" },
             "views": {
               "type": "array",
               "items": {
@@ -6691,22 +6692,6 @@
             }
           },
           "required": ["id", "version", "approved", "views", "actions", "settings"]
-        }
-      },
-      "ExtensionCatalogInput": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string",
-              "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
-            },
-            "repository": { "type": "string", "minLength": 1 },
-            "commit": { "type": "string", "pattern": "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$" },
-            "description": { "type": "string" }
-          },
-          "required": ["id", "repository", "commit"]
         }
       },
       "ExtensionViewDataInput": {
@@ -6988,7 +6973,6 @@
                   "extension.action-unconfirmed",
                   "extension.action-unknown",
                   "extension.ambiguous",
-                  "extension.catalog-unknown",
                   "extension.commit-changed",
                   "extension.confirm-id",
                   "extension.data",
@@ -6997,6 +6981,7 @@
                   "extension.installed",
                   "extension.kind",
                   "extension.not-installed",
+                  "extension.off",
                   "extension.run-not-asking",
                   "extension.run-unknown",
                   "extension.runs-busy",
@@ -7064,18 +7049,6 @@
         "required": ["value"],
         "additionalProperties": false
       },
-      "ExtensionInstallApprovedInput": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
-          },
-          "confirm": { "type": "boolean", "const": true }
-        },
-        "required": ["id", "confirm"],
-        "additionalProperties": false
-      },
       "ExtensionInstallUrlInput": {
         "type": "object",
         "properties": {
@@ -7096,13 +7069,8 @@
         "type": "object",
         "properties": {
           "confirm": {
-            "anyOf": [
-              { "type": "boolean", "const": true },
-              {
-                "type": "string",
-                "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
-              }
-            ]
+            "type": "string",
+            "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
           },
           "commit": { "type": "string", "pattern": "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$" }
         },
@@ -7887,7 +7855,6 @@
                       "extension.action-unconfirmed",
                       "extension.action-unknown",
                       "extension.ambiguous",
-                      "extension.catalog-unknown",
                       "extension.commit-changed",
                       "extension.confirm-id",
                       "extension.data",
@@ -7896,6 +7863,7 @@
                       "extension.installed",
                       "extension.kind",
                       "extension.not-installed",
+                      "extension.off",
                       "extension.run-not-asking",
                       "extension.run-unknown",
                       "extension.runs-busy",
@@ -8279,7 +8247,6 @@
               "extension.action-unconfirmed",
               "extension.action-unknown",
               "extension.ambiguous",
-              "extension.catalog-unknown",
               "extension.commit-changed",
               "extension.confirm-id",
               "extension.data",
@@ -8288,6 +8255,7 @@
               "extension.installed",
               "extension.kind",
               "extension.not-installed",
+              "extension.off",
               "extension.run-not-asking",
               "extension.run-unknown",
               "extension.runs-busy",
@@ -8665,7 +8633,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -8674,6 +8641,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -8827,7 +8795,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -8836,6 +8803,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -9054,7 +9022,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -9063,6 +9030,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -9706,7 +9674,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -9715,6 +9682,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -9864,7 +9832,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -9873,6 +9840,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -12194,7 +12162,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -12203,6 +12170,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -12600,7 +12568,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -12609,6 +12576,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -12963,7 +12931,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -12972,6 +12939,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -13426,7 +13394,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -13435,6 +13402,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -13806,7 +13774,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -13815,6 +13782,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -14498,7 +14466,6 @@
                     "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
-                    "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
@@ -14507,6 +14474,7 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.off",
                     "extension.run-not-asking",
                     "extension.run-unknown",
                     "extension.runs-busy",
@@ -15014,7 +14982,8 @@
             "source": { "type": "string" },
             "commit": { "type": "string" },
             "approved": { "type": "boolean" },
-            "catalog": { "type": "string", "enum": ["match", "different-commit", "unlisted"] },
+            "builtIn": { "type": "boolean", "const": true },
+            "replaces": { "type": "string" },
             "views": {
               "type": "array",
               "items": {
@@ -15109,23 +15078,6 @@
             }
           },
           "required": ["id", "version", "approved", "views", "actions", "settings"],
-          "additionalProperties": false
-        }
-      },
-      "ExtensionCatalog": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string",
-              "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
-            },
-            "repository": { "type": "string", "minLength": 1 },
-            "commit": { "type": "string", "pattern": "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$" },
-            "description": { "type": "string" }
-          },
-          "required": ["id", "repository", "commit"],
           "additionalProperties": false
         }
       },
@@ -15408,7 +15360,6 @@
                   "extension.action-unconfirmed",
                   "extension.action-unknown",
                   "extension.ambiguous",
-                  "extension.catalog-unknown",
                   "extension.commit-changed",
                   "extension.confirm-id",
                   "extension.data",
@@ -15417,6 +15368,7 @@
                   "extension.installed",
                   "extension.kind",
                   "extension.not-installed",
+                  "extension.off",
                   "extension.run-not-asking",
                   "extension.run-unknown",
                   "extension.runs-busy",
@@ -15484,18 +15436,6 @@
         "required": ["value"],
         "additionalProperties": false
       },
-      "ExtensionInstallApproved": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
-          },
-          "confirm": { "type": "boolean", "const": true }
-        },
-        "required": ["id", "confirm"],
-        "additionalProperties": false
-      },
       "ExtensionInstallUrl": {
         "type": "object",
         "properties": {
@@ -15516,13 +15456,8 @@
         "type": "object",
         "properties": {
           "confirm": {
-            "anyOf": [
-              { "type": "boolean", "const": true },
-              {
-                "type": "string",
-                "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
-              }
-            ]
+            "type": "string",
+            "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
           },
           "commit": { "type": "string", "pattern": "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$" }
         },
@@ -16334,7 +16269,6 @@
                       "extension.action-unconfirmed",
                       "extension.action-unknown",
                       "extension.ambiguous",
-                      "extension.catalog-unknown",
                       "extension.commit-changed",
                       "extension.confirm-id",
                       "extension.data",
@@ -16343,6 +16277,7 @@
                       "extension.installed",
                       "extension.kind",
                       "extension.not-installed",
+                      "extension.off",
                       "extension.run-not-asking",
                       "extension.run-unknown",
                       "extension.runs-busy",
@@ -17034,48 +16969,6 @@
     },
     "/api/extensions": {
       "get": {
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionList" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
-    "/api/extensions/catalog": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionCatalog" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
-    "/api/extensions/install-approved": {
-      "post": {
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionInstallApprovedInput" } }
-          }
-        },
         "responses": {
           "200": {
             "description": "Default Response",

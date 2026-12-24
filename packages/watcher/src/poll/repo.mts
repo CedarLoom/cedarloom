@@ -8,6 +8,7 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import { fits } from '../branch-check.mts';
 import { keptBranchRules, learnBranchRules, learnedBranchRules } from '../branch-rules.mts';
 import { message, namesOf, note, type Poll, type Queued, type repoConfig, repositoryOf, trackerOf } from '../common.mts';
+import { requiresCheck } from '../host-rules.mts';
 import { flowRunsOf } from '../records/flow-runs.mts';
 import type { Pr } from '../records/pull-request.mts';
 import type { RedBranch } from './default-branch.mts';
@@ -118,11 +119,11 @@ export function createLabels(repo: string, names: Labels, poll: Poll) {
     poll.labelled.add(repo.toLowerCase());
   }
 }
-// The host's rules of a base branch, read again with recent where the kept ones are over an hour old; the setting's beside them, with those a refused merge named; whether both ask for signed commits;
+// The host's rules of a base branch, read again with recent where the kept ones are over an hour old; the setting's beside them, with those a refused merge named; whether both ask for signed commits; tellRules, which notes for the owner what the default branch's rules lack or do not say;
 // learn, which keeps the rules of a refusal and names those not known before; and the message for the watcher's merge of the base into a
 // pull request where the usual one breaks a rule on messages.
-type BranchReads = { mergeMessage: (pr: Pick<Pr, 'baseRefName' | 'headRefName' | 'title'>) => string | undefined; rulesOf: (branch: string, recent?: boolean) => BranchRules; ownOf: (branch: string) => OwnBranchRules; signs: (branch: string) => boolean; learn: (branch: string, refused: RuleSet) => BranchRuleName[] };
-export function branchReads(repo: string, poll: Poll, cfg: Pick<RepoRead['cfg'], 'branchRules'>): BranchReads {
+type BranchReads = { mergeMessage: (pr: Pick<Pr, 'baseRefName' | 'headRefName' | 'title'>) => string | undefined; rulesOf: (branch: string, recent?: boolean) => BranchRules; ownOf: (branch: string) => OwnBranchRules; signs: (branch: string) => boolean; tellRules: () => void; learn: (branch: string, refused: RuleSet) => BranchRuleName[] };
+export function branchReads(repo: string, poll: Poll, { cfg, base }: { cfg: Pick<RepoRead['cfg'], 'branchRules' | 'merge'>; base: string }): BranchReads {
   // Each base branch's rules, kept a day (branch-rules.mts) and asked once per poll, only for a decision that needs them; a failed read
   // throws each time it is asked.
   const ruleReads = new Map<string, BranchRules | { failed: unknown }>();
@@ -144,20 +145,29 @@ export function branchReads(repo: string, poll: Poll, cfg: Pick<RepoRead['cfg'],
     if ('failed' in read) throw read.failed;
     return read;
   };
+  // Notes for cedarloom todo what a branch's rules do not say, or that the default branch requires no check while merge is on.
+  const told = (branch: string) => {
+    const at = `${repo} ${branch} rules`, provider = repositoryOf(repo), page = provider.webUrl(repo, { kind: 'rules' });
+    const lines: string[] = [];
+    try {
+      const rules = rulesOf(branch), checked = !cfg.merge || branch !== base || !!ownOf(branch).add.requiredChecks?.length || requiresCheck(namesOf(repo).repository, rules, () => provider.repositorySettings(repo));
+      if (rules.unread.length) lines.push(`not all read, and what is not read counts as no rule: ${rules.unread.join(', ')}. See them at ${page}`);
+      if (checked === null) lines.push(`not read whether a merge needs a check. See ${provider.webUrl(repo, { kind: 'settings' })}`);
+      if (checked === false) lines.push(`no check is required while merge is on, so a pull request without checks merges. Require one at ${page}`);
+    } catch (e) { lines.push(`not read, so they count as none: ${message(e)}. See them at ${page}`); }
+    if (lines.length) note(poll, at, lines.join('. '), 'warn', 'owner');
+    else if (poll.seen.has(at)) note(poll, at, 'read');
+  };
+  // With the alerts' read, every 10 minutes: while merge is on, or to end an earlier note.
+  const tellRules = () => { if (cfg.merge || poll.seen.has(`${repo} ${base} rules`)) told(base); };
   // Each base branch's signature rule, for a pull request that GitHub blocks or a follow-up.
   const signed = new Map<string, boolean>();
   const signs = (branch: string) => {
     // A rules read that fails (a plan without rulesets, say) counts as no signature rule, so it holds no other decision; so does a
-    // rule source the login may not read (classic branch protection without Administration read), which is logged.
+    // rule source the login may not read (classic branch protection without Administration read). told leaves both to the owner.
     if (!signed.has(branch)) {
-      try {
-        const rules = inForce(rulesOf(branch), ownOf(branch));
-        signed.set(branch, rules.signedCommits);
-        if (!rules.signedCommits && rules.unread.length) note(poll, `${repo} ${branch} rules`, `${rules.unread.join(', ')} not read, taken as no signature rule there`, 'warn');
-      } catch (e) {
-        signed.set(branch, false);
-        note(poll, `${repo} ${branch} rules`, `not read, taken as no signature rule: ${message(e)}`, 'warn');
-      }
+      told(branch);
+      try { signed.set(branch, inForce(rulesOf(branch), ownOf(branch)).signedCommits); } catch { signed.set(branch, false); }
     }
     return signed.get(branch) === true;
   };
@@ -169,5 +179,5 @@ export function branchReads(repo: string, poll: Poll, cfg: Pick<RepoRead['cfg'],
     // shortcut: where neither text fits, the usual message stands and the next poll starts its rewrite; ask for a message in the setting once a project needs one.
     return fits(patterns, `Merge branch '${baseRefName}' into ${headRefName}`) ? undefined : [`chore: merge ${baseRefName}`, title].find((text) => !text.includes('`') && fits(patterns, text));
   };
-  return { rulesOf, ownOf, signs, learn, mergeMessage };
+  return { rulesOf, ownOf, signs, tellRules, learn, mergeMessage };
 }

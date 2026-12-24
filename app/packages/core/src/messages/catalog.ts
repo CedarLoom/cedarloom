@@ -53,7 +53,6 @@ export const MESSAGE_IDS = [
   'extension.action-unconfirmed',
   'extension.action-unknown',
   'extension.ambiguous',
-  'extension.catalog-unknown',
   'extension.commit-changed',
   'extension.confirm-id',
   'extension.data',
@@ -62,6 +61,7 @@ export const MESSAGE_IDS = [
   'extension.installed',
   'extension.kind',
   'extension.not-installed',
+  'extension.off',
   'extension.run-not-asking',
   'extension.run-unknown',
   'extension.runs-busy',
@@ -146,7 +146,6 @@ export interface MessagePlaceholders {
   'extension.action-unconfirmed': 'action' | 'id';
   'extension.action-unknown': 'action' | 'id';
   'extension.ambiguous': 'command' | 'id' | 'view';
-  'extension.catalog-unknown': 'id';
   'extension.commit-changed': 'id';
   'extension.confirm-id': 'id';
   'extension.data': 'field' | 'id' | 'kind' | 'view';
@@ -155,6 +154,7 @@ export interface MessagePlaceholders {
   'extension.installed': 'id';
   'extension.kind': 'id' | 'kind' | 'view';
   'extension.not-installed': 'id';
+  'extension.off': 'id';
   'extension.run-not-asking': 'run';
   'extension.run-unknown': 'run';
   'extension.runs-busy': 'limit';

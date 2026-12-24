@@ -1,9 +1,10 @@
-// The extensions a project asks for that are missing or not approved.
+// The extensions a project asks for that are missing, not approved or off, and what there is to do about the ones that ship with CedarLoom.
+import { isBuiltIn } from '@cedarloom/contracts/built-in';
 import { ID } from '@cedarloom/contracts/names';
 import { directoryItems, githubRepo, type IndexItem, type Rating, ratingOf } from '@cedarloom/extensions/directory';
 import { type Check } from './doctor.mts';
 import { scriptIn } from './plugin.mts';
-import { started } from './process.mts';
+import { onPath, started } from './process.mts';
 import { isObject, LIMITS, printable, same } from './values.mts';
 
 const SAFE_SHELL_ARG = /^[A-Za-z0-9._:/@-]+$/;
@@ -24,48 +25,49 @@ const urlIdOf = (url: string) => {
   const cleaned = raw.replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
   return ID.test(cleaned) ? cleaned : 'extension';
 };
-// Doctor and setup advice for extensions requested by a project's cedarloom.json: reports each missing or unapproved extension
-// with its Directory rating (or none when unlisted/unavailable). Never installs or approves anything.
+type ExtRow = { id: string; source: string; commit: string; approved: boolean; builtIn?: true; replaces?: string; accounts: string[] };
+/** The rows of the plugin in folder's ext list --json, or why they were not read. */
+export async function listedExtensions(folder: string): Promise<{ rows: ExtRow[] } | { why: string }> {
+  const { status, stdout, stderr } = await started(process.execPath, [scriptIn(folder, 'packages/extensions/src/ext.mts'), 'list', '--json'], LIMITS);
+  if (status !== 0) return { why: stderr.split('\n')[0] || `ext list exited ${status}` };
+  try { return { rows: (JSON.parse(stdout) as unknown[]).filter(isObject) as unknown as ExtRow[] }; } catch { return { why: 'ext list printed no JSON' }; }
+}
+
+// What to do about an extension that ships with CedarLoom: a copy installed before, which it takes the place of; a repository that asks for
+// it while it is off; and cswap, off with its tool installed.
+function builtInFinding({ id, approved, replaces }: ExtRow, requested: string[]): Check[] {
+  const on = `turn it on with cedarloom config set features.${id} true`;
+  // Once the old copy is gone, a request by its URL asks for an extension from outside.
+  const byUrl = replaces !== undefined && requested.some((req) => normGitUrl(req) === normGitUrl(replaces)) ? `name it ${id} in this repository's extensions, then ` : '';
+  const text = replaces !== undefined ? `takes the place of the copy installed from ${replaces} and keeps its settings; ${approved ? '' : `it is off, ${on}; `}${byUrl}delete the old copy with cedarloom ext remove ${id}`
+    : approved ? null
+      : requested.includes(id) ? `off, and this repository asks for it; ${on}`
+        : id === 'cswap' && onPath('cswap') ? `off, and cswap is installed; ${on}, then cedarloom config set accounts.claude cswap/cswap, to see its accounts in the app and run workers on them` : null;
+  return text === null ? [] : [{ id: `extension:${id}`, status: 'advice', text: printable(`Extension ${id}: ${text}`) }];
+}
+
+// Doctor and setup advice on the built-in extensions, and on the ones a project's cedarloom.json requests: reports each missing or unapproved
+// extension with its Directory rating (or none when unlisted/unavailable). Never installs, approves or turns on anything.
 export async function extensionFindings(folder: string, requested: string[]): Promise<Check[]> {
-  if (!requested.length) return [];
-  const extScript = scriptIn(folder, 'packages/extensions/src/ext.mts');
-  const [listRes, catRes] = await Promise.all([
-    started(process.execPath, [extScript, 'list', '--json'], LIMITS),
-    started(process.execPath, [extScript, 'list', '--catalog', '--json'], LIMITS),
-  ]);
-  if (listRes.status !== 0) {
-    return [{ id: 'extension', status: 'skipped', text: printable(`requested extensions not checked: ${listRes.stderr.split('\n')[0] || `ext list exited ${listRes.status}`}`) }];
-  }
-  type ExtRow = { id: string; source: string; commit: string; approved: boolean };
-  type CatRow = { id: string; repository: string; commit: string };
-  let installedExts: ExtRow[] = [];
-  let catalogExts: CatRow[] = [];
-  try { installedExts = (JSON.parse(listRes.stdout) as unknown[]).filter(isObject) as unknown as ExtRow[]; } catch { /* empty */ }
-  if (catRes.status === 0) {
-    try { catalogExts = (JSON.parse(catRes.stdout) as unknown[]).filter(isObject) as unknown as CatRow[]; } catch { /* empty */ }
-  }
+  const read = await listedExtensions(folder);
+  if ('why' in read) return [{ id: 'extension', status: 'skipped', text: printable(`extensions not checked: ${read.why}`) }];
+  const builtIn = read.rows.filter((row) => row.builtIn).flatMap((row) => builtInFinding(row, requested));
+  // A request by the repository URL of a copy the built-in extension takes the place of asks for that extension.
+  const outside = requested.filter((req) => !isBuiltIn(req) && !read.rows.some(({ replaces }) => replaces !== undefined && normGitUrl(replaces) === normGitUrl(req)));
+  if (!outside.length) return builtIn;
   let listed: IndexItem[] = [];
   try {
     listed = await directoryItems();
   } catch { /* a Directory not read leaves extensions with no rating */ }
 
-  const checks = await Promise.all(requested.map(async (req): Promise<Check | null> => {
-    const isId = ID.test(req);
-    const match = isId
-      ? installedExts.find((e) => e.id === req)
-      : installedExts.find((e) => normGitUrl(e.source) === normGitUrl(req));
+  const checks = await Promise.all(outside.map(async (req): Promise<Check | null> => {
+    const match = read.rows.find((e) => !e.builtIn && normGitUrl(e.source) === normGitUrl(req));
     if (match?.approved) return null;
 
-    const reqId = isId ? req : (match?.id ?? urlIdOf(req));
-    const cat = catalogExts.find((c) => (isId ? c.id === req : normGitUrl(c.repository) === normGitUrl(req)));
-    const sourceUrl = match?.source || cat?.repository || (isId ? '' : req);
-    const ghRepo = githubRepo(sourceUrl) ?? null;
+    const reqId = match?.id ?? urlIdOf(req);
+    const ghRepo = githubRepo(req) ?? null;
 
-    const entry = listed.find((item) => {
-      if (item.kind !== 'extension') return false;
-      if (sourceUrl) return Boolean(ghRepo && item.owner && item.repo && same(`${item.owner}/${item.repo}`, ghRepo));
-      return item.id === reqId || same(item.name ?? '', reqId);
-    });
+    const entry = listed.find((item) => item.kind === 'extension' && ghRepo !== null && item.owner && item.repo && same(`${item.owner}/${item.repo}`, ghRepo));
     let rating: Rating | null = null;
     if (entry) {
       try { rating = await ratingOf(entry); } catch { rating = null; }
@@ -78,8 +80,8 @@ export async function extensionFindings(folder: string, requested: string[]): Pr
       id: `extension:${reqId}`,
       status: 'advice',
       text: printable(text),
-      directory: { source: ghRepo ?? (sourceUrl || null), installedCommit: match?.commit || null, rating },
+      directory: { source: ghRepo ?? req, installedCommit: match?.commit || null, rating },
     };
   }));
-  return checks.filter((c): c is Check => c !== null);
+  return [...builtIn, ...checks.filter((c): c is Check => c !== null)];
 }

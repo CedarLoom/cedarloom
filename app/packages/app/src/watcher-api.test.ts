@@ -2729,14 +2729,6 @@ describe('extension settings form', () => {
   });
 });
 
-const PLUGIN_CATALOG = [
-  {
-    id: 'changelog',
-    repository: 'https://github.com/CedarLoom/cedarloom-changelog.git',
-    commit: '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b',
-    description: 'Release notes.',
-  },
-];
 const PLUGIN_BASE = {
   version: '0.1.0',
   commit: '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b',
@@ -2746,57 +2738,39 @@ const PLUGIN_BASE = {
 };
 // What ext add --json prints, as far as the app reads it.
 const ADDED = `${JSON.stringify({ commit: PLUGIN_BASE.commit })}\n`;
-const pluginRow = (id: string, approved: boolean, catalog: 'match' | 'unlisted', source: string) => ({
+const pluginRow = (id: string, approved: boolean, source: string) => ({
   ...PLUGIN_BASE,
   id,
   source,
   approved,
-  catalog,
 });
 
 describe('plugins page install routes', () => {
-  it('serves the catalog and installs approved and URL extensions', async () => {
+  it('installs an extension from its URL', async () => {
     const url = 'https://github.com/acme/cedarloom-notes.git';
-    const standup = pluginRow('standup', false, 'unlisted', 'https://github.com/acme/cedarloom-standup.git');
-    const added = pluginRow('changelog', true, 'match', 'https://github.com/CedarLoom/cedarloom-changelog.git');
-    const notesApproved = pluginRow('notes', true, 'unlisted', url);
-    const { get, send } = await served({
-      'cedarloom ext list --catalog --json': JSON.stringify(PLUGIN_CATALOG),
-      'cedarloom ext list --json': [
-        JSON.stringify([standup]),
-        JSON.stringify([standup, added]),
-        JSON.stringify([standup, added, notesApproved]),
-      ],
-      'cedarloom ext add changelog --json': ADDED,
-      [`cedarloom ext approve changelog --commit ${PLUGIN_BASE.commit} --yes`]: 'Approved changelog.\n',
+    const standup = pluginRow('standup', false, 'https://github.com/acme/cedarloom-standup.git');
+    const notesApproved = pluginRow('notes', true, url);
+    const { send } = await served({
+      'cedarloom ext list --json': JSON.stringify([standup, notesApproved]),
       [`cedarloom ext add ${url} --id notes --json`]: ADDED,
       [`cedarloom ext approve notes --commit ${PLUGIN_BASE.commit} --confirm notes`]: 'Approved notes.\n',
     });
 
-    expect((await get('/api/extensions/catalog')).slice(0, 2)).toEqual([200, PLUGIN_CATALOG]);
-    expect(await send('POST', '/api/extensions/install-approved', { id: 'changelog' })).toEqual([
-      400,
-      { code: 'api.bad-fields', params: { issues: ['confirm'] } },
-    ]);
-    expect(await send('POST', '/api/extensions/install-approved', { id: 'changelog', confirm: true })).toEqual([
-      200,
-      [standup, added],
-    ]);
     expect(await send('POST', '/api/extensions/install-url', { url: 'http://bad.test/a.git', id: 'notes' })).toEqual([
       400,
       { code: 'api.bad-fields', params: { issues: ['url'] } },
     ]);
     expect(await send('POST', '/api/extensions/install-url', { url, id: 'notes' })).toEqual([
       200,
-      [standup, added, notesApproved],
+      [standup, notesApproved],
     ]);
   });
 });
 
 describe('plugins page manage routes', () => {
   it('approves, updates and removes installed extensions', async () => {
-    const standup = pluginRow('standup', false, 'unlisted', 'https://github.com/acme/cedarloom-standup.git');
-    const changelog = pluginRow('changelog', true, 'match', 'https://github.com/CedarLoom/cedarloom-changelog.git');
+    const standup = pluginRow('standup', false, 'https://github.com/acme/cedarloom-standup.git');
+    const changelog = pluginRow('changelog', true, 'https://github.com/CedarLoom/cedarloom-changelog.git');
     const both = JSON.stringify([standup, changelog]);
     const { commit } = PLUGIN_BASE;
     const { send } = await served({
@@ -2806,7 +2780,7 @@ describe('plugins page manage routes', () => {
       'cedarloom ext remove standup': 'removed\n',
     });
 
-    expect(await send('POST', '/api/extensions/standup/approve', { confirm: true, commit })).toEqual([
+    expect(await send('POST', '/api/extensions/standup/approve', { confirm: 'other', commit })).toEqual([
       409,
       { code: 'extension.confirm-id', params: { id: 'standup' } },
     ]);
@@ -2835,8 +2809,8 @@ describe('plugins page concurrency', () => {
     const first = Promise.withResolvers<string>();
     const urlA = 'https://github.com/acme/alpha.git';
     const urlB = 'https://github.com/acme/beta.git';
-    const alphaApproved = pluginRow('alpha', true, 'unlisted', urlA);
-    const betaApproved = pluginRow('beta', true, 'unlisted', urlB);
+    const alphaApproved = pluginRow('alpha', true, urlA);
+    const betaApproved = pluginRow('beta', true, urlB);
     const { send } = await served({
       'cedarloom ext list --json': [JSON.stringify([alphaApproved]), JSON.stringify([alphaApproved, betaApproved])],
       [`cedarloom ext add ${urlA} --id alpha --json`]: first.promise,

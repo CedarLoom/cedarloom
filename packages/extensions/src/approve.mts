@@ -1,16 +1,17 @@
-// The owner's decisions on an extension: approving it after showing its source, commit, catalog status and contributions, and granting or
+// The owner's decisions on an extension: approving it after showing its source, commit and contributions, and granting or
 // revoking that the app runs an action without asking.
 import { readdirSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { FULL_SHA, manifestErrors } from '@cedarloom/contracts/manifest';
+import { isBuiltIn } from '@cedarloom/contracts/built-in';
 import { ID, NAME, parseUrl } from '@cedarloom/contracts/names';
 import { isObject } from '@cedarloom/contracts/schema';
 import { escaped } from '@cedarloom/shared/child';
 import { withLock } from '@cedarloom/shared/lock';
-import { catalogStatus } from './catalog.mts';
-import { commitArg, commitOption, loadCatalogOrFail, parseFlags, type Runtime } from './command-line.mts';
-import { CliError, type ExtensionRecord, fail, LOCK_WAIT_MS, own, readMap, readRecords, storeDir, usage, writeMap, writeRecords } from './store.mts';
-import { storeLock, verifyStoreDir } from './verify.mts';
+import { commitArg, commitOption, parseFlags, type Runtime } from './command-line.mts';
+import { CliError, type ExtensionRecord, fail, LOCK_WAIT_MS, outsideOnly, own, readMap, readRecords, recordOf, storeDir, storeWith, usage, writeMap, writeRecords } from './store.mts';
+import { offReason } from './built-in.mts';
+import { storeLock } from './verify.mts';
 function formatContributionLines(manifest: Record<string, unknown>): string[] {
   const lines: string[] = [];
   const formatArgv = (v: unknown) => (Array.isArray(v) ? v.map((item) => escaped(String(item))).join(' ') : '');
@@ -76,19 +77,19 @@ async function readPromptLine(prompt: string, input: NodeJS.ReadableStream, writ
   }
 }
 
-function parseApproveArgs(args: string[]): { id: string; yes: boolean; confirm: string | undefined; expected: string | undefined } {
-  const form = 'ext approve <id> [--commit <sha>] [--yes | --confirm <id>]';
-  const { values, positionals } = parseFlags(args, { commit: { type: 'string' }, yes: { type: 'boolean' }, confirm: { type: 'string' } }, form);
+function parseApproveArgs(args: string[]): { id: string; confirm: string | undefined; expected: string | undefined } {
+  const form = 'ext approve <id> [--commit <sha>] [--confirm <id>]';
+  const { values, positionals } = parseFlags(args, { commit: { type: 'string' }, confirm: { type: 'string' } }, form);
   const [id] = positionals;
-  const yes = values.yes ?? false, confirm = values.confirm;
-  if (positionals.length > 1 || (yes && confirm !== undefined) || confirm === '') usage(form);
+  const confirm = values.confirm;
+  if (positionals.length > 1 || confirm === '') usage(form);
   if (id === undefined || !ID.test(id)) usage(`ext approve: invalid extension id: ${escaped(id ?? '')}`);
-  return { id, yes, confirm, expected: commitOption(values.commit, 'ext approve') };
+  return { id, confirm, expected: commitOption(values.commit, 'ext approve') };
 }
 
 export async function approveExtension(args: string[], rt: Runtime): Promise<void> {
-  const { id, yes, confirm, expected } = parseApproveArgs(args);
-  const catalog = loadCatalogOrFail(rt.catalogFile);
+  const { id, confirm, expected } = parseApproveArgs(args);
+  outsideOnly(id);
   const store = storeDir(rt.env);
   const initialRecords = readRecords(store);
   if (!Object.hasOwn(initialRecords, id)) fail(`${id} is not in the store`);
@@ -113,20 +114,13 @@ export async function approveExtension(args: string[], rt: Runtime): Promise<voi
     throw e;
   }
 
-  const status = catalogStatus(catalog, id, source, commit);
   const manifestSnapshot = JSON.stringify(manifest);
   const version = String(own(manifest, 'version') ?? '');
   const description = String(own(manifest, 'description') ?? '');
-  const catalogLine = status === 'match'
-    ? 'Catalog: approved catalog match'
-    : status === 'different-commit'
-      ? 'Catalog: different commit from approved catalog'
-      : 'Catalog: NOT in approved catalog (unreviewed outside code)';
 
   rt.stdout(`${escaped(id)} ${escaped(version)}\n`);
   rt.stdout(`Source: ${escaped(source)}\n`);
   rt.stdout(`Commit: ${commit}\n`);
-  rt.stdout(`${catalogLine}\n`);
   rt.stdout(`Description: ${escaped(description)}\n`);
   const contribLines = formatContributionLines(manifest);
   if (contribLines.length) {
@@ -136,24 +130,13 @@ export async function approveExtension(args: string[], rt: Runtime): Promise<voi
     rt.stdout('Contributions: none\n');
   }
 
-  if (status === 'match') {
-    if (confirm !== undefined) {
-      if (confirm !== id) fail(`confirmation did not match ${id}`);
-    } else if (!yes) {
-      if (!rt.isTTY) fail(`ext approve requires an interactive terminal, --yes, or --confirm ${id}`);
-      const answer = await readPromptLine(`Approve ${id}? [y/N]: `, rt.stdin, rt.stdout);
-      if (answer === undefined || !/^(?:y|yes)$/i.test(answer.trim())) fail('Approval cancelled.');
-    }
+  rt.stdout(`WARNING: ${escaped(id)} is outside code. Only approve code you have reviewed.\n`);
+  if (confirm !== undefined) {
+    if (confirm !== id) fail(`confirmation did not match ${id}`);
   } else {
-    rt.stdout(`WARNING: ${escaped(id)} at ${commit} is not in the approved catalog. Only approve code you have reviewed.\n`);
-    if (yes) usage(`${id} is not in the approved catalog; pass --confirm ${id} or type its id interactively`);
-    if (confirm !== undefined) {
-      if (confirm !== id) fail(`confirmation did not match ${id}`);
-    } else {
-      if (!rt.isTTY) fail(`ext approve requires an interactive terminal or --confirm ${id}`);
-      const answer = await readPromptLine(`Type "${id}" to approve: `, rt.stdin, rt.stdout);
-      if (answer === undefined || answer.trim() !== id) fail('Approval cancelled.');
-    }
+    if (!rt.isTTY) fail(`ext approve requires an interactive terminal or --confirm ${id}`);
+    const answer = await readPromptLine(`Type "${id}" to approve: `, rt.stdin, rt.stdout);
+    if (answer === undefined || answer.trim() !== id) fail('Approval cancelled.');
   }
 
   withLock(storeLock(store), () => {
@@ -185,18 +168,6 @@ export async function approveExtension(args: string[], rt: Runtime): Promise<voi
   rt.stdout(`Approved ${id} at ${commit}.\n`);
 }
 
-// The store's real folder, which a grant and a revoke need: no store means nothing is installed.
-function realStoreOf(rt: Runtime, id: string): string {
-  let realStore: string | null;
-  try {
-    realStore = verifyStoreDir(storeDir(rt.env));
-  } catch (e) {
-    fail(e instanceof Error ? e.message : escaped(String(e)));
-  }
-  if (!realStore) fail(`${id} is not in the store`);
-  return realStore;
-}
-
 function parseGrantArgs(verb: 'grant' | 'revoke', args: string[]): { id: string; action: string; commit?: string } {
   const usageText = verb === 'grant' ? 'ext grant <id> <action> [--commit <sha>]' : 'ext revoke <id> <action>';
   const { values, positionals: rest } = parseFlags(args, { commit: { type: 'string' } }, usageText);
@@ -213,14 +184,12 @@ function parseGrantArgs(verb: 'grant' | 'revoke', args: string[]): { id: string;
 // commit than the caller read is refused, so a decision on one commit grants nothing at the next.
 export function grantAction(args: string[], rt: Runtime): void {
   const { id, action, commit: expected } = parseGrantArgs('grant', args);
-  const realStore = realStoreOf(rt, id);
+  const realStore = storeWith(id, rt.env);
   const granted = withLock(storeLock(realStore), () => {
-    const records = readRecords(realStore);
-    const rec = Object.hasOwn(records, id) ? records[id] : undefined;
-    if (!isObject(rec)) fail(`${id} is not in the store`);
+    const rec = recordOf(id, rt.env);
     const commit = own(rec, 'commit');
     if (own(rec, 'approved') !== true || typeof commit !== 'string' || !FULL_SHA.test(commit) || own(rec, 'approvedCommit') !== commit) {
-      fail(`${id} is not approved; run cedarloom ext approve ${id} first`);
+      fail(isBuiltIn(id) ? offReason(id, rt.env) : `${id} is not approved; run cedarloom ext approve ${id} first`);
     }
     if (expected !== undefined && expected !== commit) fail(`${id} is at commit ${commit}, not ${expected}`);
     const manifest = own(rec, 'manifest');
@@ -241,7 +210,7 @@ export function grantAction(args: string[], rt: Runtime): void {
 // revoke <id> <action>: the app asks before each run of that action again.
 export function revokeAction(args: string[], rt: Runtime): void {
   const { id, action } = parseGrantArgs('revoke', args);
-  const realStore = realStoreOf(rt, id);
+  const realStore = storeWith(id, rt.env);
   withLock(storeLock(realStore), () => {
     const grants = readMap(realStore, 'grants.json');
     const extGrants = Object.hasOwn(grants, id) ? grants[id]! : {};

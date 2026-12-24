@@ -8,7 +8,7 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { program } from '@cedarloom/shared/git';
 import type { RepositoryProvider, Ruleset } from '@cedarloom/contracts/tracker';
-import { rulesCovering } from '@cedarloom/contracts/tracker-rules';
+import { refWarnings } from '@cedarloom/contracts/tracker-rules';
 import { resolveConfig } from '@cedarloom/config/config';
 import { hosted, hostProgram, runner } from '@cedarloom/providers/registry';
 import { REPO_NAME } from '@cedarloom/contracts/names';
@@ -17,19 +17,10 @@ import { help } from '@cedarloom/shared/help';
 // What GitHub says about the repository; stable: whether the branch exists; tag: the newest release's tag, none where nothing releases.
 export type Facts = { repo: string; admin: boolean; defaultBranch: string; rulesets: Ruleset[]; stable: boolean; tag?: string | undefined };
 
-export function warnings(facts: Facts): string[] {
-  const found: string[] = [];
-  if (facts.admin) found.push(`Your gh login is an admin of ${facts.repo}: a session under it can change settings, rulesets and protected refs that the guard does not recognize. Give agents a login with write access.`);
-  if (facts.tag !== undefined) {
-    const types = rulesCovering(facts.rulesets, facts.defaultBranch, 'tag', `refs/tags/${facts.tag}`);
-    if (!types.has('deletion') || !types.has('update')) found.push(`No active ruleset of ${facts.repo} blocks deleting and moving the release tag ${facts.tag}: add a tag ruleset with "Restrict deletions" and "Restrict updates".`);
-  }
-  if (facts.stable) {
-    const types = rulesCovering(facts.rulesets, facts.defaultBranch, 'branch', 'refs/heads/stable');
-    if (!types.has('deletion') || !types.has('non_fast_forward')) found.push(`No active ruleset of ${facts.repo} blocks force pushes to and deletion of the branch stable: add a branch ruleset with "Restrict deletions" and "Block force pushes".`);
-  }
-  return found;
-}
+export const warnings = (facts: Facts): string[] => [
+  ...(facts.admin ? [`Your gh login is an admin of ${facts.repo}: a session under it can change settings, rulesets and protected refs that the guard does not recognize. Give agents a login with write access.`] : []),
+  ...Object.values(refWarnings(facts)),
+];
 
 // One warning per experimental provider of a resolved config.
 const providerWarnings = ({ providers, experimental }: { providers: Record<string, string>; experimental: string[] }) =>

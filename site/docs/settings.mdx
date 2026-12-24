@@ -256,11 +256,10 @@ The account-usage check reads each agent a candidate of the run's role names, wi
 | Codex | `codex-auth list --json --skip-api`, when `codex-auth` is on the PATH; else `account/rateLimits/read` through `codex app-server` | every `codex-auth` account, else the signed-in one |
 | Antigravity | `agy usage --json` and `agy models` | the signed-in account; each model group's windows count for the models it lists |
 
-To use several Claude accounts, install the cswap extension and set its accounts provider:
+To use several Claude accounts, turn on the [cswap extension](extensions.mdx#extensions-that-ship-with-cedarloom) and set its accounts provider:
 
 ```sh
-cedarloom ext add cswap
-cedarloom ext approve cswap
+cedarloom config set features.cswap true
 cedarloom config set accounts.claude cswap/cswap
 ```
 

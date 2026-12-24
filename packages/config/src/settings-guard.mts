@@ -45,8 +45,8 @@ export const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
 // featureDetails gives them; parts: the sub switches of what the watcher starts by itself with the feature on, each off by default
 // (bench.auto: its leftover and new-model bench runs; scoring.auto: its leftover scoring batches); the schema's features are the ones that call none (.github/scripts/skills-doc.mjs checks it). A project
 // config may turn a feature on, never off: a cloned repository must not weaken a check or what the owner set on this machine. A feature
-// that calls a model spends this machine's usage: only the user or local config sets it; a userOnly one, kaizen, which files issues
-// from this machine, only the user config.
+// that calls a model spends this machine's usage: only the user or local config sets it; one with userOnly, what it does on this
+// machine, only the user config. cswap and ponytail switch the extensions that ship with CedarLoom (packages/extensions/src/built-in.mts).
 export const FEATURES = {
   rules: { default: true, model: false },
   guard: { default: true, model: false },
@@ -54,7 +54,9 @@ export const FEATURES = {
   scores: { default: true, model: false },
   judge: { default: false, model: true, parts: ['scoring.auto'] },
   bench: { default: false, model: true, parts: ['bench.auto'] },
-  kaizen: { default: false, model: true, userOnly: true },
+  kaizen: { default: false, model: true, userOnly: 'files issues' },
+  cswap: { default: false, model: false, userOnly: 'runs an extension' },
+  ponytail: { default: false, model: false, userOnly: 'runs an extension' },
 };
 // How a session starts: here (the user answers its questions) or away.
 const MODES = ['here', 'away'];
@@ -83,6 +85,9 @@ export const FEATURE_SOURCES = Object.keys(FEATURES).map((k) => `features.${k}`)
 export const LABEL_SOURCES = LABEL_ROLES.map((r) => `labels.${r}`);
 export const GUARD_EFFECTS: Record<string, Effect[]> = { 'features.guard': ['security'], 'features.rules': ['security'], 'features.kaizen': ['security'], labels: ['security'], dispatchWorkflows: ['security'] };
 
+// What a feature only the user config sets does on this machine, else undefined.
+const userOnly = (key: string) => (FEATURES as Record<string, { userOnly?: string }>)[key]?.userOnly;
+
 // The errors of features.
 export function featureErrors(section: Record<string, unknown>, prefix: string, layer: Layer, ignored?: string[]): string[] {
   const found: string[] = [];
@@ -93,7 +98,7 @@ export function featureErrors(section: Record<string, unknown>, prefix: string, 
     if (bad.length || !isObject(features)) found.push(...bad);
     else for (const [key, on] of entries(features).filter(([k]) => Object.hasOwn(FEATURES, k))) {
       if (typeof on !== 'boolean') found.push(`${prefix}features.${key}: must be true or false`);
-      else if (layer !== 'user' && 'userOnly' in FEATURES[key as keyof Features]) found.push(`${prefix}features.${key}: only the user config may set it, as it files issues from this machine`);
+      else if (layer !== 'user' && userOnly(key)) found.push(`${prefix}features.${key}: only the user config may set it, as it ${userOnly(key)} on this machine`);
       else if (layer === 'project' && FEATURES[key as keyof Features].model) found.push(`features.${key}: a project config may not set it, as it spends this machine's usage; set it in the user or local config`);
       else if (layer === 'project' && !on) found.push(`features.${key}: a project config may only turn a feature on; turn it off in the user or local config`);
     }
@@ -121,8 +126,8 @@ export function resolveGuard({ found, owners }: Layers): GuardSettings {
 export const guardForms = (d: GuardSettings): Record<string, Schema> => ({
   features: inCode('the layer that sets a feature decides, and features.improve is named and ignored', fields(Object.fromEntries(Object.entries(FEATURES).map(([name, f]) => [name, {
     ...bool(`The ${name} feature.`, f.default),
-    'x-scopes': ['user', ...('userOnly' in f ? [] : ['owner', 'local']), ...(f.model ? [] : ['project'])],
-    ...(f.model ? {} : { 'x-on-only': true }),
+    'x-scopes': ['user', ...('userOnly' in f ? [] : ['owner', 'local', ...(f.model ? [] : ['project'])])],
+    ...(f.model || 'userOnly' in f ? {} : { 'x-on-only': true }),
     ...(GUARD_EFFECTS[`features.${name}`] ? { 'x-effect': GUARD_EFFECTS[`features.${name}`] } : {}),
   }])), 'The hooks and features, each on or off.')),
   mode: { enum: [...MODES], default: d.mode, description: 'How a session starts: here (you answer its questions) or away.' },
@@ -160,7 +165,7 @@ export function ownersOf(env: Env): OwnerLabels {
 // what steers its sessions; the keys with an effect (config-schema.mts) but models, monitor, rules (a rules file only adds instructions) and the flows a session picks. The guard refuses a session's cedarloom
 // config set of one, or of a key above one, in the user, owner and local scopes (packages/guard/src/cedarloom.mts); a project config, a file
 // the owner merges unless actions.trustPaths passes it (packages/contracts/src/owner-paths.mts), may change them only through a pull request. The watcher notes each change.
-const OWNER_SETTINGS = ['guard', 'needsHuman', 'levels', 'actions', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'branchRules', 'resumeOnReply', 'stacks', 'sensitivePaths', 'generated', 'ownerPaths', 'dispatchWorkflows', 'reviewFindings', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'flow.gates', 'flow.points'];
+const OWNER_SETTINGS = ['guard', 'needsHuman', 'levels', 'actions', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'branchRules', 'resumeOnReply', 'stacks', 'sensitivePaths', 'generated', 'ownerPaths', 'dispatchWorkflows', 'reviewFindings', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'features.cswap', 'features.ponytail', 'flow.gates', 'flow.points'];
 const OWNER_PATHS = OWNER_SETTINGS.map((s) => s.split('.'));
 // A path below a repos or owners entry, from its first repository-level key: a repository name may hold dots.
 export function settingPath(path: string[]): string[] {

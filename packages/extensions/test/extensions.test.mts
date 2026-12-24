@@ -41,6 +41,9 @@ function runExt(env: NodeJS.ProcessEnv, ...args: string[]) {
   return spawnSync(process.execPath, [EXT, ...args], { env, encoding: 'utf8' });
 }
 
+// The rows of ext list --json without the extensions that ship with CedarLoom.
+const outside = (stdout: string) => JSON.parse(stdout).filter((row: { builtIn?: true }) => !row.builtIn);
+
 function initRepo(dir: string) {
   mkdirSync(dir, { recursive: true });
   git(dir, 'init', '-q', '-b', 'main');
@@ -345,13 +348,10 @@ test('ext list json', (t) => {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const { env } = makeEnv(root);
 
-  // Empty store returns [] in JSON and No extensions. in text, without creating the store folder.
+  // A missing store lists the built-in extensions, each off.
   const emptyJson = runExt(env, 'list', '--json');
   assert.equal(emptyJson.status, 0, emptyJson.stderr);
-  assert.deepEqual(JSON.parse(emptyJson.stdout), []);
-  const emptyText = runExt(env, 'list');
-  assert.equal(emptyText.status, 0, emptyText.stderr);
-  assert.equal(emptyText.stdout.trim(), 'No extensions.');
+  assert.deepEqual(JSON.parse(emptyJson.stdout).map((r: Record<string, unknown>) => [r['id'], r['builtIn'], r['approved']]), [['cswap', true, false], ['ponytail', true, false]]);
 
   const repoB = join(root, 'repo-b');
   initRepo(repoB);
@@ -382,15 +382,15 @@ test('ext list json', (t) => {
 
   const listed = runExt(env, 'list', '--json');
   assert.equal(listed.status, 0, listed.stderr);
-  assert.deepEqual(JSON.parse(listed.stdout), [
+  assert.deepEqual(outside(listed.stdout), [
     {
       id: 'alpha-ext',
       version: '1.3.0',
       source: urlA,
       commit: commitA,
       approved: false,
-      catalog: 'unlisted',
       contributions: { commands: ['fetch'], views: ['board'] },
+      accounts: [],
       views: [{ name: 'board', kind: 'list', command: 'fetch' }],
       actions: [],
       settings: [],
@@ -401,8 +401,8 @@ test('ext list json', (t) => {
       source: urlB,
       commit: commitB,
       approved: false,
-      catalog: 'unlisted',
       contributions: { commands: ['run'] },
+      accounts: [],
       views: [],
       actions: [],
       settings: [],
@@ -446,6 +446,40 @@ test('ext remove', (t) => {
   assert.equal(existsSync(join(store, 'orphan-ext')), false);
 });
 
+test('a built-in extension takes the place of a copy installed under its id and keeps its settings, and none installs under one', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-built-in-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env, store } = makeEnv(root, { XDG_CONFIG_HOME: join(root, 'config') });
+  const repo = join(root, 'repo');
+  initRepo(repo);
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(validManifest({ id: 'cswap' })));
+  const commit = commitAll(repo, 'init');
+  const source = pathToFileURL(repo).href;
+
+  for (const args of [['add', source], ['add', source, '--id', 'cswap'], ['add', 'cswap'], ['approve', 'cswap', '--confirm', 'cswap'], ['update', 'cswap']]) {
+    const refused = runExt(env, ...args);
+    assert.equal(refused.status, 1, args.join(' '));
+    assert.match(refused.stderr, /cswap ships with CedarLoom/, args.join(' '));
+  }
+  assert.equal(existsSync(join(store, 'cswap')), false);
+
+  // The store as an install and approval of the id left it before the extension shipped with CedarLoom.
+  mkdirSync(join(store, 'cswap'), { recursive: true });
+  writeFileSync(join(store, 'extensions.json'), JSON.stringify({ cswap: { source, commit, approved: true, approvedCommit: commit, added: '2026-01-01T00:00:00.000Z', manifest: validManifest({ id: 'cswap' }) } }));
+  writeFileSync(join(store, 'settings.json'), JSON.stringify({ cswap: { 'weekly-limit': 80 } }));
+  const row = () => JSON.parse(runExt(env, 'list', '--json').stdout).find((r: { id: string }) => r.id === 'cswap');
+  const setting = () => row().settings.find((s: { name: string }) => s.name === 'weekly-limit').value;
+  assert.deepEqual([row().builtIn, row().approved, row().replaces, setting()], [true, false, source, 80]);
+  const run = runExt(env, 'run', 'cswap', 'status');
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /cswap is off/);
+
+  assert.equal(runExt(env, 'remove', 'cswap').status, 0);
+  assert.equal(existsSync(join(store, 'cswap')), false);
+  assert.deepEqual([row().replaces, setting()], [undefined, 80]);
+  assert.equal(runExt(env, 'remove', 'cswap').status, 1);
+});
+
 async function invokeExt(argv: string[], opts: ExtOptions = {}) {
   let stdout = '';
   let stderr = '';
@@ -480,13 +514,11 @@ test('ext approve needs the typed id', async (t) => {
   const { env, store } = makeEnv(root);
   assert.equal(runExt(env, 'add', repoUrl).status, 0);
 
-  // 1. --yes is refused for an unlisted extension, and the summary escapes control and bidi chars in argv.
-  const yesRes = await invokeExt(['approve', 'sample-ext', '--yes'], { env, isTTY: false });
-  assert.equal(yesRes.status, 2);
-  assert.match(yesRes.stderr, /not in the approved catalog/);
+  // 1. Without the typed id nothing is approved, and the summary escapes control and bidi chars in argv.
+  const yesRes = await invokeExt(['approve', 'sample-ext'], { env, isTTY: false });
+  assert.equal(yesRes.status, 1);
   assert.match(yesRes.stdout, new RegExp(`Source: .*repo-unlisted`));
   assert.match(yesRes.stdout, new RegExp(`Commit: ${commit}`));
-  assert.match(yesRes.stdout, /Catalog: NOT in approved catalog/);
   assert.match(yesRes.stdout, /WARNING:/);
   assert.match(yesRes.stdout, /commands: status/);
   assert.match(yesRes.stdout, /views: overview/);
@@ -544,116 +576,21 @@ test('ext approve needs the typed id', async (t) => {
 
   const listed = await invokeExt(['list', '--json'], { env });
   assert.equal(listed.status, 0);
-  assert.equal(JSON.parse(listed.stdout)[0].approved, true);
-  assert.equal(JSON.parse(listed.stdout)[0].catalog, 'unlisted');
+  assert.equal(outside(listed.stdout)[0].approved, true);
 
   // 5. Missing/mismatched approvedCommit fails closed in ext list.
   const forged = JSON.parse(readFileSync(recordsFile, 'utf8'));
   forged['sample-ext'].approvedCommit = '0'.repeat(40);
   writeFileSync(recordsFile, JSON.stringify(forged, null, 2));
   const listedForged = await invokeExt(['list', '--json'], { env });
-  assert.equal(JSON.parse(listedForged.stdout)[0].approved, false);
+  assert.equal(outside(listedForged.stdout)[0].approved, false);
 
-  // 6. --confirm <id> approves an unlisted extension, and a catalog entry with a different repo URL is treated as unlisted.
+  // 6. --confirm <id> approves it without a terminal.
   const { env: env2, store: store2 } = makeEnv(join(root, 'state-confirm'));
   assert.equal(runExt(env2, 'add', repoUrl).status, 0);
-  const diffRepoCatalog = join(root, 'diff-repo-catalog.json');
-  writeFileSync(diffRepoCatalog, JSON.stringify({
-    extensions: [{ id: 'sample-ext', repository: 'https://other.invalid/repo.git', commit }],
-  }));
-  const diffRepoYes = await invokeExt(['approve', 'sample-ext', '--yes'], { env: env2, catalogFile: diffRepoCatalog });
-  assert.equal(diffRepoYes.status, 2);
-  const confirmOk = await invokeExt(['approve', '--confirm', 'sample-ext', 'sample-ext', '--commit', commit], { env: env2, catalogFile: diffRepoCatalog });
+  const confirmOk = await invokeExt(['approve', '--confirm', 'sample-ext', 'sample-ext', '--commit', commit], { env: env2 });
   assert.equal(confirmOk.status, 0, confirmOk.stderr);
   assert.equal(JSON.parse(readFileSync(join(store2, 'extensions.json'), 'utf8'))['sample-ext'].approved, true);
-});
-
-test('ext approve catalog entry', async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-catalog-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-
-  const repo = join(root, 'repo-cat');
-  initRepo(repo);
-  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(validManifest({ version: '1.0.0' }), null, 2));
-  const v1 = commitAll(repo, 'v1');
-  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(validManifest({ version: '2.0.0' }), null, 2));
-  const v2 = commitAll(repo, 'v2');
-  const repoUrl = pathToFileURL(repo).href;
-
-  const catalogFile = join(root, 'catalog.json');
-  writeFileSync(catalogFile, JSON.stringify({
-    '//': 'test catalog',
-    extensions: [
-      { id: 'sample-ext', repository: repoUrl, commit: v1, description: 'Approved sample extension.' },
-    ],
-  }, null, 2));
-
-  // 1. ext list --catalog --json and text read the catalog.
-  const { env, store } = makeEnv(join(root, 's1'));
-  const catJson = await invokeExt(['list', '--catalog', '--json'], { env, catalogFile });
-  assert.equal(catJson.status, 0, catJson.stderr);
-  assert.deepEqual(JSON.parse(catJson.stdout), [
-    { id: 'sample-ext', repository: repoUrl, commit: v1, description: 'Approved sample extension.' },
-  ]);
-  const catText = await invokeExt(['list', '--catalog'], { env, catalogFile });
-  assert.equal(catText.status, 0, catText.stderr);
-  assert.match(catText.stdout, new RegExp(`sample-ext ${v1} `));
-  assert.match(catText.stdout, /Approved sample extension\./);
-
-  // 2. ext add <catalog id> pins the catalog commit (v1, not HEAD v2) and approves with --yes.
-  const added = await invokeExt(['add', 'sample-ext'], { env, catalogFile });
-  assert.equal(added.status, 0, added.stderr);
-  const listed = await invokeExt(['list', '--json'], { env, catalogFile });
-  assert.equal(listed.status, 0);
-  const row = JSON.parse(listed.stdout)[0];
-  assert.equal(row.commit, v1);
-  assert.equal(row.approved, false);
-  assert.equal(row.catalog, 'match');
-
-  const yesOk = await invokeExt(['approve', 'sample-ext', '--yes'], { env, catalogFile, isTTY: false });
-  assert.equal(yesOk.status, 0, yesOk.stderr);
-  assert.match(yesOk.stdout, /Catalog: approved catalog match/);
-  assert.equal(JSON.parse(readFileSync(join(store, 'extensions.json'), 'utf8'))['sample-ext'].approved, true);
-
-  // 3. Interactive y approves a catalog match on a TTY; EOF cancels.
-  const { env: envTty, store: storeTty } = makeEnv(join(root, 's2'));
-  assert.equal((await invokeExt(['add', 'sample-ext'], { env: envTty, catalogFile })).status, 0);
-  assert.equal((await invokeExt(['approve', 'sample-ext'], { env: envTty, catalogFile, isTTY: true, stdin: Readable.from([]) })).status, 1);
-  const yOk = await invokeExt(['approve', 'sample-ext'], { env: envTty, catalogFile, isTTY: true, stdin: Readable.from(['y\n']) });
-  assert.equal(yOk.status, 0, yOk.stderr);
-  assert.equal(JSON.parse(readFileSync(join(storeTty, 'extensions.json'), 'utf8'))['sample-ext'].approved, true);
-
-  // 4. Same catalog repo at a different commit (v2) is 'different-commit' and refuses --yes.
-  const { env: envV2 } = makeEnv(join(root, 's3'));
-  assert.equal((await invokeExt(['add', 'sample-ext', '--commit', v2], { env: envV2, catalogFile })).status, 0);
-  const v2List = JSON.parse((await invokeExt(['list', '--json'], { env: envV2, catalogFile })).stdout);
-  assert.equal(v2List[0].catalog, 'different-commit');
-  assert.equal((await invokeExt(['approve', 'sample-ext', '--yes'], { env: envV2, catalogFile })).status, 2);
-  assert.equal((await invokeExt(['approve', 'sample-ext', '--confirm', 'sample-ext'], { env: envV2, catalogFile })).status, 0);
-
-  // 5. Catalog entry whose id does not match manifest.id is refused at add.
-  const mismatchCatalog = join(root, 'mismatch-catalog.json');
-  writeFileSync(mismatchCatalog, JSON.stringify({
-    extensions: [{ id: 'other-id', repository: repoUrl, commit: v1 }],
-  }));
-  const { env: envMismatch, store: storeMismatch } = makeEnv(join(root, 's4'));
-  const misRes = await invokeExt(['add', 'other-id'], { env: envMismatch, catalogFile: mismatchCatalog });
-  assert.equal(misRes.status, 1);
-  assert.match(misRes.stderr, /does not match expected other-id/);
-  assert.equal(existsSync(join(storeMismatch, 'sample-ext')), false);
-
-  // 6. Corrupt / invalid catalog fails closed on list, add, and approve.
-  for (const [label, body] of [
-    ['bad-json', '{bad'],
-    ['unknown-key', JSON.stringify({ extensions: [], extra: true })],
-    ['bad-sha', JSON.stringify({ extensions: [{ id: 'sample-ext', repository: repoUrl, commit: 'abc' }] })],
-    ['dup-id', JSON.stringify({ extensions: [{ id: 'sample-ext', repository: repoUrl, commit: v1 }, { id: 'sample-ext', repository: repoUrl, commit: v2 }] })],
-  ] as [string, string][]) {
-    const badFile = join(root, `bad-${label}.json`);
-    writeFileSync(badFile, body);
-    assert.equal((await invokeExt(['list', '--catalog'], { env, catalogFile: badFile })).status, 1, label);
-    assert.equal((await invokeExt(['approve', 'sample-ext', '--yes'], { env, catalogFile: badFile })).status, 1, label);
-  }
 });
 
 test('ext update needs approval again', async (t) => {
@@ -741,7 +678,7 @@ test('ext grant lets the app run an action without asking until the extension ch
   const v1 = commitAll(repo, 'v1');
   assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
   const granted = async () =>
-    Object.fromEntries(JSON.parse((await invokeExt(['list', '--json'], { env })).stdout)[0].actions.map((a: { name: string; granted: boolean }) => [a.name, a.granted]));
+    Object.fromEntries(outside((await invokeExt(['list', '--json'], { env })).stdout)[0].actions.map((a: { name: string; granted: boolean }) => [a.name, a.granted]));
 
   // No grant before the extension is approved, and none on approval.
   assert.equal((await invokeExt(['grant', 'sample-ext', 'refresh'], { env })).status, 1);
@@ -1512,7 +1449,7 @@ test('ext set checks the schema', async (t) => {
   // Before setting, ext list --json includes views, actions, and settings without value.
   const beforeList = await invokeExt(['list', '--json'], { env });
   assert.equal(beforeList.status, 0, beforeList.stderr);
-  const [beforeRow] = JSON.parse(beforeList.stdout);
+  const [beforeRow] = outside(beforeList.stdout);
   assert.deepEqual(beforeRow.views, [{ name: 'overview', kind: 'table', command: 'status' }]);
   assert.deepEqual(beforeRow.actions, [{ name: 'refresh', description: 'Refresh view.', view: 'overview', granted: false }]);
   assert.equal(beforeRow.settings.length, 2);
@@ -1550,7 +1487,7 @@ test('ext set checks the schema', async (t) => {
 
   const afterList = await invokeExt(['list', '--json'], { env });
   assert.equal(afterList.status, 0, afterList.stderr);
-  const [afterRow] = JSON.parse(afterList.stdout);
+  const [afterRow] = outside(afterList.stdout);
   assert.equal(afterRow.settings[0].value, 30);
   assert.equal(afterRow.settings[1].value, -5);
 
@@ -1736,7 +1673,7 @@ test('action input in the manifest', async (t) => {
 
   const listed = await invokeExt(['list', '--json'], { env });
   assert.equal(listed.status, 0, listed.stderr);
-  const [row] = JSON.parse(listed.stdout);
+  const [row] = outside(listed.stdout);
   assert.deepEqual(row.actions, [
     { name: 'set-limit', description: 'Set account limit.', view: 'accounts', input: inputSchema, granted: false },
     { name: 'refresh', description: 'Refresh.', view: 'accounts', granted: false },
@@ -1885,7 +1822,7 @@ test('extension row action manifest', async (t) => {
   assert.equal(added.status, 0, added.stderr);
   const listed = await invokeExt(['list', '--json'], { env });
   assert.equal(listed.status, 0, listed.stderr);
-  assert.deepEqual(JSON.parse(listed.stdout)[0].actions, [
+  assert.deepEqual(outside(listed.stdout)[0].actions, [
     { name: 'use', description: 'Use this account.', view: 'accounts', row: 'Account', granted: false },
     { name: 'set-limit', description: 'Set its limit.', view: 'accounts', row: 'Account', input: percent, granted: false },
   ]);
@@ -2004,7 +1941,7 @@ test('extension UI slots and when filters in manifest, list, and approve', async
 
   const listed = await invokeExt(['list', '--json'], { env });
   assert.equal(listed.status, 0, listed.stderr);
-  const [entry] = JSON.parse(listed.stdout);
+  const [entry] = outside(listed.stdout);
   assert.deepEqual(entry.views, [
     { name: 'pool-stat', kind: 'stat', command: 'summary', slot: 'accounts.header' },
     { name: 'switches', kind: 'table', command: 'history', slot: 'accounts.section' },
@@ -2437,7 +2374,7 @@ test('corrupt grants.json: ext list still lists the extensions with no action gr
     assert.match(listed.stderr, /grants\.json/);
     assert.match(listed.stdout, /sample-ext/);
   }
-  const rows = JSON.parse((await invokeExt(['list', '--json'], { env })).stdout);
+  const rows = outside((await invokeExt(['list', '--json'], { env })).stdout);
   assert.deepEqual(rows[0].actions.map((a: { granted: boolean }) => a.granted), [false]);
   for (const args of [['grant', 'sample-ext', 'refresh'], ['revoke', 'sample-ext', 'refresh'], ['update', 'sample-ext'], ['remove', 'sample-ext']]) {
     assert.equal((await invokeExt(args, { env })).status, 1, args.join(' '));
