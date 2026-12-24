@@ -8158,6 +8158,7 @@ export interface components {
           scorers: string[];
           tokens: number;
         }[];
+        unreadable?: string[];
         tokens?: number;
         error?: string;
       }[];
@@ -8170,6 +8171,7 @@ export interface components {
         scorers: string[];
         tokens: number;
       }[];
+      unreadable: string[];
       tokens: number;
     };
     ImprovementsInput: {
@@ -12564,6 +12566,7 @@ export interface components {
           scorers: string[];
           tokens: number;
         }[];
+        unreadable?: string[];
         tokens?: number;
         error?: string;
       }[];
@@ -12576,6 +12579,7 @@ export interface components {
         scorers: string[];
         tokens: number;
       }[];
+      unreadable: string[];
       tokens: number;
     };
     Improvements: {

@@ -32,7 +32,7 @@ test('cli: score one task dry run prints the task\'s jobs, their scorers and the
   const { run, calls } = scoring();
   const out = run('score', 'acme/app#7', '--dry-run', '--json');
   assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout), { task: 'acme/app#7', jobs: [{ job: 'b1', scorers: ['tiny'], tokens: 125 }, { job: 'b2', scorers: ['tiny'], tokens: 125 }, { job: 'f1', scorers: ['tiny'], tokens: 125 }], tokens: 375 });
+  assert.deepEqual(JSON.parse(out.stdout), { task: 'acme/app#7', jobs: [{ job: 'b1', scorers: ['tiny'], tokens: 125 }, { job: 'b2', scorers: ['tiny'], tokens: 125 }, { job: 'f1', scorers: ['tiny'], tokens: 125 }], unreadable: [], tokens: 375 });
   assert.equal(calls(), 0);
 });
 
