@@ -31,6 +31,8 @@ const head = '{"target":{"oid":"' + 'd'.repeat(40) + '","statusCheckRollup":{"st
 const calls = join(root, 'gh.log');
 // While these files are there, issue 4 has no risk label and a body without the ready form.
 const unclassed = join(root, 'unclassed'), thin = join(root, 'thin');
+// While this file is there, the open issue 2 blocks issue 4.
+const blocked = join(root, 'blocked');
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 input=$(cat)
 echo "$*" >> '${calls}'
@@ -52,6 +54,7 @@ case "$*" in
   *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
+  *issues/4/dependencies/*) if [ -e '${blocked}' ]; then printf 'HTTP/2.0 200 OK\\n\\n1\\n{"number":2,"state":"OPEN","repo":"o/a"}\\n'; fi ;;
   *"/comments --jq"* | *"/comments --paginate"* | */dependencies/*) ;;
   "api repos/o/a/issues/2 "*) echo '{"number":2,"title":"Issue 2","state":"OPEN","labels":[{"name":"cl:ready-for-agent"},{"name":"cl:risk:elevated"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 2","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/2"}' ;;
   "api repos/o/a/issues/4 "*) echo '{"number":4,"title":"Issue 4","state":"OPEN","labels":[{"name":"cl:ready-for-agent"}'"$risk4"'],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 4","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/4"}' ;;
@@ -281,6 +284,17 @@ test('batch chain: a done link of a chain goes on with its batch where its first
   const sent = readFileSync(calls, 'utf8').split('\n');
   assert.ok(sent.includes('api -X POST repos/o/a/issues/4/labels -f labels[]=cl:needs-human'), 'the batch issue the split left goes to the owner');
   assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.batch]), [[6, null]]);
+  stopAll();
+}));
+
+test('batch chain: a batch issue that the run\'s own issue blocks goes on with it to the next run', () => withOrigin(() => {
+  configure({ host: { maxWorkers: 3 }, repo: {} }, false);
+  writeFileSync(blocked, '');
+  try {
+    const parent = shapeEnded(2, undefined, undefined, { issues: [4], hardFiles: 100 });
+    run();
+    assert.deepEqual(openFlowRuns().filter((r) => r.parentRunId === parent).map((r) => [r.issue, r.batch?.issues]), [[2, [4]]]);
+  } finally { rmSync(blocked); }
   stopAll();
 }));
 

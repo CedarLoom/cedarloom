@@ -58,7 +58,7 @@ export function followChains(repo: string, clone: () => string, base: string, cf
         if (typeof read === 'string') { note(poll, `${repo}#${m.number}`, `not carried to the ${next} run after flow run ${parent.runId}: ${read}`, 'warn'); continue; }
         const risk = taskRisk(repo, read.labels.map((l) => l.name));
         let held: string | null = risk === 'critical' ? 'it is critical now' : null;
-        if (held === null) try { held = linkHold(repo, m.number, read, cfg, labels.deferred, linkRisk(repo, read, parent)); } catch (e) { held = `its blockers not read: ${message(e)}`; }
+        if (held === null) try { held = linkHold(repo, m.number, read, cfg, labels.deferred, linkRisk(repo, read, parent), [own, ...carried.map((c) => c.number)]); } catch (e) { held = `its blockers not read: ${message(e)}`; }
         if (held !== null) { note(poll, `${repo}#${m.number}`, `not carried to the ${next} run after flow run ${parent.runId}: ${held}`, 'warn'); continue; }
         carried.push({ number: m.number, title: read.title, body: read.body, risk });
       }
@@ -134,10 +134,10 @@ function linkRefusal(repo: string, n: number, own: number, since: string, labels
   return item;
 }
 // Why issue n of repo, as read now, waits for its chain's next run as a ready issue waits for its start: deferred, an open blocker, or
-// the owner's ready.before step; null where it may start.
-function linkHold(repo: string, n: number, item: Item, cfg: Config, deferred: string, risk: Risk): string | null {
+// the owner's ready.before step; null where it may start. batch: the issues of repo its run builds with it, which block nothing.
+function linkHold(repo: string, n: number, item: Item, cfg: Config, deferred: string, risk: Risk, batch: number[] = []): string | null {
   if (item.labels.some((l) => sameLabel(l.name, deferred))) return `it is on hold (${deferred})`;
-  const blockers = openBlockers(repo, n);
+  const blockers = openBlockers(repo, n).filter((b) => !batch.some((m) => b.toLowerCase() === `${repo}#${m}`.toLowerCase()));
   if (blockers.length) return `blocked by ${blockers.join(', ')}`;
   const branch = branchOf(branchStem(null, n), item.title, item.labels.map((l) => l.name));
   return readyHold(cfg.flow.points.ready.before, { repo, issue: n, title: item.title, labels: item.labels.map((l) => l.name), risk, branch });
