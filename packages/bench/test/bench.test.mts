@@ -1404,6 +1404,12 @@ test('bench promote: the cheapest configuration not significantly worse than the
   ]);
   assert.deepEqual([elevated.pick, elevated.decided, elevated.undecided, elevated.k], ['claude/sonnet/high/full', true, null, null]);
   assert.deepEqual(elevated.changes, [{ scope: 'user', key: 'models.build.elevated', current: [{ agent: 'claude', model: 'opus', effort: 'high' }], value: [{ agent: 'claude', model: 'sonnet', effort: 'high' }] }]);
+  // Sonnet's tokens unread, it may be the cheaper one, so nothing is decided; a crash that used none leaves its cost known.
+  const [unread] = promote([...heldoutRuns(opus, all, { tokens: 5000 }), ...heldoutRuns(sonnet, all, { tokens: 0 })], promoteSuite(8), 'acme/widget', now([opus]));
+  assert.deepEqual([unread!.pick, unread!.undecided, unread!.changes], ['claude/opus/high/full', 'cheaper', []]);
+  const crash = { ...heldoutRuns(sonnet, [0], { tokens: 0 })[0]!, solved: false, error: 'exit 1', failure: 'crash' as const };
+  const [crashed] = promote([...runs, crash], promoteSuite(8), 'acme/widget', now([opus]));
+  assert.equal(crashed!.configurations.find((c) => c.configuration === 'claude/sonnet/high/full')!.tokensPerSolved, 1000);
   // critical: on 100 tasks the cheaper Haiku is 0.01 below Opus with a 95% interval of about 0.047 either side, too wide to clear
   // MARGIN; k 2 grows to 3 to narrow it to 0.04. No change is suggested while undecided.
   const best = [...Array(78).fill(1), ...Array(10).fill(0.5), ...Array(12).fill(1)];

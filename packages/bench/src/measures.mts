@@ -22,8 +22,9 @@ export function scoreOf(r: Run, owner: Owner): Score | null {
   return r.judge === undefined ? null : { value: r.judge.score, by: 'judge', reason: r.judge.reason };
 }
 
-// Its list-price dollars; null where one of its models has no price or its cost was not read.
-export const usdOf = (r: Run): number | null => (r.spend ?? []).reduce<number | null>((n, s) => (n === null || s.usd === null ? null : n + s.usd), r.spend === undefined ? null : 0);
+// Its list-price dollars; null where one of its models has no price or its cost was not read, 0 for a crash
+// that used no token.
+export const usdOf = (r: Run): number | null => (r.spend ?? []).reduce<number | null>((n, s) => (n === null || s.usd === null ? null : n + s.usd), r.spend === undefined && tokensOf(r) !== 0 ? null : 0);
 
 // The checks that passed at the task's start and fail now; null where they were not run or read.
 export const brokenOf = (r: Run): number | null => (r.before === undefined || r.before.length !== r.checks.length ? null : r.checks.filter((code, i) => r.before![i] && code !== 0).length);
@@ -145,6 +146,8 @@ function rowFor(measure: Measure, tries: Map<string, Tried[]>): Row {
   if (join === 'median' || join === 'slowest') return { ...base, best, verdict: null, more: null };
   const others = ranked.slice(1).map((s) => ({ setup: s.setup, ...apart(parts.get(first.setup)!, parts.get(s.setup)!, better) })), open = others.filter((o) => o.result === 'open');
   if (best === null || others.some((o) => o.result === 'lost')) return { ...base, best: null, verdict: 'close', more: null };
+  // A setup that solved a task but has no value may be the better one.
+  if (setups.some((s) => s.value === null && tries.get(s.setup)!.some((t) => t.r.solved))) return { ...base, best, verdict: 'close', more: null };
   if (!open.length) return { ...base, best, verdict: 'clear', more: null };
   const own = tries.get(first.setup)!, tasks = parts.get(first.setup)!.size, k = own.length / tasks;
   const wanted = open.some((o) => o.factor === null) ? null : Math.ceil(k * Math.max(...open.map((o) => o.factor!)));
