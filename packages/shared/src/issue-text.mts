@@ -35,6 +35,74 @@ export const doneItems = (body: string): string[] => {
   }, []);
 };
 
+// The lines of a body GitHub shows as text: none of a fenced block or an HTML comment, read line by line as CommonMark reads them. A block
+// ends with the list item it stands in, so at a line indented less than that item's text; a comment that opens within a line and does not
+// close there is text. In doubt a line shows: one hidden too much is a held row nobody sees.
+const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const MARKER = / {0,3}(?:[-*+]|\d{1,9}[.)])(?: +|$)/y;
+function shownLines(body: string): string[] {
+  const out: string[] = [];
+  // items: the column the text of each open list item starts at, the innermost last.
+  const items: number[] = [];
+  let fence: string | null = null, comment = false;
+  for (const line of body.replace(/\r\n?/g, '\n').replaceAll('\t', '    ').split('\n')) {
+    const at = line.search(/\S/);
+    if (at >= 0 && at < (items.at(-1) ?? 0)) { fence = null; comment = false; }
+    while (at >= 0 && at < (items.at(-1) ?? 0)) items.pop();
+    let start = items.at(-1) ?? 0, from = 0;
+    if (comment) {
+      const end = line.indexOf('-->');
+      if (end < 0) continue;
+      comment = false;
+      from = end + 3;
+    } else if (fence === null) {
+      for (MARKER.lastIndex = start; MARKER.test(line); MARKER.lastIndex = start) items.push(start = MARKER.lastIndex);
+    }
+    const [, mark, rest = ''] = FENCE.exec(line.slice(start)) ?? [];
+    if (fence !== null) {
+      if (mark !== undefined && mark[0] === fence[0] && mark.length >= fence.length && !rest.trim()) fence = null;
+      continue;
+    }
+    if (from === 0 && mark !== undefined && !(mark[0] === '`' && rest.includes('`'))) { fence = mark; continue; }
+    // Comments are looked for outside code spans, whose ends are backtick runs of one length.
+    const plain = line.replace(/(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g, (span) => ' '.repeat(span.length));
+    let text = '';
+    for (;;) {
+      const open = plain.indexOf('<!--', from), close = open < 0 ? -1 : plain.indexOf('-->', open + 2);
+      if (close < 0) {
+        comment = open >= 0 && !line.slice(start, open).trim();
+        if (!comment) text += line.slice(from);
+        break;
+      }
+      text += line.slice(from, open);
+      from = close + 3;
+    }
+    out.push(text);
+  }
+  return out;
+}
+
+// The status a row of a pull request's Done when part states, the first one: at its start, in a table cell, or after the item and a colon
+// or dash. Not met and not checked, groups 1 and 2, also count after a bracket or the end of a sentence, where a met may be the item's own text.
+const ROW_STATUS = /(?:^(?:(?:[-*+\u2013\u2014]|\d+[.)]) )?(?:\[[ xX]?\] )?|[|:]| [-\u2013\u2014])[^\p{L}\p{N}|:.!?;(\-\u2013\u2014]*(?:(not (?:met|checked))(?!\p{L})|met(?= ?(?:[^\p{L}\p{N} ]|$)))|[.!?;(][^\p{L}\p{N}|:.!?;(\-\u2013\u2014]*(not (?:met|checked))(?!\p{L})/iu;
+// The lines of a text, each without its indentation, a status that wraps between its two words on one line.
+const rowLines = (text: string) => text.replace(/\b(not[*_`]*)[ \t]*\n[ \t>]*(?=[*_`]*(?:met|checked)\b)/gi, '$1 ').split('\n').map((line) => line.replace(/\s+/g, ' ').replace(/^[ >]+/, ''));
+// Whether a done row, its wrapped lines and sub-items included, states a status.
+export const statesStatus = (row: string): boolean => rowLines(row).some((line) => ROW_STATUS.test(line));
+// The rows of a pull request's Done when parts that say not met or not checked, each as one line without its markup, whoever wrote the
+// text. A part under a heading runs to the next heading of its level or above, one under a label to the next heading or bold label.
+export function heldRows(body: string): string[] {
+  const rows: string[] = [];
+  let level = 0;
+  for (const line of rowLines(shownLines(body).join('\n'))) {
+    const heading = /^#{1,6}(?= )/.exec(line)?.[0].length, status = ROW_STATUS.exec(line);
+    if (/^[#*_ ]*Done when\b/i.test(line)) level = Math.min(level || 7, heading ?? 7);
+    else if (heading !== undefined ? heading <= level : level === 7 && !status && /^(?:\*\*|__)[^*_]+(?::(?:\*\*|__)|(?:\*\*|__):)/.test(line)) level = 0;
+    if (level && (status?.[1] ?? status?.[2]) !== undefined) rows.push(line.replace(/^(?:(?:[-*+]|\d+[.)]) )?(?:\[[ xX]?\] )?/, '').replace(/\*\*|__/g, '').trim());
+  }
+  return rows;
+}
+
 // A GitHub issue form renders each field as a heading with its value on the lines below it (GitHub Docs, "Syntax for issue forms"),
 // and an optional field left empty as this text: no value.
 const NO_RESPONSE = '_No response_';

@@ -24,7 +24,7 @@ import { resolveProviders } from '@cedarloom/config/config';
 import { hookFreeGit, program } from '@cedarloom/shared/git';
 import { runGroupLine } from '@cedarloom/shared/process-group';
 import { ATTRIBUTION, brief, EM_DASH, EMOJI, EMOTICON, prose, shown, uncommented, words } from '@cedarloom/shared/prose';
-import { CHECK, doneItems, ready } from '@cedarloom/shared/issue-text';
+import { CHECK, doneItems, ready, statesStatus } from '@cedarloom/shared/issue-text';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { hosted, hostProgram, links, runner } from '@cedarloom/providers/registry';
 import type { RepositoryLinks } from '@cedarloom/contracts/tracker';
@@ -145,7 +145,7 @@ export function fill(kind: string, values: Values, issue?: string, repoLinks: Pi
 // A text written without a template script: prose lines only, so tables, headings and HTML comments pass.
 // Lines that the project's own template holds are its text, not the writer's: they pass too.
 // A template's closing line left for the writer (`Closes #`) needs the issue filled in, or None for a task without one.
-// Given the issue's body, the text's Done when part needs one row per Done when item of the issue.
+// Given the issue's body, the text's Done when part needs one row per Done when item of the issue, each with its status.
 export const check = (text: string, template = '', issue?: string, repoLinks: Pick<RepositoryLinks, 'closingLine'> = links(providersOf().repository)) => {
   const fixed = new Set(template.split('\n').map((line) => line.trim()).filter(Boolean));
   const body = uncommented(text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ''));
@@ -160,7 +160,10 @@ export const check = (text: string, template = '', issue?: string, repoLinks: Pi
     result.problems.push(`closing line: write ${example} for the task's issue, or None when it has none`);
   }
   result.problems.push(...imageProblems(uncommented(text)));
-  if (issue !== undefined) result.problems.push(...doneCount(doneItems(text).length, issue));
+  if (issue !== undefined) {
+    const rows = doneItems(text);
+    result.problems.push(...doneCount(rows.length, issue), ...rows.flatMap((row, i) => (statesStatus(row) ? [] : [`done row ${i + 1}: write its status, met, not met or not checked, first or after the item and a colon`])));
+  }
   return result;
 };
 

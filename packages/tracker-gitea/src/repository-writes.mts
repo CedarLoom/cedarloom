@@ -10,6 +10,7 @@ const THREAD_ID = /^(gitea|forgejo):([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)#([1-9]\d*
 export const giteaWrites = ({ flavor, get, send, all }: GiteaApi) => ({
 
   createPullRequest: (repo, head, base, title, body) => send<GtPr>('POST', `/repos/${repoPath(repo)}/pulls`, { head, base, title, body }).data.html_url,
+  uploadPullRequestImages: () => { throw new Error(`the ${flavor} provider uploads no pictures`); },
   stackPullRequest: () => { throw new Error(`${flavor} has no stacked pull requests`); },
   mergeStack: () => { throw new Error(`${flavor} has no stacked pull requests`); },
   editPullRequestBody: (repo, n, body) => {
