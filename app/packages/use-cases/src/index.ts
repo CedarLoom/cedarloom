@@ -57,7 +57,7 @@ export {
   pullView,
   watcherRuns,
   watcherState,
-  type WatchedClones,
+  WatchedClones,
 } from './watcher-control.ts';
 export { costGroups, costReport, flow, report } from './reports.ts';
 export {
@@ -120,3 +120,4 @@ export {
 export { type WatcherEvent, watchWatcher } from './watcher-events.ts';
 export { flowCatalog, flowDelete, flowList, flowPreview, flowSave, flowShow, flowValidate } from './flows.ts';
 export { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+export { type AnswerStore, answerStore, type StoredAnswer } from './answer-store.ts';

@@ -126,29 +126,31 @@ const FilterNote = ({ cover, hidden }: { cover: string | null; hidden: number })
 /**
  * A view's items under the scope: `children` gets whether it keeps a reference and whether a filter is on, the filter its
  * options from `refs`, the references of every item, null for one without a repository, and a note above says what the
- * figures count while a filter is on, with the `always` items no filter hides.
+ * figures count while a filter is on, with the `always` items no filter hides; `refs` is null until the first items arrive.
  */
 export const Scoped = ({
   refs,
   always = 0,
   children,
 }: {
-  refs: readonly (string | null)[];
+  refs: readonly (string | null)[] | null;
   always?: number;
   children: (keep: (ref: string | null) => boolean, filtered: boolean) => ReactNode;
 }): ReactNode => {
   const { scope } = useScope();
   useOffer({ refs, names: [] });
   const keep = (ref: string | null): boolean => inScope(scope, ref);
-  const kept = refs.filter(keep).length + always;
+  const kept = (refs ?? []).filter(keep).length + always;
   return (
     <>
-      <FilterNote
-        cover={
-          kept === 0 ? null : text('ui.filter.shown', { names: namesOf(scope), kept, total: refs.length + always })
-        }
-        hidden={hiddenOf(scope, refs)}
-      />
+      {refs !== null && (
+        <FilterNote
+          cover={
+            kept === 0 ? null : text('ui.filter.shown', { names: namesOf(scope), kept, total: refs.length + always })
+          }
+          hidden={hiddenOf(scope, refs)}
+        />
+      )}
       {children(keep, isActive(scope))}
     </>
   );

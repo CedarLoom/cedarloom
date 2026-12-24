@@ -6,7 +6,7 @@ import {
   type ModelChange,
   ModelChoices,
   ModelOverrides,
-  type Finding,
+  Finding,
   type QuestionAnswer,
   AttentionMarks,
   type AttentionMark,
@@ -184,7 +184,8 @@ export type WatchedClone = z.infer<typeof WatchedClone>;
 export const WatchList = z.object({ repos: z.array(WatchedClone) });
 
 /** The watched repositories, each with its clone's path and whether the watcher would work there. */
-export type WatchedClones = z.infer<typeof WatchList> & { findings: Finding[] };
+export const WatchedClones = WatchList.extend({ findings: z.array(Finding) });
+export type WatchedClones = z.infer<typeof WatchedClones>;
 
 /**
  * The repositories the watcher polls, whether each is paused, and its clone, from `cedarloom watch list --json`; a

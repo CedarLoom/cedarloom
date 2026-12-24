@@ -1,20 +1,18 @@
 import {
   ModelChoicesQuery,
-  type CostGroups,
   CostGroupsQuery,
-  type CostReport,
   CostWindow,
   ChoiceQuery,
   MeasureScope,
   MeasureWindow,
   TaskRunsQuery,
   TriageQuery,
-  Report,
   type ResourceReading,
   mergeResourceHistory,
   type UsageReading,
   usagePast,
 } from '@cedarloom/core';
+import type { Opened } from '@cedarloom/use-cases';
 import {
   attentionThresholds,
   healthReport,
@@ -45,7 +43,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { ERRORS } from './api.ts';
 import { replies } from './replies.ts';
-import { lastAnswer, type Remembered } from './last-answer.ts';
+import { type Kept, lastAnswer, type Remembered } from './last-answer.ts';
 import { type Machine } from './route-context.ts';
 import { BODIES, read } from './route-schema.ts';
 
@@ -111,28 +109,43 @@ export const scopeOf = ({ repo, owner }: MeasureScope): { repos: string[]; owner
   owners: owner === undefined ? [] : [owner].flat(),
 });
 
+// The remembered reads of one route, one per key its request names, stored as `name` and that key.
+// shortcut: keeps one answer per key until the app ends, drop the oldest once keys grow past a user's picks.
+const readsOf = <T>(name: string, schema: z.ZodType<T>, { now, stored }: Machine) => {
+  // The read is a fixed method, so no call goes to a value a request's key looked up.
+  const reads = new Map<string, { read: Remembered<T> }>();
+  return {
+    answer: (key: string, readNew: () => Promise<Opened<T>>): Promise<Kept<T>> => {
+      const remembered = reads.get(key) ?? { read: lastAnswer(readNew, now, stored(`${name} ${key}`, schema)) };
+      reads.set(key, remembered);
+      return remembered.read();
+    },
+    reset: (log: (error: unknown) => void): void => {
+      for (const remembered of reads.values()) remembered.read.reset(log);
+    },
+  };
+};
+
 // GET /api/cost and /api/metrics: the measures of a window for a scope. GET /api/cost/groups: the tokens, time and cost of a
 // window per plugin, skill, subagent, MCP server, model or account. GET /api/report: the usage report's data of a window.
 export const measureRoutes = (
   app: FastifyInstance,
-  { exec, now, version }: Machine,
+  machine: Machine,
   reset: ((log: (error: unknown) => void) => void)[],
 ): void => {
-  const { answer, kept } = replies(version);
+  const { exec } = machine;
+  const { answer, kept } = replies(machine.version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   // The window as ?since=7d&by=day, the scope as ?repo=a/b&owner=c: only these values reach the command line.
   const cost = {
     schema: { querystring: CostWindow.extend(MeasureScope.shape), response: { 200: BODIES.cost, ...ERRORS } },
   };
   // The cost of each window and scope asked answers with its last read while a fresh one runs.
-  // shortcut: keeps one answer per window and scope until the app ends, drop the oldest once scopes grow past a user's picks.
-  const costs = new Map<string, { read: Remembered<CostReport> }>();
+  const costs = readsOf('cost', BODIES.cost, machine);
   routes.get('/api/cost', cost, async ({ query: { since, by, ...scope } }, reply) => {
     const scoped = scopeOf(scope);
     const key = JSON.stringify([since, by, scoped]);
-    const remembered = costs.get(key) ?? { read: lastAnswer(() => costReport(exec, { since, by }, scoped), now) };
-    costs.set(key, remembered);
-    return kept(reply, await remembered.read());
+    return kept(reply, await costs.answer(key, () => costReport(exec, { since, by }, scoped)));
   });
   const window = {
     schema: {
@@ -143,29 +156,20 @@ export const measureRoutes = (
   routes.get('/api/metrics', window, async ({ query: { since, ...scope } }, reply) =>
     answer(reply, await flow(exec, since, scopeOf(scope))),
   );
-  // cedarloom report takes a minute or more, so each window answers with its last read while a fresh one runs. The read is
-  // a fixed method, so no call goes to a value a request's key looked up.
-  const reads = new Map<MeasureWindow, { read: Remembered<Report> }>();
+  // cedarloom report takes a minute or more, so each window answers with its last read while a fresh one runs.
+  const reports = readsOf('report', BODIES.report, machine);
   // Each window and group is a report of its own, remembered the same way.
-  const groups = new Map<string, { read: Remembered<CostGroups> }>();
-  reset.push((log) => {
-    for (const { read: remembered } of [...reads.values(), ...costs.values(), ...groups.values()])
-      remembered.reset(log);
-  });
-  routes.get('/api/report', windowRead(BODIES.report), async ({ query: { since } }, reply) => {
-    const remembered = reads.get(since) ?? { read: lastAnswer(() => report(exec, since), now) };
-    reads.set(since, remembered);
-    return kept(reply, await remembered.read());
-  });
+  const groups = readsOf('cost-groups', BODIES.costGroups, machine);
+  reset.push(costs.reset, reports.reset, groups.reset);
+  routes.get('/api/report', windowRead(BODIES.report), async ({ query: { since } }, reply) =>
+    kept(reply, await reports.answer(since, () => report(exec, since))),
+  );
   const grouped = {
     schema: { querystring: CostGroupsQuery, response: { 200: BODIES.costGroups, ...ERRORS } },
   };
-  routes.get('/api/cost/groups', grouped, async ({ query }, reply) => {
-    const key = `${query.since} ${query.by}`;
-    const remembered = groups.get(key) ?? { read: lastAnswer(() => costGroups(exec, query), now) };
-    groups.set(key, remembered);
-    return kept(reply, await remembered.read());
-  });
+  routes.get('/api/cost/groups', grouped, async ({ query }, reply) =>
+    kept(reply, await groups.answer(`${query.since} ${query.by}`, () => costGroups(exec, query))),
+  );
 };
 
 // GET /api/thresholds: what makes an entry ask for the owner. GET /api/attention: the owner's seen and resolved marks.

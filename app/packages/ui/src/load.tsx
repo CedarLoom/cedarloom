@@ -8,12 +8,13 @@ import { relativeText, useNow } from './when.tsx';
 
 export type Answer<T> = { response: Response } & ({ data: T; error?: never } | { data?: never; error: Refusal });
 
-// An answer the server gave from memory: when its read ended, when it arrived and, when the read after it failed, why.
+// An answer the server gave from memory: when its read ended, when it arrived, when the read after it failed, why, and whether a newer one is being read.
 interface Kept {
   at: number;
   arrived: number;
   failure: string | null;
   refusal: Refusal | null;
+  reading: boolean;
 }
 
 // The refusal the server sent as URI-encoded JSON; one that does not decode is none.
@@ -36,7 +37,7 @@ const keptOf = ({ headers }: Response, arrived: number): Kept | null => {
   if (age === null || !/^\d+$/.test(age)) return null;
   const header = headers.get('cedarloom-failure');
   const { failure, refusal } = header === null ? { failure: null, refusal: null } : keptFailure(header);
-  return { at: arrived - Number(age) * 1000, arrived, failure, refusal };
+  return { at: arrived - Number(age) * 1000, arrived, failure, refusal, reading: headers.has('cedarloom-reading') };
 };
 
 /** An answer as it arrived, with its age when it came from the server's memory. */
@@ -74,11 +75,16 @@ export interface Asked<T> {
 /** An answer as it shows, and how to ask for it again while it stays. */
 export type Renewed<T> = Asked<T> & { refresh: () => void };
 
+// How long until a page asks again for an answer the server is reading anew.
+// shortcut: a timer while that read runs, an event of the server once the watcher's store sends one.
+const READING_MS = 3000;
+
 /**
  * The answer of `request` under `queryKey` in the cache the views share, sent unless `request` is null: a view that
  * mounts shows the answer of the same key at once and asks again in the background, and views that ask at once share
  * one request. With `every`, it asks again every that many milliseconds while the page is visible, and once the page
- * shows when it was due. `refresh` asks at once while the answer stays; `again` drops it and asks at once.
+ * shows when it was due. While the server reads a newer answer than the one it gave, it asks again until that one arrives.
+ * `refresh` asks at once while the answer stays; `again` drops it and asks at once.
  */
 export const useAnswer = <T,>(
   queryKey: QueryKey,
@@ -92,7 +98,7 @@ export const useAnswer = <T,>(
     enabled: request !== null,
     ...(request !== null && { queryFn: async (): Promise<Received<T>> => received(await request()) }),
     staleTime: every ?? 0,
-    refetchInterval: every ?? false,
+    refetchInterval: ({ state }) => (state.data?.kept?.reading === true ? READING_MS : (every ?? false)),
     refetchOnWindowFocus: every !== undefined,
   });
   return {

@@ -14,7 +14,7 @@ export const stateFolder = (env: NodeJS.ProcessEnv = process.env) => {
 
 // The folders CedarLoom and its skills package (mishaps) keep in its state folder, with the open-<six characters> ones the app opens a page from. The cleanup offers any
 // other folder there for removal (packages/watcher/src/unused-folders.mts), so a new one is named here.
-const STATE_FOLDERS = new Set(['away', 'bench-screen', 'bench-trials', 'compile-cache', 'extension-views', 'extensions', 'inventories', 'mishaps', 'model', 'salvage', 'session', 'watcher']);
+const STATE_FOLDERS = new Set(['app-answers', 'away', 'bench-screen', 'bench-trials', 'compile-cache', 'extension-views', 'extensions', 'inventories', 'mishaps', 'model', 'salvage', 'session', 'watcher']);
 export const usedInState = (folder: string) => STATE_FOLDERS.has(folder) || /^open-[A-Za-z0-9]{6}$/.test(folder);
 
 // The user's CedarLoom config folder by the XDG base directory spec: $XDG_CONFIG_HOME when it is an absolute path, else ~/.config.

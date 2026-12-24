@@ -21,16 +21,10 @@ const STALE_MS = 5 * 60_000;
 
 /**
  * The repositories the watcher polls, read once `client` opens the session, again on the window's focus once the list
- * is older than STALE_MS, and on `refresh`, as after a pause or resume; the server reads a list older than STALE_MS anew
- * before it answers.
+ * is older than STALE_MS, and on `refresh`, as after a pause or resume.
  */
 export const useWatchedRepos = (client: Api | null): WatchedRepos => {
-  const watched = useAnswer(
-    ['watcher', 'repos'],
-    client === null
-      ? null
-      : () => client.GET('/api/watcher/repos', { headers: { 'cache-control': `max-age=${STALE_MS / 1000}` } }),
-  );
+  const watched = useAnswer(['watcher', 'repos'], client === null ? null : () => client.GET('/api/watcher/repos'));
   const read = useRef(Date.now());
   const { answered, refresh } = watched;
   useEffect(() => {
