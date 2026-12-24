@@ -42,7 +42,14 @@ export {
   TriggerToggleBody,
 } from './triggers.ts';
 export { History, HistoryDocument, HistoryQuery, HistoryRevert, revertable } from './history.ts';
-export { type AttentionReads, attentionItems, attentionVerdict, itemShowing, newChoices } from './attention.ts';
+export {
+  type AttentionReads,
+  attentionItems,
+  attentionVerdict,
+  itemShowing,
+  newChoices,
+  watcherSilent,
+} from './attention.ts';
 export {
   choiceEntry,
   type Entry,

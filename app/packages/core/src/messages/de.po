@@ -249,11 +249,11 @@ msgstr "Der Watcher läuft nicht. Starten Sie ihn mit cedarloom start."
 
 #. js-lingui-explicit-id
 msgid "attention.poll-stale"
-msgstr "Der letzte Poll des Watchers endete vor {minutes} Minuten, mehr als die {limit} Minuten von app.stalePollMinutes."
+msgstr "Der letzte Poll des Watchers endete vor {minutes} Minuten, und seit mehr als den {limit} Minuten von app.stalePollMinutes gab er kein Lebenszeichen."
 
 #. js-lingui-explicit-id
 msgid "attention.round-long"
-msgstr "Eine Runde läuft seit {minutes} Minuten, mehr als die {limit} Minuten von app.stalePollMinutes."
+msgstr "Eine Runde läuft seit {minutes} Minuten, und der Watcher gab seit mehr als den {limit} Minuten von app.stalePollMinutes kein Lebenszeichen."
 
 #. js-lingui-explicit-id
 msgid "attention.task-gave-up"

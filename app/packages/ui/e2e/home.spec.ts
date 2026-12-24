@@ -65,7 +65,7 @@ test('the home view states what needs you, shows the watcher and keeps it while 
   const attention = panel.getByRole('list').first().getByRole('listitem');
   await expect(attention).toHaveText([
     // Each card's marks keep their slots, the hidden ones as well.
-    "Watcher poll overdueThe watcher's last poll ended 12 minutes ago, more than the 10 minutes of app.stalePollMinutes.Poll nowMark seenNewDismissRestore",
+    "Watcher poll overdueThe watcher's last poll ended 12 minutes ago, and it gave no sign of life for more than the 10 minutes of app.stalePollMinutes.Poll nowMark seenNewDismissRestore",
     'Setup check failedThe check disk did not pass.DetailsMark seenNewDismissRestore',
   ]);
   await expect(panel.getByRole('link', { name: 'Ready to merge 1' })).toHaveAttribute('href', '/inbox?group=merge');
