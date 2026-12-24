@@ -10,9 +10,11 @@ import type { RunState } from '@cedarloom/flow/journal';
 import { gitProgram } from '@cedarloom/shared/git';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
-import type { Poll } from '../src/common.mts';
+import type { Config, Job, Poll } from '../src/common.mts';
 import type { FlowStart } from '../src/runs/facts.mts';
-import { root, gh, calls, status, advanceFlowRun, flowWorktree, localSteps, startFlowRun, stopFlowRun, acquireClaim, appendEvent, readArtifact, readJournal, recordArtifact, releaseClaim, QUESTION, ruleHashOf, AGENT_LINE, flowEnded, watcher, flows, template, end, skillStep, n, clone, configWith, https, start, stateOf, startsOf, drop, watched, poll, starts, jobs, openFlowRuns, keptAt, flowRunsOf, mergeHead, runsBehind, unapproved, endHolds, journalPath } from './flow-runner-env.mts';
+import type { TriggerIo } from '../src/trigger-runner.mts';
+import { pollOf } from './poll-memory.mts';
+import { root, gh, calls, status, advanceFlowRun, flowWorktree, localSteps, startFlowRun, stopFlowRun, acquireClaim, appendEvent, readArtifact, readJournal, recordArtifact, releaseClaim, QUESTION, ruleHashOf, AGENT_LINE, flowEnded, watcher, flows, template, end, skillStep, n, clone, configWith, https, start, stateOf, startsOf, drop, watched, poll, starts, jobs, openFlowRuns, keptAt, flowRunsOf, mergeHead, runsBehind, unapproved, fireTriggers, journalPath } from './flow-runner-env.mts';
 
 
 test('flow runner step advance: a script step runs once, a gate waits across polls and restarts, its decision ends the run, and a run can start at a later step', async () => {
@@ -1820,7 +1822,7 @@ test('flow runner kept commits: a run that fails after it committed leaves its c
   assert.equal(keptAt(stateOf(none)), '');
 });
 
-test('flow runner owner gate without a sandbox, no gate behind it: its answer counts once a worker behind it ended, and else the run fails', async () => {
+test('flow runner owner gate without a sandbox, no gate behind it: its answer counts once a worker behind it started, and else the run fails', async () => {
   template('owner-first', 'approve', [gateStep('approve', 'owner', 'look'), skillStep('look', 'read-only', 'done'), end('done', 'done'), end('failed', 'failed')]);
   template('owner-alone', 'approve', [gateStep('approve', 'owner', 'done'), end('done', 'done'), end('failed', 'failed')]);
   const alone = loose('owner-alone');
@@ -1841,6 +1843,19 @@ test('flow runner owner gate without a sandbox, no gate behind it: its answer co
   appendEvent(built.runId, { event: 'step.started', step: 'look', kind: 'skill' });
   appendEvent(built.runId, { event: 'step.ended', step: 'look', outcome: 'ok', transition: 'ok' });
   assert.equal((await built.advance()).outcome, 'done');
+  // One that runs started before the answer stopped to count, so a step beside it goes on.
+  template('owner-both', 'approve', [gateStep('approve', 'owner', 'both'), { id: 'both', kind: 'parallel', writeAccess: 'read-only', branches: ['a', 'b'].map((id) => ({ id, entry: `look-${id}`, steps: [skillStep(`look-${id}`, 'read-only', 'ok'), end('ok', 'done'), end('failed', 'failed')] })), transitions: { ok: 'done', fail: 'failed' } }, end('done', 'done'), end('failed', 'failed')]);
+  const both = loose('owner-both');
+  forge(both.runId, 'approve');
+  await advanceFlowRun(both.runId);
+  writeFileSync(join(watcher, 'jobs.json'), '[]');
+  poll();
+  const held = jobs().find((j) => j.flow?.step === 'look-b')!;
+  writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().filter((j) => j.job !== held.job)));
+  assert.equal((await both.advance()).status, 'open');
+  poll();
+  assert.equal(stateOf(both.runId).status, 'open');
+  drop(both.runId);
 });
 
 test('flow runner class without a sandbox: a class the journal gives a run that started without one counts as its ticket\'s risk label gives it now', async () => {
@@ -1880,18 +1895,28 @@ test('flow runner unreadable journal: the run still counts for its pull request,
   rmSync(journalPath(run.runId));
 });
 
-test('flow runner end without a sandbox: a good end counts for what follows it only while the forge passes the gates before it', async () => {
-  const run = loose('checks'), why = untrusted();
+test('flow runner end without a sandbox: a good end fires its trigger once the forge passes the gates before it, never where the journal alone gives it, and holds back no other end', async () => {
+  const base = configWith(), cfg = { ...base, flow: { ...base.flow, triggers: { next: { enabled: true, trigger: 'run.ended', flow: 'skill-look' } } } } as unknown as Config;
+  const p = { ...pollOf(cfg), jobs: [{ job: 'loose', repo: 'o/r', sandbox: 'none', handled: true, started: new Date(0).toISOString() } as Job] }, after: (string | undefined)[] = [];
+  const fired = () => {
+    after.length = 0;
+    fireTriggers('o/r', () => watched, 'main', cfg, () => true, p, new Date(), { start: (s: FlowStart) => { appendEvent(s.runId!, { event: 'run.started', repo: s.repo, template: s.template, risk: s.risk, issue: s.issue, pr: null, branch: s.branch, taskKeys: s.taskKeys, trigger: s.trigger!.name, dedupKey: s.trigger!.dedupKey }); after.push(s.chain?.parentRunId); drop(s.runId!); }, trackers: () => [], head: () => null, history: () => null } as unknown as TriggerIo);
+    return [...after];
+  };
+  fired();
+  const [run, forged, failed] = [loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] })];
   run.forge({ checks: [GREEN] });
-  const ended = await run.advance();
-  assert.deepEqual([ended.outcome, endHolds(ended, why)], ['done', true]);
-  run.forge({ checks: [RED] });
-  assert.equal(endHolds(ended, why), false);
-  // An end the journal alone gives, of a run that pushed nothing.
-  const forged = loose('checks');
+  assert.equal((await run.advance()).outcome, 'done');
   forge(forged.runId, 'checks');
   appendEvent(forged.runId, { event: 'run.ended', outcome: 'done' });
-  assert.throws(() => endHolds(stateOf(forged.runId), why), /gate checks: only the run journal says it passed/);
+  appendEvent(failed.runId, { event: 'run.ended', outcome: 'failed' });
+  run.forge({ checks: [RED] });
+  assert.deepEqual(fired(), [failed.runId]);
+  assert.deepEqual(fired(), []);
+  // Merged at a head the run did not push, as after a merge of the base.
+  run.forge({ state: 'MERGED', head: 'b'.repeat(40) });
+  assert.deepEqual(fired(), [run.runId]);
+  assert.deepEqual(fired(), []);
 });
 
 test('flow runner refused start: a flow no run passes here is refused before a worktree is made', () => {

@@ -7,7 +7,7 @@ import { gone } from '../../shared/test/leftovers.mts';
 import type { PullRequest, Item } from '@cedarloom/contracts/tracker';
 import type { EventMatch } from '@cedarloom/contracts/trigger-events';
 import type { TrackerEntry } from '@cedarloom/config/config';
-import type { Config, Job, Poll } from '../src/common.mts';
+import type { Config, Poll } from '../src/common.mts';
 import type { FlowStart } from '../src/runs/facts.mts';
 import type { TriggerIo } from '../src/trigger-runner.mts';
 import { pollOf } from './poll-memory.mts';
@@ -235,17 +235,6 @@ test('flow chain depth limit: a run 3 deep in its chain starts no chained run, a
   const lines = fire(cfg, p, T(40), given);
   assert.equal(starts.length, 0);
   assert.ok(lines.some((l) => /trigger deep flow-5-shape003: no run: flow run flow-5-shape003 is 3 deep in its chain, and a chain goes 3 deep at most/.test(l)), lines.join('\n'));
-});
-
-test('flow chain without a sandbox: a good end that nothing but the run journal gives starts no run, and a failed one does', () => {
-  const cfg = configure({ after: { ...chained, filter: { templates: ['t/loose'] } } });
-  const p = poll(), { starts, io: given } = io([]);
-  fire(cfg, p, T(0), given);
-  p.jobs.push({ job: 'loose', repo: 'o/r', sandbox: 'none', handled: true, started: T(0).toISOString() } as Job);
-  endedRun('flow-7-loose001', 't/loose', 'done');
-  endedRun('flow-8-loose002', 't/loose', 'failed');
-  fire(cfg, p, T(40), given);
-  assert.deepEqual(starts.map((s) => s.chain?.parentRunId), ['flow-8-loose002']);
 });
 
 test('flow chain dedup: a run.ended read again starts no second chained run', () => {

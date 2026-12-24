@@ -17,6 +17,7 @@ import { readHost } from '../capacity.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, jobsAt, lsofPaths, mayUnmount, mergedLookup, pruneDependencies, pruneUnlisted, retire, salvageDue, staleContainers, sweepCompileCache, sweepConversations, sweepRuns, sweepSessions, unlisted, UNLISTED_PROVIDERS } from '../cleanup.mts';
 import { record } from '../disk-use.mts';
 import { cleaned, type Cleaned, cloneDir, cloneOf, COMMIT, cwds, DIR, exec, HOUR, loader, log, message, MISHAP, missingJob, readJobs, removals, repoConfig, repositoryOf, SALVAGE, VERSION, writeJobs } from '../common.mts';
+import { missing } from '../dequeue.mts';
 import { configDirs, DISK_FLOOR, provider } from '../starts.mts';
 import { retireUnused, takenBy, unusedFolders, unusedHeld } from '../unused-folders.mts';
 const { jobContainers, removeContainers, removeFolderImages } = workerTools;
@@ -167,6 +168,7 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
         return (pr !== null && repositoryOf(repo).pullRequest(repo, pr).state === 'OPEN')
           || (branch !== null && repositoryOf(repo).pullRequests(repo, { state: 'open', head: branch }).some((p) => p.headRefName === branch && !p.isCrossRepository));
       } catch (e) {
+        try { if (missing(repo)) return false; } catch { /* Not known: the journal stays. */ }
         stays(`run ${runId}`, message(e), `cleanup: the pull request of ${repo} flow run ${runId} not read, its journal kept: ${message(e)}`, 'warn');
         return true;
       }

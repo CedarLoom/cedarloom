@@ -48,17 +48,17 @@ A worker that runs without a sandbox can write every file of your account, the [
 | Gate | Who decides it | Without a sandbox |
 |---|---|---|
 | `checks`, `review`, `merged` | the repository's host | Passes on what the host says when the watcher reads it. Before the run goes on past one, starts a step's worker behind one or ends well, the watcher reads it again: the checks of the pull request's current head, the approval of that head, or the merge. The run waits while the host does not say so, and ends `failed` where it no longer can, as without a pull request of the run or once that closed unmerged. |
-| `owner`, `spec` | you, by `cedarloom gate`, which writes the journal | Takes no answer. The run ends `failed` at its first gate, before that gate pushes, also where only a template it had before has the gate. An answer from before that worker started counts for the steps behind it: where no worker of the run comes before the gate, and one behind it has ended. Else the next step fails the run. A run changed to a template that lacks a gate kind its own had fails too. |
+| `owner`, `spec` | you, by `cedarloom gate`, which writes the journal | Takes no answer. The run ends `failed` at its first gate, before that gate pushes, also where only a template it had before has the gate. An answer from before that worker started counts for the steps behind it: where no worker of the run comes before the gate, and one behind it has started. Else the next step fails the run. A run changed to a template that lacks a gate kind its own had fails too. |
 | a change of a settled decision ([`decisions`](config.md)) | you, by a reply the journal records | Takes no answer. The run ends `failed` without asking. |
 | the owner gate of a high [merge grade](follow-ups.md#merge-grade) or of [rows not met](follow-ups.md#rows-not-met) | you, by `cedarloom gate`, which writes the journal | Takes no answer: merge the pull request yourself. |
 
 - With `sandbox: "none"`, a flow that has an `owner` or `spec` gate and a worker before one of its gates, as `builtin/shape` has, does not start. The issue keeps its label, and `cedarloom status` and the app show the reason. A chain with such a flow does not start either. A run whose ticket has no risk label yet is judged as critical work. A run that rises to a higher class during its build can still meet a `spec` gate there, and then ends `failed`.
 - The poll merges a pull request whose run has a `review` gate only while the host holds an approval of its current head by a login with write access. A head pushed after the approval needs a new one.
 - A worker without a sandbox also reaches your login at the host. These rules keep it from passing a gate of the host by a journal entry, not from acting there as you or from rewriting the journal whole. A step's own review verdict is its worker's word in any run.
-- A run that started without a risk class takes its ticket's risk label as it is now, critical without one, where that is higher than the class in its journal. No worker of the run starts before the watcher read the label.
-- An end `done`, `merged` or `proposals-only` fires a [`run.ended` trigger](config.md#flowtriggers) only while the host passes the gates before it, and never where such an end needs an answer that does not count. Any other end fires it.
+- A run that started without a risk class takes its ticket's risk label as it is now, critical without one, where that is higher than the class in its journal. Once the run has a class, no worker of it starts before the watcher read the label.
+- An end `done`, `merged` or `proposals-only` fires a [`run.ended` trigger](config.md#flowtriggers) once the host passes the gates before it or the run's pull request merged. It fires none, with a warning in the log, where the host can pass a gate no more, as where the run opened no pull request, or where a gate before it takes no answer. Any other end fires it.
 
-A run whose journal cannot be read counts, with or without a sandbox, as critical work for its pull request, by the journal's first line.
+A run whose journal cannot be read counts, with or without a sandbox, as critical work for its pull request, by the journal's first line, and the poll merges that pull request only with an approval of its current head at the host.
 
 ### Commits of a failed run
 

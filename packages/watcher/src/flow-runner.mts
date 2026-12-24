@@ -171,10 +171,14 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
         // An untrusted run with a gate a person decides fails at its first gate, before that gate pushes, or behind one whose answer does
         // not count, and the journal's word that a gate the forge decides passed runs nothing (trust.mts). A merged gate asks for no earlier one: it waits for the forge's own merge.
         const why = hooks.untrusted?.(now);
-        if (why) {
+        if (why) try {
           const at = atStep(topStep(step.id, place)), fails = failsAt(now, plan, why, at);
           if (fails) throw new FlowValidationError(fails);
           if (!(step.kind === 'gate' && step.gateKind === 'merged') && !forgeHolds(now, plan, at)) return STEP_PENDING;
+        } catch (e) {
+          if (!(e instanceof Unread)) throw e;
+          log(`${now.repo} flow run ${runId} step ${step.id}: ${e.message}, tried again next poll`, 'warn');
+          return STEP_PENDING;
         }
         if (step.kind === 'script' && step.script === 'triage') return runTriage(runId, now, step.id, hooks.appBot);
         if (step.kind === 'script' && step.script === 'write-ticket') return writeTicket(now, step.id);

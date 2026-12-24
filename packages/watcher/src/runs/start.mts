@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resolveConfig } from '@cedarloom/config/config';
 import { type FlowLayer, type FlowStep, FlowValidationError, type InstructionFile, labelRisk } from '@cedarloom/config/flow';
-import { compileFlow, type FlowPlan } from '@cedarloom/flow/flow-plan';
+import type { FlowPlan } from '@cedarloom/flow/flow-plan';
 import { loadChainById } from '@cedarloom/flow/flows';
 import { appendEvent, recordArtifact } from '@cedarloom/flow/journal';
 import { workerTools } from '@cedarloom/providers/session/registry';
@@ -14,28 +14,24 @@ import { SKIPS_CI } from './changes.mts';
 import { resolveDecisionStart } from './decisions.mts';
 import { endFlowRun, removeWorktree } from './end.mts';
 import { BATCH_ISSUES, type FlowHooks, type FlowStart, flowWorktree, isFlowRun, ISSUE_BODY, newFlowRunId, reviewConfigOf, START, treeOf } from './facts.mts';
-import { comparesBase, INSTRUCTIONS, pickable, pickAt, planOf } from './plan.mts';
+import { comparesBase, INSTRUCTIONS, planOf, plansAt, verifyRunnable } from './plan.mts';
 import { unpassable } from './trust.mts';
 const { sandboxOrigin } = workerTools;
 
-// Fetches the base of clone and branch, where given; gives their refspecs.
-function fetchRefs(clone: string, base: string, branch?: string): string[] {
-  const refs = [base, ...(branch === undefined ? [] : [branch])].map((b) => `+refs/heads/${b}:refs/remotes/origin/${b}`);
-  hookFreeGit(clone)('fetch', '--quiet', 'origin', ...refs);
-  return refs;
-}
-
-// Makes tree the run's worktree at the base of clone, or at the head of branch where given, as refs, their refspecs, were fetched: a linked worktree of clone, or
-// under a sandbox a repository of its own with the origin URL the plain provider gives a sandboxed job clone of clone, which must be
-// HTTPS (runScript), and the objects of the base and branch alone. Gives the base commit the run compares with, where it continues
-// branch the merge base of its head and the base, the head it continues, else null, and under a sandbox that origin.
-function addWorktree(clone: string, base: string, refs: string[], tree: string, sandbox: string, branch?: string): { head: string; continued: string | null; origin: string | null } {
+// Where a run starts: head, the base commit it compares with, where it continues a branch the merge base of its head and the base;
+// continued, the head it continues, else null; refs, the refspecs of the base and branch; and under a sandbox origin, the URL the plain
+// provider gives a sandboxed job clone of clone, which must be HTTPS (runScript).
+type At = { head: string; continued: string | null; refs: string[]; origin: string | null };
+// Fetches the base of clone and branch, where given; gives where a run of them starts.
+function fetchStart(clone: string, base: string, sandbox: string, branch?: string): At {
   const git = hookFreeGit(clone);
   let origin = '';
   if (sandbox !== 'none') {
     origin = sandboxOrigin(clone, git('config', '--get', 'remote.origin.url').trim(), resolveConfig({ project: clone, skipProject: true }).providers.repository);
     if (!/^https:\/\//i.test(origin)) throw new FlowValidationError(`under a sandbox, a flow run needs an HTTPS origin, as its scripts fetch over HTTPS alone, and ${clone}'s origin is none (a GitHub SSH origin is one unless the clone's git config sets core.sshCommand)`);
   }
+  const refs = [base, ...(branch === undefined ? [] : [branch])].map((b) => `+refs/heads/${b}:refs/remotes/origin/${b}`);
+  git('fetch', '--quiet', 'origin', ...refs);
   const tip = git('rev-parse', '--verify', `refs/remotes/origin/${base}^{commit}`).trim();
   const continued = branch === undefined ? null : git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim();
   let head = tip;
@@ -45,9 +41,15 @@ function addWorktree(clone: string, base: string, refs: string[], tree: string, 
     const skips = git('rev-list', `${head}..${continued}`).split('\n').filter(Boolean).find((id) => { const c = git('cat-file', 'commit', id); return SKIPS_CI.test(c.slice(c.indexOf('\n\n'))); });
     if (skips !== undefined) throw new FlowValidationError(`its branch ${branch} holds commit ${skips}, which keeps CI from running`);
   }
-  if (sandbox === 'none') {
+  return { head, continued, refs, origin: sandbox === 'none' ? null : origin };
+}
+// Makes tree the run's worktree at the head at gives: a linked worktree of clone, or under a sandbox a repository of its own with at's
+// origin and the objects of the base and branch alone.
+function addWorktree(clone: string, tree: string, { head, continued, refs, origin }: At) {
+  const git = hookFreeGit(clone);
+  if (origin === null) {
     git('worktree', 'add', '--detach', tree, continued ?? head);
-    return { head, continued, origin: null };
+    return;
   }
   const top = git('rev-parse', '--show-toplevel').trim();
   git('init', '--quiet', tree);
@@ -60,7 +62,6 @@ function addWorktree(clone: string, base: string, refs: string[], tree: string, 
     rmSync(tree, { recursive: true, force: true });
     throw e;
   }
-  return { head, continued, origin };
 }
 
 // Whether a run of steps starts without a class: a ticket without a risk label gets its class from the run's triage step (class.mts
@@ -77,19 +78,20 @@ export function startFlowRun(given: FlowStart, hooks: FlowHooks = {}): string {
   const runId = start.runId ?? newFlowRunId();
   if (!isFlowRun(runId)) throw new Error(`${runId}: not a flow run's id`);
   const tree = flowWorktree(runId);
-  const branch = start.continues ? start.branch : undefined, refs = fetchRefs(start.clone, start.base, branch);
+  const at = fetchStart(start.clone, start.base, start.sandbox, start.continues ? start.branch : undefined), { head, continued, origin } = at;
   // A run whose workers run outside a sandbox passes no owner or spec gate, so neither it nor a chain with such a flow starts;
-  // hooks.approve answers a gate itself. The flows are the base's, as the gates such a run is judged by are (trust.mts plansHad).
+  // hooks.approve answers a gate itself. The flows are those of the base commit, as the gates such a run is judged by are (trust.mts
+  // plansHad), and a run without a class yet is judged at critical.
   if (start.sandbox === 'none' && !hooks.approve) {
-    const at = pickAt(start.clone, start.base, start.repo), flow = { ...resolveConfig({ project: null, repo: start.repo, skipProject: true }).flow, gates: reviewConfigOf(start.config).gates };
-    const risk = isUnclassed(start, pickable(start.template, flow, at).template.steps) ? 'critical' : start.risk;
-    for (const id of [start.template, ...(start.links?.next ?? [])]) {
-      const plan = compileFlow(pickable(id, flow, at).template, flow, risk);
-      const why = unpassable(plan, (id === start.template ? start.step : undefined) ?? plan.entry);
+    const from = { clone: start.clone, ref: head, repo: start.repo, gates: reviewConfigOf(start.config).gates };
+    const risk = plansAt([start.template], from, start.risk).some((p) => isUnclassed(start, p.steps)) ? 'critical' : start.risk;
+    for (const plan of plansAt([start.template, ...(start.links?.next ?? [])], from, risk)) {
+      verifyRunnable(plan.template, plan.steps, start.sandbox);
+      const why = unpassable(plan, (plan.template === start.template ? start.step : undefined) ?? plan.entry);
       if (why) throw new FlowValidationError(why);
     }
   }
-  const { head, continued, origin } = addWorktree(start.clone, start.base, refs, tree, start.sandbox, branch);
+  addWorktree(start.clone, tree, at);
   let planHash: string, baseTree: string | null, instructions: InstructionFile[], unclassed: boolean;
   try {
     let plan: FlowPlan;

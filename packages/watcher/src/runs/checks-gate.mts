@@ -74,7 +74,7 @@ function decidedAt(repo: string, n: number, head: string, since: string): 'appro
 export const approvedAt = (repo: string, n: number, head: string) => decidedAt(repo, n, head, new Date(0).toISOString()) === 'approved';
 
 // Whether the forge gives now the pass of gate, a checks, review or merged gate that the run's journal, which a worker outside a sandbox
-// could have written, says the run passed (trust.mts forgeHolds): its pull request merged at the run's head, or for a checks gate the
+// could have written, says the run passed (trust.mts forgeHolds): its pull request merged, at the run's head while the run is open, or for a checks gate the
 // checks of the head the pull request has now are green and for a review gate that head is approved, whatever head the journal names. It
 // moves no head and writes nothing. A pass the forge can give no more, as without a push of the run or once closed unmerged, throws.
 export function forgePasses(state: RunState, gate: Pick<GateFlowStep, 'gateKind'>): boolean {
@@ -85,7 +85,8 @@ export function forgePasses(state: RunState, gate: Pick<GateFlowStep, 'gateKind'
   const over = pr.mergedAt ?? pr.closedAt;
   if (!ours || (over && Date.parse(over) < Date.parse(state.startedAt ?? ''))) throw new Error(`pull request #${push.pr} is not the run's`);
   if (pr.state === 'MERGED') {
-    if (pr.headRefOid === push.headSha || followUpOf(state, push).includes(pr.headRefOid)) return true;
+    // Once the run ended, no gate takes the head a follow-up or a merge of the base left.
+    if (state.status === 'ended' || pr.headRefOid === push.headSha || followUpOf(state, push).includes(pr.headRefOid)) return true;
     throw new Error(`pull request #${push.pr} merged at ${pr.headRefOid}, which the run did not push`);
   }
   if (pr.state !== 'OPEN') throw new Error(`pull request #${push.pr} closed unmerged`);

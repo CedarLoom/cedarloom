@@ -3,16 +3,15 @@
 // answer does not count (answerCounts). A checks, review or merged gate's answer is the forge's: the run passes it, and goes on past it
 // only while the forge gives the answer its journal holds (forgeHolds), and what follows its end starts by the same rules (endHolds).
 // The poll, which merges, reads the checks itself, and the approval of a review gate too (unapproved); class.mts readClass reads its class.
-import { resolveConfig } from '@cedarloom/config/config';
 import { BRANCH_SUCCESS_OUTCOMES, canReach, canReachInclusive, type FlowStep, FlowValidationError, GATE_PASS_OUTCOMES, type GateFlowStep, reachableIds, stepWorkerDemand } from '@cedarloom/config/flow';
-import { compileFlow, type FlowPlan } from '@cedarloom/flow/flow-plan';
+import type { FlowPlan } from '@cedarloom/flow/flow-plan';
 import type { RunState } from '@cedarloom/flow/journal';
 import type { Risk } from '@cedarloom/shared/ranks';
-import { log, message } from '../common.mts';
+import { log, message, readJobs } from '../common.mts';
 import { approvedAt, forgePasses } from './checks-gate.mts';
 import { runStart, startedOf, Unread } from './facts.mts';
 import type { Place } from './places.mts';
-import { pickable, pickAt } from './plan.mts';
+import { plansAt } from './plan.mts';
 
 const isGate = (s: FlowStep): s is GateFlowStep => s.kind === 'gate';
 const byForge = (g: GateFlowStep) => g.gateKind !== 'owner' && g.gateKind !== 'spec';
@@ -20,13 +19,11 @@ const passed = (state: RunState, g: GateFlowStep) => state.steps.some((s) => s.s
 const stepsById = (plan: Pick<FlowPlan, 'steps'>) => new Map(plan.steps.map((s) => [s.id, s]));
 const reached = (plan: FlowPlan, entry: string) => { const ids = reachableIds(stepsById(plan), entry); return plan.steps.filter((s) => ids.has(s.id)); };
 
-// The plan of each template the run had at risk, as the clone holds each at the commit the run started on, under the gates config of its
-// start: a worker writes the worktree's templates and config.
+// The plan of each template the run had at risk, as of the commit the run started on, under the gates config of its start (plansAt).
 function plansHad(state: RunState, risk: Risk): FlowPlan[] {
   const { clone, base, review } = runStart(state), started = startedOf(state.runId), repo = state.repo ?? '';
   if (clone === null || base === null || review === null || started === undefined) throw new FlowValidationError('its start was not recorded');
-  const flow = { ...resolveConfig({ project: null, repo, skipProject: true }).flow, gates: review.gates }, { git, modelFloor } = pickAt(clone, base, repo);
-  return [...new Set([started.template, ...state.escalations.flatMap((e) => e.template ?? [])])].map((id) => compileFlow(pickable(id, flow, { git, ref: base, modelFloor }).template, flow, risk));
+  return plansAt([started.template, ...state.escalations.flatMap((e) => e.template ?? [])], { clone, ref: base, repo, gates: review.gates }, risk);
 }
 // The gates of every template the run had: a forged escalation can name a template without a gate that the run's own has. A run that
 // started without a class is judged at critical, as its class is an entry of the journal too.
@@ -43,11 +40,12 @@ function gatesBefore(state: RunState, plan: FlowPlan, at: At): GateFlowStep[] {
   return plan.steps.filter(isGate).filter((g) => !at(g) && (passed(state, g) || !canReachInclusive(byId, entry, at, undefined, (from, outcome) => from.id === g.id && GATE_PASS_OUTCOMES.has(outcome))));
 }
 // Whether the journal's answer to an owner or spec gate counts in an untrusted run: no worker of the run comes before the gate, and one
-// behind it ended, before whose start the run was still trusted, or it failed there (failsAt).
+// behind it started or ended, before whose start the run was still trusted, or it failed there (failsAt).
 function answerCounts(state: RunState, plan: FlowPlan, gate: GateFlowStep): boolean {
   const byId = stepsById(plan), workers = plan.steps.filter((s) => stepWorkerDemand(s) > 0);
+  const behind = (step: string, branchPath: string[] = []) => workers.some((w) => w.id === topStep(step, { branchPath }) && canReach(byId, gate.id, atStep(w.id)));
   return !workers.some((w) => canReach(byId, w.id, atStep(gate.id)))
-    && state.steps.some((s) => (s.status === 'ok' || s.status === 'failed') && workers.some((w) => w.id === topStep(s.step, { branchPath: s.branchPath ?? [] }) && canReach(byId, gate.id, atStep(w.id))));
+    && (readJobs().jobs.some((j) => j.flow?.run === state.runId && behind(j.flow.step, j.flow.branchPath)) || state.steps.some((s) => (s.status === 'ok' || s.status === 'failed') && behind(s.step, s.branchPath)));
 }
 
 // Why a run untrusted for the reason why fails at a step, or as it ends well, or null: at a gate an owner or spec gate of its plan or of
@@ -105,10 +103,11 @@ export function unpassable(plan: FlowPlan, entry: string): string | null {
 }
 
 // Why the poll merges pull request n at head not yet, or null: a run of it that a worker outside a sandbox could have written the journal
-// of (untrusted) has a review gate, or gates that cannot be read, and the forge holds no approval of head.
+// of (untrusted) has a review gate, or gates that cannot be read, or a run's journal cannot be read (flow-runs.mts lostOf, which knows no
+// template), and the forge holds no approval of head.
 export function unapproved(runs: RunState[], untrusted: (state: RunState) => string | null, repo: string, n: number, head: string): string | null {
   for (const run of runs) {
-    if (untrusted(run) === null) continue;
+    if (run.template !== null && untrusted(run) === null) continue;
     let why: string;
     try {
       if (!gatesHad(run).some((g) => g.gateKind === 'review')) continue;

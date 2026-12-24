@@ -22,7 +22,6 @@ import { CHANGE_PAGE, issueChange, mergesSince } from './schedules.mts';
 import { background, backgroundRun } from './background.mts';
 import { type Config, homeOf, type Job, key, labelsOf, log, message, note, type Poll, repositoryOf, type Role, sameLabel, trackerOf, trackersOf, watched } from './common.mts';
 import { FlowValidationError } from '@cedarloom/config/flow';
-import { FlowNotFoundError } from '@cedarloom/flow/flows';
 import { endHolds } from './runs/trust.mts';
 import { unsandboxed } from './run-journal.mts';
 import { headOf } from './ends.mts';
@@ -244,11 +243,11 @@ export function fireTriggers(repo: string, clone: () => string, base: string, cf
   }
 }
 
-// Why the end of run starts nothing now, or null: a worker outside a sandbox could have written it (trust.mts endHolds).
+// Why the end of run starts nothing, or nothing now (hold), or null: a worker outside a sandbox could have written it (trust.mts endHolds).
 function endUnproven(run: RunState, poll: Poll): { hold: string } | { skip: string } | null {
   const why = unsandboxed(poll.jobs, run.startedAt ?? '');
   try { return why === null || endHolds(run, why) ? null : { hold: `a gate of flow run ${run.runId} does not pass at the forge now` }; } catch (e) {
-    if (!(e instanceof FlowValidationError || e instanceof FlowNotFoundError)) throw e;
+    if (!(e instanceof FlowValidationError)) throw e;
     return { skip: `only the run journal says flow run ${run.runId} ended ${run.outcome}: ${e.message}` };
   }
 }
@@ -293,8 +292,9 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
   const matches = read.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const started = startedKeys(home, name);
   const recent = startsOf();
-  let last = cursor, held: string | null = null, fired = false;
-  const later = (m: Due) => { const t = m.cursor ?? m.at; if (m.cursor !== undefined || last === null || Date.parse(t) > Date.parse(last)) last = t; };
+  let last = cursor, held: string | null = null, fired = false, waits = false;
+  // An event that waits alone (endUnproven) keeps the cursor before it: a later one is marked passed by its key instead.
+  const later = (m: Due) => { if (waits) { if (!started.has(m.key)) passEvent(home, name, m.key); return; } const t = m.cursor ?? m.at; if (m.cursor !== undefined || last === null || Date.parse(t) > Date.parse(last)) last = t; };
   // An event that starts no run passes, with a start of it that failed before, so it holds back no other event.
   const pass = (m: Due, where: string, why: string, level: 'info' | 'warn') => { dropUnstarted(home, name, m.key); note(poll, where, `no run: ${why}`, level); later(m); };
   for (const m of matches) {
@@ -323,8 +323,10 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
     const where = n === null ? `${repo} trigger ${name} ${parent?.runId ?? m.key}` : `${refOf(home, n, byKey)} trigger ${name}`;
     const runId = newFlowRunId();
     const unproven = parent === null ? null : endUnproven(parent, poll);
-    const found: Found = unproven !== null ? unproven
-      : depth !== null && depth > MAX_CHAIN_DEPTH ? { skip: `flow run ${parent!.runId} is ${parent!.chainDepth} deep in its chain, and a chain goes ${MAX_CHAIN_DEPTH} deep at most` }
+    // The forge may take long to pass a gate of an ended run, as a review: it holds back no other run's end.
+    if (unproven !== null && 'hold' in unproven) { held = said(`held: ${unproven.hold}`); waits = true; continue; }
+    if (unproven !== null) { pass(m, where, unproven.skip, 'warn'); continue; }
+    const found: Found = depth !== null && depth > MAX_CHAIN_DEPTH ? { skip: `flow run ${parent!.runId} is ${parent!.chainDepth} deep in its chain, and a chain goes ${MAX_CHAIN_DEPTH} deep at most` }
       : triaging ? { skip: `flow run ${triaging.runId} triages the open tickets` }
       : triage ? { body: subjectless(name, spec, m), title: `trigger ${name}`, labels: [], branch: `cedarloom/${runId}` }
       : subject === 'pull-request' ? pullStart(io.pull(repo, n!), repo, n!, base, poll)
@@ -362,7 +364,7 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
     };
     let run: { started: boolean; runId: string };
     try {
-      run = startTriggered({ repo: home, trigger: name, event: spec.trigger, dedupKey: m.key, cursor: m.cursor ?? m.at, runId, ...(pair === null || tip === null ? {} : { head: tip.oid }) }, (id) => {
+      run = startTriggered({ repo: home, trigger: name, event: spec.trigger, dedupKey: m.key, cursor: waits ? null : m.cursor ?? m.at, runId, ...(pair === null || tip === null ? {} : { head: tip.oid }) }, (id) => {
         io.start({ ...start, runId: id, trigger: { name, dedupKey: m.key } });
       });
     } catch (e) {
