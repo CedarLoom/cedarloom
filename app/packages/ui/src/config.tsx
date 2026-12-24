@@ -23,7 +23,6 @@ import { Empty } from './listing.tsx';
 import { Failed, focused, Load } from './load.tsx';
 import { text } from './message.ts';
 import { Refused, useRequest } from './request.ts';
-import { useConfigClone } from './config-clone.ts';
 import { RowAction } from './row-action.tsx';
 import { configRowFix } from './row-actions.ts';
 import { draftOf, draftValue } from './setting-draft.ts';
@@ -646,9 +645,8 @@ const Compared = ({ client, rows }: { client: Api; rows: CompareRow[] }): ReactN
  * through `cedarloom config set`.
  */
 export const Config = ({ client }: { client: Api }): ReactNode => {
-  const { key, query } = useConfigClone('config');
   return (
-    <Load queryKey={key} request={() => client.GET('/api/config', { params: { query } })}>
+    <Load queryKey={['config']} request={() => client.GET('/api/config')}>
       {({ rows }) => <Compared client={client} rows={rows} />}
     </Load>
   );

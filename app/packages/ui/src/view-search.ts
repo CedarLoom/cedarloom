@@ -107,10 +107,6 @@ export const benchSearch = (search: Record<string, unknown>): BenchSearch => ({
   y: oneOf(AXES, search['y']),
 });
 
-/** The watched repository whose clone Settings shows. */
-export type CloneSearch = { clone?: string | undefined };
-export const cloneSearch = (search: Record<string, unknown>): CloneSearch => ({ clone: named(search['clone']) });
-
 /** The window of History and the actor and kind it keeps, every one where none is named. */
 export type HistorySearch = {
   since?: HistoryQuery['since'] | undefined;

@@ -29,7 +29,7 @@ describe('a batch of config writes', () => {
       },
     });
     const queries = new QueryClient();
-    const outcome = await writeBatch(client, queries, undefined, [
+    const outcome = await writeBatch(client, queries, [
       change('daysKept', 7),
       change('maxWorkers', 0),
       change('sessionHours', 2),

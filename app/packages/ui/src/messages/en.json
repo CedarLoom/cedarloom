@@ -78,7 +78,7 @@
     "ui.agents.grade-effort": [["grade"], ", effort ", ["effort"]],
     "ui.agents.here": ["In the ", ["scope"], " config"],
     "ui.agents.intro": [
-      "What each model role runs, and what a config layer sets for it. Only this tab edits models; a save writes through cedarloom config set to the layer you pick."
+      "What each model role runs, and what your user config sets for it, for every project on this machine. A save asks first and writes through cedarloom config set. A project or an organization can set its own models on its page in Projects."
     ],
     "ui.agents.kept": ["A reviewer without fields here stays as written. Change it with:"],
     "ui.agents.layer": ["Set by ", ["layer"]],
@@ -1278,8 +1278,6 @@
       ],
       " and wakes the watcher so it reads the change."
     ],
-    "ui.feature.confirm": [["on", "select", { "true": ["Turn it on"], "other": ["Turn it off"] }]],
-    "ui.feature.details": ["What this does"],
     "ui.feature.does": [
       [
         "feature",
@@ -1292,7 +1290,7 @@
         }
       ]
     ],
-    "ui.feature.enable": ["Enable"],
+    "ui.feature.enable": ["Enable in Settings"],
     "ui.feature.off": ["The ", ["feature"], " feature is off"],
     "ui.feature.on": ["The ", ["feature"], " feature is ", ["on", "select", { "true": ["on"], "other": ["off"] }], "."],
     "ui.feature.part-on": [["key"], " is ", ["on", "select", { "true": ["on"], "other": ["off"] }], "."],
@@ -1310,7 +1308,6 @@
         }
       ]
     ],
-    "ui.feature.scopes": [["on", "select", { "true": ["Where to turn it on"], "other": ["Where to turn it off"] }]],
     "ui.feature.source": [
       [
         "layer",
@@ -2912,7 +2909,7 @@
     "ui.score.open": ["Score"],
     "ui.score.session": ["session"],
     "ui.settings.all": [
-      "Every setting of CedarLoom's config schema that the config you pick may hold, with its value there, the config that decides it and its default. Save runs cedarloom config set in that config, which checks the result and keeps the file before it as a .bak file; Remove deletes the key there. A change that affects security or merging asks first. The descriptions come from cedarloom, in English."
+      "Every setting your user config may hold, for every project on this machine, with its value, the config that decides it and its default. Save runs cedarloom config set, which checks the result and keeps the file before it as a .bak file; Remove deletes the key. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The descriptions come from cedarloom, in English."
     ],
     "ui.settings.area": [
       [
@@ -3028,7 +3025,9 @@
       ]
     ],
     "ui.settings.intro": [
-      "Switch CedarLoom features on or off in the chosen config with cedarloom config set, then wake the watcher."
+      "Switch CedarLoom features on or off for every project on this machine. A switch writes to ",
+      ["file"],
+      " with cedarloom config set, then wakes the watcher."
     ],
     "ui.settings.list-add": ["Add"],
     "ui.settings.list-item": ["New item for ", ["key"]],
@@ -3039,6 +3038,7 @@
     "ui.settings.models-link": ["Edit models in the Agents tab"],
     "ui.settings.no-matches": ["No settings match the current filter."],
     "ui.settings.none": ["Not set"],
+    "ui.settings.overridden": ["Overridden in:"],
     "ui.settings.part-description": [
       [
         "part",
@@ -3091,19 +3091,6 @@
         }
       ]
     ],
-    "ui.settings.scope-note": [
-      [
-        "scope",
-        "select",
-        {
-          "user": ["Writes to ", ["file"], "."],
-          "owner": ["Writes to the entry for the owner of ", ["repo"], " in ", ["file"], "."],
-          "local": ["Writes to the entry for ", ["repo"], " in ", ["file"], "."],
-          "other": ["Writes to the repository's cedarloom.json."]
-        }
-      ]
-    ],
-    "ui.settings.scopes": ["The config to show and change"],
     "ui.settings.search": ["Search settings"],
     "ui.settings.search-placeholder": ["Filter by key or description"],
     "ui.settings.section-count": [

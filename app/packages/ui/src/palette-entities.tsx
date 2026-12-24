@@ -72,23 +72,21 @@ const jobEntries = (jobs: Jobs): PaletteCommand[] =>
     ];
   });
 
-// Each settings key once, which opens Settings filtered to it.
+// Each key of the user config, which opens Settings filtered to it.
 const keyEntries = (read: SettingsRead | null, open: (key: string) => void): PaletteCommand[] => {
   if (read === null) return [];
-  const keys = new Set(
-    (['user', 'owner', 'local', 'project'] as const).flatMap((scope) =>
-      settingFields(read, scope).map(({ path }) => path.join('.')),
-    ),
-  );
-  return [...keys].map((key) => ({
-    id: `key:${key}`,
-    label: key,
-    group: groupOf('keys'),
-    kind: 'item' as const,
-    icon: <KeyRound size={16} aria-hidden />,
-    navigates: true,
-    run: () => open(key),
-  }));
+  return settingFields(read, 'user').map(({ path }) => {
+    const key = path.join('.');
+    return {
+      id: `key:${key}`,
+      label: key,
+      group: groupOf('keys'),
+      kind: 'item' as const,
+      icon: <KeyRound size={16} aria-hidden />,
+      navigates: true,
+      run: () => open(key),
+    };
+  });
 };
 
 // What an update shows in the palette: its output and the restart that follows it, or why it failed. A restart under way

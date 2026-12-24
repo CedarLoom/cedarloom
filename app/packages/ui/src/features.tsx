@@ -20,10 +20,11 @@ import { type FeatureRow, featureGroups, needsSecurityConfirm } from './feature-
 import { WithFindings } from './findings.tsx';
 import { Failed, focused } from './load.tsx';
 import { text } from './message.ts';
+import { Overridden } from './overridden.tsx';
 import { useRequest } from './request.ts';
-import { ScopePick } from './scope-pick.tsx';
 import { Section } from './section.tsx';
 import { matches, valueAt } from './setting-rows.ts';
+import { SettingSearch } from './setting-search.tsx';
 import { Ask, saveSetting, useSettingChange } from './settings-form.tsx';
 
 // The last completed change: its findings, count (to refocus on repeat changes) and whether focus should move to its line.
@@ -268,6 +269,7 @@ const PartItem = ({ client, feature, part, states, scope }: PartProps): ReactNod
           />
         </div>
       </div>
+      <Overridden settingKey={part.key} />
       <SwitchResult error={switching.error} busy={switching.sending} findings={changed?.findings}>
         <Text key={changed?.count} size="xs" c="dimmed">
           {text('ui.feature.part-on', { key: part.key, on: String(part.on) })}
@@ -376,10 +378,20 @@ const FeatureItem = ({ client, row, states, scope, own, changed, onChanged }: It
         )}
       </div>
       {row.key !== null && (
-        <RowFooter feature={row.feature} configKey={row.key} on={row.on} scope={scope} changed={changed} {...footer} />
-      )}
-      {row.key !== null && own !== undefined && valueAt(own, row.key.split('.')) !== undefined && (
-        <FeatureReset client={client} row={row} settingKey={row.key} scope={scope} />
+        <>
+          <RowFooter
+            feature={row.feature}
+            configKey={row.key}
+            on={row.on}
+            scope={scope}
+            changed={changed}
+            {...footer}
+          />
+          <Overridden settingKey={row.key} />
+          {valueAt(own, row.key.split('.')) !== undefined && (
+            <FeatureReset client={client} row={row} settingKey={row.key} scope={scope} />
+          )}
+        </>
       )}
       <Parts client={client} row={row} states={states} scope={scope} />
     </div>
@@ -429,21 +441,24 @@ export const FeatureGroups = ({
 
 /**
  * The Settings Features tab: compact rows with Switch toggles and one-line descriptions grouped by area, writing changes
- * through `cedarloom config set` in the chosen scope and asking for confirmation before turning off security-affecting
- * features.
+ * through `cedarloom config set` to the user config and asking for confirmation before turning off security-affecting
+ * features. `field` starts the search.
  */
-export const Features = ({ client, states }: { client: Api; states: FeatureStates }): ReactNode => {
-  const [scope, setScope] = useState<ConfigScope>('user');
+export const Features = ({
+  client,
+  states,
+  field,
+}: {
+  client: Api;
+  states: FeatureStates;
+  field: string | undefined;
+}): ReactNode => {
+  const [query, setQuery] = useState(field ?? '');
   return (
     <Stack gap="lg">
-      <Stack gap="sm">
-        <Text>{text('ui.settings.intro')}</Text>
-        <ScopePick repo={states.repo} scope={scope} pick={setScope} />
-        <Text size="xs" c="dimmed">
-          {text('ui.settings.scope-note', { scope, file: states.user, repo: states.repo ?? '' })}
-        </Text>
-      </Stack>
-      <FeatureGroups client={client} states={states} scope={scope} />
+      <Text>{text('ui.settings.intro', { file: states.user })}</Text>
+      <SettingSearch query={query} search={setQuery} />
+      <FeatureGroups client={client} states={states} scope="user" query={query} />
     </Stack>
   );
 };

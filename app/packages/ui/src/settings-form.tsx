@@ -6,19 +6,20 @@ import {
   settingFields,
   settingSection,
 } from '@cedarloom/core';
-import { Anchor, Button, Code, Group, Paper, Stack, Switch, Text, TextInput, Title } from '@mantine/core';
+import { Anchor, Button, Code, Group, Paper, Stack, Switch, Text, Title } from '@mantine/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { type ReactNode, use, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { CloneContext, cloneQuery, configKey } from './config-clone.ts';
+import { cloneQuery, configKey } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
 import { FoldSection } from './fold-section.tsx';
 import { inTurn } from './in-turn.ts';
 import { Failed, focused, type Received, refusalText } from './load.tsx';
 import { text } from './message.ts';
+import { SettingSearch } from './setting-search.tsx';
 import { Refused, useRequest } from './request.ts';
-import { ScopePick } from './scope-pick.tsx';
+import { Overridden } from './overridden.tsx';
 import { type FieldDraft, SettingControl } from './setting-control.tsx';
 import {
   booleanDraftOf,
@@ -192,7 +193,6 @@ export const Outcome = ({
 interface SettingProps {
   client: Api;
   field: SettingField;
-  scope: ConfigScope;
 }
 
 /**
@@ -226,14 +226,13 @@ export const useSettingChange = (
   return { saving, asked, start, send, cancel: () => setAsked(null) };
 };
 
-// A setting of the scope: its typed control, what the scope holds, Save (when changed) and Remove; security/merging asks first.
-const Setting = ({ client, field, scope }: SettingProps): ReactNode => {
+// A setting of the user config: its typed control, what the config holds, who sets it for themselves, Save (when changed) and Remove; security/merging asks first.
+const Setting = ({ client, field }: SettingProps): ReactNode => {
   const [draft, setDraft] = useState<FieldDraft>(() => initialDraft(field));
   const queries = useQueryClient();
-  const clone = use(CloneContext);
   const { saving, asked, start, send, cancel } = useSettingChange(
     field,
-    (value) => saveSetting(client, queries, { path: field.path, scope, value }, clone),
+    (value) => saveSetting(client, queries, { path: field.path, scope: 'user', value }),
     (value) => value === null && setDraft(initialDraft({ ...field, value: undefined })),
   );
   const value = currentDraftValue(field, draft);
@@ -242,12 +241,13 @@ const Setting = ({ client, field, scope }: SettingProps): ReactNode => {
     <Stack gap={4} align="stretch" role="group" aria-label={field.path.join('.')}>
       <SettingControl field={field} draft={draft} disabled={sending || asked !== null} onChange={setDraft} />
       <Held field={field} />
+      <Overridden settingKey={field.path.join('.')} />
       {asked !== null ? (
-        <Ask field={field} scope={scope} value={asked.value} send={() => void send(asked.value)} cancel={cancel} />
+        <Ask field={field} scope="user" value={asked.value} send={() => void send(asked.value)} cancel={cancel} />
       ) : (
         <Actions field={field} value={value} sending={sending} start={start} />
       )}
-      <Outcome saved={saving.data} failed={saving.error} field={field} scope={scope} />
+      <Outcome saved={saving.data} failed={saving.error} field={field} scope="user" />
     </Stack>
   );
 };
@@ -258,24 +258,20 @@ interface SectionProps {
   name: string;
   fields: SettingField[];
   setCount: number;
-  scope: ConfigScope;
   forceOpen: boolean;
 }
 
-// The Agents tab is the one editor of models; the link keeps the picked clone.
+// The Agents tab is the one editor of models.
 const ModelsLink = (): ReactNode => (
-  <Anchor
-    size="sm"
-    renderRoot={(props) => <Link to="/settings" search={(previous) => ({ ...previous, tab: 'agents' })} {...props} />}
-  >
+  <Anchor size="sm" renderRoot={(props) => <Link to="/settings" search={{ tab: 'agents' }} {...props} />}>
     {text('ui.settings.models-link')}
   </Anchor>
 );
 
 // Collapsible section for one top-level key, with its count, effects, description and fields.
-const Section = ({ client, read, name, fields, setCount, scope, forceOpen }: SectionProps): ReactNode => {
+const Section = ({ client, read, name, fields, setCount, forceOpen }: SectionProps): ReactNode => {
   const id = `settings-${name}`;
-  const top = settingSection(read.schema, name, scope);
+  const top = settingSection(read.schema, name, 'user');
   return (
     <FoldSection
       id={id}
@@ -294,19 +290,11 @@ const Section = ({ client, read, name, fields, setCount, scope, forceOpen }: Sec
       {name === 'models' ? (
         <ModelsLink />
       ) : (
-        fields.map((field) => (
-          <Setting key={`${scope} ${field.path.join('.')}`} client={client} field={field} scope={scope} />
-        ))
+        fields.map((field) => <Setting key={field.path.join('.')} client={client} field={field} />)
       )}
     </FoldSection>
   );
 };
-
-// The first scope that holds `field`, else user.
-const scopeOf = (read: SettingsRead, field: string | undefined): ConfigScope =>
-  (['user', 'owner', 'local', 'project'] as const).find((scope) =>
-    settingFields(read, scope).some(({ path }) => path.join('.') === field),
-  ) ?? 'user';
 
 interface SettingsFormProps {
   client: Api;
@@ -316,29 +304,20 @@ interface SettingsFormProps {
 }
 
 /**
- * The All settings tab: schema-driven typed inputs (toggle, enum, number, text, list),
- * searchable and collapsible sections, a set-only filter, the config layer picker, and Save shown only when
- * changed, writing through `cedarloom config set` with security/merge confirmations.
+ * The All settings tab, every setting of the user config: schema-driven typed inputs (toggle, enum, number, text, list),
+ * searchable and collapsible sections, a set-only filter, and Save shown only when changed, writing through
+ * `cedarloom config set` with security/merge confirmations. A setting some project or organization sets itself names them.
  */
 export const SettingsForm = ({ client, read, field }: SettingsFormProps): ReactNode => {
-  const [scope, setScope] = useState<ConfigScope>(() => scopeOf(read, field));
   const [query, setQuery] = useState(field ?? '');
   const [setOnly, setSetOnly] = useState(false);
-  const visible = filterSettingFields(settingFields(read, scope), { query, setOnly });
+  const visible = filterSettingFields(settingFields(read, 'user'), { query, setOnly });
   const sections = settingSections(visible);
   return (
     <Stack gap="md">
       <Text>{text('ui.settings.all')}</Text>
-      <ScopePick repo={read.repo} scope={scope} pick={setScope} />
       <Group gap="md" align="flex-end" wrap="wrap">
-        <TextInput
-          label={text('ui.settings.search')}
-          placeholder={text('ui.settings.search-placeholder')}
-          size="xs"
-          w={280}
-          value={query}
-          onChange={(event) => setQuery(event.currentTarget.value)}
-        />
+        <SettingSearch query={query} search={setQuery} />
         <Switch
           label={text('ui.settings.set-only')}
           checked={setOnly}
@@ -357,7 +336,6 @@ export const SettingsForm = ({ client, read, field }: SettingsFormProps): ReactN
             name={name}
             fields={fields}
             setCount={setCount}
-            scope={scope}
             forceOpen={query.trim() !== ''}
           />
         ))

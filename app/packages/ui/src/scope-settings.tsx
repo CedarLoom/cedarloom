@@ -1,6 +1,6 @@
 import './scope-settings.css';
 import type { AgentSetup, ConfigLayer, FeatureStates, JsonValue, SettingField, SettingsRead } from '@cedarloom/core';
-import { Anchor, Button, Code, Group, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Anchor, Button, Code, Group, Stack, Text, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { RoleCards } from './agents.tsx';
@@ -11,6 +11,7 @@ import { text } from './message.ts';
 import { matches, type Place, SETTING_GROUPS, type SettingGroup, type SettingRow } from './setting-rows.ts';
 import { type FieldDraft, SettingControl } from './setting-control.tsx';
 import { draftKind, mapOf } from './setting-draft.ts';
+import { SettingSearch } from './setting-search.tsx';
 import { Ask, currentDraftValue, Effects, initialDraft, Outcome, useSettingChange } from './settings-form.tsx';
 
 /** Saves `value` of a row's setting, or removes it with null, at the picked place; its refusal, or null once made. */
@@ -286,14 +287,7 @@ export const ScopeSettings = ({ rows, field, ...rest }: SettingsProps): ReactNod
   const shown = rows.filter(({ id, description }) => matches(query, id, description));
   return (
     <Stack gap="md">
-      <TextInput
-        label={text('ui.settings.search')}
-        placeholder={text('ui.settings.search-placeholder')}
-        size="xs"
-        maw={320}
-        value={query}
-        onChange={(event) => setQuery(event.currentTarget.value)}
-      />
+      <SettingSearch query={query} search={setQuery} />
       {SETTING_GROUPS.map((group) => {
         const own = shown.filter((row) => row.group === group);
         const body = groupBody({ ...rest, query }, group, own);

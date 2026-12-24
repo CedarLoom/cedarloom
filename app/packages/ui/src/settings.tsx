@@ -1,117 +1,115 @@
-import { Box, Stack } from '@mantine/core';
-import { useNavigate, useSearch } from '@tanstack/react-router';
+import { Stack } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { Agents } from './agents.tsx';
 import type { Api } from './api.ts';
-import { Choice } from './choice.tsx';
-import { CloneContext, cloneQuery, configKey } from './config-clone.ts';
+import { configKey } from './config-clone.ts';
 import { Config } from './config.tsx';
 import { ExtensionSettings } from './extension-settings.tsx';
 import { ExtensionSlotSection } from './extension-slot.tsx';
 import { Features } from './features.tsx';
-import { dataOf, Load } from './load.tsx';
+import { WithFindings } from './findings.tsx';
+import { Answers, type Asked, dataOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
+import type { components } from './openapi.d.ts';
+import { OverridesContext } from './overridden.tsx';
 import { SettingsForm } from './settings-form.tsx';
 import { SETTINGS_TABS, type SettingsTab } from './settings-tab.ts';
 import { Shortcuts } from './shortcuts.tsx';
 import { ViewTabs } from './view-tabs.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 
-// The watched repositories with a clone to pick, and none for the user config alone; the picked one by its listed name, as
-// the server matches it ignoring case, and one the list no longer names stays, so its refusal shows.
-const ClonePick = ({ watched, clone }: { watched: WatchedRepos; clone: string | undefined }): ReactNode => {
-  const navigate = useNavigate();
-  const search = useSearch({ from: '/settings' });
-  const clones = (dataOf(watched.answered)?.repos ?? [])
-    .filter((entry) => entry.clone !== null)
-    .map(({ repo }) => repo);
-  const picked = clones.find((repo) => repo.toLowerCase() === clone?.toLowerCase()) ?? clone ?? '';
+interface ConfigTabProps {
+  client: Api;
+  overrides: Asked<components['schemas']['SettingOverrides']>;
+}
+
+// A tab's settings once its reads and `overrides` answered, each naming the projects and organizations that set it themselves.
+const WithOverrides = ({
+  overrides,
+  asked,
+  children,
+}: Pick<ConfigTabProps, 'overrides'> & { asked: readonly Asked<unknown>[]; children: ReactNode }): ReactNode => {
+  const read = dataOf(overrides.answered);
   return (
-    <Box maw={360}>
-      <Choice
-        name={text('ui.settings.clone')}
-        value={picked}
-        values={['', ...(clones.includes(picked) || picked === '' ? clones : [picked, ...clones])]}
-        label={(repo) => repo || text('ui.settings.clone-none')}
-        choose={(repo) =>
-          void navigate({
-            to: '/settings',
-            search: { ...search, clone: repo || undefined },
-          })
-        }
-      />
-    </Box>
+    <OverridesContext value={read?.overrides ?? []}>
+      <Answers asked={[...asked, overrides]}>
+        <WithFindings findings={read?.findings ?? []}>{children}</WithFindings>
+      </Answers>
+    </OverridesContext>
   );
 };
 
-// A config tab's panel under the repository picker, reading and writing the clone it picks.
-const clonedIn =
-  (watched: WatchedRepos, clone: string | undefined) =>
-  (panel: ReactNode): ReactNode => (
-    <CloneContext value={clone}>
-      <Stack gap="md">
-        <ClonePick watched={watched} clone={clone} />
-        {panel}
-      </Stack>
-    </CloneContext>
-  );
+const useSettings = (client: Api) => useAnswer(configKey('settings', undefined), () => client.GET('/api/settings'));
 
-// Each tab's panel; the config tabs read and write the clone `clone` picks.
-const panelsOf = (client: Api, watched: WatchedRepos, clone: string | undefined, field: string | undefined) => {
-  const query = cloneQuery(clone);
-  const cloned = clonedIn(watched, clone);
-  return {
-    settings: cloned(
-      <Load queryKey={configKey('settings', clone)} request={() => client.GET('/api/settings', { params: { query } })}>
-        {(read) => <SettingsForm key={field} client={client} read={read} field={field} />}
-      </Load>,
-    ),
-    features: cloned(
-      <Load queryKey={configKey('features', clone)} request={() => client.GET('/api/features', { params: { query } })}>
-        {(states) => <Features client={client} states={states} />}
-      </Load>,
-    ),
-    agents: cloned(<Agents client={client} />),
-    config: cloned(<Config client={client} />),
-    shortcuts: <Shortcuts client={client} watched={watched} />,
-    extensions: <ExtensionSettings client={client} />,
-  };
+const AllSettings = ({ client, overrides, field }: ConfigTabProps & { field: string | undefined }): ReactNode => {
+  const settings = useSettings(client);
+  const read = dataOf(settings.answered);
+  return (
+    <WithOverrides overrides={overrides} asked={[settings]}>
+      {read !== null && <SettingsForm key={field} client={client} read={read} field={field} />}
+    </WithOverrides>
+  );
+};
+
+const FeaturesTab = ({ client, overrides, field }: ConfigTabProps & { field: string | undefined }): ReactNode => {
+  const features = useAnswer(configKey('features', undefined), () => client.GET('/api/features'));
+  const states = dataOf(features.answered);
+  return (
+    <WithOverrides overrides={overrides} asked={[features]}>
+      {states !== null && <Features key={field} client={client} states={states} field={field} />}
+    </WithOverrides>
+  );
+};
+
+const AgentsTab = ({ client, overrides }: ConfigTabProps): ReactNode => {
+  const settings = useSettings(client);
+  const agents = useAnswer(configKey('agents', undefined), () => client.GET('/api/agents'));
+  const read = dataOf(settings.answered);
+  const setup = dataOf(agents.answered);
+  return (
+    <WithOverrides overrides={overrides} asked={[agents, settings]}>
+      {read !== null && setup !== null && <Agents client={client} setup={setup} settings={read} />}
+    </WithOverrides>
+  );
 };
 
 /**
- * Settings, the tab of `tab` open: every setting of cedarloom's config schema in a scope; each CedarLoom feature switch from
- * `cedarloom config show --json` grouped by area with a toggle and description; the model of each role; each agent's config
- * against CedarLoom's suggestions; the watcher's shortcuts; each installed extension's settings; below the tabs, the
- * approved extensions' `settings.section` slot. The settings, features, agents and config tabs read and write the local and
- * project configs of the watched repository `clone` picks.
+ * Settings, the tab of `tab` open, which reads and writes the user config alone: every setting of cedarloom's config
+ * schema; each CedarLoom feature switch from `cedarloom config show --json` grouped by area with a toggle and description;
+ * the model of each role; each agent's config against CedarLoom's suggestions; the watcher's shortcuts; each installed
+ * extension's settings; below the tabs, the approved extensions' `settings.section` slot. What one project or organization
+ * sets has its own page in Projects.
  */
 export const Settings = ({
   client,
   watched,
   tab,
-  clone,
   field,
 }: {
   client: Api;
   watched: WatchedRepos;
   tab: SettingsTab;
-  clone: string | undefined;
-  /** The settings key All settings is filtered to, as a link from the command palette names it. */
+  /** The settings key All settings and Features are filtered to, as a link from the command palette names it. */
   field: string | undefined;
 }): ReactNode => {
+  // Asked for as the view opens, beside the tab's own read.
+  const overrides = useAnswer(['overrides'], () => client.GET('/api/settings/overrides'));
   return (
     <Stack gap="xl">
       <ViewTabs
         tabs={SETTINGS_TABS}
         tab={tab}
         name={(one) => text('ui.settings.tab', { tab: one })}
-        panels={panelsOf(client, watched, clone, field)}
+        panels={{
+          settings: <AllSettings client={client} overrides={overrides} field={field} />,
+          features: <FeaturesTab client={client} overrides={overrides} field={field} />,
+          agents: <AgentsTab client={client} overrides={overrides} />,
+          config: <Config client={client} />,
+          shortcuts: <Shortcuts client={client} watched={watched} />,
+          extensions: <ExtensionSettings client={client} />,
+        }}
       />
-      <ExtensionSlotSection
-        client={client}
-        slot="settings.section"
-        contexts={[clone === undefined ? {} : { repo: clone }]}
-      />
+      <ExtensionSlotSection client={client} slot="settings.section" contexts={[{}]} />
     </Stack>
   );
 };

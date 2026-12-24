@@ -6,7 +6,7 @@ import type { Api } from './api.ts';
 import { CloneContext, cloneQuery, configKey } from './config-clone.ts';
 import { ownerOf } from './github-page.ts';
 import { inTurn } from './in-turn.ts';
-import { type Asked, dataOf, Failed, failureOf, Pending, received, refusalText, useAnswer } from './load.tsx';
+import { Answers, dataOf, received, refusalText, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { type CloneReads, type SaveRow, ScopeSettings } from './scope-settings.tsx';
 import { ownerEntry, ownerRows, projectRows } from './setting-rows.ts';
@@ -33,20 +33,6 @@ const useConfigReads = (client: Api, clone: string | undefined) => {
     asked: clone === undefined ? [settings] : [settings, features, agents],
     clone: clone === undefined || states === null || setup === null ? null : { features: states, setup },
   };
-};
-
-// `children` once every read answered, one loader until then, and an alert for each that failed.
-const Answers = ({ asked, children }: { asked: readonly Asked<unknown>[]; children: ReactNode }): ReactNode => {
-  if (asked.some(({ answered }) => answered === null)) return <Pending reads={undefined} />;
-  return (
-    <Stack gap="md">
-      {asked.map(({ answered, again }, index) => {
-        const message = failureOf(answered);
-        return message === null ? null : <Failed key={String(index)} message={message} focus={false} again={again} />;
-      })}
-      {children}
-    </Stack>
-  );
 };
 
 // Says which settings a project or an organization without a local copy lacks here.

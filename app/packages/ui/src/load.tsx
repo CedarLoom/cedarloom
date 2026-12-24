@@ -193,6 +193,20 @@ export const Shown = <T,>({
   );
 };
 
+/** `children` once every read answered, one loader until then, and an alert for each that failed. */
+export const Answers = ({ asked, children }: { asked: readonly Asked<unknown>[]; children: ReactNode }): ReactNode => {
+  if (asked.some(({ answered }) => answered === null)) return <Pending reads={undefined} />;
+  return (
+    <Stack gap="md">
+      {asked.map(({ answered, again }, index) => {
+        const message = failureOf(answered);
+        return message === null ? null : <Failed key={String(index)} message={message} focus={false} again={again} />;
+      })}
+      {children}
+    </Stack>
+  );
+};
+
 /** The answer of `request` under `queryKey`, shown as `Shown` shows it; with `every`, asked again every that many milliseconds. */
 export const Load = <T,>({
   queryKey,
