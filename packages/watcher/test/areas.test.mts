@@ -32,7 +32,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.index
 `);
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/mono': {
-  path: clone, maxWorkers: 2, maxOpenPullRequests: 2, areas: { web: ['apps/web/**'], cli: { paths: ['apps/cli/**', 'packages/cli-*/**'], maxWorkers: 1 } },
+  path: clone, workMode: 'build', maxWorkers: 2, maxOpenPullRequests: 2, areas: { web: ['apps/web/**'], cli: { paths: ['apps/cli/**', 'packages/cli-*/**'], maxWorkers: 1 } },
 } } } }));
 
 // gh: a green default branch with four files, no alerts; the ready issues of issues.json, each marked ready by me, who has write
@@ -124,7 +124,7 @@ test('watcher area limit: when waiting issues share an area of maxWorkers 1, bot
     maxWorkers: 1, session: provider, workerPermissionMode: 'auto',
     models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x-high' }] },
     flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } },
-    watch: { repos: { 'o/mono': { path: clone, maxWorkers: 2, maxOpenPullRequests: 2, areas: { web: ['apps/web/**'], cli: { paths: ['apps/cli/**', 'packages/cli-*/**'], maxWorkers: 1 } } } } },
+    watch: { repos: { 'o/mono': { workMode: 'build', path: clone, maxWorkers: 2, maxOpenPullRequests: 2, areas: { web: ['apps/web/**'], cli: { paths: ['apps/cli/**', 'packages/cli-*/**'], maxWorkers: 1 } } } } },
   }));
   writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
   try {
