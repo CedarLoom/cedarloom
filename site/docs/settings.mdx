@@ -156,7 +156,7 @@ The share of every core's time spent busy, over the last minute or more, above w
     <dt id="host-cpu-holdPct"><code>cpu.holdPct</code></dt>
     <dd>
       <p><strong>Type</strong> integer · <strong>Allowed</strong> 10 to 100 · <strong>Default</strong> <code>85</code></p>
-      <p>The percent of CPU use above which every new start is held. <code>100</code> holds none.</p>
+      <p>The percent of CPU use above which new starts are held; with no worker running and none starting, one may still start unless CPU use is above <code>cpu.hardPct</code>. <code>100</code> holds none.</p>
     </dd>
   </div>
   <div>

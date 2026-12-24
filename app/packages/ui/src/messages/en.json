@@ -2727,6 +2727,7 @@
           "memory": ["memory"],
           "cpu": ["processor"],
           "load": ["processor load"],
+          "busy": ["processor busy, one worker may run"],
           "disk": ["disk space"],
           "account": ["agent account"],
           "other": ["agent usage"]

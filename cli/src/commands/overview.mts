@@ -195,7 +195,7 @@ function printOverview(o: Overview) {
   const host = o.limits.find((l) => l.name === 'host');
   if (host?.room) {
     const { limit, limitedBy, other } = host.room;
-    console.log(`${host.workers} working, room for ${Math.max(0, limit - host.workers)} more. Limit: ${limitedBy}`);
+    console.log(`${host.workers} working, room for ${Math.max(0, limit - host.workers)} more. Limit: ${limitedBy === 'busy' ? 'processor busy, one worker may run' : limitedBy}`);
     if (other) console.log(`  Largest other program: ${printable(other.name)} (${gib(other.bytes)})`);
   }
   if (h.permissions) console.log(`permissions: ${h.permissions}`);

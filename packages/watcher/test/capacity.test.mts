@@ -437,6 +437,10 @@ test('host capacity: measured CPU use decides over the load average, which stand
   const busy = decide({ machine: { ...mac, cpu: 0.9 }, working: 2 });
   assert.deepEqual([busy.limit, busy.limitedBy, busy.reason], [2, 'cpu', 'cpu: cpu 90% busy, above 85%']);
   assert.deepEqual([decide({ machine: { ...mac, cpu: 0.85 }, working: 2 }).limit > 2, decide({ machine: { ...mac, cpu: null }, working: 2 }).limitedBy], [true, 'load']);
+  // With no worker running or starting, a busy processor allows one worker, up to the hard line and past no other limit.
+  const first = (m: Partial<Machine>, pending = 0) => { const d = decide({ machine: { ...mac, ...m }, working: 0, memory: { pending } }); return [d.limit, d.limitedBy]; };
+  assert.deepEqual([first({ cpu: 0.9 }), first({ cpu: null }), first({ cpu: 0.9 }, 1), first({ cpu: 0.99 }), first({ cpu: null, load: 80 }), first({ cpu: 0.9, pressure: 4 })],
+    [[1, 'busy'], [1, 'busy'], [0, 'cpu'], [0, 'cpu'], [0, 'load'], [0, 'memory']]);
   // Pauses follow the same signal: past 98% busy, never on the load beside low CPU use; paused ones resume below the hold line.
   const followUps = [{ job: 'f1' }], paused = [{ job: 'f1', paused: true }];
   assert.equal(followUpThrottle({ ...mac, load: 80 }, CONFIG, followUps).action, 'none');
