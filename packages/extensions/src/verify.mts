@@ -155,6 +155,9 @@ export function verifyApprovedFolder(
   const configOverrides: [string, string][] = [
     ['core.untrackedCache', 'false'],
     ['core.ignoreStat', 'false'],
+    // A file counts as unchanged by all of its stat data, whatever the store's own config compares.
+    ['core.trustctime', 'true'],
+    ['core.checkStat', 'default'],
     ['core.sparseCheckout', 'false'],
     ...(process.platform !== 'win32'
       ? [['core.filemode', 'true'] as [string, string], ['core.symlinks', 'true'] as [string, string]]
