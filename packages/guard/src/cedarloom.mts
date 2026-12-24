@@ -29,7 +29,7 @@ export const TEXTS: RuleTexts<'cedarloom'> = {
 // reject records the owner's decision on one; backlog apply is judged by its plan (backlog.mts); cedarloom model set | clear sets or clears a task's model override (the CLI's and the watcher script's alike), and only its list and choices read;
 // cedarloom ext approve approves outside extension code, ext grant lets the app run an action without asking and ext run --confirm runs
 // one without a grant (always the owner's step, so is an ext run whose words the shell fills in); issue edit and issue split cannot set owner-only labels.
-// config set of an owner setting or a key above one outside the project scope, ext set, merge on, watch add, resume and cap widen what CedarLoom
+// config set of an owner setting or a key above one, and enable, disable or remove of a trigger that is one, outside the project scope, ext set, merge on, watch add, resume and cap widen what CedarLoom
 // does without the owner or what it spends; merge off, watch remove and pause only narrow it. Any other config set, and a trigger's
 // enable, disable or remove, outside the project scope is a config edit, which actions.configEdits passes.
 export function cliCategory(args: string[], _command: string, allow: boolean) {
@@ -46,7 +46,8 @@ export function cliCategory(args: string[], _command: string, allow: boolean) {
     const guards = args[0] === 'config' && (key === '' || mayGuard(key));
     // A scope or key the shell fills in may name any scope or setting.
     if (scope?.includes(FILLED) || key.includes(FILLED)) return guards ? 'guard-settings' : 'cedarloom-owner-settings';
-    if (args[0] === 'config' && scope !== 'project' && ownerSetting(key.split('.'))) return guards ? 'guard-settings' : 'cedarloom-owner-settings';
+    // A trigger's command writes its entry, flow.triggers.<name>.
+    if (scope !== 'project' && ownerSetting(args[0] === 'config' ? key.split('.') : ['flow', 'triggers', key])) return guards ? 'guard-settings' : 'cedarloom-owner-settings';
     if (scope !== 'project' && held('cedarloom-config-edit', args[0] === 'config' ? key : undefined)) return 'cedarloom-config-edit';
   }
   // A user template names commands the watcher runs on this machine: only the owner saves or deletes one (project is save's default).
