@@ -108,6 +108,9 @@ export function gateDecision(runId: string, head: string): GateDecision | null {
   return events.length ? reduceRun(runId, events).gates[`owner-${head}`]?.decision ?? null : null;
 }
 
+// What the owner gate of head in run runId says it waits for, which its approval covers; empty while there is none.
+export const gateSummary = (runId: string, head: string): string => reduceRun(runId, readJournal(runId).events).gates[`owner-${head}`]?.summary ?? '';
+
 // A job's outcome as its step's.
 const stepOutcome = (outcome: Ended['outcome']): StepOutcome => (outcome === null || outcome === 'closed' || outcome === 'question' ? 'ok' : outcome === 'stopped' ? 'stopped' : 'failed');
 

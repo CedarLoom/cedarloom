@@ -7,6 +7,7 @@ import {
   machine,
   dashboards,
   accessibleInBoth,
+  inBothSchemes,
   endedOverview,
   marksStore,
   withLogLines,
@@ -144,6 +145,73 @@ test('the inbox table fits a 1280 px window with every column in view and no sid
   expect(scrolls).toBe(false);
   expect(past).toBeLessThanOrEqual(0);
 });
+
+// A failed check of `cedarloom health`.
+const failedCheck = (id: string, value: string | number, threshold: string) => ({
+  id,
+  area: 'resources',
+  status: 'fail',
+  value,
+  threshold,
+  command: 'cedarloom health',
+  since: '2026-11-19T05:00:00.000Z',
+  fix: null,
+});
+
+// The Inbox with failed health checks and many repositories, some with long names, below its filters.
+const manyFilters = async (page: Page): Promise<void> => {
+  const names = ['app', 'a-repository-with-a-long-name', 'another-repository-with-an-even-longer-name', 'docs', 'site'];
+  const steps = ['acme', 'an-organization-with-a-long-name'].flatMap((owner) =>
+    names.map((name, index) => ({
+      kind: 'owner-issue',
+      target: `${owner}/${name}#${String(index + 1)}`,
+      reason: `labeled needs-owner: Issue ${String(index + 1)}`,
+      page: `https://github.com/${owner}/${name}/issues/${String(index + 1)}`,
+    })),
+  );
+  const checks = [
+    failedCheck('cpu-busy', 100, '98% busy'),
+    failedCheck('log-errors', 89, '5 of one pattern in 24 hours'),
+    failedCheck('branch-red:acme/app', 3, 'green'),
+    failedCheck('new-check', 7, '5'),
+  ];
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  await viewWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/todo': () => [200, { steps, findings: [] }],
+      'GET /api/health': () => [200, { schema_version: 1, at: '2026-11-19T06:10:00.000Z', checks }],
+    },
+    '/inbox',
+  );
+  await expect(page.locator('.problem-card')).toHaveCount(6);
+};
+
+test('the inbox names each problem and lists many repositories below its filters', async ({ page }) => {
+  await manyFilters(page);
+  await inBothSchemes(page, 'inbox-filters');
+  await expect(page.locator('.problem-card').getByText('Problem', { exact: true })).toHaveCount(0);
+});
+
+for (const width of [1000, 1100, 1200, 1280, 1400]) {
+  test(`the inbox keeps its filters beside the list in a window ${String(width)} px wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await manyFilters(page);
+    // What of the filters reaches past the list's left edge, and how far the page is wider than its window.
+    const { over, past } = await page.locator('.inbox').evaluate((inbox) => {
+      const left = inbox.querySelector('.inbox-rows')?.getBoundingClientRect().left ?? 0;
+      return {
+        over: [...inbox.querySelectorAll('.inbox-rail :is(a, button, span)')]
+          .filter((one) => one.getBoundingClientRect().right > left)
+          .map((one) => one.textContent),
+        past: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    });
+    expect({ over, past }).toEqual({ over: [], past: 0 });
+  });
+}
 
 test('attention: Mark seen keeps a card in its slot and takes it off Home and the bell, the Inbox dismisses it, and Dismissed restores it', async ({
   page,

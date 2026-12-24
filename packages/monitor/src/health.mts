@@ -19,8 +19,8 @@ import { releaseOf, type Pr } from '@cedarloom/watcher/watch';
 import { type Machine, readHost, readMachine } from '@cedarloom/watcher/capacity';
 import { readResources } from '@cedarloom/watcher/resources';
 import { rounds } from '@cedarloom/shared/task-filters';
-import { continued, fold, hoursToMerge, median, read, tokensKnown, total } from '@cedarloom/watcher/tasks';
-import { endedInQueue, type Task } from '@cedarloom/shared/task-record';
+import { fold, hoursToMerge, read, tokensKnown } from '@cedarloom/watcher/tasks';
+import { continued, endedInQueue, median, total, type Task } from '@cedarloom/shared/task-record';
 
 export type Health = { schema_version: 1; at: string; checks: Check[] };
 
@@ -40,8 +40,8 @@ const named = <V extends number | null>(status: Status, what: string | undefined
 const ref = (t: Task) => `${t.repo}#${t.issue ?? t.pr}`;
 // The task with the highest of a number.
 const top = (tasks: Task[], of: (t: Task) => number) => tasks.toSorted((a, b) => of(b) - of(a))[0];
-// A worker stopped because its pull request merged or closed while it ran (records/closed.mts) ended well: no failure.
-const settled = (j: Task['jobs'][number]) => j.reason?.class === 'stopped' && /^its pull request (merged|closed) while it ran$/.test(j.reason.text);
+// A worker stopped because its pull request merged or closed while it ran (records/closed.mts), or by a person (starts.mts), did not fail.
+const settled = (j: Task['jobs'][number]) => j.reason?.class === 'stopped' && /^(its pull request (merged|closed) while it ran|cancelled by cedarloom cancel|stopped by cedarloom stop)$/.test(j.reason.text);
 
 const json = <T,>(file: string): T | null => {
   try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
@@ -212,7 +212,12 @@ export function health(src: Sources = defaults()): Health {
   });
 
   guard('bugs', ['log-errors', 'repeated-job-failures'], () => {
-    const errors = readLog(folder, new Date(now - DAY).toISOString()).split('\n').flatMap((l) => { const p = parsed(l); return p && p.level === 'error' && Date.parse(p.at) >= now - DAY ? [p.text.replace(/\b[0-9a-f]{7,40}\b|\d+/g, 'N')] : []; });
+    const logged = readLog(folder, new Date(now - DAY).toISOString()).split('\n').flatMap((l) => { const p = parsed(l); return p && p.level === 'error' && Date.parse(p.at) >= now - DAY ? [{ at: Date.parse(p.at), text: p.text.replace(/\b[0-9a-f]{7,40}\b|\d+/g, 'N') }] : []; });
+    // A pattern counts only while it still occurs: since the watcher's last start, and within its last 3 finished rounds.
+    const rounds = json<{ rounds?: string[] }>(join(folder, 'poll.json'))?.rounds ?? [];
+    const since = Math.max(logged.findLast((l) => l.text === 'started')?.at ?? 0, rounds.length === 3 ? Date.parse(rounds[0]!) : 0);
+    const current = new Set(logged.filter((l) => l.at >= since).map((l) => l.text));
+    const errors = logged.flatMap((l) => (current.has(l.text) ? [l.text] : []));
     const worst = [...Map.groupBy(errors, (e) => e)].toSorted((a, b) => b[1].length - a[1].length)[0];
     const failures = Map.groupBy((week ?? []).flatMap((t) => t.jobs).filter((j) => j.reason && !settled(j)), (j) => j.reason!.class);
     const repeated = [...failures].toSorted((a, b) => b[1].length - a[1].length)[0];

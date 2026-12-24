@@ -180,6 +180,87 @@
         }
       ]
     ],
+    "ui.attention.health-detail": [
+      [
+        "key",
+        "select",
+        {
+          "watcher_alive": ["Bis er wieder läuft, beginnt keine Arbeit von selbst."],
+          "watcher_poll_age": ["Sein letzter Blick auf die Repositorys liegt zu lange zurück."],
+          "watcher_poll_duration": [
+            "Ein Blick auf alle Repositorys dauert länger als vorgesehen, neue Arbeit wartet so lange."
+          ],
+          "merges_per_day": ["In den letzten 7 Tagen begann Arbeit, aber keine davon wurde gemergt."],
+          "ready_to_merge_hours": [
+            "In den letzten 7 Tagen war die mittlere Zeit vom Beginn einer Aufgabe bis zum Merge zu lang."
+          ],
+          "follow_up_rounds": ["Die gemergten Aufgaben der letzten 7 Tage brauchten mehr Nacharbeiten als erwartet."],
+          "failed_runs": ["Zu viele Läufe der letzten 7 Tage sind gescheitert."],
+          "oldest_ready_wait": ["Es könnte beginnen, aber noch kein Worker hat es übernommen."],
+          "stale_claims": ["Arbeit wurde vor langer Zeit reserviert und nie freigegeben, niemand sonst übernimmt sie."],
+          "branch_red": ["Seine Checks schlagen seit ", ["value"], " Stunden fehl."],
+          "release_pr": [
+            "Sein Release-Pull-Request bleibt offen, denn er ist rot oder liegt hinter seinem Basis-Branch."
+          ],
+          "cpu_busy": ["Zwei Messungen in Folge lagen über der Grenze, Arbeit auf diesem Rechner ist langsam."],
+          "free_memory": ["Wenig Speicher ist frei, Programme können langsamer werden oder abbrechen."],
+          "leftover_containers": ["Sie laufen noch, obwohl kein Worker sie nutzt."],
+          "orphan_processes": ["Sie laufen noch, obwohl weder ein Worker noch der Watcher sie nutzt."],
+          "log_errors": ["Derselbe Fehler trat in den letzten 24 Stunden immer wieder auf."],
+          "repeated_job_failures": ["Ein Grund hat in den letzten 7 Tagen mehrere Worker beendet."],
+          "tokens_per_task": ["Sie verbrauchte ein Vielfaches des Medians der letzten 7 Tage."],
+          "app_startup": ["Ihr letzter Start dauerte länger als vorgesehen."],
+          "app_render_p95": ["Die langsamsten Seiten der letzten 24 Stunden brauchten zu lange."],
+          "app_route_p95": ["Die langsamsten Antworten der letzten 24 Stunden brauchten zu lange."],
+          "app_client_errors": ["Der Browser hat in den letzten 24 Stunden Fehler gemeldet."],
+          "short_answers": ["Die Einstellungen nennen den Stil ", ["value"], ", den es nicht mehr gibt."],
+          "other": []
+        }
+      ],
+      " ",
+      [
+        "key",
+        "select",
+        {
+          "watcher_alive": [],
+          "branch_red": [],
+          "short_answers": [],
+          "other": ["Gemessen: ", ["value"], ". Grenze: ", ["threshold"], "."]
+        }
+      ]
+    ],
+    "ui.attention.health-title": [
+      [
+        "key",
+        "select",
+        {
+          "watcher_alive": ["Der Watcher läuft nicht"],
+          "watcher_poll_age": ["Der Watcher hat lange nicht abgefragt"],
+          "watcher_poll_duration": ["Die Abfragen des Watchers dauern lange"],
+          "merges_per_day": ["Zuletzt wurde keine Aufgabe gemergt"],
+          "ready_to_merge_hours": ["Aufgaben brauchen lange bis zum Merge"],
+          "follow_up_rounds": ["Aufgaben brauchen viele Nacharbeiten"],
+          "failed_runs": ["Viele Läufe scheitern"],
+          "oldest_ready_wait": ["Ein bereites Issue wartet zu lange"],
+          "stale_claims": ["Alte Reservierungen sind noch offen"],
+          "branch_red": ["Der Standard-Branch von ", ["repo"], " ist rot"],
+          "release_pr": ["Das Release von ", ["repo"], " hängt fest"],
+          "cpu_busy": ["Der Prozessor ist ausgelastet"],
+          "free_memory": ["Der Arbeitsspeicher ist fast voll"],
+          "leftover_containers": ["Container sind übrig geblieben"],
+          "orphan_processes": ["Prozesse von CedarLoom sind übrig geblieben"],
+          "log_errors": ["Viele Fehler im Protokoll"],
+          "repeated_job_failures": ["Worker enden immer wieder aus demselben Grund"],
+          "tokens_per_task": ["Eine Aufgabe hat weit mehr Tokens verbraucht als die anderen"],
+          "app_startup": ["Die App startet langsam"],
+          "app_render_p95": ["Die Seiten der App öffnen langsam"],
+          "app_route_p95": ["Die App antwortet langsam"],
+          "app_client_errors": ["Fehler in den Seiten der App"],
+          "short_answers": ["Der Antwortstil existiert nicht mehr"],
+          "other": [["check"]]
+        }
+      ]
+    ],
     "ui.attention.mark-seen": ["Als gesehen markieren"],
     "ui.attention.marked": [
       [
@@ -746,7 +827,16 @@
       ]
     ],
     "ui.choices.since": [
-      ["since", "select", { "24h": ["Letzte 24 Stunden"], "7d": ["Letzte 7 Tage"], "other": ["Letzte 30 Tage"] }]
+      [
+        "since",
+        "select",
+        {
+          "24h": ["Letzte 24 Stunden"],
+          "7d": ["Letzte 7 Tage"],
+          "30d": ["Letzte 30 Tage"],
+          "other": ["Letzte 90 Tage"]
+        }
+      ]
     ],
     "ui.cli.report": ["Dieses Problem melden"],
     "ui.cli.restart-failed": ["CedarLoom kam nicht zurück. Starten Sie es in einem Terminal mit: ", ["step"]],
@@ -1010,45 +1100,84 @@
     ],
     "ui.cost-groups.under-cent": ["unter ", ["cent"]],
     "ui.cost-groups.unpriced": [["basis"], ", ohne ", ["tokens"], " Tokens, die keinen Preis haben"],
-    "ui.cost.by": [["by", "select", { "day": ["Tag"], "other": ["Woche"] }]],
-    "ui.cost.chart": [
-      "Tokens je gemergter Änderung, Agent und ",
-      ["by", "select", { "day": ["Tag"], "other": ["Woche"] }]
-    ],
-    "ui.cost.empty": [
+    "ui.cost.basis": [
       [
-        "shown",
-        "select",
-        { "yes": ["Leere Zeiträume ausblenden"], "other": ["Leere Zeiträume zeigen (", ["count"], ")"] }
-      ]
-    ],
-    "ui.cost.filter": [["filter", "select", { "since": ["Zeitfenster"], "other": ["Je"] }]],
-    "ui.cost.legend": ["Agenten"],
-    "ui.cost.section": [
-      [
-        "section",
+        "unit",
         "select",
         {
-          "periods": ["Tokens je gemergter Änderung"],
-          "jobs": ["Jobs vom ", ["period"], ", die meisten Tokens zuerst"],
-          "models": ["Tokens je gemergter Änderung und Modell"],
-          "kinds": ["Tokens je Job-Art"],
-          "other": ["Die 20 gemergten Änderungen mit den meisten Tokens"]
+          "usd": ["Der Median jeder Woche, zu Listenpreisen."],
+          "other": ["Der Median jeder Woche: Eingabe, Ausgabe und Cache-Schreiben."]
         }
       ]
     ],
-    "ui.cost.since": [
-      ["since", "select", { "7d": ["Letzte 7 Tage"], "30d": ["Letzte 30 Tage"], "other": ["Letzte 90 Tage"] }]
-    ],
-    "ui.cost.tile": [
+    "ui.cost.changes": [["count", "plural", { "one": ["#", " Änderung"], "other": ["#", " Änderungen"] }]],
+    "ui.cost.chart": [
       [
-        "tile",
+        "unit",
         "select",
         {
-          "tokens": ["Tokens"],
-          "merges": ["Gemergte Änderungen"],
-          "per_merged": ["Tokens je gemergter Änderung"],
-          "other": ["Quote beim ersten Versuch"]
+          "usd": ["Mediankosten pro gemergtem Pull Request und Woche"],
+          "other": ["Median der Tokens pro gemergtem Pull Request und Woche"]
+        }
+      ]
+    ],
+    "ui.cost.fact": [
+      [
+        "fact",
+        "select",
+        {
+          "merges": ["Pull Requests"],
+          "tenth": ["Teuerstes Zehntel, ab"],
+          "unmerged": ["Nie gemergt, zusammen"],
+          "unknown": ["Ausgelassen"],
+          "setting": ["Geänderte Einstellungen"],
+          "other": ["Neue CedarLoom-Version"]
+        }
+      ]
+    ],
+    "ui.cost.history": ["Geänderte Einstellungen im Verlauf ansehen"],
+    "ui.cost.legend": ["Teile"],
+    "ui.cost.lines": ["Gestrichelte Linien sind Ihre geänderten Einstellungen und neue CedarLoom-Versionen."],
+    "ui.cost.part": [
+      ["part", "select", { "build": ["Bauen"], "review": ["Review"], "fix": ["Nachbessern"], "other": ["Anderes"] }]
+    ],
+    "ui.cost.size": [["size", "select", { "all": ["Alle Größen"], "small": ["S und M"], "other": ["L"] }]],
+    "ui.cost.switch": [["of", "select", { "size": ["Größe"], "other": ["Einheit"] }]],
+    "ui.cost.title": ["Kosten pro gemergtem Pull Request"],
+    "ui.cost.unit": [["unit", "select", { "usd": ["Dollar"], "other": ["Tokens"] }]],
+    "ui.cost.unknown": [
+      [
+        "unit",
+        "select",
+        {
+          "usd": [
+            ["count", "plural", { "one": ["#", " Aufgabe ist"], "other": ["#", " Aufgaben sind"] }],
+            " ausgelassen: Ihre Tokens oder ein Preis für ihr Modell sind nicht bekannt."
+          ],
+          "other": [
+            ["count", "plural", { "one": ["#", " Aufgabe ist"], "other": ["#", " Aufgaben sind"] }],
+            " ausgelassen: Ihre Tokens sind nicht bekannt."
+          ]
+        }
+      ]
+    ],
+    "ui.cost.unmerged": [
+      [
+        "unit",
+        "select",
+        {
+          "usd": ["Nie gemergte Arbeit kostete ", ["cost"], " in diesen acht Wochen."],
+          "other": ["Nie gemergte Arbeit brauchte ", ["cost"], " Tokens in diesen acht Wochen."]
+        }
+      ]
+    ],
+    "ui.cost.unsized": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " Aufgabe nennt keine Größe und zählt nur bei allen Größen mit."],
+          "other": ["#", " Aufgaben nennen keine Größe und zählen nur bei allen Größen mit."]
         }
       ]
     ],
@@ -2946,6 +3075,7 @@
           "memory": ["Speicher"],
           "cpu": ["Prozessor"],
           "load": ["Prozessorlast"],
+          "busy": ["Prozessor ausgelastet, ein Worker darf laufen"],
           "disk": ["Plattenplatz"],
           "account": ["Agent-Konto"],
           "other": ["Agent-Nutzung"]
