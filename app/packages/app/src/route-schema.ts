@@ -157,6 +157,7 @@ export const BODIES = {
   benchPlan: BenchPlan.meta({ id: 'BenchPlan' }),
   promote: BenchPromote.meta({ id: 'BenchPromote' }),
   promoteApply: BenchPromoteApply.meta({ id: 'BenchPromoteApply' }),
+  saved: z.strictObject({ saved: z.literal(true) }).meta({ id: 'Saved' }),
   benchStarted: z.strictObject({ started: z.literal(true) }).meta({ id: 'BenchStarted' }),
   suites: BenchSuites.meta({ id: 'BenchSuites' }),
   candidate: BenchCandidate.meta({ id: 'BenchCandidate' }),

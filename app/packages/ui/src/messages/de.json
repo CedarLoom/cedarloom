@@ -885,13 +885,8 @@
           "part": ["Anteil"],
           "error_rate": ["Fehlerrate"],
           "date": ["Datum"],
-          "owner_pulls": ["Für Sie"],
-          "ready_pulls": ["Bereit zum Mergen"],
-          "open_issues": ["Offene Issues"],
-          "ready_issues": ["Bereite Issues"],
           "main": ["Prüfungen auf main"],
           "release": ["Letztes Release"],
-          "tokens_7d": ["Tokens, 7 Tage"],
           "links": ["Öffnen"],
           "step": ["Schritt"],
           "duration": ["Dauer"],
@@ -909,7 +904,6 @@
           "template": ["Vorlage"],
           "failure_rate": ["Fehlerquote"],
           "average": ["Durchschnittliche Laufzeit"],
-          "latest_merged": ["Zuletzt gemergter Pull Request"],
           "clone": ["Clone"],
           "created_by": ["Erstellt von"],
           "active": ["Aktive Zeit"],
@@ -2552,6 +2546,11 @@
     ],
     "ui.project.back": ["Alle Projekte"],
     "ui.project.change": [["name", "select", { "none": ["Ändern"], "other": [["name"], " ändern"] }]],
+    "ui.project.copy": [
+      "cedarloom.json in Ihrer lokalen Kopie setzt ",
+      ["value"],
+      ". Das gilt, sobald es auf dem Hauptbranch ist, und nur, wo es den Wert senkt oder Sie öfter fragt."
+    ],
     "ui.project.elsewhere": [
       [
         "place",
@@ -2650,7 +2649,7 @@
         "select",
         {
           "organization": [
-            "Alles, was für alle ihre Projekte auf diesem Rechner eingestellt ist, und woher jeder Wert kommt. Die eigene Einstellung eines Projekts geht vor."
+            "Alles, was für alle ihre Projekte auf diesem Rechner eingestellt ist, und woher jeder Wert kommt. Die eigene Einstellung eines Projekts geht vor. Die beiden Limits zählen alle ihre Projekte zusammen."
           ],
           "other": ["Alles, was für dieses Projekt eingestellt ist, und woher jeder Wert kommt."]
         }
@@ -2659,6 +2658,7 @@
     "ui.project.state": [["state", "select", { "failing": ["Hauptbranch schlägt fehl"], "other": ["Nichts zu tun"] }]],
     "ui.project.switch": [["on", "select", { "true": ["An"], "other": ["Aus"] }]],
     "ui.project.tab": [["tab", "select", { "settings": ["Einstellungen"], "other": ["Übersicht"] }]],
+    "ui.project.unset": ["Nicht gesetzt"],
     "ui.project.unwatched": ["Der Watcher beobachtet ", ["repo"], " nicht. cedarloom watch add nimmt es auf."],
     "ui.project.waiting": [
       ["count", "plural", { "one": ["1 Ticket wartet"], "other": ["#", " Tickets warten"] }],

@@ -206,11 +206,11 @@ const projectRoute = (
   routes.get('/api/projects/settings', { schema: one }, async ({ query }, reply) =>
     answer(reply, await projectSettings(exec, query.repo)),
   );
-  const entry = { body: BODIES.entry, response: { 200: BODIES.projectSettings, ...ERRORS } };
+  const entry = { body: BODIES.entry, response: { 200: BODIES.saved, ...ERRORS } };
   routes.post('/api/projects/setting', { schema: entry }, async ({ body }, reply) => {
     const done = await entrySet(exec, body);
     if (done.ok && body.setting === 'workMode') stale();
-    return answer(reply, done);
+    return answer(reply, done.ok ? { ok: true, value: { saved: true } } : done);
   });
   return projects;
 };

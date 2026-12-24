@@ -84,8 +84,8 @@ export const WatchedRepos = z.strictObject({
 });
 export type WatchedRepos = z.infer<typeof WatchedRepos>;
 
-/** Sets the work mode of a watched repository, or of an owner for all its repositories. */
-export const ModeChange = z.strictObject({ repo: z.union([RepoName, Owner]), workMode: WorkMode });
+/** Sets the work mode of a watched repository. */
+export const ModeChange = z.strictObject({ repo: RepoName, workMode: WorkMode });
 
 /** The settings of a `watch` entry of the user config, an owner's or a repository's; areas is a repository's alone. */
 export const EntrySetting = z.enum([

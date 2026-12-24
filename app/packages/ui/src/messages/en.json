@@ -835,13 +835,8 @@
           "part": ["Part"],
           "error_rate": ["Error rate"],
           "date": ["Date"],
-          "owner_pulls": ["For you"],
-          "ready_pulls": ["Ready to merge"],
-          "open_issues": ["Open issues"],
-          "ready_issues": ["Ready issues"],
           "main": ["Checks on main"],
           "release": ["Last release"],
-          "tokens_7d": ["Tokens, 7 days"],
           "links": ["Open"],
           "step": ["Step"],
           "duration": ["Duration"],
@@ -859,7 +854,6 @@
           "template": ["Template"],
           "failure_rate": ["Failure rate"],
           "average": ["Average run time"],
-          "latest_merged": ["Latest merged pull request"],
           "clone": ["Clone"],
           "created_by": ["Created by"],
           "active": ["Active time"],
@@ -2394,6 +2388,11 @@
     ],
     "ui.project.back": ["All projects"],
     "ui.project.change": [["name", "select", { "none": ["Change"], "other": ["Change ", ["name"]] }]],
+    "ui.project.copy": [
+      "cedarloom.json in your local copy sets ",
+      ["value"],
+      ". That counts once it is on the main branch, and only where it lowers the value or asks you more often."
+    ],
     "ui.project.elsewhere": [
       [
         "place",
@@ -2492,7 +2491,7 @@
         "select",
         {
           "organization": [
-            "Everything set for all its projects on this machine, and where each value comes from. What a project sets itself goes before these."
+            "Everything set for all its projects on this machine, and where each value comes from. What a project sets itself goes before these. The two limits count all its projects together."
           ],
           "other": ["Everything set for this project, and where each value comes from."]
         }
@@ -2501,6 +2500,7 @@
     "ui.project.state": [["state", "select", { "failing": ["Main branch fails"], "other": ["Nothing to do"] }]],
     "ui.project.switch": [["on", "select", { "true": ["On"], "other": ["Off"] }]],
     "ui.project.tab": [["tab", "select", { "settings": ["Settings"], "other": ["Overview"] }]],
+    "ui.project.unset": ["Not set"],
     "ui.project.unwatched": ["The watcher does not watch ", ["repo"], ". cedarloom watch add watches it."],
     "ui.project.waiting": [
       ["count", "plural", { "one": ["1 ticket waits"], "other": ["#", " tickets wait"] }],

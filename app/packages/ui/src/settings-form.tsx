@@ -135,6 +135,8 @@ export const saveSetting = (
     queries.setQueryData<Received<SettingsRead>>(key, { answer: { data, response }, kept: null });
     if (path.join('.') === 'needsHuman') await queries.invalidateQueries({ queryKey: ['needsHumanNever'] });
     if (path[0] === 'models') await queries.invalidateQueries({ queryKey: ['agents'] });
+    // A feature also switches by a key of another section, as alerts.enabled.
+    else void queries.invalidateQueries({ queryKey: ['features'] });
     return null;
   });
 
@@ -197,7 +199,7 @@ interface SettingProps {
 
 /**
  * A change of a setting through `save`, which gives its refusal or null once made: `start` sends a value, or null to remove
- * the setting, and asks first where the setting affects security or merging; `made` runs after each change made.
+ * the setting, and asks first where the setting affects security or merging; `made` runs after each change made. `cancelled`: a question was, so the button it came from takes the focus back.
  */
 export const useSettingChange = (
   { effects }: Pick<SettingField, 'effects'>,
@@ -206,6 +208,7 @@ export const useSettingChange = (
 ) => {
   // The value a change that affects security or merging asks about before it is sent.
   const [asked, setAsked] = useState<{ value: JsonValue } | null>(null);
+  const [cancelled, setCancelled] = useState(false);
   const saving = useRequest(async (next: JsonValue) => {
     const failed = await save(next);
     if (failed !== null) throw new Refused(failed);
@@ -223,7 +226,11 @@ export const useSettingChange = (
     saving.reset();
     setAsked({ value: next });
   };
-  return { saving, asked, start, send, cancel: () => setAsked(null) };
+  const cancel = (): void => {
+    setCancelled(true);
+    setAsked(null);
+  };
+  return { saving, asked, cancelled, start, send, cancel };
 };
 
 // A setting of the scope: its typed control, what the scope holds, Save (when changed) and Remove; security/merging asks first.

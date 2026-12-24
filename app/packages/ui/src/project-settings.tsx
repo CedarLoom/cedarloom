@@ -6,13 +6,12 @@ import type { Api } from './api.ts';
 import { CloneContext, cloneQuery, configKey } from './config-clone.ts';
 import { ownerOf } from './github-page.ts';
 import { inTurn } from './in-turn.ts';
-import { type Asked, dataOf, Failed, failureOf, Pending, received, refusalText, useAnswer } from './load.tsx';
+import { reread } from './project-reads.ts';
+import { type Asked, dataOf, Failed, failureOf, Pending, refusalText, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { type CloneReads, type SaveRow, ScopeSettings } from './scope-settings.tsx';
 import { ownerEntry, ownerRows, projectRows } from './setting-rows.ts';
 import { saveSetting } from './settings-form.tsx';
-
-const projectKey = (repo: string): string[] => ['project', repo];
 
 // The config reads of the clone `clone`, or the user config alone without one, whose models and features stay unread.
 const useConfigReads = (client: Api, clone: string | undefined) => {
@@ -76,15 +75,12 @@ const PlacePick = ({
   </Radio.Group>
 );
 
-// Saves a setting of a repository's own `watch` entry; the project's settings it answers replace the read, and the user config is read anew.
+// Saves a setting of a repository's own `watch` entry, then reads its settings and the user config anew.
 const saveEntry = (client: Api, queries: QueryClient, body: EntryChange): Promise<string | null> =>
   inTurn('settings', async () => {
-    const answer = await client.POST('/api/projects/setting', { body });
-    if (answer.data === undefined) return refusalText(answer.error);
-    const key = projectKey(body.repo);
-    await queries.cancelQueries({ queryKey: key });
-    queries.setQueryData(key, received(answer));
-    await queries.invalidateQueries({ queryKey: ['settings'] });
+    const { data, error } = await client.POST('/api/projects/setting', { body });
+    if (data === undefined) return refusalText(error);
+    await reread(queries, body.repo);
     return null;
   });
 
@@ -115,7 +111,7 @@ const ProjectForm = ({
     }
     const failed = await saveSetting(client, queries, { path, scope: place, value }, repo);
     // A limit or a needsHuman of cedarloom.json narrows the entry's.
-    if (failed === null) await queries.invalidateQueries({ queryKey: projectKey(repo) });
+    if (failed === null) await queries.invalidateQueries({ queryKey: ['project', repo] });
     return failed;
   };
   return (
@@ -150,7 +146,7 @@ export const ProjectSettingsTab = ({
   changed: () => void;
 }): ReactNode => {
   const clone = cloned ? repo : undefined;
-  const project = useAnswer(projectKey(repo), () =>
+  const project = useAnswer(['project', repo], () =>
     client.GET('/api/projects/settings', { params: { query: { repo } } }),
   );
   const reads = useConfigReads(client, clone);

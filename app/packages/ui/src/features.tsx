@@ -13,7 +13,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, use, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
-import { CloneContext, configKey as queryKeyOf } from './config-clone.ts';
+import { CloneContext } from './config-clone.ts';
 import { ConfirmBox } from './confirm-box.tsx';
 import { useFeatureSwitch } from './feature-notice.tsx';
 import { type FeatureRow, featureGroups, needsSecurityConfirm } from './feature-rows.ts';
@@ -179,7 +179,7 @@ const useRowToggle = ({
   client: Api;
   row: FeatureRow;
   scope: ConfigScope;
-  onChanged: (data: FeatureSwitched, focus: boolean) => void;
+  onChanged: (data: Pick<FeatureSwitched, 'findings'>, focus: boolean) => void;
 }) => {
   const [confirming, setConfirming] = useState(false);
   const switchRef = useRef<HTMLInputElement>(null);
@@ -299,24 +299,28 @@ const FeatureReset = ({
   row: { feature, effects },
   settingKey,
   scope,
+  made,
 }: {
   client: Api;
   row: FeatureRow;
   settingKey: string;
   scope: ConfigScope;
+  /** Runs once the switch is removed, as Reset goes with it. */
+  made: () => void;
 }): ReactNode => {
   const queries = useQueryClient();
   const clone = use(CloneContext);
   const field = { path: settingKey.split('.'), effects };
-  const { saving, asked, start, send, cancel } = useSettingChange(
+  const { saving, asked, cancelled, start, send, cancel } = useSettingChange(
     field,
     (value) => saveSetting(client, queries, { path: field.path, scope, value }, clone),
-    () => void queries.invalidateQueries({ queryKey: queryKeyOf('features', clone) }),
+    made,
   );
   return (
     <Stack gap="xs" align="flex-start" mt="xs">
       {asked === null ? (
         <Button
+          ref={cancelled ? focused : undefined}
           size="compact-xs"
           variant="default"
           loading={saving.sending}
@@ -342,7 +346,7 @@ type ItemProps = {
   scope: ConfigScope;
   own: SettingValues | undefined;
   changed: Changed | null;
-  onChanged: (data: FeatureSwitched, focus: boolean) => void;
+  onChanged: (data: Pick<FeatureSwitched, 'findings'>, focus: boolean) => void;
 };
 const FeatureItem = ({ client, row, states, scope, own, changed, onChanged }: ItemProps): ReactNode => {
   const { switchRef, toggle, ...footer } = useRowToggle({ client, row, scope, onChanged });
@@ -379,7 +383,13 @@ const FeatureItem = ({ client, row, states, scope, own, changed, onChanged }: It
         <RowFooter feature={row.feature} configKey={row.key} on={row.on} scope={scope} changed={changed} {...footer} />
       )}
       {row.key !== null && own !== undefined && valueAt(own, row.key.split('.')) !== undefined && (
-        <FeatureReset client={client} row={row} settingKey={row.key} scope={scope} />
+        <FeatureReset
+          client={client}
+          row={row}
+          settingKey={row.key}
+          scope={scope}
+          made={() => onChanged({ findings: [] }, true)}
+        />
       )}
       <Parts client={client} row={row} states={states} scope={scope} />
     </div>

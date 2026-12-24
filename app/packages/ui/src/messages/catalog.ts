@@ -652,6 +652,7 @@ export const MESSAGE_IDS = [
   'ui.priority',
   'ui.project.back',
   'ui.project.change',
+  'ui.project.copy',
   'ui.project.elsewhere',
   'ui.project.fact',
   'ui.project.for-every',
@@ -669,6 +670,7 @@ export const MESSAGE_IDS = [
   'ui.project.state',
   'ui.project.switch',
   'ui.project.tab',
+  'ui.project.unset',
   'ui.project.unwatched',
   'ui.project.waiting',
   'ui.project.working',
@@ -1702,6 +1704,7 @@ export interface MessagePlaceholders {
   'ui.priority': 'priority';
   'ui.project.back': never;
   'ui.project.change': 'name';
+  'ui.project.copy': 'value';
   'ui.project.elsewhere': 'place';
   'ui.project.fact': 'fact';
   'ui.project.for-every': never;
@@ -1719,6 +1722,7 @@ export interface MessagePlaceholders {
   'ui.project.state': 'state';
   'ui.project.switch': 'on';
   'ui.project.tab': 'tab';
+  'ui.project.unset': never;
   'ui.project.unwatched': 'repo';
   'ui.project.waiting': 'count' | 'reason';
   'ui.project.working': 'count';

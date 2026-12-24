@@ -882,13 +882,8 @@
         "type": "object",
         "properties": {
           "repo": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-              },
-              { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$" }
-            ]
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
           },
           "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] }
         },
@@ -5929,6 +5924,12 @@
         "required": ["repo", "suite", "risk", "changes"],
         "additionalProperties": false
       },
+      "SavedInput": {
+        "type": "object",
+        "properties": { "saved": { "type": "boolean", "const": true } },
+        "required": ["saved"],
+        "additionalProperties": false
+      },
       "BenchStartedInput": {
         "type": "object",
         "properties": { "started": { "type": "boolean", "const": true } },
@@ -10050,13 +10051,8 @@
         "type": "object",
         "properties": {
           "repo": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-              },
-              { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$" }
-            ]
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
           },
           "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] }
         },
@@ -15270,6 +15266,12 @@
         "required": ["repo", "suite", "risk", "changes"],
         "additionalProperties": false
       },
+      "Saved": {
+        "type": "object",
+        "properties": { "saved": { "type": "boolean", "const": true } },
+        "required": ["saved"],
+        "additionalProperties": false
+      },
       "BenchStarted": {
         "type": "object",
         "properties": { "started": { "type": "boolean", "const": true } },
@@ -19537,7 +19539,7 @@
         "responses": {
           "200": {
             "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProjectSettings" } } }
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Saved" } } }
           },
           "4XX": {
             "description": "Default Response",

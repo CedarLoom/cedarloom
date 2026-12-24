@@ -573,8 +573,8 @@ describe("a setting of a repository's own watch entry", () => {
   it('writes the setting beside the key cedarloom project names, in the user config', async () => {
     const write = `cedarloom config set --scope user watch.owners.acme.repos.${REPO}.maxWorkers 3`;
     const { send, ran } = await served({ ...recorded(['watch', 'needsHuman']), [write]: 'set\n' });
-    const [status] = await send('POST', '/api/projects/setting', { repo: REPO, setting: 'maxWorkers', value: 3 });
-    expect(status).toBe(200);
+    const change = { repo: REPO, setting: 'maxWorkers', value: 3 };
+    expect(await send('POST', '/api/projects/setting', change)).toEqual([200, { saved: true }]);
     expect(ran).toContain(write);
   });
 

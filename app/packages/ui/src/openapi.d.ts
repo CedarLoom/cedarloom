@@ -2008,7 +2008,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['ProjectSettings'];
+            'application/json': components['schemas']['Saved'];
           };
         };
         /** @description Default Response */
@@ -8955,6 +8955,10 @@ export interface components {
             }[][];
       }[];
     };
+    SavedInput: {
+      /** @constant */
+      saved: true;
+    };
     BenchStartedInput: {
       /** @constant */
       started: true;
@@ -13416,6 +13420,10 @@ export interface components {
               effort?: string;
             }[][];
       }[];
+    };
+    Saved: {
+      /** @constant */
+      saved: true;
     };
     BenchStarted: {
       /** @constant */

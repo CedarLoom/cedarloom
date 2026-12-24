@@ -109,6 +109,7 @@ const Actions = ({
   value,
   valid,
   held,
+  cancelled,
   send,
   reset,
 }: {
@@ -117,13 +118,21 @@ const Actions = ({
   value: JsonValue | undefined;
   valid: boolean;
   held: boolean;
+  /** Whether the question before a change was cancelled, which gives the focus back. */
+  cancelled: boolean;
   send: (value: JsonValue) => void;
   reset: () => void;
 }): ReactNode => (
   <Group gap="xs">
     {value !== undefined && (
       <>
-        <Button size="xs" loading={sending} disabled={refused || !valid} onClick={() => send(value)}>
+        <Button
+          ref={cancelled ? focused : undefined}
+          size="xs"
+          loading={sending}
+          disabled={refused || !valid}
+          onClick={() => send(value)}
+        >
           {text('ui.settings.save')}
         </Button>
         <Button size="xs" variant="default" disabled={sending} onClick={reset}>
@@ -132,7 +141,13 @@ const Actions = ({
       </>
     )}
     {held && (
-      <Button size="xs" variant="default" disabled={sending || refused} onClick={() => send(null)}>
+      <Button
+        ref={cancelled && value === undefined ? focused : undefined}
+        size="xs"
+        variant="default"
+        disabled={sending || refused}
+        onClick={() => send(null)}
+      >
         {text('ui.agents.remove-value')}
       </Button>
     )}
@@ -191,7 +206,7 @@ const Choice = ({
 const LayerEditor = (props: EditorProps): ReactNode => {
   const { setup, settings, role, scope } = props;
   const held = heldIn(settings, scope, role);
-  const { draft, setDraft, field, saving, asked, start, send, cancel } = useLayerDraft(props);
+  const { draft, setDraft, field, saving, asked, cancelled, start, send, cancel } = useLayerDraft(props);
   const issue = agentScopeRefusal(setup.repo, scope, `models.${role}`, roleAllowedInProject(role));
   const refused = issue !== null;
   // A draft over nothing held counts even while it sets nothing yet, so Reset leads back.
@@ -207,6 +222,7 @@ const LayerEditor = (props: EditorProps): ReactNode => {
           value={dirty ? valueOf(role, draft) : undefined}
           valid={draft !== null && choiceValid(draft)}
           held={held !== undefined}
+          cancelled={cancelled}
           send={start}
           reset={() => {
             setDraft(null);
