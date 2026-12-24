@@ -2,7 +2,7 @@ import './badge.css';
 import { Drawer, Group, Stack, Text, Textarea } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import type { FlowCheck } from './flow-layout.ts';
+import type { FlowCheck } from './flow-step.ts';
 import { InboxGates } from './inbox-gates.tsx';
 import type { Answered } from './load.tsx';
 import { text } from './message.ts';

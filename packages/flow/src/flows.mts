@@ -29,7 +29,7 @@ import { parseArgs } from 'node:util';
 import { modelFloors, projectFolder, Refused, resolveConfig } from '@cedarloom/config/config';
 import { configUses, type FlowUses, usedText } from './flow-uses.mts';
 import { extensionChecks } from './point-step.mts';
-import { type AgentFlowStep, type MergeFlowStep, type FlowChain, type FlowFloor, type FlowLayer, type ModelFloor, type FlowTemplate, isChain, validateChain, savedPlanHash, saveFlowChain, deleteFlowTemplate, extensionOf, loadFlowTemplate, stepSkillsOf, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, FlowPlanHashMismatchError, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder, RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf } from '@cedarloom/config/flow';
+import { type AgentFlowStep, type MergeFlowStep, type FlowChain, type FlowFloor, type FlowLayer, type ModelFloor, type FlowTemplate, isChain, validateChain, savedPlanHash, saveFlowChain, deleteFlowTemplate, extensionOf, loadFlowTemplate, stepSkillsOf, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, runHashOf, previewFlowTemplate, saveFlowTemplate, FlowPlanHashMismatchError, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder, RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf } from '@cedarloom/config/flow';
 import { approvedCommits, approvedFlows, approvedTemplate } from '@cedarloom/extensions/flows';
 import { GitFailed } from '@cedarloom/extensions/verify';
 import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
@@ -166,7 +166,7 @@ function findFlow(id: string, w: Where, owner = false): Found {
 // layer as load checks it (a project one with its folder refusing links, held to the watcher's points and the config's model roles).
 // project: the repository top, null outside one. owner: the builtin, extension and user templates alone, for a pick of the owner's config.
 // instructions: also read the instruction files its steps name, as a run's start records them; a later read of the template reads none,
-// so a file changed or removed since changes no run. Its planHash also covers the commit of each extension the template or a skill of its steps
+// so a file changed or removed since changes no run. Its planHash is runHashOf the template and also covers the commit of each extension the template or a skill of its steps
 // comes from, so the run ends once one is changed, removed or no longer approved.
 export function loadFlowById(id: string, opts: { project: string | null; env?: NodeJS.ProcessEnv | undefined; owner?: boolean; instructions?: boolean }): { template: FlowTemplate; planHash: string; layer: FlowLayer; instructions: InstructionFile[] } {
   const w = { project: opts.project, env: opts.env ?? process.env };
@@ -174,7 +174,8 @@ export function loadFlowById(id: string, opts: { project: string | null; env?: N
   const { commit, ...loaded } = load(found, w);
   // An extension's template names no other's skill.
   const commits = commit !== undefined ? [commit] : ofExtension(() => approvedCommits(stepSkillsOf(loaded.template.steps), w.env));
-  const planHash = commits.length ? createHash('sha256').update([loaded.planHash, ...commits].join('\n')).digest('hex') : loaded.planHash;
+  const runHash = runHashOf(loaded.template);
+  const planHash = commits.length ? createHash('sha256').update([runHash, ...commits].join('\n')).digest('hex') : runHash;
   return { ...loaded, planHash, layer: found.layer, instructions: opts.instructions ? readInstructionFiles(loaded.template, instructionFolder(found.layer, found.folder, w)) : [] };
 }
 
@@ -201,7 +202,7 @@ export function loadFlowAtRef(id: string, at: { git: (...args: string[]) => stri
   try { raw = JSON.parse(text); } catch (e) { throw new FlowValidationError(`${path}: invalid JSON (${(e as Error).message})`); }
   const template = validateFlowTemplate(raw, { layer: 'project', baseFloor: at.flow, watcherContext: true, modelFloor: at.modelFloor });
   if (template.id !== id) throw new FlowValidationError(`${path}: its id ${template.id} is not ${id}, the id its file name gives`);
-  return { template, planHash: planHashOf(template) };
+  return { template, planHash: runHashOf(template) };
 }
 
 // A chain file loaded and checked: its id the one its file name gives and no template's, and each link a builtin, extension or user template that

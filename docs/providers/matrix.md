@@ -17,10 +17,10 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 112 | 98 | 90 | 87 | 87 |
+| native | 113 | 98 | 90 | 87 | 87 |
 | emulated | 2 | 7 | 1 | 2 | 5 |
 | host lacks | 0 | 4 | 17 | 22 | 18 |
-| not built | 0 | 5 | 6 | 3 | 4 |
+| not built | 0 | 6 | 7 | 4 | 5 |
 | n/a | 0 | 0 | 0 | 0 | 0 |
 
 ### Repository operations
@@ -106,6 +106,7 @@ Each cell says how the provider supports the row:
 | `treeLinks` | native | native | native | native | native |
 | `triggerEvents` | native | native | native | native | native |
 | `unresolvedThreads` | native | native | native | native | native |
+| `uploadPullRequestImages` | native | not built ([#2944](https://github.com/CedarLoom/cedarloom/issues/2944)) | not built ([#2944](https://github.com/CedarLoom/cedarloom/issues/2944)) | not built ([#2944](https://github.com/CedarLoom/cedarloom/issues/2944)) | not built ([#2944](https://github.com/CedarLoom/cedarloom/issues/2944)) |
 | `viewerPermission` | native | native | native | native | native |
 
 - `activeWorkflows` on GitLab: emulated, a project's pipeline counts as its one workflow.
@@ -142,6 +143,7 @@ Each cell says how the provider supports the row:
 - `stoppedJobs` on Azure DevOps ([docs](https://learn.microsoft.com/en-us/azure/devops/pipelines/troubleshooting/troubleshoot-start?view=azure-devops)): emulated, a job's errors that name no parallel job or no matching agent (unverified); no wait for an agent that ran out, nor who cancelled a job.
 - `teamSlug` on Azure DevOps: emulated, a team's id stands for its slug.
 - `testMerge` on Gitea, Forgejo: host lacks, no test merge commit of an open pull request (unverified).
+- `uploadPullRequestImages` on GitLab, Gitea, Forgejo, Azure DevOps: not built, its pictures show as N/A, [#2944](https://github.com/CedarLoom/cedarloom/issues/2944).
 
 ### Repository trigger events
 

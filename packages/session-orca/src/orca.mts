@@ -11,7 +11,7 @@ import { HOSTS, workerOf, type Agent, type Worker } from '@cedarloom/hosts/regis
 import { MAX_RESET_MS } from '@cedarloom/hosts/agent/usage';
 import { ENV_FILE, envOf, pinEnv, quoted, settingsOf } from '@cedarloom/providers/session/pinned-env';
 import { capabilitiesAgent, checkReads, continuedBrief, git, inside, mergeArg, mergeInto, NUDGE, otherHolder, realOr, refuseUnloaded, stateDir, workerEnv, workerSettings, workerStyle } from '@cedarloom/providers/session/worker';
-import { BRIEF, clearRun, FLOW_DRAFT, PR_FIELDS, readBrief, readResult, RESULT, writeBrief, type Result } from '@cedarloom/providers/session/worker-files';
+import { BRIEF, clearRun, FLOW_DRAFT, PR_FIELDS, readBrief, readResult, RESULT, SCREENSHOTS, writeBrief, type Result } from '@cedarloom/providers/session/worker-files';
 import { createdSince, jobContainers, removeContainers } from '@cedarloom/providers/session/containers';
 import { JOB_ID } from '@cedarloom/providers/session/process';
 import { requireProgram } from '@cedarloom/shared/lock';
@@ -181,7 +181,7 @@ function excludeFiles(repo: string) {
     }
   }
   const lines = excluded.split(/\r?\n/);
-  const missing = [RESULT, BRIEF, SETTINGS, VERDICTS, POINT_FILES, GATE_LOG, GATE_RUN, PR_FIELDS, FLOW_DRAFT].map((path) => `/${path}`).filter((line) => !lines.includes(line));
+  const missing = [RESULT, BRIEF, SETTINGS, VERDICTS, POINT_FILES, GATE_LOG, GATE_RUN, PR_FIELDS, SCREENSHOTS, FLOW_DRAFT].map((path) => `/${path}`).filter((line) => !lines.includes(line));
   if (!missing.length) return;
   mkdirSync(dirname(exclude), { recursive: true });
   const fd = openSync(exclude, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));

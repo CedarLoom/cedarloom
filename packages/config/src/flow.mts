@@ -64,6 +64,7 @@ export {
   FlowAccessError,
   FlowPlanHashMismatchError,
   planHashOf,
+  runHashOf,
   savedPlanHash,
   type InstructionFile,
   instructionFilesOf,

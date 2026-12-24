@@ -58,6 +58,13 @@
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,63}$"
     },
+    "stage": {
+      "description": "The name of the part of the flow the app shows the step in, such as Build; steps of one name share it. It changes no run, and a step of a parallel branch takes none.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^(?=.*\\S)[^\\r\\n]+$"
+    },
     "writeAccess": {
       "type": "string",
       "enum": ["read-only", "workspace"]
@@ -134,6 +141,7 @@
       "properties": {
         "id": { "$ref": "#/$defs/stepId" },
         "kind": { "const": "skill" },
+        "stage": { "$ref": "#/$defs/stage" },
         "writeAccess": { "$ref": "#/$defs/writeAccess" },
         "role": {
           "type": "string",
@@ -165,6 +173,7 @@
       "properties": {
         "id": { "$ref": "#/$defs/stepId" },
         "kind": { "const": "instruction" },
+        "stage": { "$ref": "#/$defs/stage" },
         "writeAccess": { "$ref": "#/$defs/writeAccess" },
         "role": {
           "type": "string",
@@ -197,6 +206,7 @@
       "properties": {
         "id": { "$ref": "#/$defs/stepId" },
         "kind": { "const": "script" },
+        "stage": { "$ref": "#/$defs/stage" },
         "writeAccess": { "$ref": "#/$defs/writeAccess" },
         "role": {
           "type": "string",
@@ -237,6 +247,7 @@
       "properties": {
         "id": { "$ref": "#/$defs/stepId" },
         "kind": { "const": "gate" },
+        "stage": { "$ref": "#/$defs/stage" },
         "writeAccess": { "const": "read-only" },
         "role": { "const": "gate" },
         "gateKind": {
@@ -307,6 +318,7 @@
       "properties": {
         "id": { "$ref": "#/$defs/stepId" },
         "kind": { "const": "parallel" },
+        "stage": { "$ref": "#/$defs/stage" },
         "writeAccess": { "$ref": "#/$defs/writeAccess" },
         "role": {
           "type": "string",
@@ -351,6 +363,7 @@
       "properties": {
         "id": { "$ref": "#/$defs/stepId" },
         "kind": { "const": "fanOut" },
+        "stage": { "$ref": "#/$defs/stage" },
         "writeAccess": { "$ref": "#/$defs/writeAccess" },
         "role": {
           "type": "string",
@@ -378,6 +391,7 @@
       "properties": {
         "id": { "$ref": "#/$defs/stepId" },
         "kind": { "const": "merge" },
+        "stage": { "$ref": "#/$defs/stage" },
         "writeAccess": { "$ref": "#/$defs/writeAccess" },
         "role": {
           "type": "string",
