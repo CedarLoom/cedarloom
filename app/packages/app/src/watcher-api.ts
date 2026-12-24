@@ -41,7 +41,7 @@ import { lastAnswer, type Remembered } from './last-answer.ts';
 import { replies } from './replies.ts';
 import { type Machine, watchLists } from './route-context.ts';
 import { BODIES, read } from './route-schema.ts';
-import { promoteRoutes, benchRoutes } from './bench-api.ts';
+import { promoteRoutes, benchRoutes, benchRunRoutes } from './bench-api.ts';
 import { flowRoutes } from './flows-api.ts';
 import { inClones, cloneRead, agentRoutes, featureRoutes, settingsRoutes } from './settings-api.ts';
 import { triggerRoutes } from './triggers-api.ts';
@@ -248,13 +248,14 @@ const pullRoutes = (app: FastifyInstance, { exec, now, version }: Machine): Reme
  * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
  * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/pulls, /api/pulls/view, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost, /api/cost/jobs,
  * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/score/unscored, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs, /api/resources, /api/resources/past and
- * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/needs-human-never, /api/bench/suites and
- * /api/bench/candidate: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
+ * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/needs-human-never, /api/bench/runs and a run or
+ * a try below it, /api/bench/suites and /api/bench/candidate: the reads of the cedarloom command and gh.
  * The config, todo, status, repos, overview, pulls, projects, setup, cost and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer and start a fresh read at most once a minute.
  * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
  * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/bench/plan and
- * /api/bench/run: plan and start a bench run of picked tasks and configurations. POST /api/score: grades the due
+ * /api/bench/run: plan and start a bench run of picked tasks and configurations. POST stop, again and rescore below /api/bench/runs/<run>: stop a
+ * running one, run it once more and grade its tries again. POST /api/score: grades the due
  * jobs of one or more tasks with the rubric judge. POST /api/features/switch: turns a feature on or off in a config scope. POST /api/answer:
  * posts the owner's choice on the open question of a todo step with `cedarloom answer`.
  */
@@ -297,6 +298,7 @@ export const watcherRoutes = (
   journalRoutes(app, machine);
   flowRoutes(app, machine, lists);
   benchRoutes(app, machine, lists);
+  benchRunRoutes(app, machine, lists);
   promoteRoutes(app, machine, lists);
   featureRoutes(app, machine, clones);
   settingsRoutes(app, machine, clones);

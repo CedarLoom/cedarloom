@@ -88,15 +88,9 @@ const machineOf = (makeExec: (folder: string | null) => Exec): Machine => ({
   exec: makeExec(null),
   execIn: makeExec,
   execBytes: async () => null,
-  read: async (path) => {
-    throw Object.assign(new Error(`no ${path}`), { code: 'ENOENT' });
-  },
   config: async () => ({ ok: true, value: null }),
   now: () => 0,
   version: '0.49.0',
-  bench: '/state/bench.jsonl',
-  benchState: '/state/bench-run.json',
-  alive: async () => false,
   startIn: () => async () => null,
   watcher: '/state/watcher',
   spawn: () => null,

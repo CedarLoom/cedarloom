@@ -13,7 +13,7 @@ import {
 } from '@cedarloom/use-cases';
 import { type Remembered } from './last-answer.ts';
 
-/** What the watcher routes act on: the cedarloom and gh commands and CedarLoom's bench runs. */
+/** What the watcher routes act on: the cedarloom and gh commands and the watcher's files. */
 export interface Machine {
   exec: Exec;
   /** Runs the cedarloom and gh commands in a folder: a watched repository's clone. */
@@ -22,18 +22,10 @@ export interface Machine {
   execBytes: ExecBytes;
   /** Starts a cedarloom command the page follows while it runs: a long-running extension action. */
   spawn: Spawn;
-  /** The path of bench.jsonl, which may not exist. */
-  bench: string;
-  /** The path of bench-run.json, the latest suite run's state, which may not exist. */
-  benchState: string;
-  /** Whether a process runs. */
-  alive: (pid: number, started: string) => Promise<boolean>;
-  /** Starts a cedarloom command in a folder on its own, past this app's exit: a bench run. */
+  /** Starts a cedarloom command in a folder on its own, past this app's exit: a bench run, or its scoring. */
   startIn: (cwd: string) => Start;
   /** The watcher's state folder, which holds its run journals and local proposals and may not exist. */
   watcher: string;
-  /** A file's text. */
-  read: (path: string) => Promise<string>;
   /** Reads a cedarloom.json that cedarloom config show names, read only. */
   config: ConfigRead;
   /** A monotonic clock in milliseconds, for the age of a remembered answer. */

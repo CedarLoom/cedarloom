@@ -1,4 +1,3 @@
-export { benchRuns, stateOf as benchRunState } from './bench-runs.ts';
 export {
   agentSetup,
   attentionThresholds,
@@ -11,11 +10,17 @@ export {
 } from './settings.ts';
 export {
   benchAdd,
+  benchAgain,
   benchCandidate,
   benchPlan,
   benchPromote,
   benchPromoteApply,
+  benchRescore,
+  benchRunList,
+  benchShow,
+  benchShowTry,
   benchStart,
+  benchStop,
   benchSuites,
 } from './bench.ts';
 export {
@@ -99,7 +104,6 @@ export {
   spawnIn,
   type Start,
   startIn,
-  alive,
 } from './command-runner.ts';
 export { historyEntries, historyRevert } from './history.ts';
 export { extensionRuns } from './extension-run.ts';

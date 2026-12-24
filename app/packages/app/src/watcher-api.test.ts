@@ -8,15 +8,10 @@ import { Session } from './session.ts';
 import type { Machine } from './route-context.ts';
 
 const HOST = '127.0.0.1:0';
-const BENCH = '/state/cedarloom/bench.jsonl';
-const BENCH_STATE = '/state/cedarloom/bench-run.json';
-// The machine's files, no long-running extension action to start, and a process 42 that runs.
+// The machine's files, and no long-running extension action to start.
 const FIXED = {
-  bench: BENCH,
-  benchState: BENCH_STATE,
   watcher: '/state/cedarloom/watcher',
   spawn: () => null,
-  alive: async (pid: number) => pid === 42,
 };
 
 // A server on `machine` with an exchanged session: cookie secret-1, CSRF value secret-2, which `headers` carry; it logs to `log`.
@@ -1385,36 +1380,63 @@ describe('the usage report', () => {
 // The answer to a request whose `field` the route's schema refuses.
 const refused = (field: string) => [400, { code: 'api.bad-fields', params: { issues: [field] } }];
 
-describe('the bench routes', () => {
-  it('reads the runs of bench.jsonl in the state folder', async () => {
-    const tokens = { input_tokens: 1, output_tokens: 2, cache_creation_input_tokens: 3, cache_read_input_tokens: 4 };
-    const configuration = { agent: 'claude', model: 'opus', variant: 'full' };
-    const run = {
-      at: '2026-12-12T10:00:00.000Z',
-      repo: null,
-      suite: 'default',
+// What bench runs --json prints of a run of acme/app that runs, or that ended.
+const BENCH_RUN = '20261212090000000';
+const BENCH_LIST = 'cedarloom bench runs --json';
+const benchRunsOf = (state: 'running' | 'done') => ({
+  runs: [
+    {
+      run: BENCH_RUN,
+      suite: 'nightly',
+      repo: 'acme/app',
       started: '2026-12-12T09:00:00.000Z',
+      ended: state === 'running' ? null : '2026-12-12T10:00:00.000Z',
+      state,
+      stopped: null,
+      setups: [{ setup: 'claude/opus/full', configuration: { agent: 'claude', model: 'opus', variant: 'full' } }],
+      tasks: 1,
       planned: 2,
-      task: 'acme/site#7',
-      configuration,
-      run: 1,
-      solved: true,
-      capped: false,
-      timedOut: false,
-      error: null,
-      checks: [0, null],
-      tokens,
-      wallMs: 60_000,
-    };
-    const { send } = await served({}, { [BENCH]: `\n${JSON.stringify(run)}` });
-    expect(await send('GET', '/api/bench')).toEqual([
-      200,
-      { runs: [{ ...run, repo: 'acme/site' }], state: null, findings: [] },
-    ]);
-  });
+      tries: 1,
+      solved: 1,
+      ms: 60_000,
+      tokens: 1200,
+      usd: null,
+    },
+  ],
 });
 
 describe('the bench run routes', () => {
+  it('stops a run only while it runs, and runs one again or grades it again on its own in the clone of its repository', async () => {
+    const at = `/api/bench/runs/${BENCH_RUN}`;
+    const running = await served({
+      [BENCH_LIST]: JSON.stringify(benchRunsOf('running')),
+      'cedarloom bench stop': 'stops\n',
+      ...IN_APP,
+    });
+    expect(await running.send('GET', '/api/bench/runs')).toEqual([200, benchRunsOf('running')]);
+    expect(await running.send('POST', `${at}/stop`)).toEqual([200, { output: 'stops\n' }]);
+    expect(await running.send('POST', '/api/bench/runs/20261211090000000/stop')).toEqual([
+      409,
+      { code: 'bench.not-running', params: {} },
+    ]);
+    expect(await running.send('POST', `${at}/again`, { repo: 'acme/app' })).toEqual([
+      409,
+      { code: 'bench.running', params: { suite: 'nightly', started: '2026-12-12T09:00:00.000Z' } },
+    ]);
+    expect(running.ran.filter((line) => line === 'cedarloom bench stop' || line.endsWith('&'))).toEqual([
+      'cedarloom bench stop',
+    ]);
+    const done = await served({ [BENCH_LIST]: JSON.stringify(benchRunsOf('done')), ...IN_APP });
+    expect(await done.send('POST', `${at}/again`, { repo: 'acme/app' })).toEqual([200, { started: true }]);
+    expect(await done.send('POST', `${at}/rescore`, { repo: 'acme/app' })).toEqual([200, { started: true }]);
+    expect(await done.send('POST', '/api/bench/runs/--help/again', { repo: 'acme/app' })).toEqual(refused('run'));
+    expect(done.ran.filter((line) => line.endsWith('&'))).toEqual([
+      `cedarloom bench run --again ${BENCH_RUN} &`,
+      `cedarloom bench rescore --run ${BENCH_RUN} &`,
+    ]);
+    expect(done.folders).toEqual([APP_CLONE, APP_CLONE]);
+  });
+
   it('plans a bench run of the picks with cedarloom bench run --dry-run --json in the clone, starts it there on its own, and starts none while the latest suite run runs', async () => {
     const args =
       'bench run default --task Fix the parser --config claude:opus:high --effort medium,high --k 2 --mode flow --flow builtin/implement-review --review codex:gpt-5.6:high';
@@ -1428,6 +1450,7 @@ describe('the bench run routes', () => {
     };
     const { send, ran, folders } = await served({
       [`cedarloom ${args} --dry-run --json`]: JSON.stringify(plan),
+      [BENCH_LIST]: JSON.stringify(benchRunsOf('done')),
       ...IN_APP,
     });
     const picks = {
@@ -1449,17 +1472,17 @@ describe('the bench run routes', () => {
     expect(await send('POST', '/api/bench/run', { ...picks, configs: ['claude:op\u0000us'] })).toEqual(
       refused('configs.0'),
     );
-    expect(commands(ran)).toEqual(['watch list', 'bench run', 'watch list', 'bench run &']);
+    expect(commands(ran)).toEqual(['watch list', 'bench run', 'watch list', 'bench runs', 'bench run &']);
     // What starts is what was planned.
-    expect(ran[3]).toBe(`${ran[1]?.replace(' --dry-run --json', '')} &`);
+    expect(ran[4]).toBe(`${ran[1]?.replace(' --dry-run --json', '')} &`);
     expect(folders).toEqual([APP_CLONE, APP_CLONE]);
     const started = '2026-12-12T09:00:00.000Z';
-    const running = await served(IN_APP, { [BENCH_STATE]: JSON.stringify({ suite: 'nightly', started, pid: 42 }) });
+    const running = await served({ [BENCH_LIST]: JSON.stringify(benchRunsOf('running')), ...IN_APP });
     expect(await running.send('POST', '/api/bench/run', picks)).toEqual([
       409,
       { code: 'bench.running', params: { suite: 'nightly', started } },
     ]);
-    expect(commands(running.ran)).toEqual(['watch list']);
+    expect(commands(running.ran)).toEqual(['watch list', 'bench runs']);
   });
 });
 
