@@ -365,9 +365,9 @@ export type OwnedRepository = { nameWithOwner: string; isArchived: boolean; isFo
 export type DefaultBranch = { name: string; head: { oid: string; state: CheckState; history: { oid: string; bot: boolean }[] } | null; files: (string | null | false)[] };
 
 // A repository's open pull requests read with its default branch: their count (null where the answer gives none), the newest list
-// of them (null where none was asked or given), and the default branch's newest commit with the combined state of its checks, null
+// of them (null where none was asked or given), with their files where the provider lists them, and the default branch's newest commit with the combined state of its checks, null
 // for a repository with no commits.
-export type OpenPullRequests = { count: number | null; prs: OpenPullRequest[] | null; head: { oid: string; state: CheckState } | null };
+export type OpenPullRequests = { count: number | null; prs: (OpenPullRequest & Partial<ListedPullRequest>)[] | null; head: { oid: string; state: CheckState } | null };
 
 // The provider's links, which need no call: they read the provider's host from the environment at each call.
 export type RepositoryLinks = {

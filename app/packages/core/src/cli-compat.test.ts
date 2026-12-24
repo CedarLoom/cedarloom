@@ -2,11 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { classifyShapeRefusal, cliCompat, compatRefusal, extractCliVersion } from './cli-compat.ts';
 import type { Refusal } from './finding.ts';
 
-const shape = (version: string | null, program = 'cedarloom'): Refusal => ({
+const shape = (version: string | null): Refusal => ({
   code: 'command.shape',
   params: {
-    command: program === 'cedarloom' ? 'cedarloom tasks --json' : 'gh search prs --json',
-    program,
+    command: 'cedarloom tasks --json',
     field: '$.0.jobs.0.agent',
     version,
   },
@@ -43,11 +42,10 @@ describe('cli compat mismatch', () => {
 });
 
 describe('cli compat version equal', () => {
-  it('keeps command.shape with the app version when cedarloom is at it, another program failed or the version is unknown', () => {
+  it('keeps command.shape with the app version when cedarloom is at it or the version is unknown', () => {
     expect(compatRefusal(cliCompat({ version: '0.49.0' }, '0.49.0'))).toBeNull();
     const params = {
       command: 'cedarloom tasks --json',
-      program: 'cedarloom',
       field: '$.0.jobs.0.agent',
       app: '0.49.0',
     };
@@ -58,10 +56,6 @@ describe('cli compat version equal', () => {
     expect(classifyShapeRefusal(shape(null), '0.49.0')).toEqual({
       code: 'command.shape',
       params: { ...params, version: null },
-    });
-    expect(classifyShapeRefusal(shape('2.50.0', 'gh'), '0.49.0')).toEqual({
-      code: 'command.shape',
-      params: { ...params, command: 'gh search prs --json', program: 'gh', version: '2.50.0' },
     });
     const other: Refusal = { code: 'command.missing', params: { command: 'cedarloom' } };
     expect(classifyShapeRefusal(other, '0.49.0')).toEqual(other);

@@ -61,7 +61,7 @@ test('cli: pr, overview and todo --local print the rows of a poll 20 minutes ago
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({
     own: { 'repository login []': { at: polled, value: 'me' } },
     repos: { 'o/r': { polled, merge: false, ...list } },
-    pulls: { 'o/r#1': pull(1, 'BLOCKED', 'me', ['cl:needs-human']), 'o/r#2': pull(2, 'CLEAN', 'me', []), 'o/r#3': pull(3, 'DIRTY', 'someone', []) },
+    pulls: { 'o/r#1': pull(1, 'BLOCKED', 'me', ['cl:needs-human']), 'o/r#2': pull(2, 'CLEAN', 'me', []), 'o/r#3': pull(3, 'DIRTY', 'someone', ['cl:needs-human']) },
   }));
   // The head repository of #1's run is not known here, which todo asks the host for.
   writeFileSync(join(state, 'run-heads.json'), JSON.stringify({ 2: { repo: 'o/r', at: new Date().toISOString() } }));
@@ -71,8 +71,14 @@ test('cli: pr, overview and todo --local print the rows of a poll 20 minutes ago
   const mine = [[1, 'p1', 'needs-human, reason not logged', null], [2, 'p2', null, null]];
   assert.deepEqual(rows(local('pr')), mine);
   assert.deepEqual(rows(local('overview')), mine);
+  // The labelled ones, whoever opened them.
+  assert.deepEqual(local('pr').needsHuman, [
+    { repo: 'o/r', number: 1, title: 'p1', url: 'https://github.com/o/r/pull/1' },
+    { repo: 'o/r', number: 3, title: 'p3', url: 'https://github.com/o/r/pull/3' },
+  ]);
   assert.deepEqual(local('todo').steps.filter((s: { target: string }) => s.target).map((s: { kind: string; target: string; reason: string }) => [s.kind, s.target, s.reason]), [
     ['merge', 'o/r#2', 'green and clean, merge is off: https://github.com/o/r/pull/2'],
+    ['needs-human', 'o/r#3', 'labelled cl:needs-human: a merge conflict'],
     ['needs-human', 'o/r#1', 'labelled cl:needs-human: blocked'],
   ]);
   assert.deepEqual(host.calls(), []);

@@ -68,7 +68,7 @@ See at a glance what needs you, whether the watcher is healthy and what it is wo
 
 The first view when the app opens, at `/`. A verdict counts the problems and the items that wait for you, or says All clear. The attention list below it shows the problems in red first:
 
-- The watcher is not running, or its last poll is older than `app.stalePollMinutes` (default 10). While a round runs, its own age counts instead.
+- The watcher is not running, or gave no sign of life for `app.stalePollMinutes` (default 10). A round that goes on gives one at each step, so a long round alone is no problem.
 - A task gave up (failed, refused, timed out or stalled) within the last `app.failedTaskHours` (default 24). The task's outcome counts, not each job's: once the watcher retries it, the task leaves the list.
 - A check of `cedarloom doctor` failed.
 - CedarLoom took critical choices for you in the last 24 hours, counted in one row that leads to them.
@@ -393,7 +393,7 @@ Its tabs, in this order:
 
 Wake the watcher or set a repository's work mode without a terminal.
 
-A link to Usage report, the watcher's status, its last log lines and `cedarloom list`, each loaded on its own, the repositories of `cedarloom watch list`, each with its work mode, and your open pull requests labeled `cl:needs-human`. Its button runs `cedarloom poll`, and each repository's work mode opens a menu of the four modes, which runs `cedarloom mode <owner/repo> <mode>`; these change only the watcher on this machine.
+A link to Usage report, the watcher's status, its last log lines and `cedarloom list`, each loaded on its own, the repositories of `cedarloom watch list`, each with its work mode, and the open pull requests in them labeled `cl:needs-human`, whoever opened them. Its button runs `cedarloom poll`, and each repository's work mode opens a menu of the four modes, which runs `cedarloom mode <owner/repo> <mode>`; these change only the watcher on this machine.
 
 ## Options
 

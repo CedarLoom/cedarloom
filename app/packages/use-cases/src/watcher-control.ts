@@ -11,7 +11,6 @@ import {
   AttentionMarks,
   type AttentionMark,
   type MarkAction,
-  type NeedsOwner,
   OwnerSteps,
   ProjectList,
   ProjectSettings,
@@ -204,15 +203,6 @@ export type WatchedClones = z.infer<typeof WatchedClones>;
 export const watchedRepos = (exec: Exec): Promise<Opened<WatchedClones>> =>
   partial(exec, ['watch', 'list', '--json'], WatchList);
 
-const SearchedPulls = z.array(
-  z.object({
-    repository: z.object({ nameWithOwner: RepoName }),
-    number: z.number().int(),
-    title: z.string(),
-    url: z.url({ protocol: /^https$/ }),
-  }),
-);
-
 const WATCHER_STATE = { status: ['status'], logs: ['logs', '-n', '20'], list: ['list'] } as const;
 
 /**
@@ -222,33 +212,6 @@ const WATCHER_STATE = { status: ['status'], logs: ['logs', '-n', '20'], list: ['
 export const watcherState = async (exec: Exec, part: keyof typeof WATCHER_STATE): Promise<Opened<CommandOutput>> => {
   const done = await printed(exec, 'cedarloom', WATCHER_STATE[part], part === 'status');
   return done.ok ? { ok: true, value: { output: done.value } } : done;
-};
-
-/** The open pull requests labeled needs-owner in the repositories of these owners, whoever opened them. */
-export const needsOwner = async (exec: Exec, owners: readonly string[]): Promise<Opened<NeedsOwner>> => {
-  const search = [
-    'search',
-    'prs',
-    '--label',
-    'needs-owner',
-    '--state',
-    'open',
-    ...owners.flatMap((owner) => ['--owner', owner]),
-  ];
-  const pulls = await whole(
-    exec,
-    'gh',
-    [...search, '--json', 'repository,number,title,url', '--limit', '100'],
-    SearchedPulls,
-  );
-  if (!pulls.ok) return pulls;
-  const pullRequests = pulls.value.map(({ repository, number, title, url }) => ({
-    repo: repository.nameWithOwner,
-    number,
-    title,
-    url,
-  }));
-  return { ok: true, value: { pullRequests } };
 };
 
 // Git as the app runs it in a clone: its configuration starts no fsmonitor, replace refs or commit-graph file bends

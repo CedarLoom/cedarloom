@@ -42,7 +42,14 @@ export {
   TriggerToggleBody,
 } from './triggers.ts';
 export { History, HistoryDocument, HistoryQuery, HistoryRevert, revertable } from './history.ts';
-export { type AttentionReads, attentionItems, attentionVerdict, itemShowing, newChoices } from './attention.ts';
+export {
+  type AttentionReads,
+  attentionItems,
+  attentionVerdict,
+  itemShowing,
+  newChoices,
+  watcherSilent,
+} from './attention.ts';
 export {
   choiceEntry,
   type Entry,
@@ -151,7 +158,6 @@ export {
   MarkAction,
   ISSUE_REF_IN_TEXT,
   IssueRef,
-  NeedsOwner,
   Owner,
   OwnerSteps,
   OwnerStepsResult,
@@ -206,7 +212,7 @@ export {
   type TimeCause,
   WAIT_CAUSES,
 } from './measures.ts';
-export { PullList, PullListResult, PullQuery, PullView, PullViewResult } from './pulls.ts';
+export { NeedsOwner, PullList, PullListResult, PullQuery, PullView, PullViewResult } from './pulls.ts';
 export {
   Improvements,
   DismissType,

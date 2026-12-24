@@ -452,7 +452,6 @@ describe('a command output of another shape', () => {
     const command = 'cedarloom config show --json';
     const params = {
       command,
-      program: 'cedarloom',
       field: '$.repo',
       expected: 'string',
       received: 'missing',
@@ -750,12 +749,14 @@ describe("a setting of a repository's own watch entry", () => {
   });
 });
 
-describe('the watcher routes that read gh and check their input', () => {
-  it('searches the needs-owner pull requests of each owner the query names', async () => {
-    const search =
-      'gh search prs --label needs-owner --state open --owner acme --json repository,number,title,url --limit 100';
-    const { send } = await served({ [search]: '[]' });
-    expect(await send('GET', '/api/needs-owner?owner=acme')).toEqual([200, { pullRequests: [] }]);
+describe('the watcher routes that check their input', () => {
+  it('gives the labeled pull requests of the list the store holds, with when it was read', async () => {
+    const labeled = { repo: 'acme/docs', number: 7, title: 'feat: search', url: 'https://github.com/acme/docs/pull/7' };
+    const reads = [{ repo: 'acme/docs', at: '2026-12-14T00:00:00.000Z' }];
+    const { send } = await served({
+      'cedarloom pr --json': JSON.stringify({ pullRequests: [], needsHuman: [labeled], reads }),
+    });
+    expect(await send('GET', '/api/needs-owner')).toEqual([200, { pullRequests: [labeled], reads, findings: [] }]);
   });
 
   it('runs nothing for a repository name a command could take for a flag', async () => {
@@ -1493,7 +1494,6 @@ describe('the mishaps route', () => {
         code: 'command.shape',
         params: {
           command: 'cedarloom mishaps --json',
-          program: 'cedarloom',
           field: '$.schema_version',
           expected: '1',
           received: 'number',

@@ -36,7 +36,7 @@ export const ConfigCompare = z.object({
 export type ConfigCompare = z.infer<typeof ConfigCompare>;
 
 /**
- * When Home marks the watcher's last poll and a task that gave up red: past these minutes, within these hours; and an
+ * When Home marks the watcher and a task that gave up red: past these minutes without a sign of life, within these hours; and an
  * account's use amber: within these points of its usage line.
  */
 export const AttentionThresholds = z.strictObject({

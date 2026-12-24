@@ -73,7 +73,7 @@ async function status(json: boolean) {
   for (const { text } of await lockChecks(false)) console.log(text);
   const agent = pluginAgent();
   const own = installOf(agent);
-  const refused = own ? PLUGIN_AGENTS[agent].loadErrors?.() ?? [] : [];
+  const refused = own ? await PLUGIN_AGENTS[agent].loadErrors?.() ?? [] : [];
   console.log(`cedarloom ${VERSION}; ${PLUGIN} ${own?.version ?? 'not installed'} in ${PLUGIN_AGENTS[agent].name}${refused.length ? `, failed to load: ${printable(refused.join('; '))}` : ''}`);
 }
 

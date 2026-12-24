@@ -72,7 +72,7 @@ async function mergeSteps() {
   const listed: (MergeStep & { reason: string })[] = [];
   for (const s of (await openSteps(warn, true, [kind])).filter(forMergeCommand)) {
     const [, , pr] = await prOf(s.target);
-    listed.push({ target: s.target, reason: s.reason, head: pr.headRefOid, base: pr.baseRefName, watcher: pr.changedFiles > pr.files.length || pr.files.some((f) => WATCHER_CODE.some((code) => f.path.startsWith(code))) });
+    listed.push({ target: s.target, reason: s.reason, head: pr.headRefOid, base: pr.baseRefName, watcher: pr.changedFiles === null || pr.changedFiles > pr.files.length || pr.files.some((f) => WATCHER_CODE.some((code) => f.path.startsWith(code))) });
   }
   const steps = watcherLast(listed);
   if (!steps.length) return console.log('no merge steps');

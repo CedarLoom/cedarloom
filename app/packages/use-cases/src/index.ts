@@ -43,7 +43,6 @@ export {
   setModel,
   attentionMark,
   attentionMarks,
-  needsOwner,
   ownerSteps,
   projectStates,
   entrySet,
