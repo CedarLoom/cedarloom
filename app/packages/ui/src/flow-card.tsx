@@ -1,10 +1,10 @@
 import { Handle, type Node, type NodeProps, Position } from '@xyflow/react';
 import type { ReactNode } from 'react';
-import { KIND_ICON } from './flow-controls.tsx';
-import { isKind, whenLabels } from './flow-draft.ts';
+import { branchPlace } from './flow-branches.ts';
 import type { PlacedStage, PlacedStep } from './flow-layout.ts';
+import { FoldButton, keepEnter, lineOf, StepIcon, StepText, Tasks } from './flow-parts.tsx';
 import type { TaskMark } from './flow-runs.ts';
-import { type FlowStep, stepField, stepName } from './flow-step.ts';
+import { stepName } from './flow-step.ts';
 import { text } from './message.ts';
 
 /** What a step card shows besides its placed step: running tasks, extension checks and whether it may be edited. */
@@ -15,51 +15,22 @@ type StepCardData = {
   attached: boolean;
   editable: boolean;
   invalid: boolean;
+  /** The place of the selected step, which may be one in a branch of this step. */
+  selectedId: string | undefined;
+  onPick: (place: string) => void;
+  /** Opens and folds the box of a parallel step. */
+  onToggle: () => void;
 };
 
 export type StepCardNode = Node<StepCardData, 'step'>;
 export type StageNode = Node<{ stage: PlacedStage; running: number }, 'stage'>;
-
-const countOf = (step: FlowStep, key: 'branches' | 'targets'): number =>
-  Array.isArray(step[key]) ? step[key].length : 0;
-
-// What the step is, in a few words: the message's case and count.
-const wordOf = (step: FlowStep): { step: string; count: number } => {
-  if (step.kind === 'skill' || step.kind === 'instruction')
-    return { step: step.writeAccess === 'workspace' ? 'writer' : 'agent', count: 0 };
-  if (step.kind === 'gate') return { step: `gate_${stepField(step, 'gateKind') ?? ''}`, count: 0 };
-  return { step: step.kind, count: countOf(step, step.kind === 'parallel' ? 'branches' : 'targets') };
-};
-
-/** A step's one line: what does it, and whether only some tickets run it. */
-const lineOf = (step: FlowStep): string => {
-  const line = text('ui.flows.step-line', wordOf(step));
-  const some = whenLabels(step, 'has').length + whenLabels(step, 'lacks').length > 0;
-  return some ? text('ui.flows.step-line-when', { line }) : line;
-};
-
-/** The most task squares a card draws; the rest are counted. */
-const MAX_SQUARES = 8;
-
-/** The tasks at a step as squares, the stuck ones first, then how many more there are and how many are stuck. */
-const Tasks = ({ marks }: { marks: readonly TaskMark[] }): ReactNode => {
-  const stuck = marks.filter((mark) => mark === 'stuck').length;
-  return (
-    <span className="flows-tasks" aria-hidden="true">
-      {marks.slice(0, MAX_SQUARES).map((mark, index) => (
-        <span key={index} className="flows-task" data-mark={mark} />
-      ))}
-      {marks.length > MAX_SQUARES && <span>+{marks.length - MAX_SQUARES}</span>}
-      {stuck > 0 && <span className="flows-tasks-stuck">{text('ui.flows.stuck', { count: stuck })}</span>}
-    </span>
-  );
-};
 
 // The labels beside a step's name: its extension checks, and where it can end the run.
 const Notes = ({ data }: { data: StepCardData }): ReactNode => {
   const ends = data.placed.ends.map(stepName).join(', ');
   return (
     <span className="flows-card-notes">
+      <FoldButton step={data.placed.step} open={data.placed.box !== null} onToggle={data.onToggle} />
       {data.checks > 0 && (
         <span className="flows-card-note" data-attached={String(data.attached)}>
           {text('ui.flows.checks-count', { count: data.checks })}
@@ -74,13 +45,46 @@ const Notes = ({ data }: { data: StepCardData }): ReactNode => {
   );
 };
 
-/** A step on the flow canvas, one size whatever it holds: its icon and name, what it is, where it can end, and its tasks. */
+// The branches of a parallel step side by side, each step a button that selects it.
+const Branches = ({ box, data }: { box: NonNullable<PlacedStep['box']>; data: StepCardData }): ReactNode => (
+  <div className="flows-branches" style={{ gridTemplateColumns: `repeat(${String(box.columns)}, minmax(0, 1fr))` }}>
+    {box.branches.map((branch) => (
+      <div key={branch.id} className="flows-branch" role="group" aria-label={stepName(branch.id)}>
+        <span className="flows-branch-name">{stepName(branch.id)}</span>
+        {branch.steps.map((step) => {
+          const place = branchPlace(data.placed.step.id, branch.id, step.id);
+          return (
+            <button
+              key={step.id}
+              type="button"
+              className="flows-card flows-inner nodrag nopan"
+              data-selected={String(place === data.selectedId)}
+              aria-current={place === data.selectedId ? 'step' : undefined}
+              onClick={(event) => {
+                event.stopPropagation();
+                data.onPick(place);
+              }}
+              onKeyDown={keepEnter}
+            >
+              <StepText step={step} />
+            </button>
+          );
+        })}
+      </div>
+    ))}
+  </div>
+);
+
+/**
+ * A step on the flow canvas, one size whatever it holds: its icon and name, what it is, where it can end, and its tasks. A
+ * parallel step is a box around the steps of its branches while it is open.
+ */
 export const StepCard = ({ data, selected }: NodeProps<StepCardNode>): ReactNode => {
   const { placed, editable } = data;
-  const { step } = placed;
+  const { step, box } = placed;
   return (
     <div
-      className="flows-card"
+      className={box === null ? 'flows-card' : 'flows-card flows-box'}
       data-kind={step.kind}
       data-active={String(data.marks.length > 0)}
       data-selected={String(selected)}
@@ -94,7 +98,7 @@ export const StepCard = ({ data, selected }: NodeProps<StepCardNode>): ReactNode
         isConnectableStart={false}
         className="flows-card-in"
       />
-      <span className="flows-card-icon">{isKind(step.kind) && KIND_ICON[step.kind]}</span>
+      <StepIcon kind={step.kind} />
       <span className="flows-card-row">
         <span className="flows-card-title" title={step.id}>
           {stepName(step.id)}
@@ -105,6 +109,7 @@ export const StepCard = ({ data, selected }: NodeProps<StepCardNode>): ReactNode
         <span className="flows-card-line">{lineOf(step)}</span>
         <Tasks marks={data.marks} />
       </span>
+      {box !== null && <Branches box={box} data={data} />}
       {/* Every line starts here; on a draft a drag from it asks which outcome leads to the step it is dropped on. */}
       <Handle
         type="source"

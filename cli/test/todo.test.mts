@@ -7,9 +7,9 @@ import { fakeHost, type HostData, hostAnswer, openPr, parses, ranCheck, setup } 
 
 test('todo: its arguments, and the wrong ones refused', async () => {
   await parses([
-    [['todo', '--script', 'todo.sh'], { name: 'todo', json: false, refresh: false, script: resolve('todo.sh') }],
-    [['todo', '--refresh', '--json'], { name: 'todo', json: true, refresh: true }],
-    [['todo', '--script', 'todo.sh', '--refresh'], { name: 'todo', json: false, refresh: true, script: resolve('todo.sh') }],
+    [['todo', '--script', 'todo.sh'], { name: 'todo', json: false, refresh: false, local: false, script: resolve('todo.sh') }],
+    [['todo', '--refresh', '--json'], { name: 'todo', json: true, refresh: true, local: false }],
+    [['todo', '--script', 'todo.sh', '--refresh'], { name: 'todo', json: false, refresh: true, local: false, script: resolve('todo.sh') }],
   ], [
     ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'],
     ['todo', '--check', 'merge', 'o/r#1', '--refresh']

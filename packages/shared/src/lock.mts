@@ -74,6 +74,12 @@ const readLock = (lock: string): string | null => {
   }
 };
 
+// The process id of the running process that holds lock, null when none does.
+export function holder(lock: string): number | null {
+  const [pid, started] = readLock(lock)?.split('\n') ?? [];
+  return pid && started && running({ pid: Number(pid), started }) ? Number(pid) : null;
+}
+
 // Runs fn holding lock, a file that names its holder's process id, start time and a token of its own, published in one exclusive link,
 // so a holder killed while it takes the lock leaves no half record. A lock whose holder no longer runs is removed and taken anew. One a
 // running process holds is waited for, every 25 ms, up to wait ms, then refused. The lock goes in finally, also on an error.

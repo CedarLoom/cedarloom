@@ -1,7 +1,7 @@
 // The usage scan: counts the tools, skills, subagents, tool errors, repeated tool calls and tokens in the session transcripts of
 // Claude Code, Codex, Antigravity and OpenCode per agent, repository, project, session and day, with their time and, with --ccusage,
 // their cost. READERS holds one reader per host (scan/).
-// Usage: node scan.mts [--since 24h|7d|30d|all|<n>h|<n>d|<date>] [--agent claude|codex|antigravity|opencode] [--project <name>] [--worktree <path>] [--temp <path>] [--by <group>] [--ccusage <file>] [--hash-projects] [--json] | --help
+// Usage: node scan.mts [--since 24h|7d|30d|all|<n>h|<n>d|<date>] [--agent claude|codex|antigravity|opencode] [--project <name>] [--worktree <path>] [--temp <path>] [--by <group>] [--ccusage <file>] [--spans] [--hash-projects] [--json] | --help
 import { createHash } from 'node:crypto';
 import { isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -24,7 +24,7 @@ const HELP = `Usage scan: counts what your agents used, from the session transcr
 each sandboxed job's private home and the projects folder of each session profile your accounts provider named, Codex in \${CODEX_HOME:-~/.codex}/sessions and Antigravity in ~/.gemini/antigravity-cli, both also in each job's private home, and OpenCode in
 \${XDG_DATA_HOME:-~/.local/share}/opencode.
 
-node scan.mts [--since <period>] [--agent <agent>] [--project <name>] [--worktree <path>] [--temp <path>] [--by <group>] [--ccusage <file>] [--hash-projects] [--json]
+node scan.mts [--since <period>] [--agent <agent>] [--project <name>] [--worktree <path>] [--temp <path>] [--by <group>] [--ccusage <file>] [--spans] [--hash-projects] [--json]
   --since          24h, 7d (default), 30d, all, <n>h, <n>d or a date such as 2026-11-01
   --agent          only the sessions of claude, codex, antigravity or opencode
   --project        only the sessions whose repository or folder name contains <name> (any case), or whose label is <name>
@@ -32,6 +32,7 @@ node scan.mts [--since <period>] [--agent <agent>] [--project <name>] [--worktre
   --temp           also the sessions whose working folder is <path> or below it, on any agent, their rows marked as a reviewer's
   --by             the tokens, time and cost per plugin, skill, subagent, mcp (server), model, account or inventory in place of the table
   --ccusage        the ccusage script that prices the sessions, which cedarloom report names; empty: it is not installed
+  --spans          with --json, each tool call's start and end as spans, so calls that ran side by side can be counted once
   --hash-projects  label each repository and project with a short hash of its name instead of the name
   --json           print the counts as JSON instead of the Markdown table of the top tools, skills and subagents
 It reads transcripts, and sessions.jsonl, the inventories and the telemetry of the CedarLoom state folder and writes nothing. The output holds agent, plugin and MCP
@@ -41,7 +42,7 @@ It runs while monitor.scripts is on in the user config cedarloom.json, as it is 
 
 const SCHEMA_VERSION = 15;
 // Every key the output may hold; the output is checked against it before it is printed.
-const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'skipped_folders', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'subagent_type', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'startup', 'cache_rewrites', 'tool_results', 'role', 'resend', 'flagged', 'cause', 'largest', 'total', 'inventories', 'inventory', 'wall_ms', 'plugin', 'mcp_server', 'cost_usd', 'estimated', 'groups', 'unpriced_tokens', 'telemetry', 'requests', 'request_ms', 'hooks', 'hook_ms', 'plugins']);
+const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'skipped_folders', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'spans', 'last_used', 'model', 'account', 'subagent', 'subagent_type', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'startup', 'cache_rewrites', 'tool_results', 'role', 'resend', 'flagged', 'cause', 'largest', 'total', 'inventories', 'inventory', 'wall_ms', 'plugin', 'mcp_server', 'cost_usd', 'estimated', 'groups', 'unpriced_tokens', 'telemetry', 'requests', 'request_ms', 'hooks', 'hook_ms', 'plugins']);
 const READERS: Reader[] = [claude, codex, antigravity, opencode];
 const NAMES = new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(READERS.map((reader) => HOSTS[reader.agent].name));
 const AGENTS: string[] = READERS.map((reader) => reader.agent);
@@ -58,13 +59,13 @@ function since(value: string) {
 
 // scores: count each tool's repeated calls (features.scores); context: measure what fills each session's context (monitor.context).
 async function scan(args: string[], scores: boolean, context: boolean) {
-  const { values } = parseArgs({ args, options: { since: { type: 'string', default: '7d' }, agent: { type: 'string' }, project: { type: 'string' }, worktree: { type: 'string' }, temp: { type: 'string' }, by: { type: 'string' }, ccusage: { type: 'string' }, 'hash-projects': { type: 'boolean' }, json: { type: 'boolean' } } });
+  const { values } = parseArgs({ args, options: { since: { type: 'string', default: '7d' }, agent: { type: 'string' }, project: { type: 'string' }, worktree: { type: 'string' }, temp: { type: 'string' }, by: { type: 'string' }, ccusage: { type: 'string' }, spans: { type: 'boolean' }, 'hash-projects': { type: 'boolean' }, json: { type: 'boolean' } } });
   if (values.agent !== undefined && !AGENTS.includes(values.agent)) throw new Refused(`--agent takes ${AGENTS.join(', ')}, not ${values.agent}`);
   if (values.by !== undefined && !(GROUPS as readonly string[]).includes(values.by)) throw new Refused(`--by takes ${GROUPS.join(', ')}, not ${values.by}`);
   const from = since(values.since);
   const filter = values.project?.toLowerCase();
   if (values.temp !== undefined && !isAbsolute(values.temp)) throw new Refused(`--temp takes an absolute path, not ${values.temp}`);
-  const scanned = scanOf({ agent: values.agent, worktree: values.worktree, temp: values.temp, from, scores, context });
+  const scanned = scanOf({ agent: values.agent, worktree: values.worktree, temp: values.temp, from, scores, context, spans: values.spans });
   const { usage, tokens, cwds, below, measured } = scanned;
   // An agent whose transcripts are read: --agent's, and with --temp each, for its sessions below that folder.
   for (const reader of READERS) if (scanned.wanted(reader.agent) || values.temp !== undefined) await reader.read(scanned);
