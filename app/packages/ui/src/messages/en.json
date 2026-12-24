@@ -1753,6 +1753,7 @@
     "ui.flows.mark": [
       ["mark", "select", { "running": ["running"], "again": ["trying again"], "stuck": ["stuck"], "other": [["mark"]] }]
     ],
+    "ui.flows.more-tasks": ["+", ["count"], " more tasks at ", ["step"]],
     "ui.flows.needs-you": ["Needs you"],
     "ui.flows.no-valid": ["No valid flow to show."],
     "ui.flows.node-label": [

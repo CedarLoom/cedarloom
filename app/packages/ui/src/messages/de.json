@@ -1856,6 +1856,7 @@
     "ui.flows.mark": [
       ["mark", "select", { "running": ["läuft"], "again": ["neuer Versuch"], "stuck": ["hängt"], "other": [["mark"]] }]
     ],
+    "ui.flows.more-tasks": ["+", ["count"], " weitere Aufgaben bei ", ["step"]],
     "ui.flows.needs-you": ["Benötigt Sie"],
     "ui.flows.no-valid": ["Kein gültiger Flow zum Anzeigen."],
     "ui.flows.node-label": [
