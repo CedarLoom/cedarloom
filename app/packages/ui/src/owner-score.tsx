@@ -96,17 +96,22 @@ const Form = ({ client, task, mine }: { client: Api; task: string; mine: Mine | 
   );
 };
 
+// A finished task as the owner scores it: its issue, else its pull request; null for another task.
+const scoredRef = (task: Task): string | null => {
+  const target = task.issue ?? task.pr;
+  return target === null || task.outcome === null || endedInQueue(task) ? null : `${task.repo}#${String(target)}`;
+};
+
 /** The owner's own score of a finished task behind one button, which names the verdict once given; nothing for another task. */
 export const OwnerScoreMenu = ({ client, task }: { client: Api; task: Task }): ReactNode => {
   const scores = useRecentScores(client);
-  const target = task.issue ?? task.pr;
-  if (target === null || task.outcome === null || endedInQueue(task)) return null;
+  const ref = scoredRef(task);
+  if (ref === null) return null;
   const names = new Set([task.issue, task.pr].map((number) => `${task.repo}#${String(number)}`.toLowerCase()));
   const find = (mine: Mine[]): Mine | undefined => mine.find((one) => names.has(one.task.toLowerCase()));
   const verdict = find(dataOf(scores.answered)?.mine ?? [])?.verdict;
   const open = text('ui.owner-score.open');
   const given = verdict === undefined ? null : text('ui.owner-score.verdict', { verdict });
-  const ref = `${task.repo}#${String(target)}`;
   return (
     <Popover position="bottom-end" withinPortal trapFocus returnFocus shadow="md">
       <Popover.Target>

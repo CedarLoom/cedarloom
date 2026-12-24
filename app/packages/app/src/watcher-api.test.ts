@@ -1258,12 +1258,10 @@ describe('the api metrics route', () => {
 
 describe('the kaizen routes', () => {
   it('kaizen scores: reads the scores and the ranked causes of the window the query names, and runs nothing for another', async () => {
+    const none = { input: 0, output: 0, cacheWrite: 0, unread: 0 };
     const scores = {
       window: { since: '2026-12-07T00:00:00.000Z', until: '2026-12-14T00:00:00.000Z' },
-      tokens: {
-        judge: { input: 0, output: 0, cacheWrite: 0, unread: 0 },
-        kaizen: { input: 0, output: 0, cacheWrite: 0, unread: 0 },
-      },
+      tokens: { judge: none, kaizen: none },
       scorers: [{ scorer: 'efficiency', days: [{ day: '2026-12-08', graded: 2, passed: 1 }] }],
       failed: [],
       mine: [],
