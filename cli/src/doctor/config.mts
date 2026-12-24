@@ -27,7 +27,7 @@ function modeCommand(doc: Doc): string | undefined {
   if (!found) return undefined;
   for (const repo of Array.isArray(paused) ? paused.filter((r) => typeof r === 'string') : []) {
     const pause: Edit = { name: 'mode', target: repo, mode: 'watch' };
-    // One not watched, or switched off, stays so.
+    // One switched off stays so, and one that neither an entry nor its owner's watches.
     if (modeOf({ owners: {}, repos: {}, ...watch }, repo) !== 'off') try { edit({ watch }, pause); } catch { /* not watched */ }
   }
   return `cedarloom config set watch ${quoted(JSON.stringify(watch))}`;

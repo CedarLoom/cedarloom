@@ -86,6 +86,8 @@ export function entryValue<K extends 'workMode' | 'priority'>(watch: Watch, repo
   const owner = named(watch.owners, repo.split('/')[0] ?? '');
   return named(owner?.repos, repo)?.[key] ?? named(watch.repos, repo)?.[key] ?? owner?.[key];
 }
+// repo's own entry, under its owner or alone.
+export const entryOf = (watch: Watch, repo: string): Entry | undefined => named(named(watch.owners, repo.split('/')[0] ?? '')?.repos, repo) ?? named(watch.repos, repo);
 // repo's mode: the one its watch entries set, else build.
 export const modeOf = (watch: Watch, repo: string): Mode => entryValue(watch, repo, 'workMode') ?? 'build';
 // repo's session provider: its own entry's, under its owner or alone, else its owner's, else fallback (the top-level session).
@@ -121,7 +123,7 @@ export function limitsOf(watch: Watch, repo: string, committed?: Priority | null
   const mine = entries.map((e) => of(e, LIMITS[e.priority ?? 'normal']));
   const most = (key: keyof Limits) => Math.max(...mine.map((l) => l[key]));
   const implicit = owner?.priority ? LIMITS[owner.priority] : mine.length ? { maxWorkers: most('maxWorkers'), maxOpenPullRequests: most('maxOpenPullRequests') } : LIMITS.normal;
-  return { owner: of(owner, implicit), repo: of(named(owner?.repos, repo) ?? named(watch.repos, repo), LIMITS[priorityOf(watch, repo, committed)]) };
+  return { owner: of(owner, implicit), repo: of(entryOf(watch, repo), LIMITS[priorityOf(watch, repo, committed)]) };
 }
 
 // A scope's use against its limits: the host (no maxWorkers: its capacity check counts its workers), an owner or a repository. workers:

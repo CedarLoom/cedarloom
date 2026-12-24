@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path';
 import { refusal, REPO_NAME } from '@cedarloom/contracts/names';
 import { LEVELS, type LogLevel } from '@cedarloom/shared/log';
 import { CAPS, type Metric, METRICS, WAIT_HOURS } from '@cedarloom/shared/metrics';
-import { entryValue, HOST_OPEN, type Limits, limitsOf, type Mode, modeOf, MODES, type Priority, PRIORITY, SHARED, type Watch as Watched } from '@cedarloom/shared/order';
+import { entryOf, entryValue, HOST_OPEN, type Limits, limitsOf, type Mode, modeOf, MODES, type Priority, PRIORITY, SHARED, type Watch as Watched } from '@cedarloom/shared/order';
 import { REPO_LEVELS } from '@cedarloom/shared/ranks';
 import { formErrors } from './check.mts';
 import { HOURS } from './grade.mts';
@@ -164,13 +164,13 @@ export function resolveWatch({ user, repo, repoFile }: Layers): { settings: Watc
     if (limits && value !== undefined) limits[key] = Math.min(limits[key], value);
   }
   // A limit names the layer whose value holds: the project config where its value lowers it, else the user config where its watch
-  // entries change it, else the project config where its priority does, else default.
+  // entry sets it or its priority changes it, else the project config where its priority does, else default.
   const committed = repoFile?.settings['priority'] as Priority | undefined;
   const none = { owners: {}, repos: {} };
   const limitSources = limits && repo ? (['maxWorkers', 'maxOpenPullRequests'] as const).map((key): [string, Layer] => {
     const value = lowered?.[key];
     const layer: Layer = value !== undefined && value === limits[key] ? 'project'
-      : limitsOf(none, repo, committed).repo[key] !== limitsOf(watch, repo, committed).repo[key] ? 'user'
+      : entryOf(watch, repo)?.[key] !== undefined || limitsOf(none, repo, committed).repo[key] !== limitsOf(watch, repo, committed).repo[key] ? 'user'
       : limitsOf(none, repo, committed).repo[key] !== limitsOf(none, repo).repo[key] ? 'project' : 'default';
     return [`limits.${key}`, layer];
   }) : [];

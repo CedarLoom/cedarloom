@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { type Edit, edit } from '../src/config-edit.mts';
@@ -45,6 +45,16 @@ test('cli: mode writes the mode in the entry of the owner or the repository, and
   edit(doc, [{ name: 'mode', target: 'acme', mode: 'watch' }, { name: 'mode', target: 'acme/site', mode: 'fix' }, { name: 'mode', target: 'acme/api', mode: 'build' }, { name: 'mode', target: 'O/r', mode: 'off' }]);
   assert.deepEqual(doc, { watch: { owners: { Acme: { workMode: 'watch', repos: { 'Acme/site': { path: '/srv/site', workMode: 'fix' }, 'acme/api': { workMode: 'build' } } } }, repos: { 'o/r': { path: '/srv/r', workMode: 'off' } } } });
   for (const target of ['other', 'other/x', 'o']) assert.throws(() => edit(doc, { name: 'mode', target, mode: 'fix' }), /not watched, so it has no work mode/, target);
+});
+
+test('cli: mode refuses a repository of a watched owner that discovery skips, but for off', () => {
+  const { home, file, cli } = setup(JSON.stringify({ watch: { owners: { acme: {} } } }));
+  const owned = (name: string, isFork = false) => ({ nameWithOwner: name, isArchived: false, isFork, viewerPermission: 'WRITE' });
+  fakeHost<HostData>(home, hostAnswer, { owned: { acme: [owned('acme/site'), owned('acme/fork', true)] } });
+  const mode = (repo: string, to: string) => cli.env({ PATH: '/usr/bin:/bin' })('mode', repo, to);
+  for (const repo of ['acme/fork', 'acme/typo']) assert.match(mode(repo, 'watch').stderr, /not watched/, repo);
+  for (const [repo, to] of [['acme/site', 'watch'], ['acme/fork', 'off']] as const) assert.equal(mode(repo, to).status, 0, repo);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { watch: { owners: { acme: { repos: { 'acme/site': { workMode: 'watch' }, 'acme/fork': { workMode: 'off' } } } } } });
 });
 
 test('cli: watch list gives each repository its own merge from its default branch\'s cedarloom.json, and its mode, sorted by name', () => {

@@ -616,7 +616,7 @@ function decided(pr: Pr, c: Context): Decision {
   // waits for the owner, or the owner gets the reason. No skip, which would last until the pull request changes.
   const { lost } = c;
   if (lost && !lost.stop) {
-    if (c.watchOnly) return { action: 'wait', runner: 'held', reason: `${WATCH_ONLY}, no rerun: ${lost.why}` };
+    if (c.watchOnly) return { action: 'wait', runner: 'paused', reason: `${WATCH_ONLY}, no rerun: ${lost.why}` };
     if (lost.due > (c.now ?? Date.now())) return { action: 'wait', runner: 'due', reason: `${lost.why}, started again after ${new Date(lost.due).toISOString()}` };
     return { action: 'rerun', reason: lost.why, runs: lost.runs, n: lost.n };
   }

@@ -1158,7 +1158,7 @@ test('guard: requests to the API of gh\'s host, GitHub Enterprise Server or Clou
   assert.equal(run('curl -X PUT https://ghe.example/repos/o/r/pulls/1/merge', 'ghe.example'), null);
 });
 
-test('guard: a session changes no owner setting: config set of one outside the project scope, merge on, watch add and mode fix and build are refused', async () => {
+test('guard: a session changes no owner setting: config set of one outside the project scope, merge on, watch add and a mode that widens are refused', async () => {
   for (const command of [
     'cedarloom config set needsHuman never',
     'cedarloom config set actions.removals allow',
@@ -1181,6 +1181,7 @@ test('guard: a session changes no owner setting: config set of one outside the p
     'cedarloom watch add o/r',
     'cedarloom mode o/r build',
     'cedarloom mode o fix',
+    'cedarloom mode o/r watch',
     'cedarloom mode o/r "$MODE"',
     'cedarloom mode $ARGS',
     'cedarloom watch "$X" o/r',
@@ -1205,9 +1206,12 @@ test('guard: a session changes no owner setting: config set of one outside the p
     'cedarloom config show --json',
     'cedarloom merge off o/r',
     'cedarloom watch remove o/r',
-    'cedarloom mode o/r watch',
     'cedarloom mode o off',
   ]) assert.equal(await guard(command), null, command);
+  // The mode watch narrows only where the watcher works: not in a repository or for an owner in the mode off.
+  const watching = removalGuard({}, { watch: { owners: { acme: {}, idle: { workMode: 'off' } }, repos: { 'o/r': { path: '/srv/r' }, 'o/off': { path: '/srv/off', workMode: 'off' } } } });
+  for (const target of ['o/r', 'acme', 'acme/site']) assert.equal(await watching(`cedarloom mode ${target} watch`), null, target);
+  for (const target of ['o/off', 'idle', 'idle/site', 'other/x', '$REPO']) assert.match(await watching(`cedarloom mode ${target} watch`) ?? '', /refused a change of the owner's settings/, target);
 });
 
 test('guard: the ready label passes only where every layer answers other than ask at the issue\'s class, and the pass is recorded', async () => {
