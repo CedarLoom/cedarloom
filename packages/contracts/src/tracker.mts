@@ -315,13 +315,13 @@ export type ProjectFacts = {
   openIssues: number; release: { tag: string; published: string | null; url: string } | null; unreleased: number | null;
   defaultBranch: string | null; checks: CheckState; latestMerged: { number: number; title: string; author: string | null; merged: string; url: string } | null;
 };
-// What pageReads asks of a repository: its open issues with each of labels, the issues and pull requests items, the issues each of
+// What pageReads asks of a repository: its newest open issues with each of labels, first of them, the issues and pull requests items, the issues each of
 // pulls closes, the comments of each of comments, and with facts its ProjectFacts and the text of its cedarloom.json.
-export type PageAsk = { repo: string; labels: string[]; items: number[]; pulls: number[]; comments: number[]; facts: boolean };
-// issues: the newest 100 of each label, in the order asked. An item the answer lacks is left out; a pull request blocks none. file: as
+export type PageAsk = { repo: string; labels: { name: string; first: number }[]; items: number[]; pulls: number[]; comments: number[]; facts: boolean };
+// issues: those of each label, in the order asked, null where there are more than asked, up to 100. An item the answer lacks is left out; a pull request blocks none. file: as
 // DefaultBranch gives it.
 export type PageRead = {
-  issues: Pick<ListedIssue, 'number' | 'title' | 'state' | 'url' | 'labels' | 'createdAt' | 'updatedAt'>[][];
+  issues: (Pick<ListedIssue, 'number' | 'title' | 'state' | 'url' | 'labels' | 'createdAt' | 'updatedAt'>[] | null)[];
   items: { number: number; title: string; state: string }[];
   closing: { number: number; issues: { repo: string; number: number }[] }[];
   comments: { number: number; comments: { author: string | null; body: string }[] }[];

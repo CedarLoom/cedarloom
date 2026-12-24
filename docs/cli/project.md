@@ -12,6 +12,6 @@ Prints the settings of one watched repository, as the watcher reads them with th
 
 Prints what GitHub holds of each watched repository: its default branch's checks, open issues, latest release, the commits since and when its latest pull request merged into the default branch. A repository of another repository provider is left out.
 
-- It takes the watcher's [stored answers](../watcher/index.md#stored-answers), else reads GitHub in one query.
+- It takes the watcher's [stored answers](../watcher/index.md#stored-answers), else reads GitHub, one query for each repository without one.
 - `--json` prints `{"projects": [...], "reads": [...]}`: each project with `repo`, `openIssues`, `release` (`tag`, `published` and `url`), `unreleased`, `defaultBranch`, `checks` and `latestMerged` (`number`, `title`, `author`, `merged` and `url`), `null` where it has none, and when each repository's data was read.
 - A repository that cannot be read prints a warning and exits 1 with the rest.

@@ -1,6 +1,13 @@
 // The cedarloom command's host calls, through the installed plugin's packages/providers/src/call.mts: each is one repository or issue provider
 // operation, JSON in and out, on the providers the repository's config names.
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { OPERATIONS } from '@cedarloom/providers/call';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { withLock } from '@cedarloom/shared/lock';
+import { stateFolder } from '@cedarloom/shared/state';
 import { gate, started } from './process.mts';
+import { isObject, warn } from './values.mts';
 
 export type Capability = 'repository' | 'issues';
 type Call = { repo: string | null; args: unknown[] };
@@ -28,9 +35,25 @@ export async function calls<T>(script: string, capability: Capability, operation
   return answered.flat();
 }
 
-// The result of one call; its error thrown.
+const WRITES = new Set<string>(['mergePullRequest', 'disableAutoMerge', 'commentPullRequest', 'addLabel', 'removeLabel', 'create', 'comment'] satisfies (typeof OPERATIONS)[Capability]['writes'][number][]);
+// changes.json in the watcher's state folder: when this command last wrote to each repository, by its name in lower case. What a poll read
+// before that may show the state from before the write, so the lists do not take it.
+const inState = (file: string) => join(stateFolder(), 'watcher', file);
+function changes(): Record<string, unknown> {
+  try { const doc: unknown = JSON.parse(readFileSync(inState('changes.json'), 'utf8')); return isObject(doc) ? doc : {}; } catch { return {}; }
+}
+export const changedAt = (repo: string): string => { const at = changes()[repo.toLowerCase()]; return typeof at === 'string' ? at : ''; };
+function noteChange(repo: string) {
+  if (!existsSync(inState('pulls.json'))) return;
+  try {
+    withLock(inState('changes.json.lock'), () => writeFileAtomic(inState('changes.json'), JSON.stringify({ ...changes(), [repo.toLowerCase()]: new Date().toISOString() })), 10_000);
+  } catch (e) { warn(`${repo}: until the watcher's next poll the lists may show it as before: ${(e as Error).message}`); }
+}
+
+// The result of one call; its error thrown. A write is noted also where it failed, as it may have reached the host all the same.
 export async function call<T>(script: string, capability: Capability, operation: string, repo: string | null, ...args: unknown[]): Promise<T> {
   const [answer] = await calls<T>(script, capability, operation, [{ repo, args }]);
+  if (repo && WRITES.has(operation)) noteChange(repo);
   if (answer instanceof Error) throw answer;
   return answer as T;
 }

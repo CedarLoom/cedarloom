@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { checkStates } from '@cedarloom/config/merge';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import { hostEach, type Labels, stateFolder } from './plugin.mts';
-import { type PolledPulls, type PrCheck } from './polled-pulls.mts';
+import { type PolledPulls, type PrCheck, unchanged } from './polled-pulls.mts';
 import { allGreen, labelled } from './pulls.mts';
 import { readAt, storedEach } from './stored.mts';
 import { isObject, warn } from './values.mts';
@@ -41,7 +41,7 @@ type OpenLists = ({ prs: OpenPr[] | null } | null)[];
 // without who wrote each status cannot tell a review bot's, so where the config names bots the host is asked.
 async function openLists(repos: string[], polled: PolledPulls | null, local: boolean): Promise<(OpenLists | Error)[]> {
   const buckets = repos.map((repo) => {
-    const bucket = polled?.fresh.get(repo.toLowerCase());
+    const bucket = local ? polled?.fresh.get(repo.toLowerCase()) : unchanged(polled, repo);
     return local || !bucket?.reviewBots?.length || !bucket.prs.some((p) => p.checks.some((c) => c.workflow === null && !c.by)) ? bucket : undefined;
   });
   const missing = repos.filter((_, k) => !buckets[k]);

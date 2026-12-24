@@ -258,7 +258,9 @@ export function cycle(memory: Memory) {
   let answers: Map<string, HostAnswers> | undefined, own: HostAnswers | undefined;
   // The first poll read the login after it copied memory.
   const self = memory.self ?? '';
-  try { answers = pageAnswers(repos.map(([repo]) => repo), { ...poll, self }); own = ownAnswers(self); } catch (e) { note(poll, 'pages', `their data not read: ${message(e)}`, 'warn'); }
+  try { answers = pageAnswers(repos.map(([repo]) => repo), { ...poll, self }); own = ownAnswers(self, memory.heads); } catch (e) { note(poll, 'pages', `their data not read: ${message(e)}`, 'warn'); }
+  // An entry is as old as its list, which the default branches' read before the first turn may have given.
+  for (const [repo, entry] of poll.pulls) entry.polled = memory.heads?.get(repo)?.at ?? entry.polled;
   writePulls(cfg, repos, poll.pulls, memory.discovered, answers, own);
   try { fillOrigins(repos.map(([repo]) => repo), poll); } catch (e) { note(poll, 'task origins', `not filled, tried again next poll: ${message(e)}`, 'warn'); }
   try { pruneCaps(jobs); } catch (e) { note(poll, 'caps', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }

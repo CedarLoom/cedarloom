@@ -102,6 +102,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../packages/watcher/sr
   - `schedules.json` (the weekly analysis's last start, or when the watcher first saw it on, so it waits for its next time);
   - `queue.json` (your [queue](start-order.md#queue));
   - `outside-closed.json` (the flow runs of an [outside tracker](start-order.md#outside-trackers-experimental)'s issue whose pull request merged or closed, which closes that issue once, for the runs the watcher still keeps);
+  - `changes.json` (when the `cedarloom` command last wrote to each repository on the host: [Stored answers](#stored-answers));
   - `caps.json` (your [usage cap](start-order.md#stall-and-usage-cap) per task);
   - `overrides.json` (your [model override](start-order.md#model-override) per task, until you clear it);
   - `attention.json` (your seen and resolved marks on the entries that ask for you, [0021](../decisions/0021-attention-states.md));
@@ -168,9 +169,9 @@ A `watcher.log` over 10 MB moves at the end of a poll to a part beside it, `watc
 
 After its starts, each poll stores in `pulls.json` what the commands that only show need from GitHub, so they ask it for nothing: per repository the open pull requests, the default branch with its checks and `cedarloom.json`, the issues labelled `cl:needs-human` or `cl:needs-decision` with their open question, the issues a pull request closes or an issue blocks, the comments of your own pull requests, your merged pull requests, the latest release with the commits since, and the count of open issues.
 
-- `overview`, `todo`, `status`, `pr`, `watch list` and `project` without a repository take an answer from there while it is younger than two polls (6 minutes): the release, the issue count and the branch rules a pull request breaks up to 15 minutes, CedarLoom's own latest release an hour and two polls. For one missing or older, they ask the host, for that call alone. Their `--json` has `reads`, per repository `{"repo", "at"}`, when the oldest data they show of it was read.
-- A command that decides or changes something always asks the host: `merge`, `todo --check`, `todo --refresh`, `answer`, `ready`, and the watcher's own merges and starts.
-- A poll reads again only what changed: the default branch's file, the release and the merged pull requests once its head moved, comments and questions once their pull request or issue was updated. The release and the issue count are also read every third poll.
+- `overview`, `todo`, `status`, `pr`, `watch list` and `project` without a repository take an answer from there while it is younger than two polls (6 minutes): the release, the issue count and the branch rules a pull request breaks up to 15 minutes, CedarLoom's own latest release an hour and two polls. For one missing or older, they ask the host, for that call alone. The `--json` of each but `status` has `reads`, per repository `{"repo", "at"}`, when the oldest data they show of it was read.
+- A command that decides or changes something always asks the host: `merge`, `todo --check`, `todo --refresh`, `answer`, `ready`, and the watcher's own merges and starts. What it changes on a repository is noted in `changes.json`, and the lists ask the host for that repository until a poll that began later has read it.
+- A poll reads again only what changed: the default branch's file, the release and the merged pull requests once its head moved, comments and questions once their pull request or issue was updated. The release and the issue count are also read every third poll. A read that failed is made again by the next poll.
 - Only a repository whose repository and issue providers are both GitHub has stored answers beside its open pull requests. One GitHub did not answer keeps its last ones, which age out.
 
 ## Change probe

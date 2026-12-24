@@ -6,7 +6,7 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { Usage } from './arguments.mts';
 import { configIn, configsOf, host, hostEach, type Labels, labelsFor, labelsOf, pluginScript, repoConfigOf, type Resolved, resolving, stateFolder, watcherAsync } from './plugin.mts';
-import { LOCAL_TTL, type PolledBucket, polledRepos, type Pr, type PrCheck, readPolledPulls } from './polled-pulls.mts';
+import { LOCAL_TTL, type PolledBucket, polledRepos, type Pr, type PrCheck, readPolledPulls, unchanged } from './polled-pulls.mts';
 import { gate, started } from './process.mts';
 import { cedarloomFile, cedarloomFiles, watchedRepos } from './repositories.mts';
 import { readAt, storedAnswer } from './stored.mts';
@@ -56,7 +56,7 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
       continue;
     }
     names.set(repo, own);
-    const bucket = cached?.fresh.get(repo.toLowerCase());
+    const bucket = polledOnly ? cached?.fresh.get(repo.toLowerCase()) : unchanged(cached, repo);
     readAt(repo, bucket?.polled);
     if (bucket) freshRepos.push([repo, bucket]);
     else staleRepos.push(repo);

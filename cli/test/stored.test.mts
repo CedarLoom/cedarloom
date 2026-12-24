@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
@@ -12,6 +12,8 @@ const MEMORY = fileURLToPath(new URL('../../packages/watcher/test/poll-memory.mt
 test('cli: after a poll of the watcher, what a page of the app loads asks GitHub for nothing', () => {
   const { home, env, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': {} } }, merge: false, monitor: { issues: false } }));
   const state = join(home, 'state', 'cedarloom', 'watcher'), bin = join(home, 'bin'), log = join(home, 'gh.log');
+  // Files the fake gh looks for: GitHub answers nothing, not the page read, or gives every pull request a later update.
+  const [down, broken, moved] = ['down', 'broken', 'moved'].map((name) => join(home, name)) as [string, string, string];
   mkdirSync(state, { recursive: true });
   mkdirSync(bin);
   const at = '2026-12-14T00:00:00Z', oid = 'a'.repeat(40);
@@ -23,6 +25,7 @@ test('cli: after a poll of the watcher, what a page of the app loads asks GitHub
     labels: labels(...names), mergeable: 'MERGEABLE', mergeStateStatus, reviewDecision: '', createdAt: at, updatedAt: at,
     statusCheckRollup: [{ __typename: 'CheckRun', name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', startedAt: at, completedAt: at, detailsUrl: 'https://github.com/o/r/actions/runs/1/job/1' }], files: [], changedFiles: 0,
   });
+  const later = '2026-12-14T01:00:00Z';
   const pulls = [pull(1, 'BLOCKED', 'cl:needs-human'), pull(2, 'CLEAN')];
   const blocking = { nodes: [{ number: 9, state: 'OPEN', repository: { nameWithOwner: 'o/r' } }] }, none = { nodes: [] };
   const issue = { number: 5, title: 'Pick a color', state: 'OPEN', url: 'https://github.com/o/r/issues/5', createdAt: at, updatedAt: at, labels: { nodes: labels('cl:needs-decision') }, blocking };
@@ -41,16 +44,21 @@ test('cli: after a poll of the watcher, what a page of the app loads asks GitHub
 const args = process.argv.slice(2).join(' ');
 require('node:fs').appendFileSync(${JSON.stringify(log)}, args + '\\n');
 const say = (value) => console.log(typeof value === 'string' ? value : JSON.stringify(value));
-if (args.startsWith('api user')) say('me');
+const { existsSync } = require('node:fs');
+if (existsSync(${JSON.stringify(down)}) && /api user|graphql|^pr list/.test(args)) process.exit(1);
+else if (existsSync(${JSON.stringify(broken)}) && args.includes('closingIssuesReferences')) process.exit(1);
+else if (args.startsWith('api user')) say('me');
 else if (args.includes('closingIssuesReferences')) say({ data: { r0: ${JSON.stringify(page)} } });
 else if (args.includes('r0: repository')) say({ data: { r0: { pullRequests: { totalCount: 2 }, defaultBranchRef: ${JSON.stringify(branch)} } } });
 else if (args.includes('timelineItems')) say({ data: ${JSON.stringify(asked)} });
 else if (args.includes('defaultBranchRef')) say({ data: { repository: { defaultBranchRef: ${JSON.stringify(branch)} } } });
 else if (args.startsWith('pr list') && args.includes('--state merged')) say(${JSON.stringify(merged)});
-else if (args.startsWith('pr list') && args.includes('--state open')) say(${JSON.stringify(pulls)});
+else if (args.startsWith('pr list') && args.includes('--state open')) say(${JSON.stringify(pulls)}.map((p) => (existsSync(${JSON.stringify(moved)}) ? { ...p, updatedAt: '${later}' } : p)));
 else if (args.startsWith('pr view 1 ')) say({ ...${JSON.stringify(pulls[0])}, state: 'OPEN', autoMergeRequest: null, mergeCommit: null, closedAt: null, mergedAt: null, body: '' });
 else if (args.includes('releases/latest')) say('v0.0.0');
 else if (args.includes('.visibility')) say('false');
+else if (args.startsWith('issue view 8 ')) say({ number: 8, state: 'OPEN', stateReason: '', labels: [], milestone: null });
+else if (args.includes('viewerPermission')) say('ADMIN');
 else if (/^(pr|issue) list|--paginate/.test(args)) say('[]');
 `, { mode: 0o755 });
   const path = `${bin}:/usr/bin:/bin`;
@@ -92,4 +100,26 @@ else if (/^(pr|issue) list|--paginate/.test(args)) say('[]');
   // A command that decides reads GitHub, however young the poll is.
   run('todo', '--check', 'merge', 'o/r#2');
   assert.notEqual(readFileSync(log, 'utf8'), '');
+
+  // What this command changed on GitHub shows at once, not only after the next poll.
+  const labelled = run('ready', 'o/r#8');
+  assert.equal(labelled.status, 0, labelled.stderr);
+  writeFileSync(log, '');
+  run('pr', '--json');
+  assert.match(readFileSync(log, 'utf8'), /pullRequests\(states: OPEN, first: 100/);
+
+  // A poll whose page read failed keeps the old comments and question; the next one reads them, though the pull requests did not change again.
+  writeFileSync(moved, '');
+  writeFileSync(broken, '');
+  poll();
+  rmSync(broken);
+  const third = poll();
+  assert.match(third, /comments\(last: 100\) \{ nodes \{ author/);
+  assert.match(third, /viewer \{ login \}/);
+  // The login is not taken as good while GitHub answers nothing.
+  const login = () => JSON.parse(readFileSync(join(state, 'pulls.json'), 'utf8')).own['repository login []'].at;
+  const before = login();
+  writeFileSync(down, '');
+  poll();
+  assert.equal(login(), before);
 });

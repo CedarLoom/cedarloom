@@ -13,6 +13,10 @@ type ItemNode = { title: string; state?: string; pull?: string } & Partial<Block
 const CLOSES = `closingIssuesReferences(first: 20) { nodes { number repository { nameWithOwner } ${BLOCKING} } }`;
 // shortcut: the newest 100 comments; page through them once a pull request with more must count its follow-ups.
 const COMMENTS = 'comments(last: 100) { nodes { author { __typename login } body } }';
+// GitHub refuses a query that may answer with over 500,000 nodes, each list counted as long as asked, times the lists around it.
+const NODES = 400_000;
+const nodesOf = ({ labels, items, pulls, comments }: PageAsk) =>
+  labels.reduce((n, l) => n + l.first * (1 + 100 + 50), 0) + items.length * 50 + pulls.length * (20 + 20 * 50) + comments.length * 100 + 40;
 type PullNode = { closingIssuesReferences: Nodes<Blocks & { number: number; repository: { nameWithOwner: string } }>; comments?: Nodes<{ author: Actor | null; body: string }> };
 // The newest tags compared with the default branch's head hold the commits since the latest release's tag.
 const FACTS = 'open: issues(states: OPEN) { totalCount } latestRelease { tagName publishedAt url } defaultBranchRef { name target { ... on Commit { statusCheckRollup { state } } } } '
@@ -60,13 +64,19 @@ export const projectFacts = (gh: (...args: string[]) => string, repos: string[])
   repositories(gh, repos.map((repo) => ({ repo, fields: FACTS }))).map((r) => r && factsOf(r as FactsNode));
 
 export const pageReads = (gh: (...args: string[]) => string, asks: PageAsk[]): (PageRead | null)[] => {
-  const found = repositories(gh, asks.map(({ repo, labels, items, pulls, comments, facts }) => ({ repo, fields: [
-    ...labels.map((label, k) => `l${k}: issues(states: OPEN, labels: [${JSON.stringify(label)}], first: 100, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { ${ISSUE} } }`),
+  const fields = asks.map(({ repo, labels, items, pulls, comments, facts }) => ({ repo, fields: [
+    ...labels.map(({ name, first }, k) => `l${k}: issues(states: OPEN, labels: [${JSON.stringify(name)}], first: ${first}, orderBy: { field: CREATED_AT, direction: DESC }) { totalCount nodes { ${ISSUE} } }`),
     ...items.map((n) => `i${n}: issueOrPullRequest(number: ${n}) { ${ITEM} }`),
     ...pulls.map((n) => `p${n}: pullRequest(number: ${n}) { ${CLOSES}${comments.includes(n) ? ` ${COMMENTS}` : ''} }`),
     'nameWithOwner',
     ...(facts ? [FACTS, FILE] : []),
-  ].join(' ') })));
+  ].join(' ') }));
+  const found: ReturnType<typeof repositories> = [];
+  while (found.length < asks.length) {
+    let end = found.length, nodes = 0;
+    do nodes += nodesOf(asks[end++]!); while (end < asks.length && nodes + nodesOf(asks[end]!) <= NODES);
+    found.push(...repositories(gh, fields.slice(found.length, end)));
+  }
   return asks.map(({ repo, labels, items, pulls, facts }, j): PageRead | null => {
     const r = found[j];
     if (!r) return null;
@@ -75,10 +85,13 @@ export const pageReads = (gh: (...args: string[]) => string, asks: PageAsk[]): (
     const pullOf = (n: number) => { const p = r[`p${n}`] as PullNode | null | undefined; return p ? [{ number: n, p }] : []; };
     const { file } = r as FileNode;
     return {
-      issues: labels.map((_, k) => (r[`l${k}`] as Nodes<IssueNode>).nodes.map((i) => {
-        blocks(repo, i.number, i);
-        return { number: i.number, title: i.title, state: i.state, url: i.url, labels: i.labels.nodes, createdAt: i.createdAt, updatedAt: i.updatedAt };
-      })),
+      issues: labels.map(({ first }, k) => {
+        const { totalCount, nodes } = r[`l${k}`] as Nodes<IssueNode> & { totalCount: number };
+        return first < 100 && totalCount > first ? null : nodes.map((i) => {
+          blocks(repo, i.number, i);
+          return { number: i.number, title: i.title, state: i.state, url: i.url, labels: i.labels.nodes, createdAt: i.createdAt, updatedAt: i.updatedAt };
+        });
+      }),
       items: items.flatMap((n) => {
         const i = r[`i${n}`] as ItemNode | null | undefined;
         if (!i) return [];

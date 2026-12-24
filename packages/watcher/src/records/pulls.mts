@@ -26,7 +26,6 @@ export function readPulls() {
   return {
     repos, pulls, own: part<HostAnswer>('own'),
     answersOf: (repo: string): HostAnswers => entry.get(repo.toLowerCase())?.answers ?? {},
-    pullsOf: (repo: string) => new Map(Object.entries(pulls).flatMap(([k, pr]) => (k.slice(0, k.lastIndexOf('#')).toLowerCase() === repo.toLowerCase() ? [[pr.number, pr] as const] : []))),
   };
 }
 // pulls.json: per watched repository its poll time, config and answers for the pages, per discovered watch.owners login its poll time, per

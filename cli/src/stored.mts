@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type HostAnswer, answerKey } from '@cedarloom/watcher/stored';
-import type { Capability } from './host.mts';
+import { type Capability, changedAt } from './host.mts';
 import { hostEach, stateFolder } from './plugin.mts';
 import { LOCAL_TTL, PULLS_TTL } from './polled-pulls.mts';
 import { HOUR, isObject } from './values.mts';
@@ -41,6 +41,7 @@ export function storedAnswer(capability: Capability | 'page', operation: string,
   if (!isObject(found) || typeof found['at'] !== 'string' || !('value' in found)) return undefined;
   const age = Date.now() - Date.parse(found['at']);
   if (!(age >= 0 && age < (from === 'local' ? LOCAL_TTL : AGES[`${capability} ${operation}`] ?? PULLS_TTL))) return undefined;
+  if (repo && from === 'stored' && found['at'] <= changedAt(repo)) return undefined;
   if (repo) readAt(repo, found['at']);
   return { value: found['value'] };
 }
