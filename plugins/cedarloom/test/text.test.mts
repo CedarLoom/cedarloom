@@ -209,6 +209,13 @@ test('pr text needs merge risk: the kind and a template refuse a pull request wi
   assert.deepEqual(run(['pr', 'fields.json', 'out.md'], files({ 'Merge risk': MERGE.join('\n') })), { status: 0, stderr: '' });
 });
 
+test('a pull request takes the issues and Done when items of the largest batch', () => {
+  const refs = (count: number) => Array.from({ length: count }, (_, i) => `acme/app#${i + 1}`);
+  const rows = (count: number) => Array.from({ length: count }, (_, i) => ({ status: 'met', item: `Item ${i + 1}.`, evidence: 'Its test passed.' }));
+  assert.deepEqual(problems('pr', { ...closingPr, closes: refs(20), done: rows(160) }), []);
+  assert.deepEqual(problems('pr', { ...closingPr, closes: refs(21), done: rows(161) }), ['closes: 21 items, not 1 to 20', 'done: 161 items, not 1 to 160']);
+});
+
 test('check refuses a template closing line left empty', () => {
   const template = '## Linked issue\n\n<!-- The issue this closes. -->\n\nCloses #\n';
   assert.deepEqual(check('## Linked issue\n\nCloses #\n', template), ["closing line: write Closes owner/repo#number for the task's issue, or None when it has none"]);

@@ -3,7 +3,11 @@
 import { CHECK, MAX_DONE, MAX_DONE_L, MAX_WORDS } from '@cedarloom/shared/issue-text';
 import { SIZES } from '@cedarloom/shared/ranks';
 import { ID, LABEL_WORDS, OPTION_LIMITS } from '@cedarloom/shared/question';
+import { FLOW_RANGES } from '@cedarloom/config/flow';
 import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '@cedarloom/config/grade';
+
+// The most issues a pull request closes: those of the largest batch.
+const MOST_CLOSED = FLOW_RANGES.batchIssues[1];
 
 // An ID with the owner/repo before it. That name starts at its word's start or behind another ID, so a long word is read once.
 const NAMED_ID = new RegExp(String.raw`(?:(?:(?<![\w.-])|(?!\d)(?<=#\d+))[\w.-]+\/[\w.-]+)?` + ID.source, 'g');
@@ -149,12 +153,12 @@ export const KINDS: Record<string, Kind> = {
         },
       },
       ui: { about: 'yes when the change alters a view and its before and after screenshots are not in the table yet', optional: true, oneOf: ['yes'], plain: true },
-      closes: { about: 'the task\'s issue and any other issue this finishes, as owner/repo#number; none when the task has no issue', items: [1, 5], plain: true },
+      closes: { about: 'the task\'s issue and any other issue this finishes, as owner/repo#number; none when the task has no issue', items: [1, MOST_CLOSED], plain: true },
       related: { about: 'issues it refers to without closing them, as owner/repo#number', optional: true, items: [1, 5], plain: true },
       done: {
         about: 'one row per Done when item of the task\'s issue, in its order; left out when the task has no issue',
         optional: true,
-        items: [1, 12],
+        items: [1, MOST_CLOSED * MAX_DONE_L],
         keys: {
           status: { about: 'met, not met or not checked (it could not be checked); one that is not met holds the merge until the owner accepts it', oneOf: ['met', 'not met', 'not checked'], plain: true },
           item: { about: 'the done item in a few words', words: 20 },
