@@ -421,6 +421,7 @@ export const TriggerModal = (props: ModalProps): ReactNode => {
       opened={draft !== null}
       onClose={onClose}
       withCloseButton={!busy}
+      closeButtonProps={{ 'aria-label': text('ui.proposals.close-dialog') }}
       closeOnClickOutside={!busy}
       closeOnEscape={!busy}
       title={text(draft?.isNew ? 'ui.triggers.modal.add' : 'ui.triggers.modal.edit')}

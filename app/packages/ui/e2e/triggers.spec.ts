@@ -118,6 +118,8 @@ test('the Triggers page shows and edits the state and flow of each shipped trigg
   await redMain.getByRole('button', { name: 'Edit' }).click();
   const form = page.getByRole('dialog', { name: 'Edit trigger' });
   await expect(form.getByLabel('State')).toHaveValue('');
+  // axe measures the targets behind the form too, so none may lie under the top bar.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await inBothSchemes(page, 'trigger-form');
   await form.getByLabel('State').selectOption('off');
   await form.getByRole('button', { name: 'Save' }).click();
