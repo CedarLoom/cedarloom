@@ -101,7 +101,8 @@ export function readsAhead(pass: (args: string[]) => Command, ended: (error?: un
     for (const { repo } of asks) repos.add(repo.toLowerCase());
     const todo = asks.map((ask) => ({ ...ask, wanted: [] as string[][], since: 0 }));
     const slow = new Set<string>();
-    const running = new Map<Read, (typeof todo)[number]>();
+    // Each call that runs, with the asks that wait for its answer.
+    const running = new Map<Read, typeof todo>();
     for (;;) {
       while (todo.length && threads.filter((t) => t.read).length < AT_ONCE) {
         const next = todo.shift()!;
@@ -112,6 +113,10 @@ export function readsAhead(pass: (args: string[]) => Command, ended: (error?: un
         }
         const args = next.wanted.shift();
         if (!args) continue;
+        // One that another ask made already.
+        const known = kept.get(keyOf(args)), waiting = known && running.get(known);
+        if (known?.answer) { todo.unshift(next); continue; }
+        if (waiting) { next.since ||= known.at; waiting.push(next); continue; }
         const thread = threads.find((t) => !t.read) ?? started();
         let command: Command;
         // Paused: no further call goes out, and each repository's turn says why.
@@ -121,14 +126,13 @@ export function readsAhead(pass: (args: string[]) => Command, ended: (error?: un
         thread.read = { repo: next.repo.toLowerCase(), at: Date.now() };
         kept.set(keyOf(args), thread.read);
         next.since ||= thread.read.at;
-        running.set(thread.read, next);
+        running.set(thread.read, [next]);
       }
-      if (!running.size || !takeIn(Math.max(...[...running.values()].map((ask) => ask.since)) + SLOW)) return new Set([...slow, ...[...running.values()].map((ask) => ask.repo)]);
-      for (const [r, ask] of running) {
+      if (!running.size || !takeIn(Math.max(...[...running.values()].flat().map((ask) => ask.since)) + SLOW)) return new Set([...slow, ...[...running.values()].flat().map((ask) => ask.repo)]);
+      for (const [r, asks] of running) {
         if (!r.answer) continue;
         running.delete(r);
-        if (Date.now() - ask.since > SLOW) slow.add(ask.repo);
-        else todo.unshift(ask);
+        for (const ask of asks) if (Date.now() - ask.since > SLOW) slow.add(ask.repo); else todo.unshift(ask);
       }
     }
   };

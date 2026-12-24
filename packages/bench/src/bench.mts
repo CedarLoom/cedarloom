@@ -37,12 +37,12 @@ import { ENTRY } from '@cedarloom/watcher/queue';
 import { since as sinceOf } from '@cedarloom/watcher/tasks';
 import { originRepo, resolveConfig, SUITE_NAME } from '@cedarloom/config/config';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { ownerTryScore } from '@cedarloom/monitor/owner-scores';
 import { stateFolder } from '@cedarloom/shared/state';
 import { benchLines, changes, counts, currentModel, labelOf, MARGIN, type Run, type Scorer, SCORERS } from '@cedarloom/watcher/bench-lines';
 import { ofSplit, type Split, SPLITS, suiteDoc, suiteOf } from '@cedarloom/watcher/bench-suite';
 import { compareLines, exportOf, readBenchFile } from './export.mts';
 import { clean, gapLines, rescore } from './grade.mts';
-import type { Owner } from './measures.mts';
 import { runsLines, runsOf, showLines, showRun, showTry, stop, tryLines } from './records.mts';
 import { type Current, details, estimateOf, heldRuns, keptLines, matrix, promote, promoteLines, reportLines, type Role, stepReport } from './report.mts';
 import { readied, runSuite, userDoc } from './run.mts';
@@ -52,7 +52,7 @@ const USAGE = 'usage: node bench.mts run [<suite name or file>] [--task <title>]
 // The options each command takes.
 const TAKES: Record<string, string[]> = { run: ['k', 'split', 'compare', 'risk', 'task', 'config', 'grade', 'effort', 'mode', 'flow', 'review', 'set', 'ccusage', 'dry-run', 'json'], runs: ['json'], show: ['json'], export: ['with-titles'], compare: [], stop: [], rescore: ['missing', 'scorer'], clean: [], screen: [], promote: ['json'], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since', 'latest'] };
 
-const owner: Owner = () => null;
+const owner = ownerTryScore();
 const RUN_ID = /^\d{17}$/;
 
 async function main() {

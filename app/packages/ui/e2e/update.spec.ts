@@ -189,7 +189,6 @@ test('cli compat parse mismatch: a failure at the app version keeps the report l
           code: 'command.shape',
           params: {
             command: 'cedarloom tasks --json',
-            program: 'cedarloom',
             field: '$.0.score',
             expected: 'number',
             received: 'missing',
@@ -214,7 +213,6 @@ test('cli compat kept failure: retained answer with a shape failure header shows
       code: 'command.shape',
       params: {
         command: 'cedarloom config compare',
-        program: 'cedarloom',
         field: '$.rows',
         expected: 'array',
         received: 'object',

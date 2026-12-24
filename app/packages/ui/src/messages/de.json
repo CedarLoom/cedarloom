@@ -1066,6 +1066,9 @@
           "created_by": ["Erstellt von"],
           "active": ["Aktive Zeit"],
           "configuration": ["Konfiguration"],
+          "judge": ["Bewertungsmodell"],
+          "shared_tasks": ["Von beiden bewertete Aufgaben"],
+          "agreement": ["Stimmt mit Ihnen überein"],
           "other": [["column"]]
         }
       ]
@@ -2304,6 +2307,7 @@
             "Kein Rubrik-Bewerter hat in diesem Zeitraum einen Lauf bewertet. CedarLoom bewertet eine Stichprobe der beendeten Jobs des Watchers mit seinen Rubrik-Bewertern."
           ],
           "failed": ["In diesem Zeitraum ist kein bewerteter Lauf durchgefallen."],
+          "judges": ["Noch hat kein Bewertungsmodell eine Aufgabe bewertet."],
           "causes": [
             "Keine gereihten Ursachen in diesem Zeitraum. Der Kaizen-Skill reiht die Ursachen fehlgeschlagener Jobs, Korrekturen des Owners und nicht bestandener Rubrik-Bewertungen und legt für jede wiederkehrende Ursache ein Vorschlags-Issue an."
           ],
@@ -2346,6 +2350,7 @@
           "mishaps": ["Ursachen nach Seen-Zeilen"],
           "proposals": ["Vorschläge"],
           "unscored": ["Unbewertete Aufgaben"],
+          "judges": ["Wie oft jedes Bewertungsmodell mit Ihnen übereinstimmt"],
           "other": [["section"]]
         }
       ]
@@ -2408,6 +2413,7 @@
       ["unread", "plural", { "one": ["#", " Lauf unlesbar"], "other": ["#", " Läufe unlesbar"] }],
       ")"
     ],
+    "ui.kaizen.too-few": ["zu wenige für eine Aussage"],
     "ui.kept": ["Aus der letzten Abfrage, ", ["ago"], "."],
     "ui.kept.failed": [
       "Die neueste Abfrage ist fehlgeschlagen: ",
@@ -2639,6 +2645,30 @@
     "ui.overview.watcher": [
       ["running", "select", { "pid": ["Läuft, Prozess ", ["pid"]], "yes": ["Läuft"], "other": ["Gestoppt"] }]
     ],
+    "ui.owner-score.kept": ["Gespeichert"],
+    "ui.owner-score.note": ["Notiz (optional)"],
+    "ui.owner-score.of": ["Ihre Bewertung von ", ["task"]],
+    "ui.owner-score.open": ["Ihre Bewertung"],
+    "ui.owner-score.reason": [
+      [
+        "reason",
+        "select",
+        {
+          "right_result": ["Richtiges Ergebnis"],
+          "too_much_code": ["Zu viel Code"],
+          "hard_to_read": ["Schwer zu lesen"],
+          "asked_too_much": ["Zu viel gefragt"],
+          "wrong_scope": ["Falscher Umfang"],
+          "other": [["reason"]]
+        }
+      ]
+    ],
+    "ui.owner-score.save": ["Gründe und Notiz speichern"],
+    "ui.owner-score.verdict": [
+      ["verdict", "select", { "good": ["Gut"], "usable": ["Brauchbar"], "bad": ["Schlecht"], "other": [["verdict"]] }]
+    ],
+    "ui.owner-score.was-wrong": ["Laut Ihnen war das Urteil falsch"],
+    "ui.owner-score.wrong": ["Das Urteil war falsch"],
     "ui.palette.action": [
       ["action", "select", { "doctor": ["Doctor ausführen"], "stop": ["Watcher stoppen"], "other": [["action"]] }]
     ],
@@ -3182,7 +3212,6 @@
           "steps": ["Liest Ihre Schritte von GitHub"],
           "checks": ["Liest die Prüfungen von cedarloom doctor"],
           "repos": ["Liest die beobachteten Repositorys aus cedarloom watch list"],
-          "owner": ["Sucht auf GitHub Pull Requests mit dem Label needs-owner"],
           "status": ["Liest den Status des Watchers von GitHub"],
           "logs": ["Liest die letzten Logzeilen des Watchers"],
           "list": ["Liest die Worker des Watchers"],
@@ -3647,7 +3676,7 @@
     "ui.shortcuts.list": ["Worker, Koordinatoren und geplante Läufe"],
     "ui.shortcuts.local": ["Die Schaltflächen auf dieser Seite ändern nur den Watcher auf diesem Rechner."],
     "ui.shortcuts.logs": ["Letzte Protokollzeilen"],
-    "ui.shortcuts.needs-owner": ["Offene Pull Requests mit dem Label needs-owner"],
+    "ui.shortcuts.needs-owner": ["Offene Pull Requests für dich"],
     "ui.shortcuts.none": ["Keine."],
     "ui.shortcuts.open-report": ["Nutzungsbericht öffnen"],
     "ui.shortcuts.report": ["Nutzungsbericht"],

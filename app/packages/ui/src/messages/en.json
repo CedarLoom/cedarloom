@@ -1007,6 +1007,9 @@
           "created_by": ["Created by"],
           "active": ["Active time"],
           "configuration": ["Configuration"],
+          "judge": ["Judge"],
+          "shared_tasks": ["Tasks you both scored"],
+          "agreement": ["Agrees with you"],
           "other": [["column"]]
         }
       ]
@@ -2186,6 +2189,7 @@
             "No rubric scorer graded a run in this window. CedarLoom grades a sample of the watcher's finished jobs with its rubric scorers."
           ],
           "failed": ["No graded run failed in this window."],
+          "judges": ["No judge scored a task yet."],
           "causes": [
             "No ranked causes in this window. The kaizen skill ranks the causes of failed jobs, owner corrections and failed rubric scores, and files a proposal issue for each cause that recurs."
           ],
@@ -2228,6 +2232,7 @@
           "mishaps": ["Causes by Seen lines"],
           "proposals": ["Proposals"],
           "unscored": ["Unscored tasks"],
+          "judges": ["How often each judge agrees with you"],
           "other": [["section"]]
         }
       ]
@@ -2283,6 +2288,7 @@
       ["unread", "plural", { "one": ["#", " run unread"], "other": ["#", " runs unread"] }],
       ")"
     ],
+    "ui.kaizen.too-few": ["too few to say"],
     "ui.kept": ["From the last read, ", ["ago"], "."],
     "ui.kept.failed": ["The newest read failed: ", ["reason"], " This answer is from the read before, ", ["ago"], "."],
     "ui.loading": ["Loading"],
@@ -2490,6 +2496,30 @@
     "ui.overview.watcher": [
       ["running", "select", { "pid": ["Running, process ", ["pid"]], "yes": ["Running"], "other": ["Stopped"] }]
     ],
+    "ui.owner-score.kept": ["Saved"],
+    "ui.owner-score.note": ["Note (optional)"],
+    "ui.owner-score.of": ["Your score of ", ["task"]],
+    "ui.owner-score.open": ["Your score"],
+    "ui.owner-score.reason": [
+      [
+        "reason",
+        "select",
+        {
+          "right_result": ["Right result"],
+          "too_much_code": ["Too much code"],
+          "hard_to_read": ["Hard to read"],
+          "asked_too_much": ["Asked too much"],
+          "wrong_scope": ["Wrong scope"],
+          "other": [["reason"]]
+        }
+      ]
+    ],
+    "ui.owner-score.save": ["Save reasons and note"],
+    "ui.owner-score.verdict": [
+      ["verdict", "select", { "good": ["Good"], "usable": ["Usable"], "bad": ["Bad"], "other": [["verdict"]] }]
+    ],
+    "ui.owner-score.was-wrong": ["You said the judge was wrong"],
+    "ui.owner-score.wrong": ["The judge was wrong"],
     "ui.palette.action": [
       ["action", "select", { "doctor": ["Run the doctor"], "stop": ["Stop the watcher"], "other": [["action"]] }]
     ],
@@ -3009,7 +3039,6 @@
           "steps": ["Reading the owner steps from GitHub"],
           "checks": ["Reading the checks of cedarloom doctor"],
           "repos": ["Reading the watched repositories from cedarloom watch list"],
-          "owner": ["Searching GitHub for pull requests labeled needs-owner"],
           "status": ["Reading the watcher's status from GitHub"],
           "logs": ["Reading the watcher's last log lines"],
           "list": ["Reading the watcher's workers"],
@@ -3441,7 +3470,7 @@
     "ui.shortcuts.list": ["Workers, coordinators and scheduled runs"],
     "ui.shortcuts.local": ["The buttons on this page change only the watcher on this machine."],
     "ui.shortcuts.logs": ["Last log lines"],
-    "ui.shortcuts.needs-owner": ["Open pull requests labeled needs-owner"],
+    "ui.shortcuts.needs-owner": ["Open pull requests that need you"],
     "ui.shortcuts.none": ["None."],
     "ui.shortcuts.open-report": ["Open the usage report"],
     "ui.shortcuts.report": ["Usage report"],

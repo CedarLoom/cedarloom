@@ -75,15 +75,15 @@ export interface Asked<T> {
 /** An answer as it shows, and how to ask for it again while it stays. */
 export type Renewed<T> = Asked<T> & { refresh: () => void };
 
-// How long until a page asks again for an answer the server is reading anew.
-// shortcut: a timer while that read runs, an event of the server once the watcher's store sends one.
-const READING_MS = 3000;
+// How long a kept answer waits for the event of its newer read.
+const RENEWED_MS = 30_000;
 
 /**
  * The answer of `request` under `queryKey` in the cache the views share, sent unless `request` is null: a view that
  * mounts shows the answer of the same key at once and asks again in the background, and views that ask at once share
  * one request. With `every`, it asks again every that many milliseconds while the page is visible, and once the page
- * shows when it was due. While the server reads a newer answer than the one it gave, it asks again until that one arrives.
+ * shows when it was due. An answer the watcher's data changes takes no `every`: the server's events ask again for it
+ * (watcher-events.tsx), and for a kept one once the server read it anew, or after RENEWED_MS where that event came before the answer.
  * `refresh` asks at once while the answer stays; `again` drops it and asks at once.
  */
 export const useAnswer = <T,>(
@@ -98,8 +98,9 @@ export const useAnswer = <T,>(
     enabled: request !== null,
     ...(request !== null && { queryFn: async (): Promise<Received<T>> => received(await request()) }),
     staleTime: every ?? 0,
-    refetchInterval: ({ state }) => (state.data?.kept?.reading === true ? READING_MS : (every ?? false)),
-    refetchOnWindowFocus: every !== undefined,
+    refetchInterval: ({ state }) => every ?? (state.data?.kept?.reading === true ? RENEWED_MS : false),
+    // An event that arrived while the page was hidden only marks the answer.
+    refetchOnWindowFocus: ({ state }) => every !== undefined || state.isInvalidated,
   });
   return {
     answered: answeredOf(query),
@@ -115,15 +116,14 @@ interface RowsReads<T> {
   request: () => Promise<Answer<T>>;
   rows: () => Promise<Answer<T>>;
   some: (data: T) => boolean;
-  every?: number;
 }
 
 /**
  * The answer of `request`, as `useAnswer` gives it, and until it arrives that of `rows`, which reads only local files. Rows
  * that fail to load, or hold none by `some`, show as not there yet: `request` reads the same and says why it fails.
  */
-export const useRowsFirst = <T,>(queryKey: QueryKey, { request, rows, some, every }: RowsReads<T>): RowsFirst<T> => {
-  const all = useAnswer(queryKey, request, every);
+export const useRowsFirst = <T,>(queryKey: QueryKey, { request, rows, some }: RowsReads<T>): RowsFirst<T> => {
+  const all = useAnswer(queryKey, request);
   const local = useAnswer(['rows', ...queryKey], all.answered === null ? rows : null);
   const [first, setFirst] = useState<T | null>(null);
   const early = all.answered === null ? dataOf(local.answered) : null;
@@ -157,7 +157,7 @@ const inPlace = (node: ReactNode): ReactNode => (
 );
 
 /** What a slow read waits for, as `ui.reading` names it. */
-export type Reads = 'pulls' | 'steps' | 'checks' | 'repos' | 'owner' | 'status' | 'logs' | 'list';
+export type Reads = 'pulls' | 'steps' | 'checks' | 'repos' | 'status' | 'logs' | 'list';
 
 // How long a read runs before the loader says what it waits for.
 const SLOW_MS = 2000;

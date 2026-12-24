@@ -13,11 +13,7 @@ export interface Executed {
 }
 
 /** Runs one of the commands the app reads; null when it is not installed. Optional `input` is written to stdin and closed. */
-export type Exec = (
-  command: 'cedarloom' | 'gh' | 'git',
-  args: readonly string[],
-  input?: string,
-) => Promise<Executed | null>;
+export type Exec = (command: 'cedarloom' | 'git', args: readonly string[], input?: string) => Promise<Executed | null>;
 
 /**
  * A command that runs while the page follows it: its stdout lines as they come, a line to write to its stdin, a stop of its
@@ -78,7 +74,11 @@ export const stoppedEarly = (error: unknown): boolean =>
 
 /** How long `execIn` waits before stopping a command: score runs, report and update need longer than other reads. */
 export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]): number => {
-  if (command === 'cedarloom' && args[0] === 'score' && !args.includes('--dry-run'))
+  if (
+    command === 'cedarloom' &&
+    args[0] === 'score' &&
+    !['--dry-run', '--mine', '--wrong'].some((flag) => args.includes(flag))
+  )
     return 600_000 * Math.max(1, args.filter((a) => a.includes('#')).length);
   if (command === 'cedarloom' && (args[0] === 'report' || args[0] === 'update')) return 300_000;
   return 120_000;

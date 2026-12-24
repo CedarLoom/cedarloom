@@ -53,3 +53,14 @@ test('cli: score one task grades its jobs once each, and refuses while features.
   assert.match(refused.stderr, /features\.judge is off/);
   assert.equal(off.calls(), 0);
 });
+
+test('cli: score --mine keeps the owner\'s score without a judge, and refuses it beside the judge\'s flags', () => {
+  const { home, run, calls } = scoring({});
+  const out = run('score', 'acme/app#8', '--mine', 'bad', '--reason', 'too-much-code', '--note', '-- two helpers', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  const { at: _at, ...row } = JSON.parse(readFileSync(join(home, 'state', 'cedarloom', 'owner-scores.jsonl'), 'utf8'));
+  assert.deepEqual(row, { verdict: 'bad', reasons: ['too-much-code'], note: '-- two helpers', task: 'acme/app#7' });
+  assert.match(run('score', 'acme/app#7', '--mine', 'great').stderr, /--mine takes good, usable, bad/);
+  for (const args of [['acme/app#7', '--mine', 'good', '--dry-run'], ['acme/app#7', '--reason', 'wrong-scope'], ['--wrong', 'tiny']]) assert.equal(run('score', ...args).status, 2, args.join(' '));
+  assert.equal(calls(), 0);
+});

@@ -9,6 +9,7 @@ import { keep, RATE_LIMIT } from '@cedarloom/config/policy';
 import { validLogin } from '@cedarloom/shared/precheck';
 import { AGENT_LINE } from '@cedarloom/shared/thread';
 import { attributed, CHANGED, NODE } from './editors.mts';
+import { pageReads, projectFacts } from './page-reads.mts';
 import { type Command, readsAhead, unchanged } from './read-ahead.mts';
 import { githubRepositoryEvents } from './repository-events.mts';
 import { noRules } from '@cedarloom/contracts/tracker';
@@ -325,10 +326,10 @@ type Blob = { text?: string | null; isTruncated?: boolean } | null;
 type Branch = Record<string, Blob> & { defaultBranchRef?: { name: string; target?: { oid?: string; statusCheckRollup?: { state: string } | null; history?: { nodes: { oid: string; author: { email: string | null } | null }[] } } | null } | null };
 // The fields of an open pull request, and that pull request as gh pr list prints it: gh names a GitHub App author app/<slug> and an
 // empty review decision "".
-const PR_NODE = `number url title author { kind: __typename login } headRefName headRefOid baseRefName isDraft isCrossRepository labels(first: 100) { nodes { name } } mergeable mergeStateStatus reviewDecision createdAt updatedAt commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ${CONTEXT} } } } } } }`;
-type PrNode = Omit<OpenPullRequest, 'author' | 'labels' | 'reviewDecision' | 'checks'> & { author: { kind: string; login: string } | null; labels: { nodes: { name: string }[] }; reviewDecision: string | null; commits: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: Context[] } } | null } }[] } };
-const listedPr = ({ author, labels, reviewDecision, commits, ...pr }: PrNode): OpenPullRequest => ({
-  ...pr, author: author && { login: author.kind === 'Bot' ? `app/${author.login}` : author.login }, labels: labels.nodes, reviewDecision: reviewDecision ?? '',
+const PR_NODE = `number url title author { kind: __typename login } headRefName headRefOid baseRefName isDraft isCrossRepository labels(first: 100) { nodes { name } } mergeable mergeStateStatus reviewDecision createdAt updatedAt changedFiles files(first: 100) { nodes { path } } commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ${CONTEXT} } } } } } }`;
+type PrNode = Omit<OpenPullRequest, 'author' | 'labels' | 'reviewDecision' | 'checks'> & { author: { kind: string; login: string } | null; labels: { nodes: { name: string }[] }; reviewDecision: string | null; changedFiles: number; files: { nodes: { path: string }[] } | null; commits: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: Context[] } } | null } }[] } };
+const listedPr = ({ author, labels, reviewDecision, files, commits, ...pr }: PrNode): ListedPullRequest => ({
+  ...pr, author: author && { login: author.kind === 'Bot' ? `app/${author.login}` : author.login }, labels: labels.nodes, reviewDecision: reviewDecision ?? '', files: files?.nodes ?? [],
   checks: (commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []).map(checkOf),
 });
 type Heads = Record<string, { pullRequests?: { totalCount?: number; nodes?: PrNode[] }; defaultBranchRef: { target: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } | null>;
@@ -652,6 +653,8 @@ export const github = (run: Run): RepositoryProvider => {
         return { count: typeof r.pullRequests?.totalCount === 'number' ? r.pullRequests.totalCount : null, prs: list > 0 && r.pullRequests?.nodes ? r.pullRequests.nodes.map(listedPr) : null, head: target?.oid === undefined ? null : { oid: target.oid, state: target.statusCheckRollup?.state ?? null } };
       });
     },
+    pageReads: (asks) => pageReads(gh, asks),
+    projectFacts: (repos) => projectFacts(gh, repos),
     commitChecks: (repo, sha) => parsed<Context>(graphql(CONTEXTS, { ...ownerName(repo), oid: sha }, { paginate: true, jq: '.data.repository.object.statusCheckRollup // empty | .contexts.nodes[]' })).map(checkOf),
     recentPullRequestChecks: (repo) => parsed<Context>(graphql(PR_CHECKS, ownerName(repo), { jq: '.data.repository.pullRequests.nodes[].commits.nodes[].commit.statusCheckRollup // empty | .contexts.nodes[]' })).map(checkOf),
     headFiles: (repo, numbers) => {

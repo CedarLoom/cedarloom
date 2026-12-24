@@ -52,18 +52,21 @@ export function status() {
 }
 
 // `status --full`: the status with what CedarLoom uses now, the machine's memory use and how many workers run, taken ones included; each
-// null with a warning and exit 1 when it is not read. A flag of its own, as Podman's listings take seconds on a loaded machine.
-export function fullStatus() {
-  const orNull = <T,>(what: string, read: () => T): T | null => { try { return read(); } catch (e) { process.exitCode = 1; console.error(`warning: ${what}: ${message(e)}`); return null; } };
+// null with a warning and exit 1 when it is not read. A flag of its own, as Podman's listings take seconds on a loaded machine; macOS' top
+// runs beside them.
+export async function fullStatus() {
+  const failed = (what: string, e: unknown) => { process.exitCode = 1; console.error(`warning: ${what}: ${message(e)}`); return null; };
+  const orNull = <T,>(what: string, read: () => T): T | null => { try { return read(); } catch (e) { return failed(what, e); } };
+  const used = memory().catch((e: unknown) => failed('memory', e));
   return {
     ...status(),
     resources: orNull('resources', resources),
-    memory: orNull('memory', memory),
     runningWorkers: orNull('running workers', () => {
       const { jobs } = readJobs();
       const takes = readActiveTakes((line) => console.error(line));
       return jobs.filter((j) => !j.handled && ['running', 'taken'].includes(statusOf(j, jobs, takes))).length;
     }),
+    memory: await used,
   };
 }
 

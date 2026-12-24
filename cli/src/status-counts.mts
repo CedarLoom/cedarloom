@@ -1,4 +1,4 @@
-// The counts of the status line: read live, or as status last stored them.
+// The counts of the status line: read now, or as status last stored them.
 import { type SpawnSyncOptions } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,6 +8,7 @@ import { pluginScript, stateFolder } from './plugin.mts';
 import { run } from './process.mts';
 import { startOrder, whatOf } from './starts.mts';
 import { openSteps, TODO_KINDS, watcherStep } from './steps.mts';
+import { takeStored } from './stored.mts';
 import { type Doc, warn } from './values.mts';
 import { watcherNotes } from './watcher-state.mts';
 
@@ -24,12 +25,13 @@ export type Counts = { at: string; running: number; steps: number; next: string 
 // The watcher script's status with the count of the workers that run, null when it was not read.
 export type Watched = Doc & { runningWorkers: number | null };
 
-// The counts read live beside the watcher's status, and with print their count line; null when the workers or a step were not read, as they then undercount. Such counts replace
+// The counts, read as todo lists the steps beside the watcher's status, and with print their count line; null when the workers or a step were not read, as they then undercount. Such counts replace
 // no earlier ones, which then show their age.
 export async function liveCounts(print: boolean, watched: Watched): Promise<Counts | null> {
   const running = watched.runningWorkers;
   if (running === null) return null;
   const next = startOrder().find((r) => r.held !== null);
+  takeStored();
   let notRead = 0;
   const kinds = TODO_KINDS.map((k) => (k.id === 'watcher' ? { ...k, open: async () => watcherStep(watched) } : k));
   const steps = await openSteps((text) => { notRead += 1; warn(text); }, false, kinds);

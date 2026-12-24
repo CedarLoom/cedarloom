@@ -196,7 +196,6 @@
               "security",
               "security-findings",
               "recheck",
-              "stale-again",
               "gate",
               "merge",
               "merged",

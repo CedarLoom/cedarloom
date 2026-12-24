@@ -1,4 +1,4 @@
-import type { WatcherRuns, WorkMode } from '@cedarloom/core';
+import { type WatcherRuns, watcherSilent, type WorkMode } from '@cedarloom/core';
 import { type Answered, dataOf } from './load.tsx';
 import type { Tone } from './top-chip.tsx';
 
@@ -19,8 +19,6 @@ export const TONE: Record<WatcherLight, Tone> = {
   unread: 'bad',
   offline: 'bad',
 };
-
-const MINUTE = 60_000;
 
 /** The state the chip names in plain words. */
 export type ChipState = 'working' | 'waiting' | 'paused' | 'stopped' | 'look';
@@ -51,9 +49,10 @@ export interface LightReads {
 }
 
 // Starting until the first poll after the start, stale once the watcher gave no sign of life within the poll limit, else running.
-const pollLight = ({ started, polled, beat }: WatcherRuns, { staleMinutes, now }: LightReads): WatcherLight => {
+const pollLight = (runs: WatcherRuns, { staleMinutes, now }: LightReads): WatcherLight => {
+  const { started, polled } = runs;
   if (polled === null || (started !== null && Date.parse(polled) < Date.parse(started))) return 'starting';
-  return staleMinutes !== null && now - Date.parse(beat ?? polled) > staleMinutes * MINUTE ? 'stale' : 'running';
+  return staleMinutes !== null && watcherSilent(runs, staleMinutes, now) ? 'stale' : 'running';
 };
 
 // Watching while every repository's work mode starts nothing, failing while a check that stops work fails, else by its polls.

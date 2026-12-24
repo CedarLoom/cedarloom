@@ -28,7 +28,15 @@
     }
   ],
   "actions": {
-    "days": [{ "day": "2026-11-19", "counts": { "unclassified": 3, "dependencies": 1 } }]
+    "days": [
+      {
+        "day": "2026-11-19",
+        "counts": {
+          "unclassified": 3,
+          "dependencies": 1
+        }
+      }
+    ]
   },
   "inProgress": [
     {
@@ -69,7 +77,11 @@
     }
   ],
   "held": [
-    { "at": "acme/site#14", "time": "2026-11-19T05:50:00.000Z", "reason": "not picked: blocked by acme/site#12" }
+    {
+      "at": "acme/site#14",
+      "time": "2026-11-19T05:50:00.000Z",
+      "reason": "not picked: blocked by acme/site#12"
+    }
   ],
   "ready": [
     {
@@ -104,6 +116,12 @@
       "title": "Add the export",
       "priority": "normal",
       "held": null
+    }
+  ],
+  "reads": [
+    {
+      "repo": "acme/site",
+      "at": "2026-11-19T05:58:00.000Z"
     }
   ]
 }

@@ -8,6 +8,8 @@ const KEYS: Record<string, (string | null)[]> = {
   proposals: ['proposals'],
   journal: ['journal'],
   'task-runs': taskRunsKey({ repo: 'acme/site', issue: null, pr: 71, start: '2026-12-09T09:00:00.000Z', end: null }),
+  overview: ['overview'],
+  'needs-owner': ['needs-owner'],
   config: ['config'],
 };
 const READS = Object.keys(KEYS);
@@ -17,6 +19,7 @@ describe('following the watcher events', () => {
     ['open', ['proposals', 'journal', 'task-runs']],
     ['proposals.changed', ['proposals']],
     ['run.changed', ['journal', 'task-runs']],
+    ['store.changed', ['overview', 'needs-owner']],
   ])('%s reads %j again, also where the first read is still in flight', async (type, changed) => {
     const queries = new QueryClient();
     const held = Promise.withResolvers<void>();
@@ -39,6 +42,29 @@ describe('following the watcher events', () => {
         READS.map((key) => (changed.includes(key) ? 'after' : 'before')),
       ),
     );
+    stop();
+    for (const unsubscribe of unwatch) unsubscribe();
+  });
+});
+
+describe('following the kept answers of the server', () => {
+  it('asks again for an answer the server was reading anew once it read one, and for no other', async () => {
+    const queries = new QueryClient();
+    const asked = { overview: 0, config: 0 };
+    const unwatch = (['overview', 'config'] as const).map((key) =>
+      new QueryObserver(queries, {
+        queryKey: [key],
+        queryFn: () => ({ kept: { reading: key === 'overview' && asked[key]++ === 0 }, count: asked[key] }),
+      }).subscribe(() => {}),
+    );
+    await vi.waitFor(() => expect(queries.isFetching()).toBe(0));
+    const events = new EventTarget();
+    const stop = followEvents(events, queries);
+    events.dispatchEvent(new Event('answers.changed'));
+    await vi.waitFor(() => expect(asked.overview).toBe(2));
+    events.dispatchEvent(new Event('answers.changed'));
+    await vi.waitFor(() => expect(queries.isFetching()).toBe(0));
+    expect(asked.overview).toBe(2);
     stop();
     for (const unsubscribe of unwatch) unsubscribe();
   });
