@@ -8,10 +8,12 @@ import { initRepo } from '../../shared/test/git-repo.mts';
 import { buildFirst, sshOrigin } from './flow-start.mts';
 import { SPEC } from '../../shared/test/spec.mts';
 import { UNEDITED } from './unedited.mts';
+import { memory } from './poll-memory.mts';
+import type { Job, Memory } from '../src/common.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-refused-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
+process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(root, 'data') });
@@ -31,9 +33,9 @@ if ((args[0] === 'start' || args[0] === 'continue') && agent === 'antigravity') 
 }
 console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job: 'job-' + agent } : args[0] === 'status' && args[1] === 'denied' ? { job: args[1], status: 'failed', result: null, reason: 'refused start: the agent denied the worker its file reads', refused: true } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
-mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-buildFirst(process.env.XDG_CONFIG_HOME);
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: providerScript, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } }, workerPermissionMode: 'auto', models: { build: [{ agent: 'antigravity', model: 'gemini-x-high' }, { agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
+mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
+buildFirst(process.env['XDG_CONFIG_HOME']!);
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: providerScript, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } }, workerPermissionMode: 'auto', models: { build: [{ agent: 'antigravity', model: 'gemini-x-high' }, { agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
 
 // gh: o/r's default branch is green, with no pull requests and one ready issue, #1, marked ready by me, who has write access, so its
 // flow run is the one start.
@@ -60,16 +62,15 @@ case "$*" in
   *) ;;
 esac
 `, { mode: 0o755 });
-process.env.PATH = `${bin}:${process.env.PATH}`;
+process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { listRuns } = await import('@cedarloom/flow/journal');
 const { advanceFlowRun } = await import('../src/flow-runner.mts');
 const { expireRefusals } = await import('../src/starts.mts');
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 const jobs = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
 // One cycle, its log lines kept out of the test output.
-const run = (m) => {
+const run = (m: Memory) => {
   const log = console.log;
   console.log = () => {};
   try { cycle(m); } finally { console.log = log; }
@@ -84,7 +85,7 @@ test('watcher refused start: an Antigravity start agy would run in its default m
   run(m);
   assert.deepEqual(jobs(), []);
   run(m);
-  assert.deepEqual(jobs().map((j) => j.agent), ['claude']);
+  assert.deepEqual(jobs().map((j: Job) => j.agent), ['claude']);
 });
 
 test('watcher refused start: a worker whose agent denied its work ends as refused', () => {
@@ -99,18 +100,18 @@ test('watcher refused start: a continue after a usage limit that Antigravity ref
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', sessionProvider: providerScript, repo: 'o/x', pr: 9, followUp: true, branch: 'feat/9-x', agent: 'claude', role, limited: true, outcome: true, started: new Date().toISOString() }]));
   const m = memory();
   run(m);
-  assert.deepEqual(jobs().filter((j) => j.repo === 'o/x').map((j) => [j.job, j.limited, j.stuck]), [['old', true, undefined]]);
+  assert.deepEqual(jobs().filter((j: Job) => j.repo === 'o/x').map((j: Job) => [j.job, j.limited, j.stuck]), [['old', true, undefined]]);
   run(m);
-  assert.deepEqual(jobs().filter((j) => j.repo === 'o/x').map((j) => [j.job, j.agent, j.first]), [['job-claude', 'claude', 'old']]);
+  assert.deepEqual(jobs().filter((j: Job) => j.repo === 'o/x').map((j: Job) => [j.job, j.agent, j.first]), [['job-claude', 'claude', 'old']]);
 });
 
 test('watcher: while the trigger pull-requests is off a follow-up and a review that stopped at a usage limit wait, and one handed back at build continues', () => {
   const role = { build: { candidates: [{ agent: 'claude', model: 'opus' }] } };
-  const user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8'), config = JSON.parse(before);
-  const next = (job) => {
+  const user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8'), config = JSON.parse(before);
+  const next = (job: Partial<Job>) => {
     writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', sessionProvider: providerScript, repo: 'o/x', pr: 9, followUp: true, branch: 'feat/9-x', agent: 'claude', role, limited: true, outcome: true, started: new Date().toISOString(), ...job }]));
     run(memory());
-    return jobs().filter((j) => j.repo === 'o/x').map((j) => j.job);
+    return jobs().filter((j: Job) => j.repo === 'o/x').map((j: Job) => j.job);
   };
   try {
     writeFileSync(user, JSON.stringify({ ...config, flow: { ...config.flow, triggers: { ...config.flow.triggers, 'pull-requests': { enabled: false } } } }));
@@ -125,15 +126,15 @@ test('watcher refused start: a job waiting after its usage limit whose every can
   const m = memory();
   m.refused.set('antigravity', { why: 'refused start', at: Date.now() });
   run(m);
-  assert.deepEqual(jobs().filter((j) => j.repo === 'o/x').map((j) => [j.job, j.stuck, j.limited]), [['gone', undefined, true]]);
+  assert.deepEqual(jobs().filter((j: Job) => j.repo === 'o/x').map((j: Job) => [j.job, j.stuck, j.limited]), [['gone', undefined, true]]);
   m.refused.set('antigravity', { why: 'refused its work', at: null });
   run(m);
-  assert.deepEqual(jobs().filter((j) => j.repo === 'o/x').map((j) => [j.job, j.stuck]), [['gone', true]]);
+  assert.deepEqual(jobs().filter((j: Job) => j.repo === 'o/x').map((j: Job) => [j.job, j.stuck]), [['gone', true]]);
 });
 
 test('watcher refused start: a refused start lasts an hour, then its agent gets starts again; refused work holds', () => {
   const at = Date.parse('2026-12-20T10:00:00.000Z');
-  const refused = new Map([['claude', { why: 'refused start: claude --version failed', at }], ['codex', { why: 'refused start', at: at + 60_000 }], ['antigravity', { why: 'refused its work', at: null }]]);
+  const refused: Memory['refused'] = new Map([['claude', { why: 'refused start: claude --version failed', at }], ['codex', { why: 'refused start', at: at + 60_000 }], ['antigravity', { why: 'refused its work', at: null }]]);
   assert.deepEqual(expireRefusals(refused, Date.parse('2026-12-20T10:59:59.999Z')), []);
   assert.deepEqual(expireRefusals(refused, Date.parse('2026-12-20T11:00:00.000Z')), ['claude']);
   assert.deepEqual([...refused.keys()], ['codex', 'antigravity']);

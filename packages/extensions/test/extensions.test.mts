@@ -144,7 +144,7 @@ test('ext add pins and validates', (t) => {
   // 3. Duplicate id is refused and does not overwrite.
   const dup = runExt(env, 'add', repoUrl, '--commit', firstCommit);
   assert.equal(dup.status, 1);
-  assert.match(dup.stderr, /sample-ext is in the store already/);
+  assert.match(dup.stderr, /sample-ext is in the store already; ext update sample-ext /);
   assert.equal(JSON.parse(readFileSync(recordsFile, 'utf8'))['sample-ext'].commit, secondCommit);
   assert.equal(statSync(store).mode & 0o777, 0o700);
   const fd = openSync(recordsFile, 'r');
@@ -593,7 +593,7 @@ test('ext approve needs the typed id', async (t) => {
   assert.equal(JSON.parse(readFileSync(join(store2, 'extensions.json'), 'utf8'))['sample-ext'].approved, true);
 });
 
-test('ext update needs approval again', async (t) => {
+test('ext update keeps the approved version in use until the new one is approved', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-update-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const { env, store } = makeEnv(root);
@@ -623,37 +623,57 @@ test('ext update needs approval again', async (t) => {
   assert.equal(afterSame.approved, true);
   assert.equal(afterSame.approvedCommit, v1);
 
-  // 3. Updating to a new commit swaps the folder atomically and clears approval.
+  // 3. A new commit waits beside the approved one, which stays in use with its grants until ext approve names the new one.
+  writeFileSync(join(store, 'grants.json'), JSON.stringify({ 'sample-ext': { refresh: v1 } }));
   writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(validManifest({ version: '2.0.0' }), null, 2));
   writeFileSync(join(repo, 'marker.txt'), 'v2\n');
+  writeFileSync(join(repo, 'added\u202e.txt'), 'new\n');
   const v2 = commitAll(repo, 'v2');
+  const record = () => JSON.parse(readFileSync(recordsFile, 'utf8'))['sample-ext'];
+  const marker = () => readFileSync(join(store, 'sample-ext', 'marker.txt'), 'utf8');
+  const leftovers = () => readdirSync(store).filter((e) => e.startsWith('.'));
 
   const updRes = await invokeExt(['update', 'sample-ext'], { env });
   assert.equal(updRes.status, 0, updRes.stderr);
-  assert.match(updRes.stdout, new RegExp(`sample-ext 2\\.0\\.0 updated to ${v2}: not approved`));
-  const afterUpd = JSON.parse(readFileSync(recordsFile, 'utf8'))['sample-ext'];
-  assert.equal(afterUpd.commit, v2);
-  assert.equal(afterUpd.approved, false);
-  assert.equal('approvedCommit' in afterUpd, false);
-  assert.equal('approvedAt' in afterUpd, false);
-  assert.equal(afterUpd.manifest.version, '2.0.0');
-  assert.equal(readFileSync(join(store, 'sample-ext', 'marker.txt'), 'utf8'), 'v2\n');
-  assert.equal(readdirSync(store).some((e) => e.startsWith('.add-') || e.startsWith('.old-')), false);
+  assert.deepEqual([record().commit, record().approved, record().approvedCommit, record().manifest.version, record().next.commit, marker()], [v1, true, v1, '1.0.0', v2, 'v1\n']);
+  assert.deepEqual(outside((await invokeExt(['list', '--json'], { env })).stdout).map((row: { commit: string; approved: boolean; update: unknown }) => [row.commit, row.approved, row.update]), [[v1, true, { version: '2.0.0', commit: v2 }]]);
 
-  // 4. Updating with explicit --commit pins back to v1 cleanly.
-  const pinRes = await invokeExt(['update', 'sample-ext', '--commit', v1], { env });
-  assert.equal(pinRes.status, 0, pinRes.stderr);
-  assert.equal(readFileSync(join(store, 'sample-ext', 'marker.txt'), 'utf8'), 'v1\n');
-  assert.equal(JSON.parse(readFileSync(recordsFile, 'utf8'))['sample-ext'].commit, v1);
+  // The dry run names the files that changed and approves nothing; an approval of the commit in use approves no other.
+  const dry = await invokeExt(['approve', 'sample-ext', '--dry-run'], { env });
+  assert.equal(dry.status, 0, dry.stderr);
+  assert.deepEqual(dry.stdout.split('\n').filter((line) => /^ {2}(?:added|changed|removed): /.test(line)), ['  added: "added\\u202e.txt"', '  changed: "cedarloom-extension.json"', '  changed: "marker.txt"']);
+  assert.equal((await invokeExt(['approve', 'sample-ext', '--commit', v1, '--confirm', 'sample-ext'], { env })).status, 1);
+  assert.deepEqual([record().commit, marker()], [v1, 'v1\n']);
 
-  // 5. Updating to a commit that changes manifest.id is refused and leaves the previous folder intact.
+  // A staged folder that changed since the fetch is refused; the next update replaces it.
+  writeFileSync(join(store, '.next-sample-ext', 'marker.txt'), 'other\n');
+  assert.equal((await invokeExt(['approve', 'sample-ext', '--confirm', 'sample-ext'], { env })).status, 1);
+  assert.equal(record().approvedCommit, v1);
+  assert.equal((await invokeExt(['update', 'sample-ext'], { env })).status, 0);
+
+  const approved = await invokeExt(['approve', 'sample-ext', '--commit', v2, '--confirm', 'sample-ext'], { env });
+  assert.equal(approved.status, 0, approved.stderr);
+  assert.deepEqual([record().commit, record().approvedCommit, record().manifest.version, 'next' in record(), marker(), leftovers()], [v2, v2, '2.0.0', false, 'v2\n', []]);
+  assert.deepEqual(JSON.parse(readFileSync(join(store, 'grants.json'), 'utf8')), {});
+
+  // 4. An update back to the commit in use drops the one that waited.
+  assert.equal((await invokeExt(['update', 'sample-ext', '--commit', v1], { env })).status, 0);
+  assert.equal(record().next.commit, v1);
+  assert.equal((await invokeExt(['update', 'sample-ext'], { env })).status, 0);
+  assert.deepEqual([record().approvedCommit, 'next' in record(), marker(), leftovers()], [v2, false, 'v2\n', []]);
+
+  // A damaged copy of the approved commit is fetched again, and the approval, which is of the commit, holds.
+  writeFileSync(join(store, 'sample-ext', 'marker.txt'), 'damaged\n');
+  assert.equal((await invokeExt(['update', 'sample-ext'], { env })).status, 0);
+  assert.deepEqual([record().approvedCommit, marker(), leftovers()], [v2, 'v2\n', []]);
+
+  // 5. Updating to a commit that changes manifest.id is refused and leaves the approved version alone.
   writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(validManifest({ id: 'renamed-ext', version: '3.0.0' }), null, 2));
   commitAll(repo, 'v3-renamed');
   const badIdRes = await invokeExt(['update', 'sample-ext'], { env });
   assert.equal(badIdRes.status, 1);
   assert.match(badIdRes.stderr, /does not match expected sample-ext/);
-  assert.equal(readFileSync(join(store, 'sample-ext', 'marker.txt'), 'utf8'), 'v1\n');
-  assert.equal(readdirSync(store).some((e) => e.startsWith('.add-') || e.startsWith('.old-')), false);
+  assert.deepEqual([record().approvedCommit, marker(), leftovers()], [v2, 'v2\n', []]);
 
   // 6. Tampered source URL in extensions.json is refused before spawning git.
   const tampered = JSON.parse(readFileSync(recordsFile, 'utf8'));
@@ -2351,7 +2371,7 @@ test('ext run guard: an action runs only on --confirm or a grant at the approved
   assert.equal(ran(), 3);
 });
 
-test('corrupt grants.json: ext list still lists the extensions with no action granted and says why, and a grant, revoke, update or remove refuses and leaves the file as it was', async (t) => {
+test('corrupt grants.json: ext list still lists the extensions with no action granted and says why, and a grant, revoke, remove or approval of an update refuses and leaves the file as it was', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-grants-corrupt-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const { env, store } = makeEnv(root);
@@ -2376,7 +2396,8 @@ test('corrupt grants.json: ext list still lists the extensions with no action gr
   }
   const rows = outside((await invokeExt(['list', '--json'], { env })).stdout);
   assert.deepEqual(rows[0].actions.map((a: { granted: boolean }) => a.granted), [false]);
-  for (const args of [['grant', 'sample-ext', 'refresh'], ['revoke', 'sample-ext', 'refresh'], ['update', 'sample-ext'], ['remove', 'sample-ext']]) {
+  assert.equal((await invokeExt(['update', 'sample-ext'], { env })).status, 0);
+  for (const args of [['grant', 'sample-ext', 'refresh'], ['revoke', 'sample-ext', 'refresh'], ['approve', 'sample-ext', '--confirm', 'sample-ext'], ['remove', 'sample-ext']]) {
     assert.equal((await invokeExt(args, { env })).status, 1, args.join(' '));
   }
   assert.equal(readFileSync(join(store, 'grants.json'), 'utf8'), corrupt);

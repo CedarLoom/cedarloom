@@ -23,6 +23,15 @@
 - [Learn from mistakes](https://cedarloom.github.io/cedarloom/guides/learn-from-mistakes): the mishap log and `/kaizen`
 - [Use another agent](https://cedarloom.github.io/cedarloom/guides/use-another-agent): the same work in Codex, Antigravity, OpenCode or Copilot CLI
 
+## Extensions
+
+- [Overview](https://cedarloom.github.io/cedarloom/extensions): what an extension can add, what it cannot do, and trust
+- [Your first extension](https://cedarloom.github.io/cedarloom/extensions/your-first-extension): from the example repository to a number on the app's Home page
+- [Where to hook in](https://cedarloom.github.io/cedarloom/extensions/where-to-hook-in): every hook, each with a manifest and what its program prints
+- [Test and debug](https://cedarloom.github.io/cedarloom/extensions/test-and-debug): run an extension on your own computer, and what each error means
+- [Publish and update](https://cedarloom.github.io/cedarloom/extensions/publish-and-update): what people see before they approve, and shipping a new version
+- [Reference](https://cedarloom.github.io/cedarloom/extensions/reference): every key, slot, schema and limit
+
 ## Optional
 
 - [The plugin](https://cedarloom.github.io/cedarloom/reference/plugins): the agents, the features and the model map

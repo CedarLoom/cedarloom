@@ -56,12 +56,13 @@ export { whenUnmet } from './flow-when.mts';
 export { maxConcurrentWorkers } from './flow-graph.mts';
 export { skipsReview, stepAt, templateAt, effectiveGateFor, verifyWriteDominance, verifyTightenOnly } from './flow-checks.mts';
 export { RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf, namedOutputs, fillPlaceholders, verifyPlaceholders } from './flow-placeholders.mts';
-export { type ValidateFlowOptions, validateFlowTemplate, type FlowChain, CHAIN_GO_ON, validateChain, isInstructionName } from './flow-schema.mts';
+export { type ValidateFlowOptions, validateFlowTemplate, type FlowChain, CHAIN_GO_ON, isChain, validateChain, isInstructionName } from './flow-schema.mts';
 export {
   MAX_FLOW_BYTES,
   FlowAccessError,
   FlowPlanHashMismatchError,
   planHashOf,
+  savedPlanHash,
   type InstructionFile,
   instructionFilesOf,
   type InstructionFolder,
@@ -70,5 +71,6 @@ export {
   loadFlowTemplate,
   previewFlowTemplate,
   saveFlowTemplate,
+  saveFlowChain,
   deleteFlowTemplate,
 } from './flow-templates.mts';

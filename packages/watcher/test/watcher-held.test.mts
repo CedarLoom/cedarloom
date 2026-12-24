@@ -5,15 +5,16 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { installSessionProvider, linkGit } from '../../shared/test/ext-provider.mts';
 import { SPEC } from '../../shared/test/spec.mts';
+import { memory } from './poll-memory.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-held-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
+process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
-mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 // One worker at most, which a running worker elsewhere takes.
-const userConfig = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
+const userConfig = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json');
 const config = { maxWorkers: 1, reviewBots: { logins: ['review-bot[bot]'] }, watch: { repos: { 'o/a': { path: join(root, 'a') } } } };
 writeFileSync(userConfig, JSON.stringify(config));
 
@@ -49,7 +50,7 @@ case "$*" in
 esac
 `, { mode: 0o755 });
 linkGit(bin);
-process.env.PATH = bin;
+process.env['PATH'] = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
 
 // Jobs named crash-* ended failed without a result file; every other job runs.
@@ -58,13 +59,12 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id.startsWith('
 `);
 const busy = { job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
 writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy]));
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // The log lines of one cycle, and the gh calls it made.
 const run = () => {
   writeFileSync(calls, '');
-  const lines = [];
+  const lines: string[] = [];
   const log = console.log;
-  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
+  console.log = (line: unknown) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   // A fresh memory is a new watcher run, and so is the log's hold tracking.
   logAt('info');
   try { cycle(memory()); } finally { console.log = log; }
@@ -80,7 +80,7 @@ test('watcher held follow-up: a follow-up for review threads that waits for room
   assert.ok(first.lines.some((l) => l.startsWith('o/a#1: follow-up held: ')), first.lines.join('\n'));
   const posted = first.gh.split('\n').filter((l) => l.startsWith('pr comment 1 -R o/a '));
   assert.equal(posted.length, 1, first.gh);
-  assert.match(posted[0], new RegExp(`CedarLoom holds the follow-up for the review threads at ${HEAD}: 1 unresolved review thread\\(s\\) block the merge`));
+  assert.match(posted[0]!, new RegExp(`CedarLoom holds the follow-up for the review threads at ${HEAD}: 1 unresolved review thread\\(s\\) block the merge`));
 
   // The next poll finds its comment on the head and posts none.
   writeFileSync(comments, `${JSON.stringify({ author: 'me', association: 'OWNER', body: `CedarLoom holds the follow-up for the review threads at ${HEAD}: 1 unresolved review thread(s) block the merge.\n\n<!-- cedarloom: agent -->`, at: '2026-12-09T00:01:00Z' })}\n`);
@@ -123,13 +123,13 @@ test('watcher held ready issue: cl:needs-human limit holds a build while maxNeed
   appendEvent('flow-1', { event: 'run.started', repo: 'o/a', template: 'builtin/implement', risk: 'routine', issue: 1, pr: null, branch: 'feat/1-x', taskKeys: ['o/a#1'] });
   appendEvent('flow-1', { event: 'pr.pushed', pr: 1, headSha: HEAD });
   writeFileSync(join(dir, 'jobs.json'), '[]');
-  process.env.HOME = join(root, 'no-home');
+  process.env['HOME'] = join(root, 'no-home');
   try {
     const { lines } = run();
     assert.ok(lines.some((l) => l.startsWith('o/a#2: not picked: it waits for room under maxNeedsOwner 1 (1 wait for the owner)')), lines.join('\n'));
     assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);
   } finally {
-    process.env.HOME = root;
+    process.env['HOME'] = root;
     writeFileSync(userConfig, JSON.stringify(config));
     rmSync(labelled);
     rmSync(prLabels);

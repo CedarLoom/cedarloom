@@ -1,12 +1,11 @@
-// Usage: node ext.mts add <git url> [--id <id>] [--commit <sha>] [--json] | list [--json] | approve <id> [--commit <sha>] [--confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>
+// Usage: node ext.mts add <git url> [--id <id>] [--commit <sha>] [--json] | list [--json] | approve <id> [--commit <sha>] [--confirm <id> | --dry-run] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>
 // User-scope extension store ($XDG_STATE_HOME/cedarloom/extensions/): fetches one pinned commit with hooks, submodules and filters
 // off, checks cedarloom-extension.json from git's object database, records it as not approved, lists the extensions, those that ship
-// with CedarLoom (built-in.mts) included, approves an extension after showing its source, commit and contributions, updates an extension
-// (clearing approval and grants when changed), stores schema-checked settings, grants or revokes running an action from the app
+// with CedarLoom (built-in.mts) included, approves an extension after showing its source, commit, contributions and files (facts.mts), updates
+// an extension (an approved one stays in use until the new version is approved), stores schema-checked settings, grants or revokes running an action from the app
 // without asking (grants.json), runs an approved extension command or action with a scrubbed
 // environment, timeout, output cap and schema check, or a check at a flow point (packages/flow/src/point-step.mts), prints a view's data (views.mts),
 // or removes one. Only ext run and ext view execute extension code.
-import { randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, realpathSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -18,7 +17,7 @@ import { help } from '@cedarloom/shared/help';
 import { withLock } from '@cedarloom/shared/lock';
 import { escaped } from '@cedarloom/shared/child';
 import { Failure, report } from '@cedarloom/shared/failure';
-import { contributions, FULL_SHA } from '@cedarloom/contracts/manifest';
+import { contributions } from '@cedarloom/contracts/manifest';
 import { isBuiltIn } from '@cedarloom/contracts/built-in';
 import { ID, NAME, parseUrl, type Scheme } from '@cedarloom/contracts/names';
 import { hasNonFiniteNumber, hasSecretSchema, isObject, schemaErrors, validateSchema } from '@cedarloom/contracts/schema';
@@ -27,10 +26,10 @@ import { switchHint, withBuiltIns } from './built-in.mts';
 import { commitArg, commitOption, parseFlags, type Runtime } from './command-line.mts';
 import { fetchAndValidate } from './fetch.mts';
 import { escapeLines, runExtensionCommand, safeJson } from './run.mts';
-import { CliError, type ExtensionRecord, fail, LOCK_WAIT_MS, orFail, outsideOnly, own, readMap, readRecords, recordOf, storeDir, storeWith, usage, writeMap, writeRecords } from './store.mts';
-import { storeLock, verifyStoreDir } from './verify.mts';
+import { CliError, dropGrants, type ExtensionRecord, fail, folderOf, isApproved, LOCK_WAIT_MS, nextFolder, orFail, outsideOnly, own, readMap, readRecords, recordOf, storeDir, storeWith, swapFolder, usage, writeMap, writeRecords } from './store.mts';
+import { storeLock, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
 import { forgetViews, hasKeptViews, viewData } from './views.mts';
-const USAGE = 'usage: cedarloom ext add <git url> [--id <id>] [--commit <sha>] [--json] | list [--json] | approve <id> [--commit <sha>] [--confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
+const USAGE = 'usage: cedarloom ext add <git url> [--id <id>] [--commit <sha>] [--json] | list [--json] | approve <id> [--commit <sha>] [--confirm <id> | --dry-run] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
 const VIEW_USAGE = 'ext view <id> <view> [--json]';
 
 export type ExtOptions = {
@@ -66,8 +65,10 @@ function addExtension(args: string[], rt: Runtime): void {
     outsideOnly(fetched.id);
     withLock(storeLock(store), () => {
       const records = readRecords(store);
-      const existsInStore = readdirSync(store).some((e) => e.toLowerCase() === fetched.id);
-      if (Object.hasOwn(records, fetched.id) || existsInStore) throw new Failure(`${fetched.id} is in the store already; ext remove ${fetched.id} first`, { code: 'extension.installed', params: { id: fetched.id } });
+      const held = own(records, fetched.id);
+      // An update keeps the settings but reads the stored source alone; a folder without a record takes none.
+      const next = held === undefined ? `ext remove ${fetched.id} first` : `ext update ${fetched.id} brings its newest version and keeps its settings; to install it from another source, first run ext remove ${fetched.id}, which deletes them`;
+      if (held !== undefined || folderOf(store, fetched.id)) throw new Failure(`${fetched.id} is in the store already; ${next}`, { code: 'extension.installed', params: { id: fetched.id } });
       const dest = join(store, fetched.id);
       renameSync(fetched.staging, dest);
       const record: ExtensionRecord = { source: url, commit: fetched.commit, approved: false, added: new Date().toISOString(), manifest: fetched.manifest };
@@ -112,68 +113,54 @@ function updateExtension(args: string[], rt: Runtime): void {
   if (!git) fail('git is in no absolute folder of PATH');
   const fetched = fetchAndValidate(store, git, parsed.url, parsed.scheme, given, id);
   try {
-    const changed = withLock(storeLock(store), () => {
+    const done = withLock(storeLock(store), (): 'same' | 'restored' | 'waits' | 'replaced' => {
       const records = readRecords(store);
       const cur = Object.hasOwn(records, id) ? records[id] : undefined;
       if (!isObject(cur) || own(cur, 'source') !== parsed.url) {
         fail(`${id} changed while updating; run ext update ${id} again`);
       }
-      const existing = readdirSync(store).find((e) => e.toLowerCase() === id);
-      if (
-        fetched.commit === own(cur, 'commit')
-        && existing !== undefined
-        && JSON.stringify(fetched.manifest) === JSON.stringify(own(cur, 'manifest'))
-      ) {
-        return false;
-      }
-
-      // Grants hold for the commit they were given at; they go first, so an update that fails after leaves none to clean up.
-      const grants = readMap(store, 'grants.json');
-      if (Object.hasOwn(grants, id)) {
-        delete grants[id];
-        writeMap(store, 'grants.json', grants);
-      }
-      const dest = join(store, id);
-      const backup = join(store, `.old-${randomUUID()}`);
-      let backedUp = false;
-      let swapped = false;
-      if (existing) {
-        try {
-          renameSync(join(store, existing), backup);
-          backedUp = true;
-        } catch (e) {
-          if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+      const { next: _, ...rest } = cur;
+      const present = folderOf(store, id) !== undefined, next = join(store, nextFolder(id));
+      const { commit, manifest } = fetched;
+      rmSync(next, { recursive: true, force: true });
+      if (commit === rest.commit && JSON.stringify(manifest) === JSON.stringify(rest.manifest)) {
+        const kept = { ...records, [id]: rest };
+        if (holds(store, id, commit, manifest, git)) {
+          writeRecords(store, kept);
+          return 'same';
         }
+        // The approval is of the commit, which the fetched copy holds again.
+        swapFolder(store, id, fetched.staging, kept);
+        return 'restored';
       }
-      const updatedRecord: ExtensionRecord = {
-        source: parsed.url,
-        commit: fetched.commit,
-        approved: false,
-        added: typeof own(cur, 'added') === 'string' ? (own(cur, 'added') as string) : new Date().toISOString(),
-        updated: new Date().toISOString(),
-        manifest: fetched.manifest,
-      };
-      try {
-        renameSync(fetched.staging, dest);
-        swapped = true;
-        writeRecords(store, { ...records, [id]: updatedRecord });
-      } catch (e) {
-        if (swapped) rmSync(dest, { recursive: true, force: true });
-        if (backedUp) renameSync(backup, dest);
-        throw e;
+      if (present && isApproved(rest)) {
+        renameSync(fetched.staging, next);
+        writeRecords(store, { ...records, [id]: { ...rest, next: { commit, manifest } } });
+        return 'waits';
       }
-      if (backedUp) rmSync(backup, { recursive: true, force: true });
-      return true;
+      // Grants hold for the commit they were given at; they go first, so an update that fails after leaves none to clean up.
+      dropGrants(store, id);
+      const added = typeof rest.added === 'string' ? rest.added : new Date().toISOString();
+      swapFolder(store, id, fetched.staging, { ...records, [id]: { source: parsed.url, commit, approved: false, added, updated: new Date().toISOString(), manifest } });
+      return 'replaced';
     }, LOCK_WAIT_MS);
 
-    if (!changed) {
-      rt.stdout(`${escaped(id)} is already at ${fetched.commit}.\n`);
-    } else {
-      rt.stdout(`${escaped(id)} ${escaped(fetched.version)} updated to ${fetched.commit}: not approved; run cedarloom ext approve ${id} before use\n`);
-    }
+    if (done === 'same') rt.stdout(`${escaped(id)} is already at ${fetched.commit}.\n`);
+    else if (done === 'restored') rt.stdout(`${escaped(id)}: its folder did not hold ${fetched.commit} and was fetched again.\n`);
+    else if (done === 'waits') rt.stdout(`${escaped(id)} ${escaped(fetched.version)} at ${fetched.commit} waits for approval: ${escaped(String(own(record, 'commit')))} stays in use until you run cedarloom ext approve ${id}\n`);
+    else rt.stdout(`${escaped(id)} ${escaped(fetched.version)} updated to ${fetched.commit}: not approved; run cedarloom ext approve ${id} before use\n`);
   } finally {
     rmSync(fetched.staging, { recursive: true, force: true });
   }
+}
+
+// Whether extension id's folder holds commit unchanged.
+function holds(store: string, id: string, commit: string, manifest: Record<string, unknown>, git: string): boolean {
+  try {
+    const realStore = verifyStoreDir(store) ?? store;
+    verifyApprovedFolder(realStore, realStore, readdirSync(realStore), id, commit, manifest, git);
+    return true;
+  } catch { return false; }
 }
 
 function listExtensions(args: string[], rt: Runtime): void {
@@ -208,11 +195,11 @@ function listExtensions(args: string[], rt: Runtime): void {
       const versionVal = own(manifest, 'version');
       const sourceVal = own(rec, 'source');
       const commitVal = own(rec, 'commit');
-      const approvedVal = own(rec, 'approved');
-      const approvedCommitVal = own(rec, 'approvedCommit');
+      const nextVal = own(rec, 'next');
+      const nextManifest = isObject(nextVal) ? own(nextVal, 'manifest') : undefined;
       const source = typeof sourceVal === 'string' ? sourceVal : '';
       const commit = typeof commitVal === 'string' ? commitVal : '';
-      const approved = approvedVal === true && typeof approvedCommitVal === 'string' && FULL_SHA.test(approvedCommitVal) && approvedCommitVal === commit;
+      const approved = isApproved(rec);
       const extSettings = Object.hasOwn(allSettings, id) ? allSettings[id]! : {};
       const extGrants = Object.hasOwn(allGrants, id) ? allGrants[id]! : {};
       const rawViews = own(manifest, 'views');
@@ -281,6 +268,8 @@ function listExtensions(args: string[], rt: Runtime): void {
         commit,
         approved,
         ...(isBuiltIn(id) ? { builtIn: true } : {}),
+        // The version that waits for its approval, while the one above stays in use.
+        ...(isObject(nextVal) ? { update: { version: isObject(nextManifest) ? String(own(nextManifest, 'version')) : '', commit: String(own(nextVal, 'commit')) } } : {}),
         // An install of the id from outside, which the built-in extension takes the place of, with its settings.
         ...(isBuiltIn(id) && Object.hasOwn(stored, id) ? { replaces: String(own(stored[id] as Record<string, unknown>, 'source')) } : {}),
         contributions: contributions(manifest),
@@ -297,6 +286,7 @@ function listExtensions(args: string[], rt: Runtime): void {
   }
   for (const row of rows) {
     rt.stdout(`${escaped(row.id)} ${escaped(row.version)} ${escaped(row.commit)} ${'builtIn' in row ? `built in, ${row.approved ? 'on' : 'off'}` : row.approved ? 'approved' : 'not approved'} ${escaped(row.source)}\n`);
+    if (row.update) rt.stdout(`  ${escaped(row.update.version)} at ${escaped(row.update.commit)} waits for approval: cedarloom ext approve ${row.id}\n`);
     if ('replaces' in row) rt.stdout(`  takes the place of the copy installed from ${escaped(row.replaces ?? '')}; delete that copy with cedarloom ext remove ${row.id}\n`);
     const parts = Object.entries(row.contributions).map(([point, names]) => `${point}: ${names.map((n) => escaped(n)).join(', ')}`);
     if (parts.length) rt.stdout(`  ${parts.join('; ')}\n`);
@@ -326,12 +316,13 @@ function removeExtension(args: string[], rt: Runtime): void {
   withLock(storeLock(realStore), () => {
     const records = readRecords(realStore);
     const hasRecord = Object.hasOwn(records, id);
-    const folder = readdirSync(realStore).find((e) => e.toLowerCase() === id);
+    const folder = folderOf(realStore, id);
     // The built-in extension uses the settings and grants of its id: only the copy it takes the place of goes.
     if (isBuiltIn(id)) {
       if (!hasRecord && !folder) fail(missing);
       delete records[id];
       writeRecords(realStore, records);
+      rmSync(join(realStore, nextFolder(id)), { recursive: true, force: true });
       if (folder) rmSync(join(realStore, folder), { recursive: true, force: true });
       return;
     }
@@ -354,7 +345,7 @@ function removeExtension(args: string[], rt: Runtime): void {
       delete allGrants[id];
       writeMap(realStore, 'grants.json', allGrants);
     }
-    if (folder) rmSync(join(realStore, folder), { recursive: true, force: true });
+    for (const name of [folder, nextFolder(id)]) if (name) rmSync(join(realStore, name), { recursive: true, force: true });
     forgetViews(rt.env, id);
   }, LOCK_WAIT_MS);
   rt.stdout(isBuiltIn(id) ? `Removed the installed copy of ${id}; the built-in one keeps its settings.\n` : `Removed ${id}.\n`);

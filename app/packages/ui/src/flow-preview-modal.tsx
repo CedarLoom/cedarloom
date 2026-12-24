@@ -1,6 +1,6 @@
 import { Button, Group, Modal, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
-import type { FlowPreview } from './flow-draft.ts';
+import type { FlowPreview, FlowUses } from './flow-draft.ts';
 import { text } from './message.ts';
 
 interface PreviewModalProps {
@@ -78,6 +78,7 @@ export const FlowPreviewModal = ({ opened, ...rest }: PreviewModalProps): ReactN
     opened={opened}
     onClose={rest.onClose}
     withCloseButton={!rest.busy}
+    closeButtonProps={{ 'aria-label': text('ui.proposals.close-dialog') }}
     closeOnClickOutside={!rest.busy}
     closeOnEscape={!rest.busy}
     title={text('ui.flows.edit.preview-title')}
@@ -87,41 +88,82 @@ export const FlowPreviewModal = ({ opened, ...rest }: PreviewModalProps): ReactN
   </Modal>
 );
 
+/** What a delete asks about: a shown user or project template, or a user's chain. */
+export interface DeleteTarget {
+  kind: 'template' | 'chain';
+  id: string;
+  layer: 'user' | 'project';
+  planHash: string;
+}
+
 interface DeleteModalProps {
-  /** The template to delete, or null while the modal is closed. */
-  target: { id: string; layer: 'user' | 'project' } | null;
+  /** Null while the modal is closed. */
+  target: DeleteTarget | null;
+  /** What uses the target, null until it is read: nothing is deleted before. */
+  usedBy: FlowUses | null;
   error: string | null;
   busy: boolean;
   onClose: () => void;
   onDelete: () => void;
 }
 
-/** Confirmation modal for `POST /api/flows/delete`: names the template and its folder, and shows a refusal (a stale `planHash`). */
-export const FlowDeleteModal = ({ target, error, busy, onClose, onDelete }: DeleteModalProps): ReactNode => (
+const USES = ['chains', 'triggers', 'defaults', 'unread'] as const;
+
+// The chains, triggers and defaults that use the flow, or that none does.
+const UsedBy = ({ usedBy }: { usedBy: FlowUses }): ReactNode => {
+  const used = USES.filter((kind) => usedBy[kind].length > 0);
+  if (used.length === 0) return <Text size="sm">{text('ui.flows.uses.none')}</Text>;
+  const known = used.some((kind) => kind !== 'unread');
+  return (
+    <Stack gap="xs">
+      {known && <Text size="sm">{text('ui.flows.uses.some')}</Text>}
+      <dl className="flows-panel-rows">
+        {used.map((kind) => (
+          <div key={kind} className="flows-panel-row">
+            <dt>{text('ui.flows.uses.kind', { kind })}</dt>
+            <dd>{usedBy[kind].join(', ')}</dd>
+          </div>
+        ))}
+      </dl>
+    </Stack>
+  );
+};
+
+/** Confirmation modal for `POST /api/flows/delete`: names the flow, its folder and what uses it, and shows a refusal (a stale `planHash`). */
+export const FlowDeleteModal = ({ target, usedBy, error, busy, onClose, onDelete }: DeleteModalProps): ReactNode => (
   <Modal
     opened={target !== null}
     onClose={onClose}
     withCloseButton={!busy}
+    closeButtonProps={{ 'aria-label': text('ui.proposals.close-dialog') }}
     closeOnClickOutside={!busy}
     closeOnEscape={!busy}
-    title={text('ui.flows.edit.delete-title')}
+    title={text(target?.kind === 'chain' ? 'ui.flows.chain.delete-title' : 'ui.flows.edit.delete-title')}
     size="md"
   >
-    <Stack gap="md">
-      <Text size="sm">
-        {target === null ? '' : text('ui.flows.edit.delete-confirm', { id: target.id, scope: target.layer })}
-      </Text>
-      <Text size="sm" c="red" role={error === null ? undefined : 'alert'} className="flows-error-slot">
-        {error ?? ''}
-      </Text>
-      <Group justify="flex-end" gap="xs">
-        <Button variant="default" onClick={onClose} disabled={busy}>
-          {text('ui.feature.cancel')}
-        </Button>
-        <Button color="red" onClick={onDelete} loading={busy}>
-          {text('ui.flows.edit.delete')}
-        </Button>
-      </Group>
-    </Stack>
+    {target !== null && (
+      <Stack gap="md">
+        <Text size="sm">
+          {target.kind === 'chain'
+            ? text('ui.flows.chain.delete-confirm', { id: target.id })
+            : text('ui.flows.edit.delete-confirm', { id: target.id, scope: target.layer })}
+        </Text>
+        <div className="flows-uses" role="status">
+          {usedBy !== null && <UsedBy usedBy={usedBy} />}
+          {usedBy === null && error === null && <Text size="sm">{text('ui.flows.uses.reading')}</Text>}
+        </div>
+        <Text size="sm" c="red" role={error === null ? undefined : 'alert'} className="flows-error-slot">
+          {error ?? ''}
+        </Text>
+        <Group justify="flex-end" gap="xs">
+          <Button variant="default" onClick={onClose} disabled={busy}>
+            {text('ui.feature.cancel')}
+          </Button>
+          <Button color="red.9" onClick={onDelete} loading={busy} disabled={usedBy === null}>
+            {text('ui.flows.edit.delete')}
+          </Button>
+        </Group>
+      </Stack>
+    )}
   </Modal>
 );

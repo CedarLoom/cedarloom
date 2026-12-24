@@ -32,6 +32,7 @@ const LISTED = {
       layer: 'builtin',
       file: '/p/implement-review.flow.json',
       planHash: HASH_A,
+      steps: [{ id: 'build', kind: 'skill' }],
     },
     { id: 'broken', layer: 'project', file: '/p/broken.flow.json', error: 'bad entry' },
   ],
@@ -53,6 +54,7 @@ const SHOWN = {
   planHash: HASH_A,
   template: { ...SAMPLE, id: 'builtin/implement-review' },
   extensionChecks: [],
+  usedBy: { chains: [], triggers: [], defaults: [], unread: [] },
 };
 const RESOLVED = {
   id: 'builtin/implement-review',
@@ -204,6 +206,17 @@ describe('flows read routes', () => {
     expect(body.resolveError.code).toBe('command.failed');
     expect((await send('GET', '/api/flows'))[0]).toBe(502);
   });
+});
+
+it('answers the list where only a chain is invalid, as after the delete of a flow it runs', async () => {
+  const listed = {
+    templates: [],
+    chains: [{ id: 'mine', layer: 'user', file: '/u/mine.chain.json', error: 'flow chain mine: quick: not found' }],
+  };
+  const { send } = await start((args) =>
+    args.join(' ') === 'flow list --json' ? { exitCode: 1, stdout: JSON.stringify(listed), stderr: '' } : null,
+  );
+  expect(await send('GET', '/api/flows')).toEqual([200, listed]);
 });
 
 it('flows show: drops resolvedSteps when resolve returns a skill that disagrees with the shown snapshot', async () => {

@@ -540,7 +540,7 @@ export const github = (run: Run): RepositoryProvider => {
     requestedReviewers: (repo, n) => JSON.parse(gh('api', `repos/${repo}/pulls/${n}/requested_reviewers`, '--jq', '{users: [.users[].login], teams: [.teams[].slug]}')) as { users: string[]; teams: string[] },
     reviewersAt: (repo, n, head) => listed(gh('api', '--paginate', `repos/${repo}/pulls/${n}/reviews?per_page=100`, '--jq', `.[] | select(.commit_id == "${head}" and (.state == "APPROVED" or .state == "CHANGES_REQUESTED")) | .user.login // empty`)),
     requestReviewers: (repo, n, { users, teams }) => { gh('api', '-X', 'POST', `repos/${repo}/pulls/${n}/requested_reviewers`, ...users.flatMap((u) => ['-f', `reviewers[]=${u}`]), ...teams.flatMap((t) => ['-f', `team_reviewers[]=${t}`])); },
-    reviews: (repo, n, cached) => posts(TEXTS(repo, n, 'reviews'), `.[] | ${POST('.submitted_at')} + {state, ${NODE('(.body // "") != ""')}}`, cached),
+    reviews: (repo, n, cached) => posts<Post & { state: string }>(TEXTS(repo, n, 'reviews'), `.[] | ${POST('.submitted_at')} + {state, ${NODE('(.body // "") != ""')}}`, cached).filter((r) => r.state !== 'PENDING'),
     // A reply names its thread's opening comment as in_reply_to_id.
     reviewComments: (repo, n, cached) => posts(TEXTS(repo, n, 'comments'), `.[] | ${POST('.created_at')} + {thread: ((.in_reply_to_id // .id) | tostring), bot: (.user.type == "Bot"), path: (.path // null), line: (.original_line // .line // null), commit: (.original_commit_id // null), ${NODE(CHANGED)}}`, cached),
     pullRequestComments: (repo, n, cached) => posts(ISSUE_TEXTS(repo, n, 'comments'), `.[] | ${POST('.created_at')} + {${NODE(CHANGED)}}`, cached),

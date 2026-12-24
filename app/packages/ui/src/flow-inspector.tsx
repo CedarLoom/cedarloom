@@ -1,6 +1,7 @@
 import { ActionIcon, Button, Group, NativeSelect, Stack, Text, TextInput } from '@mantine/core';
 import { ArrowRight, Copy } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   type FlowCatalog,
   type FlowDraft,
@@ -211,7 +212,7 @@ const SettingsEdit = (p: InspectorProps): ReactNode => {
 };
 
 // One label and value of a read view; a value that names a step selects that step.
-const Row = ({ label, value, onPick }: { label: string; value: string; onPick?: () => void }): ReactNode => (
+export const Row = ({ label, value, onPick }: { label: string; value: string; onPick?: () => void }): ReactNode => (
   <div className="flows-panel-row">
     <dt>{label}</dt>
     <dd>
@@ -433,12 +434,22 @@ const PanelHead = ({ title, kind }: { title: string; kind: string | undefined })
   </Group>
 );
 
-const ReadOnlyNote = ({ onDuplicate }: { onDuplicate: () => void }): ReactNode => (
+/** Says why the shown flow is read-only, with Duplicate to edit. */
+export const ReadOnlyNote = ({ note, onDuplicate }: { note: string; onDuplicate: () => void }): ReactNode => (
   <Stack gap={6}>
     <Text size="xs" c="dimmed">
-      {text('ui.flows.edit.readonly')}
+      {note}
     </Text>
-    <Button size="compact-sm" leftSection={<Copy size={14} />} onClick={onDuplicate}>
+    <Button
+      size="compact-sm"
+      leftSection={<Copy size={14} />}
+      onClick={(event) => {
+        // The button goes with the note, so the panel of the copy takes the focus.
+        const stage = event.currentTarget.closest('.flows-stage');
+        flushSync(onDuplicate);
+        stage?.querySelector('aside')?.focus();
+      }}
+    >
       {text('ui.flows.panel.duplicate')}
     </Button>
   </Stack>
@@ -458,7 +469,7 @@ export const FlowInspector = (p: InspectorProps): ReactNode => (
   // Focusable so the keyboard scrolls it when a read-only template leaves no field to tab to.
   <aside className="flows-inspector" aria-label={text('ui.flows.edit.inspector')} tabIndex={0}>
     <Stack gap="sm">
-      {p.draft.readOnly && <ReadOnlyNote onDuplicate={p.onDuplicate} />}
+      {p.draft.readOnly && <ReadOnlyNote note={text('ui.flows.edit.readonly')} onDuplicate={p.onDuplicate} />}
       <PanelHead title={p.step?.id ?? text('ui.flows.panel.settings')} kind={p.step?.kind} />
       {p.error !== undefined && (
         <Text size="xs" className="flows-panel-error">

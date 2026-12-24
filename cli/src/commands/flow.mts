@@ -24,22 +24,22 @@ function flowArgs(args: string[]): Flow {
   return { name: 'flow', args: [sub, ...target, ...options, ...(json ? ['--json'] : [])] };
 }
 
-const scopeOf = (args: string[]) => (args.includes('--scope') ? args[args.indexOf('--scope') + 1] : undefined) ?? 'user';
+const scopeOf = (args: string[]) => (args.includes('--scope') ? args[args.indexOf('--scope') + 1] : undefined) ?? 'project';
 
 type Flow = { name: 'flow'; args: string[] };
 export default command({
-  help: { order: 530, text: `  flow list [--json]               list the flow templates: builtin, user and project, each with its planHash or why it is invalid
+  help: { order: 530, text: `  flow list [--json]               list the flow templates: builtin, user and project, each with its planHash or why it is invalid, and the flow chains
   flow catalog [--json]            list what template steps can name: skills that resolve, static scripts, model roles, instruction files and variables
-  flow show <id> [--json]          print a flow template: its steps and transitions, and the extension checks at the flow points
+  flow show <id> [--json]          print a flow template, its steps and transitions and the extension checks at the flow points, or a flow chain, and what uses it
   flow validate <file|-> [--scope user|project] [--json]
-                                   check a flow template file (or stdin for -) for the user or project folder (project by default)
+                                   check a flow template or chain file (or stdin for -) for the user or project folder (project by default; a chain takes user)
   flow resolve <id> [--json]       print the skill each skill or merge step of a flow template resolves to, and each instruction step's file
   flow preview <file|-> [--scope user|project] [--json]
                                    compare a flow template file (or stdin for -) with the saved template of its id: planHash and steps changed
   flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]
-                                   save a flow template to the user or project folder while the saved one has the expected planHash
+                                   save a flow template or chain to the user or project folder while the saved one has the expected planHash
   flow delete <id> --expect <planHash> [--scope user|project] [--json]
-                                   delete a flow template from the user or project folder while it has the expected planHash` },
+                                   name what uses a flow template or chain, then delete it from the user or project folder while it has the expected planHash` },
   helps: true,
   parse: flowArgs,
   run: (c) => forward(pluginScript('packages/flow/src/flows.mts'), c.args),

@@ -5,10 +5,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
+import { memory } from './poll-memory.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'claim-release-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
+process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(root, 'data') });
@@ -27,7 +28,7 @@ mkdirSync(bin);
 const head = '{"target":{"oid":"' + 'd'.repeat(40) + '","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[{"oid":"' + 'd'.repeat(40) + '","author":{"email":"me@example.com"}}]}}}';
 const calls = join(root, 'gh.log');
 const listed = [5, 6, 7, 8].map((n) => `{"number":${n},"title":"Issue ${n}","labels":[{"name":"cl:session"}],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-01T00:00:00Z","body":"b"}`).join(',');
-const claim = (association) => `{"author":"me","association":"${association}","editors":[],"body":"CedarLoom claim by \`alice\` at x.\\n\\n<!-- cedarloom: agent -->","at":"'"$now"'","url":""}`;
+const claim = (association: string) => `{"author":"me","association":"${association}","editors":[],"body":"CedarLoom claim by \`alice\` at x.\\n\\n<!-- cedarloom: agent -->","at":"'"$now"'","url":""}`;
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 echo "$*" >> '${calls}'
@@ -50,12 +51,11 @@ case "$*" in
   *) ;;
 esac
 `, { mode: 0o755 });
-process.env.PATH = `${bin}:${process.env.PATH}`;
-mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { implement: { enabled: false }, shape: { enabled: false } } } }));
+process.env['PATH'] = `${bin}:${process.env['PATH']}`;
+mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { implement: { enabled: false }, shape: { enabled: false } } } }));
 
 const { cycle } = await import('../src/poll/cycle.mts');
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 
 test('stale issue claim: a poll removes cl:session, with a comment, from a claim no worker or heartbeat holds, and keeps the others', () => {
   const started = new Date(Date.now() - 600_000).toISOString();
