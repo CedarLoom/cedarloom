@@ -7,6 +7,7 @@ import { removalOkFor } from '@cedarloom/config/hook-settings';
 import { gitProgram, program as onPath } from '@cedarloom/shared/git';
 import { type ApiRequest, optionValues, ownerLabel, ownersRead, positionals, readyLabel, riskLabelIn, token } from '@cedarloom/config/guard-calls';
 import { FILLED, filledWrite, headerMethods, heldEdit, withOverride, held } from '@cedarloom/config/guard-names';
+import { commandIn, commands, mutationIn, mutations, type Patterns, routeIn, routes } from '@cedarloom/config/guard-patterns';
 import { type RuleId, RULES, type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
 import { lookup } from './lookups.mts';
 
@@ -23,6 +24,44 @@ export const TEXTS: RuleTexts<'github'> = {
   'github-ready': { ...SHARED.ready, match: 'A label change or a new issue that adds the ready label' },
 };
 
+// The patterns of each rule. Every call one matches is refused; what else a rule refuses is read by the code of its judge below.
+export const PATTERNS = {
+  'github-merge': [
+    ...commands('gh pr merge', 'gh stack merge'),
+    ...routes('repos/*/*/pulls/*/merge/**', 'repos/*/*/pulls/*/merge-async/**', 'repos/*/*/merges/**'),
+    ...mutations('mergePullRequest', 'mergeBranch', 'enablePullRequestAutoMerge', 'enqueuePullRequest', 'dismissPullRequestReview'),
+  ],
+  'github-release': commands('gh release create', 'gh release new', 'gh release edit', 'gh release delete', 'gh release upload', 'gh release delete-asset'),
+  'github-admin': [
+    ...commands(
+      'gh repo edit', 'gh repo delete', 'gh repo archive', 'gh repo unarchive', 'gh repo rename', 'gh repo deploy-key add', 'gh repo deploy-key delete',
+      'gh ssh-key add', 'gh ssh-key delete', 'gh gpg-key add', 'gh gpg-key delete',
+      'gh secret set', 'gh secret delete', 'gh secret remove', 'gh variable set', 'gh variable delete', 'gh variable remove',
+    ),
+    ...routes(
+      'user/**', 'orgs/*', 'repos', 'repos/*', 'repos/*/*',
+      // The parts of an organization, at any depth.
+      'orgs/**/secrets/**', 'orgs/**/variables/**', 'orgs/**/rulesets/**', 'orgs/**/hooks/**', 'orgs/**/members/**', 'orgs/**/memberships/**', 'orgs/**/outside_collaborators/**',
+      'orgs/**/invitations/**', 'orgs/**/teams/**', 'orgs/**/actions/**', 'orgs/**/code-security/**', 'orgs/**/code-scanning/**', 'orgs/**/secret-scanning/**', 'orgs/**/security-managers/**', 'orgs/**/settings/**',
+      // The settings directly below a repository.
+      'repos/*/*/transfer/**', 'repos/*/*/rulesets/**', 'repos/*/*/collaborators/**', 'repos/*/*/invitations/**', 'repos/*/*/hooks/**', 'repos/*/*/keys/**', 'repos/*/*/environments/**', 'repos/*/*/pages/**',
+      'repos/*/*/vulnerability-alerts/**', 'repos/*/*/automated-security-fixes/**', 'repos/*/*/private-vulnerability-reporting/**', 'repos/*/*/immutable-releases/**', 'repos/*/*/code-quality/**',
+      'repos/*/*/actions/secrets/**', 'repos/*/*/actions/variables/**', 'repos/*/*/actions/permissions/**',
+      'repos/*/*/dependabot/secrets/**', 'repos/*/*/dependabot/variables/**', 'repos/*/*/dependabot/permissions/**',
+      'repos/*/*/codespaces/secrets/**', 'repos/*/*/codespaces/variables/**', 'repos/*/*/codespaces/permissions/**',
+      // The settings below a part whose other paths are none, such as a code scanning alert.
+      'repos/*/*/code-scanning/default-setup/**', 'repos/*/*/code-scanning/ai-scan/**', 'repos/*/*/code-scanning/custom-patterns/**', 'repos/*/*/code-scanning/push-protection-bypasses/**', 'repos/*/*/code-scanning/runner-settings/**',
+      'repos/*/*/secret-scanning/default-setup/**', 'repos/*/*/secret-scanning/ai-scan/**', 'repos/*/*/secret-scanning/custom-patterns/**', 'repos/*/*/secret-scanning/push-protection-bypasses/**', 'repos/*/*/secret-scanning/runner-settings/**',
+      'repos/*/*/dependabot/default-setup/**', 'repos/*/*/dependabot/ai-scan/**', 'repos/*/*/dependabot/custom-patterns/**', 'repos/*/*/dependabot/push-protection-bypasses/**', 'repos/*/*/dependabot/runner-settings/**',
+    ),
+    ...mutations(
+      'createBranchProtectionRule', 'updateBranchProtectionRule', 'deleteBranchProtectionRule', 'createRepositoryRuleset', 'updateRepositoryRuleset', 'deleteRepositoryRuleset',
+      'updateRepository', 'archiveRepository', 'unarchiveRepository',
+    ),
+  ],
+  'github-token': commands('gh auth token', 'gh auth login', 'gh auth refresh', 'gh auth logout', 'gh auth switch', 'gh auth git-credential'),
+} satisfies Patterns<'github'>;
+
 // The mutation fields of a GraphQL text: a name counts anywhere in a text that also holds the word mutation, so no comma, comment
 // or fragment before its arguments hides it. Each test scans the text once.
 const MUTATION = /\bmutation\b/;
@@ -32,8 +71,6 @@ const CLOSE_REASONS = /\b(NOT_PLANNED|DUPLICATE|duplicateIssueId)\b/;
 const DELETE_MUTATION = /\bdeleteIssue\b/;
 const BODY_MUTATION = /\bupdateIssue\b/;
 const BODY_FIELD = /\bbody\b/;
-const MERGE_MUTATIONS = /\b(mergePullRequest|mergeBranch|enablePullRequestAutoMerge|enqueuePullRequest|dismissPullRequestReview)\b/;
-const ADMIN_MUTATIONS = /\b((create|update|delete)BranchProtectionRule|(create|update|delete)RepositoryRuleset|updateRepository|(un)?archiveRepository)\b/;
 // Label mutations name labels by id, which the guard cannot resolve to a name: any that adds, sets (labelIds) or renames one may set an
 // owner's label, and any that removes, clears or deletes one may take a risk label away.
 const LABEL_MUTATIONS = /\b(addLabelsToLabelable|updateLabel|labelIds|removeLabelsFromLabelable|clearLabelsFromLabelable|deleteLabel)\b/;
@@ -41,17 +78,12 @@ const LABEL_MUTATIONS = /\b(addLabelsToLabelable|updateLabel|labelIds|removeLabe
 // update or delete names its ref by id, so any counts.
 const REF_MUTATIONS = /\b(create|update|delete)Refs?\b/;
 const REF_BY_ID = /\b(update|delete)Refs?\b/;
-type Mutations = { mutation: boolean; merge: boolean; admin: boolean; label: boolean; removal: boolean; body: boolean; release: boolean };
-const mutations = (text: string): Mutations => ({
-  mutation: MUTATION.test(text), merge: MERGE_MUTATIONS.test(text), admin: ADMIN_MUTATIONS.test(text), label: LABEL_MUTATIONS.test(text),
+type Mutations = { mutation: boolean; label: boolean; removal: boolean; body: boolean; release: boolean };
+const mutationsOf = (text: string): Mutations => ({
+  mutation: MUTATION.test(text), label: LABEL_MUTATIONS.test(text),
   removal: (CLOSE_MUTATION.test(text) && CLOSE_REASONS.test(text)) || DELETE_MUTATION.test(text), body: BODY_MUTATION.test(text) && BODY_FIELD.test(text),
   release: REF_MUTATIONS.test(text) && (REF_BY_ID.test(text) || /refs\/tags\//i.test(text) || !/refs\/heads\//i.test(text)),
 });
-// The settings directly below repos/<owner>/<repo>/ that a write changes.
-const ADMIN_PARTS = new Set(['transfer', 'rulesets', 'collaborators', 'invitations', 'hooks', 'keys', 'environments', 'pages', 'vulnerability-alerts', 'automated-security-fixes', 'private-vulnerability-reporting', 'immutable-releases', 'code-quality']);
-// The settings below a part whose other paths are none, such as a code scanning alert.
-const ADMIN_SETTINGS = new Set(['default-setup', 'ai-scan', 'custom-patterns', 'push-protection-bypasses', 'runner-settings']);
-const ORG_PARTS = new Set(['secrets', 'variables', 'rulesets', 'hooks', 'members', 'memberships', 'outside_collaborators', 'invitations', 'teams', 'actions', 'code-security', 'code-scanning', 'secret-scanning', 'security-managers', 'settings']);
 // gh api options that take a value as the next word.
 const API_VALUES = new Set(['-H', '--header', '-q', '--jq', '-t', '--template', '--cache', '-p', '--preview', '--hostname']);
 
@@ -199,11 +231,11 @@ function routeCategory({ method, endpoint, fields, input, unread, own: sentText,
   const item = (part: string | undefined) => part !== undefined && (!/^[a-z_-]+$/.test(part) || endpoint.includes(FILLED));
   if (parts[0] === 'api' && parts[1] === 'graphql') parts.splice(0, 1);
   if (parts.join('/') === 'graphql') {
-    const own = mutations(sentText);
-    const whole = mutations(command);
+    const own = mutationsOf(sentText);
+    const whole = mutationsOf(command);
     const mutation = whole.mutation || own.mutation;
-    if (mutation && (whole.merge || own.merge)) return 'github-merge';
-    if (mutation && (whole.admin || own.admin)) return 'github-admin';
+    if (mutationIn(PATTERNS['github-merge'], [sentText, command])) return 'github-merge';
+    if (mutationIn(PATTERNS['github-admin'], [sentText, command])) return 'github-admin';
     if (mutation && (whole.label || own.label)) return 'github-owner-label';
     if (!allow && mutation && (whole.removal || own.removal)) return 'github-removal';
     if (!allow && mutation && (whole.body || own.body)) return 'github-body';
@@ -240,14 +272,13 @@ function routeCategory({ method, endpoint, fields, input, unread, own: sentText,
     if ((parts.length === 4 || issue || parts[5] === 'labels') && (labelsUnread || ownerLabel(sent.map((f) => f.value)))) return 'github-owner-label';
     if ((parts.length === 4 || issue || parts[5] === 'labels') && readyLabel(sent.map((f) => f.value))) return 'github-ready';
   }
-  if (parts[0] === 'user') return 'github-admin';
-  if (parts[0] === 'orgs') return parts.length === 2 || parts.some((p) => ORG_PARTS.has(p)) ? 'github-admin' : null;
-  if (parts[0] !== 'repos') return null;
-  const [first, second, third] = parts.slice(3);
+  const admin = routeIn(PATTERNS['github-admin'], method, parts) ? 'github-admin' : null;
+  if (parts[0] !== 'repos') return admin;
+  const [first, second] = parts.slice(3);
   // A label renamed to an owner's label puts it on every issue and pull request that carries the label.
   if (first === 'labels' && second !== undefined && (input || ownerLabel(fields.filter((f) => f.startsWith('new_name=')).map((f) => f.slice('new_name='.length))))) return 'github-owner-label';
   if (first === 'labels' && second !== undefined && readyLabel(fields.filter((f) => f.startsWith('new_name=')).map((f) => f.slice('new_name='.length)))) return 'github-ready';
-  if ((first === 'pulls' && (third === 'merge' || third === 'merge-async')) || first === 'merges' || (first === 'pulls' && parts.includes('dismissals'))) return 'github-merge';
+  if (routeIn(PATTERNS['github-merge'], method, parts) || (first === 'pulls' && parts.includes('dismissals'))) return 'github-merge';
   // A release names its tag in tag_name where it is created; another write of one, and a body from --input, name none.
   if ((first === 'releases' && second !== 'generate-notes') && held('github-release', parts.length === 4 && method === 'POST' && !input ? plainTag(fieldValue(fields, 'tag_name')) : undefined)) return 'github-release';
   if (first === 'git' && (second === 'refs' || second === 'tags')) {
@@ -255,9 +286,7 @@ function routeCategory({ method, endpoint, fields, input, unread, own: sentText,
     if (write && held('github-release', tag)) return 'github-release';
   }
   if ((first === 'dispatches' || (first === 'actions' && second === 'workflows' && parts.at(-1) === 'dispatches')) && held('github-dispatch')) return 'github-dispatch';
-  const settings = ['code-scanning', 'secret-scanning', 'dependabot'].includes(first ?? '') && ADMIN_SETTINGS.has(second ?? '');
-  const secrets = ['actions', 'dependabot', 'codespaces'].includes(first ?? '') && ['secrets', 'variables', 'permissions'].includes(second ?? '');
-  return first === undefined || ADMIN_PARTS.has(first) || settings || secrets || (first === 'branches' && parts.includes('protection')) ? 'github-admin' : null;
+  return first === 'branches' && parts.includes('protection') ? 'github-admin' : admin;
 }
 
 // The endpoint of a request to a host and a path as written, decoded, where the host serves GitHub's API, else null: api. and uploads. of github.com and of
@@ -319,19 +348,18 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   if (help.has('--help') || (help.has('-h') && group !== 'auth' && !(group === 'repo' && sub === 'edit'))) return null;
   if (group === 'api') return firstRefused(withOverride([ghRequest(rest)], headerMethods(rest)).map((request) => apiCategory(request, command, allow)));
   if (group === 'issue') return issueCategory(sub, rest, allow);
-  if ((group === 'pr' || group === 'stack') && sub === 'merge') return 'github-merge';
+  const matches = (id: keyof typeof PATTERNS) => commandIn(PATTERNS[id], ['gh', ...words]);
+  if (matches('github-merge')) return 'github-merge';
   if (group === 'pr' && addsOwnerLabel(sub, rest)) return 'github-owner-label';
   if (group === 'pr') editHeld(sub, rest, true);
   if (group === 'label' && sub === 'edit' && ownerLabel(optionValues(rest, 'n', 'name'))) return 'github-owner-label';
   // A risk label deleted or renamed leaves every issue and pull request that carries it.
   if (group === 'label' && ['edit', 'delete'].includes(sub ?? '') && riskLabelIn([third ?? FILLED])) return 'github-owner-label';
   if (group === 'label' && sub === 'edit' && readyLabel(optionValues(rest, 'n', 'name'))) return 'github-ready';
-  if ((group === 'release' && ['create', 'new', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) && held('github-release', releaseTag(sub, rest))) return 'github-release';
+  if (matches('github-release') && held('github-release', releaseTag(sub, rest))) return 'github-release';
   if ((group === 'workflow' && sub === 'run') && held('github-dispatch', WORKFLOW_NAME.test(third ?? '') ? third : undefined)) return 'github-dispatch';
-  if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return 'github-admin';
-  if ((group === 'ssh-key' || group === 'gpg-key') && ['add', 'delete'].includes(sub ?? '')) return 'github-admin';
-  if ((group === 'secret' || group === 'variable') && ['set', 'delete', 'remove'].includes(sub ?? '')) return 'github-admin';
-  if (group === 'auth' && (['token', 'login', 'refresh', 'logout', 'switch', 'git-credential'].includes(sub ?? '') || (sub === 'status' && rest.some((a) => token(a.split('=', 1)[0] ?? '') && !/^(-t|--show-token)=(0|f|false)$/i.test(a))))) return 'github-token';
+  if (matches('github-admin')) return 'github-admin';
+  if (matches('github-token') || (group === 'auth' && sub === 'status' && rest.some((a) => token(a.split('=', 1)[0] ?? '') && !/^(-t|--show-token)=(0|f|false)$/i.test(a)))) return 'github-token';
   return null;
 }
 
