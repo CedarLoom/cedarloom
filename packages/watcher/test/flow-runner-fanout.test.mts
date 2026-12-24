@@ -269,8 +269,9 @@ test('alert flow run: an open alert with a patched version, also one alerts.json
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8'), alertsFile = join(watcher, 'alerts.json');
   const { dir, origin, answers, done } = queuedTracker();
   // gh's answer to the open Dependabot alerts read, as its --jq gives it.
-  const alert = { number: 7, severity: 'high', ecosystem: 'npm', package: 'lodash', manifest: 'package.json', patched: '4.17.21' };
-  const alerting = [...answers, ['dependabot/alerts', `HTTP/2.0 200 OK\r\n\r\n1\n${JSON.stringify(alert)}`]];
+  const alert = { number: 7, severity: 'high', ecosystem: 'npm', package: 'lodash', manifest: 'package.json', patched: '4.17.21', createdAt: '2026-12-01T00:00:00Z' };
+  // Dependabot is on and could make no fix.
+  const alerting = [['vulnerabilityAlerts', { number: 7, dependabotUpdate: { error: { errorType: 'security_update_not_possible' }, pullRequest: null } }], ['automated-security-fixes', { enabled: true, paused: false }], ...answers, ['dependabot/alerts', `HTTP/2.0 200 OK\r\n\r\n1\n${JSON.stringify(alert)}`]];
   const lines = [];
   const logged = () => {
     const log = console.log;
@@ -283,7 +284,7 @@ test('alert flow run: an open alert with a patched version, also one alerts.json
     // A worker no job or run lists any more, which ended without a pull request or an owner issue, holds the alert no longer.
     writeFileSync(alertsFile, JSON.stringify({ 'o/r dependabot-7-fix': { job: 'gone-worker' } }));
     logged();
-    const runId = lines.join('\n').match(/fix flow run (\S+) of alert-fix started for #7 on cedarloom\/dependabot-7/)?.[1];
+    const runId = lines.join('\n').match(/fix flow run (\S+) of alert-fix started for #7 on cedarloom\/dependabot-7, as Dependabot reports security_update_not_possible$/m)?.[1];
     assert.ok(runId, lines.join('\n'));
     assert.deepEqual(JSON.parse(readFileSync(alertsFile, 'utf8')), { 'o/r dependabot-7-fix': { job: runId } });
     // The run's build step starts its worker with the task; the next poll reads the alert again and starts no other fix.

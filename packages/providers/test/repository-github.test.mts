@@ -377,6 +377,26 @@ test('github origins: issues and pull requests in one request; one that is gone 
   assert.throws(() => githubIssues(() => { throw Object.assign(new Error('gh'), { status: 1, stderr: 'gh: HTTP 502', stdout: '' }); }).origins('o/r', [1]), /HTTP 502/);
 });
 
+test('github alert fixes: Dependabot is on, or off where it is paused, disabled or a 404 answers an admin, and any other failed read throws; what it did for each open alert', () => {
+  const failed = (text) => { throw Object.assign(new Error('gh failed'), { stderr: text }); };
+  const on = (answer, permission = 'ADMIN') => github((args) => (args[0] === 'repo' ? `${permission}\n` : args[1] === 'repos/o/r/automated-security-fixes' ? answer() : failed('HTTP 500')));
+  for (const [answer, tool] of [['{"enabled":true,"paused":false}', 'on'], ['{"enabled":true,"paused":true}', 'off'], ['{"enabled":false,"paused":false}', 'off']]) assert.equal(on(() => answer).alertTool('o/r'), tool, answer);
+  assert.equal(on(() => failed('gh: Not Found (HTTP 404)')).alertTool('o/r'), 'off');
+  // One who is no admin gets the same 404 where the tool is on.
+  assert.throws(() => on(() => failed('gh: Not Found (HTTP 404)'), 'WRITE').alertTool('o/r'), /gh failed/);
+  assert.throws(() => on(() => failed('gh: Forbidden (HTTP 403)')).alertTool('o/r'), /gh failed/);
+  const nodes = [
+    { number: 1, dependabotUpdate: null },
+    { number: 2, dependabotUpdate: { error: { errorType: 'security_update_not_possible' }, pullRequest: null } },
+    { number: 3, dependabotUpdate: { error: null, pullRequest: { number: 9, state: 'CLOSED', closedAt: '2026-12-20T00:00:00Z' } } },
+  ];
+  assert.deepEqual(github(() => nodes.map((n) => JSON.stringify(n)).join('\n')).alertUpdates('o/r'), {
+    1: { error: null, pr: null },
+    2: { error: 'security_update_not_possible', pr: null },
+    3: { error: null, pr: { number: 9, state: 'closed', closedAt: '2026-12-20T00:00:00Z' } },
+  });
+});
+
 test('github repositorySettings: a 404 is a switch that is off for an admin alone, and what the login may not read is null', () => {
   const failed = (stderr) => { throw Object.assign(new Error('gh failed'), { stderr }); };
   const settings = (repository, rest) => github((args) => {

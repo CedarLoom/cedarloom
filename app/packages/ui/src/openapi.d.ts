@@ -9557,6 +9557,7 @@ export interface components {
           [key: string]: string[];
         } | null;
         activeHours: string | null;
+        waitHours: number | null;
         timezone: string | null;
         maxRunsPerWindow: {
           runs: number;
@@ -13538,6 +13539,7 @@ export interface components {
           [key: string]: string[];
         } | null;
         activeHours: string | null;
+        waitHours: number | null;
         timezone: string | null;
         maxRunsPerWindow: {
           runs: number;
