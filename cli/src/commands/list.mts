@@ -1,4 +1,4 @@
-// cedarloom list: the watcher's workers and scheduled runs.
+// cedarloom list: the watcher's workers.
 import { scan } from '../arguments.mts';
 import { command } from '../command.mts';
 import { type Job, row } from '../jobs.mts';
@@ -16,7 +16,7 @@ function list(json: boolean) {
 }
 
 export default command({
-  help: { order: 50, text: `  list [--json]                    the watcher's workers and scheduled runs, with each running one's usage and cap per metric` },
+  help: { order: 50, text: `  list [--json]                    the watcher's workers, with each running one's usage and cap per metric` },
   parse: (args) => ({ name: 'list', json: scan(args, { json: {} }, 'list [--json]').has('json') }),
   run(c) { list(c.json); },
 });

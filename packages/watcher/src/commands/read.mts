@@ -110,7 +110,7 @@ export function list() {
   const on = metricsOn();
   return jobs.filter((j) => !j.handled).map((j) => ({
     job: j.job, sessionProvider: j.sessionProvider, repo: j.repo, branch: j.branch, started: j.started,
-    ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }), ...(j.schedule ? { schedule: j.schedule } : {}),
+    ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }),
     ...(j.conflict ? { conflict: true } : {}), ...(j.review ? { review: true } : {}), ...(j.agent ? { agent: j.agent } : {}), ...(j.model ? { model: j.model } : {}), ...(j.effort ? { effort: j.effort } : {}),
     status: statusOf(j, jobs, takes),
     metrics: metricsOf(j, caps, jobs, on), ...timesOf(j, now), lastProgress: j.lastProgress ?? null, worktree: j.worktree ?? null, session: j.session ?? null,

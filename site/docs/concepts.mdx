@@ -139,6 +139,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | `cl:needs-human` | A label: the owner decides and merges. Until you answer or remove the label, the watcher starts follow-ups only for a merge conflict or a failed check. |
 | Maintain and backlog runs | An audit of a repository that changes nothing, once you switch its default trigger on: `maintain` on Mondays and `backlog` on Thursdays at 04:00 by default, or after 25 merges with `maintain-merges` and `backlog-merges`. It leaves one plan issue labelled `cl:needs-human`, whose items you accept. |
 | Triage run | Gives each open issue without a risk or priority label the missing one, once you switch its default trigger on: `triage` every day at 05:00, `triage-opened` when an issue opens. It starts no work and changes no text. `cedarloom triage` runs it by hand. |
+| Weekly analysis | Drafts up to three issues from this machine's mishaps for the repository it runs in, once you switch its default trigger `analyze` on (Saturday 04:00). The watcher files them for you to plan. |
 
 ### The watcher
 

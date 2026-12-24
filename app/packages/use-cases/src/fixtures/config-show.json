@@ -245,18 +245,7 @@
       "scopes": ["user"],
       "project": null,
       "offWins": false,
-      "parts": [
-        {
-          "key": "monitor.analyze",
-          "value": false,
-          "default": false,
-          "layer": "default",
-          "model": true,
-          "scopes": ["user"],
-          "project": null,
-          "offWins": false
-        }
-      ]
+      "parts": []
     },
     "schedules": {
       "key": null,
@@ -320,6 +309,16 @@
         },
         {
           "key": "flow.triggers.triage-opened.enabled",
+          "value": false,
+          "default": false,
+          "layer": "default",
+          "model": true,
+          "scopes": ["user", "owner", "local", "project"],
+          "project": "off-only",
+          "offWins": false
+        },
+        {
+          "key": "flow.triggers.analyze.enabled",
           "value": false,
           "default": false,
           "layer": "default",

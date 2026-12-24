@@ -51,7 +51,6 @@ export const ListedJobs = z.array(
     issue: z.int().optional(),
     pr: z.int().optional(),
     followUp: z.literal(true).optional(),
-    schedule: z.string().optional(),
     metrics: WatcherOverview.shape.inProgress.element.shape.metrics,
   }),
 );
@@ -59,10 +58,7 @@ export const ListedJobs = z.array(
 type ListedJob = z.infer<typeof ListedJobs>[number];
 
 // A listed job's kind, as cedarloom's overview names it.
-const kindOf = ({ schedule, followUp }: ListedJob): string => {
-  if (schedule) return 'scheduled';
-  return followUp ? 'follow-up' : 'worker';
-};
+const kindOf = ({ followUp }: ListedJob): string => (followUp ? 'follow-up' : 'worker');
 
 // A listed job as the overview's row, its numbers as cedarloom's overview gives them; list prints no titles.
 const overviewRow = (job: ListedJob): InProgress => ({
@@ -70,7 +66,6 @@ const overviewRow = (job: ListedJob): InProgress => ({
   repo: job.repo,
   numbers: [job.issue, job.pr].flatMap((n) => (n !== undefined && n > 0 ? [n] : [])),
   titles: [],
-  ...(job.schedule === undefined ? {} : { schedule: job.schedule }),
   sessionProvider: job.sessionProvider,
   started: job.started,
   status: job.status,
@@ -213,8 +208,7 @@ const SearchedPulls = z.array(
 const WATCHER_STATE = { status: ['status'], logs: ['logs', '-n', '20'], list: ['list'] } as const;
 
 /**
- * The watcher's status, its last 20 log lines or its workers and its weekly analysis (`cedarloom list`), as cedarloom printed
- * it; a status that warned shows with its warning.
+ * The watcher's status, its last 20 log lines or its workers (`cedarloom list`), as cedarloom printed it; a status that warned shows with its warning.
  */
 export const watcherState = async (exec: Exec, part: keyof typeof WATCHER_STATE): Promise<Opened<CommandOutput>> => {
   const done = await printed(exec, 'cedarloom', WATCHER_STATE[part], part === 'status');

@@ -3312,9 +3312,7 @@
             "Führt die Benchmark-Suiten aus, die Sie starten, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen."
           ],
           "kaizen": ["Reiht wiederkehrende Pannenursachen und legt Vorschlags-Issues dafür an."],
-          "monitor": [
-            "Führt den Nutzungsscan, Aufgaben-Tokens und tägliche Pannen-Detektoren aus. Die automatische wöchentliche Analyse braucht monitor.analyze."
-          ],
+          "monitor": ["Führt den Nutzungsscan, Aufgaben-Tokens und tägliche Pannen-Detektoren aus."],
           "schedules": [
             "Wiederkehrende Maintain- und Backlog-Prüfungen, die der Watcher nach Zeitplan oder nach Merges startet. Schalten Sie jeden Auslöser unten ein oder aus."
           ],
@@ -3362,9 +3360,6 @@
           "scoring_auto": [
             "Lässt den Watcher selbst Bewertungsdurchläufe starten, auf Nutzungsraum, den der nächste 7-Tage-Reset verfallen ließe. Standardmäßig aus; braucht judge; nur Ihre Benutzerkonfiguration setzt es."
           ],
-          "monitor_analyze": [
-            "Lässt den Watcher die wöchentliche Pannenanalyse für CedarLoom/cedarloom ausführen und Plan-Entwürfe anlegen. Standardmäßig aus; nur Ihre Benutzerkonfiguration setzt es."
-          ],
           "flow_triggers_alerts_enabled": [
             "Lässt den Watcher für jede behebbare Dependabot-Warnung selbst einen Fix-Lauf starten statt ein Owner-Issue anzulegen. Standardmäßig aus; braucht alerts."
           ],
@@ -3385,6 +3380,9 @@
           ],
           "flow_triggers_triage_opened_enabled": [
             "Versieht ein neues Ticket ohne Risiko- oder Prioritäts-Label beim Öffnen mit dem fehlenden Label (builtin/triage). Standardmäßig aus."
+          ],
+          "flow_triggers_analyze_enabled": [
+            "Führt die wöchentliche Analyse der Pannen dieses Rechners in diesem Repository aus (builtin/analyze, Sa 04:00); ihre Entwürfe legt der Watcher als Issues zum Planen an. Standardmäßig aus."
           ],
           "other": ["Lässt den Watcher die Läufe dieses Features selbst starten."]
         }

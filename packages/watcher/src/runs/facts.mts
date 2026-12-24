@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import type { OwnerPaths } from '@cedarloom/config/config';
 import { type Flow, type FlowStep, type Gate, GATE_FIELDS, type TransitionOutcome } from '@cedarloom/config/flow';
 import type { RunModels } from '@cedarloom/config/model-override';
+import { ANALYZE_FLOW } from '@cedarloom/config/triggers';
 import { blockedPaths } from '@cedarloom/contracts/owner-paths';
 import type { TriggerKind } from '@cedarloom/contracts/trigger-events';
 import { DECISION_FILE, type DecisionGroup, type DecisionRecord, type DecisionStart } from '@cedarloom/flow/decisions';
@@ -23,8 +24,9 @@ import { type Config, message, repositoryOf } from '../common.mts';
 import { refOf } from '../queue.mts';
 
 export const ISSUE_BODY = 'issue-body';
-// A step's drafts, its result's drafts list, which the end of a builtin/maintain run files (ended.mts flowEnded).
+// A step's drafts, its result's drafts list, which the end of a run of a DRAFT_FLOWS flow files (ended.mts flowEnded).
 export const DRAFTS = 'drafts';
+export const DRAFT_FLOWS: readonly (string | null)[] = ['builtin/maintain', ANALYZE_FLOW];
 // The other issues of a batch run, each with its title and body as the start read them.
 export const BATCH_ISSUES = 'batch-issues';
 // The kind of the record of a head the run's gates judged to stand by its verdicts (restand), named after that head.

@@ -136,7 +136,6 @@ const featuresIn = (layer: Layer, repo: string | null): FeatureStates => ({
       scopes: [...USER_SCOPE],
       project: null,
       effects: ['security'],
-      parts: [partOf('monitor.analyze', USER_SCOPE, null)],
     }),
     schedules: featOf({
       key: null,
@@ -212,7 +211,6 @@ describe('the scopes a feature part may use', () => {
     expect(partReason(states, { feature: 'judge', part: 'scoring.auto', scope: 'owner' })).toBe('user_only');
     expect(partReason(states, { feature: 'judge', part: 'scoring.auto', scope: 'local' })).toBe('user_only');
     expect(partReason(states, { feature: 'judge', part: 'scoring.auto', scope: 'project' })).toBe('user_only');
-    expect(partReason(states, { feature: 'monitor', part: 'monitor.analyze', scope: 'owner' })).toBe('user_only');
     expect(partRefusal(states, { feature: 'judge', part: 'merge.auto', scope: 'user', on: true })).toEqual({
       code: 'config.feature',
       params: { key: 'merge.auto' },

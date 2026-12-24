@@ -39,7 +39,6 @@
     "terminalCommand": "default",
     "worktreesBesideClone": "default",
     "levels": "default",
-    "scheduleHours": "default",
     "sessionHours": "default",
     "app": "default",
     "watch": "user",
@@ -48,7 +47,6 @@
     "priority": "default",
     "monitor.scripts": "default",
     "monitor.mishaps": "user",
-    "monitor.analyze": "user",
     "limits.maxWorkers": "user",
     "limits.maxOpenPullRequests": "user",
     "needsHuman": "user"
@@ -407,18 +405,7 @@
       "scopes": ["user"],
       "project": null,
       "offWins": false,
-      "parts": [
-        {
-          "key": "monitor.analyze",
-          "value": true,
-          "default": false,
-          "layer": "user",
-          "model": true,
-          "scopes": ["user"],
-          "project": null,
-          "offWins": false
-        }
-      ]
+      "parts": []
     },
     "schedules": {
       "key": null,
@@ -489,14 +476,23 @@
           "scopes": ["user", "owner", "local", "project"],
           "project": "off-only",
           "offWins": false
+        },
+        {
+          "key": "flow.triggers.analyze.enabled",
+          "value": true,
+          "default": false,
+          "layer": "user",
+          "model": true,
+          "scopes": ["user", "owner", "local", "project"],
+          "project": "off-only",
+          "offWins": false
         }
       ]
     }
   },
   "monitor": {
     "scripts": true,
-    "mishaps": true,
-    "analyze": true
+    "mishaps": true
   },
   "mode": "here",
   "merge": true,
@@ -549,7 +545,6 @@
   "terminalCommand": null,
   "containerEngine": "podman",
   "worktreesBesideClone": false,
-  "scheduleHours": 8,
   "sessionHours": 2,
   "app": { "stalePollMinutes": 10, "failedTaskHours": 24, "usageNearPoints": 5 },
   "resumeOnReply": true,

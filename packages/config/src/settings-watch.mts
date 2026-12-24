@@ -14,8 +14,6 @@ import { ABSOLUTE, bool, type Effect, entries, fields, GLOB, inCode, isObject, i
 const CLEANUP_TIME = '03:00';
 const LOG_DAYS = 90;
 const LOG_LEVEL: LogLevel = 'info';
-// The hours a scheduled run of the watcher runs before the watcher stops it.
-const SCHEDULE_HOURS = 8;
 // The hours a pull request with cl:session and no worker on it stays unchanged, or an issue claim goes without a heartbeat, before the watcher removes the label.
 const SESSION_HOURS = 2;
 // When the app's Home marks the watcher's last poll red (older than these minutes), a task that gave up red (within these hours)
@@ -43,7 +41,6 @@ export type WatchSettings = {
   maxNeedsOwner: number;
   // The window a pull request of merge grade medium merges in; false: at any hour.
   mergeHours: string | false;
-  scheduleHours: number;
   sessionHours: number;
   app: AppThresholds;
   priority: Priority | null;
@@ -182,7 +179,6 @@ export function resolveWatch({ user, repo, repoFile }: Layers): { settings: Watc
       maxOpenPullRequests: (user['maxOpenPullRequests'] as number | undefined) ?? HOST_OPEN,
       maxNeedsOwner: (user['maxNeedsOwner'] as number | undefined) ?? NEEDS_OWNER_MAX,
       mergeHours: (user['mergeHours'] as string | false | undefined) ?? false,
-      scheduleHours: (user['scheduleHours'] as number | undefined) ?? SCHEDULE_HOURS,
       sessionHours: (user['sessionHours'] as number | undefined) ?? SESSION_HOURS,
       app: Object.fromEntries(APP_KEYS.map((key) => [key, (user['app'] as Partial<AppThresholds> | undefined)?.[key] ?? APP_THRESHOLDS[key]])) as AppThresholds,
       priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
@@ -224,7 +220,6 @@ export function watchForms(d: WatchSettings): Record<string, Schema> {
     maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests per repository at which the watcher still starts a build.', d.maxOpenPullRequests),
     maxNeedsOwner: whole([1, MAX_OPEN], 'The open pull requests of the watcher\'s workers with the needs-human label at which no ready issue starts.', d.maxNeedsOwner),
     mergeHours: ruled(WINDOW, { anyOf: [{ const: false }, pattern(HOURS, 'The window, HH:MM-HH:MM.')], default: d.mergeHours, description: 'The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight. false: at any hour.' }),
-    scheduleHours: whole(RANGE.hours, 'The hours a scheduled run runs before the watcher stops it.', d.scheduleHours),
     sessionHours: whole(RANGE.hours, 'The hours a pull request with cl:session and no worker, or an issue claim without a heartbeat, keeps the label.', d.sessionHours),
     watch: fields({
       owners: inCode('each owner once, ignoring case', keyed(LOGIN, WATCH_OWNER, 'The owners whose repositories the watcher polls, by login.')),

@@ -24,11 +24,11 @@ import { type Event, type WaitCause } from '@cedarloom/shared/task-record';
 import { TOOK } from './merge/comments.mts';
 import { capStopped } from './watch.mts';
 import { type Text } from './records/pull-request.mts';
-import { isTaken, addLabel, append, CAPS, CHOICES, committedConfig, QUEUE, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
+import { isTaken, addLabel, append, CAPS, CHOICES, committedConfig, QUEUE, type Config, DIR, dropLabel, edited, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
 import { issueTrust } from './issue-trust.mts';
 import { hostedCandidates, type AnyCandidate } from './model-servers.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
-import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hoursOf, kindOf, leftOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, sandboxOf, workerArgs } from './starts.mts';
+import { accountArgs, admitted, capabilitiesOf, ended, endWaits, kindOf, leftOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, sandboxOf, workerArgs } from './starts.mts';
 import type { Limit } from '@cedarloom/contracts/session';
 import { sameRepo } from '@cedarloom/shared/repository';
 
@@ -203,20 +203,12 @@ export function setAside(job: Job, jobs: Job[], hours: number) {
   writeJobs(jobs);
   log(`${at}: worker ${job.job} set aside after ${hours} hours of waits (caps.waits); its worktree and branch stay, its slots are free`);
 }
-// Whether job is out of time at now: its active time (activeOf) reached its hours (hoursOf). A worker and a job that ended have no hours.
-export function late(job: Pick<Job, 'schedule' | 'handled' | 'stopped' | 'outOfTime' | 'ended' | 'started' | 'begun' | 'waited'>, now: number, scheduleHours: number): boolean {
-  if (job.handled || job.stopped) return false;
-  if (job.outOfTime) return true;
-  const hours = hoursOf(job, scheduleHours);
-  if (job.ended || hours === null) return false;
-  return activeOf(job, now) >= hours * HOUR;
-}
-// Whether worker job stalled at now, on any agent: it has stall minutes and a worktree, is no scheduled run, and runs (not stopped,
+// Whether worker job stalled at now, on any agent: it has stall minutes and a worktree, and runs (not stopped,
 // out of time, ended or waiting for an answer), and its progress read now (progressed) leaves its stall minutes of active time since
 // its last progress, else since its run's start (quietOf). A git read that fails is logged once per job.
 const unreadGit = new Set<string>();
 export function stalled(job: Job, now: number): boolean {
-  if (job.stall === undefined || !job.worktree || job.schedule !== undefined || job.handled || job.stopped || job.outOfTime || job.ended || waitsOn(job, 'owner')) return false;
+  if (job.stall === undefined || !job.worktree || job.handled || job.stopped || job.outOfTime || job.ended || waitsOn(job, 'owner')) return false;
   progressed(job, progressOf(job.worktree, (e) => {
     if (!unreadGit.has(job.job)) log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: progress read without git, its files' change times alone: ${message(e)}`, 'warn');
     unreadGit.add(job.job);
@@ -378,7 +370,7 @@ export function continueLimited(poll: Poll) {
       const now = Date.now();
       const next: Job = { ...job, job: out.job, first: job.first ?? job.job, sandbox: (job.sandbox ?? 'none') === 'none' ? 'none' : sandboxOf(job.sessionProvider, poll.cfg.sandbox), agent: c.agent, model: c.model, begun: new Date(now).toISOString(), waited: (job.waited ?? []).map((w) => ({ ...w })), version: VERSION };
       endWaits(next, now);
-      for (const k of ['limited', 'waitedOut', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used', 'session', 'account', 'stage', 'outOfTime', 'unended', 'capped', 'hours', 'stalled', 'roundGate', 'pauseSpent'] as const) delete next[k];
+      for (const k of ['limited', 'waitedOut', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used', 'session', 'account', 'stage', 'outOfTime', 'unended', 'capped', 'stalled', 'roundGate', 'pauseSpent'] as const) delete next[k];
       if (c.effort !== undefined) next.effort = c.effort;
       if (picked) next.account = picked.id;
       if (typeof out.worktree === 'string' && out.worktree) next.worktree = out.worktree;
@@ -504,7 +496,8 @@ export function uncapped(memory: Memory, jobs: Job[], caps: Caps) {
       const { needsHuman } = labelsOf(job.repo);
       if (capStopped(texts(job.repo, job.pr), memory.self, { labelled: last('labeled', needsHuman), unlabelled: last('unlabeled', needsHuman) }, job.started)) {
         unlabel(job.repo, job.pr, 'pull request');
-        log(`${job.repo}#${job.pr}: ${needsHuman} of its cap stop removed for ${uncap}`);
+        // Noted, as this key holds the pull request's own line: the poll then writes that line again, also where its text stayed the same.
+        note(memory, `${job.repo}#${job.pr}`, `${needsHuman} of its cap stop removed for ${uncap}`);
       }
     } catch (e) { note(memory, at, `not applied: ${message(e)}`, 'warn'); }
   }

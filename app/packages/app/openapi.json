@@ -1218,7 +1218,6 @@
                   "items": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
                 },
                 "titles": { "type": "array", "items": { "type": "string" } },
-                "schedule": { "type": "string" },
                 "sessionProvider": { "type": "string" },
                 "started": { "type": "string" },
                 "status": { "type": "string" },
@@ -2594,6 +2593,7 @@
                     {
                       "type": "string",
                       "enum": [
+                        "builtin/analyze",
                         "builtin/backlog",
                         "builtin/fix-pull-request",
                         "builtin/full",
@@ -2612,9 +2612,11 @@
                 "step": {
                   "type": "string",
                   "enum": [
-                    "groom",
+                    "collect",
+                    "analyze",
                     "done",
                     "failed",
+                    "groom",
                     "fix",
                     "checks",
                     "plan",
@@ -10074,7 +10076,6 @@
                   "items": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
                 },
                 "titles": { "type": "array", "items": { "type": "string" } },
-                "schedule": { "type": "string" },
                 "sessionProvider": { "type": "string" },
                 "started": { "type": "string" },
                 "status": { "type": "string" },
@@ -11488,6 +11489,7 @@
                     {
                       "type": "string",
                       "enum": [
+                        "builtin/analyze",
                         "builtin/backlog",
                         "builtin/fix-pull-request",
                         "builtin/full",
@@ -11506,9 +11508,11 @@
                 "step": {
                   "type": "string",
                   "enum": [
-                    "groom",
+                    "collect",
+                    "analyze",
                     "done",
                     "failed",
+                    "groom",
                     "fix",
                     "checks",
                     "plan",

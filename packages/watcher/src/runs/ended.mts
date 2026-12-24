@@ -1,6 +1,7 @@
 // What the end of a flow run does to its issue, pull request, alert or trigger, and the ends still to settle.
 import { levelAt } from '@cedarloom/config/config';
 import { CHAIN_GO_ON } from '@cedarloom/config/flow';
+import { ANALYZE_FLOW } from '@cedarloom/config/triggers';
 import { holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
 import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
 import { MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
@@ -9,11 +10,11 @@ import { type Handled, issueText } from '../alerts.mts';
 import { addLabel, ALERTS, askOf, comment, dropLabel, edited, labelsOf, log, message, ownRepository, readJson, repoConfig, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
 import { defaulted, headOf, ownerAnswer, ownerIssue, retryOnce, toOwner } from '../ends.mts';
 import { fenced, TOOK } from '../merge/comments.mts';
-import { filedPlan } from '../runs.mts';
+import { filedAnalysis, filedPlan } from '../runs.mts';
 import { labelRunOf, takenIn } from '../select/issue-reads.mts';
 import { redRunEnded } from '../select/red.mts';
 import { keptAt } from './end.mts';
-import { alertsOf, CANCELLED, issueHome, redOf, runDrafts } from './facts.mts';
+import { alertsOf, CANCELLED, DRAFT_FLOWS, issueHome, redOf, runDrafts } from './facts.mts';
 import { unreadyOf } from './scripts.mts';
 import { rewrittenNote } from './ticket.mts';
 import { triageNote } from './triage.mts';
@@ -21,21 +22,21 @@ import { triageNote } from './triage.mts';
 // The issue of a flow run, once the run ends (flow-runner.mts): it loses cl:session and the label that
 // started the run, the refine or shape label for a run that label started (labelRunOf, whatever its template) and else the ready label, and goes to the
 // owner unless the run ended done, merged or with proposals only. The comment names the run, whose journal says why: a reason can hold
-// this machine's paths. A done builtin/maintain run first files its drafts as its plan issue.
+// this machine's paths. A done builtin/maintain or builtin/analyze run first files its drafts.
 // again: a later poll's settlement of an end whose tracker call failed (settleFlowRuns). It takes no retry, as the first try settled that,
 // and posts no second owner comment where the first try posted it before its label failed.
 export function flowEnded(state: RunState, again = false) {
   const { repo, issue } = state;
   if (repo === null) return;
-  // A done builtin/maintain run's drafts go to the owner as its plan issue, as a scheduled maintain run's do; filed again, an item its
-  // open plan holds is skipped.
-  if (state.template === 'builtin/maintain' && state.outcome === 'done') {
-    // Drafts that cannot be read are read no better on a later poll: the end settles without a plan. A filing that fails on the
+  // A done builtin/maintain run's drafts go to the owner as its plan issue, a done builtin/analyze run's as issues to plan; filed again,
+  // an item its open plan holds, or a cause an open issue names, is skipped.
+  if (DRAFT_FLOWS.includes(state.template) && state.outcome === 'done') {
+    // Drafts that cannot be read are read no better on a later poll: the end settles with none filed. A filing that fails on the
     // tracker leaves the end unsettled, so a later poll files again.
     let drafts: unknown[] | null = null;
-    try { drafts = runDrafts(state); } catch (e) { log(`${repo} flow run ${state.runId}: its drafts not read, so no plan filed: ${message(e)}`, 'warn'); }
-    if (drafts !== null) try { log(`${repo} flow run ${state.runId}: ${filedPlan(repo, drafts)}`); } catch (e) {
-      log(`${repo} flow run ${state.runId}: its plan not filed, tried again next poll: ${message(e)}`, 'warn');
+    try { drafts = runDrafts(state); } catch (e) { log(`${repo} flow run ${state.runId}: its drafts not read, so none filed: ${message(e)}`, 'warn'); }
+    if (drafts !== null) try { log(`${repo} flow run ${state.runId}: ${(state.template === ANALYZE_FLOW ? filedAnalysis : filedPlan)(repo, drafts)}`); } catch (e) {
+      log(`${repo} flow run ${state.runId}: its drafts not filed, tried again next poll: ${message(e)}`, 'warn');
       if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${repo} flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
       return;
     }

@@ -7,12 +7,11 @@ const SAMPLE = 20;
 const BENCH_DEFAULTS = { suites: ['default'], k: 3, retainTrials: 100 };
 export const SUITE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 // The monitor's switches in the user config, with their defaults: scripts runs the usage scan, the task tokens, the session's
-// repository line and the watcher's daily mishap detectors; mishaps adds the mishap line to each session; analyze runs the watcher's
-// weekly analysis, which spends this machine's usage and files issues from its logs; context adds to the usage scan what fills each
-// session's context (the startup prompt, cache rewrites by cause, the largest tool results); issues files an issue in the analysis
-// repository for each health check that names a fix; otel makes workers send their OpenTelemetry events to the collector on this machine
+// repository line and the watcher's daily mishap detectors; mishaps adds the mishap line to each session; context adds to the usage scan what fills each
+// session's context (the startup prompt, cache rewrites by cause, the largest tool results); issues files an issue in the repository the
+// trigger analyze is on in for each health check that names a fix; otel makes workers send their OpenTelemetry events to the collector on this machine
 // (packages/monitor/src/otel.mts).
-const MONITOR = { scripts: true, mishaps: true, analyze: false, context: true, issues: false, otel: false };
+const MONITOR = { scripts: true, mishaps: true, context: true, issues: false, otel: false };
 /** Where otel's workers send and the collector listens: loopback only, on a port of CedarLoom's own, as 4318 may be another collector's. */
 export const OTEL_RECEIVER = '127.0.0.1:14318';
 // The days a flow point step runs without a hold before kaizen.mts --propose proposes its removal (kaizen.unusedFenceDays).

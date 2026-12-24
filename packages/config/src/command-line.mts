@@ -51,7 +51,7 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
     offWins: OFF_WINS.includes(key),
   });
   const triggerPart = (name: string) => partOf(`flow.triggers.${name}.enabled`, ALL_SCOPES, 'off-only');
-  const scheduleParts = ['maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened'].map(triggerPart);
+  const scheduleParts = ['maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened', 'analyze'].map(triggerPart);
   const featureDetails = {
     ...Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => {
       const scopes = 'userOnly' in f ? USER_SCOPE : f.model ? OWNER_SCOPES : ALL_SCOPES;
@@ -78,7 +78,7 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
       scopes: USER_SCOPE,
       project: null as ProjectRule,
       offWins: false,
-      parts: [partOf('monitor.analyze', USER_SCOPE, null)],
+      parts: [],
     },
     schedules: {
       key: null,
@@ -263,7 +263,6 @@ function main() {
   const servers = Object.entries(result.modelServers);
   console.log(`modelServers: ${servers.length ? servers.map(([id, ref]) => `${id} ${ref}`).join(', ') : 'none'}`);
   console.log(`worktreesBesideClone: ${result.worktreesBesideClone ? 'on' : 'off'}`);
-  console.log(`scheduleHours: ${result.scheduleHours}`);
   console.log(`sessionHours: ${result.sessionHours}`);
   console.log(`app: stalePollMinutes ${result.app.stalePollMinutes}, failedTaskHours ${result.app.failedTaskHours}, usageNearPoints ${result.app.usageNearPoints}`);
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);

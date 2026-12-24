@@ -512,7 +512,7 @@ test('default run triggers skip without change: backlog with no merge starts on 
   assert.equal(starts.length, 2);
 });
 
-test('background trigger holds: a schedule trigger starts nothing while a ready issue of its repository waits, another schedule or merges trigger\'s run there is open, the weekly analysis runs there, or its usage room is 30% or less', () => {
+test('background trigger holds: a schedule trigger starts nothing while a ready issue of its repository waits, another schedule or merges trigger\'s run there is open, or its usage room is 30% or less', () => {
   const daily = { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/implement-review' };
   const cfg = configure({ first: daily, second: daily });
   const p = poll();
@@ -526,10 +526,6 @@ test('background trigger holds: a schedule trigger starts nothing while a ready 
   const low = io([], { room: { fits: true, line: '', room: 30 } });
   fires('2026-12-20T11:06:00Z', low.io);
   assert.equal(low.starts.length, 0);
-  p.jobs.push({ job: 'a-1', sessionProvider: 'session/plain', repo: 'o/r', schedule: 'analyze', branch: 'cedarloom/analyze', started: '2026-12-20T11:00:00Z' });
-  fires('2026-12-20T11:06:30Z', quiet.io);
-  assert.equal(quiet.starts.length, 0);
-  p.jobs[0]!.handled = true;
   // With room, one of the two starts; the other waits for its run's end.
   fires('2026-12-20T11:07:00Z', quiet.io);
   assert.deepEqual(quiet.starts.map((s) => s.trigger!.name), ['first']);
@@ -538,6 +534,23 @@ test('background trigger holds: a schedule trigger starts nothing while a ready 
   endRun(quiet.starts[0]!.runId!, 'done');
   fires('2026-12-20T11:09:00Z', quiet.io);
   assert.deepEqual(quiet.starts.map((s) => s.trigger!.name), ['first', 'second']);
+});
+
+test('weekly analysis trigger: off it starts nothing; on for one repository it starts one run there at its time, none in another repository, and none again after a restart', () => {
+  const analyze = { enabled: true, at: 'Sat 04:00', timezone: 'UTC' };
+  const onFor = (repo: string) => { configure({}, { repos: { [repo]: { flow: { triggers: { analyze } } } } }); return resolveConfig({ project: null, repo: 'o/r' }); };
+  const run = io([]);
+  // 19 and 26 December 2026 are Saturdays. Each poll has a new memory, as after a restart.
+  const week = (cfg: Config, friday: string, saturday: string) => { for (const at of [`${friday}T12:00:00Z`, `${saturday}T03:59:00Z`, `${saturday}T04:01:00Z`, `${saturday}T04:06:00Z`]) fire(cfg, poll(), new Date(at), run.io); };
+  week(configure({}), '2026-12-18', '2026-12-19');
+  week(onFor('o/other'), '2026-12-18', '2026-12-19');
+  assert.equal(run.starts.length, 0);
+  week(onFor('o/r'), '2026-12-25', '2026-12-26');
+  assert.deepEqual(run.starts.map((s) => [s.repo, s.template, s.issue, s.trigger!.name, s.trigger!.dedupKey]), [['o/r', 'builtin/analyze', null, 'analyze', 'schedule:2026-12-26T04:00:00.000Z']]);
+  // Also once its run ended.
+  endRun(run.starts[0]!.runId!, 'done');
+  fire(onFor('o/r'), poll(), new Date('2026-12-26T05:00:00Z'), run.io);
+  assert.equal(run.starts.length, 1);
 });
 
 test('background room by risk: a schedule trigger without models checks room on its risk class\'s build candidates', () => {

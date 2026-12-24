@@ -26,7 +26,7 @@ import { changesOf, reviewStanding } from './changes.mts';
 import { checkDecisionChange, ensureDecisionRecord } from './decisions.mts';
 import { parseDraft, readDraftFile, RUN_DRAFT, runDraft, seedDraft, writesDraft } from './draft.mts';
 import { endFlowRun, stopFlowRun } from './end.mts';
-import { checkBodyOf, DRAFTS, type FlowHooks, flowWorktree, ISSUE_BODY, recordJson, RERUN_ASKED, runSandbox, runStart, TEXT, TEXT_MS, unbuilt } from './facts.mts';
+import { checkBodyOf, DRAFT_FLOWS, DRAFTS, type FlowHooks, flowWorktree, ISSUE_BODY, recordJson, RERUN_ASKED, runSandbox, runStart, TEXT, TEXT_MS, unbuilt } from './facts.mts';
 import { type AgentStep, agentStepsOf, type MergeTarget, mergeTargetsOf, type Place, placeFields, placeName, placeOf, placeSide, planStep, recordTargetHead, samePlace, stepRuns } from './places.mts';
 import { authors, looserThan, pickable, pickTemplate, planOf, runPlan } from './plan.mts';
 import { type Pictures, takePictures } from './pictures.mts';
@@ -344,8 +344,8 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
     try { checkDecisionChange(runId, latest, step.tree, job.flow.step, hooks, typeof s.result?.decisionChange === 'string' ? s.result.decisionChange : undefined); } catch (e) { [transition, reason] = ['fail', message(e).split('\n')[0] ?? 'decision change check failed']; }
   }
   if (again && transition === 'ok') transition = 'escalated';
-  // A builtin/maintain step's drafts are kept for the run's end, which files them; drafts that cannot be kept fail the step.
-  if (!broken && transition !== 'fail' && state.template === 'builtin/maintain') {
+  // The drafts of a DRAFT_FLOWS flow's step are kept for the run's end, which files them; drafts that cannot be kept fail the step.
+  if (!broken && transition !== 'fail' && DRAFT_FLOWS.includes(state.template)) {
     if (!Array.isArray(s.result?.drafts)) [transition, reason] = ['fail', 'its result has no drafts list'];
     else try { recordJson(runId, `drafts-${id}-${occurrence}.json`, DRAFTS, job.flow.step, s.result.drafts.slice(0, MAX_DRAFTS)); } catch (e) { [transition, reason] = ['fail', `its drafts were not kept: ${message(e).split('\n')[0] ?? ''}`]; }
   }
