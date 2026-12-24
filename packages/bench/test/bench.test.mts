@@ -1307,9 +1307,11 @@ test('bench settings: a configuration sets any setting of the user config but th
   // The settings go over the user config's, an object field by field.
   const user = { flow: { gates: { elevated: { fixRounds: 3 }, critical: { fixRounds: 3 } } } };
   assert.deepEqual(harness(read(settings), user, [], '').user, { flow: { gates: { elevated: { fixRounds: 1 }, critical: { fixRounds: 3 } } }, rules: { extra: '/rules.md' } });
-  for (const [path, refused] of [['features.guard', { features: { guard: false } }], ['sandbox', { sandbox: 'none' }], ['workerPermissionMode', { workerPermissionMode: 'bypassPermissions' }], ['watch', { watch: {} }], ['actions', { actions: { merge: 'never' } }], ['repos', { repos: {} }]] as const) {
+  for (const [path, refused] of [['features.guard', { features: { guard: false } }], ['sandbox', { sandbox: 'none' }], ['workerPermissionMode', { workerPermissionMode: 'bypassPermissions' }], ['watch', { watch: {} }], ['actions', { actions: { merge: 'never' } }], ['repos', { repos: {} }], ['maxWorkers', { maxWorkers: 2 }]] as const) {
     assert.throws(() => read(refused), new RegExp(`settings: ${path}: a bench takes it from your config alone`));
   }
+  assert.throws(() => read({ models: { '// why': 'x' } }), /comments/);
+  assert.throws(() => ready({ ...CLAUDE, settings: { rules: { extra: '/nowhere/rules.md' } } }), /its rules file cannot be read: ENOENT/);
   assert.throws(() => read({ flows: {} }), /settings: flows: unknown key/);
   assert.throws(() => read({ models: { review: 'frontier' } }, { review: { agent: 'claude', model: 'sonnet', effort: 'medium' } }), /models\.review is what review names/);
   // --set goes over a configuration's own settings, and configurations apart in their settings alone stay two.
