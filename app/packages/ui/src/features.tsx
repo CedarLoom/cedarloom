@@ -8,18 +8,24 @@ import {
   scopeRefusal,
 } from '@cedarloom/core';
 import { Box, Code, Group, Paper, Stack, Switch, Text } from '@mantine/core';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, use, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
+import { BackLink } from './back-link.tsx';
 import { StatusBadge } from './badge.tsx';
+import { CloneContext } from './config-clone.ts';
 import { ConfirmBox } from './confirm-box.tsx';
 import { useFeatureSwitch } from './feature-notice.tsx';
 import { type FeatureRow, featureGroups, needsSecurityConfirm } from './feature-rows.ts';
 import { WithFindings } from './findings.tsx';
 import { Failed, focused } from './load.tsx';
 import { text } from './message.ts';
+import { Overridden } from './overridden.tsx';
 import { useRequest } from './request.ts';
-import { ScopePick } from './scope-pick.tsx';
 import { Section } from './section.tsx';
+import { type Back, matches } from './setting-rows.ts';
+import { SettingSearch } from './setting-search.tsx';
+import { Ask, saveSetting, useSettingChange } from './settings-form.tsx';
 
 // The last completed change: its findings, count (to refocus on repeat changes) and whether focus should move to its line.
 type Changed = { feature: string; findings: FeatureSwitched['findings']; count: number; focus: boolean };
@@ -174,7 +180,7 @@ const useRowToggle = ({
   client: Api;
   row: FeatureRow;
   scope: ConfigScope;
-  onChanged: (data: FeatureSwitched, focus: boolean) => void;
+  onChanged: (data: Pick<FeatureSwitched, 'findings'>, focus: boolean) => void;
 }) => {
   const [confirming, setConfirming] = useState(false);
   const switchRef = useRef<HTMLInputElement>(null);
@@ -263,6 +269,7 @@ const PartItem = ({ client, feature, part, states, scope }: PartProps): ReactNod
           />
         </div>
       </div>
+      <Overridden settingKey={part.key} />
       <SwitchResult error={switching.error} busy={switching.sending} findings={changed?.findings}>
         <Text key={changed?.count} size="xs" c="dimmed">
           {text('ui.feature.part-on', { key: part.key, on: String(part.on) })}
@@ -288,92 +295,204 @@ const Parts = ({
     <PartItem key={part.key} client={client} feature={row.feature} part={part} states={states} scope={scope} />
   ));
 
-// One compact feature row: info on the left, Switch toggle on the right (when the feature itself switches), and inline
-// confirmation, status or error below.
+// The link that removes the feature's switch from the scope, after a confirmation where it affects security or merging.
+const FeatureReset = ({
+  client,
+  row: { feature, effects },
+  settingKey,
+  scope,
+  back,
+  made,
+}: {
+  client: Api;
+  row: FeatureRow;
+  settingKey: string;
+  scope: ConfigScope;
+  back: Back;
+  /** Runs once the switch is removed, as the link goes with it. */
+  made: () => void;
+}): ReactNode => {
+  const queries = useQueryClient();
+  const clone = use(CloneContext);
+  const field = { path: settingKey.split('.'), effects };
+  const { saving, asked, cancelled, start, send, cancel } = useSettingChange(
+    field,
+    (value) => saveSetting(client, queries, { path: field.path, scope, value }, clone),
+    made,
+  );
+  return (
+    <Stack gap="xs" align="flex-start" mt="xs">
+      {asked === null ? (
+        <BackLink
+          ref={cancelled ? focused : undefined}
+          name={feature}
+          back={back}
+          disabled={saving.sending}
+          onClick={() => start(null)}
+        />
+      ) : (
+        <Ask field={field} scope={scope} value={null} send={() => void send(null)} cancel={cancel} />
+      )}
+      {saving.error !== null && <Failed message={saving.error} focus />}
+    </Stack>
+  );
+};
+
+// What a feature is on the left, its switch on the right where it switches itself.
+const RowMain = ({
+  id,
+  row,
+  refusal,
+  busy,
+  switchRef,
+  toggle,
+}: {
+  id: string;
+  row: FeatureRow;
+  refusal: ReturnType<typeof scopeRefusal>;
+  busy: boolean;
+} & Pick<ReturnType<typeof useRowToggle>, 'switchRef' | 'toggle'>): ReactNode => {
+  const reasonId = `${id}-reason`;
+  return (
+    <div className="feature-row-main">
+      <RowInfo
+        id={id}
+        reasonId={reasonId}
+        name={row.feature}
+        row={row}
+        description={text('ui.settings.description', { feature: row.feature })}
+        refusal={refusal}
+      />
+      {row.key !== null && (
+        <div className="feature-row-control">
+          <Switch
+            ref={switchRef}
+            checked={row.on}
+            disabled={busy || refusal !== null}
+            aria-labelledby={id}
+            aria-describedby={refusal === null ? undefined : reasonId}
+            onChange={toggle}
+          />
+        </div>
+      )}
+    </div>
+  );
+};
+
+// One compact feature row, with the inline confirmation, status or error below.
 type ItemProps = {
   client: Api;
   row: FeatureRow;
   states: FeatureStates;
   scope: ConfigScope;
+  /** What applies without the scope's switch; null where it holds none. */
+  back: Back | null;
   changed: Changed | null;
-  onChanged: (data: FeatureSwitched, focus: boolean) => void;
+  onChanged: (data: Pick<FeatureSwitched, 'findings'>, focus: boolean) => void;
 };
-const FeatureItem = ({ client, row, states, scope, changed, onChanged }: ItemProps): ReactNode => {
+const FeatureItem = ({ client, row, states, scope, back, changed, onChanged }: ItemProps): ReactNode => {
   const { switchRef, toggle, ...footer } = useRowToggle({ client, row, scope, onChanged });
   const refusal = row.key === null ? null : scopeRefusal(states, row.feature, scope, !row.on);
   const id = `setting-${row.feature}`;
-  const reasonId = `${id}-reason`;
   const busy = footer.sending || footer.confirming;
 
   return (
     <div className="feature-row" role="group" aria-labelledby={id}>
-      <div className="feature-row-main">
-        <RowInfo
-          id={id}
-          reasonId={reasonId}
-          name={row.feature}
-          row={row}
-          description={text('ui.settings.description', { feature: row.feature })}
-          refusal={refusal}
-        />
-        {row.key !== null && (
-          <div className="feature-row-control">
-            <Switch
-              ref={switchRef}
-              checked={row.on}
-              disabled={busy || refusal !== null}
-              aria-labelledby={id}
-              aria-describedby={refusal === null ? undefined : reasonId}
-              onChange={toggle}
-            />
-          </div>
-        )}
-      </div>
+      <RowMain id={id} row={row} refusal={refusal} busy={busy} switchRef={switchRef} toggle={toggle} />
       {row.key !== null && (
         <RowFooter feature={row.feature} configKey={row.key} on={row.on} scope={scope} changed={changed} {...footer} />
+      )}
+      {row.key !== null && <Overridden settingKey={row.key} />}
+      {row.key !== null && back !== null && (
+        <FeatureReset
+          client={client}
+          row={row}
+          settingKey={row.key}
+          scope={scope}
+          back={back}
+          made={() => onChanged({ findings: [] }, true)}
+        />
       )}
       <Parts client={client} row={row} states={states} scope={scope} />
     </div>
   );
 };
 
+/** The features by area with a switch each, which writes to `scope`; `backOf` gives what applies without the switch of one that `scope` sets, else null. */
+export const FeatureGroups = ({
+  client,
+  states,
+  scope,
+  backOf,
+  query = '',
+}: {
+  client: Api;
+  states: FeatureStates;
+  scope: ConfigScope;
+  backOf?: (row: FeatureRow) => Back | null;
+  /** Only the features whose name, key or part holds it show. */
+  query?: string;
+}): ReactNode => {
+  const [changed, setChanged] = useState<Changed | null>(null);
+  const groups = featureGroups(states.features)
+    .map(({ area, rows }) => ({
+      area,
+      rows: rows.filter(({ feature, key, parts }) =>
+        matches(query, feature, key ?? '', ...parts.map((part) => part.key)),
+      ),
+    }))
+    .filter(({ rows }) => rows.length > 0);
+  if (groups.length === 0) return <Text c="dimmed">{text('ui.settings.no-matches')}</Text>;
+  return groups.map(({ area, rows }) => (
+    <Section key={area} title={text('ui.settings.area', { area })}>
+      <Paper withBorder radius="md" p={0}>
+        {rows.map((row) => (
+          <FeatureItem
+            key={`${scope}:${row.feature}`}
+            client={client}
+            row={row}
+            states={states}
+            scope={scope}
+            back={backOf?.(row) ?? null}
+            changed={changed?.feature === row.feature ? changed : null}
+            onChanged={({ findings }, focus) =>
+              setChanged((now) => ({ feature: row.feature, findings, count: (now?.count ?? 0) + 1, focus }))
+            }
+          />
+        ))}
+      </Paper>
+    </Section>
+  ));
+};
+
 /**
  * The Settings Features tab: compact rows with Switch toggles and one-line descriptions grouped by area, writing changes
- * through `cedarloom config set` in the chosen scope and asking for confirmation before turning off security-affecting
- * features.
+ * through `cedarloom config set` to the user config and asking for confirmation before turning off security-affecting
+ * features. `field` starts the search.
  */
-export const Features = ({ client, states }: { client: Api; states: FeatureStates }): ReactNode => {
-  const [scope, setScope] = useState<ConfigScope>('user');
-  const [changed, setChanged] = useState<Changed | null>(null);
-  const groups = featureGroups(states.features);
+export const Features = ({
+  client,
+  states,
+  field,
+}: {
+  client: Api;
+  states: FeatureStates;
+  field: string | undefined;
+}): ReactNode => {
+  const [query, setQuery] = useState(field ?? '');
   return (
     <Stack gap="lg">
-      <Stack gap="sm">
-        <Text>{text('ui.settings.intro')}</Text>
-        <ScopePick repo={states.repo} scope={scope} pick={setScope} />
-        <Text size="xs" c="dimmed">
-          {text('ui.settings.scope-note', { scope, file: states.user, repo: states.repo ?? '' })}
-        </Text>
-      </Stack>
-      {groups.map(({ area, rows }) => (
-        <Section key={area} title={text('ui.settings.area', { area })}>
-          <Paper withBorder radius="md" p={0}>
-            {rows.map((row) => (
-              <FeatureItem
-                key={`${scope}:${row.feature}`}
-                client={client}
-                row={row}
-                states={states}
-                scope={scope}
-                changed={changed?.feature === row.feature ? changed : null}
-                onChanged={({ findings }, focus) =>
-                  setChanged((now) => ({ feature: row.feature, findings, count: (now?.count ?? 0) + 1, focus }))
-                }
-              />
-            ))}
-          </Paper>
-        </Section>
-      ))}
+      <Text>{text('ui.settings.intro', { file: states.user })}</Text>
+      <SettingSearch query={query} search={setQuery} />
+      <FeatureGroups
+        client={client}
+        states={states}
+        scope="user"
+        backOf={({ feature, source }) =>
+          source === 'user' ? { origin: 'default', value: states.features[feature]?.default } : null
+        }
+        query={query}
+      />
     </Stack>
   );
 };

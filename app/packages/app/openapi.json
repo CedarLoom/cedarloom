@@ -691,7 +691,6 @@
                   "type": "string",
                   "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                 },
-                "openIssues": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
                 "release": {
                   "anyOf": [
                     {
@@ -723,27 +722,6 @@
                   ]
                 },
                 "defaultBranch": { "type": ["string", "null"] },
-                "latestMerged": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "number": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-                        "title": { "type": "string" },
-                        "author": { "type": ["string", "null"] },
-                        "merged": {
-                          "type": "string",
-                          "format": "date-time",
-                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                        },
-                        "url": { "type": "string", "format": "uri" }
-                      },
-                      "required": ["number", "title", "author", "merged", "url"],
-                      "additionalProperties": false
-                    },
-                    { "type": "null" }
-                  ]
-                },
                 "unreleased": {
                   "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
                 },
@@ -774,16 +752,7 @@
                   ]
                 }
               },
-              "required": [
-                "repo",
-                "openIssues",
-                "release",
-                "checks",
-                "defaultBranch",
-                "latestMerged",
-                "unreleased",
-                "clone"
-              ],
+              "required": ["repo", "release", "checks", "defaultBranch", "unreleased", "clone"],
               "additionalProperties": false
             }
           },
@@ -924,6 +893,152 @@
         },
         "required": ["repo", "workMode"],
         "additionalProperties": false
+      },
+      "EntryChangeInput": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          },
+          "setting": {
+            "type": "string",
+            "enum": [
+              "workMode",
+              "priority",
+              "needsHuman",
+              "actions",
+              "session",
+              "maxWorkers",
+              "maxOpenPullRequests",
+              "areas"
+            ]
+          },
+          "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
+        },
+        "required": ["repo", "setting", "value"],
+        "additionalProperties": false
+      },
+      "ProjectSettingsInput": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "workMode": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string", "enum": ["off", "watch", "fix", "build"] },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
+              "merge": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "boolean" },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
+              "priority": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string", "enum": ["high", "normal", "low"] },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
+              "needsHuman": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string" },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
+              "session": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string" },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
+              "maxWorkers": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
+              "maxOpenPullRequests": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
+              "areas": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "object",
+                    "propertyNames": { "type": "string" },
+                    "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
+                  },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
+              "flow.default": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string" },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
+              "flow.select": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema1" } },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              }
+            },
+            "required": [
+              "workMode",
+              "merge",
+              "priority",
+              "needsHuman",
+              "session",
+              "maxWorkers",
+              "maxOpenPullRequests",
+              "areas",
+              "flow.default",
+              "flow.select"
+            ]
+          }
+        },
+        "required": ["repo", "settings"]
       },
       "ReportInput": {
         "type": "object",
@@ -3580,86 +3695,6 @@
         },
         "required": ["weeks", "repos"]
       },
-      "CostJobsInput": {
-        "type": "object",
-        "properties": {
-          "rows": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "repo": {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-                },
-                "issue": {
-                  "anyOf": [
-                    { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-                    { "type": "null" }
-                  ]
-                },
-                "pr": {
-                  "anyOf": [
-                    { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-                    { "type": "null" }
-                  ]
-                },
-                "job": { "type": "string" },
-                "kind": { "type": "string" },
-                "agent": { "type": ["string", "null"] },
-                "start": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
-                "end": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
-                "outcome": { "type": ["string", "null"] },
-                "tokens": {
-                  "anyOf": [
-                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                    { "type": "null" }
-                  ]
-                },
-                "calls": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "failed": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                        "repeated": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
-                      },
-                      "required": ["failed", "repeated"]
-                    },
-                    { "type": "null" }
-                  ]
-                },
-                "taskOutcome": { "type": ["string", "null"] },
-                "taskScore": { "type": ["number", "null"] }
-              },
-              "required": [
-                "repo",
-                "issue",
-                "pr",
-                "job",
-                "kind",
-                "agent",
-                "start",
-                "end",
-                "outcome",
-                "tokens",
-                "calls",
-                "taskOutcome",
-                "taskScore"
-              ]
-            }
-          }
-        },
-        "required": ["rows"]
-      },
       "CostGroupsInput": {
         "type": "object",
         "properties": {
@@ -5574,6 +5609,12 @@
         "required": ["repo", "suite", "risk", "changes"],
         "additionalProperties": false
       },
+      "SavedInput": {
+        "type": "object",
+        "properties": { "saved": { "type": "boolean", "const": true } },
+        "required": ["saved"],
+        "additionalProperties": false
+      },
       "BenchStartedInput": {
         "type": "object",
         "properties": { "started": { "type": "boolean", "const": true } },
@@ -5856,7 +5897,7 @@
       "SettingsReadInput": {
         "type": "object",
         "properties": {
-          "schema": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
+          "schema": { "$ref": "#/components/schemas/__shared/$defs/schema2" },
           "values": {
             "type": "object",
             "properties": {
@@ -5887,11 +5928,148 @@
           "resolved": {
             "type": "object",
             "propertyNames": { "type": "string" },
-            "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+            "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema3" }
+          },
+          "inEffect": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema4" }
           },
           "repo": { "type": ["string", "null"] }
         },
-        "required": ["schema", "values", "hidden", "sources", "resolved", "repo"],
+        "required": ["schema", "values", "hidden", "sources", "resolved", "inEffect", "repo"],
+        "additionalProperties": false
+      },
+      "SettingOverridesInput": {
+        "type": "object",
+        "properties": {
+          "overrides": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "key": { "type": "string" }, "by": { "type": "array", "items": { "type": "string" } } },
+              "required": ["key", "by"],
+              "additionalProperties": false
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "artifact.unknown",
+                    "attention.check-failed",
+                    "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
+                    "attention.clear",
+                    "attention.health",
+                    "attention.job-capped",
+                    "attention.job-set-aside",
+                    "attention.owner-step",
+                    "attention.poll-stale",
+                    "attention.pull-needs-owner",
+                    "attention.round-long",
+                    "attention.task-gave-up",
+                    "attention.usage-near",
+                    "attention.verdict",
+                    "attention.watcher-restarted",
+                    "attention.watcher-stopped",
+                    "bench.no-suggestion",
+                    "bench.running",
+                    "bench.state-unreadable",
+                    "bench.truncated",
+                    "bench.unreadable",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.mismatch",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "command.failed",
+                    "command.missing",
+                    "command.partial",
+                    "command.shape",
+                    "command.stopped",
+                    "command.unreadable",
+                    "config.feature",
+                    "config.refused",
+                    "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
+                    "extension.action-size",
+                    "extension.action-unconfirmed",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
+                    "extension.commit-changed",
+                    "extension.confirm-id",
+                    "extension.data",
+                    "extension.grant-unknown",
+                    "extension.id-mismatch",
+                    "extension.installed",
+                    "extension.kind",
+                    "extension.not-installed",
+                    "extension.off",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
+                    "extension.runs-busy",
+                    "extension.setting-unknown",
+                    "extension.unapproved",
+                    "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
+                    "history.not-found",
+                    "history.not-revertable",
+                    "journal.unreadable",
+                    "node.version-unsupported",
+                    "project.clone-unknown",
+                    "run.streams-busy",
+                    "run.unknown",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
+                    "trigger.refused",
+                    "trigger.unknown"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["overrides", "findings"],
         "additionalProperties": false
       },
       "SettingSetInput": {
@@ -8799,46 +8977,18 @@
       "__shared": {
         "$defs": {
           "schema0": {
-            "type": "object",
-            "properties": {
-              "type": { "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] },
-              "enum": { "type": "array", "items": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] } },
-              "properties": {
+            "anyOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" },
+              { "type": "null" },
+              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema0" } },
+              {
                 "type": "object",
                 "propertyNames": { "type": "string" },
                 "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
-              },
-              "patternProperties": {
-                "type": "object",
-                "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
-              },
-              "required": { "type": "array", "items": { "type": "string" } },
-              "items": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
-              "default": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
-              "description": { "type": "string" },
-              "oneOf": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema0" } },
-              "anyOf": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema0" } },
-              "$ref": { "type": "string" },
-              "$defs": {
-                "type": "object",
-                "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
-              },
-              "x-scopes": {
-                "type": "array",
-                "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
-              },
-              "x-effect": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
-              "x-project": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
-              "x-on-only": { "type": "boolean" },
-              "minimum": { "type": "number" },
-              "maximum": { "type": "number" },
-              "minLength": { "type": "number" },
-              "pattern": { "type": "string" },
-              "writeOnly": { "type": "boolean" }
-            },
-            "additionalProperties": false
+              }
+            ]
           },
           "schema1": {
             "anyOf": [
@@ -8855,16 +9005,86 @@
             ]
           },
           "schema2": {
+            "type": "object",
+            "properties": {
+              "type": { "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] },
+              "enum": { "type": "array", "items": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] } },
+              "properties": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+              },
+              "patternProperties": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+              },
+              "required": { "type": "array", "items": { "type": "string" } },
+              "items": { "$ref": "#/components/schemas/__shared/$defs/schema2" },
+              "default": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
+              "description": { "type": "string" },
+              "oneOf": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema2" } },
+              "anyOf": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema2" } },
+              "$ref": { "type": "string" },
+              "$defs": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+              },
+              "x-scopes": {
+                "type": "array",
+                "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+              },
+              "x-effect": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
+              "x-project": { "$ref": "#/components/schemas/__shared/$defs/schema2" },
+              "x-on-only": { "type": "boolean" },
+              "minimum": { "type": "number" },
+              "maximum": { "type": "number" },
+              "minLength": { "type": "number" },
+              "pattern": { "type": "string" },
+              "writeOnly": { "type": "boolean" }
+            },
+            "additionalProperties": false
+          },
+          "schema3": {
             "anyOf": [
               { "type": "string" },
               { "type": "number" },
               { "type": "boolean" },
               { "type": "null" },
-              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema2" } },
+              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema3" } },
               {
                 "type": "object",
                 "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema3" }
+              }
+            ]
+          },
+          "schema4": {
+            "anyOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" },
+              { "type": "null" },
+              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema4" } },
+              {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema4" }
+              }
+            ]
+          },
+          "schema5": {
+            "anyOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" },
+              { "type": "null" },
+              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema5" } },
+              {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema5" }
               }
             ]
           }
@@ -9568,7 +9788,6 @@
                   "type": "string",
                   "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                 },
-                "openIssues": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
                 "release": {
                   "anyOf": [
                     {
@@ -9600,27 +9819,6 @@
                   ]
                 },
                 "defaultBranch": { "type": ["string", "null"] },
-                "latestMerged": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "number": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-                        "title": { "type": "string" },
-                        "author": { "type": ["string", "null"] },
-                        "merged": {
-                          "type": "string",
-                          "format": "date-time",
-                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                        },
-                        "url": { "type": "string", "format": "uri" }
-                      },
-                      "required": ["number", "title", "author", "merged", "url"],
-                      "additionalProperties": false
-                    },
-                    { "type": "null" }
-                  ]
-                },
                 "unreleased": {
                   "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
                 },
@@ -9651,16 +9849,7 @@
                   ]
                 }
               },
-              "required": [
-                "repo",
-                "openIssues",
-                "release",
-                "checks",
-                "defaultBranch",
-                "latestMerged",
-                "unreleased",
-                "clone"
-              ],
+              "required": ["repo", "release", "checks", "defaultBranch", "unreleased", "clone"],
               "additionalProperties": false
             }
           },
@@ -9800,6 +9989,164 @@
           "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] }
         },
         "required": ["repo", "workMode"],
+        "additionalProperties": false
+      },
+      "EntryChange": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          },
+          "setting": {
+            "type": "string",
+            "enum": [
+              "workMode",
+              "priority",
+              "needsHuman",
+              "actions",
+              "session",
+              "maxWorkers",
+              "maxOpenPullRequests",
+              "areas"
+            ]
+          },
+          "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
+        },
+        "required": ["repo", "setting", "value"],
+        "additionalProperties": false
+      },
+      "ProjectSettings": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "workMode": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string", "enum": ["off", "watch", "fix", "build"] },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
+              "merge": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "boolean" },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
+              "priority": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string", "enum": ["high", "normal", "low"] },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
+              "needsHuman": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string" },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
+              "session": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string" },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
+              "maxWorkers": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
+              "maxOpenPullRequests": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
+              "areas": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "object",
+                    "propertyNames": { "type": "string" },
+                    "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
+                  },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
+              "flow.default": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string" },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
+              "flow.select": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema1" } },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "workMode",
+              "merge",
+              "priority",
+              "needsHuman",
+              "session",
+              "maxWorkers",
+              "maxOpenPullRequests",
+              "areas",
+              "flow.default",
+              "flow.select"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": ["repo", "settings"],
         "additionalProperties": false
       },
       "Report": {
@@ -12543,89 +12890,6 @@
         "required": ["weeks", "repos"],
         "additionalProperties": false
       },
-      "CostJobs": {
-        "type": "object",
-        "properties": {
-          "rows": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "repo": {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-                },
-                "issue": {
-                  "anyOf": [
-                    { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-                    { "type": "null" }
-                  ]
-                },
-                "pr": {
-                  "anyOf": [
-                    { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-                    { "type": "null" }
-                  ]
-                },
-                "job": { "type": "string" },
-                "kind": { "type": "string" },
-                "agent": { "type": ["string", "null"] },
-                "start": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
-                "end": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
-                "outcome": { "type": ["string", "null"] },
-                "tokens": {
-                  "anyOf": [
-                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                    { "type": "null" }
-                  ]
-                },
-                "calls": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "failed": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                        "repeated": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
-                      },
-                      "required": ["failed", "repeated"],
-                      "additionalProperties": false
-                    },
-                    { "type": "null" }
-                  ]
-                },
-                "taskOutcome": { "type": ["string", "null"] },
-                "taskScore": { "type": ["number", "null"] }
-              },
-              "required": [
-                "repo",
-                "issue",
-                "pr",
-                "job",
-                "kind",
-                "agent",
-                "start",
-                "end",
-                "outcome",
-                "tokens",
-                "calls",
-                "taskOutcome",
-                "taskScore"
-              ],
-              "additionalProperties": false
-            }
-          }
-        },
-        "required": ["rows"],
-        "additionalProperties": false
-      },
       "CostGroups": {
         "type": "object",
         "properties": {
@@ -14610,6 +14874,12 @@
         "required": ["repo", "suite", "risk", "changes"],
         "additionalProperties": false
       },
+      "Saved": {
+        "type": "object",
+        "properties": { "saved": { "type": "boolean", "const": true } },
+        "required": ["saved"],
+        "additionalProperties": false
+      },
       "BenchStarted": {
         "type": "object",
         "properties": { "started": { "type": "boolean", "const": true } },
@@ -14894,29 +15164,29 @@
       "SettingsRead": {
         "type": "object",
         "properties": {
-          "schema": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
+          "schema": { "$ref": "#/components/schemas/__shared/$defs/schema2" },
           "values": {
             "type": "object",
             "properties": {
               "user": {
                 "type": "object",
                 "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema3" }
               },
               "owner": {
                 "type": "object",
                 "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema3" }
               },
               "local": {
                 "type": "object",
                 "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema3" }
               },
               "project": {
                 "type": "object",
                 "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema3" }
               }
             },
             "required": ["user", "owner", "local", "project"],
@@ -14941,11 +15211,148 @@
           "resolved": {
             "type": "object",
             "propertyNames": { "type": "string" },
-            "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+            "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema4" }
+          },
+          "inEffect": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema5" }
           },
           "repo": { "type": ["string", "null"] }
         },
-        "required": ["schema", "values", "hidden", "sources", "resolved", "repo"],
+        "required": ["schema", "values", "hidden", "sources", "resolved", "inEffect", "repo"],
+        "additionalProperties": false
+      },
+      "SettingOverrides": {
+        "type": "object",
+        "properties": {
+          "overrides": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "key": { "type": "string" }, "by": { "type": "array", "items": { "type": "string" } } },
+              "required": ["key", "by"],
+              "additionalProperties": false
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "artifact.unknown",
+                    "attention.check-failed",
+                    "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
+                    "attention.clear",
+                    "attention.health",
+                    "attention.job-capped",
+                    "attention.job-set-aside",
+                    "attention.owner-step",
+                    "attention.poll-stale",
+                    "attention.pull-needs-owner",
+                    "attention.round-long",
+                    "attention.task-gave-up",
+                    "attention.usage-near",
+                    "attention.verdict",
+                    "attention.watcher-restarted",
+                    "attention.watcher-stopped",
+                    "bench.no-suggestion",
+                    "bench.running",
+                    "bench.state-unreadable",
+                    "bench.truncated",
+                    "bench.unreadable",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.mismatch",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "command.failed",
+                    "command.missing",
+                    "command.partial",
+                    "command.shape",
+                    "command.stopped",
+                    "command.unreadable",
+                    "config.feature",
+                    "config.refused",
+                    "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
+                    "extension.action-size",
+                    "extension.action-unconfirmed",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
+                    "extension.commit-changed",
+                    "extension.confirm-id",
+                    "extension.data",
+                    "extension.grant-unknown",
+                    "extension.id-mismatch",
+                    "extension.installed",
+                    "extension.kind",
+                    "extension.not-installed",
+                    "extension.off",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
+                    "extension.runs-busy",
+                    "extension.setting-unknown",
+                    "extension.unapproved",
+                    "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
+                    "history.not-found",
+                    "history.not-revertable",
+                    "journal.unreadable",
+                    "node.version-unsupported",
+                    "project.clone-unknown",
+                    "run.streams-busy",
+                    "run.unknown",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
+                    "trigger.refused",
+                    "trigger.unknown"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["overrides", "findings"],
         "additionalProperties": false
       },
       "SettingSet": {
@@ -18004,18 +18411,6 @@
     },
     "/api/config": {
       "get": {
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-            },
-            "in": "query",
-            "name": "clone",
-            "required": false,
-            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
-          }
-        ],
         "responses": {
           "200": {
             "description": "Default Response",
@@ -19042,6 +19437,57 @@
         }
       }
     },
+    "/api/projects/settings": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "repo",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProjectSettings" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/projects/setting": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EntryChangeInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Saved" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
     "/api/queue": {
       "get": {
         "responses": {
@@ -19424,32 +19870,6 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MergeCosts" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
-    "/api/cost/jobs": {
-      "get": {
-        "parameters": [
-          {
-            "schema": { "type": "string", "enum": ["7d", "30d", "90d"] },
-            "in": "query",
-            "name": "since",
-            "required": true
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CostJobs" } } }
           },
           "4XX": {
             "description": "Default Response",
@@ -20717,6 +21137,24 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SettingsRead" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/settings/overrides": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SettingOverrides" } } }
           },
           "4XX": {
             "description": "Default Response",

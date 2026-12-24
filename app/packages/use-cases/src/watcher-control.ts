@@ -2,6 +2,7 @@ import {
   GitHubRepo,
   type CommandOutput,
   type CapChange,
+  type EntryChange,
   type HoldChange,
   type ModelChange,
   ModelChoices,
@@ -13,6 +14,7 @@ import {
   type MarkAction,
   type NeedsOwner,
   OwnerSteps,
+  ProjectSettings,
   type ProjectStates,
   PullList,
   PullView,
@@ -25,10 +27,12 @@ import {
   WatcherOverview,
   WatcherRuns,
   WorkMode,
+  valueRefusal,
 } from '@cedarloom/core';
 import { z } from 'zod';
 import { type Exec, stoppedEarly } from './command-runner.ts';
 import type { Opened } from './opened.ts';
+import { configSet } from './settings.ts';
 import { printed, document, whole, partial } from './command-output.ts';
 
 // `local` reads what the watcher's last poll and the other files of this machine hold, without GitHub.
@@ -250,10 +254,8 @@ export const needsOwner = async (exec: Exec, owners: readonly string[]): Promise
 
 // The fields of one repository that the projects read asks GitHub for, once, so each repository adds only its alias.
 const PROJECT_FIELDS =
-  'fragment P on Repository { issues(states: OPEN) { totalCount } latestRelease { tagName publishedAt url } ' +
+  'fragment P on Repository { latestRelease { tagName publishedAt url } ' +
   'defaultBranchRef { name target { ... on Commit { statusCheckRollup { state } } } } ' +
-  'pullRequests(states: MERGED, first: 30, orderBy: {field: UPDATED_AT, direction: DESC}) ' +
-  '{ nodes { number title url mergedAt baseRefName author { login } } } ' +
   // The newest tags, compared with the default branch's head: the commits since the latest release's tag among them.
   'refs(refPrefix: "refs/tags/", first: 10, orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) ' +
   '{ nodes { name compare(headRef: "HEAD") { aheadBy } } } }';
@@ -264,7 +266,6 @@ const ProjectsRead = z.object({
     z.string(),
     z
       .object({
-        issues: z.object({ totalCount: z.int().nonnegative() }),
         latestRelease: z
           .object({
             tagName: z.string(),
@@ -278,18 +279,6 @@ const ProjectsRead = z.object({
             target: z.object({ statusCheckRollup: z.object({ state: CheckState }).nullable().optional() }).nullable(),
           })
           .nullable(),
-        pullRequests: z.object({
-          nodes: z.array(
-            z.object({
-              number: z.int().positive(),
-              title: z.string(),
-              url: z.url({ protocol: /^https$/ }),
-              mergedAt: z.iso.datetime(),
-              baseRefName: z.string(),
-              author: z.object({ login: z.string() }).nullable(),
-            }),
-          ),
-        }),
         refs: z.object({
           nodes: z.array(
             z.object({ name: z.string(), compare: z.object({ aheadBy: z.int().nonnegative() }).nullable() }),
@@ -302,15 +291,6 @@ const ProjectsRead = z.object({
 
 type Found = NonNullable<z.infer<typeof ProjectsRead>['data'][string]>;
 
-// The latest pull request merged into the default branch among the 30 last updated; null when none of them is.
-const latestMergedOf = (found: Found): ProjectStates['projects'][number]['latestMerged'] => {
-  const onDefault = found.pullRequests.nodes.filter((pull) => pull.baseRefName === found.defaultBranchRef?.name);
-  const latest = onDefault.toSorted((a, b) => b.mergedAt.localeCompare(a.mergedAt))[0];
-  if (latest === undefined) return null;
-  const { number, title, url, mergedAt, author } = latest;
-  return { number, title, author: author?.login ?? null, merged: mergedAt, url };
-};
-
 // The commits since the latest release's tag, where it is among the newest tags read.
 const unreleasedOf = (found: Found): number | null =>
   found.refs.nodes.find((tag) => tag.name === found.latestRelease?.tagName)?.compare?.aheadBy ?? null;
@@ -321,14 +301,12 @@ const projectOf = async (
   found: Found,
   clone: Exec | undefined,
 ): Promise<ProjectStates['projects'][number]> => {
-  const { issues, latestRelease: release, defaultBranchRef: branch } = found;
+  const { latestRelease: release, defaultBranchRef: branch } = found;
   return {
     repo,
-    openIssues: issues.totalCount,
     release: release === null ? null : { tag: release.tagName, published: release.publishedAt, url: release.url },
     checks: branch?.target?.statusCheckRollup?.state ?? null,
     defaultBranch: branch?.name ?? null,
-    latestMerged: latestMergedOf(found),
     unreleased: unreleasedOf(found),
     clone: clone === undefined ? null : await cloneState(clone),
   };
@@ -421,3 +399,28 @@ export const watcherCommand = (
   exec: Exec,
   command: readonly ['poll'] | readonly ['mode', string, WorkMode],
 ): Promise<Opened<string>> => printed(exec, 'cedarloom', command);
+
+/** A watched repository's settings, each with its config layer and key, from `cedarloom project`. */
+export const projectSettings = (exec: Exec, repo: string): Promise<Opened<ProjectSettings>> =>
+  whole(exec, 'cedarloom', ['project', repo, '--json'], ProjectSettings);
+
+/**
+ * Sets a setting of a watched repository's own `watch` entry in the user config, or removes it with null, beside the
+ * workMode key `cedarloom project` names. A needsHuman of the whole user config overrides every
+ * entry's, so an entry's own is refused under one.
+ */
+export const entrySet = async (exec: Exec, { repo, setting, value }: EntryChange): Promise<Opened<null>> => {
+  const before = await projectSettings(exec, repo);
+  if (!before.ok) return before;
+  const { workMode, needsHuman } = before.value.settings;
+  const path = [...workMode.key.slice(0, -1), setting];
+  const key = path.join('.');
+  if (setting === 'needsHuman' && value !== null && needsHuman.key[0] !== 'watch')
+    return {
+      ok: false,
+      refusal: { code: 'config.scope', params: { key, scope: 'local', reason: 'overridden', layer: 'user' } },
+    };
+  const tooLong = valueRefusal({ path, value });
+  if (tooLong !== null) return { ok: false, refusal: tooLong };
+  return configSet(exec, 'user', key, JSON.stringify(value));
+};
