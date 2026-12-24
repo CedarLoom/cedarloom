@@ -1124,6 +1124,20 @@ test('batch ready check: a batch of two ready issues passes, and one whose secon
   assert.equal(bad.reason, 'o/r#2: size: no Size line, not S, M or L; done[0]: no Check: with the command in a code span');
 });
 
+test('batch stale work: a ticket done elsewhere leaves its batch, and the others get their ready label back, at the stale check and before the pull request', async () => {
+  template('stale-first', 'stale', [{ id: 'stale', kind: 'script', script: 'stale-check', writeAccess: 'read-only', transitions: { ok: 'look', rejected: 'stopped', fail: 'failed' } }, skillStep('look', 'read-only', 'done'), end('done', 'done'), end('stopped', 'stopped'), end('failed', 'failed')]);
+  const body = '**Goal:** Build it.\n', ticket = [' n=2', { data: { repository: { issue: { state: 'CLOSED', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } }];
+  for (const id of ['stale-first', 'checks']) {
+    const run = loose(id, { taskKeys: ['o/r#1', 'o/r#2'], batch: { issues: [{ number: 2, title: 'Second', body }], hardFiles: 100 } });
+    run.forge({ answers: [ticket] });
+    const { outcome, pr } = await advanceFlowRun(run.runId, { ended: flowEnded });
+    assert.deepEqual([outcome, pr], ['stopped', null], id);
+    const sent = readFileSync(join(root, 'gh.log'), 'utf8'), ready = (n: number) => sent.includes(`api -X POST repos/o/r/issues/${n}/labels -f labels[]=cl:ready-for-agent`);
+    assert.deepEqual([ready(1), ready(2)], [true, false], sent);
+    console.log(sent);
+  }
+});
+
 // An Implement run of a routine issue whose build, on model, ended with a changed CODEOWNERS file, which is critical.
 const builtPlain = async (t: TestContext, model: string) => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');

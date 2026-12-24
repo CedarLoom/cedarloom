@@ -14,7 +14,7 @@ import { labelRunOf, takenIn } from '../select/issue-reads.mts';
 import { redRunEnded } from '../select/red.mts';
 import { keptAt } from './end.mts';
 import { alertsOf, CANCELLED, issueHome, redOf, runDrafts } from './facts.mts';
-import { unreadyOf } from './scripts.mts';
+import { staleOf, unreadyOf } from './scripts.mts';
 import { rewrittenNote } from './ticket.mts';
 import { triageNote } from './triage.mts';
 
@@ -97,14 +97,15 @@ export function flowEnded(state: RunState, again = false) {
       return;
     }
     // Each issue of a batch run settles as the run's own: a failed run gives every one of them to the owner. Where its ready check refused
-    // some, only those go to the owner: the others get back the ready label their claim took, and start again alone or in another batch.
-    const unready = unreadyOf(state);
+    // some, or its stale check found the work of some done elsewhere, only those settle so: the others get back the ready label their claim
+    // took, and start again alone or in another batch.
+    const unready = unreadyOf(state), left = unready ?? staleOf(state);
     for (const n of [issue, ...(state.batch?.issues ?? [])]) {
-      const problems = unready?.get(n);
-      if (unready && !problems) addLabel(home, n, 'issue', ready);
+      const problems = unready?.get(n), stays = left !== null && !left.has(n);
+      if (stays) addLabel(home, n, 'issue', ready);
       dropLabel(home, n, 'issue', labelsOf(home).session);
-      if (unready && !problems) {
-        log(`${home}#${n}: flow run ${state.runId} ended as another issue of its batch is not ready, so it can start again without it`);
+      if (stays) {
+        log(`${home}#${n}: flow run ${state.runId} ended as another issue of its batch is ${unready ? 'not ready' : 'done elsewhere'}, so it can start again without it`);
         continue;
       }
       if (state.tracker === null) dropLabel(home, n, 'issue', label);
