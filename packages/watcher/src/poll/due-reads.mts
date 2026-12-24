@@ -1,8 +1,9 @@
 // The reads of a polled repository that are due after its pull requests: chains, issues, triggers, plans, reverts, analysis and alerts.
 import { inScope } from '@cedarloom/config/config';
+import { checkStates } from '@cedarloom/config/merge';
 import { inActiveHours, triggerState } from '@cedarloom/config/triggers';
 import { budget } from '@cedarloom/providers/registry';
-import { log, message, note, noteHeld } from '../common.mts';
+import { headChecks, log, message, note, noteHeld, repositoryOf } from '../common.mts';
 import { pollDequeued } from '../dequeue.mts';
 import { chose } from '../ends.mts';
 import { pollIssues, pollLabelRuns, releaseStaleClaims } from '../issues.mts';
@@ -57,5 +58,24 @@ export function pollDue(r: RepoPoll) {
   if (configRead) try { pollAnalyze(repo, clone, base, cfg, poll); } catch (e) { note(poll, `${repo} analyze run`, message(e), 'error'); }
   // Failed scheduled and deploy runs on the default branch, every 10 minutes, with alerts on or off and in a paused repository too.
   if (alertsDue) try { pollWorkflows(repo, base, poll); } catch (e) { note(poll, `${repo} workflow runs`, message(e), 'error'); }
-  if (cfg.alerts.enabled && alertsDue) pollAlerts(repo, clone, base, prs, cfg, poll, paused);
+  if (cfg.alerts.enabled && alertsDue) pollAlerts(repo, clone, base, prs, (n) => failing(r, n), cfg, poll, paused);
+}
+// The red checks of the newest commit of open pull request n that its base branch requires, or each red one where it requires none by
+// name. A check bound to an app counts from that app, or as a commit status, which names none (branch-check.mts checkPull). All of its checks,
+// as the list holds the first 100 alone. What was not read counts as none failed.
+function failing({ repo, poll, prs, rulesOf }: RepoPoll, n: number): string[] {
+  const pr = prs.find((p) => p.number === n);
+  const unread = (why: string) => { note(poll, `${repo}#${n} required checks`, `not read, taken as not failed: ${why}`, 'warn'); return []; };
+  if (!pr) return unread('it is not among the open pull requests read');
+  try {
+    const all = headChecks(repo, pr.headRefOid, repositoryOf(repo).commitChecks(repo, pr.headRefOid));
+    const red = (checks: typeof all) => checkStates(checks).filter((c) => c.state === 'red').map((c) => c.name);
+    const any = red(all);
+    if (!any.length) return any;
+    const { requiredChecks, bound } = rulesOf(pr.baseRefName);
+    return requiredChecks.length ? red(all.filter((c) => {
+      const apps = bound.filter((b) => b.check === c.name).map((b) => b.app);
+      return requiredChecks.includes(c.name) && (!apps.length || (c.appId === undefined ? c.workflow === null : apps.includes(c.appId)));
+    })) : any;
+  } catch (e) { return unread(message(e)); }
 }

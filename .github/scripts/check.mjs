@@ -34,6 +34,7 @@ const noFile = pathspec => ({ argv: [GIT, 'ls-files', '--error-unmatch', '--', p
 export const TEST_DIRS = {
   plugin: [
     ...readdirSync(join(root, 'packages')).map(p => `packages/${p}/test`),
+    ...readdirSync(join(root, 'extensions')).map(p => `extensions/${p}/test`),
     ...readdirSync(join(root, 'plugins')).map(p => `plugins/${p}/test`),
   ],
   cli: ['cli/test'],
@@ -68,13 +69,13 @@ const GROUPS = {
     // CI and the dev container install the pnpm that ci/tools/package-lock.json pins by hash; packageManager in package.json, which Dependabot reads, names the same one.
     ['pnpm version', [node('-e', "const r = p => require('./' + p); if (r('package.json').packageManager !== 'pnpm@' + r('ci/tools/package.json').dependencies.pnpm) { console.error('packageManager in package.json and pnpm in ci/tools/package.json differ'); process.exit(1); }")]],
     // tsc type-checks the .mts sources Node runs as they are (noEmit), Oxlint lints the packages, the plugin's .mts sources, the CLI and
-    // these scripts by oxlint.config.mts; a script of the packages, the plugin and the CLI is a .mts, never a .mjs; every tsconfig is strict, with
+    // these scripts by oxlint.config.mts; a script of the packages, the extensions, the plugin and the CLI is a .mts, never a .mjs; every tsconfig is strict, with
     // noUncheckedIndexedAccess, noImplicitOverride and noFallthroughCasesInSwitch (tsconfig-check.mjs). Each package's tests have a
     // tsconfig.json of their own.
     ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'),
-      ...readdirSync(join(root, 'packages'), { withFileTypes: true }).filter(p => p.isDirectory()).map(p => node('node_modules/typescript/bin/tsc', '-p', `packages/${p.name}/test`)),
+      ...['packages', 'extensions'].flatMap(d => readdirSync(join(root, d), { withFileTypes: true }).filter(p => p.isDirectory()).map(p => node('node_modules/typescript/bin/tsc', '-p', `${d}/${p.name}/test`))),
       ...['plugins/cedarloom/test', 'cli/test'].map(d => node('node_modules/typescript/bin/tsc', '-p', d)),
-      ['pnpm', 'exec', 'oxlint', 'packages', 'plugins', 'cli', '.github/scripts'], ...['packages', 'plugins', 'cli'].map(d => noFile(`${d}/*.mjs`)), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
+      ['pnpm', 'exec', 'oxlint', 'packages', 'extensions', 'plugins', 'cli', '.github/scripts'], ...['packages', 'extensions', 'plugins', 'cli'].map(d => noFile(`${d}/*.mjs`)), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
     // The release's bundle of the plugin's pinned packages builds from the lockfile (plugin-bundle.mjs), and so does each host's plugin (build.mjs); both need the install above and the esbuild of ci/tools. No source branch holds them.
     ['Plugin bundle', [node('--test', '.github/scripts/plugin-bundle.test.mjs'), node('--test', '.github/scripts/host-bundles.test.mjs'), noMatch('.', [], [':(glob)plugins/*/node_modules/**', ':(glob)dist/**'])]],
     // Own skills: front matter, name, quoted description, link targets, Codex policy; then the instruction lint every

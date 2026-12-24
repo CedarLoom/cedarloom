@@ -241,6 +241,22 @@ test('github branchRules classic protection: its rules join the rulesets, its ch
   assert.throws(() => read({}, refused('Server Error (HTTP 500)')), /HTTP 500/);
 });
 
+test('github branchRules: a read with the answers of an earlier one asks by their ETags, and an unchanged answer counts again', () => {
+  const sent = [];
+  const answer = (args) => {
+    const path = args.find((a) => a.startsWith('repos/')), etag = args.find((a) => a.startsWith('If-None-Match: '));
+    sent.push(etag);
+    if (etag) throw Object.assign(new Error('gh'), { stdout: 'HTTP/2.0 304 Not Modified\r\n\r\n', stderr: '' });
+    const items = path.includes('/rules/branches/') ? [{ type: 'required_signatures' }] : [{ protected: false, checks: {} }];
+    return `HTTP/2.0 200 OK\r\nEtag: W/"${path.includes('/rules/') ? 'rules' : 'branch'}"\r\n\r\n1\n${items.map((i) => JSON.stringify(i)).join('\n')}\n`;
+  };
+  const etags = new Map();
+  assert.equal(github(answer).branchRules('o/etag', 'main', etags).signedCommits, true);
+  // Another process starts with what the first one kept.
+  assert.equal(github(answer).branchRules('o/etag', 'main', new Map(etags)).signedCommits, true);
+  assert.deepEqual(sent, [undefined, undefined, 'If-None-Match: W/"rules"', 'If-None-Match: W/"branch"']);
+});
+
 test('github branchRules: a push rule with files it lets through is named as one without a field, so no check blocks those files', () => {
   const rule = (ignored) => rulesHost({ 'repos/o/r/rules/branches/main': [{ type: 'file_path_restriction', parameters: { restricted_file_paths: ['**/*.jar'], ignored_file_paths: ignored } }], 'repos/o/r/branches/main': { protected: false, checks: {} } }).branchRules('o/r', 'main');
   const some = rule(['**/gradle/wrapper/*.jar']), none = rule([]);
@@ -359,6 +375,26 @@ test('github origins: issues and pull requests in one request; one that is gone 
   assert.deepEqual([...read], [[1, shown('ada', false)], [2, shown('renovate[bot]', true)], [3, shown(null, false)]]);
   assert.equal(calls.length, 1);
   assert.throws(() => githubIssues(() => { throw Object.assign(new Error('gh'), { status: 1, stderr: 'gh: HTTP 502', stdout: '' }); }).origins('o/r', [1]), /HTTP 502/);
+});
+
+test('github alert fixes: Dependabot is on, or off where it is paused, disabled or a 404 answers an admin, and any other failed read throws; what it did for each open alert', () => {
+  const failed = (text) => { throw Object.assign(new Error('gh failed'), { stderr: text }); };
+  const on = (answer, permission = 'ADMIN') => github((args) => (args[0] === 'repo' ? `${permission}\n` : args[1] === 'repos/o/r/automated-security-fixes' ? answer() : failed('HTTP 500')));
+  for (const [answer, tool] of [['{"enabled":true,"paused":false}', 'on'], ['{"enabled":true,"paused":true}', 'off'], ['{"enabled":false,"paused":false}', 'off']]) assert.equal(on(() => answer).alertTool('o/r'), tool, answer);
+  assert.equal(on(() => failed('gh: Not Found (HTTP 404)')).alertTool('o/r'), 'off');
+  // One who is no admin gets the same 404 where the tool is on.
+  assert.throws(() => on(() => failed('gh: Not Found (HTTP 404)'), 'WRITE').alertTool('o/r'), /gh failed/);
+  assert.throws(() => on(() => failed('gh: Forbidden (HTTP 403)')).alertTool('o/r'), /gh failed/);
+  const nodes = [
+    { number: 1, dependabotUpdate: null },
+    { number: 2, dependabotUpdate: { error: { errorType: 'security_update_not_possible' }, pullRequest: null } },
+    { number: 3, dependabotUpdate: { error: null, pullRequest: { number: 9, state: 'CLOSED', closedAt: '2026-12-20T00:00:00Z' } } },
+  ];
+  assert.deepEqual(github(() => nodes.map((n) => JSON.stringify(n)).join('\n')).alertUpdates('o/r'), {
+    1: { error: null, pr: null },
+    2: { error: 'security_update_not_possible', pr: null },
+    3: { error: null, pr: { number: 9, state: 'closed', closedAt: '2026-12-20T00:00:00Z' } },
+  });
 });
 
 test('github repositorySettings: a 404 is a switch that is off for an admin alone, and what the login may not read is null', () => {

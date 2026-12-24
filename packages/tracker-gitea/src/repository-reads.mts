@@ -243,6 +243,8 @@ export const giteaReads = (api: GiteaApi) => {
 
     // Neither Gitea nor Forgejo exposes a security-alerts API.
     alerts: (_repo, _kind: AlertKind) => [],
+    alertTool: () => 'none',
+    alertUpdates: () => ({}),
 
     defaultBranch: (repo, paths): DefaultBranch | null => {
       const r = getRepo(repo);

@@ -3,13 +3,14 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { memory } from './poll-memory.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-calls-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
+process.env['XDG_STATE_HOME'] = join(root, 'state');
 mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
-mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/idle': { path: join(root, 'idle') }, 'o/busy': { path: join(root, 'busy') }, 'o/full': { path: join(root, 'full') } } } }));
+mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/idle': { path: join(root, 'idle') }, 'o/busy': { path: join(root, 'busy') }, 'o/full': { path: join(root, 'full') } } } }));
 
 // o/full lists 11 drafts of another author, as many as its count of 1 plus 10 asks for; o/busy lists one release-please pull request with a GitHub Actions run.
 const drafts = join(root, 'drafts');
@@ -22,9 +23,9 @@ writeFileSync(join(root, 'state', 'cedarloom', 'watcher', 'run-heads.json'), JSO
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
-const head = (count, nodes) => `{"pullRequests":{"totalCount":${count}${nodes ? `,"nodes":${JSON.stringify(nodes)}` : ''}},"defaultBranchRef":{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}}}`;
+const head = (count: number, nodes?: object[]) => `{"pullRequests":{"totalCount":${count}${nodes ? `,"nodes":${JSON.stringify(nodes)}` : ''}},"defaultBranchRef":{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}}}`;
 // The count query after one that counted them lists them: o/busy its 2, o/full 11, as many as it asks for.
-const node = (repo, n) => ({ number: n, url: `https://github.com/${repo}/pull/${n}`, title: 'x', author: { kind: 'User', login: 'other' }, headRefName: `b-${n}`, headRefOid: 'c'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels: { nodes: [] }, mergeable: 'MERGEABLE', mergeStateStatus: 'DRAFT', reviewDecision: null, createdAt: '2026-12-13T00:00:00Z', updatedAt: '2026-12-13T00:00:00Z', commits: { nodes: [{ commit: { statusCheckRollup: null } }] } });
+const node = (repo: string, n: number) => ({ number: n, url: `https://github.com/${repo}/pull/${n}`, title: 'x', author: { kind: 'User', login: 'other' }, headRefName: `b-${n}`, headRefOid: 'c'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels: { nodes: [] }, mergeable: 'MERGEABLE', mergeStateStatus: 'DRAFT', reviewDecision: null, createdAt: '2026-12-13T00:00:00Z', updatedAt: '2026-12-13T00:00:00Z', commits: { nodes: [{ commit: { statusCheckRollup: null } }] } });
 const listed = `{"data":{"r0":${head(0)},"r1":${head(2, [node('o/busy', 2), node('o/busy', 1)])},"r2":${head(1, Array.from({ length: 11 }, (_, i) => node('o/full', i + 1)))}}}`;
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 echo "$*" >> '${calls}'
@@ -44,15 +45,14 @@ case "$*" in
   *) ;;
 esac
 `, { mode: 0o755 });
-process.env.PATH = `${bin}:${process.env.PATH}`;
+process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
 writeFileSync(join(root, 'state', 'cedarloom', 'watcher', 'jobs.json'), '[]');
 
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 const { cycle } = await import('../src/poll/cycle.mts');
 const { budget, conditional } = await import('@cedarloom/providers/tracker/github/repository');
 // The gh calls of fn, its log kept out of the test output.
-const traced = (fn) => {
+const traced = (fn: () => void) => {
   writeFileSync(calls, '');
   const log = console.log;
   console.log = () => {};
@@ -81,11 +81,11 @@ test('watcher calls: a poll after one that counted open pull requests reads them
   traced(() => cycle(mem));
   const { gh } = traced(() => cycle(mem));
   const query = gh.find((c) => c.includes('r0: repository'));
-  assert.match(query, /r1: repository\(owner: "o", name: "busy"\) \{ pullRequests\(states: OPEN, first: 12, /);
-  assert.match(query, /r0: repository\(owner: "o", name: "idle"\) \{ pullRequests\(states: OPEN\) \{ totalCount \}/);
+  assert.match(query!, /r1: repository\(owner: "o", name: "busy"\) \{ pullRequests\(states: OPEN, first: 12, /);
+  assert.match(query!, /r0: repository\(owner: "o", name: "idle"\) \{ pullRequests\(states: OPEN\) \{ totalCount \}/);
   // o/busy reads none, and o/full, whose list came full, reads it as before.
   assert.deepEqual(gh.filter((c) => c.startsWith('pr list')).map((c) => c.split(' --json')[0]), ['pr list -R o/full --state open --limit 11', 'pr list -R o/full --state open --limit 200']);
-  assert.deepEqual(mem.scoped.get('o/busy').heads, ['b-1', 'b-2']);
+  assert.deepEqual(mem.scoped.get('o/busy')!.heads, ['b-1', 'b-2']);
 });
 
 test('watcher calls: conditional read reuses a 304 answer, and reads every page of a full page', () => {

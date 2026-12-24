@@ -55,6 +55,7 @@ type TriggerRow = {
   count: number | null;
   filter: Record<string, string[]> | null;
   activeHours: string | null;
+  waitHours: number | null;
   timezone: string | null;
   maxRunsPerWindow: { runs: number; minutes: number } | null;
   models: TriggerSpec['models'] | null;
@@ -157,6 +158,7 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
         count: spec.count ?? null,
         filter: cleanFilter(spec.filter),
         activeHours: spec.activeHours ?? null,
+        waitHours: spec.waitHours ?? null,
         timezone: spec.timezone ?? null,
         maxRunsPerWindow: spec.maxRunsPerWindow ?? null,
         models: spec.models ?? null,

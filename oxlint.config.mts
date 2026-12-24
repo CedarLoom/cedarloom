@@ -1,4 +1,4 @@
-// The lint of the packages, the plugin's sources, the CLI and the repository scripts (docs/development.md#checks). The layer rules come
+// The lint of the packages, the extensions, the plugin's sources, the CLI and the repository scripts (docs/development.md#checks). The layer rules come
 // from LAYERS, the one place that holds the order of the packages (docs/architecture.md).
 import { defineConfig, type DummyRuleMap } from 'oxlint';
 
@@ -26,6 +26,15 @@ const layerOverrides = LAYERS.map((layer, i) => {
     rules: restrict(BY_NAME, NO_PLUGIN, ...(above.length ? [{ group: above, message: ORDER }] : []), ...(layer.includes('watcher') ? [{ group: DOOR, message: DOOR_WHY }] : [])),
   };
 });
+
+const EXTENSION_LIMITS: DummyRuleMap = {
+  complexity: ['error', { max: 10 }],
+  'max-depth': ['error', { max: 3 }],
+  'max-lines-per-function': ['error', { max: 50, skipBlankLines: true, skipComments: true }],
+  'max-params': ['error', { max: 4 }],
+  'no-nested-ternary': 'error',
+  'typescript/no-non-null-assertion': 'error',
+};
 
 export default defineConfig({
   "plugins": ["typescript", "unicorn", "oxc", "import", "node"],
@@ -100,7 +109,10 @@ export default defineConfig({
     ...layerOverrides,
     { files: ['plugins/**'], rules: restrict(BY_NAME) },
     // test() returns a promise that node:test awaits itself.
-    { files: ['packages/*/test/**', 'cli/test/**'], rules: { 'typescript/no-floating-promises': ['error', { allowForKnownSafeCalls: [{ from: 'package', name: 'test', package: 'node:test' }] }] } },
+    { files: ['packages/*/test/**', 'extensions/*/test/**', 'cli/test/**'], rules: { 'typescript/no-floating-promises': ['error', { allowForKnownSafeCalls: [{ from: 'package', name: 'test', package: 'node:test' }] }] } },
+    // An extension is a program of its own, as one from another repository is: it imports nothing of CedarLoom.
+    // It keeps the size limits the older sources are exempt from.
+    { files: ['extensions/**'], rules: { ...EXTENSION_LIMITS, ...restrict({ group: ['@cedarloom/**', '**/packages/**', '**/plugins/**'], message: 'An extension uses the extension contract alone' }) } },
     { files: ['cli/src/**'], rules: restrict(BY_NAME, NO_PLUGIN) },
   ],
 });

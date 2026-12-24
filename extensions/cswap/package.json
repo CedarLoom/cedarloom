@@ -1,0 +1,7 @@
+{
+  "name": "@cedarloom/extension-cswap",
+  "private": true,
+  "description": "The cswap extension: an accounts provider and the controls of the app's Accounts page.",
+  "license": "MIT",
+  "type": "module"
+}

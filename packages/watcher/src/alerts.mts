@@ -2,12 +2,14 @@
 // issue for the owner, which closed owner issue reopens, the run's task and the issue's text. Alert text is GitHub's own, but only
 // checked structured fields (package, versions, severity, a link the repository provider builds) leave this file; an advisory's summary or description
 // never does, and no secret is read.
+import { fileURLToPath } from 'node:url';
 import { DEVCONTAINER_SCRIPT as SCRIPT } from '@cedarloom/providers/sandbox/registry';
-import { ALERT_KINDS, type AlertKind, type RepositoryLinks, type SecurityAlert } from '@cedarloom/contracts/tracker';
+import { ALERT_KINDS, type AlertKind, type AlertTool, type AlertUpdate, type RepositoryLinks, type SecurityAlert } from '@cedarloom/contracts/tracker';
 import { SEVERITIES } from '@cedarloom/shared/order';
 
 type Fix = { ecosystem: string; package: string; manifest: string; version: string };
-export type Alert = { key: string; kind: AlertKind; number: number; url: string; severity: string; fix?: Fix };
+// at: when the alert opened, null where the provider names no time.
+export type Alert = { key: string; kind: AlertKind; number: number; url: string; severity: string; at: string | null; fix?: Fix };
 // An open pull request as gh pr list gives it; gh names a GitHub App author app/<slug>.
 export type OpenPr = { number: number; title: string; headRefName: string; author: { login: string } | null };
 // What the watcher did per alert key (alerts.json): the fix flow run it started, the owner issue it opened or found (with job: the issue
@@ -20,12 +22,16 @@ const ECOSYSTEM = /^[a-z0-9_-]{1,32}$/;
 const PACKAGE = /^[A-Za-z0-9@_][A-Za-z0-9@._/:+-]{0,213}$/;
 const MANIFEST = /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))[A-Za-z0-9._/-]{1,255}$/;
 const VERSION = /^[A-Za-z0-9][A-Za-z0-9.+_~-]{0,63}$/;
+// The code of an update error, as security_update_not_possible.
+const UPDATE_ERROR = /^[a-z][a-z0-9_-]{0,63}$/;
 // The brief line of both watcher workers, follow-up (watch.mts) and fix.
 export const PUBLIC = 'The `question`, `default`, `reason` and `summary` you write may be posted publicly: they name no local path, account or secret.';
 // How a worker starts its dev container (docs/providers/session.md#shared-dev-container-image), and what it checks locally: CI runs the
 // rest on its pull request, and the merge waits for CI.
 export const CONTAINER = `Start a dev container only where the repository has one and its Commands run through \`devcontainer exec\`, with \`node "${SCRIPT}" up <devcontainer up options>\` in place of \`devcontainer up\`: it reuses the repository's shared image and package cache. Run it and every \`devcontainer exec\` with the \`COMPOSE_PROJECT_NAME\` your environment sets, where set, and never change it: it keeps your dev container apart from other workers'. Where \`CEDARLOOM_SANDBOX\` names a container engine (podman or docker), you already run in the repository's dev container, which has no engine: run the Commands directly, without \`devcontainer exec\`.`;
 export const CHECKS = 'Locally, run only the changed-files check the project\'s Commands name and the tests of what you changed. Full suites, browser and end-to-end tests run in CI on your pull request, whose checks gate the merge: never run them locally.';
+// The check of a branch against its base's rules, which workers run before a push.
+export const BRANCH_CHECK = fileURLToPath(new URL('./branch-check.mts', import.meta.url));
 const field = (v: unknown, pattern: RegExp) => (typeof v === 'string' && pattern.test(v) ? v : null);
 
 // Each open alert with its key "<owner/repo in lower case> <kind>-<number>-<fix|report>": the action is part of it, so an alert first
@@ -47,6 +53,7 @@ export function triage(repo: string, read: Partial<Record<AlertKind, SecurityAle
       number: a.number,
       url: links.webUrl(repo, { kind: 'alert', alert: kind, number: a.number }),
       severity: typeof level === 'string' && (SEVERITIES as readonly string[]).includes(level) ? level : 'unknown',
+      at: a.createdAt !== null && !Number.isNaN(Date.parse(a.createdAt)) ? a.createdAt : null,
       ...(fix ? { fix } : {}),
     }];
   }));
@@ -54,21 +61,55 @@ export function triage(repo: string, read: Partial<Record<AlertKind, SecurityAle
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// The open Dependabot pull request that already bumps fix's package in fix's manifest, by Dependabot's names: the head branch
+// The open Dependabot pull requests that already bump fix's package in fix's manifest, by Dependabot's names: the head branch
 // dependabot/<package manager>/<manifest folder>/<package without @>-<version>, or the title "Bump <package> from ..." (after a
 // commit prefix such as "build(deps): ") with " in /<manifest folder>" outside the root. A grouped update names no package.
-function dependabotPr(fix: Fix, open: OpenPr[]): OpenPr | undefined {
+function dependabotPrs(fix: Fix, open: OpenPr[]): number[] {
   const dir = fix.manifest.includes('/') ? fix.manifest.slice(0, fix.manifest.lastIndexOf('/')) : '';
   const branch = new RegExp(`^dependabot/[^/]+/${dir ? `${escape(dir)}/` : ''}${escape(fix.package.replace(/^@/, ''))}-v?\\d[^/]*$`);
   const title = new RegExp(`^(?:[^\\s:]+: )?bump ${escape(fix.package)} from \\S+ to \\S+${dir ? ` in /${escape(dir)}` : ''}$`, 'i');
-  return open.find((pr) => ['app/dependabot', 'dependabot[bot]'].includes(pr.author?.login ?? '') && (branch.test(pr.headRefName) || title.test(pr.title)));
+  return open.filter((pr) => ['app/dependabot', 'dependabot[bot]'].includes(pr.author?.login ?? '') && (branch.test(pr.headRefName) || title.test(pr.title))).map((pr) => pr.number);
+}
+
+// What the host says of its own fixes: its tool that opens them, null where that was not read; and per alert number what its update did,
+// null where that was not read.
+export type AlertUpdates = { tool: AlertTool | null; updates: Record<number, AlertUpdate> | null };
+// Whose turn a group of alerts one update fixes is: Dependabot's, whose open pull request pr brings the fix; no one's yet, for why;
+// or the watcher's, for why.
+export type Turn = { whose: 'dependabot'; pr: number } | { whose: 'none' | 'watcher'; why: string };
+const HOUR = 60 * 60_000;
+// How long an alert may stay open once a pull request that fixes it merged: the host reads the default branch again first.
+const SETTLE = HOUR;
+// Dependabot goes first, so the watcher's turn comes only once it is known to bring no fix: its security updates are off or the host has
+// no such tool; it reports an error for an alert; each open pull request of it fails a required check on its newest commit (failing), or
+// it closed unmerged, or merged SETTLE ago, with the alert still open; or it opened none within waitHours of an alert. A tool whose state
+// was not read counts as on, and updates that were not read as a gap: nothing starts on them, as they may hold a fix, nor for an alert
+// they lack, also beside a pull request that fails.
+export function turnOf(group: Alert[], open: OpenPr[], { tool, updates }: AlertUpdates, waitHours: number, failing: (pr: number) => string[], now: number): Turn {
+  const reported = group.flatMap((a) => updates?.[a.number] ?? []), prs = reported.flatMap((u) => u.pr ?? []);
+  const opened = [...new Set([...prs.filter((p) => p.state === 'open').map((p) => p.number), ...(group[0]?.fix ? dependabotPrs(group[0].fix, open) : [])])].map((pr) => ({ pr, red: failing(pr) }));
+  const good = opened.find((p) => !p.red.length), bad = opened[0];
+  if (good) return { whose: 'dependabot', pr: good.pr };
+  const over = (at: string | null, time: number) => time === 0 || (at !== null && now - Date.parse(at) >= time);
+  const merged = prs.filter((p) => p.state === 'merged'), fresh = merged.find((p) => !over(p.closedAt, SETTLE));
+  if (fresh) return { whose: 'none', why: `Dependabot's pull request #${fresh.number} merged, the alert closes once the host reads it` };
+  if (tool === 'none') return { whose: 'watcher', why: 'the host has no tool that opens fix pull requests' };
+  if (updates === null || group.some((a) => !updates[a.number])) return { whose: 'none', why: 'whether Dependabot brings a fix was not read' };
+  if (bad) return { whose: 'watcher', why: `Dependabot's pull request #${bad.pr} fails ${bad.red.join(', ')}` };
+  if (tool === 'off') return { whose: 'watcher', why: "Dependabot's security updates are off or paused" };
+  const error = reported.find((u) => u.error !== null)?.error;
+  if (error) return { whose: 'watcher', why: `Dependabot reports ${field(error, UPDATE_ERROR) ?? 'an error'}` };
+  const ended = prs[0];
+  if (ended) return { whose: 'watcher', why: ended.state === 'merged' ? `Dependabot's pull request #${ended.number} merged and the alert is still open` : `Dependabot's pull request #${ended.number} closed unmerged` };
+  if (group.some((a) => over(a.at, waitHours * HOUR))) return { whose: 'watcher', why: `Dependabot opened no pull request within ${waitHours} h` };
+  return { whose: 'none', why: group.some((a) => a.at !== null) ? `Dependabot has ${waitHours} h from the alert to open its own pull request` : 'the time the alert opened was not read' };
 }
 
 // The alerts not yet handled: the fixable ones grouped by ecosystem, manifest and package, one worker per group, since one update
-// fixes them all; and the rest, one owner issue each. A group an open Dependabot pull request already fixes is covered and starts
-// nothing; it stays unhandled, so it gets a worker once that pull request closes unmerged. With fix (the trigger alerts) off, no group gets a
-// worker: each fixable alert no Dependabot pull request covers gets an owner issue too.
-export function todo(alerts: Alert[], handled: (key: string) => boolean, open: OpenPr[], fix: boolean): { fixes: Alert[][]; covered: { group: Alert[]; pr: number }[]; reports: Alert[] } {
+// fixes them all; and the rest, one owner issue each. A group whose turn (turnOf) is Dependabot's or no one's is held and stays unhandled, so
+// a later read asks again. turn null: the trigger alerts is off, so no group gets a worker, and each fixable alert no open Dependabot
+// pull request covers gets an owner issue too.
+export function todo(alerts: Alert[], handled: (key: string) => boolean, open: OpenPr[], turn: ((group: Alert[]) => Turn) | null): { fixes: { group: Alert[]; why: string }[]; held: { group: Alert[]; turn: Exclude<Turn, { whose: 'watcher' }> }[]; reports: Alert[] } {
   const fresh = alerts.filter((a) => !handled(a.key));
   const groups = new Map<string, Alert[]>();
   for (const a of fresh) {
@@ -76,14 +117,15 @@ export function todo(alerts: Alert[], handled: (key: string) => boolean, open: O
     const at = `${a.fix.ecosystem} ${a.fix.manifest} ${a.fix.package}`;
     groups.set(at, [...(groups.get(at) ?? []), a]);
   }
-  const fixes: Alert[][] = [], covered: { group: Alert[]; pr: number }[] = [];
+  const { fixes, held, reports }: ReturnType<typeof todo> = { fixes: [], held: [], reports: fresh.filter((a) => !a.fix) };
   for (const group of groups.values()) {
-    const pr = group[0]?.fix && dependabotPr(group[0].fix, open);
-    if (pr) covered.push({ group, pr: pr.number });
-    else fixes.push(group);
+    const pr = group[0]?.fix && dependabotPrs(group[0].fix, open)[0];
+    const whose: Turn | null = turn ? turn(group) : pr !== undefined ? { whose: 'dependabot', pr } : null;
+    if (whose === null) reports.push(...group);
+    else if (whose.whose === 'watcher') fixes.push({ group, why: whose.why });
+    else held.push({ group, turn: whose });
   }
-  const reports = fresh.filter((a) => !a.fix);
-  return fix ? { fixes, covered, reports } : { fixes: [], covered, reports: [...reports, ...fixes.flat()] };
+  return { fixes, held, reports };
 }
 
 // Marks for a new fix run each open alert whose failed fix run's owner issue is closed (asking closed once per issue) and returns them.

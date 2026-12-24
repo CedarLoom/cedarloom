@@ -6,6 +6,7 @@ import { byAgent } from '@cedarloom/shared/thread';
 import { ready, startsAfter } from '@cedarloom/shared/issue-text';
 import { SHARED, sourceOf, type Area } from '@cedarloom/shared/order';
 import type { Labels } from '@cedarloom/config/config';
+import { BRANCH_CHECK } from './alerts.mts';
 import { NO_LABELER } from './issue-trust.mts';
 import { fnmatch } from './merge/code-owners.mts';
 
@@ -130,4 +131,4 @@ export function threadText(issue: Post, comments: Post[], trusted: (post: Post) 
   return [...quoted, `Comments left out: ${left}`].join('\n\n');
 }
 // The rules every flow run's step worker follows (instructions/worker.md), filled.
-export const workerRules = (text: string) => text.replaceAll('{devcontainer.mts}', SCRIPT).trimEnd();
+export const workerRules = (text: string) => text.replaceAll('{devcontainer.mts}', SCRIPT).replaceAll('{branch-check.mts}', BRANCH_CHECK).trimEnd();

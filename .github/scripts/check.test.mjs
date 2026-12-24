@@ -14,6 +14,7 @@ const AREA_ROWS = [
   ['plugins/cedarloom/hooks/claude-code.json', ['plugin', 'cli', 'contract']],
   ['packages/hosts/src/agents.mts', ['plugin', 'cli', 'contract', 'app']],
   ['packages/watcher/src/watch.mts', ['plugin', 'cli', 'contract']],
+  ['extensions/cswap/lib/cswap.mts', ['plugin', 'cli', 'contract']],
   ['cli/src/main.mts', ['cli', 'contract']],
   // hosts.test.mts imports plugin.mts, which imports host.mts.
   ['cli/src/plugin.mts', ['plugin', 'cli', 'contract']],
@@ -42,6 +43,7 @@ test('check: --changed runs the test groups whose area a file is in', () => {
 // [test group, a test file it runs], one per folder the group reads.
 const TEST_ROWS = [
   ['plugin', 'packages/providers/test/sandbox.test.mts'],
+  ['plugin', 'extensions/cswap/test/accounts.test.mts'],
   ['plugin', 'plugins/cedarloom/test/gate.test.mts'],
   ['cli', 'cli/test/commands.test.mts'],
 ];
