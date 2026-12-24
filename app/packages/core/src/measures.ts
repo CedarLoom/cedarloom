@@ -428,6 +428,46 @@ const ROW_COST = {
   estimated: z.boolean(),
 };
 
+// A group of `cedarloom report --by`: name is null for the tokens of no group, wall_ms where the group has no time of its own;
+// cost_usd, in US dollars at public list prices, leaves out the unpriced tokens; estimated: a share by tokens.
+const ReportGroup = z.object({
+  name: z.string().nullable(),
+  input_tokens: z.int().nonnegative(),
+  output_tokens: z.int().nonnegative(),
+  cache_creation_input_tokens: z.int().nonnegative(),
+  cache_read_input_tokens: z.int().nonnegative(),
+  wall_ms: z.int().nonnegative().nullable(),
+  cost_usd: Cost,
+  unpriced_tokens: z.int().nonnegative(),
+  estimated: z.boolean(),
+});
+
+/** What `cedarloom report --json --by <group>` adds, the part the Cost by group view reads. */
+export const ReportGroups = z.object({ scan: z.object({ groups: z.array(ReportGroup) }) });
+
+/** The window of the Cost by group view and what it groups by, passed to cedarloom as `--since` and `--by`. */
+export const CostGroupsQuery = z.strictObject({
+  since: MeasureWindow,
+  by: z.enum(['plugin', 'skill', 'subagent', 'mcp', 'model', 'account']),
+});
+export type CostGroupsQuery = z.infer<typeof CostGroupsQuery>;
+
+/** The groups of a window, the most tokens first; tokens are input, output and cache writes, as in the app's other views. */
+export const CostGroups = z.strictObject({
+  groups: z.array(
+    z.strictObject({
+      name: z.string().nullable(),
+      tokens: z.int().nonnegative(),
+      cacheReads: z.int().nonnegative(),
+      wallMs: z.int().nonnegative().nullable(),
+      costUsd: Cost,
+      unpricedTokens: z.int().nonnegative(),
+      estimated: z.boolean(),
+    }),
+  ),
+});
+export type CostGroups = z.infer<typeof CostGroups>;
+
 /** `cedarloom report --json` with the inventory of each counted session that recorded one. */
 export const ReportWithInventories = ReportData.extend({
   scan: ReportData.shape.scan.extend({
@@ -436,22 +476,7 @@ export const ReportWithInventories = ReportData.extend({
     calls: z.array(ReportData.shape.scan.shape.calls.element.extend(ROW_COST)),
     tokens: z.array(ReportData.shape.scan.shape.tokens.element.extend({ cost_usd: Cost, estimated: z.boolean() })),
     inventories: z.array(z.object({ session: z.string(), inventory: InventoryHash })),
-    // With --by: name is null for the tokens of no group, wall_ms where the group has no time of its own.
-    groups: z
-      .array(
-        z.object({
-          name: z.string().nullable(),
-          input_tokens: z.int().nonnegative(),
-          output_tokens: z.int().nonnegative(),
-          cache_creation_input_tokens: z.int().nonnegative(),
-          cache_read_input_tokens: z.int().nonnegative(),
-          wall_ms: z.int().nonnegative().nullable(),
-          cost_usd: Cost,
-          unpriced_tokens: z.int().nonnegative(),
-          estimated: z.boolean(),
-        }),
-      )
-      .optional(),
+    groups: z.array(ReportGroup).optional(),
     // Per session whose workers sent telemetry (monitor.otel): its model requests and hook runs with their time in ms, and its cost.
     telemetry: z
       .array(

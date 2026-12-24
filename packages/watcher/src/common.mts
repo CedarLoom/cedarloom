@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { startTime } from '@cedarloom/shared/lock';
 import { type AccountProviderName } from '@cedarloom/contracts/accounts';
+import { type Notice, notice } from '@cedarloom/contracts/notify';
 import { type Agent } from '@cedarloom/hosts/registry';
 import { type Lines } from '@cedarloom/hosts/agent/contract';
 import type { SessionLink } from '@cedarloom/contracts/session';
@@ -166,8 +167,9 @@ export const CLONES = join(DATA && isAbsolute(DATA) ? DATA : join(homedir(), '.l
 // The log at the level start passed to the supervisor and the supervisor to the watcher (docs/watcher/index.md#log); the commands log
 // nothing of their own.
 let logLine = logger('info', (line) => console.log(line));
-// Sets the log's level and starts its hold tracking anew, as each watcher and supervisor process does.
-export const logAt = (level: LogLevel) => { logLine = logger(level, (line) => console.log(line)); };
+// Sets the log's level and starts its hold tracking anew, as each watcher and supervisor process does. write: where a script whose stdout
+// is its answer sends the lines.
+export const logAt = (level: LogLevel, write = (line: string) => console.log(line)) => { logLine = logger(level, write); };
 // What a line says is held: a start, or the merges of a repository whose default branch is red, with its fix; owner: a step the
 // watcher leaves to the owner, as a failed push-only run (cedarloom todo).
 export type Hold = 'start' | 'merges' | 'owner';
@@ -366,7 +368,7 @@ const labels = (repo: string, on: Item) => on === 'issue'
 // held for the owner's merge, and a failed step on a pull request.
 export type OwnerStep = 'needs-human' | 'owner merge' | 'red default branch' | 'step failed';
 // The notices of this poll, which sendNotices sends after it.
-export const pending: string[] = [];
+export const pending: Notice[] = [];
 // Queues one notice of an owner step on issue or pull request n of repo, once per kind and number, remembered in notices.json (the
 // time of each, dropped after 90 days): the kind, owner/repo#n and its link, no other repository text. A notices.json that cannot be
 // read or written queues nothing, and is logged.
@@ -380,7 +382,8 @@ export function ownerStep(step: OwnerStep, repo: string, n: number, on: Item) {
   all[id] = new Date().toISOString();
   try { writeJson(NOTICES, all); } catch (e) { log(`notices.json not written, ${id} not noticed: ${message(e)}`, 'error'); return; }
   // An outside tracker's issue has no page of the repository provider.
-  pending.push(`CedarLoom owner step, ${step}: ${repo}#${n}${mappedOf(repo) ? '' : ` ${repositoryOf(repo).webUrl(repo, { kind: on === 'issue' ? 'issue' : 'pullRequest', number: n })}`}`);
+  const url = mappedOf(repo) ? undefined : repositoryOf(repo).webUrl(repo, { kind: on === 'issue' ? 'issue' : 'pullRequest', number: n });
+  pending.push(notice(step, `CedarLoom owner step, ${step}: ${repo}#${n}${url ? ` ${url}` : ''}`, { repo, number: n, ...(url ? { url } : {}) }));
 }
 // The REST call creates the label when the repository has none of that name.
 export const label = (repo: string, n: number, on: Item, step: OwnerStep = 'needs-human') => { labels(repo, on).add(n, labelsOf(repo).needsHuman); ownerStep(step, repo, n, on); };
@@ -504,8 +507,9 @@ export function ownState(repo: string, oid: string, state: string | null): { sta
 // waits (capacity.mts idleJobs); unread: the polls in a row whose machine reading failed; sessionSeen: per cl:session
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
 // worktree is known (staleSession's seen); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched);
-// lastReady: the source of the last ready issue whose worker started (startAll), unset until one starts in this watcher run.
-export type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; since?: number; checked?: true; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; stale?: Map<string, { head: string; since: number }>; left?: Map<string, { head: string; at: number; verdicts: number; texts: number }>; queueless?: Map<string, number>; stopped?: Map<string, { id: string; at: number; jobs: StoppedJob[] | null; after: string[]; cancelled: boolean }>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<Agent, { why: string; at: number | null }>; sessionSeen: Map<string, number>; noResult?: Map<Agent, { ends: number; until: number }>; idle?: Map<string, number>; unread?: number; serverPools?: ServerPools; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; appBotCache?: { key: string; login: string; at: number }; appBotRetry?: { key: string; at: number }; lastReady?: Source; machine: { incident: Incident | null; room?: Room & { at: number } } };
+// lastReady: the source of the last ready issue whose worker started (startAll), unset until one starts in this watcher run;
+// metRules: per <repo> <head commit> whose commits break no branch rule, the rules asked and what was not checked (merge/rule-check.mts).
+export type Memory = { metRules?: Map<string, { asked: string; unchecked: string[] }>; open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; since?: number; checked?: true; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; stale?: Map<string, { head: string; since: number }>; left?: Map<string, { head: string; at: number; verdicts: number; texts: number }>; queueless?: Map<string, number>; stopped?: Map<string, { id: string; at: number; jobs: StoppedJob[] | null; after: string[]; cancelled: boolean }>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<Agent, { why: string; at: number | null }>; sessionSeen: Map<string, number>; noResult?: Map<Agent, { ends: number; until: number }>; idle?: Map<string, number>; unread?: number; serverPools?: ServerPools; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; appBotCache?: { key: string; login: string; at: number }; appBotRetry?: { key: string; at: number }; lastReady?: Source; machine: { incident: Incident | null; room?: Room & { at: number } } };
 // CODEOWNERS file precedence by repository provider: GitHub checks .github/ first; GitLab, Gitea and Forgejo check root and docs/ first.
 const CODEOWNERS_BY_PROVIDER: Record<string, readonly string[]> = {
   gitlab: ['CODEOWNERS', 'docs/CODEOWNERS', '.gitlab/CODEOWNERS'],

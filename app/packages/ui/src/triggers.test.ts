@@ -175,13 +175,18 @@ it('triggers view: renders fields, back link, and shows each flow by name and id
   expect(filtered).not.toContain('nightly');
 });
 
-it('triggers view: a default trigger saves only its switch and active hours at user or local scope', () => {
-  const ready = LIST.triggers.find((row) => row.name === 'implement');
-  expect(ready?.builtin).toBe(true);
-  if (ready === undefined) return;
-  expect(buildPutBody({ ...draftFromRow(ready, 'local'), enabled: true, activeHours: '08:00-20:00' })).toEqual({
+it('triggers view: a default trigger saves what its scope sets and the change, never what it inherits', () => {
+  const row = LIST.triggers.find(({ name }) => name === 'implement');
+  if (row === undefined) throw new Error('no implement');
+  const sets = { user: { enabled: true }, owner: {}, local: { flow: 'quick-check', timezone: 'UTC' }, project: {} };
+  const local = draftFromRow({ ...row, enabled: true, activeHours: '02:00-06:00' }, 'local', sets);
+  expect(buildPutBody({ ...local, activeHours: '08:00-20:00' })).toEqual({
     ok: true,
-    body: { scope: 'local', enabled: true, activeHours: '08:00-20:00' },
+    body: { scope: 'local', flow: 'quick-check', timezone: 'UTC', activeHours: '08:00-20:00' },
+  });
+  expect(buildPutBody({ ...local, enabled: false, flow: '', timezone: '' })).toEqual({
+    ok: true,
+    body: { scope: 'local', enabled: false },
   });
 });
 
@@ -214,7 +219,8 @@ it('triggers view: builds user and project drafts and delegates enable, disable,
   });
   const edited = { ...draftFromRow(first, 'user'), at: 'Wed 06:00' };
   const saved = { user: edited };
-  expect(switchDraftScope(switchDraftScope(edited, first, 'project', saved), first, 'user', saved)).toEqual(edited);
+  const source = { row: first, sets: { user: {}, owner: {}, local: {}, project: {} } };
+  expect(switchDraftScope(switchDraftScope(edited, source, 'project', saved), source, 'user', saved)).toEqual(edited);
   const queries = new QueryClient();
   queries.setQueryData(triggersQueryKey('acme/app'), okAnswer(LIST));
   expect(hasCachedTrigger(queries, 'acme/app', 'nightly')).toBe(true);

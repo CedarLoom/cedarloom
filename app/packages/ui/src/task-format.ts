@@ -3,6 +3,7 @@ import { language, text } from './message.ts';
 const compact = new Intl.NumberFormat(language, { notation: 'compact', maximumFractionDigits: 1 });
 const percent = new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 0 });
 const decimal = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
+const dollars = new Intl.NumberFormat(language, { style: 'currency', currency: 'USD' });
 const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
 const clock = new Intl.DateTimeFormat(language, { timeStyle: 'short' });
 const dayClock = new Intl.DateTimeFormat(language, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
@@ -15,6 +16,14 @@ export const percentText = (share: number | null): string =>
   share === null ? text('ui.tasks.none') : percent.format(share);
 export const numberText = (value: number | null): string =>
   value === null ? text('ui.tasks.none') : decimal.format(value);
+
+/** A cost in US dollars, or "none" without a price; one that would round to zero reads as under a cent. */
+export const costText = (usd: number | null): string => {
+  if (usd === null) return text('ui.tasks.none');
+  return usd > 0 && usd < 0.01
+    ? text('ui.cost-groups.under-cent', { cent: dollars.format(0.01) })
+    : dollars.format(usd);
+};
 
 /** A time span in minutes below an hour, else in hours. */
 export const durationText = (ms: number | null): string => {

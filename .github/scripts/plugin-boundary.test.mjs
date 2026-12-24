@@ -52,6 +52,9 @@ test('imports must stay inside the plugin or name a Node built-in or the Claude 
 test('a package the release bundles may be imported, any other may not', () => {
   assert.deepEqual(names('x/a.mts', "import { parseDocument } from 'yaml';\nimport { x } from 'yaml/util';"), []);
   assert.deepEqual(names('x/a.mts', "import x from 'yaml-like';"), ['import-outside']);
+  const extension = (text) => offences('extensions/one/lib/a.mts', text, 'extensions/one');
+  assert.deepEqual(extension("import { parse } from 'yaml';"), ['import-outside']);
+  assert.deepEqual(extension("import fs from 'node:fs';\nimport { b } from './b.mts';"), []);
 });
 
 test('Orca is found outside the orchestration parts of a plugin, and passes in them', () => {
