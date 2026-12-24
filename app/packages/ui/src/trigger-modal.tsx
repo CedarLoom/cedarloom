@@ -391,7 +391,9 @@ const useFlows = ({ client, clone }: Data): Flows => {
     ).answered,
   );
   return {
-    flows: (list?.templates ?? []).flatMap((f) => ('error' in f || f.layer === 'project' || isStepFlow(f.id) ? [] : [f])),
+    flows: (list?.templates ?? []).flatMap((f) =>
+      'error' in f || f.layer === 'project' || isStepFlow(f.id) ? [] : [f],
+    ),
     chains: (list?.chains ?? []).flatMap((f) => ('error' in f ? [] : [f])),
   };
 };

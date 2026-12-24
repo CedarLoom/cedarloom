@@ -427,7 +427,7 @@ function pastEventPull(pr: PullRequest, repo: string, runs: RunState[]): string 
       gone ||= at === undefined;
     }
   }
-  return gone && own && RUN_BRANCH.test(pr.headRefName) ? `a trigger's run opened it, as its branch ${pr.headRefName} says, and the record of what started that run is gone` : null;
+  return gone && own && RUN_BRANCH.test(pr.headRefName) ? `its branch ${pr.headRefName} is named as a trigger's run names one, and no readable record here says what started that run` : null;
 }
 
 // Pull request n of repo, merged or closed: its run starts on a branch of its own from the default branch, so it takes a pull request of any
