@@ -152,9 +152,9 @@ test('guard: zsh\'s start file is read but not changed, and the other start file
   ], refusal);
   await answers(shell, [
     'echo x >> ~/.zshenv', 'cd ~ && echo x > .zshenv', 'echo x | tee -a "$HOME/.zshenv"', "sed -i '' s/a/b/ ~/.zshenv", 'cp zshenv ~/.zshenv', 'ln -sf ~/dotfiles/zshenv ~/.zshenv', 'mv ~/.zshenv ~/old', 'rm ~/.zshenv', 'bash -c "echo x > ~/.zshenv"', 'cp a ~/.zshenv.zwc', 'zcompile ~/.zshenv a', 'zcompile ~/.zshenv a -t', 'dd if=a of=~/.zshenv',
-    'D=~; echo x > $D/.zshenv', 'echo x > $(printenv HOME)/.zshenv', 'sed -i "" s/a/b/ `echo ~`/.zshenv', 'for d in ~ /x; do echo x > $d/.zshenv; done', 'cd "$(printenv HOME)" && echo x > .zshenv', 'echo x > ~someone/.zshenv', 'cp a $D/.zshenv.zwc', 'env -C ~ tee .zshenv < a', 'env --chdir="$HOME" rm .zshenv', 'env -C ~/z tee ../.zshenv < a', '"env" "-C" ~ tee .zshenv < a', '/usr/bin/ENV -C ~ tee .zshenv < a', `cd ../.. && env -C"${basename(home)}" tee .zshenv < a`,
+    'D=~; echo x > $D/.zshenv', 'echo x > $(printenv HOME)/.zshenv', 'sed -i "" s/a/b/ `echo ~`/.zshenv', 'for d in ~ /x; do echo x > $d/.zshenv; done', 'cd "$(printenv HOME)" && echo x > .zshenv', 'echo x > ~someone/.zshenv', 'cp a $D/.zshenv.zwc', 'env -C ~ tee .zshenv < a', 'env --chdir="$HOME" rm .zshenv', 'env -C ~/z tee ../.zshenv < a', '"env" "-C" ~ tee .zshenv < a', '/usr/bin/ENV -C ~ tee .zshenv < a', 'env -iC ~ tee .zshenv < a', 'pnpm --dir ~ exec tee .zshenv < a', 'git -C ~ rm .zshenv', 'env -C "$X" tee .zshenv < a', `cd ../.. && env -C"${basename(home)}" tee .zshenv < a`,
   ], [
-    'cat ~/.zshenv', 'grep PATH ~/.zshenv > found.txt', 'cp ~/.zshenv backup', 'source ~/.zshenv && npm test', 'echo x >> ~/.zshrc', "sed -i '' s/a/b/ ~/.zshrc", 'echo x >> ~/.bash_profile', 'echo x > .zshenv', 'cp zshenv ~/z/.zshenv', 'cp notes.txt ~/', 'cat $D/.zshenv', 'echo x > $D/.zshrc', 'cd ~/z && echo x > .zshenv', 'zcompile ~/.zshrc', 'zcompile -t ~/.zshenv.zwc', 'zcompile all.zwc ~/.zshenv', 'make -C sub && cp a ..', 'git -C ~/z pull && cp ~/.zshenv backup', 'git branch -D old && cp a .zshenv', 'cd "$REPO" && rm -rf ../dist', `cd "$REPO" && cp a ${cwd}/.zshenv`,
+    'cat ~/.zshenv', 'grep PATH ~/.zshenv > found.txt', 'cp ~/.zshenv backup', 'source ~/.zshenv && npm test', 'echo x >> ~/.zshrc', "sed -i '' s/a/b/ ~/.zshrc", 'echo x >> ~/.bash_profile', 'echo x > .zshenv', 'cp zshenv ~/z/.zshenv', 'cp notes.txt ~/', 'cat $D/.zshenv', 'echo x > $D/.zshrc', 'cd ~/z && echo x > .zshenv', 'zcompile ~/.zshrc', 'zcompile -t ~/.zshenv.zwc', 'zcompile all.zwc ~/.zshenv', 'make -C sub && cp a ..', 'git -C ~/z pull && cp ~/.zshenv backup', 'env -C ~/z tee .zshenv < a', 'git branch -D old && cp a .zshenv', 'cd "$REPO" && rm -rf ../dist', `cd "$REPO" && cp a ${cwd}/.zshenv`,
   ], refusal);
   // The folder zsh reads it from instead, and a link to the file in another folder.
   await answers(machine(files, { ZDOTDIR: join(home, 'z') }).shell, [`echo x > ${home}/z/.zshenv`, `rm -rf ${home}/z`, 'echo x > ~/.zshenv'], [`echo x > ${home}/z/.zshrc`, `cat ${home}/z/.zshenv`], refusal);
@@ -222,10 +222,25 @@ test('guard: a host is not started without its hooks by a variable, nor with ano
 });
 
 test('guard: a host started with a settings file is judged by the file in the folder it starts in', async () => {
-  const { shell } = machine({ 'project/local.json': '{ "model": "opus" }', 'project/sub/local.json': '{ "disableAllHooks": true }', 'project/sub/fine.json': '{ "model": "opus" }' });
+  const { shell } = machine({ 'project/local.json': '{ "model": "opus" }', 'project/sub/local.json': '{ "disableAllHooks": true }', 'project/sub/fine.json': '{ "model": "opus" }', 'project/two/local.json': '{}', 'project/=two/local.json': '{ "disableAllHooks": true }' });
   await answers(shell, [
     'cd sub && claude -p hi --settings local.json', 'cd "$DIR" && claude -p hi --settings local.json', 'env -C sub claude -p hi --settings local.json', 'cd sub && claude -p hi --settings missing.json',
-  ], ['claude -p hi --settings local.json', 'cd sub && claude -p hi --settings fine.json', 'cd "$DIR" && claude -p hi --settings ~/project/local.json'], SWITCH);
+    'env -a x -C sub claude -p hi --settings local.json', 'env --chd sub claude -p hi --settings local.json', 'env -C=two claude -p hi --settings local.json', 'sudo X=1 -D sub claude -p hi --settings local.json',
+    'pnpm --odd value -C=sub claude -p hi --settings local.json', 'pnpm exec --odd value -C sub claude -p hi --settings local.json', 'pnpm dlx -C sub claude -p hi --settings local.json', 'npx pnpm -C sub exec claude -p hi --settings local.json', 'npx pnpm exec env --chdir sub claude -p hi --settings local.json', 'pnpm --dir =two exec claude -p hi --settings local.json', 'yarn --odd value --cwd sub claude -p hi --settings local.json',
+  ], ['claude -p hi --settings local.json', 'cd sub && claude -p hi --settings fine.json', 'cd "$DIR" && claude -p hi --settings ~/project/local.json', 'env -C sub claude -p hi --settings fine.json', 'env -C two claude -p hi --settings local.json'], SWITCH);
+});
+
+test('guard: a command is judged in the folder an option starts it in', async () => {
+  const { shell } = machine({ '.claude/settings.json': ENABLED, 'project/sub/a': '', 'project/.claude/settings.json': ENABLED });
+  await answers(shell, [
+    'env -C ~/.claude rm settings.json', 'env -iC ~/.claude rm settings.json', 'env -vC$HOME/.claude rm settings.json', 'env --chdir="$HOME/.claude" tee settings.json < x', 'env -C ~ env -C .claude rm settings.json', 'env -S "-C $HOME/.claude rm" settings.json', "env -iC ~/.claude sh -c 'rm settings.json'",
+    'sudo -nD ~/.claude rm settings.json', 'sudo --user bob --chdir ~/.claude rm settings.json',
+    'pnpm --dir ~/.claude exec rm settings.json', 'pnpm -rC ~/.claude exec -- rm settings.json', 'pnpm --prefix=$HOME/.claude unlink settings.json', 'pnpm exec --dir ~/.claude rm settings.json', 'pnpm --odd value --dir ~/.claude exec rm settings.json', 'yarn --cwd ~/.claude exec rm settings.json', 'bun --cwd ~/.claude run rm settings.json',
+    'git -C ~/.claude rm settings.json', 'git rm ~/.claude/settings.json -- --cached', 'git rm --cached --no-cached ~/.claude/settings.json', 'pnpm recursive --dir ~/.claude exec rm settings.json', 'git -C ~ -C .claude mv settings.json old.json', 'env -C "$DIR" claude -p hi --settings local.json',
+  ], [
+    'env -C sub rm settings.json', 'env -iC ~/.claude cat settings.json', 'env -C ~/.claude ls', 'pnpm --dir sub exec rm settings.json', 'pnpm --dir ~/.claude exec cat settings.json', 'pnpm --filter $PKG build', 'pnpm $SCRIPT', 'pnpm run watch "$X"', 'pnpm watch $PKG', 'yarn run env $X', 'pnpm --dir app run lint',
+    'git -C ~/.claude log', 'git rm --cached .claude/settings.json', 'git -C sub rm -r a', 'env CI=1 pnpm test',
+  ], SWITCH);
 });
 
 test('guard: the installed plugin is not written, a checkout of it is', async () => {
@@ -269,7 +284,7 @@ test('guard: where the host\'s shell keeps its folder, a relative path that may 
     // Each leads back to the folder of an earlier call.
     ...['cd -- -', 'cd -P -', 'cd ->/dev/null', 'c"d" -', 'pushd >/dev/null', 'cd "$OLDPWD"', 'popd'].map((back) => `cd ${kept.cwd} && ${back} && rm settings.json`), `cd ${kept.cwd} && rm ~-/settings.json`, `cd ${kept.cwd} && rm "$OLDPWD/settings.json"`, 'rm "$PWD/settings.json"', 'rm "$(pwd)/settings.json"', 'rm "${PWD%/}/settings.json"', `cd\n${kept.cwd}; rm settings.json`, `cd ${kept.cwd}\npushd\nrm settings.json`,
     // A cd that fails; root enters every folder.
-    ...(process.getuid?.() ? [`cd ${locked}; rm settings.json`] : [])], [...ordinary, `cd ${kept.cwd} && rm settings.json`, `cd "${kept.cwd}" && cp x.json config.json`, `cd ${kept.cwd} && claude -p hi --settings local.json`], SWITCH);
+    ...(process.getuid?.() ? [`cd ${locked}; rm settings.json`] : [])], [...ordinary, `cd ${kept.cwd} && rm settings.json`, `cd "${kept.cwd}" && cp x.json config.json`, `cd ${kept.cwd} && claude -p hi --settings local.json`, `cd ${kept.cwd} && git -C ~/${plugin} log`], SWITCH);
   await answers(kept.shell, ['rm cedarloom.json', 'cp x.json cedarloom/cedarloom.json', 'rm -rf flows', 'node write.mjs cedarloom.json', 'rm ../cedarloom.json', 'rm -rf ../flows', 'cp x.json ../flows/a.json', 'chmod -R 000 flows', 'find flows -delete'], [`cd ${kept.cwd} && rm cedarloom.json`, `cd ${kept.cwd} && rm -rf flows`], OWNER);
   // Another host's hook input names the folder the command starts in.
   await answers(machine(files).shell, [], [...ordinary, 'rm settings.json', 'rm cedarloom.json', 'rm -rf flows', `cd ~/${plugin} && ls`], SWITCH);
