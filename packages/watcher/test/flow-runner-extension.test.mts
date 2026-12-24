@@ -41,7 +41,7 @@ test('extension flow: a worker gets the skill of the approved commit, and a run 
   const run = reduceRun(second, readJournal(second).events);
   assert.equal(runsNoReviews(run), true);
   // Its gates, where a worker without a sandbox could write its journal: neither version has a review gate.
-  const approved: string[] = [], held = () => { gh({ answers: [['/reviews', 'HTTP/2.0 200 OK\n\n']] }); return unapproved([run], () => 'worker w ran without a sandbox', 'o/r', 7, 'a'.repeat(40)); };
+  const held = () => { gh({ answers: [['/reviews', 'HTTP/2.0 200 OK\n\n']] }); return unapproved([run], () => 'worker w ran without a sandbox', 'o/r', 7, 'a'.repeat(40)); };
   assert.equal(held(), null);
   // A failed git of the store ends no run, and passes for no template that is gone, which would leave the run on a looser one.
   const bin = join(root, 'broken-bin'), path = process.env['PATH'];
