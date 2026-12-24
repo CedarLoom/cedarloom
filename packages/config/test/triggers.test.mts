@@ -7,7 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { nextDue } from '@cedarloom/shared/schedule-time';
-import { inActiveHours, mergeTriggers, type TriggerSpec, validateTrigger, withinRunWindow } from '../src/triggers.mts';
+import { inActiveHours, mergeTriggers, triggerState, type TriggerSpec, validateTrigger, withinRunWindow } from '../src/triggers.mts';
 
 const ready: TriggerSpec = { enabled: true, trigger: 'issue.labeled', filter: { labels: ['ready', 'go'] }, flow: 'builtin/implement-review', activeHours: '08:00-20:00', maxRunsPerWindow: { runs: 5, minutes: 60 } };
 const weekly: TriggerSpec = { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'audit', step: 'scan' };
@@ -85,6 +85,14 @@ void test('mergeTriggers: the user, owner and local configs switch a trigger, th
   // A key that names a property every object has is a trigger name like any other.
   assert.deepEqual(mergeTriggers({}, { constructor: merged }, 'user'), { triggers: { constructor: merged }, errors: [] });
   assert.equal(mergeTriggers({}, { constructor: { enabled: false } }, 'project').errors.length, 1);
+});
+
+void test('mode: build leaves every trigger as set, fix only the care of what exists, watch and off none, and no mode turns one on', () => {
+  const names = ['implement', 'refine', 'shape', 'maintain', 'backlog', 'triage', 'nightly', 'red-main', 'alerts', 'pull-requests'];
+  const triggers = Object.fromEntries(names.map((name) => [name, weekly]));
+  const on = (workMode: 'off' | 'watch' | 'fix' | 'build', enabled = true) => names.filter((name) => triggerState({ workMode, sources: {}, flow: { triggers: { ...triggers, [name]: { ...weekly, enabled } } } }, name).on);
+  assert.deepEqual({ off: on('off'), watch: on('watch'), fix: on('fix'), build: on('build') }, { off: [], watch: [], fix: ['red-main', 'alerts', 'pull-requests'], build: names });
+  for (const mode of ['off', 'watch', 'fix', 'build'] as const) assert.deepEqual(on(mode, false), [], mode);
 });
 
 void test('validateTrigger: a malformed trigger, or an event the provider does not report, is refused', () => {

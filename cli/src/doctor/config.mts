@@ -1,11 +1,46 @@
 // Whether the plugin's loader accepts the config.
+import { modeOf } from '@cedarloom/shared/order';
+import { type Edit, edit } from '../config-edit.mts';
 import { type CheckModule, line } from '../doctor.mts';
 import { userFile } from '../plugin.mts';
+import { userDoc } from '../user-config.mts';
+import { type Doc, isObject, quoted } from '../values.mts';
+
+// The command that sets a refused watch section anew, with a mode in place of the list paused and each enabled in it; none where it holds
+// neither. One write of the whole section: at no moment does a repository that was paused or switched off count as build.
+function modeCommand(doc: Doc): string | undefined {
+  if (!isObject(doc['watch'])) return undefined;
+  const { paused, ...watch } = structuredClone(doc['watch']);
+  const objects = (o: unknown) => (isObject(o) ? Object.values(o).filter(isObject) : []);
+  const owners = objects(watch['owners']);
+  let found = paused !== undefined;
+  const switched = (entry: Doc, on?: 'build') => {
+    if (!Object.hasOwn(entry, 'enabled')) return;
+    found = true;
+    const mode = entry['enabled'] === false ? 'off' : entry['workMode'] ?? on;
+    delete entry['enabled'];
+    if (mode !== undefined) entry['workMode'] = mode;
+  };
+  // A repository switched on under a switched-off owner keeps that against the owner's mode.
+  for (const owner of owners) for (const repo of objects(owner['repos'])) switched(repo, owner['enabled'] === false ? 'build' : undefined);
+  for (const entry of [...owners, ...objects(watch['repos'])]) switched(entry);
+  if (!found) return undefined;
+  for (const repo of Array.isArray(paused) ? paused.filter((r) => typeof r === 'string') : []) {
+    const pause: Edit = { name: 'mode', target: repo, mode: 'watch' };
+    // One switched off stays so, and one that neither an entry nor its owner's watches.
+    if (modeOf({ owners: {}, repos: {}, ...watch }, repo) !== 'off') try { edit({ watch }, pause); } catch { /* not watched */ }
+  }
+  return `cedarloom config set watch ${quoted(JSON.stringify(watch))}`;
+}
 
 export default {
   order: 60,
   async run({ config }) {
     const cfg = await config();
-    return cfg ? [line('config', cfg.status === 0, cfg.status === 0 ? `user config ${userFile()}` : `user config: ${cfg.stderr}`)] : [];
+    if (!cfg) return [];
+    if (cfg.status === 0) return [line('config', true, `user config ${userFile()}`)];
+    let fix: string | undefined;
+    try { fix = modeCommand(userDoc()); } catch { /* no JSON: the loader's text says so */ }
+    return [line('config', false, `user config: ${cfg.stderr}${fix === undefined ? '' : `\nworkMode replaces the list paused and each enabled of watch; set every place named above at once: ${fix}`}`)];
   },
 } satisfies CheckModule;

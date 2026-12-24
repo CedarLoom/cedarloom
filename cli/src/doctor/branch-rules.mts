@@ -2,7 +2,7 @@
 // repository; the rest of watch.owners need discovery, which the watcher does.
 import { ALERT_KINDS } from '@cedarloom/contracts/tracker';
 import { escaped } from '@cedarloom/shared/child';
-import { enabledOf } from '@cedarloom/shared/order';
+import { modeOf } from '@cedarloom/shared/order';
 import { type Check, type CheckModule, line } from '../doctor.mts';
 import { configsOf, entryNames, hostEach, pluginScript, type Resolved, userFile } from '../plugin.mts';
 import { started } from '../process.mts';
@@ -13,15 +13,14 @@ import { isObject, same } from '../values.mts';
 
 // The login of repo's owner as watch.owners writes it, where the watcher discovers that owner's repositories.
 const ownerOf = (resolved: Resolved, repo: string) => Object.keys(resolved.watch.owners).find((login) => same(login, repo.split('/')[0] ?? ''));
-// A repository its host does not find: the user config keys that name it, and the command that stops watching it, set on its watch
-// entry, else under its watched owner, where the loader takes it.
+// A repository its host does not find: the user config keys that name it, and the command that stops watching it.
 const gone = (repo: string, resolved: Resolved, sections: string[], why: string) => {
   const watched = [
     ...Object.entries(resolved.watch.owners).flatMap(([owner, o]) => Object.keys(o.repos).filter((k) => same(k, repo)).map((k) => `watch.owners.${owner}.repos.${k}`)),
     ...Object.keys(resolved.watch.repos).filter((k) => same(k, repo)).map((k) => `watch.repos.${k}`),
   ];
   const keys = [...watched, ...sections.filter((k) => same(k, repo)).map((k) => `repos.${k}`)];
-  return `${repo}: no such repository (${why}): it no longer exists, was renamed, or this login cannot see it. Remove ${keys.join(' and ')} from ${userFile()}, or stop watching it: cedarloom config set ${watched[0] ?? `watch.owners.${ownerOf(resolved, repo)}.repos.${repo}`}.enabled false`;
+  return `${repo}: no such repository (${why}): it no longer exists, was renamed, or this login cannot see it. Remove ${keys.join(' and ')} from ${userFile()}, or stop watching it: cedarloom watch remove ${repo}`;
 };
 // What the plugin's host-rules.mts prints of a repository, or why it prints nothing.
 type Compared = { branch: string; guarded: boolean; missing: string[]; unread: string[]; uncertain: string[]; bypassed: string[]; optional?: string[]; checked?: boolean | null; refs?: Record<string, string>; pages?: { rules: string; settings: string }; changed: string[] | null };
@@ -69,7 +68,7 @@ async function alerts(repo: string): Promise<Check[]> {
 }
 async function checks(resolved: Resolved): Promise<Check[]> {
   const { repos: named } = userDoc(), sections = Object.keys(isObject(named) ? named : {});
-  const repos = [...new Set([...entryNames(resolved), ...sections.filter((r) => ownerOf(resolved, r) !== undefined && enabledOf(resolved.watch, r))].filter((r) => !r.startsWith('//')))];
+  const repos = [...new Set([...entryNames(resolved), ...sections.filter((r) => ownerOf(resolved, r) !== undefined && modeOf(resolved.watch, r) !== 'off')].filter((r) => !r.startsWith('//')))];
   if (!repos.length) return [];
   // Each repository's config with the cedarloom.json of its default branch, as the watcher reads it.
   const files = await cedarloomFiles(repos), configs = await configsOf(new Map([...files].flatMap(([repo, file]) => (file instanceof Error ? [] : [[repo, file] as const]))));
