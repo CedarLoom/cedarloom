@@ -18,7 +18,6 @@ import {
   HealthReport,
   SetupChecks,
   UsageResult,
-  AccountsReport,
   type TriageQuery,
   type TriageRead,
 } from '@cedarloom/core';
@@ -45,15 +44,11 @@ export const setupChecks = async (exec: Exec): Promise<Opened<SetupChecks>> => {
 };
 
 /**
- * Each agent's accounts with their 5-hour and 7-day use and usage lines, and the watcher's readings of the last 24 hours,
- * from `cedarloom usage --json --since 24h`, which reads only local files.
+ * `cedarloom accounts --json --since 24h`: each agent's accounts as its accounts provider reads them now, and the watcher's
+ * readings of the last 24 hours.
  */
-export const usageReport = (exec: Exec): Promise<Opened<UsageResult>> =>
-  whole(exec, 'cedarloom', ['usage', '--json', '--since', '24h'], UsageResult);
-
-/** `cedarloom accounts --json`: each agent's accounts as its accounts provider reads them now. */
-export const accountsReport = (exec: Exec): Promise<Opened<AccountsReport>> =>
-  whole(exec, 'cedarloom', ['accounts', '--json'], AccountsReport);
+export const accountsReport = (exec: Exec): Promise<Opened<UsageResult>> =>
+  whole(exec, 'cedarloom', ['accounts', '--json', '--since', '24h'], UsageResult);
 
 /** What CedarLoom uses on the machine, in total and by component, from `cedarloom resources --json`. */
 export const resources = (exec: Exec): Promise<Opened<Resources>> =>

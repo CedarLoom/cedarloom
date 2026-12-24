@@ -1,5 +1,6 @@
 import './attention.css';
 import {
+  type AccountsReport,
   type AttentionMarks,
   type AttentionReads,
   type AttentionThresholds,
@@ -18,7 +19,6 @@ import {
   type HealthReport,
   type SetupChecks,
   type TaskList,
-  type UsageReport,
   type UsageShows,
   type WatcherRuns,
 } from '@cedarloom/core';
@@ -46,7 +46,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { GuideButton, RowAction } from './row-action.tsx';
 import { attentionFix } from './row-actions.ts';
-import { useUsage } from './usage-lines.tsx';
+import { useAccounts } from './use-accounts.ts';
 import { useUsageShows } from './usage-shows.tsx';
 import { useNow } from './when.tsx';
 
@@ -61,7 +61,7 @@ export interface AttentionAnswers {
   tasks: Asked<TaskList>;
   steps: Asked<OwnerSteps>;
   thresholds: Asked<AttentionThresholds>;
-  usage: Asked<UsageReport>;
+  usage: Asked<AccountsReport>;
   runs: Asked<WatcherRuns>;
   choices: Asked<ChoicesMade>;
   marks: Asked<AttentionMarks>;
@@ -196,7 +196,7 @@ const useAttentionAnswers = (
   tasks: useAnswer(['tasks'], () => client.GET('/api/tasks'), REFRESH_MS),
   steps: useAnswer(['todo'], lists ? () => client.GET('/api/todo') : null),
   thresholds: useAnswer(['thresholds'], () => client.GET('/api/thresholds')),
-  usage: useUsage(client),
+  usage: useAccounts(client),
   runs: useAnswer(['runs'], () => client.GET('/api/watcher/runs'), REFRESH_MS),
   choices: useChoices(client, '24h'),
   marks: useMarksAnswer(client),

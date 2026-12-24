@@ -6530,102 +6530,6 @@
         "required": ["lines", "cut"],
         "additionalProperties": false
       },
-      "UsageInput": {
-        "type": "object",
-        "properties": {
-          "agents": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "agent": { "type": "string" },
-                "readAt": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
-                "accounts": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "account": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                      "fiveHour": {
-                        "type": "object",
-                        "properties": {
-                          "pct": { "type": "number", "minimum": 0 },
-                          "resetsAt": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              { "type": "null" }
-                            ]
-                          }
-                        },
-                        "required": ["pct", "resetsAt"]
-                      },
-                      "sevenDay": {
-                        "type": "object",
-                        "properties": {
-                          "pct": { "type": "number", "minimum": 0 },
-                          "resetsAt": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              { "type": "null" }
-                            ]
-                          }
-                        },
-                        "required": ["pct", "resetsAt"]
-                      },
-                      "lines": {
-                        "type": "object",
-                        "properties": { "fiveHour": { "type": "number" }, "weekly": { "type": "number" } },
-                        "required": ["fiveHour", "weekly"]
-                      }
-                    },
-                    "required": ["account", "fiveHour", "sevenDay", "lines"]
-                  }
-                }
-              },
-              "required": ["agent", "readAt", "accounts"]
-            }
-          },
-          "past": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "agent": { "type": "string" },
-                "at": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
-                "fiveHour": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "account": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                      "pct": { "type": "number", "minimum": 0 }
-                    },
-                    "required": ["account", "pct"]
-                  }
-                }
-              },
-              "required": ["agent", "at", "fiveHour"]
-            }
-          }
-        },
-        "required": ["agents", "past"]
-      },
       "AccountsInput": {
         "type": "object",
         "properties": {
@@ -6638,6 +6542,7 @@
                 "provider": { "type": "string" },
                 "reader": { "type": "string" },
                 "vendor": { "type": ["string", "null"] },
+                "listed": { "type": "boolean" },
                 "state": { "type": "string", "enum": ["read", "unknown"] },
                 "why": { "type": "string" },
                 "accounts": {
@@ -6705,6 +6610,27 @@
                           { "type": "null" }
                         ]
                       },
+                      "others": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "pct": { "type": "number", "minimum": 0 },
+                            "resetsAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                { "type": "null" }
+                              ]
+                            },
+                            "minutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+                          },
+                          "required": ["pct", "resetsAt", "minutes"]
+                        }
+                      },
                       "models": {
                         "type": "object",
                         "propertyNames": { "type": "string" },
@@ -6755,9 +6681,30 @@
                                 { "type": "null" }
                               ]
                             },
+                            "others": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "pct": { "type": "number", "minimum": 0 },
+                                  "resetsAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "minutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+                                },
+                                "required": ["pct", "resetsAt", "minutes"]
+                              }
+                            },
                             "group": { "type": ["string", "null"] }
                           },
-                          "required": ["fiveHour", "sevenDay", "group"]
+                          "required": ["fiveHour", "sevenDay", "others", "group"]
                         }
                       },
                       "lines": {
@@ -6780,17 +6727,44 @@
                       "readAt",
                       "fiveHour",
                       "sevenDay",
+                      "others",
                       "models",
                       "lines"
                     ]
                   }
                 }
               },
-              "required": ["agent", "provider", "reader", "vendor", "state", "accounts"]
+              "required": ["agent", "provider", "reader", "vendor", "listed", "state", "accounts"]
+            }
+          },
+          "past": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string" },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "fiveHour": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "account": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                      "pct": { "type": "number", "minimum": 0 }
+                    },
+                    "required": ["account", "pct"]
+                  }
+                }
+              },
+              "required": ["agent", "at", "fiveHour"]
             }
           }
         },
-        "required": ["agents"]
+        "required": ["agents", "past"]
       },
       "WatcherRunsInput": {
         "type": "object",
@@ -15819,110 +15793,6 @@
         "required": ["lines", "cut"],
         "additionalProperties": false
       },
-      "Usage": {
-        "type": "object",
-        "properties": {
-          "agents": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "agent": { "type": "string" },
-                "readAt": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
-                "accounts": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "account": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                      "fiveHour": {
-                        "type": "object",
-                        "properties": {
-                          "pct": { "type": "number", "minimum": 0 },
-                          "resetsAt": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              { "type": "null" }
-                            ]
-                          }
-                        },
-                        "required": ["pct", "resetsAt"],
-                        "additionalProperties": false
-                      },
-                      "sevenDay": {
-                        "type": "object",
-                        "properties": {
-                          "pct": { "type": "number", "minimum": 0 },
-                          "resetsAt": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              { "type": "null" }
-                            ]
-                          }
-                        },
-                        "required": ["pct", "resetsAt"],
-                        "additionalProperties": false
-                      },
-                      "lines": {
-                        "type": "object",
-                        "properties": { "fiveHour": { "type": "number" }, "weekly": { "type": "number" } },
-                        "required": ["fiveHour", "weekly"],
-                        "additionalProperties": false
-                      }
-                    },
-                    "required": ["account", "fiveHour", "sevenDay", "lines"],
-                    "additionalProperties": false
-                  }
-                }
-              },
-              "required": ["agent", "readAt", "accounts"],
-              "additionalProperties": false
-            }
-          },
-          "past": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "agent": { "type": "string" },
-                "at": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
-                "fiveHour": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "account": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                      "pct": { "type": "number", "minimum": 0 }
-                    },
-                    "required": ["account", "pct"],
-                    "additionalProperties": false
-                  }
-                }
-              },
-              "required": ["agent", "at", "fiveHour"],
-              "additionalProperties": false
-            }
-          }
-        },
-        "required": ["agents", "past"],
-        "additionalProperties": false
-      },
       "Accounts": {
         "type": "object",
         "properties": {
@@ -15935,6 +15805,7 @@
                 "provider": { "type": "string" },
                 "reader": { "type": "string" },
                 "vendor": { "type": ["string", "null"] },
+                "listed": { "type": "boolean" },
                 "state": { "type": "string", "enum": ["read", "unknown"] },
                 "why": { "type": "string" },
                 "accounts": {
@@ -16004,6 +15875,28 @@
                           { "type": "null" }
                         ]
                       },
+                      "others": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "pct": { "type": "number", "minimum": 0 },
+                            "resetsAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                { "type": "null" }
+                              ]
+                            },
+                            "minutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+                          },
+                          "required": ["pct", "resetsAt", "minutes"],
+                          "additionalProperties": false
+                        }
+                      },
                       "models": {
                         "type": "object",
                         "propertyNames": { "type": "string" },
@@ -16056,9 +15949,31 @@
                                 { "type": "null" }
                               ]
                             },
+                            "others": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "pct": { "type": "number", "minimum": 0 },
+                                  "resetsAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "minutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+                                },
+                                "required": ["pct", "resetsAt", "minutes"],
+                                "additionalProperties": false
+                              }
+                            },
                             "group": { "type": ["string", "null"] }
                           },
-                          "required": ["fiveHour", "sevenDay", "group"],
+                          "required": ["fiveHour", "sevenDay", "others", "group"],
                           "additionalProperties": false
                         }
                       },
@@ -16083,6 +15998,7 @@
                       "readAt",
                       "fiveHour",
                       "sevenDay",
+                      "others",
                       "models",
                       "lines"
                     ],
@@ -16090,12 +16006,40 @@
                   }
                 }
               },
-              "required": ["agent", "provider", "reader", "vendor", "state", "accounts"],
+              "required": ["agent", "provider", "reader", "vendor", "listed", "state", "accounts"],
+              "additionalProperties": false
+            }
+          },
+          "past": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string" },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "fiveHour": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "account": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                      "pct": { "type": "number", "minimum": 0 }
+                    },
+                    "required": ["account", "pct"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["agent", "at", "fiveHour"],
               "additionalProperties": false
             }
           }
         },
-        "required": ["agents"],
+        "required": ["agents", "past"],
         "additionalProperties": false
       },
       "WatcherRuns": {
@@ -21157,24 +21101,6 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SettingOverrides" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
-    "/api/usage": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Usage" } } }
           },
           "4XX": {
             "description": "Default Response",

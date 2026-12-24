@@ -222,7 +222,7 @@ function refuseBranchHooks(branch: string | { commit: string; lsTree: (tree: str
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const FIVE_MIN = 300, SEVEN_MIN = 10_080;
 
-// The 5-hour and 7-day windows of a Codex limit, told apart by their length in minutes.
+// The windows of a Codex limit, told apart by their length in minutes: a paid plan has one of 5 hours and one of 7 days, a free plan one of 30 days.
 function codexWindows(windows: unknown[], keys: { pct: string; minutes: string; resets: string }, what: string): Windows {
   const found = blank();
   for (const w of windows) {
@@ -231,9 +231,13 @@ function codexWindows(windows: unknown[], keys: { pct: string; minutes: string; 
     const window = { pct: w[keys.pct] as number, resetsAt: seconds(w[keys.resets], what) };
     if (w[keys.minutes] === FIVE_MIN) found.five = window;
     else if (w[keys.minutes] === SEVEN_MIN) found.seven = window;
+    else if (Number.isSafeInteger(w[keys.minutes]) && (w[keys.minutes] as number) > 0) (found.others ??= []).push({ ...window, minutes: w[keys.minutes] as number });
   }
   return found;
 }
+
+// Whether a reading has any window; an account without one gives no data.
+const hasWindow = (w: Windows) => Boolean(w.five || w.seven || w.others?.length);
 
 // `codex-auth list --json --skip-api` (schema_version 1): every account it stores, by account_key. Its email field is never read.
 export function parseCodexAuth(text: string, now: number): Account[] {
@@ -245,7 +249,7 @@ export function parseCodexAuth(text: string, now: number): Account[] {
     const windows = codexWindows([usage['primary'], usage['secondary']], { pct: 'used_percent', minutes: 'window_minutes', resets: 'resets_at' }, 'codex-auth');
     const updated = usage['updated_at'];
     const age = typeof updated === 'number' && Number.isFinite(updated) ? Math.max(0, now / 1000 - updated) : Infinity;
-    const status = usage['source'] === 'none' || !windows.five || !windows.seven ? 'no_data' : 'ok';
+    const status = usage['source'] === 'none' || !hasWindow(windows) ? 'no_data' : 'ok';
     return { agent: 'codex' as const, id: a['account_key'], active: a['active'], disabled: false, status, age, ...windows, models: {} };
   });
 }
@@ -263,10 +267,13 @@ export function parseCodexRateLimits(result: unknown): Account {
     if (!isObject(limit)) throw new Error('codex app-server sent a limit that is no object');
     const windows = codexWindows([limit['primary'], limit['secondary']], keys, 'codex app-server');
     if (typeof limit['normalModelSlug'] === 'string' && limit['normalModelSlug']) models[limit['normalModelSlug'].toLowerCase()] = windows;
-    else own = { five: own.five ?? windows.five, seven: own.seven ?? windows.seven };
+    else {
+      const others = [...(own.others ?? []), ...(windows.others ?? []).filter((w) => !own.others?.some((o) => o.minutes === w.minutes))];
+      own = { five: own.five ?? windows.five, seven: own.seven ?? windows.seven, ...(others.length ? { others } : {}) };
+    }
   }
   const id = typeof result['accountId'] === 'string' && result['accountId'] ? result['accountId'] : 'signed-in';
-  return { agent: 'codex', id, active: true, disabled: false, status: own.five && own.seven ? 'ok' : 'no_data', age: 0, ...own, models };
+  return { agent: 'codex', id, active: true, disabled: false, status: hasWindow(own) ? 'ok' : 'no_data', age: 0, ...own, models };
 }
 
 // codex app-server: initialize, then account/rateLimits/read.
