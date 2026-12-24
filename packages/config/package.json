@@ -13,6 +13,7 @@
     "./grade": "./src/grade.mts",
     "./guard-calls": "./src/guard-calls.mts",
     "./guard-names": "./src/guard-names.mts",
+    "./guard-rules": "./src/guard-rules.mts",
     "./hook-config": "./src/hook-config.mts",
     "./hook-settings": "./src/hook-settings.mts",
     "./merge": "./src/merge.mts",

@@ -4,24 +4,27 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
+import type { Incident } from '../src/machine.mts';
 
 test('watcher machine check: with containerEngine podman, a Podman that does not answer gets one machine start and a notification at the incident\'s start and end', async () => {
   const root = mkdtempSync(join(tmpdir(), 'watcher-machine-'));
-  process.env.XDG_STATE_HOME = join(root, 'state');
-  process.env.XDG_CONFIG_HOME = join(root, 'config');
+  process.env['XDG_STATE_HOME'] = join(root, 'state');
+  process.env['XDG_CONFIG_HOME'] = join(root, 'config');
   const bin = join(root, 'bin');
   mkdirSync(bin);
   const calls = join(root, 'calls');
   const notes = join(root, 'notes');
   const up = join(root, 'up');
   // podman info fails until `podman machine start` has run.
-  const script = (name, body) => { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); };
+  const script = (name: string, body: string) => { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); };
   script('podman', `echo "$*" >> '${calls}'\ncase "$1 $2" in\n  "machine list") printf 'dev\\ttrue\\n' ;;\n  "machine start") touch '${up}' ;;\n  "machine ssh") echo ' 10%' ;;\n  *) [ -f '${up}' ] || exit 125 ;;\nesac`);
   // The desktop notifiers record the text, their last argument.
   for (const name of ['osascript', 'notify-send']) script(name, `for a; do last="$a"; done\necho "$last" >> '${notes}'`);
-  process.env.PATH = `${bin}:${process.env.PATH}`;
+  process.env['PATH'] = `${bin}:${process.env['PATH']}`;
   const { checkMachine } = await import('../src/poll/machine-checks.mts');
-  const machine = { incident: null };
+  const machine: { incident: Incident | null } = { incident: null };
+  // Read through a call, as the null assertion below narrows the property.
+  const incident = (): Incident | null => machine.incident;
   // Without containerEngine the failing Podman is not this machine's engine: nothing is checked.
   await checkMachine(machine);
   assert.equal(machine.incident, null);
@@ -29,7 +32,7 @@ test('watcher machine check: with containerEngine podman, a Podman that does not
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ containerEngine: 'podman' }));
   await checkMachine(machine);
-  assert.equal(machine.incident?.reading.check, 'Podman answers');
+  assert.equal(incident()?.reading.check, 'Podman answers');
   for (let i = 0; i < 100 && !existsSync(up); i++) await sleep(50);
   await checkMachine(machine);
   assert.equal(machine.incident, null);
@@ -42,17 +45,17 @@ test('watcher machine check: with containerEngine podman, a Podman that does not
 
 test('watcher machine check: with containerEngine docker, a Podman incident ends, a Docker that does not answer opens an incident on docker info and runs no machine start', async () => {
   const root = mkdtempSync(join(tmpdir(), 'watcher-docker-'));
-  process.env.XDG_STATE_HOME = join(root, 'state');
-  process.env.XDG_CONFIG_HOME = join(root, 'config');
+  process.env['XDG_STATE_HOME'] = join(root, 'state');
+  process.env['XDG_CONFIG_HOME'] = join(root, 'config');
   const bin = join(root, 'bin');
   mkdirSync(bin);
   const calls = join(root, 'calls');
   const up = join(root, 'up');
-  const script = (name, body) => { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); };
+  const script = (name: string, body: string) => { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); };
   script('docker', `echo "docker $*" >> '${calls}'\n[ -f '${up}' ] || exit 1`);
   script('podman', `echo "podman $*" >> '${calls}'`);
   for (const name of ['osascript', 'notify-send']) script(name, 'exit 0');
-  process.env.PATH = `${bin}:${process.env.PATH}`;
+  process.env['PATH'] = `${bin}:${process.env['PATH']}`;
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ containerEngine: 'docker' }));
   const { checkMachine } = await import('../src/poll/machine-checks.mts');
@@ -68,13 +71,13 @@ test('watcher machine check: with containerEngine docker, a Podman incident ends
 
 test('watcher heartbeat: one GET to notify.heartbeat, to <url>/fail during a machine incident, none without the key; a failed ping is logged without the URL', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'watcher-heartbeat-'));
-  process.env.XDG_STATE_HOME = join(root, 'state');
-  process.env.XDG_CONFIG_HOME = join(root, 'config');
+  process.env['XDG_STATE_HOME'] = join(root, 'state');
+  process.env['XDG_CONFIG_HOME'] = join(root, 'config');
   const { heartbeat } = await import('../src/records/pulls.mts');
   const file = join(root, 'cedarloom.json');
-  const sent = [];
+  const sent: string[] = [];
   let answer = () => new Response('OK');
-  t.mock.method(globalThis, 'fetch', async (url, init) => { sent.push(`${init.method ?? 'GET'} ${url}`); return answer(); });
+  t.mock.method(globalThis, 'fetch', async (url: string, init?: { method?: string; body?: string }) => { sent.push(`${init?.method ?? 'GET'} ${url}`); return answer(); });
   const logged = t.mock.method(console, 'log', () => {});
   writeFileSync(file, JSON.stringify({}));
   await heartbeat(file, false);
@@ -105,8 +108,8 @@ test('watcher command notice: notify.command gets the notice as one JSON line on
   writeFileSync(program, `#!/bin/sh\ncat >> '${out}'\nexit "$1"\n`);
   chmodSync(program, 0o755);
   const user = join(root, 'cedarloom.json');
-  const lines = [];
-  const log = (line) => lines.push(line);
+  const lines: string[] = [];
+  const log = (line: string) => lines.push(line);
   const { command } = await import('@cedarloom/providers/notify/command');
   writeFileSync(user, JSON.stringify({ notify: { command: [program, '0'] } }));
   await command.send('CedarLoom owner step, cl:needs-human: owner/repo#7 https://github.com/owner/repo/issues/7', user, log);

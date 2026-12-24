@@ -2,15 +2,16 @@
 // host is judged by that provider's API judge, as its CLI judge judges its own API calls; a request to any other host passes. A
 // body the guard cannot read as fields (a file, stdin, form or URL encoding, a word the shell fills in) counts as unread input.
 import { type ApiRequest, positionals } from '@cedarloom/config/guard-calls';
-import { FILLED, filledWrite, methodOverride, PATH_UNREAD, READY, SHELL_UNREAD, withOverride } from '@cedarloom/config/guard-names';
+import { FILLED, filledWrite, methodOverride, withOverride } from '@cedarloom/config/guard-names';
+import { type RuleId, RULES } from '@cedarloom/config/guard-rules';
 import { type Forge, forge } from './forges.mts';
 import { apiCategory, githubEndpoint } from './github.mts';
 
 // The API judges but GitHub's: a provider's endpoint for a URL's host, path and query string, null where the host is not its API's, and its
-// category of a request there. They claim paths on any host, so each that claims a URL judges it. may: whether the provider may claim
+// rule of a request there. They claim paths on any host, so each that claims a URL judges it. may: whether the provider may claim
 // the URL, read before its module loads: every URL its endpoint takes, and any path with an escape, which only the module decodes.
 type Endpoint = (host: string, path: string, query?: string) => string | null;
-type Category = (request: ApiRequest, command: string, allow: boolean) => string | null;
+type Category = (request: ApiRequest, command: string, allow: boolean) => RuleId | null;
 const APIS: { name: Forge; may: (host: string, path: string) => boolean; judge: () => { endpoint: Endpoint; category: Category } }[] = [
   { name: 'gitlab', may: (_, path) => /\/api\/(?:v4|graphql)|%/i.test(path), judge: () => { const m = forge('gitlab'); return { endpoint: m.gitlabEndpoint, category: m.gitlabApiCategory }; } },
   { name: 'gitea', may: (_, path) => /\/api\/v1|%/i.test(path), judge: () => { const m = forge('gitea'); return { endpoint: m.giteaEndpoint, category: m.giteaApiCategory }; } },
@@ -328,30 +329,30 @@ function target(url: string): { host: string; path: string; query: string } | nu
 }
 
 const parsedCall = (program: string, args: string[]): Parsed => CLIENTS[program]?.(args) ?? { requests: [], config: false };
-// The category of an HTTP client call (its program and words after it), or null: the first refused request's, each judged by GitHub's
+// The rule of an HTTP client call (its program and words after it), or null: the first refused request's, each judged by GitHub's
 // API alone where it claims the URL, else by each API whose endpoint the URL is. command: the whole tool command; allow: whether actions.removals passes the call.
 // A call that reads a config file the command names (-K, --config) or points to (CURL_HOME, WGETRC) is unread.
 export function httpCategory(program: string, args: string[], command: string, allow: boolean) {
   const parsed = parsedCall(program, args);
-  if (parsed.config || CONFIG_VARIABLES[program]?.test(command)) return SHELL_UNREAD;
+  if (parsed.config || CONFIG_VARIABLES[program]?.test(command)) return 'shell-unread';
   return judged(parsed.requests, command, allow);
 }
 
-// The category of an az call's rest command (az rest), or null for any other az command.
+// The rule of an az call's rest command (az rest), or null for any other az command.
 export function azRestCategory(args: string[], command: string, allow: boolean) {
   const { words, rest } = positionals(args, false);
   return words[0] === 'rest' ? judged(azRest(rest), command, allow) : null;
 }
 
-// The category of a client's requests, or null: the first refused request's, READY last (it passes in some configs, so no other
+// The rule of a client's requests, or null: the first refused request's, a ready label's last (it passes in some configs, so no other
 // refusal hides behind it).
-function judged(requests: Request[], command: string, allow: boolean) {
-  let ready: string | null = null;
+function judged(requests: Request[], command: string, allow: boolean): RuleId | null {
+  let ready: RuleId | null = null;
   for (const request of requests) {
     // A host the shell fills in may be any API's: a write there is unread.
     const origin = /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/)?[^/?#]*/.exec(request.url)?.[0] ?? '';
     if (/[$`]/.test(origin) || origin.includes(FILLED)) {
-      if (filledWrite(request.method, request.url)) return PATH_UNREAD;
+      if (filledWrite(request.method, request.url)) return 'api-path-unread';
       continue;
     }
     const at = target(request.url);
@@ -365,14 +366,14 @@ function judged(requests: Request[], command: string, allow: boolean) {
     });
     for (const { endpoint, category } of claims) {
       // A method the shell fills in, or a header file's, may be any.
-      if (/[$`]/.test(request.method) || request.method.includes(FILLED)) return PATH_UNREAD;
+      if (/[$`]/.test(request.method) || request.method.includes(FILLED)) return 'api-path-unread';
       // A URL whose query= the shell fills in carries the mark FILLED, which the URL parser encodes away.
       const unread = request.input || request.url.includes(FILLED) || (request.raw.length > 0 && request.query === null);
       const found = category({ method: request.method, endpoint, fields: request.fields, input: request.input, unread, own: [request.query ?? '', ...request.raw].join(' '), query: request.query }, command, allow);
-      if (found === READY) ready = found;
+      if (found && RULES[found].action === 'ready') ready = found;
       else if (found) return found;
       // A write whose path or method the shell fills in, on every API the guard judges.
-      if (filledWrite(request.method, request.url)) return PATH_UNREAD;
+      if (filledWrite(request.method, request.url)) return 'api-path-unread';
     }
   }
   return ready;

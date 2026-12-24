@@ -22,17 +22,6 @@
     "schedules.test.mts",
     "trigger-runner.test.mts",
     "trigger-state.test.mts",
-    // Task records and capacity.
-    "cap.test.mts",
-    "capacity.test.mts",
-    "machine.test.mts",
-    "model-servers.test.mts",
-    "resources.test.mts",
-    "review-record.test.mts",
-    "run-journal.test.mts",
-    "tasks.test.mts",
-    "usage-limit.test.mts",
-    "usage-metrics.test.mts",
     // Queue, tickets and merge checks.
     "alerts.test.mts",
     "analyze.test.mts",
@@ -74,21 +63,10 @@
     "watcher-unlisted.test.mts",
     // The watcher's other parts.
     "watcher-cycle.test.mts",
-    "watcher-enabled.test.mts",
-    "watcher-experimental.test.mts",
-    "watcher-guarded.test.mts",
     "watcher-held.test.mts",
-    "watcher-limit.test.mts",
-    "watcher-log.test.mts",
-    "watcher-machine.test.mts",
-    "watcher-notify.test.mts",
     "watcher-order.test.mts",
     "watcher-override.test.mts",
-    "watcher-owner-settings.test.mts",
     "watcher-red.test.mts",
-    "watcher-refused.test.mts",
-    "watcher-resume.test.mts",
-    "watcher-sandbox.test.mts",
-    "watcher-stop.test.mts"
+    "watcher-refused.test.mts"
   ]
 }
