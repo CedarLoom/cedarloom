@@ -16,6 +16,8 @@ import { FULL_SHA, inFolder, manifestErrors, PROVIDER_CAPABILITIES, type Provide
 import { ID, NAME, parseExtensionProvider, parseUrl } from '@cedarloom/contracts/names';
 import { isObject } from '@cedarloom/contracts/schema';
 import { hasNonFiniteNumber, hasSecretSchema, schemaErrors, validateSchema } from '@cedarloom/contracts/schema';
+import { isBuiltIn } from '@cedarloom/contracts/built-in';
+import { verifyBuiltIn } from './built-in.mts';
 import { gitStderr, readRegularJsonFile, type VerifiedExtension, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
 
 // Same allowlist as CHECK_ENV in skills/workflow/scripts/text.mts: no GitHub, agent, cloud or provider tokens reach extension code.
@@ -93,8 +95,10 @@ function resolveLimits(opts: RunOptions): { timeoutMs: number; maxOutputBytes: n
 
 // Verifies store integrity, approval, folder integrity (no symlink escapes, no alternates, exact git dir/worktree),
 // clean working tree at approvedCommit, and exact manifest match against the approved commit's git object before any extension code runs.
-function verifyApprovedExtension(store: string, id: string, git: string): VerifiedWithStore {
+// An extension that ships with CedarLoom is checked against its build instead, whatever the store holds under its id.
+function verifyApprovedExtension(store: string, id: string, git: string, env: NodeJS.ProcessEnv): VerifiedWithStore {
   const realStore = verifyStoreDir(store);
+  if (isBuiltIn(id)) return { ...verifyBuiltIn(id, env), realStore: realStore ?? store };
   if (!realStore) throw new Error(`${id} is not in the store`);
 
   const parsedRecords = readRegularJsonFile(join(realStore, 'extensions.json'), 'extensions.json');
@@ -125,27 +129,25 @@ function verifyApprovedExtension(store: string, id: string, git: string): Verifi
   return { ...verified, realStore };
 }
 
-// Walks each relative path segment of programRel inside realFolder, rejecting .git segments and symbolic links,
-// and verifies the exact path is a tracked regular blob in approvedCommit.
-function verifyExecutableInFolder(
-  realFolder: string,
-  approvedCommit: string,
-  localGit: (...args: string[]) => string,
-  programRel: string,
-): string {
+// The command line of programRel: walks each of its path segments inside the extension's folder, rejecting .git segments and symbolic links,
+// and verifies the exact path is a tracked regular blob in the approved commit. A bundle's files carry no executable bit, so Node runs a
+// built-in extension's.
+function verifiedCommand({ realFolder, commit, localGit }: VerifiedExtension, programRel: string): string[] {
   if (!inFolder(programRel)) throw new Error(`executable path is not strictly inside the extension folder: ${escaped(programRel)}`);
-  let treeEntry: string;
-  try {
-    treeEntry = localGit('ls-tree', '-z', approvedCommit, '--', programRel);
-  } catch (e) {
-    throw new Error(`cannot verify executable ${escaped(programRel)} in approved commit: ${gitStderr(e)}`);
-  }
-  const treeParts = treeEntry.split('\0').filter(Boolean);
-  const blobMatch = treeParts.length === 1
-    ? /^(100644|100755) blob ([0-9a-f]{40}|[0-9a-f]{64})\t([\s\S]+)$/.exec(treeParts[0]!)
-    : null;
-  if (!blobMatch || blobMatch[3] !== programRel) {
-    throw new Error(`executable ${escaped(programRel)} is not a tracked regular file in approved commit ${approvedCommit}`);
+  if (localGit) {
+    let treeEntry: string;
+    try {
+      treeEntry = localGit('ls-tree', '-z', commit, '--', programRel);
+    } catch (e) {
+      throw new Error(`cannot verify executable ${escaped(programRel)} in approved commit: ${gitStderr(e)}`);
+    }
+    const treeParts = treeEntry.split('\0').filter(Boolean);
+    const blobMatch = treeParts.length === 1
+      ? /^(100644|100755) blob ([0-9a-f]{40}|[0-9a-f]{64})\t([\s\S]+)$/.exec(treeParts[0]!)
+      : null;
+    if (!blobMatch || blobMatch[3] !== programRel) {
+      throw new Error(`executable ${escaped(programRel)} is not a tracked regular file in approved commit ${commit}`);
+    }
   }
   const parts = programRel.split('/');
   let cur = realFolder;
@@ -173,7 +175,7 @@ function verifyExecutableInFolder(
   if (!realProgram.startsWith(`${realFolder}${sep}`)) {
     throw new Error(`executable ${escaped(programRel)} resolves outside the extension folder`);
   }
-  return realProgram;
+  return localGit ? [realProgram] : [process.execPath, realProgram];
 }
 
 // Reads and validates an extension's saved settings from <realStore>/settings.json (defaulting to {} on ENOENT).
@@ -240,8 +242,7 @@ setInterval(() => {
 function spawnExtensionProcess(
   label: string,
   realFolder: string,
-  realProgram: string,
-  args: string[],
+  [file = '', ...args]: string[],
   settings: Record<string, unknown>,
   opts: {
     timeoutMs: number;
@@ -256,7 +257,7 @@ function spawnExtensionProcess(
 ): Promise<RawProcessResult> {
   return new Promise((resolveRun, rejectRun) => {
     const env = buildScrubbedEnv(opts.env, opts.extraEnv);
-    const child = spawn(realProgram, args, {
+    const child = spawn(file, args, {
       cwd: realFolder,
       env,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -412,7 +413,7 @@ export async function runExtensionCommand(store: string, id: string, commandName
   if (!NAME.test(commandName)) throw new Error(`invalid command name: ${escaped(commandName)}`);
 
   const { timeoutMs, maxOutputBytes, env, git } = resolveLimits(opts);
-  const verified = verifyApprovedExtension(store, id, git);
+  const verified = verifyApprovedExtension(store, id, git, env);
   if (opts.commit !== undefined && opts.commit !== verified.commit) throw new Error(`${id} is at commit ${verified.commit}, not ${opts.commit}`);
   if (opts.point !== undefined) return runCheck(verified, id, commandName, opts.point, opts, { timeoutMs, maxOutputBytes, env });
   const rawCommands = own(verified.manifest, 'commands');
@@ -480,13 +481,13 @@ export async function runExtensionCommand(store: string, id: string, commandName
     if (inputSchema === undefined && opts.row !== undefined) extraArgs.push(JSON.stringify({ row: opts.row }));
   }
 
-  const realProgram = verifyExecutableInFolder(verified.realFolder, verified.commit, verified.localGit, argv[0]!);
+  const command = verifiedCommand(verified, argv[0]!);
   const settings = readExtensionSettings(verified.realStore, id, verified.manifest);
   const label = `extension ${id} ${kind} ${commandName}`;
   // A long-running action: its declared limit, its replies checked against reply, and its stdout read as lines.
   const declared = kind === 'action' ? own(entry, 'timeout') : undefined;
   const long = typeof declared === 'number' ? { seconds: declared, reply: own(entry, 'reply'), output: undefined as { value: unknown } | undefined } : null;
-  const res = await spawnExtensionProcess(label, verified.realFolder, realProgram, [...argv.slice(1), ...extraArgs], settings, {
+  const res = await spawnExtensionProcess(label, verified.realFolder, [...command, ...argv.slice(1), ...extraArgs], settings, {
     timeoutMs: long && opts.timeoutMs === undefined ? long.seconds * 1000 : timeoutMs,
     maxOutputBytes,
     env,
@@ -578,7 +579,7 @@ export function checkNotAt(ext: string, point: string, env: NodeJS.ProcessEnv = 
   const step = parseExtensionProvider(ext);
   if (!step) return `${escaped(ext)} is no <extension id>/<check>`;
   try {
-    checkAt(verifyApprovedExtension(join(stateFolder(env), 'extensions'), step.id, resolveLimits({ env }).git).manifest, step.id, step.provider, point);
+    checkAt(verifyApprovedExtension(join(stateFolder(env), 'extensions'), step.id, resolveLimits({ env }).git, env).manifest, step.id, step.provider, point);
     return null;
   } catch (e) { return (e as Error).message.split('\n')[0] ?? ''; }
 }
@@ -594,7 +595,7 @@ async function runCheck(verified: VerifiedWithStore, id: string, name: string, p
   if (sErrors.length) throw new Error(`extension ${id} check ${name} output schema is invalid:\n${sErrors.map((e) => `  ${e}`).join('\n')}`);
   const serialized = JSON.stringify(opts.input);
   if (serialized === undefined) throw new Error(`extension ${id} check ${name} requires point input`);
-  const realProgram = verifyExecutableInFolder(verified.realFolder, verified.commit, verified.localGit, argv[0]!);
+  const command = verifiedCommand(verified, argv[0]!);
   const settings = readExtensionSettings(verified.realStore, id, verified.manifest);
   const label = `extension ${id} check ${name}`;
   const dir = mkdtempSync(join(tmpdir(), 'cedarloom-check-'));
@@ -603,7 +604,7 @@ async function runCheck(verified: VerifiedWithStore, id: string, name: string, p
     const gh = mkdtempSync(join(dir, 'gh-'));
     const inputFile = resolve(dir, 'input.json');
     writeFileSync(inputFile, serialized, { flag: 'wx', mode: 0o600 });
-    res = await spawnExtensionProcess(label, verified.realFolder, realProgram, [...argv.slice(1), inputFile], settings, { ...limits, extraEnv: { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull, GH_CONFIG_DIR: gh } });
+    res = await spawnExtensionProcess(label, verified.realFolder, [...command, ...argv.slice(1), inputFile], settings, { ...limits, extraEnv: { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull, GH_CONFIG_DIR: gh } });
   } finally { rmSync(dir, { recursive: true, force: true }); }
   if (res.signal !== null || res.code !== 0) throw new Error(`${label} failed (${res.signal ? `signal ${res.signal}` : `exit ${res.code}`})${res.stderr ? `: ${escaped(res.stderr)}` : ''}`);
   let parsed: unknown;
@@ -658,7 +659,7 @@ export async function runExtensionProvider(
   }
 
   const { timeoutMs, maxOutputBytes, env, git } = resolveLimits(opts);
-  const verified = verifyApprovedExtension(store, id, git);
+  const verified = verifyApprovedExtension(store, id, git, env);
   const rawProviders = own(verified.manifest, 'providers');
   const entry = Array.isArray(rawProviders)
     ? rawProviders.find((p) => isObject(p) && own(p, 'name') === providerName)
@@ -673,7 +674,7 @@ export async function runExtensionProvider(
     throw new Error(`${id} provider ${providerName} has an invalid manifest entry`);
   }
 
-  const realProgram = verifyExecutableInFolder(verified.realFolder, verified.commit, verified.localGit, argv[0]!);
+  const command = verifiedCommand(verified, argv[0]!);
   const settings = readExtensionSettings(verified.realStore, id, verified.manifest);
   const label = `extension ${id} provider ${providerName}`;
   const dir = inputSchema && INPUT_IN_FILE.includes(capability) ? mkdtempSync(join(tmpdir(), 'cedarloom-provider-')) : undefined;
@@ -685,7 +686,7 @@ export async function runExtensionProvider(
       writeFileSync(inputFile, subcommandArgs[1]!, { flag: 'wx', mode: 0o600 });
       args = [subcommand, inputFile];
     }
-    res = await spawnExtensionProcess(label, verified.realFolder, realProgram, [...argv.slice(1), ...args], settings, { timeoutMs, maxOutputBytes, env });
+    res = await spawnExtensionProcess(label, verified.realFolder, [...command, ...argv.slice(1), ...args], settings, { timeoutMs, maxOutputBytes, env });
   } finally { if (dir) rmSync(dir, { recursive: true, force: true }); }
 
   if (res.signal === null && res.code === 3 && capability === 'session' && (subcommand === 'start' || subcommand === 'continue')) {

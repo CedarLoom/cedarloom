@@ -1,9 +1,7 @@
-// The accounts of each agent whose accounts provider is an extension's: whether one needs a login; and an installed accounts provider that
-// accounts.claude, while unset, leaves unused.
-import { join } from 'node:path';
-import { readRegularJsonFile } from '@cedarloom/extensions/verify';
-import { stateFolder } from '@cedarloom/shared/state';
+// The accounts of each agent whose accounts provider is an extension's: whether one needs a login; and an accounts provider of an
+// extension that accounts.claude, while unset, leaves unused.
 import { type Check, type CheckModule, line, type Machine } from '../doctor.mts';
+import { listedExtensions } from '../extensions.mts';
 import { type Install, scriptIn } from '../plugin.mts';
 import { started } from '../process.mts';
 import { type Doc, isObject, printable } from '../values.mts';
@@ -24,16 +22,11 @@ async function login(plugin: Install, agent: string, provider: string): Promise<
   return line(id, !relogin.length, `${name}: ${relogin.join(', ') || `${listed.length} read, none needs a login`}`);
 }
 
-// The accounts providers of the installed extensions, each with its extension and whether that is approved. A store that is missing or
+// The accounts providers of the extensions, a built-in one only while it is on, each with whether its extension is approved. A list that
 // cannot be read offers none.
-function offered() {
-  let records: unknown;
-  try { records = readRegularJsonFile(join(stateFolder(), 'extensions', 'extensions.json'), 'extensions.json'); } catch { return []; }
-  return Object.entries(isObject(records) ? records : {}).flatMap(([id, record]) => {
-    const manifest = isObject(record) ? record['manifest'] : undefined;
-    const providers = isObject(manifest) && Array.isArray(manifest['providers']) ? manifest['providers'].filter(isObject) : [];
-    return providers.filter((p) => p['capability'] === 'accounts').map((p) => ({ id, provider: `${id}/${String(p['name'])}`, approved: isObject(record) && record['approved'] === true }));
-  });
+async function offered(folder: string) {
+  const listed = await listedExtensions(folder);
+  return 'why' in listed ? [] : listed.rows.filter(({ builtIn, approved }) => approved || !builtIn).flatMap(({ id, approved, accounts }) => accounts.map((name) => ({ id, provider: `${id}/${name}`, approved })));
 }
 
 async function checks({ own, usageOff, resolved }: Machine): Promise<Check[]> {
@@ -42,7 +35,7 @@ async function checks({ own, usageOff, resolved }: Machine): Promise<Check[]> {
   const config = (await resolved())?.accounts ?? {};
   const accounts = Object.entries(config);
   // A provider another agent uses may serve that agent alone.
-  const unused = config['claude']?.layer === 'default' ? offered().filter(({ provider }) => accounts.every(([, of]) => of.provider !== provider)) : [];
+  const unused = config['claude']?.layer === 'default' ? (await offered(own.folder)).filter(({ provider }) => accounts.every(([, of]) => of.provider !== provider)) : [];
   const ways = unused.map(({ id, provider, approved }) => `to use the accounts of ${provider}: ${approved ? '' : `cedarloom ext approve ${id}, then `}cedarloom config set accounts.claude ${provider}`);
   return [
     ...await Promise.all(accounts.filter(([, { provider }]) => provider.includes('/')).map(([agent, { provider }]) => login(own, agent, provider))),

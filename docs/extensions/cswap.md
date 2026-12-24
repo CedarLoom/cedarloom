@@ -1,6 +1,6 @@
 # The cswap extension
 
-Gives CedarLoom your cswap accounts: an accounts provider that reads their usage and starts each worker on the account with the most room, and controls on the app's Accounts page. Its sources are in `extensions/cswap/`. It needs cswap 1.7 or later on `PATH`. Install it with `cedarloom ext add cswap` and approve it with `cedarloom ext approve cswap` ([cedarloom ext](../cli/ext.md)).
+Gives CedarLoom your cswap accounts: an accounts provider that reads their usage and starts each worker on the account with the most room, and controls on the app's Accounts page. Its sources are in `extensions/cswap/`. It needs cswap 1.7 or later on `PATH`. It ships with CedarLoom, off until you turn it on under Plugins or Settings in the app, or with `cedarloom config set features.cswap true` ([decision 0024](../decisions/0024-built-in-extensions.md)). Its accounts also need `cedarloom config set accounts.claude cswap/cswap`. While that is set and the extension is off, its accounts cannot be read, so no Claude worker starts.
 
 ## The accounts provider
 

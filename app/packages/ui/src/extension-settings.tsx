@@ -87,7 +87,7 @@ const shownHere = ({ approved, settings }: Extension) =>
 
 // An extension's settings shown here under its id, version and approval.
 const ExtensionSection = ({ client, extension }: { client: Api; extension: Extension }): ReactNode => {
-  const { id, version, approved } = extension;
+  const { id, version, approved, builtIn } = extension;
   const settings = shownHere(extension);
   return (
     <Paper withBorder radius="md" p="md" role="group" aria-labelledby={`extension-${id}`}>
@@ -100,8 +100,8 @@ const ExtensionSection = ({ client, extension }: { client: Api; extension: Exten
             {version}
           </Text>
           {!approved && (
-            <StatusBadge kind="feature" status="security">
-              {text('ui.extension.unapproved')}
+            <StatusBadge kind="feature" status={builtIn === true ? 'off' : 'security'}>
+              {text('ui.extension.unapproved', { builtIn: String(builtIn === true) })}
             </StatusBadge>
           )}
         </Group>

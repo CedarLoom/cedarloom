@@ -132,6 +132,12 @@ importers:
       '@cedarloom/contracts':
         specifier: workspace:*
         version: link:packages/contracts
+      '@cedarloom/extension-cswap':
+        specifier: workspace:*
+        version: link:extensions/cswap
+      '@cedarloom/extension-ponytail':
+        specifier: workspace:*
+        version: link:extensions/ponytail
       '@cedarloom/extensions':
         specifier: workspace:*
         version: link:packages/extensions

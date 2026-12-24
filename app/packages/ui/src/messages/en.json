@@ -1189,7 +1189,7 @@
     "ui.extension.stat-failed": [["view"], " not read"],
     "ui.extension.stop": ["Stop"],
     "ui.extension.toolbar": ["Extension controls"],
-    "ui.extension.unapproved": ["Not approved"],
+    "ui.extension.unapproved": [["builtIn", "select", { "true": ["Off"], "other": ["Not approved"] }]],
     "ui.extension.yes-no": [["value", "select", { "true": ["Yes"], "other": ["No"] }]],
     "ui.factory.filter": [
       ["filter", "select", { "working": ["Working"], "needs": ["Needs you"], "stuck": ["Stuck"], "other": ["All"] }]
@@ -2298,21 +2298,12 @@
     "ui.palette.title": ["Command palette"],
     "ui.palette.trigger": ["Commands"],
     "ui.plugins.approve": ["Approve"],
-    "ui.plugins.approved.empty": ["The catalog lists no extensions."],
-    "ui.plugins.approved.lead": [
-      "Catalog extensions from cedarloom ext list --catalog --json, pinned to a specific commit."
-    ],
+    "ui.plugins.built-in": ["Built in"],
     "ui.plugins.confirm.button": [
       [
         "action",
         "select",
-        {
-          "install": ["Install"],
-          "approve": ["Approve"],
-          "update": ["Update"],
-          "remove": ["Remove"],
-          "other": [["action"]]
-        }
+        { "approve": ["Approve"], "update": ["Update"], "remove": ["Remove"], "other": [["action"]] }
       ]
     ],
     "ui.plugins.confirm.label": [
@@ -2320,7 +2311,6 @@
         "action",
         "select",
         {
-          "install": ["Confirm installing ", ["id"]],
           "approve": ["Confirm approving ", ["id"]],
           "update": ["Confirm updating ", ["id"]],
           "remove": ["Confirm removing ", ["id"]],
@@ -2333,11 +2323,6 @@
         "action",
         "select",
         {
-          "install": [
-            "Install and approve ",
-            ["id"],
-            " from the catalog? Its code runs as you with your files and network."
-          ],
           "approve": ["Approve ", ["id"], " at its pinned commit? Its code runs as you with your files and network."],
           "update": [
             "Update ",
@@ -2364,13 +2349,17 @@
       ]
     ],
     "ui.plugins.granted": ["Runs without asking:"],
-    "ui.plugins.install": ["Install"],
-    "ui.plugins.installed-badge": ["Installed"],
-    "ui.plugins.installed.empty": ["No extensions are installed."],
     "ui.plugins.installed.lead": [
-      "Extensions stored by cedarloom ext. Unapproved extensions do not run until approved."
+      "The extensions that ship with CedarLoom, each off until you turn it on, and the ones cedarloom ext installed, which run only once approved."
     ],
     "ui.plugins.remove": ["Remove"],
+    "ui.plugins.replaces": [
+      "Takes the place of the copy installed from ",
+      ["source"],
+      " and keeps its settings. Delete that copy with cedarloom ext remove ",
+      ["id"],
+      "."
+    ],
     "ui.plugins.revoke": ["Revoke"],
     "ui.plugins.revoke.label": ["Revoke ", ["action"]],
     "ui.plugins.revoked": ["Revoked ", ["action"], " of ", ["id"], ": the app asks before each run again."],
@@ -2378,13 +2367,7 @@
       [
         "tab",
         "select",
-        {
-          "installed": ["Installed"],
-          "approved": ["Approved"],
-          "inventory": ["Inventory"],
-          "url": ["Add from URL"],
-          "other": [["tab"]]
-        }
+        { "installed": ["Installed"], "inventory": ["Inventory"], "url": ["Add from URL"], "other": [["tab"]] }
       ]
     ],
     "ui.plugins.update": ["Update"],
@@ -2719,6 +2702,7 @@
           "sessions": ["Sessions and safety"],
           "scoring": ["Scoring"],
           "improvement": ["Bench and kaizen"],
+          "extensions": ["Extensions"],
           "other": ["Other"]
         }
       ]
@@ -2800,6 +2784,12 @@
           ],
           "schedules": [
             "Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below."
+          ],
+          "cswap": [
+            "Shows the accounts of cswap on the Accounts page, switches between them and runs workers on them. Needs cswap installed and accounts.claude set to cswap/cswap; while that is set and this is off, no Claude worker starts."
+          ],
+          "ponytail": [
+            "Adds the ponytail plugin to worker agents and shows its savings. Needs the ponytail package installed."
           ],
           "other": ["Feature switch in CedarLoom config."]
         }

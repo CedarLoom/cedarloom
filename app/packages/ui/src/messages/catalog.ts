@@ -623,19 +623,16 @@ export const MESSAGE_IDS = [
   'ui.palette.title',
   'ui.palette.trigger',
   'ui.plugins.approve',
-  'ui.plugins.approved.empty',
-  'ui.plugins.approved.lead',
+  'ui.plugins.built-in',
   'ui.plugins.confirm.button',
   'ui.plugins.confirm.label',
   'ui.plugins.confirm.prompt',
   'ui.plugins.confirm.type-id',
   'ui.plugins.done',
   'ui.plugins.granted',
-  'ui.plugins.install',
-  'ui.plugins.installed-badge',
-  'ui.plugins.installed.empty',
   'ui.plugins.installed.lead',
   'ui.plugins.remove',
+  'ui.plugins.replaces',
   'ui.plugins.revoke',
   'ui.plugins.revoke.label',
   'ui.plugins.revoked',
@@ -1279,7 +1276,7 @@ export interface MessagePlaceholders {
   'ui.extension.stat-failed': 'view';
   'ui.extension.stop': never;
   'ui.extension.toolbar': never;
-  'ui.extension.unapproved': never;
+  'ui.extension.unapproved': 'builtIn';
   'ui.extension.yes-no': 'value';
   'ui.factory.filter': 'filter';
   'ui.factory.for': 'age';
@@ -1629,19 +1626,16 @@ export interface MessagePlaceholders {
   'ui.palette.title': never;
   'ui.palette.trigger': never;
   'ui.plugins.approve': never;
-  'ui.plugins.approved.empty': never;
-  'ui.plugins.approved.lead': never;
+  'ui.plugins.built-in': never;
   'ui.plugins.confirm.button': 'action';
   'ui.plugins.confirm.label': 'action' | 'id';
   'ui.plugins.confirm.prompt': 'action' | 'id';
   'ui.plugins.confirm.type-id': 'id';
   'ui.plugins.done': 'action' | 'id';
   'ui.plugins.granted': never;
-  'ui.plugins.install': never;
-  'ui.plugins.installed-badge': never;
-  'ui.plugins.installed.empty': never;
   'ui.plugins.installed.lead': never;
   'ui.plugins.remove': never;
+  'ui.plugins.replaces': 'id' | 'source';
   'ui.plugins.revoke': never;
   'ui.plugins.revoke.label': 'action';
   'ui.plugins.revoked': 'action' | 'id';

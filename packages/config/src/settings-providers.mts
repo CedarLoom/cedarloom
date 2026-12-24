@@ -1,5 +1,6 @@
 // Providers: the repository and issue providers of a repository (providers), and the extensions a project config requests (extensions).
-import { HOSTED, type Hosted, ID, names, parseUrl, status, TRACKER_KEY } from '@cedarloom/contracts/names';
+import { BUILT_IN_EXTENSIONS, isBuiltIn } from '@cedarloom/contracts/built-in';
+import { HOSTED, type Hosted, names, parseUrl, status, TRACKER_KEY } from '@cedarloom/contracts/names';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { type Effect, entries, fields, isObject, keyed, type Layers, once, pattern, REPOSITORY, ruled, type Schema, setsField, shown, valueAt } from './values.mts';
 
@@ -14,7 +15,7 @@ export type ProviderSettings = {
   issueMap: Record<string, TrackerEntry>;
   // The capabilities whose provider is experimental, untested against a live account.
   experimental: Hosted[];
-  // The project config's requested extensions (catalog ids or git URLs); CedarLoom only reports missing or unapproved ones and never installs them.
+  // The project config's requested extensions (built-in ids or git URLs); CedarLoom only reports the ones off, missing or not approved.
   extensions: string[];
 };
 export const PROVIDER_SOURCES = ['providers.repository', 'providers.issues', 'providers.issueMap'];
@@ -28,20 +29,21 @@ export function issueMapErrors(providers: unknown, prefix: string): string[] {
   return once(repos) && !map.some(([key]) => repos.some((repo) => sameRepo(repo, key))) ? [] : [`${prefix}providers.issueMap: ${ISSUE_MAP}`];
 }
 
-// The errors of project extensions: a list of unique catalog ids or git URLs. Never installs or fetches anything.
+// The errors of project extensions: a list of unique built-in ids or git URLs. Never installs or fetches anything.
+const ENTRY = `${BUILT_IN_EXTENSIONS.join(', ')} or a git URL`;
 export function extensionsErrors(value: unknown): string[] {
   if (value === undefined) return [];
-  if (!Array.isArray(value)) return ['extensions: must be a list of extension catalog ids or git URLs'];
+  if (!Array.isArray(value)) return [`extensions: must be a list, each ${ENTRY}`];
   const errors: string[] = [];
   const seen = new Set<string>();
   value.forEach((entry, i) => {
     const at = `extensions[${i}]`;
     if (typeof entry !== 'string' || !entry.length || entry.length > 1000) {
-      errors.push(`${at}: must be an extension catalog id or git URL`);
+      errors.push(`${at}: must be ${ENTRY}`);
       return;
     }
-    if (!ID.test(entry) && parseUrl(entry) === null) {
-      errors.push(`${at}: must be an extension catalog id or git URL`);
+    if (!isBuiltIn(entry) && parseUrl(entry) === null) {
+      errors.push(`${at}: must be ${ENTRY}`);
       return;
     }
     const norm = (() => {

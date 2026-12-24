@@ -293,23 +293,12 @@
       ["command"],
       " aus, der auch der Name einer ihrer Aktionen ist, daher läuft die Ansicht nicht: cedarloom ext run könnte ihn für die Aktion halten. Die Erweiterung muss sie verschieden benennen."
     ],
-    "extension.catalog-unknown": [
-      "Der Katalog nennt keine Erweiterung ",
-      ["id"],
-      ". Führen Sie cedarloom ext list --catalog aus, um den Katalog zu sehen."
-    ],
     "extension.commit-changed": [
       "Der installierte Commit der Erweiterung ",
       ["id"],
       " hat sich vor der Freigabe geändert. Laden Sie neu und prüfen Sie ihn vor der Freigabe."
     ],
-    "extension.confirm-id": [
-      "Die Erweiterung ",
-      ["id"],
-      " stimmt nicht mit dem Katalog überein, daher erfordert die Freigabe die Eingabe von ",
-      ["id"],
-      "."
-    ],
+    "extension.confirm-id": ["Die Freigabe der Erweiterung ", ["id"], " erfordert die Eingabe von ", ["id"], "."],
     "extension.data": [
       "Die Ansicht ",
       ["view"],
@@ -353,6 +342,13 @@
       "Es ist keine Erweiterung ",
       ["id"],
       " installiert. Führen Sie cedarloom ext list aus, um installierte Erweiterungen zu sehen."
+    ],
+    "extension.off": [
+      "Die Erweiterung ",
+      ["id"],
+      " ist aus, daher läuft nichts von ihr. Schalten Sie sie unter Plugins oder mit cedarloom config set features.",
+      ["id"],
+      " true ein und laden Sie diese Seite dann neu."
     ],
     "extension.run-not-asking": [
       "Der Lauf ",

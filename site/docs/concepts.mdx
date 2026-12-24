@@ -172,7 +172,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | User config | `cedarloom.json` in `$XDG_CONFIG_HOME/cedarloom` (`~/.config/cedarloom`): your settings for this computer. Only it holds the user-only keys such as `session`, `maxWorkers` and `watch`. |
 | Repo config | The settings of one repository: the project config (`cedarloom.json`), shared with everyone, or the local `repos["<owner/repo>"]` section of the user config, yours alone ([settings](/settings)). |
 | Sensitive paths | Files the watcher never merges a change to: a built-in list (`.github/workflows`, `cedarloom.json`, `.claude` and more) plus your `sensitivePaths`. |
-| Extension | An owner-approved package, pinned to one commit and declared by `cedarloom-extension.json`, that adds CLI commands, app views, settings, agent plugins, providers or flow checks. Its code runs only as child processes that print JSON ([0011](../../docs/decisions/0011-extensions.md)). |
+| Extension | A package declared by `cedarloom-extension.json` that adds CLI commands, app views, settings, agent plugins, providers or flow checks: one that ships with CedarLoom and you turn on, or one from elsewhere that you approve, pinned to one commit. Its code runs only as child processes that print JSON ([0011](../../docs/decisions/0011-extensions.md), [0024](../../docs/decisions/0024-built-in-extensions.md)). |
 | Trusted text | Text by the repository owner, a member or collaborator with write access, or a login in `trustedAuthors`. Only it reaches a worker or is acted on; agent text never counts. |
 
 ### Checking

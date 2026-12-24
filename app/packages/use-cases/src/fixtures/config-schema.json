@@ -2045,7 +2045,7 @@
             "type": "string",
             "minLength": 1
           },
-          "description": "Extensions this repository requests, each as a catalog id or git URL. CedarLoom never installs or approves them; doctor and setup report the missing or unapproved ones with their Directory ratings.",
+          "description": "Extensions this repository asks for, each one that ships with CedarLoom by its id (cswap, ponytail) and any other by its git URL. CedarLoom never turns on, installs or approves them; doctor and setup report those that are off, missing or not approved, the outside ones with their Directory ratings.",
           "examples": [["cswap", "https://github.com/example/ext.git"]]
         }
       }
@@ -4731,6 +4731,18 @@
                   "description": "The kaizen feature.",
                   "x-scopes": ["user"],
                   "x-effect": ["security"]
+                },
+                "cswap": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "The cswap feature.",
+                  "x-scopes": ["user"]
+                },
+                "ponytail": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "The ponytail feature.",
+                  "x-scopes": ["user"]
                 }
               },
               "description": "The hooks and features, each on or off."
@@ -7848,6 +7860,18 @@
                   "description": "The kaizen feature.",
                   "x-scopes": ["user"],
                   "x-effect": ["security"]
+                },
+                "cswap": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "The cswap feature.",
+                  "x-scopes": ["user"]
+                },
+                "ponytail": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "The ponytail feature.",
+                  "x-scopes": ["user"]
                 }
               },
               "description": "The hooks and features, each on or off."
@@ -10965,6 +10989,18 @@
           "description": "The kaizen feature.",
           "x-scopes": ["user"],
           "x-effect": ["security"]
+        },
+        "cswap": {
+          "type": "boolean",
+          "default": false,
+          "description": "The cswap feature.",
+          "x-scopes": ["user"]
+        },
+        "ponytail": {
+          "type": "boolean",
+          "default": false,
+          "description": "The ponytail feature.",
+          "x-scopes": ["user"]
         }
       },
       "description": "The hooks and features, each on or off.",
