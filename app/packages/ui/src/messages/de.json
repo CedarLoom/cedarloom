@@ -3216,6 +3216,7 @@
     ],
     "ui.score.open": ["Bewerten"],
     "ui.score.session": ["Sitzung"],
+    "ui.score.unreadable": ["Nicht bewertbar, weil das Transkript nicht lesbar ist: ", ["jobs"]],
     "ui.settings.all": [
       "Jede Einstellung aus CedarLooms Konfigurationsschema, die die gewählte Konfiguration enthalten darf, mit ihrem Wert dort, der Konfiguration, die sie bestimmt, und ihrem Standard. Speichern führt cedarloom config set in dieser Konfiguration aus, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; Entfernen löscht den Schlüssel dort. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Die Beschreibungen stammen von cedarloom, auf Englisch."
     ],
@@ -4156,7 +4157,7 @@
     "ui.usage.share": [["shows", "select", { "left": [["pct"], " % frei"], "other": [["pct"], " % belegt"] }]],
     "ui.usage.shows": [["shows", "select", { "left": ["% frei"], "other": ["% belegt"] }]],
     "ui.usage.since": [
-      "Das Diagramm enthält die Messwerte, die diese App gelesen hat, während Home oder Health offen war."
+      "Das Diagramm enthält die Messwerte, die der Watcher während seiner Laufzeit etwa alle zehn Minuten gelesen hat."
     ],
     "ui.usage.stop": ["Neue Arbeit stoppt bei ", ["line"]],
     "ui.usage.stop-tip": [
