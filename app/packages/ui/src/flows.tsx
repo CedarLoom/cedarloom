@@ -31,6 +31,7 @@ import { type DeleteTarget, FlowDeleteModal, FlowPreviewModal } from './flow-pre
 import { type Answered, dataOf, Load, refusalText, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { isStepFlow } from './trigger-step.ts';
 import { type FlowsSearch } from './view-search.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 import { FlowStage } from './flow-workspace.tsx';
@@ -549,6 +550,9 @@ const shownIdOf = (s: ReturnType<typeof useFlowsBody>): string | undefined => {
   return s.draft?.expect === 'none' ? undefined : s.activeId;
 };
 
+// The flows a chain may link, without those a trigger's form wrote.
+const linkable = (templates: BodyProps['templates']) => chainable(templates).filter((t) => !isStepFlow(t.id));
+
 const FlowsBody = (props: BodyProps): ReactNode => {
   const { client, watched, search, templates, journal, catalog, knownModels, onUpdate } = props;
   const s = useFlowsBody(props);
@@ -566,7 +570,7 @@ const FlowsBody = (props: BodyProps): ReactNode => {
       <div className="flows-shell">
         <TemplateList templates={templates} chains={props.chains} selectedId={shownIdOf(s)} onSelect={s.onSelect} />
         {s.chain.open ? (
-          <ChainStage client={client} page={s.chain} flows={chainable(templates)} runs={s.runs} clone={search.clone} />
+          <ChainStage client={client} page={s.chain} flows={linkable(templates)} runs={s.runs} clone={search.clone} />
         ) : (
           <FlowStage
             client={client}

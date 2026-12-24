@@ -317,7 +317,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
     started = startTriggered(
       { repo, trigger: name, event: spec.trigger, dedupKey, runId },
       (id) => {
-        startFlowRun({ repo, clone, base, branch: `cedarloom/${id}`, issue: null, body: '', risk: 'elevated', labels: [], taskKeys: [], template: spec.flow, ...(spec.models === undefined ? {} : { models: { build: { candidates: spec.models as Candidate[], from: 'trigger' as const, by: name, asked: [] } } }), ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: cfg.sandbox, files: [], config: cfg, runId: id, trigger: { name, dedupKey } }, flowHooks);
+        startFlowRun({ repo, clone, base, branch: `cedarloom/${id}`, issue: null, body: '', risk: 'elevated', labels: [], taskKeys: [], template: spec.flow, ...(spec.models === undefined ? {} : { models: { build: { candidates: spec.models as Candidate[], from: 'trigger' as const, by: name, asked: [] } } }), ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: cfg.sandbox, files: [], config: cfg, runId: id, trigger: { name, event: spec.trigger, dedupKey } }, flowHooks);
       },
       { env, at },
     );
