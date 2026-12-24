@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type AgentSamples, burn, type Burn, type Candidate, nextUsageSamples, parseUsageSamples, resetOf, routed, snapshotOf, type Snapshot, type Usage, usageTerms } from '../src/account-usage.mts';
+import { type AgentSamples, burn, type Burn, type Candidate, nextUsageSamples, parseUsageSamples, resetOf, routed, signedInOnly, snapshotOf, type Snapshot, type Usage, usageTerms } from '../src/account-usage.mts';
 import { parseAgyUsage } from '@cedarloom/hosts/agent/antigravity';
 import { quick } from '../../shared/test/quick.mts';
 import type { Account, AgentUsage, Lines, Windows } from '@cedarloom/hosts/agent/contract';
@@ -138,6 +138,11 @@ void test('account usage: the one 30-day window of a free Codex plan is read, an
   assert.deepEqual(terms(usage(free(10), paid), NO_BURN, GPT), []);
   assert.equal(terms(usage(free(95), paid), NO_BURN, GPT).some(([, value]) => value === 0), true);
   assert.equal(resetOf(null, usage(free(100)), 'codex', NOW), reset);
+  // A start runs on the signed-in account where the provider picks none, so the room of a stored free one lets none through.
+  const idle = { ...free(10), id: 'b', active: false };
+  const full = { ...account(2, { active: true, p5: 100 }), agent: 'codex' as const };
+  assert.deepEqual(terms(signedInOnly(usage(full, idle), () => true), NO_BURN, GPT), [['usage-5h', 0]]);
+  assert.deepEqual(terms(signedInOnly(usage(full, idle), () => false), NO_BURN, GPT), []);
 });
 
 void test('account usage: an account stops at its own lines, and one without them at the user config\'s', () => {

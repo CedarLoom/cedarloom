@@ -139,6 +139,10 @@ export const accountName = (accounts: Account[], id: string) => {
   return /^\d+$/.test(id) ? id : place ? `${place}` : null;
 };
 
+// usage with the other accounts of the agents whose provider picks none (picksNone) switched off, as a start there runs on the signed-in
+// account alone: room on another one lets no start through. The burn samples still count them.
+export const signedInOnly = (usage: Usage, picksNone: (agent: Agent) => boolean): Usage => (usage.state === 'off' ? usage : { state: 'on', agents: usage.agents.map((h) => (h.state === 'read' && picksNone(h.agent) ? { ...h, accounts: h.accounts.map((a) => (a.active ? a : { ...a, disabled: true })) } : h)) });
+
 // limits.json applied to usage at now (limits: each key's reset time, ms). An account held at its limit (key agent@id) counts as
 // switched off in its agent's reading, so a start picks another account, and the burn samples still count it. A start that cannot
 // pick its account (no --account, a sandbox, a leftover run) runs on the signed-in one, so its agent pauses while that account

@@ -15,7 +15,7 @@ import { approvedAgentPlugins } from '@cedarloom/extensions/plugins';
 import { budget, provider as registered } from '@cedarloom/providers/registry';
 import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { claudeProjects } from '@cedarloom/shared/state';
-import { heldBy, roomOf, routed, unpaused, type Usage } from '@cedarloom/config/account-usage';
+import { heldBy, roomOf, routed, signedInOnly, unpaused, type Usage } from '@cedarloom/config/account-usage';
 import { busyServers, ensureServer, hostedCandidates, planRoutine, provisionRoutine, type AnyCandidate } from './model-servers.mts';
 import { bucketKeyOf, pickModel } from '@cedarloom/config/model-pick';
 import { capacity, measure, readings as hostReadings, reserved, type Measured, type Room } from './capacity.mts';
@@ -240,7 +240,7 @@ export function hostRoom(poll: Poll, role: Role) {
   // A start that passes --account (pickedAccountOf) runs on another account while the signed-in one is held.
   const picks = (agent: Agent) => !judge && !role.leftover && cfg.sandbox === 'none' && capabilitiesOf(role.session ?? cfg.session, agent).account;
   const limits = readJson<Record<string, string>>(LIMITS, {});
-  const { usage, paused, held, settled } = heldBy(read.usage, Object.fromEntries(Object.entries(limits).map(([k, t]) => [k, Date.parse(t)])), now, picks);
+  const { usage, paused, held, settled } = heldBy(signedInOnly(read.usage, (agent) => (accountsMap(cfg.accounts)?.[agent] ?? 'signed-in') === 'signed-in'), Object.fromEntries(Object.entries(limits).map(([k, t]) => [k, Date.parse(t)])), now, picks);
   if (settled.length) writeJson(LIMITS, Object.fromEntries(Object.entries(limits).filter(([k]) => !settled.includes(k))));
   const measured = { ...read, usage };
   const quiet = (h: Agent) => poll.noResult?.get(h)?.until ?? 0;

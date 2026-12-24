@@ -35,10 +35,14 @@ export interface AccountUsage {
   agent: string;
   account: number;
   group: string | null;
+  active: boolean;
   disabled: boolean;
   kind: 'subscription' | 'api-key';
   status: string;
+  readAt: string | null;
   windows: WindowUse[];
+  /** The windows of each model that has some of its own beside the account's, such as Claude's Fable. */
+  models: { name: string; windows: WindowUse[] }[];
 }
 
 /**
@@ -82,15 +86,19 @@ export const windowsOf = (
 // An account by its number where its provider numbers them, else by its place, as another id can name a person.
 const numberOf = (id: string, index: number): number => (/^\d+$/.test(id) ? Number(id) : index + 1);
 
-// The quotas of an account: its own windows, then those of each model group; its own alone where it has none.
-const quotasOf = (account: Account): { group: string | null; windows: Windows }[] => {
-  const groups = new Map(
-    Object.values(account.models).flatMap((model) => (model.group === null ? [] : [[model.group, model] as const])),
-  );
-  const own = windowsOf(account, account.lines).length > 0 || groups.size === 0;
+// The quotas of an account: its own windows with those of its single models, then each model group's; its models' alone
+// where it has no other.
+const quotasOf = (account: Account): { group: string | null; windows: Windows; models: [string, Windows][] }[] => {
+  const all = Object.entries(account.models);
+  const single = all.filter(([, { group }]) => group === null);
+  const groups = [
+    ...new Map(all.flatMap(([, model]) => (model.group === null ? [] : [[model.group, model] as const]))),
+  ];
+  const own = windowsOf(account, account.lines).length > 0 || all.length === 0;
+  const rest = own || groups.length > 0 ? groups : single;
   return [
-    ...(own ? [{ group: null, windows: account }] : []),
-    ...[...groups].map(([group, windows]) => ({ group, windows })),
+    ...(own ? [{ group: null, windows: account, models: single }] : []),
+    ...rest.map(([group, windows]) => ({ group, windows, models: [] })),
   ];
 };
 
@@ -98,24 +106,29 @@ const quotasOf = (account: Account): { group: string | null; windows: Windows }[
  * Each account of the agents the user config lists, in the report's order, with its windows against their lines, as
  * `usageMeter` gives them; an account whose models share quotas by group has a row per group.
  */
-export const usageMeters = ({ agents }: AccountsReport, nearPoints: number, now: number): AccountUsage[] =>
-  agents
-    .filter(({ listed }) => listed)
-    .flatMap(({ agent, accounts }) =>
-      accounts.flatMap((account, index) =>
-        quotasOf(account).map(({ group, windows }) => ({
-          agent,
-          account: numberOf(account.id, index),
+export const usageMeters = ({ agents }: AccountsReport, nearPoints: number, now: number): AccountUsage[] => {
+  const uses = (windows: Windows, lines: Account['lines']): WindowUse[] =>
+    windowsOf(windows, lines).map(({ window, short, line, ...use }) =>
+      Object.assign(usageMeter(use, line, nearPoints, now), { window, short }),
+    );
+  const rows = (agent: string, account: Account, index: number): AccountUsage[] => {
+    const { id, lines, active, disabled, kind, status, readAt } = account;
+    const row = { agent, account: numberOf(id, index), active, disabled, kind, status, readAt };
+    return quotasOf(account).map(({ group, windows, models }) =>
+      Object.assign(
+        {
           group,
-          disabled: account.disabled,
-          kind: account.kind,
-          status: account.status,
-          windows: windowsOf(windows, account.lines).map(({ window, short, line, ...use }) =>
-            Object.assign(usageMeter(use, line, nearPoints, now), { window, short }),
-          ),
-        })),
+          windows: uses(windows, lines),
+          models: models.map(([name, own]) => ({ name, windows: uses(own, lines) })),
+        },
+        row,
       ),
     );
+  };
+  return agents
+    .filter(({ listed }) => listed)
+    .flatMap(({ agent, accounts }) => accounts.flatMap((account, index) => rows(agent, account, index)));
+};
 
 /**
  * `past` with each agent's reading of `report` added once, by the time of its newest account, keeping the readings of the 24 hours before each

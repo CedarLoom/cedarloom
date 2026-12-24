@@ -48,8 +48,8 @@ export const vendorUsage = (report: AccountsReport, nearPoints: number, now: num
     .filter(({ listed }) => listed)
     .map(({ agent, why }) => {
       const accounts = meters.filter((meter) => meter.agent === agent).toSorted(byRoom);
-      // An account switched off takes no start, so its room is not the agent's.
-      const used = accounts.filter((account) => !account.disabled && account.windows.length > 0);
+      // An account switched off takes no start unless it is the active one, so its room is not the agent's.
+      const used = accounts.filter(({ active, disabled, windows }) => (active || !disabled) && windows.length > 0);
       const best = used[0] ?? null;
       const tone = toneOf(best);
       return { agent, best, tone, until: tone === 'limited' ? freeAt(used) : null, accounts, why: why ?? null };

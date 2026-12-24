@@ -4035,3 +4035,7 @@ msgstr "{tile, select, follow_ups {Nacharbeiten} cost {Kosten bisher (Schätzung
 #. js-lingui-explicit-id
 msgid "ui.usage.no-windows"
 msgstr "{why, select, api_key {API-Schlüssel: zahlt nach Verbrauch, ohne Nutzungsgrenze} no_credentials {Nicht angemeldet, daher keine Nutzungswerte} relogin_required {Braucht eine neue Anmeldung, bevor die Nutzung lesbar ist} other {Liefert keine Nutzungswerte}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.read"
+msgstr "Gelesen {when}"

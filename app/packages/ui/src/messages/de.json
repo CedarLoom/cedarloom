@@ -3942,6 +3942,7 @@
       ]
     ],
     "ui.usage.none": ["Kein Agent der Benutzerkonfiguration hat ein lesbares Konto."],
+    "ui.usage.read": ["Gelesen ", ["when"]],
     "ui.usage.resets": [
       ["when", "select", { "null": ["Keine Nutzung in diesem Fenster"], "other": ["Setzt ", ["when"], " zurück"] }]
     ],

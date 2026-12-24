@@ -1,11 +1,15 @@
 import './usage-card.css';
 import type { AccountUsage, WindowUse } from '@cedarloom/core';
 import type { ReactNode } from 'react';
-import { accountText, noWindows } from './account-text.ts';
+import { accountText, noWindows, windowText } from './account-text.ts';
 import { text } from './message.ts';
 import { Resets, UsageBar } from './usage-lines.tsx';
 import { usageText, useUsageShows } from './usage-shows.tsx';
 import { room, type VendorUsage } from './vendor-usage.ts';
+import { relativeText, useNow } from './when.tsx';
+
+// From this age the watcher no longer counts a reading.
+const STALE_MS = 15 * 60_000;
 
 /** An agent as the usage chip and card show it, with its state as text. */
 export interface ShownVendor extends VendorUsage {
@@ -29,18 +33,20 @@ const Window = ({ label, meter }: { label: string; meter: WindowUse }) => (
   </div>
 );
 
-const tagOf = (usage: AccountUsage, active: boolean): 'limited' | 'off' | 'active' | null => {
+const tagOf = (usage: AccountUsage): 'limited' | 'off' | 'active' | null => {
   const left = room(usage);
   if (left !== null && left <= 0) return 'limited';
-  if (usage.disabled) return 'off';
-  return active ? 'active' : null;
+  if (usage.active) return 'active';
+  return usage.disabled ? 'off' : null;
 };
 
-// An account: its number and model group, a tag (Active on the one the agent runs on, At line once a window reached its
-// line, Off where it is switched off), then its windows, or why it has none.
-const Account = ({ usage, active }: { usage: AccountUsage; active: boolean }): ReactNode => {
-  const { agent, account, group, windows } = usage;
-  const tag = tagOf(usage, active);
+// An account: its number and model group, a tag (At line once a window reached its line, Active on the signed-in one,
+// Off where it is switched off), then its windows, or why it has none, its single models' use and the age of an old reading.
+const Account = ({ usage }: { usage: AccountUsage }): ReactNode => {
+  const { agent, account, group, windows, models, readAt } = usage;
+  const tag = tagOf(usage);
+  const shows = useUsageShows();
+  const now = useNow();
   return (
     <li className="usage-account" data-limited={tag === 'limited'}>
       <span className="usage-account-name">
@@ -55,6 +61,16 @@ const Account = ({ usage, active }: { usage: AccountUsage; active: boolean }): R
           meter={meter}
         />
       ))}
+      {models.map(({ name, windows: own }) => (
+        <span key={name} className="usage-account-none">
+          {[name, ...own.map((use) => windowText(use, shows))].join(' · ')}
+        </span>
+      ))}
+      {readAt !== null && now - Date.parse(readAt) > STALE_MS && (
+        <span className="usage-account-none">
+          {text('ui.usage.read', { when: relativeText(Date.parse(readAt), now) })}
+        </span>
+      )}
       {windows.length === 0 && <span className="usage-account-none">{noWindows(usage)}</span>}
     </li>
   );
@@ -66,7 +82,7 @@ const Account = ({ usage, active }: { usage: AccountUsage; active: boolean }): R
  */
 export const UsageCard = ({ vendors }: { vendors: readonly ShownVendor[] }): ReactNode => (
   <div className="usage-sections" role="group" aria-label={text('ui.usage.title')} tabIndex={0}>
-    {vendors.map(({ agent, state, tone, best, accounts, why }) => (
+    {vendors.map(({ agent, state, tone, accounts, why }) => (
       <section key={agent}>
         <div className="usage-vendor" data-tone={USAGE_TONE[tone]}>
           <span className="top-dot" aria-hidden />
@@ -75,7 +91,7 @@ export const UsageCard = ({ vendors }: { vendors: readonly ShownVendor[] }): Rea
         {why !== null && <div className="usage-account-none">{why}</div>}
         <ul className="usage-accounts">
           {accounts.map((usage) => (
-            <Account key={accountText(usage)} usage={usage} active={usage === best && tone !== 'limited'} />
+            <Account key={accountText(usage)} usage={usage} />
           ))}
         </ul>
       </section>

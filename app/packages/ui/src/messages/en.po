@@ -4035,3 +4035,7 @@ msgstr "{tile, select, follow_ups {Follow-ups} cost {Cost so far (estimate)} cos
 #. js-lingui-explicit-id
 msgid "ui.usage.no-windows"
 msgstr "{why, select, api_key {API key: pays per use, without a usage limit} no_credentials {Not signed in, so there is no usage to read} relogin_required {Needs a new sign-in before its usage can be read} other {Gives no usage reading}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.read"
+msgstr "Read {when}"

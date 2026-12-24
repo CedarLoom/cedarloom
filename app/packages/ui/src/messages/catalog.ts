@@ -995,6 +995,7 @@ export const MESSAGE_IDS = [
   'ui.usage.no-repo',
   'ui.usage.no-windows',
   'ui.usage.none',
+  'ui.usage.read',
   'ui.usage.resets',
   'ui.usage.section',
   'ui.usage.series',
@@ -2021,6 +2022,7 @@ export interface MessagePlaceholders {
   'ui.usage.no-repo': never;
   'ui.usage.no-windows': 'why';
   'ui.usage.none': never;
+  'ui.usage.read': 'when';
   'ui.usage.resets': 'when';
   'ui.usage.section': 'section';
   'ui.usage.series': 'account' | 'agent';

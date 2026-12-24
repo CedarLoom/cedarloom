@@ -9,9 +9,12 @@ type Agents = AccountsDoc['agents'];
 // An account as the report names it: its number, where its provider numbers them, else its place, since another id can name a person.
 const numberOf = (id: string, place: number) => (/^\d+$/.test(id) ? Number(id) : place + 1);
 
-// The promised document (cli/README.md#json-contract): the accounts with both a 5-hour and a 7-day window; accounts --json holds every account and window.
+// A reading older than this does not count, as at the watcher's start check.
+const FRESH_MS = 15 * 60_000;
+
+// The promised document (cli/README.md#json-contract): the accounts with a fresh reading of both a 5-hour and a 7-day window; accounts --json holds every account and window.
 const document = (agents: Agents) => ({ agents: agents.flatMap(({ agent, accounts }) => {
-  const both = accounts.flatMap(({ id, fiveHour, sevenDay, lines, readAt }, i) => (fiveHour && sevenDay && readAt ? [{ readAt, account: { account: numberOf(id, i), fiveHour, sevenDay, lines } }] : []));
+  const both = accounts.flatMap(({ id, status, fiveHour, sevenDay, lines, readAt }, i) => (status === 'ok' && fiveHour && sevenDay && readAt && Date.now() - Date.parse(readAt) <= FRESH_MS ? [{ readAt, account: { account: numberOf(id, i), fiveHour, sevenDay, lines } }] : []));
   const readAt = both.map((a) => a.readAt).sort().at(-1);
   return readAt ? [{ agent, readAt, accounts: both.map((a) => a.account) }] : [];
 }) });

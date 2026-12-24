@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from '@tanstack/react-router';
 import { Bell, Play, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { accountText, noWindows } from './account-text.ts';
+import { accountText, noWindows, windowText } from './account-text.ts';
 import type { Api } from './api.ts';
 import { AttentionFailures, GroupChips, Problems, useAttention, useAttentionCount } from './attention.tsx';
 import { NeverBanner } from './never-banner.tsx';
@@ -201,7 +201,8 @@ const nameOf = (agent: string): string => `${agent.charAt(0).toUpperCase()}${age
 // The free state's argument: no while the agent may run, near close to a line, its reset time, limited without one, keys
 // where every account pays per use, or unknown without a reading.
 const untilOf = ({ tone, until, accounts }: VendorUsage, now: number): string => {
-  if (tone === 'unknown') return accounts.some(({ kind }) => kind === 'api-key') ? 'keys' : 'unknown';
+  if (tone === 'unknown')
+    return accounts.length > 0 && accounts.every(({ kind }) => kind === 'api-key') ? 'keys' : 'unknown';
   if (tone !== 'limited') return tone === 'ok' ? 'no' : 'near';
   return until === null ? 'limited' : clockText(until, now);
 };
@@ -243,9 +244,7 @@ const UsageGauge = ({ client }: { client: Api }): ReactNode => {
   const shown = vendors.toSorted((a, b) => RANK[a.tone] - RANK[b.tone])[0];
   if (shown === undefined) return <span className="top-usage" aria-hidden />;
   const { agent, best, tone, state } = shown;
-  const uses = best?.windows.map(
-    ({ window, pct }) => `${text('ui.usage.window', { window })} ${usageText(pct, shows)}`,
-  );
+  const uses = best?.windows.map((use) => windowText(use, shows));
   return (
     <TopChip
       tone={USAGE_TONE[tone]}
