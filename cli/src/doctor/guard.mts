@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { guardProblem } from '@cedarloom/hosts/agent/guard-probe';
 import { type Check, type CheckModule, line } from '../doctor.mts';
-import { configuredHosts, installOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, stateFolder } from '../plugin.mts';
+import { configuredHosts, installOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, scriptIn, stateFolder } from '../plugin.mts';
 import { started } from '../process.mts';
 import { HOUR, isObject, printable } from '../values.mts';
 
@@ -15,7 +15,7 @@ const CLONED: readonly unknown[] = ['opencode'];
 const works = (agent: unknown): boolean => {
   if (typeof agent !== 'string' || !Object.hasOwn(PLUGIN_AGENTS, agent)) return false;
   const folder = installOf(agent as PluginAgent)?.folder;
-  return folder !== undefined && guardProblem(folder, ['--agent', agent]) === null;
+  return folder !== undefined && guardProblem(scriptIn(folder, 'hooks/guard/guard.mts'), ['--agent', agent]) === null;
 };
 const check = (): Check => {
   let failure: unknown;

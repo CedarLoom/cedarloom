@@ -64,7 +64,7 @@ const Row = ({ row, of: { attention, picked, client } }: { row: InboxRow; of: Ro
     <Table.Td>
       {row.row?.title == null ? <ItemText item={row.item} /> : row.row.title}
       {row.row?.detail != null && (
-        <Text size="xs" c="dimmed" lineClamp={1}>
+        <Text size="xs" c="dimmed" lineClamp={1} title={row.row.detail}>
           {row.row.detail}
         </Text>
       )}
