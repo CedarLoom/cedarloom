@@ -1185,20 +1185,28 @@ void test('config: project notify command refused; the user config takes it with
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-void test('config: --json names each instruction layer the working rules hook adds, with its file, and the error that keeps one out', () => {
-  const rules = fileURLToPath(new URL('../../../plugins/cedarloom/instructions/global.md', import.meta.url));
-  const org = join(mkdtempSync(join(tmpdir(), 'config-org-')), 'org.md');
+void test('config: --json names each instruction layer the working rules hook adds, with its file, size and the room after it, and the error that keeps one out', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'config-org-')), org = join(folder, 'org.md'), local = join(folder, 'local.md');
   writeFileSync(org, 'Org rule.\n');
-  const layers = (extra: string) => {
-    const at = setup({ user: { rules: { extra } } });
-    const json = spawnSync(process.execPath, [script, at.project, '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+  const print = (extra: string) => {
+    const at = setup({ user: { rules: { extra }, repos: { 'owner/repo': { rules: { extra: local } } } } });
+    const json = spawnSync(process.execPath, [script, '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
     assert.equal(json.status, 0, json.stderr);
-    return JSON.parse(json.stdout).instructions;
+    return JSON.parse(json.stdout);
   };
-  assert.deepEqual(layers(org), [{ name: 'working rules', file: rules }, { name: 'organization', file: org }]);
-  const [, broken] = layers('/nonexistent/org-rules.md');
+  writeFileSync(local, 'Größe.\n');
+  const { instructions: [rules, first, second], instructionLimit } = print(org);
+  assert.equal(instructionLimit, 9500);
+  assert.deepEqual([rules.name, rules.file, rules.bytes + rules.room], ['working rules', fileURLToPath(new URL('../../../plugins/cedarloom/instructions/global.md', import.meta.url)), 9499]);
+  // Each file also takes its heading, and the local one a line break before it.
+  assert.deepEqual(first, { name: 'organization', file: org, bytes: 10, room: rules.room - 32 });
+  assert.deepEqual(second, { name: 'local', file: local, bytes: 9, room: first.room - 25 });
+  writeFileSync(local, 'x'.repeat(9500));
+  const [, broken, long] = print('/nonexistent/org-rules.md').instructions;
   assert.deepEqual({ ...broken, error: undefined }, { name: 'organization', file: '/nonexistent/org-rules.md', error: undefined });
   assert.ok(broken.error.includes('ENOENT'), broken.error);
+  assert.deepEqual({ ...long, error: undefined }, { name: 'local', file: local, bytes: 9500, room: 0, error: undefined });
+  assert.match(long.error, /has 9500 bytes, more than the/);
 });
 
 void test('config: sandboxNetwork names the network of a container sandbox alone, user-only', () => {
