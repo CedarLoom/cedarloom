@@ -327,7 +327,14 @@ const startersOf = (
   onNew: () => start(newDraft(scope, text('ui.flows.edit.custom-name'))),
   onDuplicate: () =>
     matched !== null &&
-    start(duplicateDraft(matched, matched.layer === 'extension' ? 'user' : scope, text('ui.flows.edit.copy-name', { name: matched.template.name })), step),
+    start(
+      duplicateDraft(
+        matched,
+        matched.layer === 'extension' ? 'user' : scope,
+        text('ui.flows.edit.copy-name', { name: matched.template.name }),
+      ),
+      step,
+    ),
 });
 
 // An undo or redo that takes away the selected step takes it out of the address too.
