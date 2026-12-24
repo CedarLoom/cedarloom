@@ -561,10 +561,13 @@ test('the Shortcuts view sets the work mode of a repository, shows the log lines
   await expect(page.getByRole('link', { name: 'acme/docs#7' })).toBeVisible();
   await row.getByRole('button', { name: 'Build: work mode of acme/site' }).click();
   await expect(page.getByRole('menuitemradio', { name: /^Build/ })).toBeChecked();
+  // axe reads the colors of a menu that still fades in or out as too faint.
+  await expect(page.getByRole('menu')).toHaveCSS('opacity', '1');
   await accessible(page);
   await page.getByRole('menuitemradio', { name: /^Watch/ }).click();
   await expect(row.getByRole('button')).toHaveText('Watch');
   expect(sent).toEqual({ repo: 'acme/site', workMode: 'watch' });
+  await expect(page.getByRole('menu')).toBeHidden();
   await accessible(page);
   await page.getByRole('link', { name: 'Open the usage report' }).click();
   await expect(page).toHaveURL(new URL('/cost?tab=usage', target.url).href);
