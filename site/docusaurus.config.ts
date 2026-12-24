@@ -18,15 +18,19 @@ const next = process.env.SITE_NEXT === 'true';
 const ref = repoRef({next, releaseTag});
 // The brand files of @cedarloom/brand: its folder, as the package exports its files and not its manifest.
 const brand = dirname(require.resolve('@cedarloom/brand/products.json'));
-// The product switcher every CedarLoom site shares (products.json of the brand package), in the navbar and the footer:
-// each product in its order, in the same tab.
-const {products}: {products: {name: string; docs: string; status?: 'experimental'}[]} = JSON.parse(
+// The product switcher every CedarLoom site shares: each main product of products.json in the brand package, in its order
+// and in the same tab. The navbar shows its menu name with its line, the footer its name.
+const {products}: {products: {name: string; menu?: string; line?: string; docs: string; status?: 'experimental'; main?: true}[]} = JSON.parse(
   readFileSync(resolve(brand, 'products.json'), 'utf8'),
 );
 // This site's own entry is the home page of this build, /next/ included.
-const switcher = products.map(({name, docs, status}) => {
-  const label = status === 'experimental' ? `${name} (Experimental)` : name;
-  return docs === site ? {label, to: '/'} : {label, href: docs, target: '_self', className: 'site-link'};
+const switcher = products.filter(({main}) => main).map(({name, menu = name, line, docs, status}) => {
+  const tag = status === 'experimental' ? ' (Experimental)' : '';
+  const link = docs === site ? {to: '/'} : {href: docs, target: '_self', className: 'site-link'};
+  return {
+    menu: {html: `<span>${menu}${tag} <span class="product-line">${line}</span></span>`, ...link},
+    footer: {label: `${name}${tag}`, ...link},
+  };
 });
 // The GitHub code theme with its light token colors darkened to 4.5:1 on its background, the contrast pages.yml checks.
 const darker: Record<string, string> = {'#999988': '#6a6a5a', '#e3116c': '#c80f5f', '#36acaa': '#1f7a78', '#00a4db': '#00749c', '#d73a49': '#c22d3c'};
@@ -116,7 +120,7 @@ export default async (): Promise<Config> => ({
         {label: 'Workflow', to: '/', activeBaseRegex: '^/cedarloom/(?!(next/)?(app|guides)(/|$))', position: 'left'},
         {label: 'Guides', to: '/guides', position: 'left'},
         {label: 'App', to: '/app', position: 'left'},
-        {type: 'dropdown', label: 'Products', position: 'left', items: switcher},
+        {type: 'dropdown', label: 'Products', position: 'left', items: switcher.map(({menu}) => menu)},
         // The two builds link each other. Plain links: each build is a separate site to the router.
         {
           type: 'dropdown',
@@ -152,7 +156,7 @@ export default async (): Promise<Config> => ({
             {label: 'License', href: `${repo}/blob/${ref}/LICENSE`},
           ],
         },
-        {title: 'CedarLoom', items: switcher},
+        {title: 'CedarLoom', items: switcher.map(({footer}) => footer)},
       ],
       copyright: 'Code and docs under the MIT license. The CedarLoom name and logos are not.',
     },
