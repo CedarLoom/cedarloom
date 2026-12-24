@@ -71,6 +71,7 @@ test('guard: a file tool sets any host setting but one that turns the hooks or t
     patch(codex, ' [plugins."cedarloom@cedarloom"]', '-enabled = true', '+enabled = false'),
     patch(codex, ' model = "gpt"', '+[features]', '+hooks = false'),
     files(`*** Delete File: ${codex}`),
+    ['Write', { file_path: codex, content: 'model = "gpt"\nnote = """\na\n""" # plugins.cedarloom@cedarloom\n' }],
     // Judged by the whole file: a patch need not show the table it changes, and a comment keeps no plugin on.
     patch(codex, '-enabled = true', '+enabled = false'),
     files(`*** Update File: ${codex}`, '*** Move to: old.toml', '@@', ' model = "gpt"'),
