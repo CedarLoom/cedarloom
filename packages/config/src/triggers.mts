@@ -226,17 +226,19 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
 // pace, so a layer sets only their switch, flow and activeHours, their event and label coming from labels. The fix triggers: red-main, where
 // a red default branch, and alerts, where a fixable security alert, starts a fix; the poll starts them (packages/watcher/src/select/red.mts,
 // alert-runs.mts) with safety rules of its own, so a layer sets the same three fields, and for alerts waitHours. Where no layer sets the flow of implement, red-main or
-// alerts, flow.select and flow.default pick it (triggerState). The run triggers:
+// alerts, flow.select and flow.default pick it (triggerState). pull-requests, the care of open pull requests, takes the three fields too: its
+// switch and hours hold the fix and review workers of the poll (packages/watcher/src/poll/pull.mts), and its flow says whether a pull request
+// no flow run built gets a review. The run triggers:
 // maintain and backlog start builtin/maintain and builtin/backlog weekly, and their merges twins after 25 merges; the poll fires them
 // (packages/watcher/src/trigger-runner.mts), and a layer sets their switch, flow, time or count, hours, zone, run limit, models and precheck.
 // triage starts TRIAGE_FLOW every day, and triage-opened as a ticket opens; its model comes from models.triage, so neither takes models.
 const LABEL_TRIGGERS = ['implement', 'refine', 'shape'] as const;
 // The default triggers that ship on; any other is off until a layer switches it.
-export const ON_TRIGGERS: readonly string[] = ['implement', 'refine', 'red-main'];
+export const ON_TRIGGERS: readonly string[] = ['implement', 'refine', 'red-main', 'pull-requests'];
 // The shipped triggers of the repairs the watcher finds itself.
 export const FIX_TRIGGERS = ['red-main', 'alerts'] as const;
 // The shipped triggers the watcher's own reads start, not its event read (packages/watcher/src/trigger-runner.mts), so none starts by hand.
-export const READ_TRIGGERS: readonly string[] = [...LABEL_TRIGGERS, ...FIX_TRIGGERS];
+export const READ_TRIGGERS: readonly string[] = [...LABEL_TRIGGERS, ...FIX_TRIGGERS, 'pull-requests'];
 // The shipped triggers whose flow flow.select and flow.default pick where no layer sets it.
 export type PickedTrigger = 'implement' | (typeof FIX_TRIGGERS)[number];
 const RUN_TRIGGERS = { maintain: 'builtin/maintain', backlog: 'builtin/backlog' } as const;
@@ -254,7 +256,7 @@ const TRIAGE_TRIGGERS: Record<'triage' | 'triage-opened', TriggerSpec> = {
   triage: { enabled: true, trigger: 'schedule', at: 'daily 05:00', flow: TRIAGE_FLOW },
   'triage-opened': { enabled: true, trigger: 'issue.opened', flow: TRIAGE_FLOW },
 };
-export const DEFAULT_TRIGGERS = [...LABEL_TRIGGERS, ...FIX_TRIGGERS, 'maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened'] as const;
+export const DEFAULT_TRIGGERS = [...LABEL_TRIGGERS, ...FIX_TRIGGERS, 'pull-requests', 'maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened'] as const;
 const isShipped = (name: string) => (DEFAULT_TRIGGERS as readonly string[]).includes(name);
 const EVENT_FIELDS = ['enabled', 'flow', 'activeHours'];
 const RUN_FIELDS = [...EVENT_FIELDS, 'timezone', 'maxRunsPerWindow', 'models', 'precheck'];
@@ -271,12 +273,13 @@ export function defaultTriggers(labels: { ready: string; refine: string; shape: 
     shape: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.shape] }, flow: 'builtin/shape' },
     'red-main': { enabled: true, trigger: 'branch.red', flow },
     alerts: { enabled: true, trigger: 'alert.opened', flow, waitHours: 2 },
+    'pull-requests': { enabled: true, trigger: 'pr.needs-care', flow: 'builtin/fix-pull-request' },
     ...Object.fromEntries(runs),
     ...structuredClone(TRIAGE_TRIGGERS),
   };
 }
 // The errors of a layer's flow.triggers (override) at path against the default triggers: a field a default trigger does not take, a
-// label or fix trigger only its switch, flow and activeHours, alerts waitHours too. The names whose switch it sets go into switched.
+// trigger the watcher's own reads start only its switch, flow and activeHours, alerts waitHours too. The names whose switch it sets go into switched.
 export function defaultTriggerErrors(override: unknown, path: string, switched: Set<string>): string[] {
   if (!isObject(override)) return [];
   const found: string[] = [];
@@ -286,7 +289,7 @@ export function defaultTriggerErrors(override: unknown, path: string, switched: 
     if (typeof entry['enabled'] === 'boolean') switched.add(name);
     const label = (LABEL_TRIGGERS as readonly string[]).includes(name);
     const triage = Object.hasOwn(TRIAGE_TRIGGERS, name);
-    const takes = name === 'alerts' ? [...EVENT_FIELDS, 'waitHours'] : label || name === 'red-main' ? EVENT_FIELDS
+    const takes = name === 'alerts' ? [...EVENT_FIELDS, 'waitHours'] : READ_TRIGGERS.includes(name) ? EVENT_FIELDS
       : [...RUN_FIELDS.filter((f) => !triage || f !== 'models'), ...(name === 'triage-opened' ? [] : [name.endsWith('-merges') ? 'count' : 'at'])];
     for (const key of Object.keys(entry).filter((k) => !takes.includes(k) && !k.startsWith('//'))) {
       // A label trigger's filter comes from its label; a field another trigger takes does not apply to this one.
@@ -351,4 +354,4 @@ export const TRIGGER: Schema = fields({
   }),
   waitHours: whole(WAIT_HOURS, 'For the trigger alerts: the hours after an alert in which Dependabot may open its own fix pull request before a fix run starts; 0 waits for none.'),
 }, 'Definition of one declarative flow trigger.');
-export const TRIGGERS_SCHEMA = keyed(TRIGGER_NAME, TRIGGER, 'Named declarative flow triggers, the default triggers implement, refine and red-main on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch and the flow, and the project config only narrows and switches off.');
+export const TRIGGERS_SCHEMA = keyed(TRIGGER_NAME, TRIGGER, 'Named declarative flow triggers, the default triggers implement, refine, red-main and pull-requests on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch and the flow, and the project config only narrows and switches off.');

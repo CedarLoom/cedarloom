@@ -287,7 +287,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
 
   // sub === 'run': check cheap guards before invoking ready.before hooks.
   if (repo === null) throw new Error(`trigger ${name}: no repository found here; run inside a git repository clone`);
-  if (READ_TRIGGERS.includes(name)) throw new Error(`trigger ${name}: ${(FIX_TRIGGERS as readonly string[]).includes(name) ? `the watcher's read of the ${name === 'alerts' ? 'security alerts' : 'default branch'} starts it` : 'a label trigger; the watcher\'s read of labelled issues starts it for each labelled issue'}`);
+  if (READ_TRIGGERS.includes(name)) throw new Error(`trigger ${name}: ${(FIX_TRIGGERS as readonly string[]).includes(name) || name === 'pull-requests' ? `the watcher's read of the ${name === 'alerts' ? 'security alerts' : name === 'pull-requests' ? 'open pull requests' : 'default branch'} starts it` : 'a label trigger; the watcher\'s read of labelled issues starts it for each labelled issue'}`);
   if (!row.enabled) throw new Error(`trigger ${name}: disabled`);
   if (!row.supported) throw new Error(`trigger ${name}: ${row.unsupportedReason ?? 'event not supported'}`);
   const runId = newFlowRunId();

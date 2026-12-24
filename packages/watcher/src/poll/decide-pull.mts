@@ -14,7 +14,7 @@ import { takeMoved } from '../run-journal.mts';
 import { mergeHead } from '../runs/facts.mts';
 import { holdsRed } from '../select/red.mts';
 import { asPending, type Lost, lostRunner, refusal } from '../starts/lost-runner.mts';
-import { changesAsked, decide, fixesBots, held, sessionEnd, withoutBots } from '../watch.mts';
+import { changesAsked, decide, held, sessionEnd, withoutBots } from '../watch.mts';
 import type { On, PullHold, PullPoll } from './pull-poll.mts';
 import type { RepoPoll } from './repo.mts';
 
@@ -45,7 +45,7 @@ type Decided = { d: Decision; runHeld: boolean; all: Text[]; waiting: Lost | nul
 // What the watcher does with the pull request (watch.mts decide), and its texts.
 // queueOf: its standing to its base's merge queue, read once.
 export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState): Decided {
-  const { r, pr, at, flowRuns, noReviews, riskOf, approved, ours, reviewAfter } = p;
+  const { r, pr, at, flowRuns, riskOf, approved, ours, reviewAfter } = p;
   const { repo, poll, cfg, names, base, defaultHead, clone, writes, owners, repoBot, paused, red, adoptedRed, redFixes, rulesOf } = r;
   const { running, waits, release, newest, stage, capRaised, redo, openThreads, skipped } = h;
   let d: Decision;
@@ -74,8 +74,8 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     const needsOwner = { labelled: last('labeled', names.needsHuman), unlabelled: last('unlabeled', names.needsHuman) };
     // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
     // gets a full review whatever its verdicts say.
-    const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours && !noReviews ? gate : undefined;
-    return { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, riskOf), rules, headSeen: seen?.head === pr.headRefOid ? seen.since : undefined, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, needsHuman: levelAt(levelFor(cfg.answers, 'questions'), riskOf()), release, followUps: cfg.flow.followUps, contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) };
+    const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours ? gate : undefined;
+    return { threads: openThreads, rules, headSeen: seen?.head === pr.headRefOid ? seen.since : undefined, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, needsHuman: levelAt(levelFor(cfg.answers, 'questions'), riskOf()), release, followUps: cfg.flow.followUps, contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) };
   })();
   if (skipped) {
     d = { action: 'skip', reason: skipped };
@@ -131,7 +131,7 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     const since = left?.head === pr.headRefOid ? left : { texts: -Infinity, verdicts: -Infinity };
     const asks = queued && changesAsked(contextOf(), since.texts);
     const failed = () => {
-      if (!queued || !ours || noReviews || !verdictsOf(poll, repo, pr).some((v) => v.verdict === 'fail' && Date.parse(v.recordedAt) > since.verdicts)) return false;
+      if (!queued || !ours || !verdictsOf(poll, repo, pr).some((v) => v.verdict === 'fail' && Date.parse(v.recordedAt) > since.verdicts)) return false;
       const standing = gate()?.standing;
       return standing !== undefined && !standing.valid && standing.failed;
     };

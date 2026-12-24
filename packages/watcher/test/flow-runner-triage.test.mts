@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { gitAt } from '../../shared/test/git-repo.mts';
 import { SPEC } from '../../shared/test/spec.mts';
-import { advanceFlowRun, appendEvent, drop, flowEnded, flowWorktree, root, start, startFlowRun, stateOf } from './flow-runner-env.mts';
+import { advanceFlowRun, appendEvent, drop, flowEnded, flows, flowWorktree, root, start, startFlowRun, stateOf } from './flow-runner-env.mts';
 import { bodyOf } from '../src/runs/facts.mts';
 import { change, lastComment, lift, prompts, reply, setTicket, startReady, ticket, withFlow, work } from './flow-runner-ticket-env.mts';
 
@@ -50,6 +50,19 @@ test('triage step: a ticket without a risk label gets one from a single call, al
   assert.match(prompts()[0] ?? '', /Fix the title of the start page\./);
   drop(runId);
 });
+
+test('triage step: a build step with a when of a flow of your own also builds at the class the triage gave the ticket', () => withFlow({ triggers: { implement: { flow: 'triage-when' } } }, async () => {
+  const shipped = JSON.parse(readFileSync(new URL('../../../plugins/cedarloom/skills/workflow/assets/flows/implement.flow.json', import.meta.url), 'utf8'));
+  const built = shipped.steps.map((s: { id: string }) => (s.id === 'build' ? { ...s, when: { labels: { lacks: ['@refine'] } } } : s));
+  // A step that writes before the triage and is skipped settles no class.
+  built.unshift({ ...built.find((s: { id: string }) => s.id === 'build'), id: 'prep', when: { labels: { has: ['prep'] } }, transitions: { ok: shipped.entry, fail: 'failed' } });
+  writeFileSync(join(flows, 'triage-when.flow.json'), JSON.stringify({ ...shipped, id: 'triage-when', entry: 'prep', steps: built }));
+  setTicket(['cl:session'], { triage: [enough] });
+  const runId = startFlowRun(start('triage-when', { risk: 'elevated', branch: 'feat/1-x', labels: [] }));
+  await advanceFlowRun(runId, hooks);
+  assert.deepEqual([steps(runId), stateOf(runId).risk], [['prep skipped', 'triage ok', 'refine skipped', 'write skipped', 'build running'], 'routine']);
+  drop(runId);
+}));
 
 test('triage step: a ticket too thin to build waits for its owner, and A refines it, writes it back and builds from the new text', async () => {
   setTicket(['cl:session'], { triage: [thin] });
