@@ -14,7 +14,7 @@ const AREA_ROWS = [
   ['plugins/cedarloom/hooks/claude-code.json', ['plugin', 'cli', 'contract']],
   ['packages/hosts/src/agents.mts', ['plugin', 'cli', 'contract', 'app']],
   ['packages/watcher/src/watch.mts', ['plugin', 'cli', 'contract']],
-  ['extensions/cswap/lib/cswap.mts', ['plugin']],
+  ['extensions/cswap/lib/cswap.mts', ['plugin', 'cli', 'contract']],
   ['cli/src/main.mts', ['cli', 'contract']],
   // hosts.test.mts imports plugin.mts, which imports host.mts.
   ['cli/src/plugin.mts', ['plugin', 'cli', 'contract']],
