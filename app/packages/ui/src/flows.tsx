@@ -17,6 +17,7 @@ import {
   type FlowDraft,
   type FlowPreview,
   type FlowShowResult,
+  type FlowUses,
   type KnownModels,
   newDraft,
   previewFlow,
@@ -26,7 +27,7 @@ import { type History, historyOf, record, redo, undo } from './flow-history.ts';
 import { openGateCount } from './flow-layout.ts';
 import { chainable, NeedsYouDrawer, TemplateList } from './flow-panels.tsx';
 import { type DeleteTarget, FlowDeleteModal, FlowPreviewModal } from './flow-preview-modal.tsx';
-import { type Answered, dataOf, Load, useAnswer } from './load.tsx';
+import { type Answered, dataOf, Load, refusalText, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { type FlowsSearch } from './view-search.ts';
@@ -87,9 +88,8 @@ interface ToolbarProps {
   hasActive: boolean;
   canDuplicate: boolean;
   canSave: boolean;
-  /** Whether a chain is shown, which Save saves without a preview, and whether its save runs. */
+  /** Whether a chain is shown, which Save saves without a preview. */
   chain: boolean;
-  saving: boolean;
   onNew: () => void;
   onNewChain: () => void;
   onDuplicate: () => void;
@@ -116,7 +116,8 @@ const FlowsToolbar = (p: ToolbarProps): ReactNode => (
       <Button variant="default" color="red" disabled={p.onDelete === undefined} onClick={p.onDelete}>
         {text('ui.flows.edit.delete')}
       </Button>
-      <Button disabled={!p.canSave} loading={p.saving} onClick={p.onSave}>
+      {/* Focusable while it is off, so a save keeps the focus. */}
+      <Button aria-disabled={!p.canSave} {...(p.canSave ? { onClick: p.onSave } : { 'data-disabled': true })}>
         {/* Both labels in one place, so the toolbar keeps its width between a template and a chain. */}
         <span className="flows-either">
           <span data-off={p.chain || undefined}>{text('ui.flows.edit.preview')}</span>
@@ -211,10 +212,29 @@ interface DeleteState {
   target: (DeleteTarget & { clone: string | undefined }) | null;
   error: string | null;
   busy: boolean;
+  /** What uses the target, null until it is read. */
+  usedBy: FlowUses | null;
 }
-const CLOSED_DELETE: DeleteState = { target: null, error: null, busy: false };
+const CLOSED_DELETE: DeleteState = { target: null, error: null, busy: false, usedBy: null };
 
-// Delete asks first, then deletes the shown flow at the planHash it was shown with: one changed since is refused.
+// Reads what uses a flow now: the shown answer may be older than a trigger or chain saved since.
+const readUses = async (
+  client: Api,
+  { kind, id, clone }: NonNullable<DeleteState['target']>,
+): Promise<Pick<DeleteState, 'usedBy' | 'error'>> => {
+  const options = { params: { query: { id, ...cloneQuery(clone) } } };
+  try {
+    const { data, error } = await (kind === 'chain'
+      ? client.GET('/api/flows/chain', options)
+      : client.GET('/api/flows/show', options));
+    return data === undefined ? { usedBy: null, error: refusalText(error) } : { usedBy: data.usedBy, error: null };
+  } catch (error) {
+    reportError(error);
+    return { usedBy: null, error: refusalText(undefined) };
+  }
+};
+
+// Delete names what uses the flow and asks first, then deletes the shown flow at the planHash it was shown with: one changed since is refused.
 // onDeleted runs only while the clone it was opened in is still shown.
 const useDeleteModal = (client: Api, clone: string | undefined, onDeleted: () => void) => {
   const queries = useQueryClient();
@@ -226,9 +246,15 @@ const useDeleteModal = (client: Api, clone: string | undefined, onDeleted: () =>
     tokenRef.current += 1;
     setState(CLOSED_DELETE);
   }, [clone]);
+  const open = async (target: NonNullable<DeleteState['target']>): Promise<void> => {
+    const token = ++tokenRef.current;
+    setState({ ...CLOSED_DELETE, target });
+    const read = await readUses(client, target);
+    if (tokenRef.current === token) setState((s) => ({ ...s, ...read }));
+  };
   const remove = async (): Promise<void> => {
     const { target } = state;
-    if (target === null || state.busy) return;
+    if (target === null || state.busy || state.usedBy === null) return;
     const token = ++tokenRef.current;
     setState((s) => ({ ...s, busy: true, error: null }));
     const res = await deleteFlow(client, target.clone, target);
@@ -247,12 +273,12 @@ const useDeleteModal = (client: Api, clone: string | undefined, onDeleted: () =>
     // The delete action for the shown flow: none for a builtin one or a new draft.
     actionFor: (
       kind: DeleteTarget['kind'],
-      shown: Pick<FlowShowResult, 'id' | 'layer' | 'planHash' | 'usedBy'> | null,
+      shown: Pick<FlowShowResult, 'id' | 'layer' | 'planHash'> | null,
       draft: { expect: string } | null,
     ): (() => void) | undefined => {
       if (shown === null || shown.layer === 'builtin' || draft?.expect === 'none') return undefined;
-      const { id, layer, planHash, usedBy } = shown;
-      return () => setState({ target: { kind, id, layer, planHash, usedBy, clone }, error: null, busy: false });
+      const target = { kind, id: shown.id, layer: shown.layer, planHash: shown.planHash, clone };
+      return () => void open(target);
     },
     remove,
     close: (): void => {
@@ -386,9 +412,9 @@ const useDraftView = (search: FlowsSearch, draft: FlowDraft | null, setKeyed: (n
   return { viewRef, putDraft };
 };
 
-// The chain the address names; a valid template of the id comes first, as every command takes it.
+// The chain the address names; a valid template of the owner's comes first, as every command takes it, and a project's never does.
 const chainIdOf = ({ templates, chains, search }: BodyProps): string | undefined =>
-  templates.some((entry) => !('error' in entry) && entry.id === search.id)
+  chainable(templates).some((entry) => entry.id === search.id)
     ? undefined
     : chains.find((entry) => entry.id === search.id)?.id;
 
@@ -482,6 +508,7 @@ const FlowsOverlays = ({
     />
     <FlowDeleteModal
       target={s.deleter.state.target}
+      usedBy={s.deleter.state.usedBy}
       error={s.deleter.state.error}
       busy={s.deleter.state.busy}
       onClose={s.deleter.close}
@@ -497,9 +524,8 @@ const chainToolbar = (chain: ChainPage, deleter: ReturnType<typeof useDeleteModa
   gateCount: 0,
   hasActive: false,
   canDuplicate: chain.draft !== null,
-  // A chain has no preview: it is saved once the loader found no error in it.
-  canSave: chain.check.state === 'valid',
-  saving: chain.saving,
+  // A chain has no preview: it is saved once the loader found no error in it, or could not be asked, as the save checks again.
+  canSave: !chain.saving && (chain.check.state === 'valid' || (chain.check.state === 'invalid' && chain.check.unasked)),
   onDuplicate: chain.onDuplicate,
   onDelete: deleter.actionFor('chain', chain.shown, chain.draft),
   onSave: chain.onSave,
@@ -509,7 +535,6 @@ const templateToolbar = (s: ReturnType<typeof useFlowsBody>) => ({
   hasActive: s.activeId !== undefined,
   canDuplicate: s.matched !== null,
   canSave: s.current !== null && !s.current.readOnly && s.current.dirty,
-  saving: false,
   onDuplicate: s.onDuplicate,
   onDelete: s.deleter.actionFor('template', s.matched, s.draft),
   onSave: () => void s.saver.open(s.current),

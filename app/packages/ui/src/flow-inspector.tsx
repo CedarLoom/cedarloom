@@ -439,7 +439,15 @@ export const ReadOnlyNote = ({ note, onDuplicate }: { note: string; onDuplicate:
     <Text size="xs" c="dimmed">
       {note}
     </Text>
-    <Button size="compact-sm" leftSection={<Copy size={14} />} onClick={onDuplicate}>
+    <Button
+      size="compact-sm"
+      leftSection={<Copy size={14} />}
+      onClick={(event) => {
+        // The button goes with the note, so the panel takes the focus.
+        event.currentTarget.closest('aside')?.focus();
+        onDuplicate();
+      }}
+    >
       {text('ui.flows.panel.duplicate')}
     </Button>
   </Stack>

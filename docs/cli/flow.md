@@ -34,7 +34,7 @@ Prints the skill file each skill or merge step resolves to, and the instruction 
 
 ## `cedarloom flow preview <file|-> [--scope user|project] [--json]`
 
-Compares the file (or stdin for `-`) with the saved template of its id in that folder: both `planHash` values and the steps added, removed and changed.
+Compares the file (or stdin for `-`) with the saved template of its id in that folder: both `planHash` values and the steps added, removed and changed. A chain has no preview.
 
 ## `cedarloom flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]`
 

@@ -1602,7 +1602,7 @@
     "ui.flows.edit.script-command": ["Command"],
     "ui.flows.edit.script-mode": ["What the script step runs"],
     "ui.flows.edit.skill": ["Skill"],
-    "ui.flows.edit.stale-notice": ["This template changed on disk while you were editing."],
+    "ui.flows.edit.stale-notice": ["This flow changed on disk while you were editing."],
     "ui.flows.edit.step-id": ["Step ID"],
     "ui.flows.edit.strategy": ["Strategy"],
     "ui.flows.edit.target": ["Target"],
@@ -1674,6 +1674,7 @@
       ]
     ],
     "ui.flows.uses.none": ["No chain, trigger or default uses it."],
+    "ui.flows.uses.reading": ["Reading what uses it…"],
     "ui.flows.uses.some": ["These use it and start no run of it after the delete:"],
     "ui.gates.act": [["decision", "select", { "approve": ["Approve"], "other": ["Reject"] }]],
     "ui.gates.ask": [

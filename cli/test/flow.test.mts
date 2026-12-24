@@ -357,6 +357,8 @@ test('cli flow chain: saves, shows and deletes a chain of the user folder, refus
   assert.deepEqual(JSON.parse(run({}, 'delete', 'triage-proposals', '--expect', HASH, ...user).stdout).usedBy.chains, ['mine']);
   assert.match(JSON.parse(run({}, 'show', 'mine').stdout).error, /triage-proposals: not found/);
   assert.equal(run({}, 'delete', 'mine', '--expect', HASH, ...user).status, 1);
+  assert.equal(spawnSync('git', ['init', '-q', home], { env }).status, 0);
+  for (const args of [['delete', 'mine', '--expect', saved.planHash, '--scope', 'project'], ['preview', file, ...user]]) assert.match(JSON.parse(run(chain(), ...args).stdout).error.params.reason, /only the user folder|no preview/);
   assert.deepEqual(JSON.parse(run({}, 'delete', 'mine', '--expect', saved.planHash, ...user).stdout), { id: 'mine', scope: 'user', file: join(flows, 'mine.chain.json'), deletedPlanHash: saved.planHash, usedBy });
   assert.ok(!existsSync(join(flows, 'mine.chain.json')));
 });

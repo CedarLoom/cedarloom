@@ -171,17 +171,6 @@ describe('flows read routes', () => {
     expect(calls.find((c) => c.args.join(' ') === 'flow list --json')?.folder).toBe(CLONE);
   });
 
-  it('answers the list where only a chain is invalid, as after the delete of a flow it runs', async () => {
-    const listed = {
-      templates: [],
-      chains: [{ id: 'mine', layer: 'user', file: '/u/mine.chain.json', error: 'flow chain mine: quick: not found' }],
-    };
-    const { send } = await start((args) =>
-      args.join(' ') === 'flow list --json' ? { exitCode: 1, stdout: JSON.stringify(listed), stderr: '' } : null,
-    );
-    expect(await send('GET', '/api/flows')).toEqual([200, listed]);
-  });
-
   it('returns 404 for unknown templates and rejects invalid ids before calling cedarloom', async () => {
     const { send, calls } = await start(readHandler);
     expect(await send('GET', '/api/flows/show?id=missing-flow')).toEqual([
@@ -215,6 +204,17 @@ describe('flows read routes', () => {
     expect(body.resolveError.code).toBe('command.failed');
     expect((await send('GET', '/api/flows'))[0]).toBe(502);
   });
+});
+
+it('answers the list where only a chain is invalid, as after the delete of a flow it runs', async () => {
+  const listed = {
+    templates: [],
+    chains: [{ id: 'mine', layer: 'user', file: '/u/mine.chain.json', error: 'flow chain mine: quick: not found' }],
+  };
+  const { send } = await start((args) =>
+    args.join(' ') === 'flow list --json' ? { exitCode: 1, stdout: JSON.stringify(listed), stderr: '' } : null,
+  );
+  expect(await send('GET', '/api/flows')).toEqual([200, listed]);
 });
 
 it('flows show: drops resolvedSteps when resolve returns a skill that disagrees with the shown snapshot', async () => {

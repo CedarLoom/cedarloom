@@ -93,18 +93,16 @@ const useChainSave = (
   const queries = useQueryClient();
   const current = useRef(own);
   current.current = own;
+  // Sending until the saved chain is read again: an edit before that would expect the chain before the save.
   const request = useRequest(async (sent: ChainDraft) => {
     const saved = await saveFlow(client, clone, sent);
     if (!saved.ok) throw new Refused(saved.error);
-  });
-  const save = async (): Promise<void> => {
-    if (own === null || !(await request.send(own))) return;
     await queries.invalidateQueries({ queryKey: ['flows'] });
-    const still = current.current === own;
-    drop(own);
-    if (still) onSaved(own.template.id);
-  };
-  return { ...request, onSave: (): void => void save() };
+    const still = current.current === sent;
+    drop(sent);
+    if (still) onSaved(sent.template.id);
+  });
+  return { ...request, onSave: (): void => void (own !== null && request.send(own)) };
 };
 
 const useShownChain = (client: Api, clone: string | undefined, id: string | undefined) => {
@@ -153,11 +151,10 @@ export const useChainPage = ({ client, clone, searchId, id, onStart, onSaved }: 
     shown,
     draft,
     check: useDraftCheck(client, clone, own),
-    stale: isStale(own, shown),
+    stale: !save.sending && isStale(own, shown),
     saving: save.sending,
     error: save.error,
     change: (patch) => {
-      // The save sent this draft: a change made meanwhile would expect the chain before it.
       if (draft === null || save.sending) return;
       put({ ...draft, template: { ...draft.template, ...patch }, dirty: true });
     },

@@ -87,18 +87,19 @@ export const FlowPreviewModal = ({ opened, ...rest }: PreviewModalProps): ReactN
   </Modal>
 );
 
-/** What a delete asks about: a shown user or project template, or a user's chain, and what uses it. */
+/** What a delete asks about: a shown user or project template, or a user's chain. */
 export interface DeleteTarget {
   kind: 'template' | 'chain';
   id: string;
   layer: 'user' | 'project';
   planHash: string;
-  usedBy: FlowUses;
 }
 
 interface DeleteModalProps {
   /** Null while the modal is closed. */
   target: DeleteTarget | null;
+  /** What uses the target, null until it is read: nothing is deleted before. */
+  usedBy: FlowUses | null;
   error: string | null;
   busy: boolean;
   onClose: () => void;
@@ -128,7 +129,7 @@ const UsedBy = ({ usedBy }: { usedBy: FlowUses }): ReactNode => {
 };
 
 /** Confirmation modal for `POST /api/flows/delete`: names the flow, its folder and what uses it, and shows a refusal (a stale `planHash`). */
-export const FlowDeleteModal = ({ target, error, busy, onClose, onDelete }: DeleteModalProps): ReactNode => (
+export const FlowDeleteModal = ({ target, usedBy, error, busy, onClose, onDelete }: DeleteModalProps): ReactNode => (
   <Modal
     opened={target !== null}
     onClose={onClose}
@@ -145,7 +146,10 @@ export const FlowDeleteModal = ({ target, error, busy, onClose, onDelete }: Dele
             ? text('ui.flows.chain.delete-confirm', { id: target.id })
             : text('ui.flows.edit.delete-confirm', { id: target.id, scope: target.layer })}
         </Text>
-        <UsedBy usedBy={target.usedBy} />
+        <div className="flows-uses" role="status">
+          {usedBy !== null && <UsedBy usedBy={usedBy} />}
+          {usedBy === null && error === null && <Text size="sm">{text('ui.flows.uses.reading')}</Text>}
+        </div>
         <Text size="sm" c="red" role={error === null ? undefined : 'alert'} className="flows-error-slot">
           {error ?? ''}
         </Text>
@@ -153,7 +157,7 @@ export const FlowDeleteModal = ({ target, error, busy, onClose, onDelete }: Dele
           <Button variant="default" onClick={onClose} disabled={busy}>
             {text('ui.feature.cancel')}
           </Button>
-          <Button color="red" onClick={onDelete} loading={busy}>
+          <Button color="red" onClick={onDelete} loading={busy} disabled={usedBy === null}>
             {text('ui.flows.edit.delete')}
           </Button>
         </Group>

@@ -20,7 +20,7 @@
 // no template yet). delete removes the template of <id> from that scope's folder only while its planHash is --expect; a builtin
 // flow is read-only. Run in the repository: the project folder is the top of the current folder's git repository. Exit 0 ok, 1 an invalid
 // template, an unknown id, a stale --expect or a failed read, write or delete, 2 bad input.
-import { closeSync, constants, type Dirent, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
+import { closeSync, constants, type Dirent, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -326,7 +326,7 @@ function main(argv: string[], out: (text: string) => void): number {
         try { const { template, planHash } = load(f, w); return { id: f.id, name: template.name, layer: f.layer, file: f.file, planHash, steps: template.steps.map(({ id, kind }) => ({ id, kind })) }; } catch (e) { return { id: f.id, layer: f.layer, file: f.file, error: (e as Error).message }; }
       });
       const chains = chainFiles(w).map((f) => {
-        try { const c = loadChain(f, w); return { id: f.id, name: c.name, layer: f.layer, file: f.file, chain: c.chain }; } catch (e) { return { id: f.id, layer: f.layer, file: f.file, error: (e as Error).message }; }
+        try { const c = loadChain(f, ownerOf(w)); return { id: f.id, name: c.name, layer: f.layer, file: f.file, chain: c.chain }; } catch (e) { return { id: f.id, layer: f.layer, file: f.file, error: (e as Error).message }; }
       });
       print({ templates: listed, chains }, listed.length || chains.length ? [...listed, ...chains].map((t) => `${t.id} (${t.layer})${'error' in t ? `: invalid: ${t.error}` : `: ${t.name}${'chain' in t ? `, chain of ${t.chain.join(', then ')}` : ''}`}`) : ['no flow templates']);
       return [...listed, ...chains].some((t) => 'error' in t) ? 1 : 0;
@@ -380,7 +380,8 @@ function main(argv: string[], out: (text: string) => void): number {
       const fromStdin = arg === '-';
       const file = fromStdin ? '<stdin>' : resolve(arg as string);
       const raw = draft = fromStdin ? readBoundedJson(0, '<stdin>') : readTemplateFile(file);
-      if (sub !== 'preview' && isChain(raw)) {
+      if (isChain(raw)) {
+        if (sub === 'preview') throw new FlowValidationError('a flow chain has no preview: validate checks it');
         const chain = validateChain(raw, 'user');
         if (scope !== 'user') throw new FlowValidationError(`flow chain ${chain.id}: only the user folder holds a chain (--scope user)`);
         checkLinks(chain, ownerOf(w));
@@ -431,6 +432,7 @@ function main(argv: string[], out: (text: string) => void): number {
       if (!/^[0-9a-f]{64}$/.test(values.expect as string)) throw new BadInput('--expect: the planHash (64 hex characters) of the template to delete');
       if (!TEMPLATE_ID.test(arg as string)) throw new BadInput(`${arg as string}: not a flow template id`);
       const to = target(arg as string, scope, w, scope === 'user' && chainFile(arg as string, w) !== undefined ? CHAIN_SUFFIX : SUFFIX);
+      if (scope === 'project' && !existsSync(to.file) && chainFile(to.id, w) !== undefined) throw new FlowValidationError(`flow chain ${to.id}: only the user folder holds a chain (--scope user)`);
       const usedBy = usesOf(to.id, scope, w);
       if (!values.json && usedText(usedBy).length) print(null, usedText(usedBy));
       const deleted = deleteFlowTemplate(to.file, { layer: scope, expectedPlanHash: values.expect as string, rootDir: rootOf(to, w) });

@@ -510,6 +510,7 @@ export const MESSAGE_IDS = [
   'ui.flows.triggers-link',
   'ui.flows.uses.kind',
   'ui.flows.uses.none',
+  'ui.flows.uses.reading',
   'ui.flows.uses.some',
   'ui.gates.act',
   'ui.gates.ask',
@@ -1553,6 +1554,7 @@ export interface MessagePlaceholders {
   'ui.flows.triggers-link': never;
   'ui.flows.uses.kind': 'kind';
   'ui.flows.uses.none': never;
+  'ui.flows.uses.reading': never;
   'ui.flows.uses.some': never;
   'ui.gates.act': 'decision';
   'ui.gates.ask': 'decision' | 'task';

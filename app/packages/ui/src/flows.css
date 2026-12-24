@@ -768,3 +768,8 @@
   padding: var(--cl-space-sm) var(--mantine-spacing-md);
   border-left: 2px solid var(--cl-line);
 }
+
+/* As tall as a few uses, so their answer moves the buttons of the delete question little or not. */
+.flows-uses {
+  min-height: 6.5rem;
+}

@@ -7,7 +7,8 @@ export type DraftCheck =
   | { state: 'idle' }
   | { state: 'checking' }
   | { state: 'valid' }
-  | { state: 'invalid'; message: string; step: string | undefined };
+  /** `unasked`: the check itself failed, which says nothing of the draft. */
+  | { state: 'invalid'; message: string; step: string | undefined; unasked: boolean };
 
 const IDLE: DraftCheck = { state: 'idle' };
 const CHECKING: DraftCheck = { state: 'checking' };
@@ -32,7 +33,7 @@ export const useDraftCheck = (
       void validateFlow(client, clone, draft).then((res) => {
         const check: DraftCheck = res.ok
           ? { state: 'valid' }
-          : { state: 'invalid', message: res.error, step: res.step };
+          : { state: 'invalid', message: res.error, step: res.step, unasked: res.code?.startsWith('flow.') !== true };
         if (current) setAnswer({ draft, check });
       });
     }, PAUSE_MS);

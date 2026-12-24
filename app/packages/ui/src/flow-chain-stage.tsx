@@ -39,6 +39,7 @@ interface LinkProps {
   link: string;
   at: number;
   total: number;
+  busy: boolean;
   flow: ChainableFlow | undefined;
   clone: string | undefined;
   /** Undefined on a read-only chain. */
@@ -82,30 +83,32 @@ const LinkButtons = ({
   name,
   at,
   total,
+  busy,
   onMove,
   onRemove,
 }: {
   name: string;
   at: number;
   total: number;
+  busy: boolean;
   onMove: (to: number) => void;
   onRemove: () => void;
 }): ReactNode => (
   <Group gap={4}>
     <SoftButton
-      off={at === 0}
+      off={busy || at === 0}
       name={`${text('ui.agents.move-up')} ${name}`}
       label={text('ui.agents.move-up')}
       onClick={() => onMove(at - 1)}
     />
     <SoftButton
-      off={at === total - 1}
+      off={busy || at === total - 1}
       name={`${text('ui.agents.move-down')} ${name}`}
       label={text('ui.agents.move-down')}
       onClick={() => onMove(at + 1)}
     />
     <SoftButton
-      off={false}
+      off={busy}
       name={`${text('ui.agents.remove-agent')} ${name}`}
       label={text('ui.agents.remove-agent')}
       onClick={onRemove}
@@ -114,7 +117,7 @@ const LinkButtons = ({
 );
 
 // One flow of the chain: its place, a link to its editor, its steps, and what starts the next flow.
-const ChainLink = ({ link, at, total, flow, clone, onMove, onRemove }: LinkProps): ReactNode => {
+const ChainLink = ({ link, at, total, busy, flow, clone, onMove, onRemove }: LinkProps): ReactNode => {
   const name = flow?.name ?? link;
   return (
     <li>
@@ -122,7 +125,7 @@ const ChainLink = ({ link, at, total, flow, clone, onMove, onRemove }: LinkProps
         <Group justify="space-between" gap="xs">
           <LinkTitle link={link} at={at} flow={flow} clone={clone} />
           {onMove !== undefined && (
-            <LinkButtons name={name} at={at} total={total} onMove={onMove} onRemove={onRemove} />
+            <LinkButtons name={name} at={at} total={total} busy={busy} onMove={onMove} onRemove={onRemove} />
           )}
         </Group>
         {flow !== undefined && (
@@ -147,11 +150,11 @@ const ChainLink = ({ link, at, total, flow, clone, onMove, onRemove }: LinkProps
 
 const AddLink = ({
   free,
-  full,
+  off,
   onAdd,
 }: {
   free: readonly ChainableFlow[];
-  full: boolean;
+  off: boolean;
   onAdd: (id: string) => void;
 }): ReactNode => {
   const [picked, setPicked] = useState('');
@@ -165,7 +168,7 @@ const AddLink = ({
         labels={Object.fromEntries(free.map((flow) => [flow.id, `${flow.name} (${flow.id})`]))}
         onChange={setPicked}
       />
-      <SoftButton off={full || id === ''} label={text('ui.flows.chain.add')} onClick={() => onAdd(id)} />
+      <SoftButton off={off || id === ''} label={text('ui.flows.chain.add')} onClick={() => onAdd(id)} />
       <Text size="xs" c="dimmed">
         {text('ui.flows.chain.limit')}
       </Text>
@@ -195,26 +198,24 @@ const useLinkEdits = (
   };
 };
 
-const ChainLinks = ({
-  template,
-  readOnly,
-  flows,
-  clone,
-  onChange,
-}: {
+interface LinksProps {
   template: ChainDocument;
   readOnly: boolean;
+  /** Whether a save runs, which takes no change. */
+  busy: boolean;
   flows: readonly ChainableFlow[];
   clone: string | undefined;
   onChange: (chain: string[]) => void;
-}): ReactNode => {
-  const { chain } = template;
+}
+
+const ChainLinks = ({ template, readOnly, busy, flows, clone, onChange }: LinksProps): ReactNode => {
   const flowOf = (id: string): ChainableFlow | undefined => flows.find((flow) => flow.id === id);
-  const { list, moved, move, remove } = useLinkEdits(chain, (id) => flowOf(id)?.name ?? id, onChange);
+  const { chain } = template;
+  const edits = useLinkEdits(chain, (id) => flowOf(id)?.name ?? id, onChange);
   return (
     <Stack gap="md">
       <ol
-        ref={list}
+        ref={edits.list}
         tabIndex={-1}
         className="flows-chain"
         aria-label={text('ui.flows.chain-links', { chain: template.name })}
@@ -225,21 +226,22 @@ const ChainLinks = ({
             link={link}
             at={at}
             total={chain.length}
+            busy={busy}
             flow={flowOf(link)}
             clone={clone}
-            onMove={readOnly ? undefined : (to) => move(link, to)}
-            onRemove={() => remove(link)}
+            onMove={readOnly ? undefined : (to) => edits.move(link, to)}
+            onRemove={() => edits.remove(link)}
           />
         ))}
       </ol>
       {!readOnly && (
         <AddLink
           free={flows.filter((flow) => !chain.includes(flow.id))}
-          full={chain.length >= MAX_LINKS}
+          off={busy || chain.length >= MAX_LINKS}
           onAdd={(id) => onChange([...chain, id])}
         />
       )}
-      <VisuallyHidden role="status">{moved}</VisuallyHidden>
+      <VisuallyHidden role="status">{edits.moved}</VisuallyHidden>
     </Stack>
   );
 };
@@ -274,17 +276,19 @@ const ChainPanel = ({ page, draft }: { page: ChainPage; draft: NonNullable<Chain
             <Field
               label={text('ui.flows.chain.id')}
               value={template.id}
-              disabled={draft.expect !== 'none'}
+              disabled={page.saving || draft.expect !== 'none'}
               onChange={(id) => page.change({ id })}
             />
             <Field
               label={text('ui.flows.edit.name')}
               value={template.name}
+              disabled={page.saving}
               onChange={(name) => page.change({ name })}
             />
             <Field
               label={text('ui.flows.edit.description')}
               value={template.description}
+              disabled={page.saving}
               onChange={(description) => page.change({ description })}
             />
           </>
@@ -332,6 +336,7 @@ export const ChainStage = ({
             <ChainLinks
               template={draft.template}
               readOnly={draft.readOnly}
+              busy={page.saving}
               flows={flows}
               clone={clone}
               onChange={(chain) => page.change({ chain })}

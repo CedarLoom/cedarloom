@@ -2708,6 +2708,10 @@ msgid "ui.flows.chain.delete-confirm"
 msgstr "Delete the chain {id} from your user folder? Its flows stay. It cannot be undone."
 
 #. js-lingui-explicit-id
+msgid "ui.flows.uses.reading"
+msgstr "Reading what uses it…"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.uses.none"
 msgstr "No chain, trigger or default uses it."
 
@@ -3021,7 +3025,7 @@ msgstr "{name} (copy)"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.stale-notice"
-msgstr "This template changed on disk while you were editing."
+msgstr "This flow changed on disk while you were editing."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.reload"

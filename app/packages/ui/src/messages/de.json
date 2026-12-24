@@ -1701,7 +1701,7 @@
     "ui.flows.edit.script-command": ["Befehl"],
     "ui.flows.edit.script-mode": ["Was der Skriptschritt ausführt"],
     "ui.flows.edit.skill": ["Skill"],
-    "ui.flows.edit.stale-notice": ["Diese Vorlage wurde während der Bearbeitung auf der Festplatte geändert."],
+    "ui.flows.edit.stale-notice": ["Dieser Flow wurde während der Bearbeitung auf der Festplatte geändert."],
     "ui.flows.edit.step-id": ["Schritt-ID"],
     "ui.flows.edit.strategy": ["Strategie"],
     "ui.flows.edit.target": ["Ziel"],
@@ -1782,6 +1782,7 @@
       ]
     ],
     "ui.flows.uses.none": ["Keine Kette, kein Trigger und kein Standard nutzt sie."],
+    "ui.flows.uses.reading": ["Es wird gelesen, was sie nutzt…"],
     "ui.flows.uses.some": ["Diese nutzen sie und starten danach keinen Lauf mehr davon:"],
     "ui.gates.act": [["decision", "select", { "approve": ["Freigeben"], "other": ["Ablehnen"] }]],
     "ui.gates.ask": [

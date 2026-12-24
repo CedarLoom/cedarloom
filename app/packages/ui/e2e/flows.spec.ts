@@ -626,6 +626,42 @@ test('flow chain: Duplicate to edit, then add, move and remove flows by keyboard
   await expect(flows).toHaveText(['Quick', 'Shape']);
 });
 
+test('flow chain: Delete of a flow names the chain saved since the flow was shown', async ({ page }) => {
+  const answers = chainAnswers([]);
+  let chains: string[] = [];
+  const save = answers['POST /api/flows/save'];
+  await page.setViewportSize(FLOW_VIEWPORT);
+  await viewWith(
+    page,
+    {
+      ...answers,
+      'GET /api/flows/show?id=quick': () => [
+        200,
+        { ...flowShown('quick', 'Quick', 'user'), usedBy: { chains, triggers: [], defaults: [], unread: [] } },
+      ],
+      'POST /api/flows/save': (request) => {
+        chains = ['full-copy'];
+        return save?.(request) ?? [500, null];
+      },
+    },
+    '/flows?id=quick',
+  );
+  const quick = page.getByRole('list', { name: 'Flow templates' }).getByRole('button', { name: /^Quick/ });
+  const dialog = page.getByRole('dialog', { name: 'Delete flow template' });
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await expect(dialog).toContainText('No chain, trigger or default uses it.');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('list', { name: 'Flow chains' }).getByRole('button', { name: /^Full/ }).click();
+  await chainPanel(page).getByRole('button', { name: 'Duplicate to edit' }).press('Enter');
+  await expect(chainPanel(page)).toBeFocused();
+  await page.getByRole('button', { name: 'Save', exact: true }).press('Enter');
+  await expect(page).toHaveURL(/id=full-copy/);
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeFocused();
+  await quick.click();
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await expect(dialog).toContainText('full-copy');
+});
+
 test('flow chain: Delete names what uses an own chain first', async ({ page }) => {
   const sent: Sent[] = [];
   await page.setViewportSize(FLOW_VIEWPORT);
