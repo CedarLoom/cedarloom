@@ -181,3 +181,13 @@ export const toolCallSearch = (search: Record<string, unknown>): ToolCallSearch 
   agent: named(search['agent']),
   since: oneOf(MeasureWindow.options, search['since']),
 });
+
+/** The Settings tab of a project's page, `?tab=settings`; the Overview has none. */
+export type ProjectTab = 'settings' | undefined;
+
+/** The tab of a project's page and the settings key its settings, as those of an organization, are searched for, `?key=maxWorkers`. */
+export type ProjectSearch = { tab?: ProjectTab; key?: string | undefined };
+export const projectSearch = (search: Record<string, unknown>): ProjectSearch => ({
+  tab: search['tab'] === 'settings' ? 'settings' : undefined,
+  key: named(search['key']),
+});

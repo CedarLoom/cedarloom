@@ -5,6 +5,7 @@ import {
   Owner,
   ProjectStates,
   PullQuery,
+  RepoName,
   WatchedRepos,
 } from '@cedarloom/core';
 import {
@@ -14,8 +15,10 @@ import {
   cliCompatibility,
   cliUpdate,
   configCompare,
+  entrySet,
   logLines,
   needsOwner,
+  projectSettings,
   projectStates,
   pullList,
   pullView,
@@ -174,11 +177,14 @@ const answerRoute = (app: FastifyInstance, { exec, version }: Machine, stale: ()
   });
 };
 
-// GET /api/projects: GitHub's state of every watched repository, in one read kept like the overview's.
+// GET /api/projects: GitHub's state of every watched repository, in one read kept like the overview's. GET /api/projects/settings:
+// one repository's settings with their config layers. POST /api/projects/setting: sets or removes one of its own `watch` entry;
+// its work mode stands in the watch list too, which `stale` drops.
 const projectRoute = (
   app: FastifyInstance,
   { exec, execIn, now, version }: Machine,
   repos: Remembered<WatchedClones>,
+  stale: () => void,
 ): Remembered<ProjectStates> => {
   // The watch list's warning that it could not list an owner's repositories stays with the answer.
   const projects = lastAnswer(async () => {
@@ -193,10 +199,19 @@ const projectRoute = (
     if (!states.ok) return states;
     return { ok: true, value: { ...states.value, findings: [...listed.value.findings, ...states.value.findings] } };
   }, now);
-  const { kept } = replies(version);
-  app
-    .withTypeProvider<ZodTypeProvider>()
-    .get('/api/projects', read(BODIES.projects), async (_req, reply) => kept(reply, await projects()));
+  const { answer, kept } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  routes.get('/api/projects', read(BODIES.projects), async (_req, reply) => kept(reply, await projects()));
+  const one = { querystring: z.strictObject({ repo: RepoName }), response: { 200: BODIES.projectSettings, ...ERRORS } };
+  routes.get('/api/projects/settings', { schema: one }, async ({ query }, reply) =>
+    answer(reply, await projectSettings(exec, query.repo)),
+  );
+  const entry = { body: BODIES.entry, response: { 200: BODIES.projectSettings, ...ERRORS } };
+  routes.post('/api/projects/setting', { schema: entry }, async ({ body }, reply) => {
+    const done = await entrySet(exec, body);
+    if (done.ok && body.setting === 'workMode') stale();
+    return answer(reply, done);
+  });
   return projects;
 };
 
@@ -247,7 +262,7 @@ const pullRoutes = (app: FastifyInstance, { exec, now, version }: Machine): Reme
  * /api/bench/candidate: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
  * The config, todo, status, repos, overview, pulls, projects, setup, cost and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer and start a fresh read at most once a minute.
- * POST /api/watcher/poll, /api/watcher/mode and /api/queue/move: the commands that change only the local
+ * POST /api/watcher/poll, /api/watcher/mode, /api/projects/setting and /api/queue/move: the commands that change only the local
  * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/bench/plan and
  * /api/bench/run: plan and start a bench run of picked tasks and configurations. POST /api/score: grades the due
  * jobs of one or more tasks with the rubric judge. POST /api/features/switch: turns a feature on or off in a config scope. POST /api/answer:
@@ -272,8 +287,9 @@ export const watcherRoutes = (
   const todo = lastAnswer(() => ownerSteps(exec), machine.now);
   routes.get('/api/todo', read(BODIES.steps), async (_req, reply) => kept(reply, await todo()));
   answerRoute(app, machine, () => todo.reset(log));
+  const staleRepos = (): void => repos.reset(log);
   const resetPulls = pullRoutes(app, machine);
-  const projects = projectRoute(app, machine, repos);
+  const projects = projectRoute(app, machine, repos, staleRepos);
   routes.get('/api/queue', read(BODIES.queue), async (_req, reply) => answer(reply, await startQueue(exec)));
   const setup = lastAnswer(() => setupChecks(exec), machine.now);
   routes.get('/api/setup', read(BODIES.setup), async (_req, reply) => kept(reply, await setup()));
@@ -294,7 +310,7 @@ export const watcherRoutes = (
   benchRoutes(app, machine, lists);
   promoteRoutes(app, machine, lists);
   featureRoutes(app, machine, clones);
-  settingsRoutes(app, machine, clones);
+  settingsRoutes(app, machine, clones, staleRepos);
   usageRoutes(app, machine);
   choiceRoutes(app, machine);
   // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.

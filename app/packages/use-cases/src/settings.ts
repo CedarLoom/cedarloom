@@ -153,6 +153,21 @@ export const scopeSettings = async (
   };
 };
 
+// The value in effect of each key config show names a layer for that a repository's config may set, from what it prints; a key
+// it prints in another form has none.
+const valuesInEffect = (schema: SchemaNode, { sources, ...shown }: z.infer<typeof ConfigFiles>): SettingValues =>
+  Object.fromEntries(
+    Object.keys(sources).flatMap((key) => {
+      const path = key.split('.');
+      if (!(schema.properties?.[path[0] ?? '']?.['x-scopes'] ?? []).includes('owner')) return [];
+      const value = path.reduce<JsonValue | undefined>(
+        (at, part) => (isEntry(at) && Object.hasOwn(at, part) ? at[part] : undefined),
+        shown,
+      );
+      return value === undefined || value === null ? [] : [[key, value]];
+    }),
+  );
+
 /**
  * The Settings view's read: cedarloom's config schema, and each scope's settings from the files `cedarloom config show` names,
  * read only, with their secrets left out. The user scope is the user config without owners and repos, the owner and local
@@ -189,6 +204,7 @@ export const settingsRead = async (exec: Exec, config: ConfigRead): Promise<Open
       },
       sources,
       resolved: { actions: answers },
+      inEffect: valuesInEffect(schema.value, read.value.shown),
       repo,
     },
   };

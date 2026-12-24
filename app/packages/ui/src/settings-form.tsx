@@ -6,26 +6,14 @@ import {
   settingFields,
   settingSection,
 } from '@cedarloom/core';
-import {
-  Anchor,
-  Button,
-  Code,
-  Group,
-  Paper,
-  Stack,
-  Switch,
-  Text,
-  TextInput,
-  Title,
-  UnstyledButton,
-} from '@mantine/core';
+import { Anchor, Button, Code, Group, Paper, Stack, Switch, Text, TextInput, Title } from '@mantine/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { ChevronDown, ChevronRight } from 'lucide-react';
 import { type ReactNode, use, useState } from 'react';
 import type { Api } from './api.ts';
 import { CloneContext, cloneQuery, configKey } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
+import { FoldSection } from './fold-section.tsx';
 import { inTurn } from './in-turn.ts';
 import { Failed, focused, type Received, refusalText } from './load.tsx';
 import { text } from './message.ts';
@@ -67,8 +55,8 @@ export const currentDraftValue = (field: SettingField, draft: FieldDraft): JsonV
   return draftValue(draft.kind, draft.text);
 };
 
-// What a change of the setting affects, as badges.
-const Effects = ({ effects }: { effects: SettingField['effects'] }): ReactNode =>
+/** What a change of a setting affects, as badges. */
+export const Effects = ({ effects }: { effects: SettingField['effects'] }): ReactNode =>
   effects.map((effect) => (
     <StatusBadge key={effect} kind="feature" status={effect}>
       {text('ui.settings.effect', { effect })}
@@ -90,15 +78,15 @@ const Held = ({ field }: { field: SettingField }): ReactNode => {
   );
 };
 
-// The confirmation of a change that affects security or merging: what it sets where, and what it affects.
-const Ask = ({
+/** The confirmation of a change that affects security or merging: what it sets where, and what it affects. */
+export const Ask = ({
   field,
   scope,
   value,
   send,
   cancel,
 }: {
-  field: SettingField;
+  field: Pick<SettingField, 'path' | 'effects'>;
   scope: ConfigScope;
   value: JsonValue;
   send: () => void;
@@ -180,8 +168,8 @@ const Actions = ({
   );
 };
 
-// The refusal of the last change, or the line that says it is made, which takes the focus from the button.
-const Outcome = ({
+/** The refusal of the last change, or the line that says it is made, which takes the focus from the button. */
+export const Outcome = ({
   saved,
   failed,
   field,
@@ -189,7 +177,7 @@ const Outcome = ({
 }: {
   saved: JsonValue | undefined;
   failed: string | null;
-  field: SettingField;
+  field: Pick<SettingField, 'path'>;
   scope: ConfigScope;
 }): ReactNode => {
   if (failed !== null) return <Failed message={failed} focus />;
@@ -207,44 +195,55 @@ interface SettingProps {
   scope: ConfigScope;
 }
 
-// A setting of the scope: its typed control, what the scope holds, Save (when changed) and Remove; security/merging asks first.
-const Setting = ({ client, field, scope }: SettingProps): ReactNode => {
-  const [draft, setDraft] = useState<FieldDraft>(() => initialDraft(field));
+/**
+ * A change of a setting through `save`, which gives its refusal or null once made: `start` sends a value, or null to remove
+ * the setting, and asks first where the setting affects security or merging; `made` runs after each change made.
+ */
+export const useSettingChange = (
+  { effects }: Pick<SettingField, 'effects'>,
+  save: (value: JsonValue) => Promise<string | null>,
+  made: (value: JsonValue) => void,
+) => {
   // The value a change that affects security or merging asks about before it is sent.
   const [asked, setAsked] = useState<{ value: JsonValue } | null>(null);
-  const queries = useQueryClient();
-  const clone = use(CloneContext);
   const saving = useRequest(async (next: JsonValue) => {
-    const failed = await saveSetting(client, queries, { path: field.path, scope, value: next }, clone);
+    const failed = await save(next);
     if (failed !== null) throw new Refused(failed);
     return next;
   });
-  const value = currentDraftValue(field, draft);
-  const { sending } = saving;
-  const send = async (next: JsonValue) => {
+  const send = async (next: JsonValue): Promise<void> => {
     setAsked(null);
-    if ((await saving.send(next)) && next === null) setDraft(initialDraft({ ...field, value: undefined }));
+    if (await saving.send(next)) made(next);
   };
-  const start = (next: JsonValue) => {
-    if (field.effects.length === 0) {
+  const start = (next: JsonValue): void => {
+    if (effects.length === 0) {
       void send(next);
       return;
     }
     saving.reset();
     setAsked({ value: next });
   };
+  return { saving, asked, start, send, cancel: () => setAsked(null) };
+};
+
+// A setting of the scope: its typed control, what the scope holds, Save (when changed) and Remove; security/merging asks first.
+const Setting = ({ client, field, scope }: SettingProps): ReactNode => {
+  const [draft, setDraft] = useState<FieldDraft>(() => initialDraft(field));
+  const queries = useQueryClient();
+  const clone = use(CloneContext);
+  const { saving, asked, start, send, cancel } = useSettingChange(
+    field,
+    (value) => saveSetting(client, queries, { path: field.path, scope, value }, clone),
+    (value) => value === null && setDraft(initialDraft({ ...field, value: undefined })),
+  );
+  const value = currentDraftValue(field, draft);
+  const { sending } = saving;
   return (
     <Stack gap={4} align="stretch" role="group" aria-label={field.path.join('.')}>
       <SettingControl field={field} draft={draft} disabled={sending || asked !== null} onChange={setDraft} />
       <Held field={field} />
       {asked !== null ? (
-        <Ask
-          field={field}
-          scope={scope}
-          value={asked.value}
-          send={() => void send(asked.value)}
-          cancel={() => setAsked(null)}
-        />
+        <Ask field={field} scope={scope} value={asked.value} send={() => void send(asked.value)} cancel={cancel} />
       ) : (
         <Actions field={field} value={value} sending={sending} start={start} />
       )}
@@ -275,47 +274,31 @@ const ModelsLink = (): ReactNode => (
 
 // Collapsible section for one top-level key, with its count, effects, description and fields.
 const Section = ({ client, read, name, fields, setCount, scope, forceOpen }: SectionProps): ReactNode => {
-  const [open, setOpen] = useState(true);
-  const expanded = forceOpen || open;
   const id = `settings-${name}`;
-  const panelId = `settings-panel-${name}`;
   const top = settingSection(read.schema, name, scope);
   return (
-    <Paper withBorder radius="md" p="md" role="group" aria-labelledby={id}>
-      <Stack gap="sm">
-        <UnstyledButton
-          aria-expanded={expanded}
-          aria-controls={panelId}
-          onClick={() => setOpen((now) => !now)}
-          w="100%"
-        >
-          <Group gap="sm" justify="space-between" wrap="wrap">
-            <Group gap="xs">
-              {expanded ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
-              <Title order={2} size="h4" id={id}>
-                <Code fz="inherit">{name}</Code>
-              </Title>
-              <Effects effects={fields[0]?.effects ?? []} />
-            </Group>
-            <Text size="xs" c="dimmed">
-              {text('ui.settings.section-count', { set: setCount, total: fields.length })}
-            </Text>
-          </Group>
-        </UnstyledButton>
-        {expanded && (
-          <Stack gap="md" id={panelId}>
-            {top?.description !== undefined && fields.length > 1 && <Text size="sm">{top.description}</Text>}
-            {name === 'models' ? (
-              <ModelsLink />
-            ) : (
-              fields.map((field) => (
-                <Setting key={`${scope} ${field.path.join('.')}`} client={client} field={field} scope={scope} />
-              ))
-            )}
-          </Stack>
-        )}
-      </Stack>
-    </Paper>
+    <FoldSection
+      id={id}
+      title={
+        <>
+          <Title order={2} size="h4" id={id}>
+            <Code fz="inherit">{name}</Code>
+          </Title>
+          <Effects effects={fields[0]?.effects ?? []} />
+        </>
+      }
+      note={text('ui.settings.section-count', { set: setCount, total: fields.length })}
+      forceOpen={forceOpen}
+    >
+      {top?.description !== undefined && fields.length > 1 && <Text size="sm">{top.description}</Text>}
+      {name === 'models' ? (
+        <ModelsLink />
+      ) : (
+        fields.map((field) => (
+          <Setting key={`${scope} ${field.path.join('.')}`} client={client} field={field} scope={scope} />
+        ))
+      )}
+    </FoldSection>
   );
 };
 

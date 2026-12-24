@@ -2170,6 +2170,7 @@
     "ui.never.detail": [
       "needsHuman is never: the watcher asks you nothing and takes a default at every stop, which you review afterwards. To change it, remove needsHuman from your user config with cedarloom config set needsHuman null, or in Commands; a watch entry sets a repository's own level. Opens the choices made for you."
     ],
+    "ui.organization.link": ["Settings for all ", ["owner"], " projects"],
     "ui.overview.health": [
       [
         "item",
@@ -2391,26 +2392,127 @@
     "ui.priority": [
       ["priority", "select", { "high": ["High"], "normal": ["Normal"], "low": ["Low"], "other": [["priority"]] }]
     ],
-    "ui.projects.clone-branch": ["the clone's branch"],
-    "ui.projects.default-branch": ["default branch"],
-    "ui.projects.empty": ["The watcher watches no repository yet."],
-    "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
-    "ui.projects.link": [
+    "ui.project.back": ["All projects"],
+    "ui.project.change": [["name", "select", { "none": ["Change"], "other": ["Change ", ["name"]] }]],
+    "ui.project.elsewhere": [
       [
-        "view",
+        "place",
         "select",
         {
-          "history": ["History"],
-          "board": ["Board"],
-          "pulls": ["Pull requests"],
-          "tasks": ["Tasks"],
-          "settings": ["Settings"],
-          "other": [["view"]]
+          "project": ["Only for you on this machine: cedarloom.json cannot set it."],
+          "other": ["Only in the repository: your own config cannot set it."]
         }
-      ],
-      " of ",
-      ["repo"]
+      ]
     ],
+    "ui.project.fact": [
+      ["fact", "select", { "main": ["Main branch"], "release": ["Last release"], "other": ["Local copy"] }]
+    ],
+    "ui.project.for-every": ["Your settings decide it for every project."],
+    "ui.project.group": [
+      [
+        "group",
+        "select",
+        {
+          "work": ["Work"],
+          "merging": ["Merging and autonomy"],
+          "flows": ["Flows and triggers"],
+          "models": ["Models"],
+          "features": ["Features"],
+          "other": ["Everything else"]
+        }
+      ]
+    ],
+    "ui.project.needs": [
+      "Needs you: ",
+      [
+        "questions",
+        "select",
+        {
+          "true": [["count", "plural", { "one": ["1 question"], "other": ["#", " questions"] }]],
+          "other": [["count", "plural", { "one": ["1 step"], "other": ["#", " steps"] }]]
+        }
+      ]
+    ],
+    "ui.project.no-clone": [
+      [
+        "kind",
+        "select",
+        {
+          "organization": [
+            "No project of this organization has a local copy, so only what the watcher keeps for it shows. The other settings need a local copy of one."
+          ],
+          "other": [
+            "This project has no local copy, so only what the watcher keeps for it shows. The other settings need a local copy."
+          ]
+        }
+      ]
+    ],
+    "ui.project.nothing": ["None"],
+    "ui.project.origin": [
+      [
+        "origin",
+        "select",
+        {
+          "here": ["Set here"],
+          "local": ["Set here, on this machine"],
+          "project": ["Set here, in cedarloom.json"],
+          "owner": ["From ", ["owner"]],
+          "user": ["From your settings"],
+          "other": ["Default"]
+        }
+      ]
+    ],
+    "ui.project.part": [
+      [
+        "part",
+        "select",
+        {
+          "needs": ["Needs you"],
+          "running": ["Running now"],
+          "queued": ["In the queue"],
+          "other": ["Open pull requests"]
+        }
+      ]
+    ],
+    "ui.project.place": [
+      [
+        "place",
+        "select",
+        { "project": ["In the repository, for everyone who works on it"], "other": ["For you on this machine"] }
+      ]
+    ],
+    "ui.project.places": ["Save changes"],
+    "ui.project.places.about": [
+      "For you on this machine, a change stays in your own config. In the repository, it goes into cedarloom.json in your local copy and holds for everyone once you commit it."
+    ],
+    "ui.project.reset": [["name", "select", { "none": ["Reset"], "other": ["Reset ", ["name"]] }]],
+    "ui.project.settings": [
+      [
+        "kind",
+        "select",
+        {
+          "organization": [
+            "Everything set for all its projects on this machine, and where each value comes from. What a project sets itself goes before these."
+          ],
+          "other": ["Everything set for this project, and where each value comes from."]
+        }
+      ]
+    ],
+    "ui.project.state": [["state", "select", { "failing": ["Main branch fails"], "other": ["Nothing to do"] }]],
+    "ui.project.switch": [["on", "select", { "true": ["On"], "other": ["Off"] }]],
+    "ui.project.tab": [["tab", "select", { "settings": ["Settings"], "other": ["Overview"] }]],
+    "ui.project.unwatched": ["The watcher does not watch ", ["repo"], ". cedarloom watch add watches it."],
+    "ui.project.waiting": [
+      ["count", "plural", { "one": ["1 ticket waits"], "other": ["#", " tickets wait"] }],
+      ": ",
+      ["reason"]
+    ],
+    "ui.project.working": [
+      ["count", "plural", { "one": ["Working on 1 ticket"], "other": ["Working on ", "#", " tickets"] }]
+    ],
+    "ui.projects.clone-branch": ["the clone's branch"],
+    "ui.projects.empty": ["The watcher watches no repository yet."],
+    "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
     "ui.projects.sync": [
       [
         "sync",

@@ -24,6 +24,7 @@ import {
   heldSearch,
   historySearch,
   inboxSearch,
+  projectSearch,
   scoredTaskSearch,
   tasksSearch,
   toolCallSearch,
@@ -78,6 +79,33 @@ const routeTree = root.addChildren([
     import('./projects.tsx').then(({ Projects }) =>
       createLazyRoute('/projects')({ component: () => <Projects client={useClient()} watched={useWatched()} /> }),
     ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/projects/$owner', validateSearch: projectSearch }).lazy(() =>
+    import('./organization.tsx').then(({ OrganizationPage }) => {
+      const route = createLazyRoute('/projects/$owner')({
+        component: () => {
+          const { owner } = route.useParams();
+          const { key } = route.useSearch();
+          return <OrganizationPage key={owner} client={useClient()} watched={useWatched()} owner={owner} field={key} />;
+        },
+      });
+      return route;
+    }),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/projects/$owner/$repo', validateSearch: projectSearch }).lazy(() =>
+    import('./project.tsx').then(({ ProjectPage }) => {
+      const route = createLazyRoute('/projects/$owner/$repo')({
+        component: () => {
+          const { owner, repo } = route.useParams();
+          const { tab, key } = route.useSearch();
+          const name = `${owner}/${repo}`;
+          return (
+            <ProjectPage key={name} client={useClient()} watched={useWatched()} repo={name} tab={tab} field={key} />
+          );
+        },
+      });
+      return route;
+    }),
   ),
   createRoute({ getParentRoute: () => root, path: '/history', validateSearch: historySearch }).lazy(() =>
     import('./history.tsx').then(({ History }) =>

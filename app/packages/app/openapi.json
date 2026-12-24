@@ -913,13 +913,164 @@
         "type": "object",
         "properties": {
           "repo": {
-            "type": "string",
-            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+              },
+              { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$" }
+            ]
           },
           "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] }
         },
         "required": ["repo", "workMode"],
         "additionalProperties": false
+      },
+      "EntryChangeInput": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          },
+          "setting": {
+            "type": "string",
+            "enum": [
+              "workMode",
+              "priority",
+              "needsHuman",
+              "actions",
+              "session",
+              "maxWorkers",
+              "maxOpenPullRequests",
+              "areas"
+            ]
+          },
+          "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
+        },
+        "required": ["repo", "setting", "value"],
+        "additionalProperties": false
+      },
+      "ProjectSettingsInput": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "workMode": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string", "enum": ["off", "watch", "fix", "build"] },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
+              "merge": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "boolean" },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
+              "priority": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string", "enum": ["high", "normal", "low"] },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
+              "needsHuman": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string" },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
+              "session": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string" },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
+              "maxWorkers": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
+              "maxOpenPullRequests": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
+              "areas": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "object",
+                    "propertyNames": { "type": "string" },
+                    "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
+                  },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
+              "flow.default": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string" },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
+              "flow.select": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema1" } },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              }
+            },
+            "required": [
+              "workMode",
+              "merge",
+              "priority",
+              "needsHuman",
+              "session",
+              "maxWorkers",
+              "maxOpenPullRequests",
+              "areas",
+              "flow.default",
+              "flow.select"
+            ]
+          }
+        },
+        "required": ["repo", "settings"]
       },
       "ReportInput": {
         "type": "object",
@@ -6071,7 +6222,7 @@
       "SettingsReadInput": {
         "type": "object",
         "properties": {
-          "schema": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
+          "schema": { "$ref": "#/components/schemas/__shared/$defs/schema2" },
           "values": {
             "type": "object",
             "properties": {
@@ -6102,11 +6253,16 @@
           "resolved": {
             "type": "object",
             "propertyNames": { "type": "string" },
-            "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+            "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema3" }
+          },
+          "inEffect": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema4" }
           },
           "repo": { "type": ["string", "null"] }
         },
-        "required": ["schema", "values", "hidden", "sources", "resolved", "repo"],
+        "required": ["schema", "values", "hidden", "sources", "resolved", "inEffect", "repo"],
         "additionalProperties": false
       },
       "SettingSetInput": {
@@ -8923,46 +9079,18 @@
       "__shared": {
         "$defs": {
           "schema0": {
-            "type": "object",
-            "properties": {
-              "type": { "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] },
-              "enum": { "type": "array", "items": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] } },
-              "properties": {
+            "anyOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" },
+              { "type": "null" },
+              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema0" } },
+              {
                 "type": "object",
                 "propertyNames": { "type": "string" },
                 "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
-              },
-              "patternProperties": {
-                "type": "object",
-                "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
-              },
-              "required": { "type": "array", "items": { "type": "string" } },
-              "items": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
-              "default": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
-              "description": { "type": "string" },
-              "oneOf": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema0" } },
-              "anyOf": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema0" } },
-              "$ref": { "type": "string" },
-              "$defs": {
-                "type": "object",
-                "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
-              },
-              "x-scopes": {
-                "type": "array",
-                "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
-              },
-              "x-effect": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
-              "x-project": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
-              "x-on-only": { "type": "boolean" },
-              "minimum": { "type": "number" },
-              "maximum": { "type": "number" },
-              "minLength": { "type": "number" },
-              "pattern": { "type": "string" },
-              "writeOnly": { "type": "boolean" }
-            },
-            "additionalProperties": false
+              }
+            ]
           },
           "schema1": {
             "anyOf": [
@@ -8979,16 +9107,86 @@
             ]
           },
           "schema2": {
+            "type": "object",
+            "properties": {
+              "type": { "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] },
+              "enum": { "type": "array", "items": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] } },
+              "properties": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+              },
+              "patternProperties": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+              },
+              "required": { "type": "array", "items": { "type": "string" } },
+              "items": { "$ref": "#/components/schemas/__shared/$defs/schema2" },
+              "default": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
+              "description": { "type": "string" },
+              "oneOf": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema2" } },
+              "anyOf": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema2" } },
+              "$ref": { "type": "string" },
+              "$defs": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+              },
+              "x-scopes": {
+                "type": "array",
+                "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+              },
+              "x-effect": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
+              "x-project": { "$ref": "#/components/schemas/__shared/$defs/schema2" },
+              "x-on-only": { "type": "boolean" },
+              "minimum": { "type": "number" },
+              "maximum": { "type": "number" },
+              "minLength": { "type": "number" },
+              "pattern": { "type": "string" },
+              "writeOnly": { "type": "boolean" }
+            },
+            "additionalProperties": false
+          },
+          "schema3": {
             "anyOf": [
               { "type": "string" },
               { "type": "number" },
               { "type": "boolean" },
               { "type": "null" },
-              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema2" } },
+              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema3" } },
               {
                 "type": "object",
                 "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema3" }
+              }
+            ]
+          },
+          "schema4": {
+            "anyOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" },
+              { "type": "null" },
+              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema4" } },
+              {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema4" }
+              }
+            ]
+          },
+          "schema5": {
+            "anyOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" },
+              { "type": "null" },
+              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema5" } },
+              {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema5" }
               }
             ]
           }
@@ -9914,12 +10112,175 @@
         "type": "object",
         "properties": {
           "repo": {
-            "type": "string",
-            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+              },
+              { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$" }
+            ]
           },
           "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] }
         },
         "required": ["repo", "workMode"],
+        "additionalProperties": false
+      },
+      "EntryChange": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          },
+          "setting": {
+            "type": "string",
+            "enum": [
+              "workMode",
+              "priority",
+              "needsHuman",
+              "actions",
+              "session",
+              "maxWorkers",
+              "maxOpenPullRequests",
+              "areas"
+            ]
+          },
+          "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
+        },
+        "required": ["repo", "setting", "value"],
+        "additionalProperties": false
+      },
+      "ProjectSettings": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "workMode": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string", "enum": ["off", "watch", "fix", "build"] },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
+              "merge": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "boolean" },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
+              "priority": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string", "enum": ["high", "normal", "low"] },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
+              "needsHuman": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string" },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
+              "session": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string" },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
+              "maxWorkers": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
+              "maxOpenPullRequests": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
+              "areas": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "object",
+                    "propertyNames": { "type": "string" },
+                    "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
+                  },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
+              "flow.default": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string" },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
+              "flow.select": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema1" } },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "workMode",
+              "merge",
+              "priority",
+              "needsHuman",
+              "session",
+              "maxWorkers",
+              "maxOpenPullRequests",
+              "areas",
+              "flow.default",
+              "flow.select"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": ["repo", "settings"],
         "additionalProperties": false
       },
       "Report": {
@@ -15234,29 +15595,29 @@
       "SettingsRead": {
         "type": "object",
         "properties": {
-          "schema": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
+          "schema": { "$ref": "#/components/schemas/__shared/$defs/schema2" },
           "values": {
             "type": "object",
             "properties": {
               "user": {
                 "type": "object",
                 "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema3" }
               },
               "owner": {
                 "type": "object",
                 "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema3" }
               },
               "local": {
                 "type": "object",
                 "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema3" }
               },
               "project": {
                 "type": "object",
                 "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema3" }
               }
             },
             "required": ["user", "owner", "local", "project"],
@@ -15281,11 +15642,16 @@
           "resolved": {
             "type": "object",
             "propertyNames": { "type": "string" },
-            "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+            "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema4" }
+          },
+          "inEffect": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema5" }
           },
           "repo": { "type": ["string", "null"] }
         },
-        "required": ["schema", "values", "hidden", "sources", "resolved", "repo"],
+        "required": ["schema", "values", "hidden", "sources", "resolved", "inEffect", "repo"],
         "additionalProperties": false
       },
       "SettingSet": {
@@ -19183,6 +19549,57 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProjectStates" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/projects/settings": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "repo",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProjectSettings" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/projects/setting": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EntryChangeInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProjectSettings" } } }
           },
           "4XX": {
             "description": "Default Response",

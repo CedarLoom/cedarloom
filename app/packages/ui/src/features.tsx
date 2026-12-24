@@ -6,11 +6,14 @@ import {
   partRefusal,
   type Refusal,
   scopeRefusal,
+  type SettingValues,
 } from '@cedarloom/core';
-import { Box, Code, Group, Paper, Stack, Switch, Text } from '@mantine/core';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Box, Button, Code, Group, Paper, Stack, Switch, Text } from '@mantine/core';
+import { useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, use, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
+import { CloneContext, configKey as queryKeyOf } from './config-clone.ts';
 import { ConfirmBox } from './confirm-box.tsx';
 import { useFeatureSwitch } from './feature-notice.tsx';
 import { type FeatureRow, featureGroups, needsSecurityConfirm } from './feature-rows.ts';
@@ -20,6 +23,8 @@ import { text } from './message.ts';
 import { useRequest } from './request.ts';
 import { ScopePick } from './scope-pick.tsx';
 import { Section } from './section.tsx';
+import { matches, valueAt } from './setting-rows.ts';
+import { Ask, saveSetting, useSettingChange } from './settings-form.tsx';
 
 // The last completed change: its findings, count (to refocus on repeat changes) and whether focus should move to its line.
 type Changed = { feature: string; findings: FeatureSwitched['findings']; count: number; focus: boolean };
@@ -288,6 +293,46 @@ const Parts = ({
     <PartItem key={part.key} client={client} feature={row.feature} part={part} states={states} scope={scope} />
   ));
 
+// Reset, which removes the feature's switch from the scope, after a confirmation where it affects security or merging.
+const FeatureReset = ({
+  client,
+  row: { feature, effects },
+  settingKey,
+  scope,
+}: {
+  client: Api;
+  row: FeatureRow;
+  settingKey: string;
+  scope: ConfigScope;
+}): ReactNode => {
+  const queries = useQueryClient();
+  const clone = use(CloneContext);
+  const field = { path: settingKey.split('.'), effects };
+  const { saving, asked, start, send, cancel } = useSettingChange(
+    field,
+    (value) => saveSetting(client, queries, { path: field.path, scope, value }, clone),
+    () => void queries.invalidateQueries({ queryKey: queryKeyOf('features', clone) }),
+  );
+  return (
+    <Stack gap="xs" align="flex-start" mt="xs">
+      {asked === null ? (
+        <Button
+          size="compact-xs"
+          variant="default"
+          loading={saving.sending}
+          aria-label={text('ui.project.reset', { name: feature })}
+          onClick={() => start(null)}
+        >
+          {text('ui.project.reset', { name: 'none' })}
+        </Button>
+      ) : (
+        <Ask field={field} scope={scope} value={null} send={() => void send(null)} cancel={cancel} />
+      )}
+      {saving.error !== null && <Failed message={saving.error} focus />}
+    </Stack>
+  );
+};
+
 // One compact feature row: info on the left, Switch toggle on the right (when the feature itself switches), and inline
 // confirmation, status or error below.
 type ItemProps = {
@@ -295,10 +340,11 @@ type ItemProps = {
   row: FeatureRow;
   states: FeatureStates;
   scope: ConfigScope;
+  own: SettingValues | undefined;
   changed: Changed | null;
   onChanged: (data: FeatureSwitched, focus: boolean) => void;
 };
-const FeatureItem = ({ client, row, states, scope, changed, onChanged }: ItemProps): ReactNode => {
+const FeatureItem = ({ client, row, states, scope, own, changed, onChanged }: ItemProps): ReactNode => {
   const { switchRef, toggle, ...footer } = useRowToggle({ client, row, scope, onChanged });
   const refusal = row.key === null ? null : scopeRefusal(states, row.feature, scope, !row.on);
   const id = `setting-${row.feature}`;
@@ -332,9 +378,53 @@ const FeatureItem = ({ client, row, states, scope, changed, onChanged }: ItemPro
       {row.key !== null && (
         <RowFooter feature={row.feature} configKey={row.key} on={row.on} scope={scope} changed={changed} {...footer} />
       )}
+      {row.key !== null && own !== undefined && valueAt(own, row.key.split('.')) !== undefined && (
+        <FeatureReset client={client} row={row} settingKey={row.key} scope={scope} />
+      )}
       <Parts client={client} row={row} states={states} scope={scope} />
     </div>
   );
+};
+
+/** The features by area with a switch each, which writes to `scope`; `own`, the settings `scope` holds, gives each it sets a Reset. */
+export const FeatureGroups = ({
+  client,
+  states,
+  scope,
+  own,
+  query = '',
+}: {
+  client: Api;
+  states: FeatureStates;
+  scope: ConfigScope;
+  own?: SettingValues;
+  /** Only the features whose name or key holds it show. */
+  query?: string;
+}): ReactNode => {
+  const [changed, setChanged] = useState<Changed | null>(null);
+  return featureGroups(states.features)
+    .map(({ area, rows }) => ({ area, rows: rows.filter(({ feature, key }) => matches(query, feature, key ?? '')) }))
+    .filter(({ rows }) => rows.length > 0)
+    .map(({ area, rows }) => (
+      <Section key={area} title={text('ui.settings.area', { area })}>
+        <Paper withBorder radius="md" p={0}>
+          {rows.map((row) => (
+            <FeatureItem
+              key={`${scope}:${row.feature}`}
+              client={client}
+              row={row}
+              states={states}
+              scope={scope}
+              own={own}
+              changed={changed?.feature === row.feature ? changed : null}
+              onChanged={({ findings }, focus) =>
+                setChanged((now) => ({ feature: row.feature, findings, count: (now?.count ?? 0) + 1, focus }))
+              }
+            />
+          ))}
+        </Paper>
+      </Section>
+    ));
 };
 
 /**
@@ -344,8 +434,6 @@ const FeatureItem = ({ client, row, states, scope, changed, onChanged }: ItemPro
  */
 export const Features = ({ client, states }: { client: Api; states: FeatureStates }): ReactNode => {
   const [scope, setScope] = useState<ConfigScope>('user');
-  const [changed, setChanged] = useState<Changed | null>(null);
-  const groups = featureGroups(states.features);
   return (
     <Stack gap="lg">
       <Stack gap="sm">
@@ -355,25 +443,7 @@ export const Features = ({ client, states }: { client: Api; states: FeatureState
           {text('ui.settings.scope-note', { scope, file: states.user, repo: states.repo ?? '' })}
         </Text>
       </Stack>
-      {groups.map(({ area, rows }) => (
-        <Section key={area} title={text('ui.settings.area', { area })}>
-          <Paper withBorder radius="md" p={0}>
-            {rows.map((row) => (
-              <FeatureItem
-                key={`${scope}:${row.feature}`}
-                client={client}
-                row={row}
-                states={states}
-                scope={scope}
-                changed={changed?.feature === row.feature ? changed : null}
-                onChanged={({ findings }, focus) =>
-                  setChanged((now) => ({ feature: row.feature, findings, count: (now?.count ?? 0) + 1, focus }))
-                }
-              />
-            ))}
-          </Paper>
-        </Section>
-      ))}
+      <FeatureGroups client={client} states={states} scope={scope} />
     </Stack>
   );
 };

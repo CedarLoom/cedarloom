@@ -2596,10 +2596,6 @@ msgid "ui.proposals.close-dialog"
 msgstr "Close this dialog"
 
 #. js-lingui-explicit-id
-msgid "ui.projects.link"
-msgstr "{view, select, history {History} board {Board} pulls {Pull requests} tasks {Tasks} settings {Settings} other {{view}}} of {repo}"
-
-#. js-lingui-explicit-id
 msgid "ui.projects.sync"
 msgstr "{sync, select, synced {In sync} behind {{behind} behind} ahead {{ahead} ahead} diverged {{behind} behind, {ahead} ahead} detached {Detached HEAD} other {No upstream}}"
 
@@ -2610,10 +2606,6 @@ msgstr "Commits behind and ahead are counted as of the clone's last fetch"
 #. js-lingui-explicit-id
 msgid "ui.projects.clone-branch"
 msgstr "the clone's branch"
-
-#. js-lingui-explicit-id
-msgid "ui.projects.default-branch"
-msgstr "default branch"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.unreleased"
@@ -2642,6 +2634,98 @@ msgstr "Set the work mode of {repo} to {mode, select, off {Off} watch {Watch} fi
 #. js-lingui-explicit-id
 msgid "ui.triggers.mode"
 msgstr "Off in the repository's work mode {mode, select, off {Off} watch {Watch} fix {Fix} other {Build}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.back"
+msgstr "All projects"
+
+#. js-lingui-explicit-id
+msgid "ui.project.tab"
+msgstr "{tab, select, settings {Settings} other {Overview}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.unwatched"
+msgstr "The watcher does not watch {repo}. cedarloom watch add watches it."
+
+#. js-lingui-explicit-id
+msgid "ui.project.state"
+msgstr "{state, select, failing {Main branch fails} other {Nothing to do}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.needs"
+msgstr "Needs you: {questions, select, true {{count, plural, one {1 question} other {# questions}}} other {{count, plural, one {1 step} other {# steps}}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.working"
+msgstr "{count, plural, one {Working on 1 ticket} other {Working on # tickets}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.waiting"
+msgstr "{count, plural, one {1 ticket waits} other {# tickets wait}}: {reason}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.part"
+msgstr "{part, select, needs {Needs you} running {Running now} queued {In the queue} other {Open pull requests}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.fact"
+msgstr "{fact, select, main {Main branch} release {Last release} other {Local copy}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.settings"
+msgstr "{kind, select, organization {Everything set for all its projects on this machine, and where each value comes from. What a project sets itself goes before these.} other {Everything set for this project, and where each value comes from.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.places"
+msgstr "Save changes"
+
+#. js-lingui-explicit-id
+msgid "ui.project.places.about"
+msgstr "For you on this machine, a change stays in your own config. In the repository, it goes into cedarloom.json in your local copy and holds for everyone once you commit it."
+
+#. js-lingui-explicit-id
+msgid "ui.project.place"
+msgstr "{place, select, project {In the repository, for everyone who works on it} other {For you on this machine}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.no-clone"
+msgstr "{kind, select, organization {No project of this organization has a local copy, so only what the watcher keeps for it shows. The other settings need a local copy of one.} other {This project has no local copy, so only what the watcher keeps for it shows. The other settings need a local copy.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.group"
+msgstr "{group, select, work {Work} merging {Merging and autonomy} flows {Flows and triggers} models {Models} features {Features} other {Everything else}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.origin"
+msgstr "{origin, select, here {Set here} local {Set here, on this machine} project {Set here, in cedarloom.json} owner {From {owner}} user {From your settings} other {Default}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.switch"
+msgstr "{on, select, true {On} other {Off}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.nothing"
+msgstr "None"
+
+#. js-lingui-explicit-id
+msgid "ui.project.change"
+msgstr "{name, select, none {Change} other {Change {name}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.reset"
+msgstr "{name, select, none {Reset} other {Reset {name}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.elsewhere"
+msgstr "{place, select, project {Only for you on this machine: cedarloom.json cannot set it.} other {Only in the repository: your own config cannot set it.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.for-every"
+msgstr "Your settings decide it for every project."
+
+#. js-lingui-explicit-id
+msgid "ui.organization.link"
+msgstr "Settings for all {owner} projects"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.empty"

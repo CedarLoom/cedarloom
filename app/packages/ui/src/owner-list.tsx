@@ -19,12 +19,15 @@ export const OwnerHeader = ({
   open,
   onToggle,
   compact = false,
+  aside,
 }: {
   owner: string;
   count: number;
   open: boolean;
   onToggle: () => void;
   compact?: boolean;
+  /** Beside the link to GitHub, such as a link of the view's own. */
+  aside?: ReactNode;
 }): ReactNode => {
   const label = text('ui.inbox.owner', { owner });
   return (
@@ -33,6 +36,7 @@ export const OwnerHeader = ({
         <ChevronRight className="owner-chevron" size={14} aria-hidden />
         <span className="owner-name">{owner}</span> <span className="owner-count">{String(count)}</span>
       </button>
+      {aside !== undefined && <span className="owner-aside">{aside}</span>}
       <a
         href={ownerPage(owner)}
         target="_blank"
@@ -47,12 +51,14 @@ export const OwnerHeader = ({
   );
 };
 
-/** Repositories under each owner's header, which folds them away; `children` renders one owner's repositories. */
+/** Repositories under each owner's header, which folds them away, with `aside` in it; `children` renders one owner's repositories. */
 export const OwnerSections = <T extends { repo: string }>({
   repos,
+  aside,
   children,
 }: {
   repos: readonly T[];
+  aside?: (owner: string) => ReactNode;
   children: (own: T[]) => ReactNode;
 }): ReactNode => {
   const { closed, toggle } = useClosedOwners();
@@ -61,7 +67,13 @@ export const OwnerSections = <T extends { repo: string }>({
     const open = !closed.has(owner);
     return (
       <section key={owner} aria-label={owner}>
-        <OwnerHeader owner={owner} count={own.length} open={open} onToggle={() => toggle(owner)} />
+        <OwnerHeader
+          owner={owner}
+          count={own.length}
+          open={open}
+          onToggle={() => toggle(owner)}
+          aside={aside?.(owner)}
+        />
         {open && children(own)}
       </section>
     );

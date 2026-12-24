@@ -113,11 +113,13 @@ export const featureRoutes = (
   );
 };
 
-// GET /api/settings: cedarloom's config schema and each scope's settings. POST /api/settings: sets or removes one in a scope.
+// GET /api/settings: cedarloom's config schema and each scope's settings. POST /api/settings: sets or removes one in a scope; one of
+// `watch` changes the watched repositories, which `stale` drops.
 export const settingsRoutes = (
   app: FastifyInstance,
   { config, version }: Machine,
   clones: ReturnType<typeof inClones>,
+  stale: () => void,
 ): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -125,13 +127,12 @@ export const settingsRoutes = (
     answer(reply, await clones.read(query.clone, (exec) => settingsRead(exec, config))),
   );
   // Only a key the schema names as a field of the scope, an entry the scope holds and a JSON value reach the command line.
-  routes.post('/api/settings', cloneWrite(BODIES.set, BODIES.settings), async ({ query, body }, reply) =>
-    answer(
-      reply,
-      await clones.write(query.clone, (exec) => settingSet(exec, config, body), {
-        key: body.path.join('.'),
-        scope: body.scope,
-      }),
-    ),
-  );
+  routes.post('/api/settings', cloneWrite(BODIES.set, BODIES.settings), async ({ query, body }, reply) => {
+    const done = await clones.write(query.clone, (exec) => settingSet(exec, config, body), {
+      key: body.path.join('.'),
+      scope: body.scope,
+    });
+    if (done.ok && body.path[0] === 'watch') stale();
+    return answer(reply, done);
+  });
 };

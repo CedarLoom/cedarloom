@@ -8,6 +8,38 @@ import { text } from './message.ts';
 import { RoleCard } from './role-card.tsx';
 import { ScopePick } from './scope-pick.tsx';
 import { Section } from './section.tsx';
+import { matches } from './setting-rows.ts';
+
+/** The card of each model role, which writes to `scope`; only those whose key or name holds `query`. */
+export const RoleCards = ({
+  client,
+  setup,
+  settings,
+  scope,
+  query = '',
+}: {
+  client: Api;
+  setup: AgentSetup;
+  settings: SettingsRead;
+  scope: ConfigScope;
+  query?: string;
+}): ReactNode => (
+  <Stack gap="sm">
+    {ModelRole.options
+      .filter((role) => matches(query, `models.${role}`, text('ui.agents.role-name', { role })))
+      .map((role) => (
+        // Keyed by layer too, so a draft never moves to another one.
+        <RoleCard
+          key={`${scope}-${role}`}
+          client={client}
+          setup={setup}
+          settings={settings}
+          role={role}
+          scope={scope}
+        />
+      ))}
+  </Stack>
+);
 
 const AgentsEditor = ({
   client,
@@ -24,19 +56,7 @@ const AgentsEditor = ({
       <Text>{text('ui.agents.intro')}</Text>
       <ScopePick repo={setup.repo} scope={scope} pick={setScope} label={text('ui.agents.scopes')} />
       <Section title={text('ui.agents.section')}>
-        <Stack gap="sm">
-          {ModelRole.options.map((role) => (
-            // Keyed by layer too, so a draft never moves to another one.
-            <RoleCard
-              key={`${scope}-${role}`}
-              client={client}
-              setup={setup}
-              settings={settings}
-              role={role}
-              scope={scope}
-            />
-          ))}
-        </Stack>
+        <RoleCards client={client} setup={setup} settings={settings} scope={scope} />
       </Section>
     </Stack>
   );

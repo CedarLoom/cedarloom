@@ -103,38 +103,32 @@ const QuestionOptions = ({
   );
 };
 
-/**
- * The steps of `cedarloom todo --json` in scope, a machine's always, each with its reason, the options of its open
- * question, and its command or page, then the script of them all.
- */
+/** Steps only the owner can take, each with its reason, the options of its open question, and its command or page. */
+export const StepList = ({ client, steps }: { client: Api; steps: readonly Step[] }): ReactNode => (
+  <Listing
+    columns={['target', 'reason', 'action']}
+    rows={steps.map((step) => [
+      `${step.kind} ${step.target}`,
+      step.target === '' ? text('ui.steps.machine') : <ItemLink item={step.target} />,
+      step.reason,
+      <Group gap="xs" wrap="wrap" align="flex-start">
+        {step.target !== '' && <QuestionOptions client={client} target={step.target} question={step.question} />}
+        <RowAction client={client} fix={ownerStepFix(step)} />
+        {'page' in step ? <Anchor href={step.page}>{step.page}</Anchor> : <CopyLine line={shellLine(step.command)} />}
+      </Group>,
+    ])}
+    empty={text('ui.steps.empty')}
+  />
+);
+
+/** The steps of `cedarloom todo --json` in scope, a machine's always, then the script of them all. */
 export const OwnerSteps = ({ client }: { client: Api }): ReactNode => (
   <Load queryKey={['todo']} request={() => client.GET('/api/todo')} reads="steps">
     {({ steps, findings }) => (
       <Scoped refs={steps.flatMap(({ target }) => (target === '' ? [] : [target]))}>
         {(keep) => (
           <WithFindings findings={findings}>
-            <Listing
-              columns={['target', 'reason', 'action']}
-              rows={steps
-                .filter(({ target }) => target === '' || keep(target))
-                .map((step) => [
-                  `${step.kind} ${step.target}`,
-                  step.target === '' ? text('ui.steps.machine') : <ItemLink item={step.target} />,
-                  step.reason,
-                  <Group gap="xs" wrap="wrap" align="flex-start">
-                    {step.target !== '' && (
-                      <QuestionOptions client={client} target={step.target} question={step.question} />
-                    )}
-                    <RowAction client={client} fix={ownerStepFix(step)} />
-                    {'page' in step ? (
-                      <Anchor href={step.page}>{step.page}</Anchor>
-                    ) : (
-                      <CopyLine line={shellLine(step.command)} />
-                    )}
-                  </Group>,
-                ])}
-              empty={text('ui.steps.empty')}
-            />
+            <StepList client={client} steps={steps.filter(({ target }) => target === '' || keep(target))} />
             <Text>{text('ui.steps.script')}</Text>
             <CopyLine line={SCRIPT} />
           </WithFindings>

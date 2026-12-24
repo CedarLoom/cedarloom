@@ -2,6 +2,7 @@ import {
   GitHubRepo,
   type CommandOutput,
   type CapChange,
+  type EntryChange,
   type HoldChange,
   type ModelChange,
   ModelChoices,
@@ -13,6 +14,7 @@ import {
   type MarkAction,
   type NeedsOwner,
   OwnerSteps,
+  ProjectSettings,
   type ProjectStates,
   PullList,
   PullView,
@@ -25,10 +27,12 @@ import {
   WatcherOverview,
   WatcherRuns,
   WorkMode,
+  valueRefusal,
 } from '@cedarloom/core';
 import { z } from 'zod';
 import { type Exec, stoppedEarly } from './command-runner.ts';
 import type { Opened } from './opened.ts';
+import { configSet } from './settings.ts';
 import { printed, document, whole, partial } from './command-output.ts';
 
 /** The steps only the owner can take, from `cedarloom todo --json`; a warning when it could not read them all. */
@@ -414,3 +418,29 @@ export const watcherCommand = (
   exec: Exec,
   command: readonly ['poll'] | readonly ['mode', string, WorkMode],
 ): Promise<Opened<string>> => printed(exec, 'cedarloom', command);
+
+/** A watched repository's settings, each with its config layer and key, from `cedarloom project`. */
+export const projectSettings = (exec: Exec, repo: string): Promise<Opened<ProjectSettings>> =>
+  whole(exec, 'cedarloom', ['project', repo, '--json'], ProjectSettings);
+
+/**
+ * Sets a setting of a watched repository's own `watch` entry in the user config, or removes it with null, beside the
+ * workMode key `cedarloom project` names; its settings after it. A needsHuman of the whole user config overrides every
+ * entry's, so an entry's own is refused under one.
+ */
+export const entrySet = async (exec: Exec, { repo, setting, value }: EntryChange): Promise<Opened<ProjectSettings>> => {
+  const before = await projectSettings(exec, repo);
+  if (!before.ok) return before;
+  const { workMode, needsHuman } = before.value.settings;
+  const path = [...workMode.key.slice(0, -1), setting];
+  const key = path.join('.');
+  if (setting === 'needsHuman' && value !== null && needsHuman.key[0] !== 'watch')
+    return {
+      ok: false,
+      refusal: { code: 'config.scope', params: { key, scope: 'local', reason: 'overridden', layer: 'user' } },
+    };
+  const tooLong = valueRefusal({ path, value });
+  if (tooLong !== null) return { ok: false, refusal: tooLong };
+  const set = await configSet(exec, 'user', key, JSON.stringify(value));
+  return set.ok ? projectSettings(exec, repo) : set;
+};

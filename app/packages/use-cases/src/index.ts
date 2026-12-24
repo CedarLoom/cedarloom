@@ -46,6 +46,8 @@ export {
   needsOwner,
   ownerSteps,
   projectStates,
+  entrySet,
+  projectSettings,
   queueMove,
   questionAnswer,
   startQueue,

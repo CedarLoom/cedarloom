@@ -74,14 +74,16 @@ const Answer = z.enum(ANSWERS);
 /**
  * The config files `cedarloom config show --json` names, each only where it exists, the repository of the local scope (null
  * outside one), the layer that decides each key it lists, by cedarloom's rules, and the answers it resolves per action and risk
- * class, which the needsHuman level, levels and actions set.
+ * class, which the needsHuman level, levels and actions set; every other key it prints is a value in effect.
  */
-export const ConfigFiles = z.object({
-  files: z.object({ user: z.string().optional(), project: z.string().optional() }),
-  repo: z.string().nullable(),
-  sources: z.record(z.string(), ConfigLayer),
-  answers: z.record(z.string(), z.record(z.string(), Answer)),
-});
+export const ConfigFiles = z
+  .object({
+    files: z.object({ user: z.string().optional(), project: z.string().optional() }),
+    repo: z.string().nullable(),
+    sources: z.record(z.string(), ConfigLayer),
+    answers: z.record(z.string(), z.record(z.string(), Answer)),
+  })
+  .catchall(z.json());
 
 /** A config file's settings, or a repository's entry of the user config; JsonValue first refuses a "__proto__" member. */
 export const SettingValues = JsonValue.pipe(z.record(z.string(), z.json()));
@@ -93,8 +95,9 @@ const PerScope = <T extends z.ZodType>(value: T) =>
 /**
  * The Settings view's read: the schema, each scope's settings with the secrets left out, the dotted keys of the secrets each
  * sets, the layer `cedarloom config show` names as deciding each key it lists, the value it resolves for each key whose default
- * other settings decide (actions, each action's answers by the needsHuman level, levels and actions), and the watched repository whose clone the read ran in, which
- * the local and project scopes write; null without one.
+ * other settings decide (actions, each action's answers by the needsHuman level, levels and actions), the value in effect of
+ * each key a repository's config may set, and the watched repository whose clone the read ran in, which the local and project
+ * scopes write; null without one.
  */
 export const SettingsRead = z.strictObject({
   schema: SchemaNode,
@@ -102,6 +105,7 @@ export const SettingsRead = z.strictObject({
   hidden: PerScope(z.array(z.string())),
   sources: z.record(z.string(), ConfigLayer),
   resolved: z.record(z.string(), z.json()),
+  inEffect: z.record(z.string(), z.json()),
   repo: z.string().nullable(),
 });
 export type SettingsRead = z.infer<typeof SettingsRead>;
@@ -267,7 +271,7 @@ const scopeReason = (top: SchemaNode, scope: ConfigScope, repo: string | null): 
 
 // Refusal for removing a feature override with null via /api/settings, else null.
 const featureNullRefusal = (
-  { schema, repo }: Omit<SettingsRead, 'hidden' | 'sources' | 'resolved' | 'values'>,
+  { schema, repo }: Omit<SettingsRead, 'hidden' | 'sources' | 'resolved' | 'inEffect' | 'values'>,
   path: string[],
   scope: ConfigScope,
   key: string,
@@ -287,7 +291,7 @@ const isAllowedTarget = (schema: SchemaNode, node: SchemaNode | null, path: stri
  * the schema does not allow it in; a local or project scope without a repository.
  */
 export const settingRefusal = (
-  { schema, values, repo }: Omit<SettingsRead, 'hidden' | 'sources' | 'resolved'>,
+  { schema, values, repo }: Omit<SettingsRead, 'hidden' | 'sources' | 'resolved' | 'inEffect'>,
   { path, scope, value }: Pick<SettingSet, 'path' | 'scope'> & { value?: JsonValue },
 ): Refusal | null => {
   const key = path.join('.');

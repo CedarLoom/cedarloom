@@ -1925,6 +1925,118 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/projects/settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          repo: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ProjectSettings'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/projects/setting': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['EntryChangeInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ProjectSettings'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/queue': {
     parameters: {
       query?: never;
@@ -6622,6 +6734,89 @@ export interface components {
       /** @enum {string} */
       workMode: 'off' | 'watch' | 'fix' | 'build';
     };
+    EntryChangeInput: {
+      repo: string;
+      /** @enum {string} */
+      setting:
+        | 'workMode'
+        | 'priority'
+        | 'needsHuman'
+        | 'actions'
+        | 'session'
+        | 'maxWorkers'
+        | 'maxOpenPullRequests'
+        | 'areas';
+      value: components['schemas']['JsonValueInput'];
+    };
+    ProjectSettingsInput: {
+      repo: string;
+      settings: {
+        workMode: {
+          /** @enum {string} */
+          value: 'off' | 'watch' | 'fix' | 'build';
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        merge: {
+          value: boolean;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        priority: {
+          /** @enum {string} */
+          value: 'high' | 'normal' | 'low';
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        needsHuman: {
+          value: string;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        session: {
+          value: string;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        maxWorkers: {
+          value: number;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        maxOpenPullRequests: {
+          value: number;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        areas: {
+          value: {
+            [key: string]: components['schemas']['__shared']['$defs']['schema0'];
+          };
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        'flow.default': {
+          value: string;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        'flow.select': {
+          value: components['schemas']['__shared']['$defs']['schema1'][];
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+      };
+    };
     ReportInput: {
       sessions: {
         repo: string | null;
@@ -8927,7 +9122,7 @@ export interface components {
       };
     };
     SettingsReadInput: {
-      schema: components['schemas']['__shared']['$defs']['schema0'];
+      schema: components['schemas']['__shared']['$defs']['schema2'];
       values: {
         user: components['schemas']['JsonValueInput'];
         owner: components['schemas']['JsonValueInput'];
@@ -8944,7 +9139,10 @@ export interface components {
         [key: string]: 'default' | 'user' | 'owner' | 'local' | 'project';
       };
       resolved: {
-        [key: string]: components['schemas']['__shared']['$defs']['schema1'];
+        [key: string]: components['schemas']['__shared']['$defs']['schema3'];
+      };
+      inEffect: {
+        [key: string]: components['schemas']['__shared']['$defs']['schema4'];
       };
       repo: string | null;
     };
@@ -10379,35 +10577,15 @@ export interface components {
     };
     __shared: {
       $defs: {
-        schema0: {
-          type?: string | string[];
-          enum?: components['schemas']['JsonValue'][];
-          properties?: {
-            [key: string]: components['schemas']['__shared']['$defs']['schema0'];
-          };
-          patternProperties?: {
-            [key: string]: components['schemas']['__shared']['$defs']['schema0'];
-          };
-          required?: string[];
-          items?: components['schemas']['__shared']['$defs']['schema0'];
-          default?: components['schemas']['JsonValue'];
-          description?: string;
-          oneOf?: components['schemas']['__shared']['$defs']['schema0'][];
-          anyOf?: components['schemas']['__shared']['$defs']['schema0'][];
-          $ref?: string;
-          $defs?: {
-            [key: string]: components['schemas']['__shared']['$defs']['schema0'];
-          };
-          'x-scopes'?: ('user' | 'owner' | 'local' | 'project')[];
-          'x-effect'?: ('security' | 'merging')[];
-          'x-project'?: components['schemas']['__shared']['$defs']['schema0'];
-          'x-on-only'?: boolean;
-          minimum?: number;
-          maximum?: number;
-          minLength?: number;
-          pattern?: string;
-          writeOnly?: boolean;
-        };
+        schema0:
+          | string
+          | number
+          | boolean
+          | null
+          | components['schemas']['__shared']['$defs']['schema0'][]
+          | {
+              [key: string]: components['schemas']['__shared']['$defs']['schema0'];
+            };
         schema1:
           | string
           | number
@@ -10417,14 +10595,61 @@ export interface components {
           | {
               [key: string]: components['schemas']['__shared']['$defs']['schema1'];
             };
-        schema2:
+        schema2: {
+          type?: string | string[];
+          enum?: components['schemas']['JsonValue'][];
+          properties?: {
+            [key: string]: components['schemas']['__shared']['$defs']['schema2'];
+          };
+          patternProperties?: {
+            [key: string]: components['schemas']['__shared']['$defs']['schema2'];
+          };
+          required?: string[];
+          items?: components['schemas']['__shared']['$defs']['schema2'];
+          default?: components['schemas']['JsonValue'];
+          description?: string;
+          oneOf?: components['schemas']['__shared']['$defs']['schema2'][];
+          anyOf?: components['schemas']['__shared']['$defs']['schema2'][];
+          $ref?: string;
+          $defs?: {
+            [key: string]: components['schemas']['__shared']['$defs']['schema2'];
+          };
+          'x-scopes'?: ('user' | 'owner' | 'local' | 'project')[];
+          'x-effect'?: ('security' | 'merging')[];
+          'x-project'?: components['schemas']['__shared']['$defs']['schema2'];
+          'x-on-only'?: boolean;
+          minimum?: number;
+          maximum?: number;
+          minLength?: number;
+          pattern?: string;
+          writeOnly?: boolean;
+        };
+        schema3:
           | string
           | number
           | boolean
           | null
-          | components['schemas']['__shared']['$defs']['schema2'][]
+          | components['schemas']['__shared']['$defs']['schema3'][]
           | {
-              [key: string]: components['schemas']['__shared']['$defs']['schema2'];
+              [key: string]: components['schemas']['__shared']['$defs']['schema3'];
+            };
+        schema4:
+          | string
+          | number
+          | boolean
+          | null
+          | components['schemas']['__shared']['$defs']['schema4'][]
+          | {
+              [key: string]: components['schemas']['__shared']['$defs']['schema4'];
+            };
+        schema5:
+          | string
+          | number
+          | boolean
+          | null
+          | components['schemas']['__shared']['$defs']['schema5'][]
+          | {
+              [key: string]: components['schemas']['__shared']['$defs']['schema5'];
             };
       };
     };
@@ -10980,6 +11205,89 @@ export interface components {
       repo: string;
       /** @enum {string} */
       workMode: 'off' | 'watch' | 'fix' | 'build';
+    };
+    EntryChange: {
+      repo: string;
+      /** @enum {string} */
+      setting:
+        | 'workMode'
+        | 'priority'
+        | 'needsHuman'
+        | 'actions'
+        | 'session'
+        | 'maxWorkers'
+        | 'maxOpenPullRequests'
+        | 'areas';
+      value: components['schemas']['JsonValue'];
+    };
+    ProjectSettings: {
+      repo: string;
+      settings: {
+        workMode: {
+          /** @enum {string} */
+          value: 'off' | 'watch' | 'fix' | 'build';
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        merge: {
+          value: boolean;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        priority: {
+          /** @enum {string} */
+          value: 'high' | 'normal' | 'low';
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        needsHuman: {
+          value: string;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        session: {
+          value: string;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        maxWorkers: {
+          value: number;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        maxOpenPullRequests: {
+          value: number;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        areas: {
+          value: {
+            [key: string]: components['schemas']['__shared']['$defs']['schema0'];
+          };
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        'flow.default': {
+          value: string;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        'flow.select': {
+          value: components['schemas']['__shared']['$defs']['schema1'][];
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+      };
     };
     Report: {
       sessions: {
@@ -13286,19 +13594,19 @@ export interface components {
       };
     };
     SettingsRead: {
-      schema: components['schemas']['__shared']['$defs']['schema0'];
+      schema: components['schemas']['__shared']['$defs']['schema2'];
       values: {
         user: {
-          [key: string]: components['schemas']['__shared']['$defs']['schema1'];
+          [key: string]: components['schemas']['__shared']['$defs']['schema3'];
         };
         owner: {
-          [key: string]: components['schemas']['__shared']['$defs']['schema1'];
+          [key: string]: components['schemas']['__shared']['$defs']['schema3'];
         };
         local: {
-          [key: string]: components['schemas']['__shared']['$defs']['schema1'];
+          [key: string]: components['schemas']['__shared']['$defs']['schema3'];
         };
         project: {
-          [key: string]: components['schemas']['__shared']['$defs']['schema1'];
+          [key: string]: components['schemas']['__shared']['$defs']['schema3'];
         };
       };
       hidden: {
@@ -13311,7 +13619,10 @@ export interface components {
         [key: string]: 'default' | 'user' | 'owner' | 'local' | 'project';
       };
       resolved: {
-        [key: string]: components['schemas']['__shared']['$defs']['schema2'];
+        [key: string]: components['schemas']['__shared']['$defs']['schema4'];
+      };
+      inEffect: {
+        [key: string]: components['schemas']['__shared']['$defs']['schema5'];
       };
       repo: string | null;
     };

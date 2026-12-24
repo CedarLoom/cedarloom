@@ -557,6 +557,46 @@ describe('a change of mode after a read that threw', () => {
   });
 });
 
+describe("a setting of a repository's own watch entry", () => {
+  const REPO = 'acme/site.github.io';
+  // What cedarloom project prints for REPO of the watched owner acme, needsHuman at `needsHuman`.
+  const recorded = (needsHuman: string[]) => {
+    const { settings } = JSON.parse(
+      readFileSync(new URL('../../use-cases/src/fixtures/project.json', import.meta.url), 'utf8'),
+    );
+    const entry = ['watch', 'owners', 'acme', 'repos', REPO];
+    settings.workMode.key = [...entry, 'workMode'];
+    settings.needsHuman.key = needsHuman;
+    return { [`cedarloom project ${REPO} --json`]: JSON.stringify({ repo: REPO, settings }) };
+  };
+
+  it('writes the setting beside the key cedarloom project names, in the user config', async () => {
+    const write = `cedarloom config set --scope user watch.owners.acme.repos.${REPO}.maxWorkers 3`;
+    const { send, ran } = await served({ ...recorded(['watch', 'needsHuman']), [write]: 'set\n' });
+    const [status] = await send('POST', '/api/projects/setting', { repo: REPO, setting: 'maxWorkers', value: 3 });
+    expect(status).toBe(200);
+    expect(ran).toContain(write);
+  });
+
+  it('refuses a needsHuman of its own under one of the whole user config, which overrides it', async () => {
+    const { send, ran } = await served(recorded(['needsHuman']));
+    const change = { repo: REPO, setting: 'needsHuman', value: 'always' };
+    expect(await send('POST', '/api/projects/setting', change)).toEqual([
+      409,
+      {
+        code: 'config.scope',
+        params: {
+          key: `watch.owners.acme.repos.${REPO}.needsHuman`,
+          scope: 'local',
+          reason: 'overridden',
+          layer: 'user',
+        },
+      },
+    ]);
+    expect(commands(ran)).not.toContain('config set');
+  });
+});
+
 describe('the watcher routes that read gh and check their input', () => {
   it('searches the needs-owner pull requests of each owner the query names', async () => {
     const search =
@@ -2091,8 +2131,10 @@ const shownFiles = (files: object) =>
   JSON.stringify({
     files,
     repo: 'acme/app',
-    sources: { merge: 'user' },
+    sources: { merge: 'user', workers: 'user' },
     answers: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } },
+    merge: false,
+    workers: { githubToken: { file: '/home/sam/token' } },
   });
 const NTFY = 'https://ntfy.example/secret-topic';
 const configs = {
@@ -2157,7 +2199,8 @@ describe('settings apply', () => {
       resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
       repo: 'acme/app',
     });
-    expect(Object.keys(body.values.user)).toEqual(['merge', 'watch']);
+    // The value in effect of each key a repository's config may set, so none of workers.
+    expect([Object.keys(body.values.user), body.inEffect]).toEqual([['merge', 'watch'], { merge: false }]);
     expect(JSON.stringify(body)).not.toContain(NTFY);
   });
 

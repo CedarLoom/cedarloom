@@ -600,6 +600,7 @@ export const MESSAGE_IDS = [
   'ui.nav.open',
   'ui.never',
   'ui.never.detail',
+  'ui.organization.link',
   'ui.overview.health',
   'ui.overview.merged',
   'ui.overview.never',
@@ -649,11 +650,31 @@ export const MESSAGE_IDS = [
   'ui.plugins.url.warning',
   'ui.plugins.url.warning.label',
   'ui.priority',
+  'ui.project.back',
+  'ui.project.change',
+  'ui.project.elsewhere',
+  'ui.project.fact',
+  'ui.project.for-every',
+  'ui.project.group',
+  'ui.project.needs',
+  'ui.project.no-clone',
+  'ui.project.nothing',
+  'ui.project.origin',
+  'ui.project.part',
+  'ui.project.place',
+  'ui.project.places',
+  'ui.project.places.about',
+  'ui.project.reset',
+  'ui.project.settings',
+  'ui.project.state',
+  'ui.project.switch',
+  'ui.project.tab',
+  'ui.project.unwatched',
+  'ui.project.waiting',
+  'ui.project.working',
   'ui.projects.clone-branch',
-  'ui.projects.default-branch',
   'ui.projects.empty',
   'ui.projects.fetched',
-  'ui.projects.link',
   'ui.projects.sync',
   'ui.projects.tree',
   'ui.projects.unreleased',
@@ -1629,6 +1650,7 @@ export interface MessagePlaceholders {
   'ui.nav.open': never;
   'ui.never': never;
   'ui.never.detail': never;
+  'ui.organization.link': 'owner';
   'ui.overview.health': 'item';
   'ui.overview.merged': 'since';
   'ui.overview.never': never;
@@ -1678,11 +1700,31 @@ export interface MessagePlaceholders {
   'ui.plugins.url.warning': never;
   'ui.plugins.url.warning.label': never;
   'ui.priority': 'priority';
+  'ui.project.back': never;
+  'ui.project.change': 'name';
+  'ui.project.elsewhere': 'place';
+  'ui.project.fact': 'fact';
+  'ui.project.for-every': never;
+  'ui.project.group': 'group';
+  'ui.project.needs': 'count' | 'questions';
+  'ui.project.no-clone': 'kind';
+  'ui.project.nothing': never;
+  'ui.project.origin': 'origin' | 'owner';
+  'ui.project.part': 'part';
+  'ui.project.place': 'place';
+  'ui.project.places': never;
+  'ui.project.places.about': never;
+  'ui.project.reset': 'name';
+  'ui.project.settings': 'kind';
+  'ui.project.state': 'state';
+  'ui.project.switch': 'on';
+  'ui.project.tab': 'tab';
+  'ui.project.unwatched': 'repo';
+  'ui.project.waiting': 'count' | 'reason';
+  'ui.project.working': 'count';
   'ui.projects.clone-branch': never;
-  'ui.projects.default-branch': never;
   'ui.projects.empty': never;
   'ui.projects.fetched': never;
-  'ui.projects.link': 'repo' | 'view';
   'ui.projects.sync': 'ahead' | 'behind' | 'sync';
   'ui.projects.tree': 'tree';
   'ui.projects.unreleased': 'count';

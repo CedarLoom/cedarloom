@@ -1,6 +1,8 @@
-import { MODES } from '@cedarloom/shared/order';
+import { MODES, PRIORITY } from '@cedarloom/shared/order';
 import { z } from 'zod';
+import { JsonValue } from './canonical-json.ts';
 import { ChoiceRisk } from './choices.ts';
+import { ConfigLayer } from './config.ts';
 import { Finding } from './finding.ts';
 
 /** What the watcher does in a repository: nothing, only show it, only care for what exists, or build new issues too. */
@@ -82,8 +84,47 @@ export const WatchedRepos = z.strictObject({
 });
 export type WatchedRepos = z.infer<typeof WatchedRepos>;
 
-/** Sets the work mode of a watched repository. */
-export const ModeChange = z.strictObject({ repo: RepoName, workMode: WorkMode });
+/** Sets the work mode of a watched repository, or of an owner for all its repositories. */
+export const ModeChange = z.strictObject({ repo: z.union([RepoName, Owner]), workMode: WorkMode });
+
+/** The settings of a `watch` entry of the user config, an owner's or a repository's; areas is a repository's alone. */
+export const EntrySetting = z.enum([
+  'workMode',
+  'priority',
+  'needsHuman',
+  'actions',
+  'session',
+  'maxWorkers',
+  'maxOpenPullRequests',
+  'areas',
+]);
+export type EntrySetting = z.infer<typeof EntrySetting>;
+
+/** Sets a setting of a watched repository's own `watch` entry, or removes it with null. */
+export const EntryChange = z.strictObject({ repo: RepoName, setting: EntrySetting, value: JsonValue });
+export type EntryChange = z.infer<typeof EntryChange>;
+
+// A setting of a repository: its value, the config layer it comes from, and the user config's path that sets it for this repository alone.
+const projectSetting = <T extends z.ZodType>(value: T) =>
+  z.object({ value, layer: ConfigLayer, key: z.array(z.string()) });
+
+/** `cedarloom project <owner/repo> --json`. */
+export const ProjectSettings = z.object({
+  repo: RepoName,
+  settings: z.object({
+    workMode: projectSetting(WorkMode),
+    merge: projectSetting(z.boolean()),
+    priority: projectSetting(z.enum(PRIORITY)),
+    needsHuman: projectSetting(z.string()),
+    session: projectSetting(z.string()),
+    maxWorkers: projectSetting(z.int().min(1)),
+    maxOpenPullRequests: projectSetting(z.int().min(1)),
+    areas: projectSetting(z.record(z.string(), z.json())),
+    'flow.default': projectSetting(z.string()),
+    'flow.select': projectSetting(z.array(z.json())),
+  }),
+});
+export type ProjectSettings = z.infer<typeof ProjectSettings>;
 
 /** The state GitHub rolls up of the checks of a commit. */
 export const CheckState = z.enum(['SUCCESS', 'FAILURE', 'ERROR', 'PENDING', 'EXPECTED']);
