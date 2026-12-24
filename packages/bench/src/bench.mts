@@ -23,8 +23,8 @@
 //        node bench.mts promote [<suite name or file>] [--json]
 //        node bench.mts runs [--json]
 //        node bench.mts show <run> [<try>] [--json]
-//        node bench.mts export <run> [--with-titles]
-//        node bench.mts compare <file or run> <file or run>...
+//        node bench.mts export <run> [--with-titles] [--dry-run]
+//        node bench.mts compare <file or run>... [--json]   (- : a JSON list of files on stdin)
 //        node bench.mts stop [<run>]
 //        node bench.mts report [<suite>] [--since <n>m|h|d | <date>] [--latest]
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -42,7 +42,7 @@ import { withLockAsync } from '@cedarloom/shared/lock';
 import { stateFolder } from '@cedarloom/shared/state';
 import { benchLines, changes, counts, currentModel, labelOf, MARGIN, type Run, type Scorer, SCORERS } from '@cedarloom/watcher/bench-lines';
 import { ofSplit, type Split, SPLITS, suiteDoc, suiteOf } from '@cedarloom/watcher/bench-suite';
-import { compareLines, exportOf, readBenchFile } from './export.mts';
+import { compareLines, comparisonOf, exportOf, readBenchFile, readStdinFiles } from './export.mts';
 import { clean, gapLines, rescore } from './grade.mts';
 import type { Owner } from './measures.mts';
 import { planned, runsLines, runsOf, showLines, showRun, showTry, stop, type Today, tryLines } from './records.mts';
@@ -50,9 +50,9 @@ import { type Current, details, estimateOf, heldRuns, keptLines, matrix, promote
 import { readied, runSuite, userDoc } from './run.mts';
 import { addTask, BENCH_OFF, clone, compared, init, listSuites, namedSuite, ofRisk, plan, removeTask, type Scope, SCOPES, suggest, suggestLines, suites, withPicks } from './suite.mts';
 
-const USAGE = 'usage: node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier] [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <id>] [--review <agent>:<model>[:<effort>]] [--set <key>=<JSON>]... [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--ccusage <file>] [--dry-run --json], run --again <run> [--dry-run --json], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>], rescore [<suite> | --run <run>] [--missing] [--scorer checks|findings|judge], screen [<suite name or file>], promote [<suite name or file>] [--json], runs [--json], show <run> [<try>] [--json], export <run> [--with-titles], compare <file or run> <file or run>..., stop [<run>], clean or report [<suite>] [--since <time>] [--latest]';
+const USAGE = 'usage: node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier] [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <id>] [--review <agent>:<model>[:<effort>]] [--set <key>=<JSON>]... [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--ccusage <file>] [--dry-run --json], run --again <run> [--dry-run --json], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>], rescore [<suite> | --run <run>] [--missing] [--scorer checks|findings|judge], screen [<suite name or file>], promote [<suite name or file>] [--json], runs [--json], show <run> [<try>] [--json], export <run> [--with-titles] [--dry-run], compare <file or run>... [--json], stop [<run>], clean or report [<suite>] [--since <time>] [--latest]';
 // The options each command takes.
-const TAKES: Record<string, string[]> = { run: ['again', 'k', 'split', 'compare', 'risk', 'task', 'config', 'grade', 'effort', 'mode', 'flow', 'review', 'set', 'ccusage', 'dry-run', 'json'], runs: ['json'], show: ['json'], export: ['with-titles'], compare: [], stop: [], rescore: ['missing', 'scorer', 'run'], clean: [], screen: [], promote: ['json'], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since', 'latest'] };
+const TAKES: Record<string, string[]> = { run: ['again', 'k', 'split', 'compare', 'risk', 'task', 'config', 'grade', 'effort', 'mode', 'flow', 'review', 'set', 'ccusage', 'dry-run', 'json'], runs: ['json'], show: ['json'], export: ['with-titles', 'dry-run'], compare: ['json'], stop: [], rescore: ['missing', 'scorer', 'run'], clean: [], screen: [], promote: ['json'], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since', 'latest'] };
 
 const owner: Owner = () => null;
 const RUN_ID = /^\d{17}$/;
@@ -106,13 +106,18 @@ async function main() {
     if (titles.length) console.error(['titles can hold names of people, customers, repositories or machines: read these before you share the file', ...titles.map((title) => `  ${title}`)].join('\n'));
     const numbered = run.tasks.filter((t) => t.title === null).length;
     if (values['with-titles'] && numbered) console.error(`tasks left as numbers, as their title may name a repository, a path or an address: ${numbered}`);
+    if (values['dry-run']) return;
     writeFileSync(file, text, { flag: 'wx', mode: 0o600 });
     console.error(`wrote the above to ${resolve(file)}`);
     return;
   }
   if (command === 'compare') {
-    if (given === undefined || !more.length) throw new Error(USAGE);
-    console.log(compareLines([given, ...more].map((name) => ({ name, file: RUN_ID.test(name) ? exportOf(process.env, name, owner) : readBenchFile(name) }))).join('\n'));
+    const names = given === undefined ? [] : [given, ...more];
+    if (names.filter((name) => name === '-').length > 1) throw new Error(USAGE);
+    const files = names.flatMap((name) => (name === '-' ? readStdinFiles() : [{ name, file: RUN_ID.test(name) ? exportOf(process.env, name, owner) : readBenchFile(name) }]));
+    if (files.length < 2) throw new Error('bench compare takes at least two files or runs');
+    const comparison = comparisonOf(files);
+    console.log(values.json ? JSON.stringify(comparison, null, 2) : compareLines(comparison).join('\n'));
     return;
   }
   if (command === 'rescore') {

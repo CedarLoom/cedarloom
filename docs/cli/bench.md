@@ -76,16 +76,20 @@ Prints one bench run by its id: each configuration's [measures](../plugins/bench
 - `--json` prints `{ "run", "advice", "setups", "tasks", "parts", "judge", "tries" }`, and for a try `{ "run", "try" }` with its log ([Runs and tries](../plugins/bench.md#runs-and-tries)).
 - It exits 1 for a run or try that is not recorded.
 
-## `cedarloom bench export <run> [--with-titles]`
+## `cedarloom bench export <run> [--with-titles] [--dry-run]`
 
 Prints one bench run as JSON made to be shared, then writes the same text to `cedarloom-bench-<run>.json` in the current folder ([Sharing a run](../plugins/bench.md#sharing-a-run)). It needs no `features.bench`.
 
 - The file holds no code, prompt, log, ticket text, path, repository, account or host name. Tasks are numbers; `--with-titles` adds the titles you gave them in the suite, except one with a slash, an `@`, a `#` or a dot or colon within a word. Read those titles in the printed text before you share the file: a name in plain words stays in them. The command lists the titles with that warning before it writes the file.
+- `--dry-run` prints the same and writes no file.
 - It exits 1 for a run that is not recorded, has no try or still runs, and where the file already exists.
 
-## `cedarloom bench compare <file or run> <file or run>...`
+## `cedarloom bench compare <file or run>... [--json]`
 
 Prints exported files and your own runs, by their ids, side by side: each setup's score, solve rate, time, tokens and cost with their likely range, and the best of each. Where the tasks differ, or a file does not say which tasks it holds, it says that the numbers cannot be compared and prints each file alone. It takes 2 to 20 of them, each file up to 8 MiB, and exits 1 for a file that does not fit the [schema](https://cedarloom.github.io/cedarloom/schema/cli/bench-export.schema.json).
+
+- `-` in place of a file reads up to 20 files from stdin as one JSON list, up to 8 MiB together.
+- `--json` prints `{ "tasks", "judges", "files", "setups", "parts" }`: `tasks` is `same`, `different` or `unknown`, and `parts` holds the measures over all files where it is `same`, else those of each file.
 
 ## `cedarloom bench stop [<run>]`
 
