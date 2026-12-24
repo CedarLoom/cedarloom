@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "id": "builtin/full",
+  "name": "Full",
+  "description": "Shape, then Implement with review on the ticket it filed: a Shape run plans, refines and files the ticket the owner approves, and a done Shape run starts an Implement with review run on that issue, or on each part of a split.",
+  "chain": ["builtin/shape", "builtin/implement-review"]
+}

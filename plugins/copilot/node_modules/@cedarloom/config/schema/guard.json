@@ -1,0 +1,51 @@
+{
+  "properties": {
+    "features": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "rules": {
+          "type": "boolean",
+          "enum": [
+            true
+          ],
+          "default": true,
+          "description": "true adds the working rules to each session at its start, after the context is cleared and after compaction."
+        },
+        "guard": {
+          "type": "boolean",
+          "enum": [
+            true
+          ],
+          "default": true,
+          "description": "true keeps the guard, which refuses the calls that are the owner's on the repository and issue hosts, through gh or an HTTP client: merges outside the merge path, releases, admin settings and the gh token."
+        },
+        "away": {
+          "type": "boolean",
+          "enum": [
+            true
+          ],
+          "default": true,
+          "description": "true keeps the away hook: the away command, and the question tool and plan mode refused while away or where nobody answers, as far as the agent lets a hook refuse them (none on Codex)."
+        },
+        "scores": {
+          "type": "boolean",
+          "enum": [
+            true
+          ],
+          "default": true,
+          "description": "true lets the usage scan count repeated tool calls and adds the efficiency part, a task's failed and repeated tool calls, to the task score."
+        }
+      },
+      "description": "The features this repository turns on, over your user config. This file may only turn a feature on; your user or local config turns one off. Turn one on here when every session in this repository should have it.",
+      "examples": [
+        {
+          "rules": true
+        }
+      ]
+    }
+  }
+}

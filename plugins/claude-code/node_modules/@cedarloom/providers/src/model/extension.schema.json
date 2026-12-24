@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/providers/model.schema.json",
+  "title": "model server",
+  "description": "What CedarLoom passes to an extension's model server and accepts from it (docs/providers/models.md#extension-model-servers): <subcommand>.input is the one JSON argument after the subcommand, <subcommand>.output the JSON object it prints. up returns once the start runs, which goes on detached; status answers how the server stands; down stops it and a start still running.",
+  "$defs": {
+    "up.input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model"],
+      "properties": { "model": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The model to serve: the candidate's model after its OpenCode provider id." } }
+    },
+    "up.output": {
+      "anyOf": [
+        { "type": "object", "additionalProperties": false, "required": ["started"], "properties": { "started": { "const": true } } },
+        { "type": "object", "additionalProperties": false, "required": ["started", "reason"], "properties": { "started": { "const": false }, "reason": { "type": "string" } } }
+      ]
+    },
+    "status.output": {
+      "anyOf": [
+        { "type": "object", "additionalProperties": false, "required": ["state", "model"], "properties": { "state": { "const": "up" }, "model": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["state"], "properties": { "state": { "enum": ["starting", "down"] } } }
+      ]
+    },
+    "down.output": {
+      "anyOf": [
+        { "type": "object", "additionalProperties": false, "required": ["stopped"], "properties": { "stopped": { "const": true } } },
+        { "type": "object", "additionalProperties": false, "required": ["stopped", "reason"], "properties": { "stopped": { "const": false }, "reason": { "type": "string" } } }
+      ]
+    }
+  }
+}
