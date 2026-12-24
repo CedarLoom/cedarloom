@@ -747,7 +747,8 @@ export function watchedClones(): { repo: string; clone: string }[] {
 // machine-wide memory, compressor, load and disk readings after its last poll.
 export type Proc = { pid: number; started: string; at?: string };
 export type Watcher = Partial<Proc> & { level?: LogLevel; version?: string; polled?: string; began?: string; beat?: string; ended?: string; supervisor?: Proc; scopes?: Scope[]; machine?: Machine | null };
-export const isUp = <T extends Partial<Proc>>(p: T | null | undefined): p is T & Proc => p?.pid !== undefined && startTime(p.pid) === p.started;
+// One that exited is not up while it waits to be reaped, which nothing does in a container without an init.
+export const isUp = <T extends Partial<Proc>>(p: T | null | undefined): p is T & Proc => p?.pid !== undefined && startTime(p.pid, { excludeExited: true }) === p.started;
 // The process a running watcher is stopped through: its supervisor, which also waits to restart it, else, once that was killed, the
 // watcher itself; null when neither runs.
 export const lead = (w: Watcher | null): Proc | null => (isUp(w?.supervisor) ? w.supervisor : isUp(w) ? w : null);
