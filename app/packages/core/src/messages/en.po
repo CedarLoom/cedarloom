@@ -124,6 +124,10 @@ msgid "extension.unapproved"
 msgstr "The extension {id} is not approved at its pinned commit, so none of its views run. Approve it with cedarloom ext approve {id}, then load this page again."
 
 #. js-lingui-explicit-id
+msgid "extension.off"
+msgstr "The extension {id} is off, so nothing of it runs. Turn it on in Plugins or with cedarloom config set features.{id} true, then load this page again."
+
+#. js-lingui-explicit-id
 msgid "extension.kind"
 msgstr "The view {view} of extension {id} has the kind {kind}, which this app does not draw. It draws table, list, stat, chart and cards."
 
@@ -176,16 +180,12 @@ msgid "extension.not-installed"
 msgstr "No extension {id} is installed. Run cedarloom ext list to see installed extensions."
 
 #. js-lingui-explicit-id
-msgid "extension.catalog-unknown"
-msgstr "The catalog lists no extension {id}. Run cedarloom ext list --catalog to see the catalog."
-
-#. js-lingui-explicit-id
 msgid "extension.installed"
 msgstr "The extension {id} is already installed. Remove or update it from Installed first."
 
 #. js-lingui-explicit-id
 msgid "extension.confirm-id"
-msgstr "The extension {id} is not a catalog match, so confirming it requires typing {id}."
+msgstr "Approving the extension {id} requires typing {id}."
 
 #. js-lingui-explicit-id
 msgid "extension.grant-unknown"

@@ -1,5 +1,5 @@
 // Discovers verified agent plugin folders declared by approved extensions in the user-scope extension store
-// ($XDG_STATE_HOME/cedarloom/extensions/). Unapproved extensions are skipped; tampered approved extensions,
+// ($XDG_STATE_HOME/cedarloom/extensions/) and by the extensions that ship with CedarLoom. Unapproved extensions are skipped; tampered approved extensions,
 // symlink escapes, git redirects, or corrupt store metadata fail closed.
 import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
@@ -9,15 +9,15 @@ import { escaped } from '@cedarloom/shared/child';
 import { FULL_SHA, inFolder, manifestErrors } from '@cedarloom/contracts/manifest';
 import { ID, parseUrl } from '@cedarloom/contracts/names';
 import { isObject } from '@cedarloom/contracts/schema';
-import { gitStderr, readRegularJsonFile, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
+import { isBuiltIn } from '@cedarloom/contracts/built-in';
+import { verifyBuiltIn } from './built-in.mts';
+import { gitStderr, recordsIn, type VerifiedExtension, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
 
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
 
 function verifyPluginDir(
   id: string,
-  realFolder: string,
-  approvedCommit: string,
-  localGit: (...args: string[]) => string,
+  { realFolder, commit: approvedCommit, localGit }: VerifiedExtension,
   relPath: string,
 ): string {
   if (!inFolder(relPath)) throw new Error(`${id}: invalid agentPlugin path ${escaped(relPath)}`);
@@ -40,6 +40,7 @@ function verifyPluginDir(
     throw new Error(`${id}: agentPlugin path ${escaped(relPath)} resolves outside the extension folder`);
   }
 
+  if (!localGit) return realPlugin;
   let treeOut: string;
   try {
     treeOut = localGit('ls-tree', '-r', '-z', approvedCommit, '--', relPath);
@@ -62,24 +63,19 @@ function verifyPluginDir(
   return realPlugin;
 }
 
-// Returns verified real folder paths for every agentPlugin declared by an approved extension in the user-scope store.
+// Returns verified real folder paths for every agentPlugin declared by an approved extension.
 export function approvedAgentPlugins(env: NodeJS.ProcessEnv = process.env): string[] {
   const store = join(stateFolder(env), 'extensions');
   const realStore = verifyStoreDir(store);
-  if (!realStore) return [];
-
-  const parsedRecords = readRegularJsonFile(join(store, 'extensions.json'), 'extensions.json');
-  if (parsedRecords === undefined) return [];
-  if (!isObject(parsedRecords)) throw new Error('extensions.json: must be a JSON object');
-
-  const storeEntries = readdirSync(store);
+  const records = recordsIn(env);
+  const storeEntries = realStore ? readdirSync(store) : [];
   const out: string[] = [];
   const seen = new Set<string>();
   let git: string | undefined;
 
-  for (const id of Object.keys(parsedRecords).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+  for (const id of Object.keys(records).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
     if (!ID.test(id)) throw new Error(`extensions.json: invalid extension id ${escaped(id)}`);
-    const record = parsedRecords[id];
+    const record = records[id];
     if (!isObject(record)) throw new Error(`extensions.json: invalid record for ${id}`);
 
     const approved = own(record, 'approved');
@@ -105,12 +101,12 @@ export function approvedAgentPlugins(env: NodeJS.ProcessEnv = process.env): stri
       if (!git) throw new Error('git is in no absolute folder of PATH');
     }
 
-    const verified = verifyApprovedFolder(store, realStore, storeEntries, id, approvedCommit, manifest, git);
+    const verified = isBuiltIn(id) ? verifyBuiltIn(id, env) : verifyApprovedFolder(store, realStore ?? store, storeEntries, id, approvedCommit, manifest, git);
     for (const entry of rawPlugins) {
       if (!isObject(entry) || typeof own(entry, 'path') !== 'string') {
         throw new Error(`${id}: invalid agentPlugins entry`);
       }
-      const dir = verifyPluginDir(id, verified.realFolder, verified.commit, verified.localGit, own(entry, 'path') as string);
+      const dir = verifyPluginDir(id, verified, own(entry, 'path') as string);
       if (!seen.has(dir)) {
         seen.add(dir);
         out.push(dir);

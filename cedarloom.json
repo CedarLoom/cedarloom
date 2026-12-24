@@ -172,6 +172,7 @@
       "block": [
         "packages/extensions/src",
         "extensions",
+        "packages/contracts/src/built-in.mts",
         "packages/contracts/src/manifest.mts",
         "packages/contracts/src/schema.mts"
       ]

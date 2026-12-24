@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { decideHook } from './guard-helper.mts';
 
 // A home with the extension acme in its store, links to it in the folder work, and the guard's answers there.
@@ -62,6 +63,19 @@ test('guard extension run: a file of an installed extension run by its path is r
   // Several share a program: the one whose words the call has, else each.
   assert.match(await shell('link/bin/tool clear') ?? '', /Run it with `cedarloom ext run acme clear`\./);
   assert.match(await shell('link/bin/tool') ?? '', /Run it with `cedarloom ext run acme report` or `cedarloom ext run acme clear`\./);
+});
+
+test('guard extension run: a file of a built-in extension run by its path is refused as one of an installed extension is', async () => {
+  const { shell } = installed(), cswap = fileURLToPath(new URL('../../../extensions/cswap', import.meta.url));
+  const refusal = await shell(`node ${cswap}/bin/cswap.mts use`) ?? '';
+  assert.match(refusal, RULE);
+  assert.match(refusal, /Run it with `cedarloom ext run cswap use`\./);
+  assert.equal(await shell(`cat ${cswap}/bin/cswap.mts`), null);
+  // The one of another installed plugin too.
+  const other = join(mkdtempSync(join(tmpdir(), 'guard-other-plugin-')), 'node_modules/@cedarloom/extension-cswap/bin');
+  mkdirSync(other, { recursive: true });
+  writeFileSync(join(other, 'cswap.mjs'), '');
+  assert.match(await shell(`node ${other}/cswap.mjs use`) ?? '', RULE);
 });
 
 test('guard extension run: a file named as a program the guard knows is judged by where its path leads', async () => {

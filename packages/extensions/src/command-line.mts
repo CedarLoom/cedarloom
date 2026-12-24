@@ -1,12 +1,9 @@
-// What the ext commands share: their streams and settings, and the reading of their flags, commits and catalog.
+// What the ext commands share: their streams and settings, and the reading of their flags and commits.
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 import { FULL_SHA } from '@cedarloom/contracts/manifest';
-import { escaped } from '@cedarloom/shared/child';
 import { dashValues } from '@cedarloom/shared/dash-values';
-import { loadCatalog } from './catalog.mts';
-import { fail, usage } from './store.mts';
+import { usage } from './store.mts';
 export type Runtime = {
-  catalogFile: string;
   stdin: NodeJS.ReadableStream;
   stdout: (s: string) => void;
   stderr: (s: string) => void;
@@ -26,14 +23,6 @@ export function commitOption(value: string | undefined, command: string): string
   if (value === undefined) return undefined;
   if (!COMMIT.test(value)) usage(`${command}: --commit must be a full 40- or 64-character hex commit id`);
   return value.toLowerCase();
-}
-
-export function loadCatalogOrFail(file: string) {
-  try {
-    return loadCatalog(file);
-  } catch (e) {
-    fail(e instanceof Error ? e.message : escaped(String(e)));
-  }
 }
 
 // The full commit a --commit option names.

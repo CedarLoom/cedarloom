@@ -17,7 +17,6 @@ const documents: [string, string, () => unknown][] = [
     'config-schema',
     'config-show',
     'doctor',
-    'ext-catalog',
     'ext-list',
     'flow-catalog',
     'flow-delete',

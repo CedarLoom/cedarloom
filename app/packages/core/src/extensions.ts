@@ -24,8 +24,6 @@ export const isExtensionGitUrl = (raw: string): boolean => raw.length <= 2048 &&
 
 const ExtensionGitUrl = z.string().max(2048).regex(EXTENSION_GIT_URL);
 
-const ExtensionCatalogStatus = z.enum(['match', 'different-commit', 'unlisted']);
-
 /** The built-in page slots an extension's views, actions and settings mount into instead of its own tab. */
 const EXTENSION_SLOTS = [
   'accounts.header',
@@ -96,8 +94,9 @@ const ExtensionSetting = z.object({
 });
 
 /**
- * Each installed extension of `cedarloom ext list --json` with whether its pinned commit is approved, its views, its
- * actions and its settings.
+ * Each extension of `cedarloom ext list --json` with its views, its actions and its settings, and whether it runs: one that
+ * ships with CedarLoom (`builtIn`) while its feature switch is on, any other once its pinned commit is approved. `replaces` is
+ * the source of an installed copy whose place a built-in one takes.
  */
 export const ExtensionList = z.array(
   z.object({
@@ -106,7 +105,8 @@ export const ExtensionList = z.array(
     source: z.string().optional(),
     commit: z.string().optional(),
     approved: z.boolean(),
-    catalog: ExtensionCatalogStatus.optional(),
+    builtIn: z.literal(true).optional(),
+    replaces: z.string().optional(),
     views: z.array(ExtensionView),
     actions: z.array(ExtensionAction),
     settings: z.array(ExtensionSetting),
@@ -173,17 +173,6 @@ export const slotted = <E extends Contributor>(
 
 /** What `cedarloom ext add --json` prints of the extension it installed: the commit an approval names. */
 export const ExtensionAdded = z.object({ commit: ExtensionCommit });
-
-/** Each extension in the catalog of `cedarloom ext list --catalog --json`. */
-export const ExtensionCatalog = z.array(
-  z.object({
-    id: ExtensionId,
-    repository: z.string().min(1),
-    commit: ExtensionCommit,
-    description: z.string().optional(),
-  }),
-);
-export type ExtensionCatalog = z.infer<typeof ExtensionCatalog>;
 
 const Cell = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 
@@ -317,21 +306,14 @@ export type ExtensionSettingSet = z.infer<typeof ExtensionSettingSet>;
 export const ExtensionPath = z.strictObject({ id: ExtensionId });
 export type ExtensionPath = z.infer<typeof ExtensionPath>;
 
-/** Confirmation carried by an extension install from the catalog, update or removal. */
+/** Confirmation carried by an extension update or removal. */
 export const ExtensionConfirm = z.strictObject({ confirm: z.literal(true) });
 export type ExtensionConfirm = z.infer<typeof ExtensionConfirm>;
-
-/** An install of a catalog extension: its id and the confirmation. */
-export const ExtensionInstallApproved = z.strictObject({ id: ExtensionId, confirm: z.literal(true) });
-export type ExtensionInstallApproved = z.infer<typeof ExtensionInstallApproved>;
 
 /** An install from a git URL: the URL and the extension id typed before install. */
 export const ExtensionInstallUrl = z.strictObject({ url: ExtensionGitUrl, id: ExtensionId });
 export type ExtensionInstallUrl = z.infer<typeof ExtensionInstallUrl>;
 
-/** Confirmation for approving an installed extension: true for a catalog match or the extension's id, and the reviewed commit. */
-export const ExtensionApprove = z.strictObject({
-  confirm: z.union([z.literal(true), ExtensionId]),
-  commit: ExtensionCommit,
-});
+/** Confirmation for approving an installed extension: its id and the reviewed commit. */
+export const ExtensionApprove = z.strictObject({ confirm: ExtensionId, commit: ExtensionCommit });
 export type ExtensionApprove = z.infer<typeof ExtensionApprove>;

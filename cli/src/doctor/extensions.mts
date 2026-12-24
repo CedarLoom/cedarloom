@@ -1,4 +1,4 @@
-// The extensions the project here asks for that are missing or not approved.
+// The extensions that ship with CedarLoom, and those the project here asks for that are missing, not approved or off.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { type CheckModule } from '../doctor.mts';
@@ -10,11 +10,13 @@ export default {
   order: 190,
   async run({ own }) {
     const cwd = process.cwd();
-    if (!own || !existsSync(join(cwd, 'cedarloom.json'))) return [];
-    const loaded = await started(process.execPath, [loaderPath(), cwd, '--models', '--json'], { timeout: 60_000, killSignal: 'SIGKILL' });
-    if (loaded.status !== 0) return [];
+    if (!own) return [];
     let requested: string[] | undefined;
-    try { requested = (JSON.parse(loaded.stdout) as Resolved).extensions; } catch { return []; }
-    return requested?.length ? extensionFindings(own.folder, requested) : [];
+    if (existsSync(join(cwd, 'cedarloom.json'))) {
+      const loaded = await started(process.execPath, [loaderPath(), cwd, '--models', '--json'], { timeout: 60_000, killSignal: 'SIGKILL' });
+      // A config the loader refuses is the config check's to report.
+      try { requested = (JSON.parse(loaded.stdout) as Resolved).extensions; } catch { /* asks for none */ }
+    }
+    return extensionFindings(own.folder, requested ?? []);
   },
 } satisfies CheckModule;

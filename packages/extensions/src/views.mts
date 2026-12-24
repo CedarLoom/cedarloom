@@ -11,7 +11,7 @@ import { escaped } from '@cedarloom/shared/child';
 import { ID, NAME } from '@cedarloom/contracts/names';
 import { isObject } from '@cedarloom/contracts/schema';
 import { runExtensionCommand } from './run.mts';
-import { approvalOf, MAX_JSON_FILE_BYTES, readRegularJsonFile, storeLock, verifyStoreDir } from './verify.mts';
+import { approvalOf, madeStoreDir, MAX_JSON_FILE_BYTES, readRegularJsonFile, recordsIn, storeLock } from './verify.mts';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 const MINUTE = 60_000;
@@ -32,11 +32,9 @@ const keptFile = (env: NodeJS.ProcessEnv, id: string, view: string) => join(kept
 const own = (o: unknown, key: string): unknown => (isObject(o) && Object.hasOwn(o, key) ? o[key] : undefined);
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-// The views of extension id's stored manifest whose names can name a file; none where the store or its records cannot be read.
+// The views of extension id's manifest whose names can name a file.
 function viewsOf(env: NodeJS.ProcessEnv, id: string): View[] {
-  const store = storeOf(env);
-  if (!verifyStoreDir(store)) return [];
-  const views = own(own(own(readRegularJsonFile(join(store, 'extensions.json'), 'extensions.json'), id), 'manifest'), 'views');
+  const views = own(own(own(recordsIn(env), id), 'manifest'), 'views');
   return Array.isArray(views) ? views.filter((v): v is View => typeof own(v, 'name') === 'string' && NAME.test(own(v, 'name') as string) && typeof own(v, 'command') === 'string') : [];
 }
 
@@ -90,11 +88,8 @@ const started = new Map<string, number>();
 // output can be kept. It starts no view once the clock passes until, or while a change of the store holds its lock, so a slow
 // extension holds the poll up only so long. Each failure goes to log.
 export async function refreshViews(env: NodeJS.ProcessEnv, now: number, log: (line: string) => void, until: number): Promise<void> {
-  const realStore = verifyStoreDir(storeOf(env));
-  if (!realStore) return;
-  const records = readRegularJsonFile(join(realStore, 'extensions.json'), 'extensions.json');
   const due: { id: string; view: View; last: number }[] = [];
-  for (const id of isObject(records) ? Object.keys(records).filter((key) => ID.test(key)).sort() : []) {
+  for (const id of Object.keys(recordsIn(env)).filter((key) => ID.test(key)).sort()) {
     const approval = approvalOf(id, env);
     if (approval === null) continue;
     for (const view of viewsOf(env, id).filter((v) => typeof v.refresh === 'number')) {
@@ -104,6 +99,8 @@ export async function refreshViews(env: NodeJS.ProcessEnv, now: number, log: (li
       due.push({ id, view, last: Math.max(current ? Date.parse(kept.at) : -Infinity, started.get(`${id}/${view.name}`) ?? -Infinity) });
     }
   }
+  if (!due.length) return;
+  const realStore = madeStoreDir(storeOf(env));
   for (const { id, view } of due.sort((a, b) => a.last - b.last)) {
     if (Date.now() >= until) return;
     let run: Run;
@@ -129,10 +126,7 @@ export async function viewData(env: NodeJS.ProcessEnv, id: string, view: string,
     const kept = readKept(keptFile(env, id, view));
     if (kept !== null && 'data' in kept && kept.approval === approval && fresh(kept, now, 2 * declared.refresh * MINUTE)) return kept.data;
   }
-  const realStore = verifyStoreDir(storeOf(env));
-  // Without a store the command refuses the extension.
-  if (realStore === null) return runExtensionCommand(storeOf(env), id, declared.command, { env });
-  const run = await runView(env, realStore, id, declared, now, VIEW_LOCK_WAIT_MS, (line) => warn(`warning: ${escaped(line)}`));
+  const run = await runView(env, madeStoreDir(storeOf(env)), id, declared, now, VIEW_LOCK_WAIT_MS, (line) => warn(`warning: ${escaped(line)}`));
   if ('error' in run) throw new Error(run.error);
   return run.data;
 }

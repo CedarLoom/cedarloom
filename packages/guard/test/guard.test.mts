@@ -1058,7 +1058,7 @@ test('guard refuses ext approve', async () => {
   ]) assert.match(await guard(command) ?? '', /cedarloom ext approve/, command);
   for (const command of [
     'cedarloom ext list',
-    'cedarloom ext list --catalog --json',
+    'cedarloom ext list --json',
     'cedarloom ext add https://example.com/ext.git',
     'cedarloom ext update sample-ext',
     'cedarloom ext remove sample-ext',

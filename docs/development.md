@@ -97,7 +97,7 @@ Two limits hold for a hook that uses a package:
 
 ### Extensions
 
-`extensions/<id>` is a workspace package `@cedarloom/extension-<id>`: a `cedarloom-extension.json` whose version release-please sets, with the programs it names and their tests in `test/`. It is written as an extension of another repository is: it imports Node.js modules and its own files alone, and reaches CedarLoom through its manifest, its arguments and the JSON it prints. The Ponytail release its agent plugin runs is a development dependency of the root `package.json`, for the tests.
+`extensions/<id>` is a workspace package `@cedarloom/extension-<id>`: a `cedarloom-extension.json` whose version release-please sets, with the programs it names and their tests in `test/`. It is written as an extension of another repository is: it imports Node.js modules and its own files alone, and reaches CedarLoom through its manifest, its arguments and the JSON it prints. The root `package.json` depends on it, so the build bundles it into the plugin; `BUILT_IN_EXTENSIONS` in `packages/contracts/src/built-in.mts` names it, and `agent-files.mjs` writes the digest of its files, which each run compares the folder with: run `node .github/scripts/agent-files.mjs` after you change one. The Ponytail release its agent plugin runs is a development dependency of the root `package.json`, for the tests.
 
 ### Host files
 

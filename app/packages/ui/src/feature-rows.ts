@@ -5,10 +5,10 @@ type FeatureLayer = FeatureState['layer'];
 type FeatureEffect = FeatureState['effects'][number];
 
 // A functional area grouping features on the Settings Features tab; unknown features fall into `other`.
-type FeatureArea = 'sessions' | 'scoring' | 'improvement' | 'other';
+type FeatureArea = 'sessions' | 'scoring' | 'improvement' | 'extensions' | 'other';
 
 // Display order of areas on the Features tab, and which known features belong to each.
-const AREAS: readonly FeatureArea[] = ['sessions', 'scoring', 'improvement', 'other'];
+const AREAS: readonly FeatureArea[] = ['sessions', 'scoring', 'improvement', 'extensions', 'other'];
 const FEATURE_AREA: Record<string, FeatureArea> = {
   rules: 'sessions',
   guard: 'sessions',
@@ -20,6 +20,8 @@ const FEATURE_AREA: Record<string, FeatureArea> = {
   kaizen: 'improvement',
   monitor: 'improvement',
   schedules: 'improvement',
+  cswap: 'extensions',
+  ponytail: 'extensions',
 };
 
 /** One feature row of the Settings Features tab. */
@@ -53,7 +55,13 @@ export const needsSecurityConfirm = (state: Pick<FeatureState, 'effects'>, nextO
 
 /** Groups every feature switch by area in display order, omitting empty areas and preserving feature order within each area. */
 export const featureGroups = (features: FeatureStates['features']): FeatureGroup[] => {
-  const buckets: Record<FeatureArea, FeatureRow[]> = { sessions: [], scoring: [], improvement: [], other: [] };
+  const buckets: Record<FeatureArea, FeatureRow[]> = {
+    sessions: [],
+    scoring: [],
+    improvement: [],
+    extensions: [],
+    other: [],
+  };
   for (const [feature, state] of Object.entries(features)) {
     const area = (Object.hasOwn(FEATURE_AREA, feature) ? FEATURE_AREA[feature] : undefined) ?? 'other';
     buckets[area].push({

@@ -1,7 +1,7 @@
-// Usage: node ext.mts add <git url | catalog id> [--id <id>] [--commit <sha>] [--json] | list [--json] [--catalog] | approve <id> [--commit <sha>] [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>
+// Usage: node ext.mts add <git url> [--id <id>] [--commit <sha>] [--json] | list [--json] | approve <id> [--commit <sha>] [--confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>
 // User-scope extension store ($XDG_STATE_HOME/cedarloom/extensions/): fetches one pinned commit with hooks, submodules and filters
-// off, checks cedarloom-extension.json from git's object database, records it as not approved, lists installed or catalog
-// extensions, approves an extension after showing its source, commit, catalog status and contributions, updates an extension
+// off, checks cedarloom-extension.json from git's object database, records it as not approved, lists the extensions, those that ship
+// with CedarLoom (built-in.mts) included, approves an extension after showing its source, commit and contributions, updates an extension
 // (clearing approval and grants when changed), stores schema-checked settings, grants or revokes running an action from the app
 // without asking (grants.json), runs an approved extension command or action with a scrubbed
 // environment, timeout, output cap and schema check, or a check at a flow point (packages/flow/src/point-step.mts), prints a view's data (views.mts),
@@ -19,21 +19,21 @@ import { withLock } from '@cedarloom/shared/lock';
 import { escaped } from '@cedarloom/shared/child';
 import { Failure, report } from '@cedarloom/shared/failure';
 import { contributions, FULL_SHA } from '@cedarloom/contracts/manifest';
+import { isBuiltIn } from '@cedarloom/contracts/built-in';
 import { ID, NAME, parseUrl, type Scheme } from '@cedarloom/contracts/names';
 import { hasNonFiniteNumber, hasSecretSchema, isObject, schemaErrors, validateSchema } from '@cedarloom/contracts/schema';
 import { approveExtension, grantAction, revokeAction } from './approve.mts';
-import { catalogStatus, DEFAULT_CATALOG } from './catalog.mts';
-import { commitArg, commitOption, loadCatalogOrFail, parseFlags, type Runtime } from './command-line.mts';
+import { switchHint, withBuiltIns } from './built-in.mts';
+import { commitArg, commitOption, parseFlags, type Runtime } from './command-line.mts';
 import { fetchAndValidate } from './fetch.mts';
 import { escapeLines, runExtensionCommand, safeJson } from './run.mts';
-import { CliError, type ExtensionRecord, fail, LOCK_WAIT_MS, own, readMap, readRecords, recordsPath, storeDir, usage, writeMap, writeRecords } from './store.mts';
-import { readRegularJsonFile, storeLock, verifyStoreDir } from './verify.mts';
+import { CliError, type ExtensionRecord, fail, LOCK_WAIT_MS, orFail, outsideOnly, own, readMap, readRecords, recordOf, storeDir, storeWith, usage, writeMap, writeRecords } from './store.mts';
+import { storeLock, verifyStoreDir } from './verify.mts';
 import { forgetViews, hasKeptViews, viewData } from './views.mts';
-const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--id <id>] [--commit <sha>] [--json] | list [--json] [--catalog] | approve <id> [--commit <sha>] [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
+const USAGE = 'usage: cedarloom ext add <git url> [--id <id>] [--commit <sha>] [--json] | list [--json] | approve <id> [--commit <sha>] [--confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
 const VIEW_USAGE = 'ext view <id> <view> [--json]';
 
 export type ExtOptions = {
-  catalogFile?: string;
   stdin?: NodeJS.ReadableStream;
   stdout?: (s: string) => void;
   stderr?: (s: string) => void;
@@ -43,34 +43,27 @@ export type ExtOptions = {
   maxOutputBytes?: number;
 };
 
-function parseAddArgs(args: string[], catalogFile: string): { url: string; scheme: Scheme; commit?: string; expectedId?: string; json: boolean } {
+function parseAddArgs(args: string[]): { url: string; scheme: Scheme; commit?: string; expectedId?: string; json: boolean } {
   const { values, positionals } = parseFlags(args, { id: { type: 'string' }, commit: { type: 'string' }, json: { type: 'boolean' } }, USAGE);
   const [rawTarget] = positionals, json = values.json === true;
   if (rawTarget === undefined || positionals.length > 1) usage(USAGE);
   if (values.id !== undefined && !ID.test(values.id)) usage(`ext add: invalid extension id: ${escaped(values.id)}`);
   const commit = commitOption(values.commit, 'ext add');
-  if (ID.test(rawTarget)) {
-    const catalog = loadCatalogOrFail(catalogFile);
-    const entry = catalog.find((e) => e.id === rawTarget);
-    if (!entry) usage(`ext add: invalid git URL or unknown catalog id: ${escaped(rawTarget)}`);
-    if (values.id !== undefined && values.id !== entry.id) usage(`ext add: --id ${values.id} is not the catalog id ${entry.id}`);
-    const parsed = parseUrl(entry.repository);
-    if (!parsed) fail(`extension catalog: invalid repository URL for ${entry.id}`);
-    return { ...parsed, commit: commit ?? entry.commit, expectedId: entry.id, json };
-  }
+  outsideOnly(values.id ?? rawTarget);
   const parsed = parseUrl(rawTarget);
   if (!parsed) usage(`ext add: invalid git URL: ${escaped(rawTarget)}`);
   return { ...parsed, json, ...(commit === undefined ? {} : { commit }), ...(values.id === undefined ? {} : { expectedId: values.id }) };
 }
 
 function addExtension(args: string[], rt: Runtime): void {
-  const { url, scheme, commit: given, expectedId, json } = parseAddArgs(args, rt.catalogFile);
+  const { url, scheme, commit: given, expectedId, json } = parseAddArgs(args);
   const git = gitProgram();
   if (!git) fail('git is in no absolute folder of PATH');
   const store = storeDir(rt.env);
   mkdirSync(store, { recursive: true, mode: 0o700 });
   const fetched = fetchAndValidate(store, git, url, scheme, given, expectedId);
   try {
+    outsideOnly(fetched.id);
     withLock(storeLock(store), () => {
       const records = readRecords(store);
       const existsInStore = readdirSync(store).some((e) => e.toLowerCase() === fetched.id);
@@ -105,6 +98,7 @@ function parseUpdateArgs(args: string[]): { id: string; commit?: string } {
 
 function updateExtension(args: string[], rt: Runtime): void {
   const { id, commit: given } = parseUpdateArgs(args);
+  outsideOnly(id);
   const store = storeDir(rt.env);
   const initialRecords = readRecords(store);
   if (!Object.hasOwn(initialRecords, id)) fail(`${id} is not in the store`);
@@ -183,26 +177,9 @@ function updateExtension(args: string[], rt: Runtime): void {
 }
 
 function listExtensions(args: string[], rt: Runtime): void {
-  const form = 'ext list [--json] [--catalog]';
-  const { values, positionals } = parseFlags(args, { json: { type: 'boolean' }, catalog: { type: 'boolean' } }, form);
+  const form = 'ext list [--json]';
+  const { values, positionals } = parseFlags(args, { json: { type: 'boolean' } }, form);
   if (positionals.length) usage(form);
-  const json = values.json ?? false, showCatalog = values.catalog ?? false;
-  const catalog = loadCatalogOrFail(rt.catalogFile);
-  if (showCatalog) {
-    if (json) {
-      rt.stdout(`${JSON.stringify(catalog, null, 2)}\n`);
-      return;
-    }
-    if (!catalog.length) {
-      rt.stdout('No catalog extensions.\n');
-      return;
-    }
-    for (const entry of catalog) {
-      rt.stdout(`${escaped(entry.id)} ${entry.commit} ${escaped(entry.repository)}\n`);
-      if (entry.description !== undefined) rt.stdout(`  ${escaped(entry.description)}\n`);
-    }
-    return;
-  }
 
   const store = storeDir(rt.env);
   let realStore: string | null = null;
@@ -211,7 +188,8 @@ function listExtensions(args: string[], rt: Runtime): void {
   } catch (e) {
     fail(e instanceof Error ? e.message : escaped(String(e)));
   }
-  const records = realStore ? readRecords(realStore) : {};
+  const stored = realStore ? readRecords(realStore) : {};
+  const records = orFail(() => withBuiltIns(stored, rt.env));
   const allSettings = realStore ? readMap(realStore, 'settings.json') : {};
   // A grants.json that cannot be read hides no extension: none counts as granted, so the app asks each time, and the error is said.
   let allGrants: Record<string, Record<string, unknown>> = {};
@@ -302,29 +280,35 @@ function listExtensions(args: string[], rt: Runtime): void {
         source,
         commit,
         approved,
-        catalog: catalogStatus(catalog, id, source, commit),
+        ...(isBuiltIn(id) ? { builtIn: true } : {}),
+        // An install of the id from outside, which the built-in extension takes the place of, with its settings.
+        ...(isBuiltIn(id) && Object.hasOwn(stored, id) ? { replaces: String(own(stored[id] as Record<string, unknown>, 'source')) } : {}),
         contributions: contributions(manifest),
+        // The names of the accounts providers among them, which accounts.<agent> takes as <id>/<name>.
+        accounts: accountsProviders(manifest),
         views,
         actions,
         settings,
       };
     });
-  if (json) {
+  if (values.json) {
     rt.stdout(`${safeJson(rows, 2)}\n`);
     return;
   }
-  if (!rows.length) {
-    rt.stdout('No extensions.\n');
-    return;
-  }
   for (const row of rows) {
-    rt.stdout(`${escaped(row.id)} ${escaped(row.version)} ${escaped(row.commit)} ${row.approved ? 'approved' : 'not approved'} ${row.catalog} ${escaped(row.source)}\n`);
+    rt.stdout(`${escaped(row.id)} ${escaped(row.version)} ${escaped(row.commit)} ${'builtIn' in row ? `built in, ${row.approved ? 'on' : 'off'}` : row.approved ? 'approved' : 'not approved'} ${escaped(row.source)}\n`);
+    if ('replaces' in row) rt.stdout(`  takes the place of the copy installed from ${escaped(row.replaces ?? '')}; delete that copy with cedarloom ext remove ${row.id}\n`);
     const parts = Object.entries(row.contributions).map(([point, names]) => `${point}: ${names.map((n) => escaped(n)).join(', ')}`);
     if (parts.length) rt.stdout(`  ${parts.join('; ')}\n`);
     const granted = row.actions.filter((a) => a.granted).map((a) => escaped(a.name));
     if (granted.length) rt.stdout(`  runs without asking in the app: ${granted.join(', ')}\n`);
   }
 }
+
+const accountsProviders = (manifest: Record<string, unknown>) => {
+  const providers = own(manifest, 'providers');
+  return (Array.isArray(providers) ? providers : []).filter((p) => isObject(p) && own(p, 'capability') === 'accounts').map((p) => String(own(p, 'name')));
+};
 
 function removeExtension(args: string[], rt: Runtime): void {
   if (args.length !== 1) usage('ext remove <id>');
@@ -337,13 +321,22 @@ function removeExtension(args: string[], rt: Runtime): void {
   } catch (e) {
     fail(e instanceof Error ? e.message : escaped(String(e)));
   }
-  if (!realStore) fail(`${id} is not in the store`);
+  const missing = isBuiltIn(id) ? `${id} ships with CedarLoom and has no installed copy; turn it off with ${switchHint(id, false)}` : `${id} is not in the store`;
+  if (!realStore) fail(missing);
   withLock(storeLock(realStore), () => {
     const records = readRecords(realStore);
     const hasRecord = Object.hasOwn(records, id);
     const folder = readdirSync(realStore).find((e) => e.toLowerCase() === id);
+    // The built-in extension uses the settings and grants of its id: only the copy it takes the place of goes.
+    if (isBuiltIn(id)) {
+      if (!hasRecord && !folder) fail(missing);
+      delete records[id];
+      writeRecords(realStore, records);
+      if (folder) rmSync(join(realStore, folder), { recursive: true, force: true });
+      return;
+    }
     // A removal that failed while it deleted the kept view output leaves only that output, which this one deletes.
-    if (!hasRecord && !folder && !hasKeptViews(rt.env, id)) fail(`${id} is not in the store`);
+    if (!hasRecord && !folder && !hasKeptViews(rt.env, id)) fail(missing);
     // Validate settings.json BEFORE mutating extensions.json so a corrupt or symlinked settings file leaves state intact.
     const allSettings = readMap(realStore, 'settings.json');
     const hasSettings = Object.hasOwn(allSettings, id);
@@ -364,7 +357,7 @@ function removeExtension(args: string[], rt: Runtime): void {
     if (folder) rmSync(join(realStore, folder), { recursive: true, force: true });
     forgetViews(rt.env, id);
   }, LOCK_WAIT_MS);
-  rt.stdout(`Removed ${id}.\n`);
+  rt.stdout(isBuiltIn(id) ? `Removed the installed copy of ${id}; the built-in one keeps its settings.\n` : `Removed ${id}.\n`);
 }
 
 function setExtensionSetting(args: string[], rt: Runtime): void {
@@ -382,26 +375,9 @@ function setExtensionSetting(args: string[], rt: Runtime): void {
     fail('ext set: value must not contain non-finite numbers');
   }
 
-  const store = storeDir(rt.env);
-  let realStore: string | null;
-  try {
-    realStore = verifyStoreDir(store);
-  } catch (e) {
-    fail(e instanceof Error ? e.message : escaped(String(e)));
-  }
-  if (!realStore) fail(`${id} is not in the store`);
-
+  const realStore = storeWith(id, rt.env);
   withLock(storeLock(realStore), () => {
-    let parsedRecords: unknown;
-    try {
-      parsedRecords = readRegularJsonFile(recordsPath(realStore), 'extensions.json');
-    } catch (e) {
-      fail(e instanceof Error ? e.message : escaped(String(e)));
-    }
-    if (parsedRecords === undefined || !isObject(parsedRecords) || !Object.hasOwn(parsedRecords, id)) {
-      fail(`${id} is not in the store`);
-    }
-    const rec = parsedRecords[id];
+    const rec = recordOf(id, rt.env);
     const manifest = isObject(rec) ? own(rec, 'manifest') : undefined;
     if (!isObject(manifest)) fail(`extensions.json: invalid manifest for ${id}`);
 
@@ -515,7 +491,6 @@ async function showView(args: string[], rt: Runtime): Promise<void> {
 
 export async function runExt(argv: string[], opts: ExtOptions = {}): Promise<number> {
   const rt: Runtime = {
-    catalogFile: opts.catalogFile ?? DEFAULT_CATALOG,
     stdin: opts.stdin ?? process.stdin,
     stdout: opts.stdout ?? ((s) => { process.stdout.write(s); }),
     stderr: opts.stderr ?? ((s) => { process.stderr.write(s); }),

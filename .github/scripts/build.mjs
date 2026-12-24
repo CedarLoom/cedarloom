@@ -13,7 +13,7 @@ import { dirname, join, posix, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { HOSTS as FACTS } from '../../packages/hosts/src/registry.mts';
-import { files as generatedFiles } from './agent-files.mjs';
+import { digests, files as generatedFiles } from './agent-files.mjs';
 import { isMain } from './main.mjs';
 import { bundle, workspacePackages } from './plugin-bundle.mjs';
 
@@ -115,6 +115,8 @@ export async function build({ out = DIST } = {}) {
     const maps = join(out, 'sourcemaps', host);
     await put({ from: plugin, paths, to: dir, maps, made: generated });
     for (const { name, folder } of workspacePackages(root)) await put({ from: join(root, folder), paths: tracked(folder), to: join(dir, 'node_modules', name), maps: join(maps, 'node_modules', name) });
+    // Of the files as this bundle holds them.
+    writeFileSync(join(dir, PACKAGES, 'extensions/src/built-in.json'), digests((id) => join(dir, PACKAGES, `extension-${id}`)));
     copyVendored(vendored, join(dir, 'node_modules'));
     copyFileSync(join(root, 'LICENSE'), join(dir, 'LICENSE'));
     writeFileSync(join(dir, 'THIRD_PARTY_LICENSES.md'), thirdParty(vendored));
@@ -202,7 +204,9 @@ export function bundleProblems(dir, host) {
       if (!path.startsWith(`${PACKAGES}/hosts/src/agent/`)) {
         // A ./ path in a package's exports map starts at the package's folder.
         const home = path.match(/^node_modules\/@[^/]+\/[^/]+/)?.[0] ?? '';
-        for (const m of text.matchAll(ROOT_PATH)) { const ref = m[1] ?? m[2]; if (missing(join(dir, m[1] ? '' : home, ref))) problems.push(`${path}: names ${ref}, which the bundle lacks`); }
+        // The agent plugin an extension brings has a root of its own.
+        const plugin = path.match(/^node_modules\/@cedarloom\/extension-[^/]+\/plugin(?=\/)/)?.[0] ?? '';
+        for (const m of text.matchAll(ROOT_PATH)) { const ref = m[1] ?? m[2]; if (missing(join(dir, m[1] ? plugin : home, ref))) problems.push(`${path}: names ${ref}, which the bundle lacks`); }
       }
     }
   }
