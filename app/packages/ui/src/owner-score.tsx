@@ -80,7 +80,7 @@ const Verdicts = ({
   </Group>
 );
 
-type FormProps = { client: Api; task: string; mine: Mine | undefined; kept: (mine: Mine) => void };
+type FormProps = { client: Api; task: string; mine: Mine | undefined; kept: (mine: Mine | null) => void };
 
 // The verdicts, then the reasons and the note to the one given, kept with Save.
 const Form = ({ client, task, mine, kept }: FormProps): ReactNode => {
@@ -88,21 +88,27 @@ const Form = ({ client, task, mine, kept }: FormProps): ReactNode => {
   const [verdict, setVerdict] = useState(mine?.verdict);
   const [reasons, setReasons] = useState<readonly OwnerReason[]>(mine?.reasons ?? []);
   const [note, setNote] = useState(mine?.note ?? '');
+  // Whether a reason or the note changed since the last send, so Saved no longer holds.
+  const [changed, setChanged] = useState(false);
   const keep = useRequest(async (next: OwnerVerdict) => {
     const body = { task, verdict: next, reasons: [...reasons], note };
     accepted(await client.POST('/api/score/mine', { body }));
     setVerdict(next);
     kept(body);
-    void queries.invalidateQueries({ queryKey: ['scores'] });
+    // The read that follows holds this score, or a newer one of the command line.
+    void queries.invalidateQueries({ queryKey: ['scores'] }).then(() => kept(null));
     return text('ui.owner-score.kept');
   });
   // One at a time, as the newest row counts: two at once could land in the other order.
-  const send = (next: OwnerVerdict): void => void (keep.sending || keep.send(next));
-  // Saved no longer holds once a reason or the note changes.
+  const send = (next: OwnerVerdict): void => {
+    if (keep.sending) return;
+    setChanged(false);
+    void keep.send(next);
+  };
   const change =
     <T,>(set: (value: T) => void) =>
     (value: T): void => {
-      keep.reset();
+      setChanged(true);
       set(value);
     };
   return (
@@ -116,7 +122,7 @@ const Form = ({ client, task, mine, kept }: FormProps): ReactNode => {
           </Button>
         </>
       )}
-      <div role="status">{keep.data !== undefined && <Text size="xs">{keep.data}</Text>}</div>
+      <div role="status">{keep.data !== undefined && !changed && <Text size="xs">{keep.data}</Text>}</div>
       <SentAnswer failed={keep.error} />
     </Stack>
   );
