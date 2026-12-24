@@ -4,30 +4,33 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { noRules } from '@cedarloom/contracts/tracker';
+import { type BranchRules, noRules } from '@cedarloom/contracts/tracker';
 import { gitProgram } from '@cedarloom/shared/git';
+import { hosted } from '@cedarloom/providers/registry';
 import { checkBranch, checkPull } from '../src/branch-check.mts';
 
 const HEAD = 'b'.repeat(40), FIRST = 'a'.repeat(40);
 const pr = { number: 7, isCrossRepository: false, headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', reviewDecision: '' };
-const none = { off: [], add: {} };
-const check = (name, conclusion, appId?) => ({ name, workflow: null, state: conclusion ? 'completed' : 'pending', conclusion, runId: null, startedAt: '2026-12-21T10:00:00Z', completedAt: '2026-12-21T10:01:00Z', url: '', by: null, ...(appId ? { appId } : {}) });
+const none: Parameters<typeof checkPull>[4] = { off: [], add: {} };
+const check = (name: string, conclusion: string | null, appId?: number) => ({ name, workflow: null, state: conclusion ? 'completed' : 'pending', conclusion, runId: null, startedAt: '2026-12-21T10:00:00Z', completedAt: '2026-12-21T10:01:00Z', url: '', by: null, ...(appId ? { appId } : {}) });
 // A pull request of two commits that breaks every rule but where a test says else; a read the fake lacks throws.
 const host = (over = {}) => ({
   pullRequestCommits: () => [FIRST, HEAD],
   commitVerifications: () => ['true', 'false'],
-  commit: (_, sha) => ({ message: sha === FIRST ? 'feat: one\n' : 'two\n' }),
-  commitParents: (_, sha) => (sha === FIRST ? ['1'] : ['1', '2']),
+  commit: (_: string, sha: string) => ({ message: sha === FIRST ? 'feat: one\n' : 'two\n' }),
+  commitParents: (_: string, sha: string) => (sha === FIRST ? ['1'] : ['1', '2']),
   compareStatus: () => 'diverged',
   commitChecks: () => [check('test', 'SUCCESS'), check('lint', 'FAILURE'), check('bound', 'SUCCESS', 2), check('slow', null)],
   reviews: () => [{ author: 'ann', state: 'APPROVED', at: '2026-12-21T10:00:00Z' }, { author: 'ben', state: 'APPROVED', at: '2026-12-21T10:00:00Z' }, { author: 'Ben', state: 'CHANGES_REQUESTED', at: '2026-12-21T11:00:00Z' }],
-  permission: (_, login) => (login === 'eve' ? 'read' : 'write'),
+  permission: (_: string, login: string) => (login === 'eve' ? 'read' : 'write'),
   unresolvedThreads: () => [{ path: 'a.mts', bot: true }],
   pullRequestFiles: () => ['.github/workflows/ci.yml', 'dist/app.exe', 'src/a.mts'],
   ...over,
 });
-const found = (rules, over = {}, own = none, pull = pr, github = true) => {
-  const { violations, unchecked } = checkPull(host(over), 'o/r', pull, { ...noRules(), ...rules }, own, github);
+// The reads a check of a pull request makes, of a whole provider.
+const found = (rules: Partial<BranchRules>, over = {}, own = none, pull = pr, github = true) => {
+  const provider: Parameters<typeof checkPull>[0] = Object.assign(hosted({ repository: 'github', issues: 'github' }, () => { throw new Error('unexpected host call'); }).repository, host(over));
+  const { violations, unchecked } = checkPull(provider, 'o/r', pull, { ...noRules(), ...rules }, own, github);
   return { violations: violations.map((v) => `${v.rule} ${v.at} ${v.by}`), unchecked };
 };
 const met = { violations: [], unchecked: [] };
@@ -67,7 +70,7 @@ test('branch check of a pull request: a rule that is off is not read, and one th
 });
 
 test('branch check of a pull request: approvals are counted by who may write, whatever the host decided', () => {
-  const by = (...logins) => ({ reviews: () => logins.map((author) => ({ author, state: 'APPROVED', at: '2026-12-21T10:00:00Z' })) });
+  const by = (...logins: string[]) => ({ reviews: () => logins.map((author) => ({ author, state: 'APPROVED', at: '2026-12-21T10:00:00Z' })) });
   assert.deepEqual(found({ approvals: 1 }, by()).violations, ['approvals reviews owner']);
   const approved = { ...pr, reviewDecision: 'APPROVED' };
   assert.deepEqual(found({ approvals: 1 }, by('eve'), none, approved, false).violations, ['approvals reviews owner']);
@@ -117,7 +120,7 @@ test('branch check: what cannot be judged is a gap, never a rule that is met', (
 test('branch check before a push: the commits origin lacks are held to the rules of both branches', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'branch-check-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const raw = (args: string[], input?: string) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', ...(input === undefined ? {} : { input }) }).trim();
+  const raw = (args: string[], input?: string) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', ...(input === undefined ? {} : { input }) }).trim();
   const commit = (path: string, text: string, subject: string) => {
     mkdirSync(join(dir, path, '..'), { recursive: true });
     writeFileSync(join(dir, path), text);
@@ -134,7 +137,7 @@ test('branch check before a push: the commits origin lacks are held to the rules
   const two = commit('tool.exe', 'x', 'two');
   raw(['merge', '-q', '-m', 'feat: join', 'main']);
   const join3 = raw(['rev-parse', '--short=7', 'HEAD']);
-  const checked = (base, pushed = {}, name = 'feat/x', own = none, gitlab = false) => {
+  const checked = (base: Partial<BranchRules>, pushed: Partial<BranchRules> = {}, name = 'feat/x', own = none, gitlab = false) => {
     const { violations, unchecked } = checkBranch(dir, { name: 'main', rules: { ...noRules(), ...base } }, { name, rules: { ...noRules(), ...pushed } }, own, gitlab);
     return { violations: violations.map((v) => `${v.rule} ${v.at}`).sort(), unchecked };
   };
@@ -163,7 +166,7 @@ test('branch check before a push: the commits origin lacks are held to the rules
   raw(['checkout', '-q', '--detach', two]);
   assert.deepEqual(checked({}, { noForcePush: true }).violations, ['noForcePush feat/x']);
   assert.deepEqual(checked({ unread: ['push rule'] }, { unread: ['push rule'] }).unchecked, ['push rule of main: not readable', 'push rule of feat/x: not readable']);
-  const limited = (paths, extensions = []) => checked({}, { pathLimits: { paths, extensions, maxPathLength: null, maxFileSize: null } }).violations;
+  const limited = (paths: string[], extensions: string[] = []) => checked({}, { pathLimits: { paths, extensions, maxPathLength: null, maxFileSize: null } }).violations;
   raw(['checkout', '-q', '-b', 'gone', 'origin/main']);
   raw(['rm', '-q', 'old.exe']);
   raw(['commit', '-q', '-m', 'feat: remove']);
@@ -191,7 +194,7 @@ test('branch check before a push: the commits origin lacks are held to the rules
   assert.equal(checked({ commitPattern: [{ operator: 'regex', pattern: ' \\n?$', negate: true }] }).violations.length, 1);
   raw(['checkout', '-q', '--detach', two]);
   // Its bytes are read in the encoding the commit names.
-  const latin = execFileSync(gitProgram(), ['-C', dir, 'hash-object', '-t', 'commit', '-w', '--stdin'], { input: Buffer.from(`${top}\nencoding ISO-8859-1\n\nfix: caf\u00e9\n`, 'latin1'), encoding: 'utf8' }).trim();
+  const latin = execFileSync(gitProgram()!, ['-C', dir, 'hash-object', '-t', 'commit', '-w', '--stdin'], { input: Buffer.from(`${top}\nencoding ISO-8859-1\n\nfix: caf\u00e9\n`, 'latin1'), encoding: 'utf8' }).trim();
   raw(['checkout', '-q', '--detach', latin]);
   assert.equal(checked({ commitPattern: [{ operator: 'contains', pattern: '\u00e9', negate: true }] }).violations.length, 1);
   raw(['checkout', '-q', '--detach', two]);
