@@ -76,6 +76,39 @@ test('projects: the menu of a row sets the work mode of its repository', async (
   expect(sent).toEqual([{ repo: 'acme/app', workMode: 'fix' }]);
 });
 
+test('projects: the mode a failed reread still shows as checked is sent when picked', async ({ page }) => {
+  const sent: unknown[] = [];
+  const failure = JSON.stringify({ code: 'api.internal', params: {} });
+  await viewWith(
+    page,
+    {
+      ...projectAnswers,
+      'GET /api/watcher/repos': () => [
+        200,
+        { repos: [{ repo: 'acme/app', workMode: 'build', clone: null }], findings: [] },
+        sent.length === 0 ? {} : { age: '30', 'cedarloom-failure': failure },
+      ],
+      'POST /api/watcher/mode': (request) => {
+        sent.push(request.postDataJSON());
+        return [200, { output: '' }];
+      },
+    },
+    '/projects',
+  );
+  const button = page.getByRole('button', { name: 'Build: work mode of acme/app' });
+  await button.click();
+  await page.getByRole('menuitemradio', { name: /^Watch/ }).click();
+  await expect(button).toHaveAttribute('aria-busy', 'false');
+  await button.click();
+  await page.getByRole('menuitemradio', { name: /^Build/ }).press('Enter');
+  await expect
+    .poll(() => sent)
+    .toEqual([
+      { repo: 'acme/app', workMode: 'watch' },
+      { repo: 'acme/app', workMode: 'build' },
+    ]);
+});
+
 // acme is watched as a whole, with a limit for all its projects and one of acme/app alone, unless `reset`.
 const configOf = (reset: boolean) => ({
   ...settingsRead,

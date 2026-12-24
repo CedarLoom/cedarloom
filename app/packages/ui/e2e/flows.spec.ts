@@ -341,6 +341,50 @@ test('flows overview: it opens first with 40 tasks on one screen, its stages sid
   await expect(flowCard(page, 'build')).toBeInViewport();
 });
 
+test('flows overview: ten tasks arrive and their list opens without moving a card or changing its height', async ({
+  page,
+}) => {
+  const template = shipped('implement-review.flow.json');
+  const now = new Date('2026-12-10T12:00:00.000Z');
+  const runs: object[] = [];
+  await page.clock.install({ time: now });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await viewWith(
+    page,
+    { ...shippedAnswers(template, 'builtin'), 'GET /api/journal': () => [200, { runs, findings: [] }] },
+    `/flows?id=${template.id}`,
+  );
+  const overview = page.getByRole('group', { name: 'Overview of Implement with review' });
+  const count = page.locator('.flows-legend .flows-card-note');
+  const cards = () =>
+    overview.locator('.flows-card').evaluateAll((all) =>
+      all.map((card) => {
+        const { x, y, width, height } = card.getBoundingClientRect();
+        return { x, y, width, height };
+      }),
+    );
+  await expect(count).toHaveText('0 tasks');
+  const before = await cards();
+  expect(before).toHaveLength(14);
+  const way = ['ready', 'classify', 'spec', 'build'];
+  runs.push(...Array.from({ length: 10 }, (_, nth) => runThrough(template.id, nth + 1, way)));
+  await page.clock.runFor(60_000);
+  await expect(count).toHaveText('10 tasks');
+  expect(await cards()).toEqual(before);
+  await overview.getByRole('button', { name: '+5 more tasks at Build' }).press('Enter');
+  const list = page.getByRole('dialog', { name: 'Build' });
+  await expect(list.getByRole('listitem')).toHaveCount(10);
+  await expect(list).toContainText('acme/app#10');
+  expect(await cards()).toEqual(before);
+  await accessible(page);
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  runs.length = 0;
+  await page.clock.runFor(60_000);
+  await expect(count).toHaveText('0 tasks');
+  expect(await cards()).toEqual(before);
+});
+
 const inBranch = (id: string) => ({
   id,
   entry: 'run',
