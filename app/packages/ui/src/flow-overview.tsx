@@ -51,7 +51,7 @@ const OverviewCard = ({ step, place, selectedId, ways, marks, onOpen }: CardProp
     <span className="flows-card-title" title={step.id}>
       {stepName(step.id)}
     </span>
-    {/* The tasks share the step's line: a task that starts moves nothing, and the stages fit on one screen. */}
+    {/* The tasks share the step's line while both fit, so the stages fit on one screen. */}
     <span className="flows-card-row">
       <span className="flows-card-line">{lineOf(step)}</span>
       {marks !== null && <Tasks marks={marks} />}
