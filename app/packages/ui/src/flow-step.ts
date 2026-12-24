@@ -43,9 +43,18 @@ export const stepName = (id: string): string => {
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-/** Whether an entry of a parallel step's `branches` holds steps. */
-export const isBranch = (value: unknown): value is { steps: FlowStep[] } =>
-  isRecord(value) && Array.isArray(value['steps']);
+/** One of the ways a parallel step takes at the same time, with its own steps. */
+export interface FlowBranch {
+  id: string;
+  entry: string;
+  steps: FlowStep[];
+}
+
+const isBranch = (value: unknown): value is FlowBranch => isRecord(value) && Array.isArray(value['steps']);
+
+/** The branches of a parallel step; none for a step of another kind. */
+export const branchesOf = (step: Readonly<Record<string, unknown>>): FlowBranch[] =>
+  Array.isArray(step['branches']) ? step['branches'].filter(isBranch) : [];
 
 /** Extension checks whose hook point names this step's id or role. */
 export const checksForStep = (checks: readonly FlowCheck[], step: FlowStep): FlowCheck[] => {

@@ -175,7 +175,7 @@ export function recordJson(runId: string, name: string, kind: string, step: stri
 }
 
 // Hooks of a run's advance: ended gets the state of a run that ended; untrusted says why a gate's decision in the journal may not be the
-// owner's alone (a worker that could write the journal ran without a sandbox since the run started), or null. A run with no forge, as a
+// owner's alone (a worker that could write the journal ran without a sandbox since the run started), or null (trust.mts). A run with no forge, as a
 // bench flow run: pullRequest decides each step that reads the run's pull request in place of its push and checks, and approve each
 // owner gate in place of its owner. appBot: the App bot's login, null without one, undefined while unread.
 export type FlowHooks = {

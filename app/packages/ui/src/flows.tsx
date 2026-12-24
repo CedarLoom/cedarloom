@@ -6,6 +6,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import type { Api } from './api.ts';
 import { Choice } from './choice.tsx';
 import { cloneQuery, configKey } from './config-clone.ts';
+import { stepAt } from './flow-branches.ts';
 import { type ChainPage, useChainPage } from './flow-chain.ts';
 import { ChainStage } from './flow-chain-stage.tsx';
 import type { HistoryControls } from './flow-controls.tsx';
@@ -375,7 +376,7 @@ const startersOf = (
 const dropMissingStep =
   (step: string | undefined, onUpdate: BodyProps['onUpdate']) =>
   (present: FlowDraft): void => {
-    if (step !== undefined && !present.template.steps.some((s) => s.id === step)) onUpdate({ step: undefined });
+    if (step !== undefined && stepAt(present.template, step) === undefined) onUpdate({ step: undefined });
   };
 
 // The draft entry after one edit: the edit joins the entry's history, or starts one from the shown template.
@@ -390,7 +391,7 @@ const edited = (
   history: record(entry?.history ?? historyOf(at.current ?? next), next),
 });
 
-// A new or duplicated draft starts its own history.
+// A new or duplicated draft starts its own history, in the view that edits it.
 const startDraftWith =
   (
     clone: string | undefined,
@@ -401,7 +402,7 @@ const startDraftWith =
   (next, step) => {
     onStart();
     putDraft({ clone, templateId: undefined, history: historyOf(next) });
-    onUpdate({ step });
+    onUpdate({ step, tab: 'steps' });
   };
 
 // What the page shows now, for a save that answers later, and how a draft takes its place.
@@ -549,6 +550,9 @@ const shownIdOf = (s: ReturnType<typeof useFlowsBody>): string | undefined => {
   return s.draft?.expect === 'none' ? undefined : s.activeId;
 };
 
+// The flows a chain may link, without those a trigger's form wrote.
+const linkable = (templates: BodyProps['templates']) => chainable(templates).filter((t) => !isStepFlow(t.id));
+
 const FlowsBody = (props: BodyProps): ReactNode => {
   const { client, watched, search, templates, journal, catalog, knownModels, onUpdate } = props;
   const s = useFlowsBody(props);
@@ -566,11 +570,7 @@ const FlowsBody = (props: BodyProps): ReactNode => {
       <div className="flows-shell">
         <TemplateList templates={templates} chains={props.chains} selectedId={shownIdOf(s)} onSelect={s.onSelect} />
         {s.chain.open ? (
-          <ChainStage
-            page={s.chain}
-            flows={chainable(templates).filter((t) => !isStepFlow(t.id))}
-            clone={search.clone}
-          />
+          <ChainStage client={client} page={s.chain} flows={linkable(templates)} runs={s.runs} clone={search.clone} />
         ) : (
           <FlowStage
             client={client}
@@ -590,6 +590,7 @@ const FlowsBody = (props: BodyProps): ReactNode => {
             onReload={s.onReload}
             onChange={s.setDraft}
             onPickStep={(next) => onUpdate({ step: next })}
+            onOpenStep={(step) => onUpdate({ step, tab: 'steps' })}
           />
         )}
       </div>
