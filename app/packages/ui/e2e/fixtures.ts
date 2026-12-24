@@ -130,16 +130,9 @@ export const ownerSteps = {
     },
   ],
 };
-const pullRequests = [
-  { repo: 'acme/docs', number: 7, title: 'feat: search', url: 'https://github.com/acme/docs/pull/7' },
-];
 export const machine: Answers = {
   'GET /api/config': () => [200, compared],
   'GET /api/todo': () => [200, { ...ownerSteps, findings: [] }],
-  'GET /api/needs-owner': () => [200, { pullRequests, reads: [], findings: [] }],
-  'GET /api/watcher': () => [200, { output: 'watcher: running, process 4\n' }],
-  'GET /api/watcher/logs': () => [200, { output: 'polled acme/site\n' }],
-  'GET /api/watcher/list': () => [200, { output: 'no workers\n' }],
   'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'watch' }], findings: [] }],
   'GET /api/journal': () => [200, { runs: [], findings: [] }],
   'POST /api/flows/validate': () => [200, { valid: true, id: 'quick', scope: 'user', planHash: HASH }],
@@ -354,11 +347,12 @@ export const accessibleInBoth = async (page: Page): Promise<void> => {
   await accessibleIn(page, 'light');
   await accessibleIn(page, 'dark');
 };
-// The page in a color scheme passes axe and matches its screenshot (compared in CI only).
+// The page in a color scheme passes axe, and its view matches its screenshot (compared in CI only): the shell around it is on
+// the showcase's.
 const inScheme = async (page: Page, name: string, colorScheme: 'light' | 'dark'): Promise<void> => {
   await accessibleIn(page, colorScheme);
   // Soft: one run renders every missing or changed screenshot, light and dark.
-  await expect.soft(page).toHaveScreenshot(`${name}-${colorScheme}.png`, { fullPage: true });
+  await expect.soft(page.locator('main')).toHaveScreenshot(`${name}-${colorScheme}.png`);
 };
 export const inBothSchemes = async (page: Page, name: string): Promise<void> => {
   await inScheme(page, name, 'light');

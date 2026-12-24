@@ -50,6 +50,14 @@ export const costSearch = (search: Record<string, unknown>): CostSearch => ({
   tab: oneOf(['usage', 'groups'] as const, search['tab']),
 });
 
+const SETTINGS_TABS = ['features', 'agents', 'config', 'extensions', 'display'] as const;
+/** The tab of Settings, none for All settings, and the key All settings and Features are searched for, `?key=watch.logDays`. */
+export type SettingsSearch = { tab?: (typeof SETTINGS_TABS)[number] | undefined; key?: string | undefined };
+export const settingsSearch = (search: Record<string, unknown>): SettingsSearch => ({
+  tab: oneOf(SETTINGS_TABS, search['tab']),
+  key: named(search['key']),
+});
+
 /** The group the Inbox shows alone, `?group=merge`; none shows every group. */
 export type InboxSearch = { group?: InboxPick | undefined };
 export const inboxSearch = (search: Record<string, unknown>): InboxSearch => ({

@@ -9,7 +9,6 @@ const KEYS: Record<string, (string | null)[]> = {
   journal: ['journal'],
   'task-runs': taskRunsKey({ repo: 'acme/site', issue: null, pr: 71, start: '2026-12-09T09:00:00.000Z', end: null }),
   overview: ['overview'],
-  'needs-owner': ['needs-owner'],
   config: ['config'],
 };
 const READS = Object.keys(KEYS);
@@ -19,7 +18,7 @@ describe('following the watcher events', () => {
     ['open', ['proposals', 'journal', 'task-runs']],
     ['proposals.changed', ['proposals']],
     ['run.changed', ['journal', 'task-runs']],
-    ['store.changed', ['overview', 'needs-owner']],
+    ['store.changed', ['overview']],
   ])('%s reads %j again, also where the first read is still in flight', async (type, changed) => {
     const queries = new QueryClient();
     const held = Promise.withResolvers<void>();

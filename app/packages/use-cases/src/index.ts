@@ -57,7 +57,6 @@ export {
   pullList,
   pullView,
   watcherRuns,
-  watcherState,
   WatchedClones,
 } from './watcher-control.ts';
 export { costGroups, flow, mergeCosts, report } from './reports.ts';
