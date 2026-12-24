@@ -19,7 +19,7 @@ import { type FlowHooks, RERUN_ASKED } from '../runs/facts.mts';
 import { pickAt, pickFlow } from '../runs/plan.mts';
 import { startFlowRun } from '../runs/start.mts';
 import { admitted, queue, scopeHeld } from '../starts.mts';
-import { refusal } from '../starts/lost-runner.mts';
+import { limited, refusal } from '../starts/lost-runner.mts';
 import { failedStep, infraReruns, NOT_PASSED, stepLog, type StepLog, type WorkflowRun } from '../starts/failed-runs.mts';
 import { adoptRed, type DefaultHead, isRed, redTask } from '../watch.mts';
 
@@ -47,12 +47,12 @@ export const withLogs = (repo: string, runs: WorkflowRun[]): WorkflowRun[] => ru
 export const rerunLogs = (repo: string, runs: WorkflowRun[]) => (runs.every((r) => r.attempt === 1) ? withLogs(repo, runs) : runs);
 // Reruns the failed jobs of runs and returns them; a refused rerun returns none, so the caller goes on as without one (reruns before it stay).
 // red: the commit of the default branch the runs are of. Each rerun of one is recorded first, so one whose record would be lost never
-// runs; one the host is known to have refused does not count.
+// runs; one the host is known to have refused, or turned down for its rate limit, does not count.
 export function rerunAll(repo: string, runs: WorkflowRun[], poll: Pick<Memory, 'seen'>, at: string, red?: string): WorkflowRun[] {
   for (const r of runs) {
     if (red !== undefined) rerunRecorded(repo, null, red, r.id);
     try { repositoryOf(repo).rerunFailed(repo, r.id); } catch (e) {
-      if (red !== undefined && (refusal(e) || budget.paused())) rerunRefused(repo, null, red);
+      if (red !== undefined && (refusal(e) || limited(e) || budget.paused())) rerunRefused(repo, null, red);
       note(poll, `${at} rerun`, `refused: ${message(e)}`, 'warn');
       return [];
     }

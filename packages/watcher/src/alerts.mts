@@ -81,7 +81,7 @@ const SETTLE = HOUR;
 // no such tool; it reports an error for an alert; each open pull request of it fails a required check on its newest commit (failing), or
 // it closed unmerged, or merged SETTLE ago, with the alert still open; or it opened none within waitHours of an alert. A tool whose state
 // was not read counts as on, and updates that were not read as a gap: nothing starts on them, as they may hold a fix, nor for an alert
-// they lack.
+// they lack, also beside a pull request that fails.
 export function turnOf(group: Alert[], open: OpenPr[], { tool, updates }: AlertUpdates, waitHours: number, failing: (pr: number) => string[], now: number): Turn {
   const reported = group.flatMap((a) => updates?.[a.number] ?? []), prs = reported.flatMap((u) => u.pr ?? []);
   const opened = [...new Set([...prs.filter((p) => p.state === 'open').map((p) => p.number), ...(group[0]?.fix ? dependabotPrs(group[0].fix, open) : [])])].map((pr) => ({ pr, red: failing(pr) }));
@@ -90,9 +90,9 @@ export function turnOf(group: Alert[], open: OpenPr[], { tool, updates }: AlertU
   const over = (at: string | null, time: number) => time === 0 || (at !== null && now - Date.parse(at) >= time);
   const merged = prs.filter((p) => p.state === 'merged'), fresh = merged.find((p) => !over(p.closedAt, SETTLE));
   if (fresh) return { whose: 'none', why: `Dependabot's pull request #${fresh.number} merged, the alert closes once the host reads it` };
-  if (bad) return { whose: 'watcher', why: `Dependabot's pull request #${bad.pr} fails ${bad.red.join(', ')}` };
   if (tool === 'none') return { whose: 'watcher', why: 'the host has no tool that opens fix pull requests' };
   if (updates === null || group.some((a) => !updates[a.number])) return { whose: 'none', why: 'whether Dependabot brings a fix was not read' };
+  if (bad) return { whose: 'watcher', why: `Dependabot's pull request #${bad.pr} fails ${bad.red.join(', ')}` };
   if (tool === 'off') return { whose: 'watcher', why: "Dependabot's security updates are off or paused" };
   const error = reported.find((u) => u.error !== null)?.error;
   if (error) return { whose: 'watcher', why: `Dependabot reports ${field(error, UPDATE_ERROR) ?? 'an error'}` };

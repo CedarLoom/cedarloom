@@ -58,7 +58,7 @@ case "$*" in
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *repos/o/lo/dependabot/alerts*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n1\\n'; cat '${join(root, 'alerts-lo.json')}' 2>/dev/null ;;
-  *repos/o/lo/rules/branches/main*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n1\\n%s\\n' '{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"ci"}]}}' ;;
+  *repos/o/lo/rules/branches/main*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n1\\n%s\\n' '{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"ci","integration_id":15}]}}' ;;
   *oid=${'8'.repeat(40)}*) cat '${join(root, 'checks-lo.json')}' ;;
   *repos/o/lo/automated-security-fixes*) cat '${join(root, 'tool-lo.json')}' 2>/dev/null || { echo 'HTTP 403' >&2; exit 1; } ;;
   *vulnerabilityAlerts*name=lo*) cat '${join(root, 'updates-lo.json')}' 2>/dev/null || { echo 'HTTP 403' >&2; exit 1; } ;;
@@ -192,8 +192,8 @@ test('watcher limits: only a pull request a worker opened counts toward maxOpenP
 test('watcher limits: an alert fix skips open limit, so in a low repository at its open limit a critical alert\'s fix starts and a ready issue stays held; it waits while what Dependabot did is unread or its pull request passes, and starts once that fails a required check', () => {
   const config = (alerts) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, session: provider, flow: { triggers: { implement: { enabled: true }, alerts: { enabled: true, ...alerts } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low', maxWorkers: 3 } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
-  // Dependabot's pull request #8 for the alert: its check ci, which main requires, is in state, and lint fails. The list holds neither.
-  const bump = (state) => writeFileSync(join(root, 'checks-lo.json'), [['ci', state], ['lint', 'FAILURE']].map(([context, s]) => `${JSON.stringify({ context, state: s, createdAt: '2026-12-01T00:00:00Z', targetUrl: '' })}\n`).join(''));
+  // Dependabot's pull request #8 for the alert: its check ci, which main requires of the app 15, is in state, and lint and another app's ci fail. The list holds none.
+  const bump = (state) => writeFileSync(join(root, 'checks-lo.json'), [['ci', state], ['lint', 'FAILURE']].map(([context, s]) => `${JSON.stringify({ context, state: s, createdAt: '2026-12-01T00:00:00Z', targetUrl: '' })}\n`).join('') + `${JSON.stringify({ name: 'ci', status: 'COMPLETED', conclusion: 'FAILURE', startedAt: '2026-12-01T00:00:00Z', completedAt: '2026-12-01T00:01:00Z', detailsUrl: '', checkSuite: { app: { slug: 'other', databaseId: 99 }, workflowRun: null } })}\n`);
   writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9'), { ...pr(8, 'dependabot/npm_and_yarn/multi-1'), author: { login: 'app/dependabot' }, headRefOid: '8'.repeat(40), isDraft: false, mergeStateStatus: 'BLOCKED' }]));
   bump('SUCCESS');
   writeFileSync(join(root, 'alerts-lo.json'), `${JSON.stringify({ number: 7, severity: 'critical', ecosystem: 'npm', package: 'lodash', manifest: 'package.json', patched: '4.17.21', createdAt: '2026-12-01T00:00:00Z' })}\n`);

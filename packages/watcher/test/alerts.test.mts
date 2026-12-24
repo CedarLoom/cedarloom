@@ -70,6 +70,7 @@ test('alerts: Dependabot goes first: a fix starts only once it is off, reports a
     ['open', turn(group(9), 'on', pr('open')), ['dependabot', 9]],
     ['open, a grouped update of the second alert', turn(group(9, 9), 'on', { 2: { error: null, pr: { number: 9, state: 'open', closedAt: null } } }), ['dependabot', 9]],
     ['red', turn(group(0), 'on', pr('open'), ['ci']), ['watcher', "Dependabot's pull request #9 fails ci"]],
+    ['one red, one alert the read lacks', turn(group(9, 9), 'on', pr('open'), ['ci']), ['none', 'whether Dependabot brings a fix was not read']],
     ['closed', turn(group(0), 'on', pr('closed', 0)), ['watcher', "Dependabot's pull request #9 closed unmerged"]],
     ['just merged', turn(group(9), 'on', pr('merged', 0.5), [], 0), ['none', "Dependabot's pull request #9 merged, the alert closes once the host reads it"]],
     ['just merged, tool off', turn(group(9), 'off', pr('merged', 0.5)), ['none', "Dependabot's pull request #9 merged, the alert closes once the host reads it"]],
