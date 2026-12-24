@@ -1254,7 +1254,7 @@
     "ui.extension.stat-failed": [["view"], " nicht gelesen"],
     "ui.extension.stop": ["Stoppen"],
     "ui.extension.toolbar": ["Erweiterungen"],
-    "ui.extension.unapproved": ["Nicht freigegeben"],
+    "ui.extension.unapproved": [["builtIn", "select", { "true": ["Aus"], "other": ["Nicht freigegeben"] }]],
     "ui.extension.yes-no": [["value", "select", { "true": ["Ja"], "other": ["Nein"] }]],
     "ui.factory.filter": [
       [
@@ -2448,21 +2448,12 @@
     "ui.palette.title": ["Befehlspalette"],
     "ui.palette.trigger": ["Befehle"],
     "ui.plugins.approve": ["Freigeben"],
-    "ui.plugins.approved.empty": ["Der Katalog nennt keine Erweiterungen."],
-    "ui.plugins.approved.lead": [
-      "Katalog-Erweiterungen aus cedarloom ext list --catalog --json, festgelegt auf einen bestimmten Commit."
-    ],
+    "ui.plugins.built-in": ["Mitgeliefert"],
     "ui.plugins.confirm.button": [
       [
         "action",
         "select",
-        {
-          "install": ["Installieren"],
-          "approve": ["Freigeben"],
-          "update": ["Aktualisieren"],
-          "remove": ["Entfernen"],
-          "other": [["action"]]
-        }
+        { "approve": ["Freigeben"], "update": ["Aktualisieren"], "remove": ["Entfernen"], "other": [["action"]] }
       ]
     ],
     "ui.plugins.confirm.label": [
@@ -2470,7 +2461,6 @@
         "action",
         "select",
         {
-          "install": ["Installation von ", ["id"], " bestätigen"],
           "approve": ["Freigabe von ", ["id"], " bestätigen"],
           "update": ["Aktualisierung von ", ["id"], " bestätigen"],
           "remove": ["Entfernen von ", ["id"], " bestätigen"],
@@ -2483,10 +2473,6 @@
         "action",
         "select",
         {
-          "install": [
-            ["id"],
-            " aus dem Katalog installieren und freigeben? Der Code der Erweiterung läuft als Sie mit Ihren Dateien und Ihrem Netzwerk."
-          ],
           "approve": [
             ["id"],
             " für den festgelegten Commit freigeben? Der Code der Erweiterung läuft als Sie mit Ihren Dateien und Ihrem Netzwerk."
@@ -2515,13 +2501,17 @@
       ]
     ],
     "ui.plugins.granted": ["Läuft ohne Nachfrage:"],
-    "ui.plugins.install": ["Installieren"],
-    "ui.plugins.installed-badge": ["Installiert"],
-    "ui.plugins.installed.empty": ["Es sind keine Erweiterungen installiert."],
     "ui.plugins.installed.lead": [
-      "Erweiterungen, die cedarloom ext speichert. Nicht freigegebene Erweiterungen laufen erst nach Freigabe."
+      "Die Erweiterungen, die mit CedarLoom kommen, jede aus, bis Sie sie einschalten, und die mit cedarloom ext installierten, die erst nach Freigabe laufen."
     ],
     "ui.plugins.remove": ["Entfernen"],
+    "ui.plugins.replaces": [
+      "Ersetzt die aus ",
+      ["source"],
+      " installierte Kopie und behält deren Einstellungen. Löschen Sie die Kopie mit cedarloom ext remove ",
+      ["id"],
+      "."
+    ],
     "ui.plugins.revoke": ["Widerrufen"],
     "ui.plugins.revoke.label": [["action"], " widerrufen"],
     "ui.plugins.revoked": [["action"], " von ", ["id"], " widerrufen: Die App fragt wieder vor jedem Lauf."],
@@ -2529,13 +2519,7 @@
       [
         "tab",
         "select",
-        {
-          "installed": ["Installiert"],
-          "approved": ["Freigegeben"],
-          "inventory": ["Inventar"],
-          "url": ["Über URL hinzufügen"],
-          "other": [["tab"]]
-        }
+        { "installed": ["Installiert"], "inventory": ["Inventar"], "url": ["Über URL hinzufügen"], "other": [["tab"]] }
       ]
     ],
     "ui.plugins.update": ["Aktualisieren"],
@@ -2908,6 +2892,7 @@
           "sessions": ["Sitzungen und Sicherheit"],
           "scoring": ["Bewertung"],
           "improvement": ["Bench und Kaizen"],
+          "extensions": ["Erweiterungen"],
           "other": ["Weitere"]
         }
       ]
@@ -2994,6 +2979,12 @@
           ],
           "schedules": [
             "Wiederkehrende Maintain- und Backlog-Prüfungen, die der Watcher nach Zeitplan oder nach Merges startet. Schalten Sie jeden Auslöser unten ein oder aus."
+          ],
+          "cswap": [
+            "Zeigt die Konten von cswap auf der Seite Konten, wechselt zwischen ihnen und startet Worker damit. Braucht ein installiertes cswap und accounts.claude auf cswap/cswap; ist das gesetzt und dies aus, startet kein Claude-Worker."
+          ],
+          "ponytail": [
+            "Fügt Worker-Agenten das Plugin ponytail hinzu und zeigt seine Ersparnis. Braucht das installierte Paket ponytail."
           ],
           "other": ["Feature-Schalter in der CedarLoom-Konfiguration."]
         }

@@ -60,10 +60,10 @@ export function update(page, skills) {
   return `${page.slice(0, a + START.length)}\n${render(skills)}\n${page.slice(b)}`;
 }
 
-// The errors of the schema's features against the loader's FEATURES: each feature without model use, with its default, and no other.
+// The errors of the schema's features against the loader's FEATURES: each feature a project config may set, with its default, and no other.
 export function featureErrors(schema, features) {
   const props = schema.properties?.features?.properties ?? {};
-  const want = Object.entries(features).filter(([, f]) => !f.model);
+  const want = Object.entries(features).filter(([, f]) => !f.model && !f.userOnly);
   return [
     ...Object.keys(props).filter((k) => !want.some(([w]) => w === k)).map((k) => `features.${k}: not a feature a project config may set`),
     ...want.map(([k, f]) => (!props[k] ? `features.${k}: missing` : props[k].default !== f.default ? `features.${k}: needs default ${f.default}` : '')).filter(Boolean),

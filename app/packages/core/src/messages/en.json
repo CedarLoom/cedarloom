@@ -250,23 +250,12 @@
       ["command"],
       ", which is also the name of one of its actions, so the view does not run: cedarloom ext run could take it for the action. The extension must name them apart."
     ],
-    "extension.catalog-unknown": [
-      "The catalog lists no extension ",
-      ["id"],
-      ". Run cedarloom ext list --catalog to see the catalog."
-    ],
     "extension.commit-changed": [
       "The installed commit of extension ",
       ["id"],
       " changed before approval. Reload and review it before approving."
     ],
-    "extension.confirm-id": [
-      "The extension ",
-      ["id"],
-      " is not a catalog match, so confirming it requires typing ",
-      ["id"],
-      "."
-    ],
+    "extension.confirm-id": ["Approving the extension ", ["id"], " requires typing ", ["id"], "."],
     "extension.data": [
       "The view ",
       ["view"],
@@ -310,6 +299,13 @@
       "No extension ",
       ["id"],
       " is installed. Run cedarloom ext list to see installed extensions."
+    ],
+    "extension.off": [
+      "The extension ",
+      ["id"],
+      " is off, so nothing of it runs. Turn it on in Plugins or with cedarloom config set features.",
+      ["id"],
+      " true, then load this page again."
     ],
     "extension.run-not-asking": [
       "The run ",

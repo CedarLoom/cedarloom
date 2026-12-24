@@ -11,6 +11,8 @@
     "@cedarloom/bench": "workspace:*",
     "@cedarloom/config": "workspace:*",
     "@cedarloom/contracts": "workspace:*",
+    "@cedarloom/extension-cswap": "workspace:*",
+    "@cedarloom/extension-ponytail": "workspace:*",
     "@cedarloom/extensions": "workspace:*",
     "@cedarloom/flow": "workspace:*",
     "@cedarloom/guard": "workspace:*",

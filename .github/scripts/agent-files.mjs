@@ -16,6 +16,7 @@ import { parseArgs } from 'node:util';
 import { isMain } from './main.mjs';
 // By path, not by name: the bench writes a version's host files in a checkout without an install (bench.mts pluginAt).
 import { AGENTS, HOSTS } from '../../packages/hosts/src/registry.mts';
+import { BUILT_IN_EXTENSIONS, digestOf } from '../../packages/contracts/src/built-in.mts';
 import { flag, frontMatter, readFrontMatter } from '../../packages/shared/src/front-matter.mts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -248,6 +249,9 @@ export function files() {
   ];
 }
 
+// The digest of each built-in extension's folder, which every run compares the folder with (packages/extensions/src/built-in.mts).
+export const digests = (folderOf) => json(Object.fromEntries(BUILT_IN_EXTENSIONS.map((id) => [id, digestOf(folderOf(id))])));
+
 // Writes every host file into plugins/cedarloom, a file whose text is already there left alone, and removes the ones no source makes
 // any more.
 function writeFiles() {
@@ -310,6 +314,7 @@ if (isMain(import.meta.url)) {
   let stale = false;
   if (!check) {
     writeFiles();
+    writeFileSync(join(root, 'packages/extensions/src/built-in.json'), digests((id) => join(root, 'extensions', id)));
     writeFileSync(HOOKS_DOC, hooksDoc());
   }
   // --check also builds every file, so a source the generator refuses fails it.

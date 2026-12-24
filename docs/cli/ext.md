@@ -1,30 +1,30 @@
 # cedarloom ext
 
-## `cedarloom ext add <git url | catalog id> [--id <id>] [--commit <sha>] [--json]`
+The extensions [cswap](../extensions/cswap.md) and [ponytail](../extensions/ponytail.md) ship with CedarLoom ([decision 0024](../decisions/0024-built-in-extensions.md)). `ext add`, `ext approve` and `ext update` refuse their ids: each runs while its switch `features.cswap` or `features.ponytail` is on in the user config, and `ext list`, `ext set`, `ext grant`, `ext revoke`, `ext run` and `ext view` take them as any other. Before each run the plugin compares the extension's folder with the digest the release was built with; a changed, added or missing file runs nothing.
+
+## `cedarloom ext add <git url> [--id <id>] [--commit <sha>] [--json]`
 
 Fetches one commit of an extension repository into the user-scope store (`$XDG_STATE_HOME/cedarloom/extensions/<id>`, or `extensions/<id>` of an absolute `$CEDARLOOM_STATE_DIR`) via the plugin's `ext.mts`, validates `cedarloom-extension.json` from git's object database, and records it in `extensions.json` as not approved.
 
-- Accepts `https://`, `ssh://`, `file://` or scp-like URLs without embedded credentials, or an extension `id` from the approved catalog (`packages/extensions/src/extension-catalog.json`).
-- Without `--commit`, pins the catalog entry's commit (for a catalog id) or the remote `HEAD` (for a URL); with `--commit`, requires a full 40- or 64-character hex commit id. A given commit, the catalog's included, installs only when a branch or tag of the source holds it: GitHub serves any commit of a repository's fork network by its id, and a commit only a fork holds is refused with exit 1. A commit that is no branch or tag tip has the source's branches and tags fetched once, with their whole history, into a temporary repository in the store that is removed after.
+- Accepts `https://`, `ssh://`, `file://` or scp-like URLs without embedded credentials.
+- Without `--commit`, pins the remote `HEAD`; with `--commit`, requires a full 40- or 64-character hex commit id. A given commit installs only when a branch or tag of the source holds it: GitHub serves any commit of a repository's fork network by its id, and a commit only a fork holds is refused with exit 1. A commit that is no branch or tag tip has the source's branches and tags fetched once, with their whole history, into a temporary repository in the store that is removed after.
 - Fetches and checks out with hooks, submodules and filters off; nothing from the extension runs at `add`.
 - Follows your git config's `url.<base>.insteadOf` rewrites: an https or ssh URL may be fetched over either, a `file://` URL over file alone, and a rewrite to any other transport is refused. `extensions.json` records the URL as typed.
 - With `--id`, installs only an extension whose manifest declares that `id`; another one is refused before anything is installed.
 - `--json` prints `{"id", "version", "commit", "source", "approved": false}`; a refusal prints an [error document](../../cli/README.md#errors), `extension.id-mismatch` or `extension.installed` where one of them is the reason.
-- Refuses an extension id already in the store, a catalog id whose manifest `id` does not match, a symbolic-link or oversized manifest, or any manifest contract error, leaving nothing behind.
+- Refuses an extension id already in the store or shipped with CedarLoom, a symbolic-link or oversized manifest, or any manifest contract error, leaving nothing behind.
 
-## `cedarloom ext list [--json] [--catalog]`
+## `cedarloom ext list [--json]`
 
-Prints each installed extension from `extensions.json` (`id`, `version`, `commit`, approval state, catalog status, `source` and contributions), or `No extensions.` when none are installed.
+Prints each extension that ships with CedarLoom, marked `built in` with `on` or `off`, and each installed one from `extensions.json`: `id`, `version`, `commit`, approval state, `source` and contributions.
 
-- `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions, views, actions, settings }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`, each view and setting carries optional `slot`, each action carries `view` or `slot` plus optional `when`, `row`, `input`, `timeout` and `reply`, and `granted`, whether the app runs it without asking ([`ext grant`](#cedarloom-ext-grant-id-action---commit-sha)), and each setting carries `value` when stored.
-- `--catalog` prints the approved catalog entries sorted by `id` (as JSON with `--json`), or `No catalog extensions.` when empty.
+- `--json` prints an array of `{ id, version, source, commit, approved, contributions, accounts, views, actions, settings }`, sorted by `id`. An extension that ships with CedarLoom also has `builtIn: true`; its `approved` is whether its switch is on, `commit` the digest of its files, and `replaces` the source of an installed copy whose place it takes. `accounts` names its accounts providers, each view and setting carries optional `slot`, each action carries `view` or `slot` plus optional `when`, `row`, `input`, `timeout` and `reply`, and `granted`, whether the app runs it without asking ([`ext grant`](#cedarloom-ext-grant-id-action---commit-sha)), and each setting carries `value` when stored.
 
-## `cedarloom ext approve <id> [--commit <sha>] [--yes | --confirm <id>]`
+## `cedarloom ext approve <id> [--commit <sha>] [--confirm <id>]`
 
-Prints the installed extension's `source`, pinned `commit`, catalog status, description and every contribution, then marks that commit approved in `extensions.json` (`approved: true`, `approvedAt`, `approvedCommit`).
+Prints the installed extension's `source`, pinned `commit`, description and every contribution, then marks that commit approved in `extensions.json` (`approved: true`, `approvedAt`, `approvedCommit`).
 
-- For an exact catalog match (matching `id`, `repository` and `commit`), accepts one confirmation (`y`/`yes` on a TTY, `--yes`, or `--confirm <id>`).
-- For anything else (unlisted, different repository URL or different commit), prints a warning, refuses `--yes`, and requires typing `<id>` back on a TTY or passing `--confirm <id>`.
+- Prints a warning that CedarLoom did not review the code, and requires typing `<id>` back on a TTY or passing `--confirm <id>`.
 - With `--commit <sha>`, a full 40- or 64-character hex commit id, approves only while the extension is installed at that commit, such as the one `ext add` printed; at another one it exits 1 and approves nothing. The app passes the commit it installed or showed.
 - Refused by the guard in agent sessions so only the owner approves outside code.
 
@@ -78,4 +78,5 @@ Prints the data of a view of an approved extension as `ext run` prints its comma
 
 Deletes an extension's record from `extensions.json`, its folder from `$XDG_STATE_HOME/cedarloom/extensions/` and its views' kept outputs from `$XDG_STATE_HOME/cedarloom/extension-views/`.
 
+- For a built-in extension's id, deletes the copy installed under it before and keeps its settings and grants, which are the built-in one's.
 - Exits 1 when the id has neither a record, a folder nor kept view outputs; removes an orphan folder or kept outputs left without a record, as after a removal that failed while it deleted them.

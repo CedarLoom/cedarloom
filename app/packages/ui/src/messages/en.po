@@ -881,11 +881,11 @@ msgstr "Saved {setting}."
 
 #. js-lingui-explicit-id
 msgid "ui.extension.unapproved"
-msgstr "Not approved"
+msgstr "{builtIn, select, true {Off} other {Not approved}}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.tab"
-msgstr "{tab, select, installed {Installed} approved {Approved} inventory {Inventory} url {Add from URL} other {{tab}}}"
+msgstr "{tab, select, installed {Installed} inventory {Inventory} url {Add from URL} other {{tab}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.inventory.lead"
@@ -909,27 +909,15 @@ msgstr "Not added: {error}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.installed.lead"
-msgstr "Extensions stored by cedarloom ext. Unapproved extensions do not run until approved."
+msgstr "The extensions that ship with CedarLoom, each off until you turn it on, and the ones cedarloom ext installed, which run only once approved."
 
 #. js-lingui-explicit-id
-msgid "ui.plugins.installed.empty"
-msgstr "No extensions are installed."
+msgid "ui.plugins.built-in"
+msgstr "Built in"
 
 #. js-lingui-explicit-id
-msgid "ui.plugins.approved.lead"
-msgstr "Catalog extensions from cedarloom ext list --catalog --json, pinned to a specific commit."
-
-#. js-lingui-explicit-id
-msgid "ui.plugins.approved.empty"
-msgstr "The catalog lists no extensions."
-
-#. js-lingui-explicit-id
-msgid "ui.plugins.installed-badge"
-msgstr "Installed"
-
-#. js-lingui-explicit-id
-msgid "ui.plugins.install"
-msgstr "Install"
+msgid "ui.plugins.replaces"
+msgstr "Takes the place of the copy installed from {source} and keeps its settings. Delete that copy with cedarloom ext remove {id}."
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.approve"
@@ -945,15 +933,15 @@ msgstr "Remove"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.confirm.label"
-msgstr "{action, select, install {Confirm installing {id}} approve {Confirm approving {id}} update {Confirm updating {id}} remove {Confirm removing {id}} other {Confirm {action} for {id}}}"
+msgstr "{action, select, approve {Confirm approving {id}} update {Confirm updating {id}} remove {Confirm removing {id}} other {Confirm {action} for {id}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.confirm.prompt"
-msgstr "{action, select, install {Install and approve {id} from the catalog? Its code runs as you with your files and network.} approve {Approve {id} at its pinned commit? Its code runs as you with your files and network.} update {Update {id} from its source repository? A new commit clears approval until approved again.} remove {Remove {id} from the local extension store?} other {Run {action} for {id}?}}"
+msgstr "{action, select, approve {Approve {id} at its pinned commit? Its code runs as you with your files and network.} update {Update {id} from its source repository? A new commit clears approval until approved again.} remove {Remove {id} from the local extension store?} other {Run {action} for {id}?}}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.confirm.button"
-msgstr "{action, select, install {Install} approve {Approve} update {Update} remove {Remove} other {{action}}}"
+msgstr "{action, select, approve {Approve} update {Update} remove {Remove} other {{action}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.confirm.type-id"
@@ -1837,11 +1825,11 @@ msgstr "Switch CedarLoom features on or off in the chosen config with cedarloom 
 
 #. js-lingui-explicit-id
 msgid "ui.settings.area"
-msgstr "{area, select, sessions {Sessions and safety} scoring {Scoring} improvement {Bench and kaizen} other {Other}}"
+msgstr "{area, select, sessions {Sessions and safety} scoring {Scoring} improvement {Bench and kaizen} extensions {Extensions} other {Other}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.description"
-msgstr "{feature, select, rules {Adds CedarLoom's working rules to each session at start and after compaction.} guard {Refuses owner-only gh commands such as releases, admin settings and unmanaged merges.} away {Enables /away and refuses question prompts and plan mode while away.} alerts {Reads Dependabot, code scanning and secret scanning alerts and opens owner issues. Automatic fixes need the trigger alerts.} scores {Counts failed and repeated tool calls in each task's efficiency score.} judge {Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Automatic batches need scoring.auto.} bench {Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time. Automatic runs need bench.auto.} kaizen {Ranks recurring mishap causes and files proposal issues for them.} monitor {Runs the usage scan, task tokens and daily mishap detectors. Automatic weekly analysis needs monitor.analyze.} schedules {Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below.} other {Feature switch in CedarLoom config.}}"
+msgstr "{feature, select, rules {Adds CedarLoom's working rules to each session at start and after compaction.} guard {Refuses owner-only gh commands such as releases, admin settings and unmanaged merges.} away {Enables /away and refuses question prompts and plan mode while away.} alerts {Reads Dependabot, code scanning and secret scanning alerts and opens owner issues. Automatic fixes need the trigger alerts.} scores {Counts failed and repeated tool calls in each task's efficiency score.} judge {Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Automatic batches need scoring.auto.} bench {Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time. Automatic runs need bench.auto.} kaizen {Ranks recurring mishap causes and files proposal issues for them.} monitor {Runs the usage scan, task tokens and daily mishap detectors. Automatic weekly analysis needs monitor.analyze.} schedules {Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below.} cswap {Shows the accounts of cswap on the Accounts page, switches between them and runs workers on them. Needs cswap installed and accounts.claude set to cswap/cswap; while that is set and this is off, no Claude worker starts.} ponytail {Adds the ponytail plugin to worker agents and shows its savings. Needs the ponytail package installed.} other {Feature switch in CedarLoom config.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.part-description"

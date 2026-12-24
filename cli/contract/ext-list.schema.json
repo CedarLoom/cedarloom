@@ -22,13 +22,12 @@
       "approved": {
         "type": "boolean"
       },
-      "catalog": {
-        "type": "string",
-        "enum": [
-          "match",
-          "different-commit",
-          "unlisted"
-        ]
+      "builtIn": {
+        "type": "boolean",
+        "const": true
+      },
+      "replaces": {
+        "type": "string"
       },
       "views": {
         "type": "array",

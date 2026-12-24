@@ -95,6 +95,8 @@ export const useFeatureSwitch = (client: Api) => {
       // A read that started before the change would answer with the features before it.
       await queries.cancelQueries({ queryKey: key });
       queries.setQueryData<Received<FeatureStates>>(key, { answer: { data, response: answer.response }, kept: null });
+      // The switch of a built-in extension adds or removes its views, actions and settings.
+      await queries.invalidateQueries({ queryKey: ['extensions'], exact: true });
       return data;
     } finally {
       // A switch that failed after its write changed the features as well.

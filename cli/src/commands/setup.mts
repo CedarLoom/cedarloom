@@ -82,10 +82,7 @@ async function setupCommand(command: Setup) {
 
   steps.push(...AGENTS.filter((a) => agents.includes(a)).flatMap((a) => shortAnswerSteps(a, c.path)));
 
-  if (cfg.extensions?.length) {
-    const extChecks = await extensionFindings(pluginFolder(), cfg.extensions);
-    for (const check of extChecks) steps.push(check.text);
-  }
+  for (const check of await extensionFindings(pluginFolder(), cfg.extensions ?? [])) steps.push(check.text);
 
   const missing = run(process.execPath, [script('labels.mts'), 'missing', repo], { input: JSON.stringify(await host<string[] | null>('issues', 'labelNames', repo, repo)) });
   if (missing.status !== 0) throw new Error(missing.stderr || 'the setup labels script failed');

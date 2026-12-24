@@ -1,23 +1,26 @@
 // Shared trust-boundary verification for approved extensions in the user-scope store ($XDG_STATE_HOME/cedarloom/extensions/).
 // Used by both extension command execution (run.mts) and worker agent plugin discovery (plugins.mts).
 import { createHash } from 'node:crypto';
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { join } from 'node:path';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { stateFolder } from '@cedarloom/shared/state';
 import { escaped } from '@cedarloom/shared/child';
+import { MANIFEST_FILE } from '@cedarloom/contracts/built-in';
+import { isObject } from '@cedarloom/contracts/schema';
+import { withBuiltIns } from './built-in.mts';
 
 export const MAX_JSON_FILE_BYTES = 1024 * 1024;
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const GIT_TIMEOUT_MS = 30_000;
-const MANIFEST_FILE = 'cedarloom-extension.json';
 
 export type VerifiedExtension = {
   realFolder: string;
   commit: string;
   manifest: Record<string, unknown>;
-  localGit: (...args: string[]) => string;
+  // git in the store's folder; none for a built-in extension, whose files the build's digest covers (built-in.mts).
+  localGit?: (...args: string[]) => string;
 };
 
 export function gitStderr(error: unknown): string {
@@ -66,6 +69,20 @@ export function verifyStoreDir(store: string): string | null {
   }
   if (!st.isDirectory()) throw new Error('extensions store must be a directory, not a symbolic link');
   return realpathSync(store);
+}
+
+// The extension store's real folder, made where it is missing: a built-in extension's lock, settings and grants need one.
+export function madeStoreDir(store: string): string {
+  mkdirSync(store, { recursive: true, mode: 0o700 });
+  return verifyStoreDir(store) ?? store;
+}
+
+// Every extension's record: the store's, and those of the extensions that ship with CedarLoom, which need no store.
+export function recordsIn(env: NodeJS.ProcessEnv): Record<string, unknown> {
+  const store = join(stateFolder(env), 'extensions');
+  const stored = verifyStoreDir(store) ? readRegularJsonFile(join(store, 'extensions.json'), 'extensions.json') : undefined;
+  if (stored !== undefined && !isObject(stored)) throw new Error('extensions.json: must be a JSON object');
+  return withBuiltIns(stored ?? {}, env);
 }
 
 // Verifies one approved extension's folder, git repository, index, working tree, and manifest blob against approvedCommit.
@@ -239,14 +256,13 @@ export function verifyApprovedFolder(
   return { realFolder, commit: approvedCommit, manifest, localGit };
 }
 
-// What a cached verdict of extension id's check is bound to: the commit it is approved at in the user-scope store and the hash of its
-// settings there, or null where it is not installed or not approved (or the store or its records cannot be read).
+// What a cached verdict of extension id's check is bound to: the commit it is approved at and the hash of its settings in the
+// user-scope store, or null where it is not installed or not approved (or the store or its records cannot be read).
 export function approvalOf(id: string, env: NodeJS.ProcessEnv = process.env): string | null {
   try {
     const store = join(stateFolder(env), 'extensions');
-    if (!verifyStoreDir(store)) return null;
     const own = (o: unknown, key: string): unknown => (o !== null && typeof o === 'object' && Object.hasOwn(o, key) ? (o as Record<string, unknown>)[key] : undefined);
-    const record = own(readRegularJsonFile(join(store, 'extensions.json'), 'extensions.json'), id);
+    const record = own(recordsIn(env), id);
     const approvedCommit = own(record, 'approvedCommit');
     if (own(record, 'approved') !== true || typeof approvedCommit !== 'string' || approvedCommit !== own(record, 'commit')) return null;
     const settings = own(readRegularJsonFile(join(store, 'settings.json'), 'settings.json'), id) ?? null;

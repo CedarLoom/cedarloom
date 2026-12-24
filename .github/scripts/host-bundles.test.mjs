@@ -87,6 +87,64 @@ test('a bundle runs its hooks, its session provider and its packages from its ow
   }
 });
 
+test('the built-in extensions run from a bundle only while the user config turns them on, an action only as granted, and not with a changed file', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'host-bundles-built-in-')));
+  try {
+    const plugin = join(home, 'plugin'), project = join(home, 'project'), bin = join(home, 'bin');
+    cpSync(join(out, 'plugins/claude-code'), plugin, { recursive: true });
+    for (const dir of [project, bin, join(home, '.config/cedarloom')]) mkdirSync(dir, { recursive: true });
+    writeFileSync(join(bin, 'cswap'), '#!/bin/sh\necho "$@" >> "$HOME/ran"\n', { mode: 0o755 });
+    const env = { PATH: `${bin}:${process.env.PATH}`, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), XDG_STATE_HOME: join(home, '.state') };
+    const ext = (...args) => spawnSync(process.execPath, [join(plugin, 'node_modules/@cedarloom/extensions/src/ext.mjs'), ...args], { env, cwd: project, encoding: 'utf8' });
+    const refused = (args, reason) => { const run = ext(...args); assert.equal(run.status, 1, run.stdout); assert.match(run.stderr, reason); };
+    const boards = ['run', 'ponytail', 'boards'], limits = ['run', 'cswap', 'apply-limits'];
+    const user = (doc) => writeFileSync(join(home, '.config/cedarloom/cedarloom.json'), JSON.stringify(doc));
+
+    // Off by default, and a project config turns none on.
+    refused(boards, /ponytail is off/);
+    writeFileSync(join(project, 'cedarloom.json'), JSON.stringify({ features: { ponytail: true, cswap: true } }));
+    refused(boards, /ponytail is off/);
+    refused([...limits, '--confirm'], /cswap is off/);
+    // A repository section that sets a switch refuses the whole user config.
+    user({ repos: { 'example/project': { features: { ponytail: true } } } });
+    refused(boards, /ponytail counts as off while the user config is refused/);
+
+    user({ features: { ponytail: true, cswap: true } });
+    const listed = JSON.parse(ext('list', '--json').stdout);
+    assert.deepEqual(listed.map((e) => [e.id, e.builtIn, e.approved]), [['cswap', true, true], ['ponytail', true, true]]);
+    const shown = ext(...boards);
+    assert.equal(shown.status, 0, shown.stderr);
+    assert.ok(Array.isArray(JSON.parse(shown.stdout).cards));
+
+    // No approval, but a change still needs the owner's confirmation or grant.
+    assert.equal(ext('set', 'cswap', 'weekly-limit', '80').status, 0);
+    refused(limits, /only on the owner's confirmation/);
+    assert.equal(existsSync(join(home, 'ran')), false);
+    assert.equal(ext(...limits, '--confirm').status, 0);
+    assert.equal(readFileSync(join(home, 'ran'), 'utf8'), 'config set autoswitch.weeklyThreshold 80\n');
+    assert.equal(ext('grant', 'cswap', 'apply-limits').status, 0);
+    assert.equal(ext(...limits).status, 0);
+
+    // A changed, an added and a missing file each stop the extension, and only it.
+    const folder = (id, path) => join(plugin, 'node_modules/@cedarloom', `extension-${id}`, path);
+    const lib = readdirSync(folder('ponytail', 'lib'))[0];
+    const whole = readFileSync(folder('ponytail', `lib/${lib}`), 'utf8');
+    const damaged = /does not hold the files CedarLoom shipped/;
+    writeFileSync(folder('ponytail', `lib/${lib}`), `${whole}\n`);
+    refused(boards, damaged);
+    assert.equal(ext(...limits).status, 0);
+    writeFileSync(folder('ponytail', `lib/${lib}`), whole);
+    writeFileSync(folder('ponytail', 'lib/added.mjs'), '');
+    refused(boards, damaged);
+    rmSync(folder('ponytail', 'lib/added.mjs'));
+    assert.equal(ext(...boards).status, 0);
+    rmSync(folder('ponytail', 'plugin/hooks/hooks.json'));
+    refused(boards, damaged);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('a bundle finds the plugin of another host\'s worker in that host\'s install', async () => {
   const home = mkdtempSync(join(tmpdir(), 'host-bundles-installs-'));
   try {

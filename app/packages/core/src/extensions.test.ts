@@ -2,8 +2,6 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   ExtensionApprove,
-  ExtensionCatalog,
-  ExtensionInstallApproved,
   ExtensionInstallUrl,
   ExtensionList,
   ExtensionViewData,
@@ -62,28 +60,16 @@ describe('extension git URL validation', () => {
 });
 
 describe('extension request schemas', () => {
-  it('validates catalog, install and approval request schemas', () => {
-    expect(
-      ExtensionCatalog.safeParse([
-        {
-          id: 'changelog',
-          repository: 'https://github.com/CedarLoom/cedarloom-changelog.git',
-          commit: '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b',
-          description: 'Release notes.',
-        },
-      ]).success,
-    ).toBe(true);
-    expect(ExtensionInstallApproved.safeParse({ id: 'changelog', confirm: true }).success).toBe(true);
-    expect(ExtensionInstallApproved.safeParse({ id: 'changelog', confirm: false }).success).toBe(false);
+  it('validates install and approval request schemas', () => {
     expect(ExtensionInstallUrl.safeParse({ url: 'https://github.com/acme/ext.git', id: 'acme-ext' }).success).toBe(
       true,
     );
     expect(ExtensionInstallUrl.safeParse({ url: 'http://acme.test/ext.git', id: 'acme-ext' }).success).toBe(false);
     const commit = '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b';
-    expect(ExtensionApprove.safeParse({ confirm: true, commit }).success).toBe(true);
+    expect(ExtensionApprove.safeParse({ confirm: true, commit }).success).toBe(false);
     expect(ExtensionApprove.safeParse({ confirm: 'standup', commit }).success).toBe(true);
     expect(ExtensionApprove.safeParse({ confirm: '--yes', commit }).success).toBe(false);
-    expect(ExtensionApprove.safeParse({ confirm: true }).success).toBe(false);
+    expect(ExtensionApprove.safeParse({ confirm: 'standup' }).success).toBe(false);
   });
 });
 

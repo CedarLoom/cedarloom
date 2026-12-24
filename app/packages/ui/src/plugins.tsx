@@ -1,17 +1,17 @@
 import './plugins.css';
-import { ExtensionId, isExtensionGitUrl } from '@cedarloom/core';
-import { Box, Button, Code, Group, Paper, Stack, Text, TextInput, Title } from '@mantine/core';
+import { ExtensionId, type FeatureSwitched, isExtensionGitUrl } from '@cedarloom/core';
+import { Box, Button, Code, Group, Paper, Stack, Switch, Text, TextInput, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { ConfirmBox } from './confirm-box.tsx';
+import { useFeatureSwitch } from './feature-notice.tsx';
+import { WithFindings } from './findings.tsx';
 import { inTurn } from './in-turn.ts';
-import { Empty } from './listing.tsx';
-import { type Answer, dataOf, Failed, failureOf, focused, Load, received, useAnswer } from './load.tsx';
+import { type Answer, Failed, focused, Load, received } from './load.tsx';
 import { text } from './message.ts';
-import type { components } from './openapi.d.ts';
-import { canApproveInstalled, canInstallFromUrl, shortCommit } from './plugins-state.ts';
+import { canInstallFromUrl, shortCommit } from './plugins-state.ts';
 import { accepted, useRequest } from './request.ts';
 import { InventoryTab } from './inventory.tsx';
 import { PLUGINS_TABS, type PluginsTab } from './plugins-tab.ts';
@@ -20,16 +20,15 @@ import { ViewTabs } from './view-tabs.tsx';
 const listed = (client: Api) => client.GET('/api/extensions');
 type Listed = NonNullable<Awaited<ReturnType<typeof listed>>['data']>;
 type InstalledExtension = Listed[number];
-type CatalogExtension = components['schemas']['ExtensionCatalog'][number];
 type InstalledAction = 'approve' | 'update' | 'remove';
 
 const shellQuote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
 
-const installedCommand = (action: InstalledAction, { id, catalog, commit }: InstalledExtension): string => {
+const installedCommand = (action: InstalledAction, { id, commit }: InstalledExtension): string => {
   if (action === 'update') return `cedarloom ext update ${id}`;
   if (action === 'remove') return `cedarloom ext remove ${id}`;
   const at = commit === undefined ? '' : ` --commit ${commit}`;
-  return `cedarloom ext approve ${id}${at} ${catalog === 'match' ? '--yes' : `--confirm ${id}`}`;
+  return `cedarloom ext approve ${id}${at} --confirm ${id}`;
 };
 
 // An extension write, run in turn with the others, that reads the extensions again; its data is `done`.
@@ -75,9 +74,9 @@ const InstalledConfirm = (props: {
   onCancel: () => void;
 }): ReactNode => {
   const { extension, action, typedId, sending, onTypedId, onConfirm, onCancel } = props;
-  const { id, catalog } = extension;
-  const needsTypedId = action === 'approve' && catalog !== 'match';
-  const disabled = action === 'approve' && !canApproveInstalled(catalog, id, typedId);
+  const { id } = extension;
+  const needsTypedId = action === 'approve';
+  const disabled = needsTypedId && typedId.trim() !== id;
   return (
     <form
       onSubmit={(e: FormEvent) => {
@@ -129,7 +128,7 @@ const InstalledHeader = (props: {
         </Text>
         {!approved && (
           <StatusBadge kind="feature" status="security">
-            {text('ui.extension.unapproved')}
+            {text('ui.extension.unapproved', { builtIn: 'false' })}
           </StatusBadge>
         )}
       </Group>
@@ -179,8 +178,8 @@ const postInstalledAction = (
 ): Promise<Answer<Listed>> => {
   const params = { path: { id: extension.id } };
   if (action === 'approve') {
-    const confirm = extension.catalog === 'match' ? (true as const) : typedId.trim();
-    return client.POST('/api/extensions/{id}/approve', { params, body: { confirm, commit: extension.commit ?? '' } });
+    const body = { confirm: typedId.trim(), commit: extension.commit ?? '' };
+    return client.POST('/api/extensions/{id}/approve', { params, body });
   }
   if (action === 'update') return client.POST('/api/extensions/{id}/update', { params, body: { confirm: true } });
   return client.POST('/api/extensions/{id}/remove', { params, body: { confirm: true } });
@@ -287,6 +286,57 @@ const InstalledRow = (props: InstalledRowProps): ReactNode => {
   );
 };
 
+// An extension that ships with CedarLoom: its feature switch in the user config, the copy whose place it takes and what it runs
+// without asking.
+const BuiltInRow = ({ client, extension }: { client: Api; extension: InstalledExtension }): ReactNode => {
+  const { id, version, approved, replaces } = extension;
+  const run = useFeatureSwitch(client);
+  const [switched, setSwitched] = useState<FeatureSwitched | null>(null);
+  const switching = useRequest(async () => {
+    setSwitched(await run(id, 'user', !approved));
+  });
+  const write = useExtensionWrite();
+  return (
+    <Paper withBorder radius="md" p="md" role="group" aria-labelledby={`plugin-installed-${id}`}>
+      <Stack gap="xs">
+        <Group gap="sm" justify="space-between" wrap="wrap">
+          <Group gap="sm">
+            <Title order={2} size="h4" id={`plugin-installed-${id}`}>
+              <Code fz="inherit">{id}</Code>
+            </Title>
+            <Text size="sm" c="dimmed">
+              {version}
+            </Text>
+            <StatusBadge kind="trigger" status="builtin">
+              {text('ui.plugins.built-in')}
+            </StatusBadge>
+          </Group>
+          <Switch
+            checked={approved}
+            disabled={switching.sending}
+            aria-labelledby={`plugin-installed-${id}`}
+            onChange={() => void switching.send()}
+          />
+        </Group>
+        <Text size="sm" c="dimmed">
+          {text('ui.settings.description', { feature: id })}
+        </Text>
+        {replaces !== undefined && <Text size="sm">{text('ui.plugins.replaces', { id, source: replaces })}</Text>}
+        <GrantedActions client={client} extension={extension} write={write} />
+        {switching.error !== null && <Failed message={switching.error} focus />}
+        {!switching.sending && switching.error === null && switched !== null && (
+          <WithFindings findings={switched.findings}>
+            <Text size="sm" role="status">
+              {text('ui.feature.on', { feature: id, on: String(approved) })}
+            </Text>
+          </WithFindings>
+        )}
+        <FeedbackSlot write={write} />
+      </Stack>
+    </Paper>
+  );
+};
+
 const InstalledPlugins = ({ client }: { client: Api }): ReactNode => {
   const [notice, setNotice] = useState<string | null>(null);
   return (
@@ -298,128 +348,18 @@ const InstalledPlugins = ({ client }: { client: Api }): ReactNode => {
               {notice}
             </Text>
           )}
-          {extensions.length === 0 ? (
-            <Empty>{text('ui.plugins.installed.empty')}</Empty>
-          ) : (
-            <>
-              <Text size="sm" c="dimmed">
-                {text('ui.plugins.installed.lead')}
-              </Text>
-              {extensions.map((extension) => (
-                <InstalledRow key={extension.id} client={client} extension={extension} onRemoved={setNotice} />
-              ))}
-            </>
+          <Text size="sm" c="dimmed">
+            {text('ui.plugins.installed.lead')}
+          </Text>
+          {extensions.map((extension) =>
+            extension.builtIn === true ? (
+              <BuiltInRow key={extension.id} client={client} extension={extension} />
+            ) : (
+              <InstalledRow key={extension.id} client={client} extension={extension} onRemoved={setNotice} />
+            ),
           )}
         </Stack>
       )}
-    </Load>
-  );
-};
-
-const ApprovedHeader = (props: {
-  id: string;
-  installed: boolean;
-  disabled: boolean;
-  onAsk: (button: HTMLButtonElement) => void;
-}): ReactNode => (
-  <Group gap="sm" justify="space-between" wrap="wrap">
-    <Group gap="sm">
-      <Title order={2} size="h4" id={`plugin-approved-${props.id}`}>
-        <Code fz="inherit">{props.id}</Code>
-      </Title>
-      {props.installed && (
-        <StatusBadge kind="feature" status="on">
-          {text('ui.plugins.installed-badge')}
-        </StatusBadge>
-      )}
-    </Group>
-    <Button size="xs" disabled={props.installed || props.disabled} onClick={(e) => props.onAsk(e.currentTarget)}>
-      {text('ui.plugins.install')}
-    </Button>
-  </Group>
-);
-
-type ApprovedRowProps = { client: Api; entry: CatalogExtension; installed: boolean; loadingInstalled: boolean };
-
-const ApprovedRow = ({ client, entry, installed, loadingInstalled }: ApprovedRowProps): ReactNode => {
-  const { id, repository, commit, description } = entry;
-  const [asking, setAsking] = useState(false);
-  const write = useExtensionWrite();
-  const opener = useRef<HTMLButtonElement | null>(null);
-  const install = async (): Promise<void> => {
-    const ok = await write.send({
-      done: text('ui.plugins.done', { action: 'install', id }),
-      request: () => client.POST('/api/extensions/install-approved', { body: { id, confirm: true } }),
-      targetId: id,
-    });
-    if (ok) setAsking(false);
-  };
-  return (
-    <Paper withBorder radius="md" p="md" role="group" aria-labelledby={`plugin-approved-${id}`}>
-      <Stack gap="xs">
-        <ApprovedHeader
-          id={id}
-          installed={installed}
-          disabled={loadingInstalled || write.sending}
-          onAsk={(btn) => {
-            opener.current = btn;
-            setAsking(true);
-          }}
-        />
-        {description !== undefined && <Text size="sm">{description}</Text>}
-        <ExtensionMeta source={repository} commit={commit} />
-        {asking && (
-          <ConfirmBox
-            label={text('ui.plugins.confirm.label', { action: 'install', id })}
-            prompt={text('ui.plugins.confirm.prompt', { action: 'install', id })}
-            sending={write.sending}
-            confirmLabel={text('ui.plugins.confirm.button', { action: 'install' })}
-            onConfirm={() => void install()}
-            onCancel={() => {
-              setAsking(false);
-              opener.current?.focus();
-            }}
-          >
-            <Code fz="xs">{`cedarloom ext add ${id} && cedarloom ext approve ${id} --yes`}</Code>
-          </ConfirmBox>
-        )}
-        <FeedbackSlot write={write} />
-      </Stack>
-    </Paper>
-  );
-};
-
-const ApprovedPlugins = ({ client }: { client: Api }): ReactNode => {
-  const installedAnswer = useAnswer(['extensions'], () => client.GET('/api/extensions'));
-  const installedData = dataOf(installedAnswer.answered);
-  const installedFailure = failureOf(installedAnswer.answered);
-  const installedIds = new Set((installedData ?? []).map((one) => one.id));
-  const loadingInstalled = installedAnswer.answered === null;
-  return (
-    <Load queryKey={['extensions-catalog']} request={() => client.GET('/api/extensions/catalog')}>
-      {(catalog) => {
-        if (installedFailure !== null) {
-          return <Failed message={installedFailure} focus={false} again={installedAnswer.again} />;
-        }
-        return catalog.length === 0 ? (
-          <Empty>{text('ui.plugins.approved.empty')}</Empty>
-        ) : (
-          <Stack gap="md">
-            <Text size="sm" c="dimmed">
-              {text('ui.plugins.approved.lead')}
-            </Text>
-            {catalog.map((entry) => (
-              <ApprovedRow
-                key={entry.id}
-                client={client}
-                entry={entry}
-                installed={installedIds.has(entry.id)}
-                loadingInstalled={loadingInstalled}
-              />
-            ))}
-          </Stack>
-        );
-      }}
     </Load>
   );
 };
@@ -555,7 +495,7 @@ const AddPluginFromUrl = ({ client }: { client: Api }): ReactNode => {
   );
 };
 
-/** Plugins page with four tabs: Installed, Approved, Inventory and Add from URL. */
+/** Plugins page with three tabs: Installed, Inventory and Add from URL. */
 export const Plugins = ({ client, tab }: { client: Api; tab: PluginsTab }): ReactNode => (
   <ViewTabs
     tabs={PLUGINS_TABS}
@@ -563,7 +503,6 @@ export const Plugins = ({ client, tab }: { client: Api; tab: PluginsTab }): Reac
     name={(one) => text('ui.plugins.tab', { tab: one })}
     panels={{
       installed: <InstalledPlugins client={client} />,
-      approved: <ApprovedPlugins client={client} />,
       inventory: <InventoryTab client={client} />,
       url: <AddPluginFromUrl client={client} />,
     }}
