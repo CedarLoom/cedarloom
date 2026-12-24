@@ -65,6 +65,10 @@ function guardedGit(project: string, program: string | undefined, timeout: numbe
   const raw = (encoding: 'utf8' | 'buffer', args: string[], input?: string, group = false): string | Buffer => sh(project, program, ['--no-replace-objects', '--no-optional-locks', '-C', project, '-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', '-c', 'core.commitGraph=false', '-c', 'protocol.ext.allow=never', '-c', 'submodule.recurse=false', ...args], timeout, { ...env, LC_ALL: 'C' }, encoding, input, group);
   const run = (...args: string[]) => raw('utf8', args) as string;
   return (encoding, args, input) => {
+    // The git command, after the -c settings a caller puts first.
+    let at = 0;
+    while (args[at] === '-c') at += 2;
+    const command = args[at] ?? '';
     // Listed before each call: the config can change between two of them. A setting written after this listing is the known window: only the -c settings hold then.
     const listed = settings(run('config', '--show-scope', '-z', '--list'));
     if (partialClone(listed)) throw new Error('git config names a promisor remote or a partial clone filter, whose lazy fetch can run a command');
@@ -74,12 +78,12 @@ function guardedGit(project: string, program: string | undefined, timeout: numbe
     // -c splits at the first =, so such a name could not be turned off.
     if (hooks.some((name) => name.includes('='))) throw new Error('git config defines a hook whose name holds =, which -c cannot turn off');
     // status runs git in each gitlink of the index that holds a repository, under that repository's own config, which the listing above does not read; worktree remove refuses such a worktree too. Any gitlink: core.worktree can move the folder git checks out of reach of a path test here.
-    if (args[0] === 'status' && run('ls-files', '--stage', '-z').split('\0').some((entry) => entry.startsWith('160000 '))) throw new Error(`${project} holds a submodule, whose own git config git status would use`);
+    if (command === 'status' && run('ls-files', '--stage', '-z').split('\0').some((entry) => entry.startsWith('160000 '))) throw new Error(`${project} holds a submodule, whose own git config git status would use`);
     // A fetch would also fetch submodules, in their own repositories and under their config: the option wins over fetch.recurseSubmodules and submodule.<name>.fetchRecurseSubmodules.
-    const call = args[0] === 'fetch' ? ['fetch', '--no-recurse-submodules', ...args.slice(1)] : args;
+    const call = command === 'fetch' ? [...args.slice(0, at + 1), '--no-recurse-submodules', ...args.slice(at + 1)] : args;
     // A call to a remote starts ssh, which SIGKILL to git alone leaves running, so it gets a process group that ends with it (sh); not
     // where there is a terminal to ask at.
-    const remote = ['fetch', 'ls-remote', 'push'].includes(args[0] ?? '') && process.platform !== 'win32' && !hasTerminal();
+    const remote = ['fetch', 'ls-remote', 'push'].includes(command) && process.platform !== 'win32' && !hasTerminal();
     return raw(encoding, [...hooks.flatMap((name) => ['-c', `hook.${name}.enabled=false`]), ...call], input, remote);
   };
 }

@@ -11,6 +11,8 @@ export default defineConfig({
   fullyParallel: true,
   // CI's shards write blobs that one job merges into the one report (`playwright merge-reports`), and list their own run.
   reporter: process.env['CI'] === undefined ? 'list' : [['blob'], ['list']],
+  // Without motion a dialog or drawer opens at once: axe would measure the contrast of a half faded one.
+  use: { contextOptions: { reducedMotion: 'reduce' } },
   projects: [
     { name: 'chromium', use: devices['Desktop Chrome'], testIgnore: 'showcase.spec.ts' },
     // Chromium holds the one baseline of a view and scans it with axe.
