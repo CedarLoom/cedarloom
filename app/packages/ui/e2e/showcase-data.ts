@@ -630,7 +630,11 @@ export const PROJECT: Record<string, unknown> = {
         mode: 'away',
         watch: {
           owners: {
-            'larkspur-studio': { session: 'terminal', maxOpenPullRequests: 8, repos: { [APP]: { maxWorkers: 3 } } },
+            'larkspur-studio': {
+              session: 'terminal',
+              maxOpenPullRequests: 8,
+              repos: { [APP]: { workMode: 'build', maxWorkers: 3 } },
+            },
           },
         },
       },
@@ -639,7 +643,7 @@ export const PROJECT: Record<string, unknown> = {
   'GET /api/projects/settings': ProjectSettings.parse({
     repo: APP,
     settings: {
-      workMode: byDefault('workMode', 'build'),
+      workMode: byUser('workMode', 'build'),
       merge: { value: true, layer: 'user', key: ['merge'] },
       priority: { value: 'high', layer: 'project', key: ['priority'] },
       needsHuman: byDefault('needsHuman', 'critical'),

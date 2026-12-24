@@ -73,6 +73,7 @@ const List = ({ client, part, work }: { client: Api; part: Part; work: ProjectWo
   return (
     <Section title={text('ui.project.part', { part })}>
       <Listing
+        cards
         columns={START_COLUMNS}
         numbers={['position']}
         empty={text('ui.empty')}

@@ -39,6 +39,7 @@ const JobTarget = ({
 export const InProgress = ({ jobs }: { jobs: Watched['inProgress'] }): ReactNode => (
   <Section id="overview-progress" title={text('ui.overview.section', { section: 'progress' })}>
     <Listing
+      cards
       columns={['kind', 'what', 'title', 'status', 'started']}
       empty={text('ui.empty')}
       rows={jobs.map((job) => [
@@ -67,6 +68,7 @@ export const pullCells = (pull: {
 export const PullRequests = ({ pulls, client }: { pulls: Watched['pullRequests']; client: Api }): ReactNode => (
   <Section id="overview-pulls" title={text('ui.overview.section', { section: 'pulls' })}>
     <Listing
+      cards
       columns={['what', 'title', 'checks', 'merge', 'note', 'action']}
       empty={text('ui.empty')}
       rows={pulls.map((pull) => [

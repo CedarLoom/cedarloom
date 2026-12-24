@@ -106,6 +106,7 @@ const QuestionOptions = ({
 /** Steps only the owner can take, each with its reason, the options of its open question, and its command or page. */
 export const StepList = ({ client, steps }: { client: Api; steps: readonly Step[] }): ReactNode => (
   <Listing
+    cards
     columns={['target', 'reason', 'action']}
     rows={steps.map((step) => [
       `${step.kind} ${step.target}`,

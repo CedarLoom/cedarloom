@@ -551,7 +551,7 @@ test('the view of agents edits model roles in the picked config layer', async ({
   await light.getByRole('combobox', { name: 'Grade', exact: true }).selectOption('fast');
   await light.getByRole('button', { name: 'Save' }).click();
   expect(sent).toEqual([]);
-  await light.getByRole('button', { name: 'Confirm' }).click();
+  await light.getByRole('button', { name: 'Make the change' }).click();
   await expect(light.getByRole('status')).toHaveText('Saved Light tasks in the local config.');
   expect(sent).toEqual([['/api/settings', { path: ['models', 'light'], scope: 'local', value: 'fast' }]]);
 });
