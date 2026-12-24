@@ -241,7 +241,7 @@ test('the runs of a task show each round of a review loop with its findings and 
     .getByRole('table')
     .filter({ has: page.getByRole('columnheader', { name: 'Round', exact: true }) });
   // The worker of the first fix is not listed yet, so its round gives no sum of the other alone.
-  await expect(rounds.getByRole('row').nth(1)).toContainText(/^1.*2 h2 of 3 takennone$/);
+  await expect(rounds.getByRole('row').nth(1)).toContainText(/^1.*2 h2 of 3 taken–none$/);
   await expect(rounds.getByRole('row').nth(2)).toContainText(/^2.*30 min1 of 1 taken1M$/);
   await accessibleInBoth(page);
 });
