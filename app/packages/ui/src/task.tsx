@@ -271,7 +271,9 @@ const TaskActions = ({ task, client }: { task: Task; client: Api }): ReactNode =
     <Group align="flex-start">
       {task.issue !== null && <AddToBench client={client} issue={`${task.repo}#${String(task.issue)}`} />}
       <ScoreTask key={ref} client={client} task={ref} />
-      {scoredRef(task) !== null && <OwnerScoreMenu key={`mine ${ref}`} client={client} task={ref} scores={scores} />}
+      {scoredRef(task) !== null && (
+        <OwnerScoreMenu key={`mine ${ref}`} client={client} task={ref} scores={scores} size="sm" />
+      )}
     </Group>
   );
 };

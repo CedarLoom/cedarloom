@@ -124,7 +124,7 @@ const TaskList = ({
   const scores = useRecentScores(client);
   const mineOf = (task: Task): ReactNode => {
     const ref = scoredRef(task);
-    return ref === null ? null : <OwnerScoreMenu client={client} task={ref} scores={scores} />;
+    return ref === null ? null : <OwnerScoreMenu client={client} task={ref} scores={scores} size="xs" />;
   };
   return (
     <ShowAll items={listed} count={Math.max(FIRST, leftAt + 1)}>

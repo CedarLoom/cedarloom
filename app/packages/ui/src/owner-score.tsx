@@ -139,10 +139,12 @@ export const OwnerScoreMenu = ({
   client,
   task,
   scores,
+  size,
 }: {
   client: Api;
   task: string;
   scores: ReturnType<typeof useRecentScores>;
+  size: 'xs' | 'sm';
 }): ReactNode => {
   // The score just kept: a form opened again before the next read arrives must not start from the one before.
   const [last, setLast] = useState<Mine | null>(null);
@@ -154,7 +156,7 @@ export const OwnerScoreMenu = ({
   return (
     <Popover position="bottom-end" withinPortal trapFocus returnFocus shadow="md">
       <Popover.Target>
-        <Button variant="default" size="xs" {...(given !== null && { 'aria-label': `${open}: ${given}` })}>
+        <Button variant="default" size={size} {...(given !== null && { 'aria-label': `${open}: ${given}` })}>
           {given ?? open}
         </Button>
       </Popover.Target>
