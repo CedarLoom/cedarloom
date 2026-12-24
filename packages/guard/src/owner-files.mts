@@ -249,10 +249,12 @@ const EDITS = new Set(['tee', 'touch', 'truncate', 'dd', 'sponge', 'patch', 'shr
 const IN_PLACE = new Set(['sed', 'gsed', 'perl', 'ruby']);
 export function places([name = '', ...args]: string[], folders: string[], env: NodeJS.ProcessEnv): { gone: string[]; made: string[] } {
   const run = program(name);
-  const words = args.map((w) => expand(shown(w), env));
+  const words = args.map((w) => expand(run === 'dd' ? shown(w).replace(/^of=/, '') : shown(w), env));
   const operands = words.filter((w) => w !== '' && !w.startsWith('-'));
   const paths = (list: string[]) => folders.flatMap((folder) => list.map((path) => from(folder, path)));
-  if (EDITS.has(run) || (IN_PLACE.has(run) && words.some((w) => /^(?:-\w*i|--in-place)/.test(w)))) return { gone: [], made: paths(operands.map((w) => (run === 'dd' ? w.replace(/^of=/, '') : w))) };
+  if (EDITS.has(run) || (IN_PLACE.has(run) && words.some((w) => /^(?:-\w*i|--in-place)/.test(w)))) return { gone: [], made: paths(operands) };
+  // It writes its first operand's compiled form, and with a -t before that only lists it.
+  if (run === 'zcompile') return { gone: [], made: words.slice(0, words.findIndex((w) => !w.startsWith('-'))).includes('-t') ? [] : paths(operands.slice(0, 1).map((w) => (w.endsWith('.zwc') ? w : `${w}.zwc`))) };
   if (!PUTS.has(run)) return { gone: REMOVES.has(run) ? paths(operands) : [], made: [] };
   const into = words.flatMap((w, i) => (/^(?:-t|--target-directory)$/.test(w) ? [words[i + 1] ?? ''] : /^(?:-t|--target-directory=)(.+)$/.exec(w)?.slice(1) ?? [])).at(-1);
   const sources = into === undefined ? operands.slice(0, Math.max(1, operands.length - 1)) : operands.filter((w) => w !== into);

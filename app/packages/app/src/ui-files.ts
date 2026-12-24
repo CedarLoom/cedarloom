@@ -45,6 +45,8 @@ const UI_PATHS = [
   '/plugins',
   '/settings',
   '/board',
+  '/pulls',
+  '/pulls/:owner/:repo/:number',
   '/projects',
   '/tasks',
   // A wildcard, as a task's key may run past the router's 100-character limit of a parameter.
