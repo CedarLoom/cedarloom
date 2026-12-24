@@ -46,7 +46,7 @@ Times are ISO weeks, such as `2026-W51`. Counts and tokens are whole numbers. Co
 | `steps[].tokens_unread` | How many of the jobs have no token count |
 | `failures[].week` | The week the jobs ended in |
 | `failures[].result` | How they ended, as above |
-| `failures[].cause` | The known cause: `no result`, `job folder gone`, `refused`, `rerun`, `github 5xx`, `conflict`, `checks red`, `out of time`, `cap`, `stopped` or `other` |
+| `failures[].cause` | The known cause: `no result`, `job folder gone`, `refused`, `rerun`, `github 5xx`, `branch moved`, `conflict`, `checks red`, `out of time`, `cap`, `stopped` or `other` |
 | `failures[].runs` | How many jobs ended so |
 | `held_starts[].week` | The week the starts were held in |
 | `held_starts[].reason` | The [class of the reason](../monitor.md#held-starts), or `other` |
