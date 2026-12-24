@@ -68,7 +68,7 @@ See at a glance what needs you, whether the watcher is healthy and what it is wo
 
 The first view when the app opens, at `/`. A verdict counts the problems and the items that wait for you, or says All clear. The attention list below it shows the problems in red first:
 
-- The watcher is not running, or its last poll is older than `app.stalePollMinutes` (default 10).
+- The watcher is not running, or its last poll is older than `app.stalePollMinutes` (default 10). While a round runs, its own age counts instead.
 - A task gave up (failed, refused, timed out or stalled) within the last `app.failedTaskHours` (default 24). The task's outcome counts, not each job's: once the watcher retries it, the task leaves the list.
 - A check of `cedarloom doctor` failed.
 - CedarLoom took critical choices for you in the last 24 hours, counted in one row that leads to them.

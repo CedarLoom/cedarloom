@@ -157,6 +157,7 @@ export const WatcherOverview = z.object({
     running: z.boolean(),
     pid: z.int().nullable(),
     polled: z.string().nullable(),
+    began: z.string().nullable(),
     ended: z.string().nullable(),
     sessionProvider: z.string(),
     maxWorkers: z.union([z.int(), z.string()]),

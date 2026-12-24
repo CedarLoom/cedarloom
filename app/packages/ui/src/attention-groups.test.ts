@@ -18,7 +18,7 @@ const pull = (repo: string, number: number, title: string) => ({
 });
 
 const overview = (pullRequests: ReturnType<typeof pull>[] = []): NonNullable<AttentionReads['overview']> => ({
-  health: { running: true, pid: 1, polled: null, ended: null, sessionProvider: 'claude', maxWorkers: 2 },
+  health: { running: true, pid: 1, polled: null, began: null, ended: null, sessionProvider: 'claude', maxWorkers: 2 },
   pullRequests,
   inProgress: [],
 });
