@@ -87,8 +87,9 @@ function exitOf(job: Job, say: (line: string, level: Level) => void = log): stri
   const on = job.agent ?? DEFAULT_AGENT;
   if (!job.worktree || !isAgent(on) || !HOSTS[on].projectFolders || job.outOfTime) return null;
   let at: number | null;
+  // The log names no folder: a session profile's name can hold an address.
   // Beside each config folder's, the projects folders of the jobs' private homes, where a sandboxed worker's sessions land.
-  try { at = lastWrite(job.worktree, [...configDirs().map((dir) => join(dir, 'projects')), ...claudeProjects().slice(1)]); } catch (e) { say(`${job.repo}: job ${job.job}: exit time not read: ${message(e)}`, 'warn'); return null; }
+  try { at = lastWrite(job.worktree, [...configDirs().map((dir) => join(dir, 'projects')), ...claudeProjects().slice(1)]); } catch (e) { say(`${job.repo}: job ${job.job}: exit time not read: ${(e as NodeJS.ErrnoException).code ?? 'unreadable'}`, 'warn'); return null; }
   return at !== null && at >= Date.parse(job.started) ? new Date(at).toISOString() : null;
 }
 export type EndedUsage = { exitAt: string | null } & ReturnType<typeof spent>;

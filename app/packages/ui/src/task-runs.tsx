@@ -173,7 +173,29 @@ const StepOutcome = ({ status, reason }: { status: string; reason: string | unde
   </Stack>
 );
 
-// The models of the runs, then their steps in the order they started, then their verdicts.
+// Each finding of the verdicts, by file and line.
+const FindingTable = ({ runs }: { runs: readonly Run[] }): ReactNode => (
+  <Section title={text('ui.tasks.section', { section: 'findings' })}>
+    <Listing
+      columns={['reviewer', 'level', 'line', 'detail', 'outcome']}
+      empty={text('ui.empty')}
+      rows={runs.flatMap(({ runId, verdicts }) =>
+        verdicts.flatMap(({ reviewer, items = [] }, verdict) =>
+          items.map(({ severity, file, line, text: detail, taken }, index): [string, ...ReactNode[]] => [
+            `${runId} ${String(verdict)} ${String(index)}`,
+            reviewer,
+            severity,
+            line === null ? file : `${file}:${String(line)}`,
+            detail,
+            text('ui.runs.taken', { taken: String(taken) }),
+          ]),
+        ),
+      )}
+    />
+  </Section>
+);
+
+// The models of the runs, then their steps in the order they started, then their verdicts and findings.
 const RunTables = ({ runs }: { runs: readonly Run[] }): ReactNode => (
   <>
     <Section title={text('ui.tasks.section', { section: 'models' })}>
@@ -215,12 +237,13 @@ const RunTables = ({ runs }: { runs: readonly Run[] }): ReactNode => (
         )}
       />
     </Section>
+    <FindingTable runs={runs} />
   </>
 );
 
 /**
  * The steps of a task's runs in the order they started, each with its start, duration and outcome, then each verdict with its
- * findings and freshness; a task of no issue or pull request has no runs to name.
+ * findings and freshness, with the findings listed by file and line; a task of no issue or pull request has no runs to name.
  */
 export const TaskRuns = ({ task, client }: { task: Task; client: Api }): ReactNode => {
   const { every, control } = useRefresh();

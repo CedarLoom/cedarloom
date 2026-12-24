@@ -94,7 +94,7 @@ if (first === '--away') {
       // A warning meant for the user only, never the model, goes to the hook log.
       if (out.systemMessage) process.stderr.write(`${out.systemMessage}\n`);
       if (permissionDecision === 'deny') {
-        const placed = ['bash', 'powershell'].includes(String(input.toolName)) && /\[(?:git-push-unread|guard-files|guard-switch|owner-files)\]$| paths\), so it is refused/.test(permissionDecisionReason ?? '');
+        const placed = ['bash', 'powershell'].includes(String(input.toolName)) && /\[(?:git-push-unread|guard-files|guard-switch|guard-shell|owner-files)\]$| paths\), so it is refused/.test(permissionDecisionReason ?? '');
         const hint = placed ? ` Copilot's shell keeps its folder between calls, so the guard cannot tell where a relative path leads: if the command works on other files, start it with cd and the absolute path of their folder, such as cd ${JSON.stringify(input.cwd)} && ...` : '';
         process.stdout.write(JSON.stringify({ permissionDecision, permissionDecisionReason: `${permissionDecisionReason ?? ''}${hint}` }));
       }

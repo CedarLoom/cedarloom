@@ -232,6 +232,7 @@ const READS = new Set([
   'measures',
   'mishaps',
   'overview',
+  'pr',
   'report',
   'resources',
   'scores',

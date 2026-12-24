@@ -1,7 +1,7 @@
 // The records of the run journal: each event's type and the state a run's events add up to.
 import type { TransitionOutcome } from '@cedarloom/config/flow';
 import type { RunModels } from '@cedarloom/config/model-override';
-import { VERDICT_VALUES as VERDICTS } from '@cedarloom/config/verdict';
+import { type Finding, VERDICT_VALUES as VERDICTS } from '@cedarloom/config/verdict';
 import type { Risk } from '@cedarloom/shared/ranks';
 
 export const STEP_OUTCOMES = ['ok', 'failed', 'skipped', 'stopped'] as const;
@@ -149,6 +149,9 @@ export type JournalEventPayload =
       vendor?: string | undefined;
       findings?: FindingsCount | undefined;
       raised?: FindingsCount | undefined;
+      // The findings the counts count, and how many were left out; the journal alone holds their texts.
+      items?: Finding[] | undefined;
+      cut?: number | undefined;
       artifactId?: string | undefined;
       // The step's run time, where a flow point step ran in the watcher (merge.before).
       durationMs?: number | undefined;
@@ -345,6 +348,8 @@ export type VerdictState = {
   findings?: FindingsCount | undefined;
   // What the reviewers raised, of which findings holds what the session took.
   raised?: FindingsCount | undefined;
+  items?: Finding[] | undefined;
+  cut?: number | undefined;
   artifactId?: string | undefined;
   durationMs?: number | undefined;
 };

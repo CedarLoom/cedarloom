@@ -1,0 +1,76 @@
+import { Stack, Text } from '@mantine/core';
+import type { ReactNode } from 'react';
+import type { Api } from './api.ts';
+import { StatusBadge } from './badge.tsx';
+import { WithFindings } from './findings.tsx';
+import { Listing } from './listing.tsx';
+import { Load } from './load.tsx';
+import { text } from './message.ts';
+import type { components } from './openapi.d.ts';
+import { ChecksBadge, MergeBadges, NeedsYou } from './pull-badges.tsx';
+import { PullLink } from './pull-link.tsx';
+import { Scoped } from './repo-scope.tsx';
+import { RowAction } from './row-action.tsx';
+import { pullFix } from './row-actions.ts';
+import { itemOf, jobStatusText, workText } from './starts.tsx';
+import { When } from './when.tsx';
+
+type Pull = components['schemas']['PullList']['pullRequests'][number];
+
+const EVERY_MS = 60_000;
+
+const Workers = ({ workers }: Pick<Pull, 'workers'>): ReactNode =>
+  workers.map(({ job, kind, status, model }) => (
+    <Stack key={job} gap={2} align="flex-start">
+      <StatusBadge kind="job" status={status}>
+        {jobStatusText(status)}
+      </StatusBadge>
+      <Text size="xs" c="dimmed">
+        {[workText(kind), ...(model === null ? [] : [model])].join(', ')}
+      </Text>
+    </Stack>
+  ));
+
+const rowOf = (pull: Pull, client: Api): readonly [string, ...ReactNode[]] => [
+  itemOf(pull),
+  <Stack key="what" gap={2} align="flex-start">
+    <PullLink {...pull}>{pull.title}</PullLink>
+    <Text size="xs" c="dimmed">
+      {itemOf(pull)}
+    </Text>
+  </Stack>,
+  pull.needsOwner === null ? pull.watcher : <NeedsYou key="note" reason={pull.needsOwner} />,
+  <Stack key="checks" gap={2} align="flex-start">
+    <ChecksBadge checks={pull.checks} />
+    {pull.botChecks.length > 0 && (
+      <Text size="xs" c="dimmed">
+        {text('ui.checks.bots', { checks: pull.botChecks.join(', ') })}
+      </Text>
+    )}
+  </Stack>,
+  <Stack key="merge" gap={4} align="flex-start">
+    <MergeBadges {...pull} />
+  </Stack>,
+  pull.workers.length === 0 ? null : <Workers key="workers" workers={pull.workers} />,
+  pull.createdAt === null ? null : <When key="opened" time={pull.createdAt} />,
+  <RowAction key="action" client={client} fix={pullFix(pull)} />,
+];
+
+/** The owner's open pull requests in the watched repositories as `cedarloom pr` lists them, those that need the owner first. */
+export const Pulls = ({ client }: { client: Api }): ReactNode => (
+  <Load queryKey={['pulls']} request={() => client.GET('/api/pulls')} every={EVERY_MS} reads="pulls">
+    {({ pullRequests, findings }) => (
+      <WithFindings findings={findings}>
+        <Scoped refs={pullRequests.map(({ repo }) => repo)}>
+          {(keep) => (
+            <Listing
+              columns={['what', 'note', 'checks', 'merge', 'workers', 'opened', 'action']}
+              empty={text('ui.pulls.empty')}
+              rows={pullRequests.filter(({ repo }) => keep(repo)).map((pull) => rowOf(pull, client))}
+            />
+          )}
+        </Scoped>
+      </WithFindings>
+    )}
+  </Load>
+);

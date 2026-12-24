@@ -114,7 +114,7 @@ It saves nothing, and the worktree stays, while a git operation is unfinished, w
 
 ### Disk use
 
-At the end of each cleanup but one for low disk, the watcher measures what CedarLoom leaves on this machine and writes it to `disk.json` in its state folder. [`cedarloom status`](../cli/status.md) prints it, and [`cedarloom doctor`](../cli/doctor.md) warns once the cleanup kept more than 10 GiB of it or a folder needs you, which the app shows in its attention list. The kinds:
+At the end of each cleanup but one for low disk, the watcher measures what CedarLoom leaves on this machine, beside its polls, and writes it to `disk.json` in its state folder; until then the file holds what this cleanup kept, with the sizes of the one before. [`cedarloom status`](../cli/status.md) prints it, and [`cedarloom doctor`](../cli/doctor.md) warns once the cleanup kept more than 10 GiB of it or a folder needs you, which the app shows in its attention list. The kinds:
 
 - **Job folders**: the session providers' job folders and slots, and each job's worktree elsewhere.
 - **Scratch**: the agents' [session scratch folders](#daily-cleanup), those of open sessions too.
