@@ -295,9 +295,15 @@ const readCpu = (): number | null => {
   } catch { return null; }
 };
 
+// Keeps the counters now for a later CPU use window, without a wait for one, and gives no CPU use.
+export const keepCpu = (): null => {
+  try { const now = cpuTimes(); cpuSeen = [...cpuSeen.filter((c) => now.at - c.at <= CPU_WINDOW_MS), now]; } catch { /* the next window has no such start */ }
+  return null;
+};
+
 // The raw readings of this machine: one ps call, on macOS one vm_stat and one sysctl call, and the usage readers of the given agents.
 export type Readings = { platform: string; ps: () => string; vmStat: () => string; sysctl: () => string; procVmstat: () => string; usage: (agents: Agent[]) => AgentUsage[]; total: number; free: number; cpu: number | null; load: number; parallelism: number; diskFree: number };
-export const readings = (accounts?: AccountsConfig, cpu = readCpu): Readings => {
+export const readings = (accounts?: AccountsConfig, cpu: () => number | null = readCpu): Readings => {
   const disk = statfsSync(homedir());
   return {
     platform: process.platform,
