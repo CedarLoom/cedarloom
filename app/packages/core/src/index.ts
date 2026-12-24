@@ -131,6 +131,11 @@ export {
   BenchSuites,
 } from './bench.ts';
 export {
+  BenchCompare,
+  BenchComparison,
+  BenchExport,
+  BenchExportQuery,
+  type BenchPart,
   BenchRunId,
   BenchRunList,
   type BenchRunSummary,

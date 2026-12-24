@@ -11,6 +11,8 @@ const fixture = (name: string): Record<string, unknown> =>
 // Each recorded --json document with the schema of the command that printed it.
 const documents: [string, string, () => unknown][] = [
   ...[
+    'bench-compare',
+    'bench-export',
     'bench-list',
     'bench-runs',
     'bench-show',

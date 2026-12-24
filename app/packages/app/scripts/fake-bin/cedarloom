@@ -269,6 +269,8 @@ const answer =
   (args[0] === 'bench' && args[1] === 'run' && args.includes('--dry-run') && args.at(-1) === '--json' ? benchRun : undefined) ??
   (args[0] === 'bench' && args[1] === 'promote' && args.at(-1) === '--json' ? benchPromote : undefined) ??
   (args[0] === 'bench' && args[1] === 'show' && args.at(-1) === '--json' ? benchShow : undefined) ??
+  (args[0] === 'bench' && args[1] === 'export' && args.at(-1) === '--dry-run' ? () => recorded('bench-export.json') : undefined) ??
+  (args[0] === 'bench' && args[1] === 'compare' && args.at(-1) === '--json' ? () => recorded('bench-compare.json') : undefined) ??
   (args[0] === 'bench' && (args[1] === 'rescore' || (args[1] === 'run' && !args.includes('--dry-run'))) ? benchStarted : undefined) ??
   (args[0] === 'run' && args[1] === 'show' && args.length === 4 && args[3] === '--json' ? runShow : undefined) ??
   // triage <owner/repo> --last --json: the recorded triage, whatever the repository.
