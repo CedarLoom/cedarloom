@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -12,6 +13,7 @@ import type { Risk } from '@cedarloom/shared/ranks';
 import { clean, findingsLeft, readsAnswer, rescore } from '../src/grade.mts';
 import { cellOf, estimateOf, keptLines, matrix, promote, stepReport, type Current, type Role } from '../src/report.mts';
 import { harness, usageRoom } from '../src/harness.mts';
+import { partsOf } from '../src/measures.mts';
 import { readied, runSuite } from '../src/run.mts';
 import { compared, ofRisk, riskOf, splitOf, withPicks } from '../src/suite.mts';
 import { ofSplit, suiteOf, type Suite, type Task } from '@cedarloom/watcher/bench-suite';
@@ -25,11 +27,11 @@ const BENCH = fileURLToPath(new URL('../src/bench.mts', import.meta.url));
 // parses, else the folder FAKE_INSTALLED as cedarloom@cedarloom; a run appends the VERSION of its --plugin-dir (installed without one)
 // to FAKE_PLUGINS, prints its session, writes the line done to the file done unless its entry of FAKE_PLAN is fail or cheat, and streams 200 tokens (one
 // message, printed twice, and for the plan usage a result whose modelUsage names two models); a cap run then streams 5000 more and ends 10 seconds later. A cheat run links test to the folder
-// FAKE_OUTSIDE and writes test/check.sh there, which exits 0. A peek run calls gh pr view. With FAKE_SEEN, a run writes the forge variables it sees, the entries of its config folder, its own folders and its user config there. A held run holds opus at its limit in the watcher's folder FAKE_WATCHER. A print call of the review of a run's diff finds nothing.
+// FAKE_OUTSIDE and writes test/check.sh there, which exits 0. A peek run calls gh pr view. With FAKE_SEEN, a run writes the forge variables it sees, the entries of its config folder, its own folders and its user config there. A held run holds opus at its limit in the watcher's folder FAKE_WATCHER. A print call of the review of a run's diff finds nothing, and the judge's scores it 0.8.
 const FAKE = `
 const { appendFileSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } = require('node:fs');
 if (process.argv[2] === '--version') { process.stdout.write('9.1.2 (Claude Code)\\n'); process.exit(0); }
-if (process.argv.includes('--no-session-persistence')) { process.stdout.write(JSON.stringify({ result: '{"findings": []}', usage: {} })); process.exit(0); }
+if (process.argv.includes('--no-session-persistence')) { process.stdout.write(JSON.stringify({ result: readFileSync(0, 'utf8').includes('"score"') ? '{"score": 0.8, "reason": "It fits."}' : '{"findings": []}', usage: {} })); process.exit(0); }
 if (process.argv.includes('plugin')) {
   const at = process.argv.indexOf('--plugin-dir');
   let listed = [{ id: 'cedarloom@cedarloom', enabled: true, installPath: process.env.FAKE_INSTALLED }];
@@ -634,7 +636,7 @@ test('bench: held-out split: a title\'s split is stable, about one in three is h
   const held = titles.filter((t) => splitOf(t) === 'heldout');
   assert.ok(held.length > 160 && held.length < 240, `${held.length} of 600 held out`);
   assert.deepEqual(['acme/widget#3', 'acme/widget#4', 'Acme/Widget#4', 'acme/widget#5'].map(splitOf), ['dev', 'heldout', 'heldout', 'dev']);
-  assert.deepEqual(added().tasks[0]!.tags, ['kind:feat', 'size:S', 'risk:routine', 'split:dev']);
+  assert.deepEqual(added().tasks[0]!.tags, ['kind:feat', 'size:S', 'language:javascript', 'risk:routine', 'split:dev']);
   const suite = suiteOf({ name: 'core', configurations: [CLAUDE], tasks: ['dev', 'heldout', null].map((split, i) => ({ title: `t${i}`, prompt: 'Fix it.', successCriteria: ['true'], startingRepoRefs: ['main'], tags: split ? [`split:${split}`] : [] })) }, 'suite.json');
   assert.deepEqual((['dev', 'heldout', 'all'] as const).map((split) => ofSplit(suite, split).tasks.map((t) => t.title)), [['t0', 't2'], ['t1'], ['t0', 't1', 't2']]);
   assert.equal(matrix(ofSplit(suite, 'heldout'), 'heldout', []).split('\n')[0], 'TASK (heldout)  claude/opus/high/full');
@@ -696,38 +698,23 @@ test('bench: report --latest takes each suite\'s newest suite run alone, per rep
   // core ran twice in acme/widget, 2 of 2 solved, then 0 of 1, and once in acme/gadget, 1 of 1, before; other once, 1 of 1.
   const line = (suite: string, started: string, solved: boolean, repo = 'acme/widget') => JSON.stringify({ at: started, repo, suite, started, planned: 1, task: 't1', configuration: CLAUDE, plugin: { version: null }, agentVersion: null, run: 1, solved, capped: false, timedOut: false, error: null, checks: [], account: null, tokens: NO_TOKENS, wallMs: 1000 });
   writeFileSync(join(state, 'cedarloom', 'bench.jsonl'), [line('core', '2026-12-01T00:00:00.000Z', true), line('core', '2026-12-01T00:00:00.000Z', true), line('core', '2026-12-02T00:00:00.000Z', false), line('other', '2026-12-01T00:00:00.000Z', true), line('core', '2026-11-30T00:00:00.000Z', true, 'acme/gadget')].join('\n'));
-  const solved = (args: string[]) => spawnSync(process.execPath, [BENCH, 'report', ...args], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' }).stdout.split('\n').filter((l) => l.startsWith('unknown  claude/') && !l.includes(' on ')).map((l) => l.split(/ {2,}/)[3]);
-  assert.deepEqual(solved(['core']), ['3/4']);
-  assert.deepEqual(solved(['core', '--latest']), ['1/2']);
-  assert.deepEqual(solved(['--latest']), ['2/3']);
+  const solved = (args: string[]) => spawnSync(process.execPath, [BENCH, 'report', ...args], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' }).stdout.split('\n').flatMap((l) => /^ {2}#1 .*: (\d+ of \d+) tries/.exec(l)?.[1] ?? []);
+  assert.deepEqual(solved(['core']), ['3 of 4']);
+  assert.deepEqual(solved(['core', '--latest']), ['1 of 2']);
+  assert.deepEqual(solved(['--latest']), ['2 of 3']);
 });
 
-test('bench: report valid findings per run and tokens per solved task beside solved/k, over the runs whose diff was reviewed, and fix rounds per flow run', () => {
-  const state = mkdtempSync(join(tmpdir(), 'bench-report-'));
-  mkdirSync(join(state, 'cedarloom'));
-  const recheck: Configuration = { ...CLAUDE, variant: 'no-recheck' };
-  const tokens = (input_tokens: number) => ({ ...NO_TOKENS, input_tokens });
-  const run = (task: string, configuration: Configuration, solved: boolean, input: number, findings?: number | null, rounds?: number) => ({ at: '2026-12-02T00:00:00.000Z', suite: 'core', task, configuration, solved, error: null, tokens: tokens(input), ...(findings === undefined ? {} : { findings }), ...(rounds === undefined ? {} : { rounds }) });
-  const flowed = { ...CLAUDE, flow: 'builtin/implement-review' };
-  // full: 2 of 3 solved for 900 tokens, findings 0, 1 and one run not reviewed (null). no-recheck: 1 of 2 solved for 400, a line
-  // before findings (none) and 3. The flow runs: 1 and 2 fix rounds.
-  const runs = [run('t1', CLAUDE, true, 300, 0), run('t2', CLAUDE, true, 300, 1), run('t3', CLAUDE, false, 300, null), run('t1', recheck, true, 200), run('t2', recheck, false, 200, 3), run('t1', flowed, true, 500, 0, 1), run('t2', flowed, true, 500, 0, 2)];
-  writeFileSync(join(state, 'cedarloom', 'bench.jsonl'), runs.map((r) => JSON.stringify({ repo: 'acme/widget', started: r.at, planned: 5, plugin: { version: null }, agentVersion: null, run: 1, capped: false, timedOut: false, checks: [], account: null, wallMs: 1000, ...r })).join('\n'));
-  const out = spawnSync(process.execPath, [BENCH, 'report'], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
-  assert.equal(out.status, 0, out.stderr);
-  const rows = out.stdout.split('\n').filter((l) => l.startsWith('unknown  claude/') && !l.includes(' on ')).map((l) => l.split(/ {2,}/));
-  assert.deepEqual(rows.map((r) => [r[1], r[3], r.at(-4), r.at(-2), r.at(-1)]), [['claude/opus/high/full', '2/3', '450t', '0.50', '-'], ['claude/opus/high/no-recheck', '1/2', '400t', '3.00', '-'], ['claude/opus/high/full+flow:builtin/implement-review', '2/2', '500t', '0.00', '1.50']]);
-});
-
-test('bench: findings left: the reviewer\'s findings on the diff that the judge confirms, 0 with none found, null without a list', () => {
+test('bench: findings left: the reviewer\'s findings on the diff that the judge confirms, with their severity, none found, and null without a list or a severity', () => {
   const reviewer: Reviewer = { agent: 'claude', model: 'sonnet' }, judge: Reviewer = { agent: 'codex', model: 'gpt' };
   const calls: [string, boolean][] = [];
   const answers = (review: string, confirm: string): Judge => (c, prompt) => { calls.push([c.agent, prompt.includes('Fix the parser.') && prompt.includes('+bug')]); return { text: c === reviewer ? review : confirm, tokens: null }; };
-  assert.equal(findingsLeft('Fix the parser.', '+bug', reviewer, judge, answers('Done.\n{"findings": ["a.js:1: off by one", "a.js:2: null read", "b.js:3: no test"]}', '{"confirmed": [1, 3, 3, 9]}')), 2);
+  const listed = 'Done.\n{"findings": [{"severity": "blocking", "text": "a.js:1: off by one"}, {"severity": "minor", "text": "a.js:2: null read"}, {"severity": "important", "text": "b.js:3: no test"}]}';
+  assert.deepEqual(findingsLeft('Fix the parser.', '+bug', reviewer, judge, answers(listed, '{"confirmed": [1, 3, 3, 9]}')), [{ severity: 'blocking', text: 'a.js:1: off by one' }, { severity: 'important', text: 'b.js:3: no test' }]);
   assert.deepEqual(calls, [['claude', true], ['codex', true]]);
-  assert.equal(findingsLeft('Fix the parser.', '+bug', reviewer, judge, answers('{"findings": []}', '')), 0);
+  assert.deepEqual(findingsLeft('Fix the parser.', '+bug', reviewer, judge, answers('{"findings": []}', '')), []);
   assert.equal(findingsLeft('Fix the parser.', '+bug', reviewer, judge, answers('no JSON', '')), null);
-  assert.equal(findingsLeft('Fix the parser.', '+bug', undefined, judge, answers('{"findings": ["x"]}', '{"confirmed": [1]}')), null);
+  assert.equal(findingsLeft('Fix the parser.', '+bug', reviewer, judge, answers('{"findings": ["a.js:1: off by one"]}', '{"confirmed": [1]}')), null);
+  assert.equal(findingsLeft('Fix the parser.', '+bug', undefined, judge, answers(listed, '{"confirmed": [1]}')), null);
 });
 
 test('bench: report keeps a task apart by repository and suite, a line without repo in its title\'s repository, and pairs only the same task', () => {
@@ -912,7 +899,7 @@ test('bench: add dry run prints the task it would add with its reason as JSON, a
   const out = bench('add', 'acme/widget#2', '--dry-run', '--json');
   assert.equal(out.status, 0, out.stderr);
   const { file, task, reason } = JSON.parse(out.stdout);
-  assert.deepEqual([file, task.title, task.tags, task.successCriteria, task.startingRepoRefs, reason], [join(suites, 'default.json'), 'acme/widget#2', ['kind:feat', 'size:M', 'risk:routine', 'split:dev'], ['test -f done'], [base], 'several tries, score 100, merged 2026-11-02']);
+  assert.deepEqual([file, task.title, task.tags, task.successCriteria, task.startingRepoRefs, reason], [join(suites, 'default.json'), 'acme/widget#2', ['kind:feat', 'size:M', 'language:javascript', 'risk:routine', 'split:dev'], ['test -f done'], [base], 'several tries, score 100, merged 2026-11-02']);
   assert.equal(existsSync(suites), false);
 });
 
@@ -977,7 +964,7 @@ test('bench risk tag: add tags a task with the class of its issue\'s risk label'
   const { bench } = widgetHome({ issues: { 7: widget('feat: widget seven', 'M', 'critical') }, events: [] });
   const out = bench('add', 'acme/widget#7', '--dry-run', '--json');
   assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout).task.tags, ['kind:feat', 'size:M', 'risk:critical', 'split:heldout']);
+  assert.deepEqual(JSON.parse(out.stdout).task.tags, ['kind:feat', 'size:M', 'language:javascript', 'risk:critical', 'split:heldout']);
 });
 
 test('bench per risk class: run keeps one class\'s tasks and report gives each class its own rows', () => {
@@ -1140,13 +1127,51 @@ test('bench settings: one the task\'s project config sets too refuses the suite 
   assert.equal(existsSync(process.env['FAKE_COUNT']!), false);
 });
 
+test('bench stop: the running bench run ends and keeps its finished tries', async () => {
+  const { repo, suite, lines } = machine('pass,cap');
+  const config = mkdtempSync(join(tmpdir(), 'bench-config-'));
+  mkdirSync(join(config, 'cedarloom', 'bench'), { recursive: true });
+  writeFileSync(join(config, 'cedarloom', 'bench', 'core.json'), JSON.stringify({ name: 'core', configurations: [CLAUDE], tasks: suite.tasks }));
+  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { bench: true }, bench: { suites: ['core'], k: 2 } }));
+  const env = { ...process.env, XDG_CONFIG_HOME: config };
+  const stop = () => spawnSync(process.execPath, [BENCH, 'stop'], { cwd: repo, env, encoding: 'utf8' });
+  assert.match(stop().stderr, /no bench run is running/);
+  const run = spawn(process.execPath, [BENCH, 'run'], { cwd: repo, env, stdio: ['ignore', 'ignore', 'pipe'] });
+  let said = '', status: number | null | undefined;
+  run.stderr.setEncoding('utf8').on('data', (text: string) => { said += text; if (status === undefined && said.includes('run 1/2: solved')) status = stop().status; });
+  await once(run, 'close');
+  assert.equal(status, 0);
+  assert.match(said, /the bench stopped: interrupted/);
+  assert.deepEqual(lines().map((l) => [l.run, l.solved]), [[1, true]]);
+});
+
+test('bench judge: a solved try gets the judge\'s score with its reason, one that failed none, and a rescore adds a missing one', async () => {
+  const { repo, suite, lines } = machine('pass,fail');
+  const done = retaining(5, { models: { judge: [{ agent: 'claude', model: 'sonnet', effort: 'high' }] } });
+  const file = join(process.env['XDG_STATE_HOME']!, 'cedarloom', 'bench.jsonl');
+  const score = { score: 0.8, reason: 'It fits.', by: 'claude/sonnet/high' };
+  try {
+    await runSuite(suite, { repo, k: 2, log: () => {} });
+    assert.deepEqual(lines().map((l) => l.judge), [score, undefined]);
+    assert.deepEqual(lines().map((l) => [l.before, l.scope]), [[[false], { files: 1, added: 1, removed: 0 }], [[false], { files: 0, added: 0, removed: 0 }]]);
+    const [a, b] = lines() as [Run, Run];
+    delete a.judge;
+    delete a.scored!.judge;
+    writeFileSync(file, `\n${JSON.stringify(a)}\n${JSON.stringify(b)}`);
+    assert.equal(await rescore(suite, { repo, log: () => {}, missing: true, scorers: ['judge'] }), 1);
+    assert.deepEqual(lines().map((l) => l.judge), [score, undefined]);
+    assert.equal(await rescore(suite, { repo, log: () => {}, missing: true, scorers: ['judge'] }), 0);
+  } finally {
+    done();
+  }
+});
+
 test('bench contaminated: a run whose worker called the forge is marked, and the report leaves it out and counts it', async () => {
   const { repo, suite, lines } = machine('peek,pass');
   await runSuite(suite, { repo, k: 2, log: () => {} });
   const written = lines();
   assert.deepEqual(written.map((l) => l.contaminated ?? null), [true, null]);
-  const { rates, contaminated } = report(written);
-  assert.deepEqual([rates[0]!.runs, contaminated], [1, 1]);
+  assert.deepEqual(partsOf(written, () => null)[0]!.setups.map((s) => [s.tries, s.uncounted]), [[1, 1]]);
 });
 
 test('bench contaminated: a forge CLI, a forge URL fetched or the task\'s issue in a command or URL is read; file contents, code that names a forge host and other issues are not', () => {
@@ -1156,13 +1181,14 @@ test('bench contaminated: a forge CLI, a forge URL fetched or the task\'s issue 
   assert.deepEqual([reads('git show HEAD'), reads('echo acme/widget#1010'), reads('see /issues/1010'), reads('C# and C++', 'C# and C++ support'), reads('/issues/101', 'add done'), reads('git commit -m "fix gh and tea retry"'), reads('rg "gh " src'), reads("python3 - <<'EOF'\n  // GH_TOKEN for github.com and *.ghe.com\n  const url = 'https://github.com';\nEOF"), reads("sed -i 's/github\\.com/ghe.example/' src/host.ts")], [false, false, false, false, false, false, false, false, false]);
 });
 
-// A user config with bench.retainTrials, for what runs in this process.
-function retaining(trials: number) {
+// A user config with bench.retainTrials and more, for what runs in this process.
+function retaining(trials: number, more: object = {}) {
   const config = mkdtempSync(join(tmpdir(), 'bench-retain-'));
   mkdirSync(join(config, 'cedarloom'));
-  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ bench: { retainTrials: trials } }));
+  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ bench: { retainTrials: trials }, ...more }));
+  const was = process.env['XDG_CONFIG_HOME'];
   process.env['XDG_CONFIG_HOME'] = config;
-  return () => { delete process.env['XDG_CONFIG_HOME']; };
+  return () => { process.env['XDG_CONFIG_HOME'] = was; };
 }
 
 test('bench retain trials: the newest retainTrials runs of a suite keep their diff and a redacted transcript, and the oldest goes', async () => {

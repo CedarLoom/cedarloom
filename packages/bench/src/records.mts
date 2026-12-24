@@ -1,0 +1,148 @@
+// The bench runs and their tries as the command shows them (bench runs, bench show), and how a running one is stopped (bench stop). A
+// bench run is the lines of bench.jsonl that share its start; its id is that start in digits, and a try's its place among those lines.
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { escaped } from '@cedarloom/shared/child';
+import { holder } from '@cedarloom/shared/lock';
+import { redact } from '@cedarloom/shared/redact';
+import { benchLines, type Configuration, counts, isObject, labelOf, type Run, rowsOf } from '@cedarloom/watcher/bench-lines';
+import { stateFolder } from '@cedarloom/shared/state';
+import { trialsOf } from './grade.mts';
+import { type Agreement, agreementOf, brokenOf, type Owner, type Part, partsOf, type Score, scoreOf, severitiesOf, stateOf, tokensOf, usdOf } from './measures.mts';
+import { agreementLines, partLines, shown, table } from './report.mts';
+import { BENCH_LOCK, BENCH_RUN } from './run.mts';
+import type { Env } from './session.mts';
+
+// state: running, done, or stopped before its planned tries, then stopped says why where that is known, which only the latest run's state
+// file does. ms: from its start to its end, so far for a running one. usd: null where a try has no price.
+export type Summary = { run: string; suite: string; repo: string | null; started: string; ended: string | null; state: 'running' | 'done' | 'stopped'; stopped: string | null; setups: string[]; tasks: number; planned: number | null; tries: number; solved: number; ms: number; tokens: number; usd: number | null };
+type Latest = { suite: string; started: string; ended?: string; stopped?: string | null };
+
+const idOf = (started: string) => started.replace(/\D/g, '');
+
+// The state of the latest bench run and whether it still runs: the running process that holds the bench's lock; null without one.
+function latest(env: Env): { latest: Latest; running: number | null } | null {
+  let state: unknown;
+  try { state = JSON.parse(readFileSync(join(stateFolder(env), BENCH_RUN), 'utf8')); } catch (e) { if (e instanceof SyntaxError || (e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
+  if (!isObject(state) || typeof state['suite'] !== 'string' || typeof state['started'] !== 'string') return null;
+  return { latest: state as Latest, running: state['ended'] === undefined ? holder(join(stateFolder(env), BENCH_LOCK)) : null };
+}
+
+// Each bench run with its lines, the newest first; the latest one also before its first try.
+function recorded(env: Env, now: number): { summary: Summary; lines: Run[] }[] {
+  const last = latest(env);
+  const byStart = Map.groupBy(benchLines(env).filter((r) => typeof r.started === 'string'), (r) => r.started);
+  if (last !== null && !byStart.has(last.latest.started)) byStart.set(last.latest.started, []);
+  return [...byStart].toSorted(([a], [b]) => b.localeCompare(a)).map(([started, lines]) => {
+    const own = last?.latest.started === started ? last : null, first = lines[0];
+    const running = own !== null && own.running !== null, planned = first?.planned ?? null;
+    const ended = running ? null : own?.latest.ended ?? lines.at(-1)?.at ?? null;
+    const stopped = own?.latest.stopped ?? null, row = rowsOf(lines);
+    const costs = lines.map(usdOf);
+    return { lines, summary: {
+      run: idOf(started), suite: first?.suite ?? own!.latest.suite, repo: first?.repo ?? null, started, ended,
+      state: running ? 'running' : stopped !== null || planned === null || lines.length < planned ? 'stopped' : 'done', stopped,
+      setups: [...new Set(lines.map(row))], tasks: new Set((first?.cells ?? lines).map((c) => c.task)).size, planned, tries: lines.length, solved: lines.filter((r) => counts(r) && r.solved).length,
+      ms: Math.max(0, (ended === null ? now : Date.parse(ended)) - Date.parse(started)), tokens: lines.reduce((n, r) => n + tokensOf(r), 0),
+      usd: !costs.length || costs.includes(null) ? null : costs.reduce<number>((n, c) => n + c!, 0),
+    } };
+  });
+}
+
+// Every bench run, the newest first: the document of bench runs --json.
+export const runsOf = (env: Env, now = Date.now()): { runs: Summary[] } => ({ runs: recorded(env, now).map((r) => r.summary) });
+
+// A try with each of its measures, null for one that was not read. setup: its configuration as the report names it. uncounted: why it
+// counts for no configuration, null for one that counts.
+function tryOf(r: Run, at: number, setup: string, owner: Owner) {
+  const state = stateOf(r);
+  return {
+    try: at + 1, trial: r.trial ?? null, at: r.at, task: r.task, heading: r.heading ?? null, risk: r.risk ?? null, size: r.size ?? null, language: r.language ?? null, setup, repetition: r.run,
+    state, uncounted: r.contaminated ? 'contaminated' as const : state === 'limit' || state === 'failed' ? state : null, error: r.error,
+    score: scoreOf(r, owner), checks: r.checks.length ? { passed: r.checks.filter((c) => c === 0).length, total: r.checks.length } : null, olderBroken: brokenOf(r), findings: severitiesOf(r),
+    ms: r.wallMs, workingMs: r.waitMs === undefined ? null : r.wallMs - r.waitMs, waitingMs: r.waitMs ?? null, tokens: tokensOf(r), usd: usdOf(r),
+    questions: r.questions ?? null, fixRounds: r.rounds ?? null, repeats: r.repeats ?? null, refused: r.refused ?? null,
+    files: r.scope?.files ?? null, added: r.scope?.added ?? null, removed: r.scope?.removed ?? null,
+  };
+}
+type Try = ReturnType<typeof tryOf>;
+
+// One bench run in full: the document of bench show <run> --json. parts holds the measures of all its tries, then per risk class, size
+// and language; judge how often the judge's score is the owner's, over the tries of every run.
+export type Shown = { run: Summary; setups: { setup: string; configuration: Configuration; models: string[]; reviewModels: string[]; cedarloom: string | null; agentVersions: string[] }[]; parts: Part[]; judge: Agreement; tries: Try[] };
+// One try in full: the document of bench show <run> <try> --json. kept says whether its folder is there; output, changes and log are its checks'
+// output, its final diff and its transcript from there, each with every secret of a known shape redacted.
+export type ShownTry = { run: Summary; try: Try & { configuration: Configuration; settings: Record<string, unknown> | null; models: string[]; reviewModels: string[]; cedarloom: string | null; agentVersion: string | null; defects: { severity: string; text: string }[] | null; judge: { score: number; reason: string; by: string } | null; statuses: (number | null)[]; spend: { agent: string; model: string; tokens: Run['tokens']; usd: number | null }[] | null; kept: 'kept' | 'deleted' | 'never'; folder: string | null; output: string | null; changes: string | null; log: string | null } };
+
+const found = (env: Env, id: string, now: number) => {
+  const run = recorded(env, now).find((r) => r.summary.run === id);
+  if (run === undefined) throw new Error(`no bench run ${escaped(id)}: cedarloom bench runs lists them`);
+  return run;
+};
+const distinct = (lists: (string[] | undefined)[]) => [...new Set(lists.flatMap((l) => l ?? []))].toSorted();
+
+export function showRun(env: Env, id: string, owner: Owner, now = Date.now()): Shown {
+  const { summary, lines } = found(env, id, now), row = rowsOf(lines);
+  return {
+    run: summary,
+    setups: [...Map.groupBy(lines, row)].map(([setup, own]) => ({ setup, configuration: own[0]!.configuration, models: distinct(own.map((r) => r.models)), reviewModels: distinct(own.map((r) => r.reviewModels)), cedarloom: own[0]!.plugin?.version ?? null, agentVersions: distinct(own.map((r) => (r.agentVersion ? [r.agentVersion] : []))) })),
+    parts: partsOf(lines, owner), judge: agreementOf(benchLines(env), owner), tries: lines.map((r, i) => tryOf(r, i, row(r), owner)),
+  };
+}
+
+export function showTry(env: Env, id: string, n: number, owner: Owner, now = Date.now()): ShownTry {
+  const { summary, lines } = found(env, id, now), r = lines[n - 1];
+  if (r === undefined) throw new Error(`the bench run ${id} has no try ${n}: it holds ${lines.length}`);
+  const folder = r.trial === undefined ? null : join(trialsOf(env, r.suite), r.trial), kept = folder === null ? 'never' : existsSync(folder) ? 'kept' : 'deleted';
+  const text = (name: string) => { try { return kept === 'kept' ? redact(readFileSync(join(folder!, name), 'utf8')) : null; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; } };
+  return { run: summary, try: { ...tryOf(r, n - 1, rowsOf(lines)(r), owner), configuration: r.configuration, settings: r.settings ?? null, models: r.models ?? [], reviewModels: r.reviewModels ?? [], cedarloom: r.plugin?.version ?? null, agentVersion: r.agentVersion ?? null, defects: r.defects ?? null, judge: r.judge ?? null, statuses: r.checks, spend: r.spend ?? null, kept, folder: kept === 'kept' ? folder : null, output: text('checks.txt'), changes: text('diff.patch'), log: text('transcript.txt') } };
+}
+
+const minutes = (ms: number) => shown(ms, 'ms');
+const scored = (score: Score | null) => (score === null ? 'not scored' : `${score.value.toFixed(2)} by ${score.by === 'owner' ? 'you' : score.by === 'judge' ? 'the judge' : 'its checks'}${score.reason === null ? '' : `: ${escaped(score.reason)}`}`);
+const summaryLine = (s: Summary) => `${s.state}${s.stopped === null ? '' : ` (${escaped(s.stopped)})`}, ${s.solved} of ${s.tries} tries solved${s.planned === null ? '' : `, ${s.planned} planned`}, ${minutes(s.ms)}, ${s.tokens} tokens, ${shown(s.usd, 'usd')}`;
+
+export function runsLines({ runs }: ReturnType<typeof runsOf>): string[] {
+  if (!runs.length) return ['no bench run is recorded'];
+  return table([['RUN', 'SUITE', 'STATE', 'SETUPS', 'SOLVED', 'TRIES', 'TIME', 'TOKENS', 'COST'], ...runs.map((s) => [s.run, escaped(s.suite), s.state, String(s.setups.length), String(s.solved), `${s.tries}/${s.planned ?? '-'}`, minutes(s.ms), String(s.tokens), shown(s.usd, 'usd')])]);
+}
+
+export function showLines({ run, parts, judge, tries }: Shown): string[] {
+  return [
+    `${escaped(run.suite)} ${run.run}: ${summaryLine(run)}`, '',
+    ...partLines(parts.filter((p) => p.by === 'all')),
+    ...table([['TRY', 'TASK', 'SETUP', 'STATE', 'SCORE', 'TIME', 'TOKENS', 'COST'], ...tries.map((t) => [String(t.try), escaped(t.heading === null ? t.task : `${t.task} ${t.heading}`), t.setup, `${t.state}${t.uncounted === null ? '' : t.uncounted === 'contaminated' ? ', not counted: contaminated' : ', not counted'}`, t.score === null ? 'not scored' : t.score.value.toFixed(2), minutes(t.ms), String(t.tokens), shown(t.usd, 'usd')])]),
+    ...agreementLines(judge),
+  ];
+}
+
+const LOG_LINES = 100;
+export function tryLines({ run, try: t }: ShownTry): string[] {
+  const n = (v: number | null) => (v === null ? '-' : String(v));
+  const block = (title: string, text: string | null) => (text === null ? [] : ['', `${title}:`, ...text.trimEnd().split('\n').map((l) => escaped(l))]);
+  const log = t.log?.trimEnd().split('\n') ?? [];
+  return [
+    `${escaped(run.suite)} ${run.run} try ${t.try}: ${escaped(t.task)}${t.heading === null ? '' : ` ${escaped(t.heading)}`}`,
+    `setup: ${labelOf(t.configuration)}${t.models.length ? `, on ${t.models.join(' and ')}` : ''}${t.reviewModels.length ? `, reviewed by ${t.reviewModels.join(' and ')}` : ''}, CedarLoom ${t.cedarloom ?? '-'}, agent ${t.agentVersion ?? '-'}`,
+    `result: ${t.state}${t.error === null ? '' : `, ${escaped(t.error)}`}${t.uncounted === null ? '' : `; not counted: ${{ contaminated: 'the worker may have read the answer', limit: 'its usage limit or sign-in ended it', failed: 'the bench could not run or read it' }[t.uncounted]}`}`,
+    `score: ${scored(t.score)}`,
+    `checks: ${t.checks === null ? '-' : `${t.checks.passed} of ${t.checks.total} passed`}, older ones broken ${n(t.olderBroken)}`,
+    `findings: ${t.findings === null ? '-' : `${t.findings.blocking} blocking, ${t.findings.important} important, ${t.findings.minor} minor`}`,
+    ...(t.defects ?? []).map((d) => `  ${d.severity}: ${escaped(d.text)}`),
+    `time: ${minutes(t.ms)}, working ${shown(t.workingMs, 'ms')}, waiting ${shown(t.waitingMs, 'ms')}`,
+    `cost: ${t.tokens} tokens, ${shown(t.usd, 'usd')}`,
+    `questions ${n(t.questions)}, fix rounds ${n(t.fixRounds)}, repeated calls ${n(t.repeats)}, refused calls ${n(t.refused)}`,
+    `changes: ${t.files === null ? '-' : `${t.files} files, +${t.added} -${t.removed}`}`,
+    ...(t.kept === 'kept' ? [`folder: ${t.folder}`] : [`its output, changes and log were ${t.kept === 'deleted' ? 'deleted' : 'not kept'}`]),
+    ...block('check output', t.output), ...block('changes', t.changes),
+    ...block(log.length > LOG_LINES ? `log, its last ${LOG_LINES} of ${log.length} lines` : 'log', t.log === null ? null : log.slice(-LOG_LINES).join('\n')),
+  ];
+}
+
+// Stops the running bench run: its process ends its current try, which it does not record, and keeps those that finished.
+export function stop(env: Env): string {
+  const last = latest(env);
+  if (last === null || last.running === null) throw new Error('no bench run is running');
+  process.kill(last.running, 'SIGTERM');
+  return `the bench run ${idOf(last.latest.started)} stops; its finished tries stay`;
+}
