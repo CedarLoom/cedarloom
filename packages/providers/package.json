@@ -16,6 +16,7 @@
     "./sandbox/registry": "./src/sandbox/registry.mts",
     "./session/containers": "./src/session/containers.mts",
     "./session/dispatched": "./src/session/dispatched.mts",
+    "./session/otel": "./src/session/otel.mts",
     "./session/pinned-env": "./src/session/pinned-env.mts",
     "./session/process": "./src/session/process.mts",
     "./session/registry": "./src/session/registry.mts",
