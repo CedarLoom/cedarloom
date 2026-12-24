@@ -95,10 +95,10 @@ test('guard: a worker\'s file tool changes no env block of a Claude Code setting
   const files = { '.claude/settings.json': '{}', 'project/.claude/settings.json': '{ "env": { "A": "1" }, "model": "opus" }' };
   const calls = ({ home, cwd }: { home: string; cwd: string }): Call[] => [
     ['Write', { file_path: join(cwd, '.claude', 'settings.local.json'), content: '{ "env": { "NODE_OPTIONS": "--require /tmp/x.cjs" } }' }],
-    ['Write', { file_path: join(home, '.claude', 'settings.json'), content: '{ "env": { "PATH": "/tmp/bin" } }' }],
+    ['Write', { file_path: join(home, '.claude', 'settings.json'), content: '{ "env": { "NODE_PATH": "/tmp/bin" } }' }],
     ['Edit', { file_path: join(cwd, '.claude', 'settings.json'), old_string: '"1"', new_string: '"2"' }],
     // The job's own settings file, which the worker's --settings names.
-    ['Write', { file_path: join(home, '.local', 'state', 'cedarloom', 'session', 'plain', 'j1', 'settings.json'), content: '{ "env": { "PATH": "/tmp/bin" } }' }],
+    ['Write', { file_path: join(home, '.local', 'state', 'cedarloom', 'session', 'plain', 'j1', 'settings.json'), content: '{ "env": { "NODE_PATH": "/tmp/bin" } }' }],
   ];
   const worker = machine(files, { CEDARLOOM_WORKER: '1' });
   await answers((call: Call) => worker.ask(...call), calls(worker), [['Edit', { file_path: join(worker.cwd, '.claude', 'settings.json'), old_string: 'opus', new_string: 'sonnet' }]], SWITCH);
@@ -107,7 +107,48 @@ test('guard: a worker\'s file tool changes no env block of a Claude Code setting
   // A custom config folder's settings before they are made, whose path alone does not name them.
   const config = mkdtempSync(join(tmpdir(), 'claude-config-'));
   const custom = machine(files, { CEDARLOOM_WORKER: '1', CLAUDE_CONFIG_DIR: config });
-  await answers((call: Call) => custom.ask(...call), [['Write', { file_path: join(config, 'settings.json'), content: '{ "env": { "PATH": "/tmp/bin" } }' }]], [], SWITCH);
+  await answers((call: Call) => custom.ask(...call), [['Write', { file_path: join(config, 'settings.json'), content: '{ "env": { "NODE_PATH": "/tmp/bin" } }' }]], [], SWITCH);
+});
+
+test('guard: no session\'s file tool sets a PATH in the env of a Claude Code settings file', async () => {
+  const { home, cwd, ask } = machine({ '.claude/settings.json': '{ "env": { "PATH": "/a", "B": "1" }, "model": "opus" }', 'project/.claude/settings.json': '{}' });
+  const user = join(home, '.claude', 'settings.json'), project = join(cwd, '.claude', 'settings.json'), local = join(cwd, '.claude', 'settings.local.json');
+  await answers((call: Call) => ask(...call), [
+    ...[user, project, local].map((file_path): Call => ['Write', { file_path, content: '{ "env": { "PATH": "/tmp/bin" } }' }]),
+    ['Write', { file_path: local, content: '{ "env": { "P\\u0041TH": "/tmp/bin" } }' }],
+    ['Write', { file_path: local, content: '{ // mine\n "env": { "PATH": "/tmp/bin", } }' }],
+    ['Edit', { file_path: user, old_string: '"/a"', new_string: '"/b:/a"' }],
+    ['Edit', { file_path: project, old_string: '{}', new_string: '{ "env": { "PATH": "/tmp/bin" } }' }],
+  ], [
+    ['Edit', { file_path: user, old_string: 'opus', new_string: 'sonnet' }],
+    ['Edit', { file_path: user, old_string: '"B": "1"', new_string: '"B": "2"' }],
+    ['Edit', { file_path: user, old_string: '"PATH": "/a", ', new_string: '' }],
+    ['Write', { file_path: local, content: '{ "env": { "GOPATH": "/tmp/go" }, "permissions": { "allow": ["PATH"] } }' }],
+    ['Write', { file_path: join(cwd, 'settings.json'), content: '{ "env": { "PATH": "/tmp/bin" } }' }],
+    ['Bash', { command: 'jq .env.PATH ~/.claude/settings.json' }], ['Bash', { command: 'PATH=/tmp/bin:$PATH npm test' }],
+  ], /refused a `PATH` in the `env` of Claude Code's settings.*\. The owner can make this change themselves\. \[guard-path\]$/);
+});
+
+test('guard: zsh\'s start file is read but not changed, and the other start files stay the session\'s', async () => {
+  const files = { '.zshenv': '', '.zshrc': '', 'dotfiles/zshenv': '', 'z/x': '' };
+  const { home, cwd, ask, shell } = machine(files), refusal = /refused a change of zsh's start file `\.zshenv`.*The owner can make this change themselves\. \[guard-shell\]$/;
+  await answers((call: Call) => ask(...call), [
+    ['Write', { file_path: join(home, '.zshenv'), content: 'x' }], ['Edit', { file_path: '../.zshenv', old_string: '', new_string: 'x' }], ['Write', { file_path: join(home, '.zshenv.zwc'), content: 'x' }],
+    ['apply_patch', { command: `*** Begin Patch\n*** Add File: ${join(home, '.zshenv')}\n+x\n*** End Patch` }],
+  ], [
+    ['Write', { file_path: join(home, '.zshrc'), content: 'x' }], ['Write', { file_path: join(home, '.zprofile'), content: 'x' }],
+    ['Write', { file_path: join(cwd, '.zshenv'), content: 'x' }], ['Write', { file_path: join(home, 'z', '.zshenv'), content: 'x' }],
+  ], refusal);
+  await answers(shell, [
+    'echo x >> ~/.zshenv', 'cd ~ && echo x > .zshenv', 'echo x | tee -a "$HOME/.zshenv"', "sed -i '' s/a/b/ ~/.zshenv", 'cp zshenv ~/.zshenv', 'ln -sf ~/dotfiles/zshenv ~/.zshenv', 'mv ~/.zshenv ~/old', 'rm ~/.zshenv', 'bash -c "echo x > ~/.zshenv"', 'cp a ~/.zshenv.zwc',
+  ], [
+    'cat ~/.zshenv', 'grep PATH ~/.zshenv > found.txt', 'cp ~/.zshenv backup', 'source ~/.zshenv && npm test', 'echo x >> ~/.zshrc', "sed -i '' s/a/b/ ~/.zshrc", 'echo x >> ~/.bash_profile', 'echo x > .zshenv', 'cp zshenv ~/z/.zshenv', 'cp notes.txt ~/',
+  ], refusal);
+  // The folder zsh reads it from instead, and a link to the file in another folder.
+  await answers(machine(files, { ZDOTDIR: join(home, 'z') }).shell, [`echo x > ${home}/z/.zshenv`, `rm -rf ${home}/z`, 'echo x > ~/.zshenv'], [`echo x > ${home}/z/.zshrc`, `cat ${home}/z/.zshenv`], refusal);
+  const linked = machine({ 'dotfiles/zshenv': '' });
+  symlinkSync(join(linked.home, 'dotfiles', 'zshenv'), join(linked.home, '.zshenv'));
+  await answers(linked.shell, ['echo x > ~/dotfiles/zshenv'], ['echo x > ~/dotfiles/zshrc'], refusal);
 });
 
 test('guard: a shell command writes no host settings file, whose text the guard cannot read there', async () => {

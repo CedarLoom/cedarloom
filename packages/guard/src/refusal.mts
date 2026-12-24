@@ -66,7 +66,8 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   const keys = disk();
   const owned = namesOwnerFile(command, calls, redirects, cwd, env, keys);
   if (owned && (writes || calls.some((words) => !reads(words)))) return stop(owned, command);
-  if (switchedByShell(command, calls, written, cwd, env, keys)) return stop('guard-switch', command);
+  const switched = switchedByShell(command, calls, written, cwd, env, keys);
+  if (switched) return stop(switched, command);
   for (const [n, words] of calls.entries()) {
     const judge = judgeOf(marked[n]!);
     const held: BodyEdit[] = [];

@@ -1,12 +1,14 @@
 // Whether a call turns CedarLoom's hooks or plugin off on its host, now or in the next session: a host's own command or option, a session
 // started with another config, a write of the installed plugin, or a host settings file. A file tool's write of settings is judged by
-// what it changes, as the guard reads its text; a shell command's is refused, as its text may come from anywhere.
+// what it changes, as the guard reads its text; a shell command's is refused, as its text may come from anywhere. So is a change of what
+// the guard's hook starts from: PATH in Claude Code's settings and zsh's start file.
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { AGENTS, type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { ownerFiles, ownerFolders } from '@cedarloom/shared/state';
 import { diskFold } from '@cedarloom/shared/fold';
 import { fill, program, shown } from '@cedarloom/config/guard-names';
+import type { RuleId } from '@cedarloom/config/guard-rules';
 import { above, cdTarget, commandFolders, expand, from, home, identity, isFolder, keepsFolder, type Keys, lostFolder, patchFiles, places, readings, toolPath, whole, writeTargets } from './owner-files.mts';
 
 const SWITCHES = AGENTS.map((agent) => HOSTS[agent].switches);
@@ -25,6 +27,9 @@ function linked(env: NodeJS.ProcessEnv, keys: Keys): (path: string) => boolean {
   const links = plugins(env).filter(link).flatMap((path) => entry(path, keys));
   return (path) => links.length > 0 && (entry(path, keys).some((key) => links.includes(key)) || keys(path).some((key) => links.some((l) => l.startsWith(`${key}/`))));
 }
+// What zsh reads before each command it is given, its compiled form too: Codex starts its hooks through the user's shell, and no other start
+// file of zsh, bash or fish ends a hook there.
+const startFiles = (env: NodeJS.ProcessEnv) => [home(env), env['ZDOTDIR'] || home(env)].flatMap((folder) => ['.zshenv', '.zshenv.zwc'].map((name) => join(folder, name)));
 // A host settings file of any project by its name, Claude Code's alone, and the folders that hold them.
 const named = (files: string[]) => new RegExp(`\\/(?:${files.join('|')})$`);
 const CLAUDE_SETTINGS = named(HOSTS.claude.switches.project);
@@ -131,26 +136,31 @@ function change(input: Record<string, unknown>, path: string, cwd: string, env: 
   return [before, after];
 }
 
-// The env block of a Claude Code settings text as its reader takes it: none past a byte order mark that is no JSON.
-const envBlock = (text: string) => {
-  try { return JSON.stringify((JSON.parse(text.replace(/^\uFEFF/, '')) as { env?: unknown } | null)?.env); } catch { return undefined; }
-};
+// The env block of a Claude Code settings text, also behind a byte order mark: undefined where the text is no JSON.
+const envOf = (text: string) => (json(text.replace(/^\uFEFF/, '')) as { env?: Record<string, unknown> | null } | null | undefined)?.env;
+const envBlock = (text: string) => JSON.stringify(envOf(text));
+const pathIn = (text: string) => envOf(text)?.['PATH'];
 
-/** Whether a file tool's call writes the installed plugin, or turns the hooks or the plugin off in a host settings file; in a worker
- * CedarLoom started (CEDARLOOM_WORKER), also whether it changes the env block of a Claude Code settings file, which would reach its
- * own hooks. */
-export function switchedByFile(toolName: unknown, input: Record<string, unknown>, cwd: string, env: NodeJS.ProcessEnv, keys: Keys): boolean {
-  const [user, plugin] = [settings(env, keys), installed(env, keys)];
+/** The rule of a file tool's call that writes the installed plugin or zsh's start file, or that turns the hooks or the plugin off or sets a
+ * PATH in a host settings file; in a worker CedarLoom started (CEDARLOOM_WORKER), also of one that changes the env block of a Claude Code
+ * settings file, which would reach its own hooks. Null for any other. */
+export function switchedByFile(toolName: unknown, input: Record<string, unknown>, cwd: string, env: NodeJS.ProcessEnv, keys: Keys): RuleId | null {
+  const [user, plugin, zsh] = [settings(env, keys), installed(env, keys), identity(startFiles(env), [], keys)];
   // The user's Claude Code settings also before they are made: a custom config folder's path alone does not name them.
   const claudeUser = identity(HOSTS.claude.switches.settings(env), [], keys);
-  return writeTargets(toolName, input).map((target) => toolPath(target, cwd, env)).some((path) => {
-    if (plugin.is(path)) return true;
-    if (!user.is(path) && !claudeUser.is(path) && !projectSettings(path)) return false;
+  const ruleOf = (path: string): RuleId | null => {
+    if (plugin.is(path)) return 'guard-switch';
+    if (zsh.is(path)) return 'guard-shell';
+    if (!user.is(path) && !claudeUser.is(path) && !projectSettings(path)) return null;
     const changed = change(input, path, cwd, env);
-    if (changed === null || turnsOff(...changed)) return true;
+    if (changed === null || turnsOff(...changed)) return 'guard-switch';
     const claude = claudeUser.is(path) || [resolve(path), whole(path)].some((p) => CLAUDE_SETTINGS.test(diskFold(p)));
-    return Boolean(env['CEDARLOOM_WORKER']) && claude && envBlock(changed[0]) !== envBlock(changed[1]);
-  });
+    if (!claude) return null;
+    if (env['CEDARLOOM_WORKER'] && envBlock(changed[0]) !== envBlock(changed[1])) return 'guard-switch';
+    const [was, is] = changed.map(pathIn);
+    return is !== undefined && is !== was ? 'guard-path' : null;
+  };
+  return writeTargets(toolName, input).map((target) => ruleOf(toolPath(target, cwd, env))).find((rule) => rule !== null) ?? null;
 }
 
 const hostOf = (name: string): Agent | undefined => AGENTS.find((agent) => agent === name || HOSTS[agent].program === name || HOSTS[agent].switches.packages.includes(name));
@@ -238,8 +248,8 @@ function startedWith(path: string, calls: string[][], command: string, start: st
   return lost ? [] : folders.map((folder) => read(from(folder, file))).filter(Boolean);
 }
 
-/** Whether a shell command turns the hooks or the plugin off: a host's command, or a write of its settings or of the installed plugin. written: the targets its redirects write. */
-export function switchedByShell(command: string, calls: string[][], written: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys): boolean {
+/** The rule of a shell command that turns the hooks or the plugin off, by a host's command or a write of its settings or of the installed plugin, or that changes zsh's start file; null for any other. written: the targets its redirects write. */
+export function switchedByShell(command: string, calls: string[][], written: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys): RuleId | null {
   const elsewhere = OTHER_CONFIG.test(command), bare = STARTS_BARE.test(command), start = resolve(home(env), expand(cwd, env));
   let other: boolean | undefined;
   for (const [name = '', ...rest] of calls) {
@@ -250,23 +260,25 @@ export function switchedByShell(command: string, calls: string[][], written: str
     const copilot = run === 'gh' ? after(args, 'copilot') : undefined;
     if (copilot) { run = 'copilot'; args = copilot; }
     const host = hostOf(run);
-    if ((host || fill(name)) && pluginOff(args)) return true;
-    if (host && (elsewhere || bare || (other ??= otherNode(command, calls, start, env)) || HOST_OFF[host](args, (path) => startedWith(path, calls, command, start, env)))) return true;
+    if ((host || fill(name)) && pluginOff(args)) return 'guard-switch';
+    if (host && (elsewhere || bare || (other ??= otherNode(command, calls, start, env)) || HOST_OFF[host](args, (path) => startedWith(path, calls, command, start, env)))) return 'guard-switch';
     // A watcher started with another config merges by that one.
-    if (elsewhere && run === 'cedarloom' && ['start', 'poll'].includes(args[0] ?? '')) return true;
+    if (elsewhere && run === 'cedarloom' && ['start', 'poll'].includes(args[0] ?? '')) return 'guard-switch';
   }
-  const reads = readings(command, calls, written, start, env, () => [...above([...settingsFiles(env), ...lists(env), ...plugins(env), ...ownerFiles(env), ...ownerFolders(env)]), ...PROJECT_FOLDERS]);
+  const reads = readings(command, calls, written, start, env, () => [...above([...settingsFiles(env), ...lists(env), ...plugins(env), ...ownerFiles(env), ...ownerFolders(env), ...startFiles(env)]), ...PROJECT_FOLDERS]);
   const [user, plugin, isLinked] = [settings(env, keys), installed(env, keys), linked(env, keys)];
   // A shell that keeps its folder stays out of the folders whose every file is guarded, where any later name is one of them.
   if (keepsFolder(env)) {
     const owned = identity([], ownerFolders(env), keys);
-    if (reads.some(({ folders }) => folders.some((folder) => folder !== start && (plugin.is(folder) || owned.is(folder))))) return true;
+    if (reads.some(({ folders }) => folders.some((folder) => folder !== start && (plugin.is(folder) || owned.is(folder))))) return 'guard-switch';
   }
   const moved = reads.flatMap(({ calls: ones, folders }) => ones.map((call) => places(call, folders, env)));
   const gone = moved.flatMap((m) => m.gone), made = [...moved.flatMap((m) => m.made), ...reads.flatMap(({ targets, folders }) => targets.flatMap((r) => folders.map((folder) => from(folder, expand(shown(r), env)))))];
-  return [...gone, ...made].some((path) => plugin.is(path) || plugin.holds(path) || user.holds(path))
+  const off = [...gone, ...made].some((path) => plugin.is(path) || plugin.holds(path) || user.holds(path))
     // Behind a / the link is followed, into the checkout.
     || [...gone, ...made.filter((path) => !path.endsWith('/'))].some(isLinked)
     || made.some((path) => user.is(path) || projectSettings(path))
     || gone.some((path) => (user.is(path) || projectSettings(path)) && turnsOff(read(path), ''));
+  const zsh = identity(startFiles(env), [], keys);
+  return off ? 'guard-switch' : [...gone, ...made].some((path) => zsh.is(path) || zsh.holds(path)) ? 'guard-shell' : null;
 }
