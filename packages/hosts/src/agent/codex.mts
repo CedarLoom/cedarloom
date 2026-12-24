@@ -3,7 +3,8 @@
 // takes `codex-auth list --json --skip-api`, else the signed-in account through `codex app-server`. The model list is the app
 // server's model/list, hidden models included, page by page; the server answers only while its stdin stays open.
 // Whether Codex runs every CedarLoom hook: the plugin's hooks are on and trusted for its folder as it is now. Orca starts Codex
-// without --dangerously-bypass-hook-trust, and Codex skips an untrusted hook and runs the tool call anyway, the guard's too:
+// without --dangerously-bypass-hook-trust, and Codex runs no untrusted hook, the guard's neither: it runs the tool call anyway or, from
+// 0.164.0 where the plugin's files changed since they were trusted, refuses it:
 // its start refuses a Codex worker unless this holds. The plain and terminal providers start Codex with that flag, which runs every
 // enabled hook without stored trust: they refuse a Codex worker only while the hooks are off. `cedarloom config compare` runs this
 // script for its hooks row.
@@ -171,7 +172,7 @@ const shortAnswers = () => { const s = startShortAnswers('codex'); return s === 
 const flags = ({ mode, model, effort }: Worker) => [
   // auto: Codex's auto-reviewer answers approvals in the workspace-write sandbox, with the network a push and gh need.
   ...(mode === 'auto' ? ['--approve-for-me', '-c', 'sandbox_workspace_write.network_access=true'] : mode === 'bypassPermissions' ? ['--dangerously-bypass-approvals-and-sandbox'] : []),
-  // Codex skips an enabled plugin hook once its plugin's files changed since the user last trusted it, the guard too, and runs the call anyway.
+  // Codex does not run an enabled plugin hook once its plugin's files changed since the user last trusted it, the guard's neither.
   '--dangerously-bypass-hook-trust',
   ...(model === undefined ? [] : ['-m', model]), ...(effort === undefined ? [] : ['-c', `model_reasoning_effort="${effort}"`]), ...shortAnswers(),
 ];
