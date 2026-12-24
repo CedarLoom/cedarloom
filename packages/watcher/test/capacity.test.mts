@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { admit, capacity, cpuBusy, endContainers, estimate, followUpThrottle, idleJobs, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE, type HostConfig, type Machine, type Readings, type Sample } from '../src/capacity.mts';
+import { admit, capacity, cpuBusy, endContainers, estimate, followUpThrottle, idleJobs, measure, parseHost, parsePs, parseSysctl, parseVmStat, pollUsage, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE, type HostConfig, type Machine, type Readings, type Sample } from '../src/capacity.mts';
 import type { Candidate, Job } from '../src/common.mts';
+import { pastReadings } from '../src/day-readings.mts';
 import { throttleFollowUps } from '../src/poll/machine-checks.mts';
 import { readAccount } from '@cedarloom/providers/accounts/run';
 import type { Usage } from '@cedarloom/config/account-usage';
@@ -28,7 +29,7 @@ test('host capacity: little available memory starts fewer workers, plenty starts
   assert.equal(decide({ machine: machine({ available: 1.5 * GiB }) }).limit, 1);
   assert.deepEqual([decide({ machine: machine({ available: 40 * GiB }) }).limit, decide({ machine: machine({ available: 40 * GiB }) }).limitedBy], [8, 'ceiling']);
   assert.equal(decide({ machine: machine({ available: 40 * GiB }), config: { ...CONFIG, maxWorkers: 3 } }).limit, 3);
-  assert.equal(decide({ machine: machine({ available: 400 * GiB, total: 400 * GiB, cores: 128, load: 0 }) }).limit, 64);
+  assert.equal(decide({ machine: machine({ available: 400 * GiB, total: 400 * GiB, cores: 256, load: 0 }) }).limit, 128);
 });
 
 test('host capacity: memory exactly at the reserve plus the estimate admits one more, a byte less none', () => {
@@ -87,7 +88,7 @@ test('host capacity: host.json is optional, and an unknown setting or a bad valu
     maxWorkers: 4, reservePct: 15, compressorPct: 20, hardCompressorPct: 30, minFreeMiB: 256, hardMinFreeMiB: 64, holdCpuPct: 70, hardCpuPct: 100, holdLoadPerCore: 1.5, hardLoadPerCore: 3, containerIdleMinutes: 15, usage: false,
   });
   for (const text of [
-    '', '[]', '{"maxWorker": 4}', '{"maxWorkers": 0}', '{"maxWorkers": 65}', '{"maxWorkers": "2"}',
+    '', '[]', '{"maxWorker": 4}', '{"maxWorkers": 0}', '{"maxWorkers": 129}', '{"maxWorkers": "2"}',
     '{"memory": {"reservePct": 95}}', '{"memory": {"compressorPct": 0}}', '{"memory": {"compressorPct": 40, "hardCompressorPct": 35}}',
     '{"memory": {"minFreeMiB": 128, "hardMinFreeMiB": 256}}', '{"load": {"holdPerCore": 3, "hardPerCore": 2}}', '{"load": {"holdPerCore": 0}}',
     '{"cpu": {"holdPct": 9}}', '{"cpu": {"hardPct": 101}}', '{"cpu": {"holdPct": 90, "hardPct": 80}}', '{"cpu": {"holdPct": 85.5}}', '{"containers": {"idleMinutes": 0}}',
@@ -265,7 +266,7 @@ test('host capacity: a reading that fails or cannot be read allows at most 2, an
     assert.equal(check(folder({ 'worker-memory.json': SAMPLED }), read, 1).limit, 2);
     assert.equal(check(folder({ 'worker-memory.json': SAMPLED, 'host.json': { maxWorkers: 1 } }), read, 0).limit, 1);
   }
-  assert.equal(check(folder({ 'host.json': '{"maxWorkers": 70}' }), reader({ room: 5 })).limit, 0);
+  assert.equal(check(folder({ 'host.json': '{"maxWorkers": 129}' }), reader({ room: 5 })).limit, 0);
   const unreadable = folder();
   mkdirSync(join(unreadable, 'host.json'));
   assert.equal(check(unreadable, reader({ room: 5 })).limit, 0);
@@ -331,6 +332,22 @@ test('host capacity: each agent\'s usage sample counts that agent\'s workers', (
   capacity({ folder: dir, working: 3, byAgent: { claude: 1, codex: 2 }, lines: LINES, diskFloor: GiB, candidates: [OPUS, codex], jobs: [] }, measure(dir, ['claude', 'codex'], read));
   const saved = JSON.parse(readFileSync(join(dir, 'usage-samples.json'), 'utf8'));
   assert.deepEqual([saved.claude.reading.working, saved.codex.reading.working], [1, 2]);
+});
+
+test('usage readings: with no start asking, each poll keeps a reading ten minutes after the last one, for the chart of the last day', () => {
+  const dir = folder(), start = Date.parse('2026-12-14T08:00:00.000Z');
+  const asked: Agent[][] = [];
+  // Antigravity's reader gives no agent windows, so it never has a kept reading and is not asked at each poll for it.
+  const poll = (minutes: number, pct: number) => pollUsage(dir, ['claude', 'antigravity'], { claude: 1 }, (agents) => {
+    asked.push(agents);
+    return [{ agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [account('claude', 'someone@example.com', pct)] }, { agent: 'antigravity', reader: 'agy usage', state: 'unknown', why: 'none' }];
+  }, start + minutes * 60_000);
+  for (const [minutes, pct] of [[0, 10], [3, 11], [9, 12], [12, 20]] as const) assert.deepEqual(poll(minutes, pct), []);
+  assert.deepEqual(asked, [['claude', 'antigravity'], ['claude', 'antigravity']]);
+  assert.deepEqual(pastReadings(join(dir, 'usage.jsonl'), '2026-12-14T00:00:00.000Z'), [
+    { agent: 'claude', at: '2026-12-14T08:00:00.000Z', fiveHour: [{ account: 1, pct: 10 }] },
+    { agent: 'claude', at: '2026-12-14T08:12:00.000Z', fiveHour: [{ account: 1, pct: 20 }] },
+  ]);
 });
 
 test('host capacity: a usage term holds the candidate agent\'s workers alone, beside the workers on other agents', () => {

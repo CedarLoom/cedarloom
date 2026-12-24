@@ -356,7 +356,7 @@ void test('config: a project key a newer plugin version brings, at any depth, is
   // An unknown key beside a wrong value of a known key: the value still refuses the file.
   for (const [project, message] of [
     [{ features: { newSwitch: true, rules: false } }, /features\.rules: a project config may only turn a feature on/],
-    [{ limits: { future: 1, maxWorkers: 0 } }, /limits\.maxWorkers: must be a whole number from 1 to 64/],
+    [{ limits: { future: 1, maxWorkers: 0 } }, /limits\.maxWorkers: must be a whole number from 1 to 128/],
     [{ models: { light: [{ ...candidate('claude', 'sonnet', 'low'), future: 1 }] } }, /models\.light\[0\]\.effort: must be one of/],
   ] as const) assert.throws(() => resolveConfig(setup({ project })), message);
 });
@@ -468,7 +468,7 @@ void test('config: merge is on only where the owner turns it on and no layer tur
     ...[[], ['/bin/sh'], ['-x'], [1]].map((run) => [{ project: { flow: { points: { gate: { before: [{ run }] } } } } }, /cedarloom\.json: flow\.points\.gate\.before\[0\]\.run: must be a list of strings, the first a program's name on PATH/]),
     [{ project: { flow: { points: { gate: { before: [{ run: ['oxlint'], files: [] }] } } } } }, /cedarloom\.json: flow\.points\.gate\.before\[0\]\.files: must be a non-empty list of git pathspecs/],
     [{ project: { merge: { allowed: true } } }, /cedarloom\.json: merge: must be true or false/],
-    [{ user: { maxWorkers: 0 } }, /maxWorkers: must be "auto" or a whole number from 1 to 64/],
+    [{ user: { maxWorkers: 0 } }, /maxWorkers: must be "auto" or a whole number from 1 to 128/],
     [{ user: { watch: { repos: { 'owner/repo': { path: 'relative/path' } } } } }, /watch\.repos\["owner\/repo"\]\.path: must be the absolute path/],
     [{ user: { watch: { repos: { 'owner/repo': '/srv/repo' } } } }, /watch\.repos\["owner\/repo"\]: must be an object/],
     [{ user: { watch: { owners: { owner: { priority: 'urgent' } } } } }, /watch\.owners\["owner"\]\.priority: must be one of high, normal, low/],
@@ -745,7 +745,7 @@ void test('config: a malformed scheduleHours, limit or label is refused', () => 
       [{ user: { watch: { owners: { acme: { maxOpenPullRequests: n } } } } }, /watch\.owners\["acme"\]\.maxOpenPullRequests: must be a whole number from 1 to 1000/],
       [{ project: { limits: { maxOpenPullRequests: n } } }, /cedarloom\.json: limits\.maxOpenPullRequests: must be a whole number from 1 to 1000/],
     ]),
-    ...[0, 65, 2.5, '3'].map((n) => [{ user: { watch: { repos: { 'owner/repo': { maxWorkers: n } } } } }, /watch\.repos\["owner\/repo"\]\.maxWorkers: must be a whole number from 1 to 64/]),
+    ...[0, 129, 2.5, '3'].map((n) => [{ user: { watch: { repos: { 'owner/repo': { maxWorkers: n } } } } }, /watch\.repos\["owner\/repo"\]\.maxWorkers: must be a whole number from 1 to 128/]),
     [{ user: { limits: { maxWorkers: 1 } } }, /limits: unknown key/],
     ...['', 'a,b', ' ready', 'ready ', '-ready', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ user: { labels: { ready: label } } }, /labels\.ready: must be a label name of 1 to 50 characters/]),
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);

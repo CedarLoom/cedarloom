@@ -285,7 +285,7 @@ From `cedarloom overview`, read again every minute: each scope's workers and ope
 
 From `cedarloom status`, read again every minute: the watcher's time down and restarts in the last 7 days, and a band of the week with its running and down stretches and a mark at each restart. A run whose log holds no end counts as running until the next one starts.
 
-From `cedarloom usage`, read again every minute: each agent's accounts with their 5-hour and 7-day use as meters, with a tick at the usage line and when the window resets, amber within `app.usageNearPoints` points of the line; then a line chart of each account's 5-hour use over the last 24 hours. `cedarloom usage` gives only the watcher's last reading, so the chart holds the readings the app took while Home or Health was open, and each line breaks where it took none for half an hour.
+From `cedarloom usage`, read again every minute: each agent's accounts with their 5-hour and 7-day use as meters, with a tick at the usage line and when the window resets, amber within `app.usageNearPoints` points of the line; then a line chart of each account's 5-hour use over the last 24 hours. The chart holds the readings the watcher took about every ten minutes, with the app open or closed, and each line breaks where it took none for half an hour.
 
 From `cedarloom measures`: the starts the watcher held in the last 7 days, by the class of their reason, most first.
 

@@ -47,6 +47,9 @@ const Confirmation = ({
           ))}
         </List>
       )}
+      {estimate.unreadable.length > 0 && (
+        <Text>{text('ui.score.unreadable', { jobs: estimate.unreadable.join(', ') })}</Text>
+      )}
       <Group gap="xs">
         <Button loading={busy} disabled={!ready} onClick={confirm}>
           {text('ui.score.confirm')}

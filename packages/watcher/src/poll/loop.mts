@@ -8,10 +8,13 @@ import { actionNotices } from '@cedarloom/guard/action-log';
 import { notice } from '@cedarloom/contracts/notify';
 import { notify } from '@cedarloom/providers/notify/registry';
 import { budget, calls } from '@cedarloom/providers/registry';
+import { accountsMap } from '@cedarloom/config/config';
+import { readAccounts } from '@cedarloom/config/provider-reads';
 import { startTime } from '@cedarloom/shared/lock';
 import { type LogLevel, rotate } from '@cedarloom/shared/log';
 import { cleanupDue, retain } from '../cleanup.mts';
 import { CLEAN_NOW, configFileOf, DIR, HOUR, isUp, log, logAt, type Memory, message, note, ownRepository, pending, POLL_STATE, readJobs, readJson, repositoryOf, RESOURCES, STOP_REASON, type Watcher, WATCHER, writeJson } from '../common.mts';
+import { pollUsage } from '../capacity.mts';
 import { prober, waker } from '../events.mts';
 import { advanceFlowRuns } from '../flow-runner.mts';
 import { heartbeat, writeNotes } from '../records/pulls.mts';
@@ -116,7 +119,7 @@ export async function run(level: LogLevel) {
     pollBegan = Date.now();
     try {
       try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); }
-      const { cfg, repos, handled, unread, scopes, machine } = cycle(memory);
+      const { cfg, repos, handled, unread, scopes, machine, workers } = cycle(memory);
       self.scopes = scopes;
       self.machine = machine;
       pollEnded();
@@ -138,6 +141,7 @@ export async function run(level: LogLevel) {
           if (gone.length) log(`cleanup: older than watch.logDays: ${gone.join(', ')}`);
         } catch (e) { log(`cleanup: records older than watch.logDays not deleted: ${message(e)}`, 'warn'); }
       }
+      for (const failed of pollUsage(DIR, cfg.agents, workers, (agents) => readAccounts(agents, accountsMap(cfg.accounts)))) log(`usage reading: ${failed}`, 'warn');
       try { rotate(DIR); } catch (e) { log(`watcher.log not rotated: ${message(e)}`, 'warn'); }
       try { pending.push(...actionNotices().map((body) => notice('new action kind', body))); } catch (e) { log(`action log: new kinds not noticed: ${message(e)}`, 'warn'); }
       try { pending.push(...guardFailures().map((body) => notice('guard failure', body))); } catch (e) { log(`guard check: ${message(e)}`, 'warn'); }

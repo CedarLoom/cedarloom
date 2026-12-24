@@ -32,7 +32,7 @@ const TaskRows = ({
 }): ReactNode => (
   <Table>
     <Table.Tbody>
-      {tasks.map(({ task, jobs, tokens, error }) => (
+      {tasks.map(({ task, jobs, unreadable, tokens, error }) => (
         <Table.Tr key={task}>
           <Table.Td>
             <Checkbox
@@ -47,7 +47,14 @@ const TaskRows = ({
               }}
             />
           </Table.Td>
-          <Table.Td>{task}</Table.Td>
+          <Table.Td>
+            {task}
+            {unreadable !== undefined && unreadable.length > 0 && (
+              <Text size="sm" c="dimmed">
+                {text('ui.score.unreadable', { jobs: unreadable.join(', ') })}
+              </Text>
+            )}
+          </Table.Td>
           <Table.Td ta="right">{error === undefined ? tokensText(tokens ?? 0) : error}</Table.Td>
           <Table.Td>
             {states[task] === undefined ? null : text('ui.score.many.state', { state: states[task] })}
@@ -122,7 +129,7 @@ const Picker = ({ client, tasks }: { client: Api; tasks: Unscored[] }): ReactNod
 };
 
 /**
- * The finished tasks without a score row, from `cedarloom score --unscored --dry-run`, in the filter's scope, each with its
+ * The finished tasks the judge has not scored, from `cedarloom score --unscored --dry-run`, in the filter's scope, each with its
  * estimated input tokens. Pick rows, or score every task shown: one `cedarloom score` call grades them, each row showing
  * whether it is scoring, scored or refused. Nothing is graded until a button is pressed.
  */

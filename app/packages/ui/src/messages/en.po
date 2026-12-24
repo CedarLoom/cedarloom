@@ -1677,7 +1677,7 @@ msgstr "{hours, plural, =0 {now} other {# h ago}}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.since"
-msgstr "The chart holds the readings this app took while Home or Health was open."
+msgstr "The chart holds the readings the watcher took while it ran, about every ten minutes."
 
 #. js-lingui-explicit-id
 msgid "ui.uptime.title"
@@ -2010,6 +2010,10 @@ msgstr "session"
 #. js-lingui-explicit-id
 msgid "ui.score.empty"
 msgstr "Nothing to grade for {task}: no due job needs scoring."
+
+#. js-lingui-explicit-id
+msgid "ui.score.unreadable"
+msgstr "Cannot be scored, as the transcript cannot be read: {jobs}"
 
 #. js-lingui-explicit-id
 msgid "ui.score.confirm"

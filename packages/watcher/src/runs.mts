@@ -10,10 +10,10 @@ import { AGENTS, type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { budget } from '@cedarloom/providers/registry';
 import { burn, parseUsageSamples } from '@cedarloom/config/account-usage';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { HARD_MAX, measure, readings as hostReadings } from './capacity.mts';
+import { measure, readings as hostReadings } from './capacity.mts';
 import { escaped } from '@cedarloom/shared/child';
 import { agentPost } from '@cedarloom/shared/thread';
-import { accountsMap, hookSettings } from '@cedarloom/config/config';
+import { accountsMap, hookSettings, MAX_WORKERS } from '@cedarloom/config/config';
 import { begun, claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
 import { diffReviewers, ofSplit, userSuite, withModel, type Suite } from './bench-suite.mts';
 import { CHILDREN, judges as judgesOf } from './judges.mts';
@@ -258,7 +258,7 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
   try { samples = parseUsageSamples(readFileSync(join(DIR, 'usage-samples.json'), 'utf8')); } catch { /* no burn measured yet */ }
   // The most build workers: maxWorkers, else host.json's, else the host's cores, as the host limit counts them.
   const max = typeof cfg.maxWorkers === 'number' ? cfg.maxWorkers : measured.config?.maxWorkers;
-  const workers = Math.min(HARD_MAX, typeof max === 'number' ? max : measured.machine?.cores ?? HARD_MAX);
+  const workers = Math.min(MAX_WORKERS, typeof max === 'number' ? max : measured.machine?.cores ?? MAX_WORKERS);
   const now = Date.now();
   const left = (agent: Agent) => leftover(measured.usage, agent, burn(samples?.[agent]?.samples ?? []), workers, cfg.usage.lines[agent], now);
   const leftByAgent = Object.fromEntries(agents.map((a) => [a, left(a)])) as Partial<Record<Agent, ReturnType<typeof left>>>;

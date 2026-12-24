@@ -51,7 +51,7 @@ A candidate whose model window is at its line on every account is skipped, and s
 
 ### Usage samples
 
-Each agent's usage sample counts the workers running on that agent. Its log line shows the room per agent and account, and the reader each came from. The check keeps each agent's last reading in `usage-samples.json` in the state folder, with the lines an account has of its own; `cedarloom usage` prints it per account, with the lines in force ([CLI](../cli/usage.md)).
+Each agent's usage sample counts the workers running on that agent. Its log line shows the room per agent and account, and the reader each came from. The check, and each poll once an agent's kept reading is ten minutes old, keeps each agent's last reading in `usage-samples.json` in the state folder, with the lines an account has of its own, and in `usage.jsonl` each kept reading of the last 24 hours; `cedarloom usage` prints it per account, with the lines in force ([CLI](../cli/usage.md)).
 
 ### Memory per start
 
