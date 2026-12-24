@@ -1757,7 +1757,7 @@ const featureDetailsOf = (bench: boolean, layer: string, alertsFix: boolean) => 
     scopes: OWNER_SCOPES,
     project: null,
     offWins: false,
-    parts: [detailPart('bench.auto', USER_SCOPE, null)],
+    parts: [],
   },
   alerts: {
     key: 'alerts.enabled',

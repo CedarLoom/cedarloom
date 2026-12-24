@@ -1,5 +1,5 @@
 // The bench suite file (docs/plugins/suites.md): its checked reading, the parts of it a run takes, and who reviews a run's final diff. The
-// bench runs a suite, and the watcher's leftover runs pick from the user's.
+// bench runs a suite.
 import { join } from 'node:path';
 import { flowRefusal, isObject, labelOf, reviewerOf, text, VARIANTS, VERSION, type Configuration, type Variant } from './bench-lines.mts';
 import { plainFile, userFolder } from '@cedarloom/config/config';
@@ -86,12 +86,6 @@ export function suiteOf(doc: unknown, file: string): Suite {
   return { name: doc['name'] as string, configurations, tasks, tokenCap: cap as number, ...(doc['risk'] === undefined ? {} : { risk: doc['risk'] as Risk }) };
 }
 
-// The suite of a bench run for model: each configuration on model, each once.
-export function withModel(suite: Suite, model: string): Suite {
-  const configurations = suite.configurations.map((c) => ({ ...c, model })).filter((c, i, all) => all.findIndex((o) => sameConfiguration(o, c)) === i);
-  return { ...suite, configurations };
-}
-
 // The splits bench run takes: all runs every task.
 export const SPLITS = ['dev', 'heldout', 'all'] as const;
 export type Split = (typeof SPLITS)[number];
@@ -113,13 +107,6 @@ export function suiteDoc(file: string): Doc | null {
 
 // The folder of the user's suites.
 export const userSuites = (env: Env) => join(userFolder(env), 'bench');
-// The user's suite of name, checked by suiteOf; null when there is none.
-export function userSuite(name: string, env: Env = process.env): { file: string; suite: Suite } | null {
-  const file = join(userSuites(env), `${name}.json`);
-  const doc = suiteDoc(file);
-  return doc === null ? null : { file, suite: suiteOf(doc, file) };
-}
-
 // The reviewer and judge of a run's final diff on builder: the first review candidate a judge call can run, and the judge role's first
 // candidate on another vendor than builder (else its first), each a child run: a batch provider's judge answers no single call.
 // findingsLeft runs neither unless both exist.

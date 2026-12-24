@@ -424,7 +424,7 @@
         }
       ]
     ],
-    "ui.bench.run.about": ["Runs cedarloom bench run in the clone of the repository, with bench.auto on or off."],
+    "ui.bench.run.about": ["Runs cedarloom bench run in the clone of the repository."],
     "ui.bench.run.all-tasks": ["Every task of the dev split"],
     "ui.bench.run.configs": ["Configurations to run"],
     "ui.bench.run.configs-hint": ["agent:model or agent:model:effort, Enter after each"],
@@ -2927,7 +2927,7 @@
             "Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Automatic batches need scoring.auto."
           ],
           "bench": [
-            "Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time. Automatic runs need bench.auto."
+            "Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time."
           ],
           "kaizen": ["Ranks recurring mishap causes and files proposal issues for them."],
           "monitor": [
@@ -2977,9 +2977,6 @@
         {
           "scoring_auto": [
             "Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it."
-          ],
-          "bench_auto": [
-            "Lets the watcher start bench runs by itself, on usage room the next 7-day reset would discard and once for each new Claude model. Off by default; needs bench on; only your user config sets it."
           ],
           "monitor_analyze": [
             "Lets the watcher run the weekly mishap analysis on CedarLoom/cedarloom and file draft plan issues. Off by default; only your user config sets it."
