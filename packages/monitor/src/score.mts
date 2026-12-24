@@ -4,7 +4,7 @@
 // folder. It runs only with features.judge on. A transcript goes to the judge's agent alone.
 // Usage: node score.mts [--since <n>m|h|d | <date>] [--session <id or transcript file>]... [--agent <agent>]
 //        node score.mts --task <owner/repo#n>... [--dry-run]   (each task's jobs, as JSON; --dry-run: what it would grade, no judge call)
-//        node score.mts --unscored [--since <n>m|h|d | <date>] [--repo <owner/repo>] [--dry-run]   (each task of the last 7 days (default) that no judge scored)
+//        node score.mts --unscored [--since <n>m|h|d | <date>] [--repo <owner/repo>] [--dry-run]   (each task of the last 7 days (default) that neither a judge nor the owner scored)
 //        node score.mts report [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--owner <owner>]...   (default: the last 7 days)
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
@@ -21,6 +21,7 @@ import { withLock } from '@cedarloom/shared/lock';
 import { stateFolder } from '@cedarloom/shared/state';
 import { CHILDREN, judgeOf, runChild, type Candidate, type Judge, type Tokens } from '@cedarloom/watcher/judges';
 import { continued, grouped, read, scope, since as sinceOf } from '@cedarloom/watcher/tasks';
+import { checkKey, ownerScores, taskNames } from './owner-scores.mts';
 import { scorerOf, type Scorer } from './scorer-file.mts';
 import * as efficiency from './scorers/efficiency.mts';
 import * as procedureCompliance from './scorers/procedure-compliance.mts';
@@ -339,18 +340,43 @@ function scoreRows(file: string, { env = process.env, project = null, since, ses
   return rows;
 }
 
+// The fewest tasks a judge and the owner both scored that its agreement is told of.
+const MIN_SHARED = 10;
+
+// Each judge of rows with the tasks the owner scored too and how much of its verdicts on them, from 0 to 1, the owner shares: their
+// verdict of that check, else their score of the task, where good and usable pass. null under MIN_SHARED tasks.
+function agreementOf(rows: Row[], owner: ReturnType<typeof ownerScores>, nameOf: ReturnType<typeof taskNames>) {
+  const judges = new Map<string, { tasks: Set<string>; checks: number; agreed: number }>();
+  for (const r of rows) {
+    if (!r.judge) continue;
+    const judge = `${r.judge.agent} ${r.judge.model}`;
+    const of = judges.get(judge) ?? judges.set(judge, { tasks: new Set(), checks: 0, agreed: 0 }).get(judge)!;
+    const name = r.repo && nameOf(r.repo, r.issue, r.pr);
+    const mine = name ? owner.tasks.get(name) : undefined;
+    if (!name || !mine) continue;
+    of.tasks.add(name);
+    of.checks++;
+    if (r.passed === (owner.checks.get(checkKey(r.job, r.scorer)) ?? mine.verdict !== 'bad')) of.agreed++;
+  }
+  return [...judges].sort(([a], [b]) => a.localeCompare(b)).map(([judge, { tasks, checks, agreed }]) => ({ judge, tasks: tasks.size, agreement: tasks.size < MIN_SHARED ? null : agreed / checks }));
+}
+
 // The rows of scores.jsonl graded in [since, until) whose repository inScope keeps: the judge's tokens, the kaizen group runs' tokens
 // of improvements.jsonl in [since, until), each scorer's graded and passed runs per UTC day with a row, and the failed rows, newest
-// first. A line a crash cut off is left out.
+// first, each with whether the owner called the judge wrong. Of all time: the owner's score of each task and each judge's agreement
+// with them. A line a crash cut off is left out.
 export function scoreReport({ env = process.env, since, until, inScope = () => true }: { env?: Env; since: string; until: string; inScope?: (repo: string | null) => boolean }) {
   let text = '';
   try { text = readFileSync(join(stateFolder(env), 'scores.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  const rows = text.split('\n').flatMap((line): Row[] => {
+  const all = text.split('\n').flatMap((line): Row[] => {
     try {
       const row = JSON.parse(line) as Row | null;
-      return typeof row?.at === 'string' && typeof row.scorer === 'string' && typeof row.passed === 'boolean' && row.at >= since && row.at < until && inScope(row.repo ?? null) ? [row] : [];
+      return typeof row?.at === 'string' && typeof row.scorer === 'string' && typeof row.passed === 'boolean' && inScope(row.repo ?? null) ? [row] : [];
     } catch { return []; }
   });
+  const rows = all.filter((r) => r.at >= since && r.at < until);
+  const nameOf = taskNames(read(join(stateFolder(env), 'watcher', 'tasks.jsonl')));
+  const owner = ownerScores(env, nameOf);
   let improved = '';
   try { improved = readFileSync(join(stateFolder(env), 'improvements.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   const groups = improved.split('\n').flatMap((line): { tokens?: Tokens | null }[] => {
@@ -378,12 +404,14 @@ export function scoreReport({ env = process.env, since, until, inScope = () => t
     scorers: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([scorer, of]) => ({ scorer, days: [...of.values()] })),
     // Reversed first, so of rows at one time the one written last comes first.
     failed: rows.filter((r) => !r.passed).toReversed().sort((a, b) => b.at.localeCompare(a.at))
-      .map(({ at, scorer, label, score, reason, repo, issue, pr, job }) => ({ at, scorer, label, score, reason, repo, issue, pr, job })),
+      .map(({ at, scorer, label, score, reason, repo, issue, pr, job, judge }) => ({ at, scorer, label, score, reason, repo, issue, pr, job, judged: !!judge, wrong: owner.checks.get(checkKey(job, scorer)) === true })),
+    mine: [...owner.tasks.values()].filter(({ task }) => inScope(task.split('#')[0]!)),
+    judges: agreementOf(all, owner, nameOf),
   };
 }
 
-// The tasks, as owner/repo#n, with an ended worker job since since (7 days back by default) and no job a judge scored, as a
-// script's grade alone (judge null) scores no task, of repo only where given: the issue of a job, else its pull request, oldest first.
+// The tasks, as owner/repo#n, with an ended worker job since since (7 days back by default) that the owner did not score and no
+// job of which a judge scored, as a script's grade alone (judge null) scores no task, of repo only where given: the issue of a job, else its pull request, oldest first.
 function unscored({ env = process.env, since = sinceOf('7d'), repo }: { env?: Env; since?: string; repo?: string }): string[] {
   const judged = new Set<string>();
   try {
@@ -391,13 +419,15 @@ function unscored({ env = process.env, since = sinceOf('7d'), repo }: { env?: En
       try { const row = JSON.parse(line) as Row; if (typeof row.job === 'string' && row.judge) judged.add(row.job); } catch { /* a line a crash cut off */ }
     }
   } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  const events = read(join(stateFolder(env), 'watcher', 'tasks.jsonl')), nameOf = taskNames(events);
+  const owner = ownerScores(env, nameOf);
   const tasks = new Map<string, boolean>();
-  for (const e of read(join(stateFolder(env), 'watcher', 'tasks.jsonl')).toSorted((a, b) => a.at.localeCompare(b.at))) {
+  for (const e of events.toSorted((a, b) => a.at.localeCompare(b.at))) {
     const n = e.issue ?? e.pr;
     if (e.event !== 'ended' || !WORKERS.includes(e.kind) || continued(e.outcome) || n === null) continue;
     if (e.at < since || (repo !== undefined && !sameRepo(e.repo, repo))) continue;
     const ref = `${e.repo}#${n}`;
-    tasks.set(ref, (tasks.get(ref) ?? false) || judged.has(e.job));
+    tasks.set(ref, (tasks.get(ref) ?? false) || judged.has(e.job) || owner.tasks.has(nameOf(e.repo, e.issue, e.pr)!));
   }
   return [...tasks].filter(([, scored]) => !scored).map(([ref]) => ref);
 }

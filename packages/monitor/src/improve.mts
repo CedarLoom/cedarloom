@@ -27,6 +27,7 @@ import type { Text } from '@cedarloom/watcher/watch';
 import { resolveConfig } from '@cedarloom/config/config';
 import { CHILDREN, runChild, type Candidate, type Tokens } from '@cedarloom/watcher/judges';
 import { FAILED_ENDS, failedRows } from './mishap.mts';
+import { checkKey, ownerScores, taskNames } from './owner-scores.mts';
 import { condense } from './score.mts';
 import { transcriptOf } from './transcripts.mts';
 import { help } from '@cedarloom/shared/help';
@@ -43,9 +44,9 @@ const fileOf = (surface: string) => (inPackages(surface) ? fileURLToPath(new URL
 const repositoryPath = (surface: string) => (inPackages(surface) ? surface : `plugins/cedarloom/${surface}`);
 // The review agent's definition, the surface the owner's replies to its reviews give feedback on.
 const REVIEW_AGENT = 'instructions/agents/review.md';
-// The severity of a failure by its source: a failed job lost its work, an owner's reply to a review corrected it, a rubric score below
-// passing flagged it. A cause takes the highest severity of its failures.
-const SEVERITY = { job: 3, review: 2, score: 1 } as const;
+// The severity of a failure by its source: a failed job lost its work, an owner's reply to a review or low score of a task corrected it,
+// a rubric score below passing flagged it. A cause takes the highest severity of its failures.
+const SEVERITY = { job: 3, review: 2, owner: 2, score: 1 } as const;
 // The job outcomes that count as failed: the job ended without its work, not by the owner's stop, an agent's refusal, a usage limit or a question.
 const FAILED = ['failed', 'timed out', 'stalled', 'capped'];
 // A cause qualifies when seen in this many runs; at most this many proposals open.
@@ -102,8 +103,8 @@ function recordedJobs(events: Event[]): Set<string | null> {
   return new Set(rows.filter((row) => seen.includes(row.at(-1)!.at.slice(0, 10))).flatMap((row) => row.map((e) => e.job)));
 }
 
-// The failures of [from, until): the failed rubric scores of scores.jsonl, the failed jobs of tasks.jsonl and the owner's replies to
-// the reviewer on the pull requests that merged or closed then. A run is a task: repo#issue, else repo#pr, as fold joins a pull
+// The failures of [from, until): the failed rubric scores of scores.jsonl but those the owner called wrong, the owner's scores below good
+// that say what was wrong, the failed jobs of tasks.jsonl and the owner's replies to the reviewer on the pull requests that merged or closed then. A run is a task: repo#issue, else repo#pr, as fold joins a pull
 // request to its issue (GitHub numbers both in one series); a job with neither, or a local session, is a run of its own, one with
 // the jobs it continued (first).
 function failures(from: string, until: string, run: Run): Failure[] {
@@ -112,19 +113,21 @@ function failures(from: string, until: string, run: Run): Failure[] {
   const recorded = recordedJobs(events);
   const ended = events.filter((e): e is Extract<Event, { event: 'ended' }> => e.event === 'ended');
   const chainOf = new Map<string | null, string>(ended.map((e) => [e.job, e.first ?? e.job]));
-  const issueOf = new Map(events.flatMap((e) => (e.issue !== null && e.pr !== null ? [[`${e.repo.toLowerCase()}#${e.pr}`, e.issue] as const] : [])));
-  const taskOf = (repo: string, issue: number | null, pr: number | null, alone: string) => {
-    const n = issue ?? (pr === null ? null : (issueOf.get(`${repo.toLowerCase()}#${pr}`) ?? pr));
-    return n === null ? alone : `${repo.toLowerCase()}#${n}`;
-  };
+  const nameOf = taskNames(events);
+  const taskOf = (repo: string, issue: number | null, pr: number | null, alone: string) => nameOf(repo, issue, pr) ?? alone;
+  const owner = ownerScores(process.env, nameOf);
   let scores: { at: string; scorer: string; label: string; reason: string; passed: boolean; repo: string | null; issue: number | null; pr: number | null; job: string | null; sessions: string[] }[] = [];
   try { scores = readFileSync(join(stateFolder(), 'scores.jsonl'), 'utf8').split('\n').flatMap((line) => { try { return line ? [JSON.parse(line)] : []; } catch { return []; } }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   const self = hosted(resolveConfig({ project: null }).providers, run).repository.login();
   const closed = events.filter((e) => e.event === 'closed' && e.pr !== null && inWindow(e.at));
   return [
-    ...scores.filter((r) => !r.passed && inWindow(r.at) && (r.repo || r.sessions.length)).map((r): Failure => ({
+    ...scores.filter((r) => !r.passed && owner.checks.get(checkKey(r.job, r.scorer)) !== true && inWindow(r.at) && (r.repo || r.sessions.length)).map((r): Failure => ({
       run: r.repo ? taskOf(r.repo, r.issue, r.pr, `${r.repo} ${chainOf.get(r.job) ?? r.job}`) : `session ${r.sessions[0]}`, source: 'score', repo: r.repo, pr: r.pr, scorer: r.scorer, label: r.label, reason: r.reason,
     })),
+    ...[...owner.tasks].flatMap(([run, { at, task, verdict, reasons, note }]): Failure[] => {
+      const wrong = reasons.filter((r) => r !== 'right-result');
+      return verdict === 'good' || !inWindow(at) || !(wrong.length || note) ? [] : [{ run, source: 'owner', repo: task.split('#')[0]!, pr: null, verdict, reasons: wrong, note }];
+    }),
     ...ended.filter((e) => e.outcome !== null && FAILED.includes(e.outcome) && inWindow(e.at)).map((e): Failure => ({
       run: taskOf(e.repo, e.issue, e.pr, `${e.repo} ${e.first ?? e.job}`), source: 'job', repo: e.repo, pr: e.pr, issue: e.issue, job: e.job, kind: e.kind, outcome: e.outcome, agent: e.agent, sessions: e.sessions, ...(e.reason ? { reason: { class: e.reason.class, text: part(e.reason.text) } } : {}), ...(recorded.has(e.job) ? { mishap: FAILED_ENDS.slug } : {}),
     })),
@@ -160,7 +163,7 @@ function groupPrompt(found: Failure[], surfaces: { path: string; text: string }[
     'You group failures of coding agent runs by cause for CedarLoom. Answer with one JSON array and nothing else:',
     '[{"cause": "<short name>", "surface": "<one file path from surfaces below>", "runs": ["<run from failures>"], "rule": null, "change": "<one line: which text the change replaces, and with what>"}]',
     '',
-    '- One cause is one thing an instruction made an agent do wrong, not one failure. Leave out a failure whose cause no instruction text controls, such as an agent outage or an owner reply that corrects nothing. A `review` failure\'s cause is the review agent\'s, in its `surface`.',
+    '- One cause is one thing an instruction made an agent do wrong, not one failure. Leave out a failure whose cause no instruction text controls, such as an agent outage or an owner reply that corrects nothing. A `review` failure\'s cause is the review agent\'s, in its `surface`. An `owner` failure is the owner\'s own low score of a finished task, with what was wrong in `reasons` and `note`.',
     '- Pick the one Markdown file from `<surfaces>` where the cause lives. When a line there already states the rule the runs broke, the rule was ignored: quote that line in `rule`; otherwise set `rule` to `null`.',
     '- `runs` holds the `run` value of each failure in that cause. Two causes may not share the same kebab-case `cause` and `surface`.',
     '- `cause` and `change` go into a public issue: name no repository, login or local path.',

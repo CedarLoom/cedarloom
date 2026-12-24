@@ -159,9 +159,10 @@ const benchPromote = () => {
 };
 // bench run <suite> ... without --dry-run: a started run, which prints its table when it ends.
 const benchStarted = () => '';
-// score <task>..., and with --dry-run --json the recorded estimate for that task; score --unscored --dry-run --json the
+// score --mine and --wrong: kept. score <task>..., and with --dry-run --json the recorded estimate for that task; score --unscored --dry-run --json the
 // recorded estimates of the unscored tasks.
 const scoreTask = () => {
+  if (args.includes('--mine') || args.includes('--wrong')) return 'kept\n';
   if (args.includes('--unscored')) return recorded('score-unscored.json');
   if (!args.includes('--dry-run')) {
     const tasks = args.slice(1);

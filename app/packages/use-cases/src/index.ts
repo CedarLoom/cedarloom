@@ -84,6 +84,8 @@ export {
   scoreEstimate,
   scoreTasks,
   scoreUnscored,
+  judgeWrong,
+  ownerScore,
 } from './kaizen.ts';
 export { gateDecide, runArtifact, runList, runLog, runShow, taskRuns } from './runs.ts';
 export { changeRoots, rootOf, watchedClone } from './change-roots.ts';

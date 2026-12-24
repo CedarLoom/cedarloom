@@ -11,10 +11,36 @@ const TokenTotals = z.object({
   unread: z.int().nonnegative(),
 });
 
+/** The owner's verdict of a finished task. */
+export const OwnerVerdict = z.enum(['good', 'usable', 'bad']);
+export type OwnerVerdict = z.infer<typeof OwnerVerdict>;
+
+/** Why the owner scored a task so. */
+export const OwnerReason = z.enum(['right-result', 'too-much-code', 'hard-to-read', 'asked-too-much', 'wrong-scope']);
+export type OwnerReason = z.infer<typeof OwnerReason>;
+
+/** The owner's own score of a finished task, as `cedarloom score <owner/repo#n> --mine` takes it. */
+export const OwnerScore = z.strictObject({
+  task: IssueRef,
+  verdict: OwnerVerdict,
+  reasons: z.array(OwnerReason),
+  note: z.string().trim().max(500),
+});
+export type OwnerScore = z.infer<typeof OwnerScore>;
+
+/** A judge's row the owner calls wrong, as `cedarloom score --wrong <scorer> --job <job>` takes it. */
+export const JudgeWrong = z.strictObject({
+  job: z.string().regex(/^(?!--)\S+$/),
+  scorer: z.string().regex(/^(?!--)\S+$/),
+});
+export type JudgeWrong = z.infer<typeof JudgeWrong>;
+
 /**
  * `cedarloom scores --json`: each rubric scorer's graded and passed runs per UTC day with a run, the judge and kaizen
  * run tokens of the window, and the failed runs, newest first, each with the judge's reason
- * and its repository, issue and pull request (null for a local session).
+ * and its repository, issue, pull request and job (null for a local session), whether a judge graded it and whether the
+ * owner called that wrong. Of all time: the owner's score of each task, and each judge's share of verdicts the owner agrees
+ * with (null with too few tasks both scored).
  */
 export const RubricScores = z.object({
   window: Window,
@@ -35,7 +61,16 @@ export const RubricScores = z.object({
       repo: RepoName.nullable(),
       issue: z.int().positive().nullable(),
       pr: z.int().positive().nullable(),
+      job: z.string().nullable(),
+      judged: z.boolean(),
+      wrong: z.boolean(),
     }),
+  ),
+  mine: z.array(
+    z.object({ task: IssueRef, verdict: OwnerVerdict, reasons: z.array(OwnerReason), note: z.string().nullable() }),
+  ),
+  judges: z.array(
+    z.object({ judge: z.string(), tasks: z.int().nonnegative(), agreement: z.number().min(0).max(1).nullable() }),
   ),
 });
 export type RubricScores = z.infer<typeof RubricScores>;

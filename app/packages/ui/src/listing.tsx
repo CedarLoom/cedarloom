@@ -151,6 +151,9 @@ type Column =
   | 'failure_rate'
   | 'average'
   | 'created_by'
+  | 'judge'
+  | 'shared_tasks'
+  | 'agreement'
   | 'active';
 
 /** What a view or a section shows when it holds nothing: `children` below an icon, then `below`, such as a link. */

@@ -6,6 +6,7 @@ import type { Api } from './api.ts';
 import { Empty, Listing } from './listing.tsx';
 import { focused, Load } from './load.tsx';
 import { text } from './message.ts';
+import { OwnerScoreMenu } from './owner-score.tsx';
 import type { ScopeSearch } from './repo-filter.ts';
 import { Scoped } from './repo-scope.tsx';
 import { useRecentRubricFailures } from './score-breakdown.tsx';
@@ -66,7 +67,12 @@ const Author = ({ task: { author, authorGroup } }: { task: Task }): ReactNode =>
 };
 
 // A task's row: its button opens it, and takes the focus when the task was the one left for the list.
-const taskRow = (task: Task, open: (key: string) => void, left: string | null): [string, ...ReactNode[]] => {
+const taskRow = (
+  client: Api,
+  task: Task,
+  open: (key: string) => void,
+  left: string | null,
+): [string, ...ReactNode[]] => {
   const key = taskKey(task);
   const hours = hoursToMerge(task);
   return [
@@ -97,7 +103,47 @@ const taskRow = (task: Task, open: (key: string) => void, left: string | null): 
     String(roundsOf(task)),
     tokensText(tokensOf(task)),
     <When time={task.start} />,
+    <OwnerScoreMenu client={client} task={task} />,
   ];
+};
+
+// The tasks as rows, each finished one with the menu of the owner's own score.
+const TaskList = ({
+  client,
+  listed,
+  open,
+  left,
+}: {
+  client: Api;
+  listed: readonly Task[];
+  open: (key: string) => void;
+  left: string | null;
+}): ReactNode => {
+  // The task left for the list shows, so its button takes the focus back.
+  const leftAt = listed.findIndex((task) => taskKey(task) === left);
+  return (
+    <ShowAll items={listed} count={Math.max(FIRST, leftAt + 1)}>
+      {(first) => (
+        <Listing
+          columns={[
+            'task',
+            'created_by',
+            'outcome',
+            'reason',
+            'score',
+            'to_merge',
+            'rounds',
+            'tokens',
+            'started',
+            'action',
+          ]}
+          numbers={['score', 'to_merge', 'rounds', 'tokens']}
+          empty={text('ui.empty')}
+          rows={first.map((task) => taskRow(client, task, open, left))}
+        />
+      )}
+    </ShowAll>
+  );
 };
 
 // The history entry the shown search is of: the location names the next entry before the page follows it.
@@ -106,7 +152,7 @@ const useVisit = (): number =>
 
 // The list, its filters and order from the address, of one read; a task's button opens its detail. The list is last, below `templates`, as
 // a filter changes its length and must move nothing else.
-const Dashboard = ({ tasks, templates }: { tasks: Task[]; templates: ReactNode }): ReactNode => {
+const Dashboard = ({ client, tasks, templates }: { client: Api; tasks: Task[]; templates: ReactNode }): ReactNode => {
   // When the read arrived: the shares of a running task are those of that time.
   const [now] = useState(Date.now);
   const search = useSearch({ from: '/tasks' });
@@ -124,8 +170,6 @@ const Dashboard = ({ tasks, templates }: { tasks: Task[]; templates: ReactNode }
     void navigate({ to: '/tasks/$taskId', params: { taskId }, search: true });
   };
   const listed = sorted(filtered(tasks, picks, period, now), order);
-  // The task left for the list shows, so its button takes the focus back.
-  const leftAt = listed.findIndex((task) => taskKey(task) === left);
   return (
     <Stack>
       {/* Another visit of the page starts from its address, not from what was typed. */}
@@ -148,16 +192,7 @@ const Dashboard = ({ tasks, templates }: { tasks: Task[]; templates: ReactNode }
       <TaskTiles tasks={listed} />
       <Trends weeks={weekly(listed, tasks)} />
       {templates}
-      <ShowAll items={listed} count={Math.max(FIRST, leftAt + 1)}>
-        {(first) => (
-          <Listing
-            columns={['task', 'created_by', 'outcome', 'reason', 'score', 'to_merge', 'rounds', 'tokens', 'started']}
-            numbers={['score', 'to_merge', 'rounds', 'tokens']}
-            empty={text('ui.empty')}
-            rows={first.map((task) => taskRow(task, open, left))}
-          />
-        )}
-      </ShowAll>
+      <TaskList client={client} listed={listed} open={open} left={left} />
     </Stack>
   );
 };
@@ -172,6 +207,7 @@ export const Tasks = ({ client }: { client: Api }): ReactNode => (
       <Scoped refs={tasks.map(({ repo }) => repo)}>
         {(keep) => (
           <Dashboard
+            client={client}
             tasks={tasks.filter(({ repo }) => keep(repo))}
             templates={<TemplateRuns client={client} keep={keep} />}
           />

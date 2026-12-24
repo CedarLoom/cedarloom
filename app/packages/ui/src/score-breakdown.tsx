@@ -3,9 +3,10 @@ import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { Listing } from './listing.tsx';
-import { dataOf, useAnswer } from './load.tsx';
+import { dataOf } from './load.tsx';
 import { language, text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { JudgeWrong, useRecentScores } from './owner-score.tsx';
 import { type ScorePart, type ScoreReason, scorePartsOf } from './score-parts.ts';
 import { Section } from './section.tsx';
 import { durationText, numberText, timeText, tokensText } from './task-format.ts';
@@ -94,11 +95,17 @@ const partRow = (part: ScorePart): [string, ...ReactNode[]] => [
 ];
 
 /** Failed rubric checks matching a task, rendered when any exist. */
-export const RubricFailureTable = ({ rubricFailed }: { rubricFailed: readonly RubricFailure[] }): ReactNode =>
+export const RubricFailureTable = ({
+  client,
+  rubricFailed,
+}: {
+  client: Api;
+  rubricFailed: readonly RubricFailure[];
+}): ReactNode =>
   rubricFailed.length === 0 ? null : (
     <Section title={text('ui.details.score.section', { section: 'rubric' })}>
       <Listing
-        columns={['time', 'scorer', 'label', 'score', 'reason']}
+        columns={['time', 'scorer', 'label', 'score', 'reason', 'action']}
         numbers={['score']}
         rows={rubricFailed.map((run, index) => [
           String(index),
@@ -107,6 +114,7 @@ export const RubricFailureTable = ({ rubricFailed }: { rubricFailed: readonly Ru
           run.label,
           numberText(run.score),
           run.reason,
+          <JudgeWrong client={client} run={run} />,
         ])}
       />
     </Section>
@@ -114,16 +122,15 @@ export const RubricFailureTable = ({ rubricFailed }: { rubricFailed: readonly Ru
 
 /** Failed rubric judge runs of the last 90 days, empty while loading or when unavailable. */
 export const useRecentRubricFailures = (client: Api): RubricFailure[] =>
-  dataOf(
-    useAnswer(['scores', { since: '90d' }], () => client.GET('/api/scores', { params: { query: { since: '90d' } } }))
-      .answered,
-  )?.failed ?? [];
+  dataOf(useRecentScores(client).answered)?.failed ?? [];
 
 /** Score parts and their CLI-reported reasons for a task, plus any matching failed rubric checks. */
 export const ScoreBreakdown = ({
+  client,
   task,
   rubricFailed = [],
 }: {
+  client: Api;
   task: Task;
   rubricFailed?: readonly RubricFailure[];
 }): ReactNode => (
@@ -134,6 +141,6 @@ export const ScoreBreakdown = ({
         {text('ui.details.score.note')}
       </Text>
     </Section>
-    <RubricFailureTable rubricFailed={rubricFailed} />
+    <RubricFailureTable client={client} rubricFailed={rubricFailed} />
   </Stack>
 );

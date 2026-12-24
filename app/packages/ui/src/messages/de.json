@@ -911,6 +911,9 @@
           "latest_merged": ["Zuletzt gemergter Pull Request"],
           "clone": ["Clone"],
           "created_by": ["Erstellt von"],
+          "judge": ["Prüfer"],
+          "shared_tasks": ["Von euch beiden bewertete Aufgaben"],
+          "agreement": ["Stimmt dir zu"],
           "active": ["Aktive Zeit"],
           "other": [["column"]]
         }
@@ -2070,6 +2073,7 @@
             "Kein Rubrik-Bewerter hat in diesem Zeitraum einen Lauf bewertet. CedarLoom bewertet eine Stichprobe der beendeten Jobs des Watchers mit seinen Rubrik-Bewertern."
           ],
           "failed": ["In diesem Zeitraum ist kein bewerteter Lauf durchgefallen."],
+          "judges": ["Noch hat kein Prüfer eine Aufgabe bewertet."],
           "causes": [
             "Keine gereihten Ursachen in diesem Zeitraum. Der Kaizen-Skill reiht die Ursachen fehlgeschlagener Jobs, Korrekturen des Owners und nicht bestandener Rubrik-Bewertungen und legt für jede wiederkehrende Ursache ein Vorschlags-Issue an."
           ],
@@ -2112,6 +2116,7 @@
           "mishaps": ["Ursachen nach Seen-Zeilen"],
           "proposals": ["Vorschläge"],
           "unscored": ["Unbewertete Aufgaben"],
+          "judges": ["Wie oft jeder Prüfer dir zustimmt"],
           "other": [["section"]]
         }
       ]
@@ -2174,6 +2179,7 @@
       ["unread", "plural", { "one": ["#", " Lauf unlesbar"], "other": ["#", " Läufe unlesbar"] }],
       ")"
     ],
+    "ui.kaizen.too-few": ["zu wenige für eine Aussage"],
     "ui.kept": ["Aus der letzten Abfrage, ", ["ago"], "."],
     "ui.kept.failed": [
       "Die neueste Abfrage ist fehlgeschlagen: ",
@@ -2385,6 +2391,30 @@
     "ui.overview.watcher": [
       ["running", "select", { "pid": ["Läuft, Prozess ", ["pid"]], "yes": ["Läuft"], "other": ["Gestoppt"] }]
     ],
+    "ui.owner-score.kept": ["Gespeichert"],
+    "ui.owner-score.note": ["Notiz (optional)"],
+    "ui.owner-score.of": ["Deine Bewertung von ", ["task"]],
+    "ui.owner-score.open": ["Deine Bewertung"],
+    "ui.owner-score.reason": [
+      [
+        "reason",
+        "select",
+        {
+          "right_result": ["Richtiges Ergebnis"],
+          "too_much_code": ["Zu viel Code"],
+          "hard_to_read": ["Schwer zu lesen"],
+          "asked_too_much": ["Zu viel gefragt"],
+          "wrong_scope": ["Falscher Umfang"],
+          "other": [["reason"]]
+        }
+      ]
+    ],
+    "ui.owner-score.save": ["Gründe und Notiz speichern"],
+    "ui.owner-score.verdict": [
+      ["verdict", "select", { "good": ["Gut"], "usable": ["Brauchbar"], "bad": ["Schlecht"], "other": [["verdict"]] }]
+    ],
+    "ui.owner-score.was-wrong": ["Du sagst, der Prüfer lag falsch"],
+    "ui.owner-score.wrong": ["Der Prüfer lag falsch"],
     "ui.palette.action": [
       ["action", "select", { "doctor": ["Doctor ausführen"], "stop": ["Watcher stoppen"], "other": [["action"]] }]
     ],

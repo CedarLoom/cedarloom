@@ -1266,6 +1266,8 @@ describe('the kaizen routes', () => {
       },
       scorers: [{ scorer: 'efficiency', days: [{ day: '2026-12-08', graded: 2, passed: 1 }] }],
       failed: [],
+      mine: [],
+      judges: [],
     };
     const ranked = { window: scores.window, causes: [], counts: { open: 2, closed: 1 } };
     const { send, ran } = await served({
