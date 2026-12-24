@@ -75,6 +75,11 @@ export function edit(doc: Doc, c: Edit | Edit[]): Doc {
   const owners = section(watch, 'owners');
   const login = keyOf(owners, owner);
   const watched = Object.hasOwn(owners, login);
+  // Without reading its value, so one the loader refuses can go.
+  if (c.name === 'watch remove' && name === undefined) {
+    delete owners[login];
+    return doc;
+  }
   // Read without making it: a removal leaves no empty section behind.
   const reposOf = (doc: Doc) => (isObject(doc['repos']) ? doc['repos'] : {});
   // A watched owner's repository has its entry under that owner, any other one in watch.repos.
@@ -93,8 +98,7 @@ export function edit(doc: Doc, c: Edit | Edit[]): Doc {
       delete alone[r];
       if (!Object.keys(alone).length) delete watch['repos'];
     }
-  } else if (name === undefined) delete owners[login];
-  else if (c.name === 'watch add') {
+  } else if (c.name === 'watch add') {
     // Its mode off goes, any other one stays; under an owner of work mode off it gets its own.
     const entry: Doc = { ...(isObject(repos[at]) ? repos[at] : {}), ...(c.path === undefined ? {} : { path: c.path }) };
     if (entry['workMode'] === 'off') delete entry['workMode'];

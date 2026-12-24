@@ -94,6 +94,6 @@ test('mode: build starts everything, fix only what exists, watch and off nothing
     assert.equal(lines.includes(` ready issues: held: the repository is in work mode ${mode}`), mode === 'fix' || mode === 'watch', mode);
     const gh = readFileSync(calls, 'utf8');
     if (mode === 'off') assert.ok(!gh.includes(REPO), gh);
-    if (mode === 'watch') assert.deepEqual(gh.split('\n').filter((l) => /^(issue|pr|run) (?!list|view)|--method|-X |mutation/.test(l)), []);
+    if (mode === 'watch') assert.deepEqual(gh.split('\n').filter((l) => /^(issue|pr|run) (?!list|view)/.test(l) || /--method|-X |mutation/.test(l)), []);
   }
 });

@@ -73,8 +73,7 @@ export function priorityOf(watch: Watch, repo: string, committed?: Priority | nu
 }
 // repo's needsHuman: its own entry's, under its owner or alone, else its owner's, else always.
 export function needsHumanOf(watch: Watch, repo: string): string {
-  const owner = named(watch.owners, repo.split('/')[0] ?? '');
-  return named(owner?.repos, repo)?.needsHuman ?? named(watch.repos, repo)?.needsHuman ?? owner?.needsHuman ?? 'always';
+  return entryValue(watch, repo, 'needsHuman') ?? 'always';
 }
 // repo's actions layers, the most general first: its owner's entry's, then its own entry's, under its owner or alone.
 export function actionsOf(watch: Watch, repo: string): (Record<string, unknown> | undefined)[] {
@@ -82,7 +81,7 @@ export function actionsOf(watch: Watch, repo: string): (Record<string, unknown> 
   return [owner?.actions, named(owner?.repos, repo)?.actions ?? named(watch.repos, repo)?.actions];
 }
 // The value the watch entries set for repo at key: its own entry's, under its owner or alone, else its owner's; undefined where neither sets one.
-export function entryValue<K extends 'workMode' | 'priority'>(watch: Watch, repo: string, key: K): Entry[K] | undefined {
+export function entryValue<K extends 'workMode' | 'priority' | 'session' | 'needsHuman'>(watch: Watch, repo: string, key: K): Entry[K] | undefined {
   const owner = named(watch.owners, repo.split('/')[0] ?? '');
   return named(owner?.repos, repo)?.[key] ?? named(watch.repos, repo)?.[key] ?? owner?.[key];
 }
@@ -92,8 +91,7 @@ export const entryOf = (watch: Watch, repo: string): Entry | undefined => named(
 export const modeOf = (watch: Watch, repo: string): Mode => entryValue(watch, repo, 'workMode') ?? 'build';
 // repo's session provider: its own entry's, under its owner or alone, else its owner's, else fallback (the top-level session).
 export function sessionOf(watch: Watch, repo: string, fallback: string): string {
-  const owner = named(watch.owners, repo.split('/')[0] ?? '');
-  return named(owner?.repos, repo)?.session ?? named(watch.repos, repo)?.session ?? owner?.session ?? fallback;
+  return entryValue(watch, repo, 'session') ?? fallback;
 }
 
 // An area of repo: its name, path globs and own limits.
