@@ -72,8 +72,6 @@ for (const { name, path, open } of SHOTS) {
       await expect(page.getByRole('status')).toHaveCount(0);
       await expect(page.getByRole('alert')).toHaveCount(0);
       await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
-      if (name === 'task-runs')
-        await page.getByRole('heading', { name: 'Review verdicts' }).evaluate((el) => el.scrollIntoView());
       await expect(page).toHaveScreenshot(`${name}-${colorScheme}.png`);
     });
   }
