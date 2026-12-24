@@ -83,7 +83,7 @@ async function view(ref: Ref) {
     needsOwner: reason?.reason ?? null, capped: (reason?.cap ?? null) !== null, cap: reason?.cap ?? null,
     mergeState: read.mergeStateStatus.toLowerCase(),
     // What the base branch still asks for, as todo names it; null where nothing is known to.
-    unmet: !open ? null : read.mergeStateStatus === 'BLOCKED' ? await blocked(repo, n, read) : read.mergeStateStatus === 'CLEAN' ? null : UNMERGEABLE[read.mergeStateStatus] ?? null,
+    unmet: !open ? null : read.mergeStateStatus === 'BLOCKED' ? await blocked(repo, n) : read.mergeStateStatus === 'CLEAN' ? null : UNMERGEABLE[read.mergeStateStatus] ?? null,
     head: read.headRefOid, checks: checksState(own), runs: runs(own), botRuns: runs(read.checks.filter(isBot)),
     review: read.reviewDecision ? read.reviewDecision.toLowerCase() : null,
     watcher: watcher(target.toLowerCase()),
