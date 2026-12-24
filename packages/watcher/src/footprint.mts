@@ -86,7 +86,7 @@ function thresholdOf(rows: { footprint: number; fixed: boolean }[]): number | nu
 // footprints.json: the footprint of each merge commit counted before, null for an unreadable one, and the rule that counted them. A commit
 // never changes, so each is counted once.
 const COUNTED = join(DIR, 'footprints.json');
-const RULE = `${LEFT_OUT.source} ${ASSET.source}`;
+const RULE = [LEFT_OUT, ASSET].join(' ');
 function readCounted(): Map<string, number | null> {
   try {
     const kept = JSON.parse(readFileSync(COUNTED, 'utf8')) as { rule: string; commits: Record<string, number | null> };
