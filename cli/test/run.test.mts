@@ -64,6 +64,20 @@ test('cli run show: lists the other issues of a batch run, as text and in state.
   assert.equal(JSON.parse(withRun([STARTED]).cli('run', 'show', 'j1', '--json').stdout).state.batch, null);
 });
 
+test('cli run show: names the default branch\'s commits on the run\'s files as its newest stale check found them, and says so where they cannot be read', () => {
+  const commits = (id: string, text: string) => {
+    const sha = createHash('sha256').update(text).digest('hex');
+    return { text, file: `${sha}-${id}.txt`, event: { at, event: 'artifact.recorded', id, name: `${id}.txt`, kind: 'base-commits', sha256: sha, bytes: text.length, path: `artifacts/${sha}-${id}.txt` } };
+  };
+  const old = commits('old', 'aaaaaaa Old one\n'), newest = commits('new', 'bbbbbbb Fix a\nccccccc Fix b\n');
+  const { root, cli } = runs({ j1: [{ at, ...STARTED }, old.event, newest.event] });
+  const shown = () => { const out = cli('run', 'show', 'j1'); assert.equal(out.status, 0, out.stderr); return out.stdout; };
+  assert.match(shown(), /\ndefault branch commits on its files: not read: .+\nartifacts: 2\n/);
+  mkdirSync(join(root, 'j1', 'artifacts'), { mode: 0o700 });
+  for (const { file, text } of [old, newest]) writeFileSync(join(root, 'j1', 'artifacts', file), text, { mode: 0o400 });
+  assert.match(shown(), /\ndefault branch commits on its files, 2026-12-16T10:00:00\.000Z:\n {2}bbbbbbb Fix a\n {2}ccccccc Fix b\nartifacts: 2\n/);
+});
+
 // A home whose plugin install is this checkout and whose watcher state holds the given runs, each journal as the watcher writes it
 // (packages/flow/src/journal.mts), and the CLI run there.
 function runs(journals: Record<string, object[]>) {
