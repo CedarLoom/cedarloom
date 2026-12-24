@@ -74,9 +74,10 @@ export function waker() {
   return {
     hint: () => { hinted = true; wake?.(); },
     async sleep(ms: number, floor = 0, changed = () => false) {
-      const end = Date.now() + ms;
+      // The monotonic clock: a wall clock set back would make the wait longer.
+      const end = performance.now() + ms;
       if (floor) await new Promise((done) => setTimeout(done, floor));
-      while (!hinted && Date.now() < end && !changed()) await pause(Math.min(PROBE, end - Date.now()));
+      while (!hinted && performance.now() < end && !changed()) await pause(Math.min(PROBE, end - performance.now()));
       wake = undefined;
       hinted = false;
     },

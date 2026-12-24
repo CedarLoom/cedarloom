@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import { byRepo, prober, waker } from '../src/events.mts';
 
 test('events: pull requests group by repository in lower case, each number once', () => {
@@ -17,6 +18,17 @@ test('events: hints before a sleep make one early cycle, and a hint ends a sleep
   assert.equal(await ended(sleep), false);
   w.hint();
   assert.equal(await ended(sleep), true);
+});
+
+test('events: a clock set back during a sleep does not make it longer', async (t) => {
+  let wall = Date.parse('2026-12-01T12:00:00Z');
+  t.mock.method(Date, 'now', () => wall);
+  const w = waker();
+  const sleep = w.sleep(50).then(() => 'ended');
+  wall = Date.parse('2026-12-01T10:00:00Z');
+  const limit = new AbortController();
+  assert.equal(await Promise.race([sleep, setTimeout(5_000, 'still asleep', { signal: limit.signal })]), 'ended');
+  limit.abort();
 });
 
 test('events: a probe reads each watched repository once, wakes on a change, and backs off per repository after a failure', () => {
