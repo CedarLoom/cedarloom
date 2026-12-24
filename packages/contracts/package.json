@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./accounts": "./src/accounts.mts",
+    "./built-in": "./src/built-in.mts",
     "./batch": "./src/batch.mts",
     "./manifest": "./src/manifest.mts",
     "./model": "./src/model.mts",

@@ -6,7 +6,7 @@
         "type": "string",
         "minLength": 1
       },
-      "description": "Extensions this repository requests, each as a catalog id or git URL. CedarLoom never installs or approves them; doctor and setup report the missing or unapproved ones with their Directory ratings.",
+      "description": "Extensions this repository asks for, each one that ships with CedarLoom by its id (cswap, ponytail) and any other by its git URL. CedarLoom never turns on, installs or approves them; doctor and setup report those that are off, missing or not approved, the outside ones with their Directory ratings.",
       "examples": [
         [
           "cswap",

@@ -881,11 +881,11 @@ msgstr "{setting} gespeichert."
 
 #. js-lingui-explicit-id
 msgid "ui.extension.unapproved"
-msgstr "Nicht freigegeben"
+msgstr "{builtIn, select, true {Aus} other {Nicht freigegeben}}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.tab"
-msgstr "{tab, select, installed {Installiert} approved {Freigegeben} inventory {Inventar} url {Über URL hinzufügen} other {{tab}}}"
+msgstr "{tab, select, installed {Installiert} inventory {Inventar} url {Über URL hinzufügen} other {{tab}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.inventory.lead"
@@ -909,27 +909,15 @@ msgstr "Nicht hinzugefügt: {error}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.installed.lead"
-msgstr "Erweiterungen, die cedarloom ext speichert. Nicht freigegebene Erweiterungen laufen erst nach Freigabe."
+msgstr "Die Erweiterungen, die mit CedarLoom kommen, jede aus, bis Sie sie einschalten, und die mit cedarloom ext installierten, die erst nach Freigabe laufen."
 
 #. js-lingui-explicit-id
-msgid "ui.plugins.installed.empty"
-msgstr "Es sind keine Erweiterungen installiert."
+msgid "ui.plugins.built-in"
+msgstr "Mitgeliefert"
 
 #. js-lingui-explicit-id
-msgid "ui.plugins.approved.lead"
-msgstr "Katalog-Erweiterungen aus cedarloom ext list --catalog --json, festgelegt auf einen bestimmten Commit."
-
-#. js-lingui-explicit-id
-msgid "ui.plugins.approved.empty"
-msgstr "Der Katalog nennt keine Erweiterungen."
-
-#. js-lingui-explicit-id
-msgid "ui.plugins.installed-badge"
-msgstr "Installiert"
-
-#. js-lingui-explicit-id
-msgid "ui.plugins.install"
-msgstr "Installieren"
+msgid "ui.plugins.replaces"
+msgstr "Ersetzt die aus {source} installierte Kopie und behält deren Einstellungen. Löschen Sie die Kopie mit cedarloom ext remove {id}."
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.approve"
@@ -945,15 +933,15 @@ msgstr "Entfernen"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.confirm.label"
-msgstr "{action, select, install {Installation von {id} bestätigen} approve {Freigabe von {id} bestätigen} update {Aktualisierung von {id} bestätigen} remove {Entfernen von {id} bestätigen} other {{action} für {id} bestätigen}}"
+msgstr "{action, select, approve {Freigabe von {id} bestätigen} update {Aktualisierung von {id} bestätigen} remove {Entfernen von {id} bestätigen} other {{action} für {id} bestätigen}}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.confirm.prompt"
-msgstr "{action, select, install {{id} aus dem Katalog installieren und freigeben? Der Code der Erweiterung läuft als Sie mit Ihren Dateien und Ihrem Netzwerk.} approve {{id} für den festgelegten Commit freigeben? Der Code der Erweiterung läuft als Sie mit Ihren Dateien und Ihrem Netzwerk.} update {{id} aus dem Quell-Repository aktualisieren? Ein neuer Commit hebt die Freigabe auf, bis sie erneut erteilt wird.} remove {{id} aus dem lokalen Erweiterungsspeicher entfernen?} other {{action} für {id} ausführen?}}"
+msgstr "{action, select, approve {{id} für den festgelegten Commit freigeben? Der Code der Erweiterung läuft als Sie mit Ihren Dateien und Ihrem Netzwerk.} update {{id} aus dem Quell-Repository aktualisieren? Ein neuer Commit hebt die Freigabe auf, bis sie erneut erteilt wird.} remove {{id} aus dem lokalen Erweiterungsspeicher entfernen?} other {{action} für {id} ausführen?}}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.confirm.button"
-msgstr "{action, select, install {Installieren} approve {Freigeben} update {Aktualisieren} remove {Entfernen} other {{action}}}"
+msgstr "{action, select, approve {Freigeben} update {Aktualisieren} remove {Entfernen} other {{action}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.confirm.type-id"
@@ -1837,11 +1825,11 @@ msgstr "Schaltet CedarLoom-Features in der gewählten Konfiguration mit cedarloo
 
 #. js-lingui-explicit-id
 msgid "ui.settings.area"
-msgstr "{area, select, sessions {Sitzungen und Sicherheit} scoring {Bewertung} improvement {Bench und Kaizen} other {Weitere}}"
+msgstr "{area, select, sessions {Sitzungen und Sicherheit} scoring {Bewertung} improvement {Bench und Kaizen} extensions {Erweiterungen} other {Weitere}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.description"
-msgstr "{feature, select, rules {Fügt CedarLooms Arbeitsregeln zu Beginn und nach der Komprimierung jeder Sitzung hinzu.} guard {Lehnt gh-Befehle ab, die dem Owner vorbehalten sind, wie Releases, Admin-Einstellungen und direkte Merges.} away {Aktiviert /away und lehnt Rückfragen sowie den Planmodus bei Abwesenheit ab.} alerts {Liest Dependabot-, Code-Scanning- und Secret-Scanning-Warnungen und legt Owner-Issues an. Automatische Fixes brauchen den Trigger alerts.} scores {Zählt fehlgeschlagene und wiederholte Tool-Aufrufe in der Effizienzbewertung jeder Aufgabe.} judge {Bewertet eine Stichprobe beendeter Watcher-Jobs mit Rubrik-Bewertern, wenn Sie cedarloom score ausführen. Automatische Durchläufe brauchen scoring.auto.} bench {Führt die Benchmark-Suiten aus, die Sie starten, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen. Automatische Läufe brauchen bench.auto.} kaizen {Reiht wiederkehrende Pannenursachen und legt Vorschlags-Issues dafür an.} monitor {Führt den Nutzungsscan, Aufgaben-Tokens und tägliche Pannen-Detektoren aus. Die automatische wöchentliche Analyse braucht monitor.analyze.} schedules {Wiederkehrende Maintain- und Backlog-Prüfungen, die der Watcher nach Zeitplan oder nach Merges startet. Schalten Sie jeden Auslöser unten ein oder aus.} other {Feature-Schalter in der CedarLoom-Konfiguration.}}"
+msgstr "{feature, select, rules {Fügt CedarLooms Arbeitsregeln zu Beginn und nach der Komprimierung jeder Sitzung hinzu.} guard {Lehnt gh-Befehle ab, die dem Owner vorbehalten sind, wie Releases, Admin-Einstellungen und direkte Merges.} away {Aktiviert /away und lehnt Rückfragen sowie den Planmodus bei Abwesenheit ab.} alerts {Liest Dependabot-, Code-Scanning- und Secret-Scanning-Warnungen und legt Owner-Issues an. Automatische Fixes brauchen den Trigger alerts.} scores {Zählt fehlgeschlagene und wiederholte Tool-Aufrufe in der Effizienzbewertung jeder Aufgabe.} judge {Bewertet eine Stichprobe beendeter Watcher-Jobs mit Rubrik-Bewertern, wenn Sie cedarloom score ausführen. Automatische Durchläufe brauchen scoring.auto.} bench {Führt die Benchmark-Suiten aus, die Sie starten, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen. Automatische Läufe brauchen bench.auto.} kaizen {Reiht wiederkehrende Pannenursachen und legt Vorschlags-Issues dafür an.} monitor {Führt den Nutzungsscan, Aufgaben-Tokens und tägliche Pannen-Detektoren aus. Die automatische wöchentliche Analyse braucht monitor.analyze.} schedules {Wiederkehrende Maintain- und Backlog-Prüfungen, die der Watcher nach Zeitplan oder nach Merges startet. Schalten Sie jeden Auslöser unten ein oder aus.} cswap {Zeigt die Konten von cswap auf der Seite Konten, wechselt zwischen ihnen und startet Worker damit. Braucht ein installiertes cswap und accounts.claude auf cswap/cswap; ist das gesetzt und dies aus, startet kein Claude-Worker.} ponytail {Fügt Worker-Agenten das Plugin ponytail hinzu und zeigt seine Ersparnis. Braucht das installierte Paket ponytail.} other {Feature-Schalter in der CedarLoom-Konfiguration.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.part-description"

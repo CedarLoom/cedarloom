@@ -2,11 +2,14 @@
 // ext command ends with.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isBuiltIn } from '@cedarloom/contracts/built-in';
 import { isObject } from '@cedarloom/contracts/schema';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { escaped } from '@cedarloom/shared/child';
 import { stateFolder } from '@cedarloom/shared/state';
-import { MAX_JSON_FILE_BYTES, readRegularJsonFile } from './verify.mts';
+import { shipped } from './built-in.mts';
+import { madeStoreDir, MAX_JSON_FILE_BYTES, readRegularJsonFile, recordsIn, verifyStoreDir } from './verify.mts';
+
 // A view's run holds the store lock up to its 30 s timeout (views.mts), so a change waits that long and more.
 export const LOCK_WAIT_MS = 45_000;
 
@@ -32,9 +35,12 @@ export class CliError extends Error {
 export function usage(message: string): never { throw new CliError(message, 2); }
 export function fail(message: string): never { throw new CliError(message, 1); }
 
+/** Ends a command that only an extension from outside takes, such as an install, for one that ships with CedarLoom. */
+export function outsideOnly(id: string): void { if (isBuiltIn(id)) fail(shipped(id)); }
+
 export const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
 export const storeDir = (env: NodeJS.ProcessEnv) => join(stateFolder(env), 'extensions');
-export const recordsPath = (store: string) => join(store, 'extensions.json');
+const recordsPath = (store: string) => join(store, 'extensions.json');
 
 export function readRecords(store: string): Record<string, ExtensionRecord> {
   let raw: string;
@@ -53,6 +59,21 @@ export function readRecords(store: string): Record<string, ExtensionRecord> {
 export function writeRecords(store: string, records: Record<string, ExtensionRecord>): void {
   const file = recordsPath(store);
   writeFileAtomic(file, `${JSON.stringify(records, null, 2)}\n`);
+}
+
+export const orFail = <T,>(read: () => T): T => { try { return read(); } catch (e) { return fail(e instanceof Error ? e.message : escaped(String(e))); } };
+
+/** The store's real folder for a change of extension id's settings or grants; a built-in extension's is made where it is missing. */
+export function storeWith(id: string, env: NodeJS.ProcessEnv): string {
+  const store = storeDir(env);
+  return orFail(() => (isBuiltIn(id) ? madeStoreDir(store) : verifyStoreDir(store))) ?? fail(`${id} is not in the store`);
+}
+
+/** The record of extension id, an installed or a built-in one. */
+export function recordOf(id: string, env: NodeJS.ProcessEnv): Record<string, unknown> {
+  const record = own(orFail(() => recordsIn(env)), id);
+  if (record === undefined) fail(`${id} is not in the store`);
+  return isObject(record) ? record : fail(`extensions.json: invalid record for ${id}`);
 }
 
 // settings.json (each extension's setting values) or grants.json (each extension's actions the app runs without asking, each with

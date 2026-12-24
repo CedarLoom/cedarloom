@@ -44,6 +44,7 @@
       ],
       "ignoreDependencies": [
         "@cedarloom/bench",
+        "@cedarloom/extension-.+",
         "@cedarloom/session-orca",
         "@cedarloom/skills"
       ]

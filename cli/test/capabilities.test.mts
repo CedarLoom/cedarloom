@@ -26,7 +26,7 @@ test('cli: capabilities --json prints active plugin version, features, providers
   assert.deepEqual(caps, {
     active: true,
     version: VERSION,
-    features: { rules: true, guard: true, away: false, scores: true, judge: false, bench: false, kaizen: true },
+    features: { rules: true, guard: true, away: false, scores: true, judge: false, bench: false, kaizen: true, cswap: false, ponytail: false },
     providers: { repository: 'github', issues: 'linear' },
     skills: ['assistant', 'flows', 'setup', 'triggers', 'workflow'],
     githubHost: 'github.com',

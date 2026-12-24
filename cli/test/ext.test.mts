@@ -6,18 +6,17 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { CLI, parses, setup } from './fixtures.mts';
 
+// The extensions of an `ext list --json` that do not ship with CedarLoom.
+const outside = (stdout: string) => (JSON.parse(stdout) as { builtIn?: true }[]).filter(({ builtIn }) => !builtIn);
+
 test('ext: its arguments, and the wrong ones refused', async () => {
   await parses([
     [['ext', 'add', 'https://example.com/ext.git'], { name: 'ext', args: ['add', 'https://example.com/ext.git'] }],
-    [['ext', 'add', 'sample-ext'], { name: 'ext', args: ['add', 'sample-ext'] }],
     [['ext', 'add', 'https://example.com/ext.git', '--commit', 'a'.repeat(40)], { name: 'ext', args: ['add', 'https://example.com/ext.git', '--commit', 'a'.repeat(40)] }],
     [['ext', 'add', 'https://example.com/ext.git', '--id', 'sample-ext', '--json'], { name: 'ext', args: ['add', 'https://example.com/ext.git', '--id', 'sample-ext', '--json'] }],
     [['ext', 'list'], { name: 'ext', args: ['list'] }],
     [['ext', 'list', '--json'], { name: 'ext', args: ['list', '--json'] }],
-    [['ext', 'list', '--catalog'], { name: 'ext', args: ['list', '--catalog'] }],
-    [['ext', 'list', '--catalog', '--json'], { name: 'ext', args: ['list', '--catalog', '--json'] }],
     [['ext', 'approve', 'sample-ext'], { name: 'ext', args: ['approve', 'sample-ext'] }],
-    [['ext', 'approve', '--yes', 'sample-ext'], { name: 'ext', args: ['approve', '--yes', 'sample-ext'] }],
     [['ext', 'approve', 'sample-ext', '--confirm', 'sample-ext'], { name: 'ext', args: ['approve', 'sample-ext', '--confirm', 'sample-ext'] }],
     [['ext', 'update', 'sample-ext'], { name: 'ext', args: ['update', 'sample-ext'] }],
     [['ext', 'update', '--commit', 'a'.repeat(40), 'sample-ext'], { name: 'ext', args: ['update', '--commit', 'a'.repeat(40), 'sample-ext'] }],
@@ -34,8 +33,7 @@ test('ext: its arguments, and the wrong ones refused', async () => {
     [['ext', 'remove', 'sample-ext'], { name: 'ext', args: ['remove', 'sample-ext'] }],
   ], [
     ['ext'], ['ext', 'add'], ['ext', 'add', 'https://example.com/e', '--commit'], ['ext', 'list', '--yaml'],
-    ['ext', 'list', '--catalog', '--catalog'], ['ext', 'approve'], ['ext', 'approve', 'a', '--yes', '--confirm', 'a'],
-    ['ext', 'approve', 'a', '--yes', '--yes'], ['ext', 'approve', 'a', '--confirm'], ['ext', 'approve', 'a', '--confirm', '-x'],
+    ['ext', 'list', '--json', '--json'], ['ext', 'approve'], ['ext', 'approve', 'a', '--yes'], ['ext', 'approve', 'a', '--confirm'], ['ext', 'approve', 'a', '--confirm', '-x'],
     ['ext', 'update'], ['ext', 'update', 'a', '--commit'], ['ext', 'set'], ['ext', 'set', 'a', 'k'], ['ext', 'set', '-a', 'k', '1'],
     ['ext', 'set', 'a', '-k', '1'], ['ext', 'set', 'a', 'k', '1', '2'], ['ext', 'run'], ['ext', 'run', 'a'], ['ext', 'run', 'a', 'b', 'c'],
     ['ext', 'run', 'a', 'b', '--json', '--json'], ['ext', 'run', 'a', 'b', '--input'],
@@ -50,7 +48,7 @@ test('cli: ext dispatches to the plugin extensions script and passes its exit st
   const { cli } = setup('{}\n');
   const listed = cli('ext', 'list', '--json');
   assert.equal(listed.status, 0, listed.stderr);
-  assert.deepEqual(JSON.parse(listed.stdout), []);
+  assert.deepEqual(outside(listed.stdout), []);
   const missing = cli('ext', 'remove', 'no-such-ext');
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /no-such-ext is not in the store/);
@@ -123,7 +121,7 @@ test('cedarloom ext add --id: an extension whose manifest declares another id in
 
   const wrong = cli('ext', 'add', url, '--id', 'other-ext', '--json');
   assert.deepEqual([wrong.status, wrong.stdout], [1, '{"error":{"code":"extension.id-mismatch","params":{"expected":"other-ext","actual":"real-ext"}}}\n']);
-  assert.equal(cli('ext', 'list', '--json').stdout.trim(), '[]');
+  assert.deepEqual(outside(cli('ext', 'list', '--json').stdout), []);
   assert.deepEqual(readdirSync(join(home, 'state', 'cedarloom', 'extensions')).filter((name) => !name.startsWith('.')), []);
 
   const invalid = cli('ext', 'add', 'not-a-url!', '--json');

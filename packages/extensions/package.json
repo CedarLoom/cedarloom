@@ -1,7 +1,7 @@
 {
   "name": "@cedarloom/extensions",
   "private": true,
-  "description": "The extension store, its catalog and checks, and the runners of the providers an extension brings.",
+  "description": "The extension store and its checks, the built-in extensions' trust and switch, and the runners of the providers an extension brings.",
   "license": "MIT",
   "type": "module",
   "exports": {

@@ -124,6 +124,10 @@ msgid "extension.unapproved"
 msgstr "Die Erweiterung {id} ist für ihren festgelegten Commit nicht freigegeben, daher läuft keine ihrer Ansichten. Geben Sie sie mit cedarloom ext approve {id} frei und laden Sie diese Seite dann neu."
 
 #. js-lingui-explicit-id
+msgid "extension.off"
+msgstr "Die Erweiterung {id} ist aus, daher läuft nichts von ihr. Schalten Sie sie unter Plugins oder mit cedarloom config set features.{id} true ein und laden Sie diese Seite dann neu."
+
+#. js-lingui-explicit-id
 msgid "extension.kind"
 msgstr "Die Ansicht {view} der Erweiterung {id} hat die Art {kind}, die diese App nicht zeichnet. Sie zeichnet table, list, stat, chart und cards."
 
@@ -176,16 +180,12 @@ msgid "extension.not-installed"
 msgstr "Es ist keine Erweiterung {id} installiert. Führen Sie cedarloom ext list aus, um installierte Erweiterungen zu sehen."
 
 #. js-lingui-explicit-id
-msgid "extension.catalog-unknown"
-msgstr "Der Katalog nennt keine Erweiterung {id}. Führen Sie cedarloom ext list --catalog aus, um den Katalog zu sehen."
-
-#. js-lingui-explicit-id
 msgid "extension.installed"
 msgstr "Die Erweiterung {id} ist bereits installiert. Entfernen oder aktualisieren Sie sie zuerst unter Installiert."
 
 #. js-lingui-explicit-id
 msgid "extension.confirm-id"
-msgstr "Die Erweiterung {id} stimmt nicht mit dem Katalog überein, daher erfordert die Freigabe die Eingabe von {id}."
+msgstr "Die Freigabe der Erweiterung {id} erfordert die Eingabe von {id}."
 
 #. js-lingui-explicit-id
 msgid "extension.grant-unknown"

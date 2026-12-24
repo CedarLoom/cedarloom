@@ -15,3 +15,5 @@ cli/dist/
 /plugins/cedarloom/opencode/agents/
 /plugins/cedarloom/opencode/plugin.json
 /plugins/cedarloom/plugin.json
+# The digests of the built-in extensions' files, which agent-files.mjs writes here and the build into each bundle.
+/packages/extensions/src/built-in.json

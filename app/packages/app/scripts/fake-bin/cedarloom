@@ -54,7 +54,6 @@ const answers = {
   'model --json': () => recorded('model.json'),
   'bench list --json': () => recorded('bench-list.json'),
   'ext list --json': () => recorded('ext-list.json'),
-  'ext list --catalog --json': () => recorded('ext-catalog.json'),
   'flow list --json': () => recorded('flow-list.json'),
   'flow catalog --json': () => recorded('flow-catalog.json'),
   status: () => 'watcher: running, process 4\n',

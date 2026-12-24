@@ -8,8 +8,6 @@ import {
 import {
   extensionAction,
   extensionApprove,
-  extensionCatalog,
-  extensionInstallApproved,
   extensionInstallUrl,
   extensionList,
   extensionRemove,
@@ -42,19 +40,10 @@ export const createSerializer = (): Serialize => {
   };
 };
 
-// Extension catalog and serialized lifecycle mutations: install from catalog or URL, approve, update and remove through cedarloom ext.
+// Serialized lifecycle mutations: install from a URL, approve, update and remove through cedarloom ext.
 const extensionManageRoutes = (app: FastifyInstance, { exec, version }: Machine, serialize: Serialize): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  routes.get('/api/extensions/catalog', read(BODIES.extensionCatalog), async (_req, reply) =>
-    answer(reply, await extensionCatalog(exec)),
-  );
-  const installApproved = {
-    schema: { body: BODIES.extensionInstallApproved, response: { 200: BODIES.extensions, ...ERRORS } },
-  };
-  routes.post('/api/extensions/install-approved', installApproved, async ({ body }, reply) =>
-    answer(reply, await serialize(() => extensionInstallApproved(exec, body))),
-  );
   const installUrl = {
     schema: { body: BODIES.extensionInstallUrl, response: { 200: BODIES.extensions, ...ERRORS } },
   };
@@ -117,8 +106,8 @@ const extensionRunRoutes = (app: FastifyInstance, { exec, spawn, version }: Mach
   );
 };
 
-// GET /api/extensions and /api/extensions/catalog: installed extensions and the approved catalog.
-// POST /api/extensions/install-approved, /install-url, /{id}/approve, /{id}/update, /{id}/remove and /{id}/settings/{setting}:
+// GET /api/extensions: the built-in and the installed extensions.
+// POST /api/extensions/install-url, /{id}/approve, /{id}/update, /{id}/remove and /{id}/settings/{setting}:
 // and /{id}/actions/{action}/revoke: serialized mutations through cedarloom ext. GET /api/extensions/{id}/views/{view} and POST
 // /api/extensions/{id}/actions/{action}: views and confirmed or granted actions of approved extensions.
 export const extensionRoutes = (app: FastifyInstance, machine: Machine): void => {
