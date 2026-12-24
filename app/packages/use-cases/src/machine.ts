@@ -17,7 +17,7 @@ import {
   ResourcesPast,
   HealthReport,
   SetupChecks,
-  AccountsReport,
+  UsageResult,
   type TriageQuery,
   type TriageRead,
 } from '@cedarloom/core';
@@ -43,9 +43,12 @@ export const setupChecks = async (exec: Exec): Promise<Opened<SetupChecks>> => {
   return read.ok ? { ok: true, value: read.value.data } : read;
 };
 
-/** `cedarloom accounts --json`: each agent's accounts as its accounts provider reads them now. */
-export const accountsReport = (exec: Exec): Promise<Opened<AccountsReport>> =>
-  whole(exec, 'cedarloom', ['accounts', '--json'], AccountsReport);
+/**
+ * `cedarloom accounts --json --since 24h`: each agent's accounts as its accounts provider reads them now, and the watcher's
+ * readings of the last 24 hours.
+ */
+export const accountsReport = (exec: Exec): Promise<Opened<UsageResult>> =>
+  whole(exec, 'cedarloom', ['accounts', '--json', '--since', '24h'], UsageResult);
 
 /** What CedarLoom uses on the machine, in total and by component, from `cedarloom resources --json`. */
 export const resources = (exec: Exec): Promise<Opened<Resources>> =>
@@ -99,7 +102,6 @@ const cliFixArgs = (fix: CliFix): readonly string[] => {
   if (fix.kind === 'watcher-stop') return ['stop'];
   if (fix.kind === 'watcher-poll') return ['poll'];
   if (fix.kind === 'config-set') return ['config', 'set', fix.key, fix.value];
-  if (fix.kind === 'repo-resume') return ['mode', fix.repo, 'build'];
   return ['cap', fix.task, 'x2'];
 };
 

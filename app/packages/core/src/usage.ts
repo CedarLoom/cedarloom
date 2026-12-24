@@ -1,6 +1,4 @@
-import type { AccountsReport, UsageReading } from './capacity.ts';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
+import type { AccountsReport } from './capacity.ts';
 
 /** Which share of a window the app shows: the part used, or the part left. */
 export type UsageShows = 'used' | 'left';
@@ -128,35 +126,4 @@ export const usageMeters = ({ agents }: AccountsReport, nearPoints: number, now:
   return agents
     .filter(({ listed }) => listed)
     .flatMap(({ agent, accounts }) => accounts.flatMap((account, index) => rows(agent, account, index)));
-};
-
-/**
- * `past` with each agent's reading of `report` added once, by the time of its newest account, keeping the readings of the 24 hours before each
- * agent's last one, oldest first.
- */
-export const usagePast = (past: readonly UsageReading[], { agents }: AccountsReport): UsageReading[] => {
-  const known = new Set(past.map(({ agent, at }) => `${agent} ${at}`));
-  const added = agents.flatMap(({ agent, accounts }) => {
-    const at = accounts
-      .flatMap(({ readAt }) => readAt ?? [])
-      .toSorted()
-      .at(-1);
-    return at === undefined || known.has(`${agent} ${at}`)
-      ? []
-      : [
-          {
-            agent,
-            at,
-            fiveHour: accounts.flatMap(({ id, fiveHour }, index) =>
-              fiveHour === null ? [] : [{ account: numberOf(id, index), pct: fiveHour.pct }],
-            ),
-          },
-        ];
-  });
-  const all = [...past, ...added];
-  const last = new Map<string, number>();
-  for (const { agent, at } of all) last.set(agent, Math.max(last.get(agent) ?? -Infinity, Date.parse(at)));
-  return all
-    .filter(({ agent, at }) => Date.parse(at) >= (last.get(agent) ?? 0) - DAY_MS)
-    .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at));
 };

@@ -263,7 +263,7 @@ test.describe('in UTC', () => {
       {
         ...machine,
         ...dashboards,
-        'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', paused: false }], findings: [] }],
+        'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'build' }], findings: [] }],
         'GET /api/accounts': () => [200, limitedUsage],
       },
       '/',
@@ -315,7 +315,7 @@ test('the sidebar footer stays pinned at short heights and exposes the footer li
   await expect(links.getByRole('link', { name: "What's new" })).toHaveAttribute('href', /\/tag\/v0\.15\.0$/);
   const bugHref = (await links.getByRole('link', { name: 'Report a bug' }).getAttribute('href')) ?? '';
   const bugBody = new URL(bugHref).searchParams.get('environment') ?? '';
-  expect(bugBody).toMatch(/- App: 0\.15\.0[\s\S]*- CedarLoom: 0\.15\.0[\s\S]*- OS:[\s\S]*- Watcher: paused/);
+  expect(bugBody).toMatch(/- App: 0\.15\.0[\s\S]*- CedarLoom: 0\.15\.0[\s\S]*- OS:[\s\S]*- Watcher: watching/);
   expect(bugBody).not.toContain('acme');
   await checkPinnedSidebar(page, 780, 700);
   await checkPinnedSidebar(page, 1280, 600);
@@ -403,7 +403,7 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
   await expect(page).toHaveURL(new URL('/board', target.url).href);
   await expect(page.getByRole('main')).toBeFocused();
   await page.goto(new URL('/settings?tab=shortcuts', target.url).href);
-  await expect(page.getByRole('button', { name: 'Resume acme/site' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Watch: work mode of acme/site' })).toBeVisible();
   await accessible(page);
   // A link in a table is a control too: at least 44 px tall on a phone.
   await page.goto(new URL('/board?tab=steps', target.url).href);

@@ -12,8 +12,6 @@ import {
   Report,
   type ResourceReading,
   mergeResourceHistory,
-  type UsageReading,
-  usagePast,
 } from '@cedarloom/core';
 import {
   attentionThresholds,
@@ -64,8 +62,7 @@ export const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): 
   );
 };
 
-// GET /api/accounts: each agent's accounts as their providers read them now, with the readings of the last 24 hours this
-// server took.
+// GET /api/accounts: each agent's accounts as their providers read them now, with the watcher's readings of the last 24 hours.
 // GET /api/watcher/runs: whether the watcher runs, since when, and its runs of the last 7 days. GET /api/health: each
 // check of cedarloom health. GET /api/export: the anonymous report, which the page shows before it saves it. The others read
 // only local files.
@@ -74,16 +71,8 @@ export const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): 
 export const usageRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  // shortcut: cedarloom accounts gives only the reading of now, so the readings live in this server's memory, taken while a
-  // page asks; read them from cedarloom once it prints its readings of the day.
-  let past: UsageReading[] = [];
   let resourceReadings: ResourceReading[] = [];
-  routes.get('/api/accounts', read(BODIES.accounts), async (_req, reply) => {
-    const done = await accountsReport(exec);
-    if (!done.ok) return answer(reply, done);
-    past = usagePast(past, done.value);
-    return { ...done.value, past };
-  });
+  routes.get('/api/accounts', read(BODIES.accounts), async (_req, reply) => answer(reply, await accountsReport(exec)));
   routes.get('/api/health', read(BODIES.health), async (_req, reply) => answer(reply, await healthReport(exec)));
   routes.get('/api/export', read(BODIES.export), async (_req, reply) => answer(reply, await anonymousReport(exec)));
   routes.get('/api/watcher/runs', read(BODIES.runs), async (_req, reply) => answer(reply, await watcherRuns(exec)));

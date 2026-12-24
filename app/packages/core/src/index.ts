@@ -89,7 +89,7 @@ export {
   VIEW_DATA,
 } from './extensions.ts';
 export { ActiveSkills, Inventory, inventoryOf, RuleLayers } from './inventory.ts';
-export { AccountsReport, Resources, ResourcesPast, UsageReading, UsageResult } from './capacity.ts';
+export { AccountsReport, Resources, ResourcesPast, UsageResult } from './capacity.ts';
 export {
   ArtifactQuery,
   GateDecided,
@@ -156,6 +156,7 @@ export {
   Owner,
   OwnerSteps,
   OwnerStepsResult,
+  ModeChange,
   ProjectStates,
   QuestionAnswer,
   QuestionLetter,
@@ -173,6 +174,7 @@ export {
   WatcherOverviewResult,
   WatcherRuns,
   WatcherRunsResult,
+  WorkMode,
 } from './watcher-control.ts';
 export {
   CostGroups,
@@ -250,7 +252,6 @@ export {
   usageMeter,
   type WindowUse,
   usageMeters,
-  usagePast,
   windowsOf,
 } from './usage.ts';
 export { type ResourceReading, mergeResourceHistory } from './resources-history.ts';

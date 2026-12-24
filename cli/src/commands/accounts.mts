@@ -1,13 +1,12 @@
 // cedarloom accounts: each agent's accounts as their provider reads them now.
-import { type Account, accountsText, type AccountsDoc, noAccounts, quotasOf, time, windowsOf } from '../accounts-doc.mts';
-import { scan } from '../arguments.mts';
+import { type Account, accountsText, type AccountsDoc, noAccounts, parseSince, quotasOf, time, windowsOf } from '../accounts-doc.mts';
 import { command } from '../command.mts';
 import { table } from '../table.mts';
 import { printable } from '../values.mts';
 
 // One row per account with its model windows below it, then each agent that shows no account and why; the resets are in `usage`.
-function accountsCommand(json: boolean) {
-  const text = accountsText();
+function accountsCommand(json: boolean, since: string | undefined) {
+  const text = accountsText(since);
   if (json) {
     process.stdout.write(text);
     return;
@@ -22,8 +21,9 @@ function accountsCommand(json: boolean) {
 }
 
 export default command({
-  help: { order: 300, text: `  accounts [--json]                each agent's accounts as its accounts provider reads them now: id, active, disabled, status,
-                                   the use of each usage window and model group, and the usage lines in force` },
-  parse: (args) => ({ name: 'accounts', json: scan(args, { json: {} }, 'accounts [--json]').has('json') }),
-  run(c) { accountsCommand(c.json); },
+  help: { order: 300, text: `  accounts [--json [--since <t>]]  each agent's accounts as its accounts provider reads them now: id, active, disabled, status,
+                                   the use of each usage window and model group, and the usage lines in force; --since adds the
+                                   watcher's readings since then as past (m, h, d or a date; 24 hours kept)` },
+  parse: (args) => ({ name: 'accounts', ...parseSince(args, 'accounts') }),
+  run(c) { accountsCommand(c.json, c.since); },
 });

@@ -1,15 +1,18 @@
 // The writes to Gitea and Forgejo: pull requests and their merge, labels, comments, reviewers and threads, and the rerun of a run.
-import { isGiteaName } from '@cedarloom/contracts/origins';
+import { giteaBase, isGiteaName } from '@cedarloom/contracts/origins';
 import type { RepositoryProvider } from '@cedarloom/contracts/tracker';
-import { httpError } from '@cedarloom/providers/tracker/http';
+import { fileForm, httpError, uploadBelow, uploadImages } from '@cedarloom/providers/tracker/http';
 import { COMMIT_SHA, type GiteaApi, type GtLabel, type GtPr, type GtReviewComment, isUnsupportedStatus, positiveId, repoPath } from './api.mts';
 import { linksOf, originFromCwd } from './links.mts';
 
 const THREAD_ID = /^(gitea|forgejo):([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)#([1-9]\d*)$/;
 
-export const giteaWrites = ({ flavor, get, send, all }: GiteaApi) => ({
-
+export const giteaWrites = ({ flavor, http, get, send, all }: GiteaApi) => ({
   createPullRequest: (repo, head, base, title, body) => send<GtPr>('POST', `/repos/${repoPath(repo)}/pulls`, { head, base, title, body }).data.html_url,
+  // issueCreateIssueAttachment of the API: a pull request is an issue there.
+  uploadPullRequestImages: (repo, n, bodyFile, files) => uploadImages(bodyFile, files,
+    (file) => uploadBelow(giteaBase(flavor).base, http.send<{ browser_download_url?: string }>('POST', `/repos/${repoPath(repo)}/issues/${positiveId(n, 'pull request number')}/assets`, fileForm('attachment', file)).data.browser_download_url),
+    (body) => { send('PATCH', `/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}`, { body }); }),
   stackPullRequest: () => { throw new Error(`${flavor} has no stacked pull requests`); },
   mergeStack: () => { throw new Error(`${flavor} has no stacked pull requests`); },
   editPullRequestBody: (repo, n, body) => {

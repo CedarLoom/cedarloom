@@ -1,13 +1,19 @@
 // The accounts report of `cedarloom accounts` and `cedarloom usage`: each worker agent's accounts as its accounts provider of the user config reads them
 // now (packages/providers/src/accounts/run.mts), with each account's opaque id, state, windows, model windows and the usage lines in force, as one
-// JSON document. Each agent's reader runs, as the watcher's capacity check runs it, so the report takes up to that read's limit.
-// Usage: node accounts-report.mts
+// JSON document, with --since also the readings the watcher kept since then (usage.jsonl, 24 hours) as past. Each agent's reader runs, as the watcher's capacity check runs it, so the report takes up to that read's limit.
+// Usage: node accounts-report.mts [--since <n>m|h|d | <date>]
 import { realpathSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import type { PastUsage } from '@cedarloom/config/account-usage';
 import { accountsMap, resolveConfig } from '@cedarloom/config/config';
 import { readAccounts } from '@cedarloom/config/provider-reads';
 import { AGENTS } from '@cedarloom/hosts/registry';
 import { type AgentUsage, type Window, type Windows } from '@cedarloom/hosts/agent/contract';
+import { stateFolder } from '@cedarloom/shared/state';
+import { pastReadings } from './day-readings.mts';
+import { since as sinceOf } from './tasks.mts';
 
 type ReportWindow = { pct: number; resetsAt: string | null } | null;
 type Resolved = ReturnType<typeof resolveConfig>;
@@ -51,10 +57,11 @@ export function accountsReport(readings: AgentUsage[], { accounts, agents, usage
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {
   try {
-    if (process.argv.length > 2) throw new Error('usage: node accounts-report.mts');
+    const { since } = parseArgs({ options: { since: { type: 'string' } } }).values;
     // The accounts providers and usage lines are the user config's alone, so no project or local layer is read.
     const resolved = resolveConfig({ project: null, skipProject: true });
-    console.log(JSON.stringify(accountsReport(readAccounts([...AGENTS], accountsMap(resolved.accounts)), resolved, Date.now()), null, 2));
+    const past = since === undefined ? {} : { past: pastReadings<PastUsage>(join(stateFolder(), 'watcher', 'usage.jsonl'), sinceOf(since)) };
+    console.log(JSON.stringify({ ...accountsReport(readAccounts([...AGENTS], accountsMap(resolved.accounts)), resolved, Date.now()), ...past }, null, 2));
   } catch (e) {
     console.error((e as Error).message);
     process.exitCode = 1;

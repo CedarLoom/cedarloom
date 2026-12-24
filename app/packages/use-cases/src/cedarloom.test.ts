@@ -1269,6 +1269,7 @@ describe('score tokens and confirmation', () => {
           { job: 'acme-site-7-1', scorers: ['efficiency', 'procedure-compliance'], tokens: 14_200 },
           { job: 'acme-site-7-2', scorers: ['efficiency'], tokens: 6_800 },
         ],
+        unreadable: [],
         tokens: 21_000,
       },
     });
@@ -1493,7 +1494,6 @@ describe('allowlisted CLI fix commands', () => {
       { kind: 'config-set' as const, key: 'features.monitor', value: 'false' },
       'cedarloom config set features.monitor false',
     ],
-    [{ kind: 'repo-resume' as const, repo: 'acme/site' }, 'cedarloom mode acme/site build'],
     [{ kind: 'cap-double' as const, task: 'acme/site#12' }, 'cedarloom cap acme/site#12 x2'],
   ])('runs %j through cedarloom and returns its output', async (fix, command) => {
     const { exec, ran } = fake({ [command]: printed('done\n') });

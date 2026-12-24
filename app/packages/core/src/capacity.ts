@@ -46,16 +46,19 @@ export const AccountsReport = z.object({
 });
 export type AccountsReport = z.infer<typeof AccountsReport>;
 
-/** A reading of an agent's usage the app took: the 5-hour use of each account at its time. */
-export const UsageReading = z.strictObject({
-  agent: z.string(),
-  at: z.iso.datetime(),
-  fiveHour: z.array(z.strictObject({ account: z.int(), pct: z.number().min(0) })),
+/**
+ * `cedarloom accounts --json --since 24h`: the accounts report, and the watcher's readings of the last 24 hours, oldest first,
+ * each the 5-hour use of an agent's accounts at its time.
+ */
+export const UsageResult = AccountsReport.extend({
+  past: z.array(
+    z.object({
+      agent: z.string(),
+      at: z.iso.datetime(),
+      fiveHour: z.array(z.object({ account: z.int(), pct: z.number().min(0) })),
+    }),
+  ),
 });
-export type UsageReading = z.infer<typeof UsageReading>;
-
-/** The accounts report, and the readings of the 24 hours before each agent's last one that the app took, oldest first. */
-export const UsageResult = AccountsReport.extend({ past: z.array(UsageReading) });
 export type UsageResult = z.infer<typeof UsageResult>;
 
 // The macOS memory pressure level, null where none is read.

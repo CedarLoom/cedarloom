@@ -19,7 +19,7 @@ Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root,
 test.after(() => rmSync(root, { recursive: true, force: true }));
 // gh answers a call whose arguments hold a part of gh.json's answers with its output; else it knows the watcher's login, logs each call to gh.log, gives issue 1 of o/r, by its owner unless gh.json sets another, with the
 // comments gh.json sets, gives the default branch, with a cedarloom.json of the needsHuman gh.json sets where it sets one, and answers every other call with nothing, except as gh.json sets: of pull request 7, on the branch it names in the repository origin, which the branch's head is read from, it opens and views that, writes
-// the body it opened with, or an edit gave it, to pr-body.md, and gives its checks.
+// the body it opened with, or an edit gave it, to pr-body.md, each attached image it names as an uploaded one, where gh.json sets uploads only that many before it fails, fails to view it where gh.json sets unread, and gives its checks.
 const ghBin = join(root, 'gh-bin');
 mkdirSync(ghBin);
 writeFileSync(join(ghBin, 'gh'), `#!${process.execPath}
@@ -43,8 +43,15 @@ else if (args[0] === 'api' && args[1].startsWith('repos/o/r/collaborators/')) ou
 else if (args[1] === 'graphql' && args.join(' ').includes('defaultBranchRef')) out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: 'a'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } }, f0: ctl.needsHuman ? { text: JSON.stringify({ needsHuman: ctl.needsHuman }), isTruncated: false } : null } } });
 else if (ctl.origin && args[0] === 'api' && args[1].includes('/git/matching-refs/heads/')) { const b = args[1].split('/git/matching-refs/heads/')[1], h = head(b); out(h ? [{ ref: 'refs/heads/' + b, object: { sha: h } }] : []); }
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'create') { writeFileSync(file('pr-body.md'), input); out('https://github.com/o/r/pull/7'); }
-else if (ctl.origin && args[0] === 'pr' && args[1] === 'edit') writeFileSync(file('pr-body.md'), input);
-else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, url: 'https://github.com/o/r/pull/7', state: ctl.state ?? 'OPEN', author: { login: 'me' }, body: '', headRefName: ctl.branch, headRefOid: ctl.head ?? head(ctl.branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: ctl.labels ?? [], mergeStateStatus: 'BLOCKED', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: ctl.state === 'MERGED' ? new Date().toISOString() : null, mergedAt: ctl.state === 'MERGED' ? new Date().toISOString() : null, mergeCommit: null });
+else if (ctl.origin && args[0] === 'pr' && args[1] === 'edit') {
+  const from = args[args.indexOf('--body-file') + 1], attached = args.filter((a, i) => args[i - 1] === '--attach');
+  let body = from === '-' ? input : readFileSync(from, 'utf8');
+  for (const path of attached.slice(0, ctl.uploads ?? attached.length)) body = body.replaceAll('](' + path.slice(from.length - 'body.md'.length) + ')', '](https://github.com/user-attachments/assets/' + readFileSync(path).length + ')');
+  writeFileSync(file('pr-body.md'), body);
+  if (attached.length > (ctl.uploads ?? attached.length)) { console.error('upload refused: ' + attached.at(-1)); process.exit(1); }
+}
+else if (ctl.origin && args[0] === 'pr' && args[1] === 'view' && ctl.unread) { console.error('HTTP 502'); process.exit(1); }
+else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, url: 'https://github.com/o/r/pull/7', state: ctl.state ?? 'OPEN', author: { login: 'me' }, body: ctl.uploads === undefined ? '' : readFileSync(file('pr-body.md'), 'utf8'), headRefName: ctl.branch, headRefOid: ctl.head ?? head(ctl.branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: ctl.labels ?? [], mergeStateStatus: 'BLOCKED', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: ctl.state === 'MERGED' ? new Date().toISOString() : null, mergedAt: ctl.state === 'MERGED' ? new Date().toISOString() : null, mergeCommit: null });
 else if (ctl.origin && args[0] === 'api' && args[1] === 'graphql' && args.join(' ').includes('statusCheckRollup')) { for (const c of ctl.checks ?? []) out(c); }
 else out('[]');
 `, { mode: 0o755 });
@@ -174,7 +181,7 @@ mkdirSync(watched);
 execFileSync(git, ['-C', watched, 'init', '-q']);
 execFileSync(git, ['-C', watched, 'remote', 'add', 'origin', 'https://github.com/o/r.git']);
 mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
-writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, watch: { repos: { 'o/r': { path: watched } } } }));
+writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, watch: { repos: { 'o/r': { path: watched, workMode: 'build' } } } }));
 // The host's CPU use, load, memory and usage hold no start, and small seeded memory samples keep Linux runners with low os.freemem() from holding parallel starts under the 3 GiB default seed.
 mkdirSync(watcher, { recursive: true });
 writeFileSync(join(watcher, 'host.json'), JSON.stringify({ maxWorkers: 4, memory: { reservePct: 0, compressorPct: 90, hardCompressorPct: 95, minFreeMiB: 0, hardMinFreeMiB: 0 }, cpu: { holdPct: 100, hardPct: 100 }, load: { holdPerCore: 20, hardPerCore: 20 }, usage: { enabled: false } }));

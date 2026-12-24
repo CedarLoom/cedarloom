@@ -13,7 +13,8 @@ import { help } from '@cedarloom/shared/help';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { holds, readLog } from '@cedarloom/shared/log';
 import { stateFolder, userFolder } from '@cedarloom/shared/state';
-import { pastReadings } from '@cedarloom/watcher/resources';
+import { pastReadings } from '@cedarloom/watcher/day-readings';
+import type { Reading } from '@cedarloom/watcher/resources';
 import { type EndedStep, read, readAgain, rows, since } from '@cedarloom/watcher/tasks';
 import { AGENT_NAMES, CAUSES, CHOICE, CORES, CUSTOM, FLOW_STEPS, FLOWS, GIB, HOLDS, JOB_KINDS, OTHER, PERCENT, PROCESSORS, REFUSED, RESULTS, SCHEMA_VERSION, SETTING, SYSTEMS, VERSION } from './export-fields.mts';
 
@@ -116,7 +117,7 @@ export function anonymousExport(from: string, now = new Date().toISOString()) {
   const most = (n: number[]) => (n.length ? Math.max(...n) : null);
   // The highest readings of the last 24 hours, whatever the window; the watcher keeps no older ones.
   const memory = source('resources.jsonl', () => {
-    const readings = pastReadings(join(watcher, 'resources.jsonl'), new Date(Date.parse(now) - 86_400_000).toISOString());
+    const readings = pastReadings<Reading>(join(watcher, 'resources.jsonl'), new Date(Date.parse(now) - 86_400_000).toISOString());
     return { cedarloom: most(readings.map((r) => sum(Object.values(r.components), (c) => number(c.rssBytes)))), machine: most(readings.map((r) => number(r.machine.usedBytes))) };
   });
   const installed = source('release.json', () => (readJson(join(PLUGIN, 'release.json')) as Doc)['version']);

@@ -4,16 +4,16 @@ import { mkdirSync, readFileSync, statfsSync, statSync } from 'node:fs';
 import { availableParallelism, cpus, freemem, homedir, loadavg, totalmem } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { workerTools } from '@cedarloom/providers/session/registry';
-import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageNumbers, usageTerms, type Burn, type Candidate, type Usage, type UsageSamples, type UsageTerm } from '@cedarloom/config/account-usage';
+import { burn, nextUsageSamples, PAIR_MIN_MS, parseUsageSamples, pastUsage, snapshotOf, usageNumbers, usageTerms, type Burn, type Candidate, type Usage, type UsageSamples, type UsageTerm } from '@cedarloom/config/account-usage';
+import { MAX_WORKERS } from '@cedarloom/config/config';
 import type { AccountsConfig } from '@cedarloom/contracts/accounts';
 import { readAccounts } from '@cedarloom/config/provider-reads';
 import type { AgentUsage, Lines } from '@cedarloom/hosts/agent/contract';
 import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { keepReading } from './day-readings.mts';
 const { jobContainers, stopContainers } = workerTools;
 
-// The most workers host.json's maxWorkers may allow, and the clamp of "auto".
-export const HARD_MAX = 64;
 // The limit when the machine cannot be read.
 const FALLBACK = 2;
 // A new worker's memory before MIN_WORKERS workers were sampled.
@@ -161,7 +161,7 @@ export function parseHost(text: string | null): HostConfig {
     return v;
   };
   const max = top['maxWorkers'];
-  if (!(max === undefined || max === 'auto' || (whole(max) && max >= 1 && max <= HARD_MAX))) throw new Error(`host.json maxWorkers must be "auto" or a whole number from 1 to ${HARD_MAX}`);
+  if (!(max === undefined || max === 'auto' || (whole(max) && max >= 1 && max <= MAX_WORKERS))) throw new Error(`host.json maxWorkers must be "auto" or a whole number from 1 to ${MAX_WORKERS}`);
   if (!(usage['enabled'] === undefined || usage['enabled'] === 'auto' || usage['enabled'] === false)) throw new Error('host.json usage.enabled must be "auto" or false');
   const reservePct = int(memory['reservePct'], 0, 90, DEFAULTS.reservePct, 'memory.reservePct');
   const compressorPct = int(memory['compressorPct'], 1, 90, DEFAULTS.compressorPct, 'memory.compressorPct');
@@ -214,7 +214,7 @@ const USAGE_BY: LimitedBy[] = ['usage-5h', 'usage-7d', 'usage-window', 'model-wi
 export function admit(input: { machine: Machine | null; memory: { estimate: number; pending: number; lastSwapped: number | null; lastSwappedAt: number | null }; usage: Usage; burn: Burn; config: HostConfig | null; working: number; active: number; others: number; candidate: Candidate | null; lines: Record<Agent, Lines>; diskFloor: number; now: number }): Decision {
   const { machine: m, memory, usage, working, diskFloor, now } = input;
   const config = input.config ?? DEFAULTS;
-  const ceiling = input.config === null ? 0 : Math.min(HARD_MAX, config.maxWorkers === 'auto' ? (m?.cores ?? FALLBACK) : config.maxWorkers);
+  const ceiling = input.config === null ? 0 : Math.min(MAX_WORKERS, config.maxWorkers === 'auto' ? (m?.cores ?? FALLBACK) : config.maxWorkers);
   const terms: Term[] = [{ value: ceiling, by: 'ceiling', reason: input.config === null ? 'host.json is invalid' : `ceiling ${ceiling}${config.maxWorkers === 'auto' ? ' (cores)' : ''}` }];
   const numbers: string[] = [`${working} worker jobs running`, `estimate ${gib(memory.estimate)}`];
   if (!m) terms.push({ value: FALLBACK, by: 'memory', reason: `machine unreadable, at most ${FALLBACK}` });
@@ -440,12 +440,45 @@ const save = (file: string, value: unknown, notes: string[]) => {
   } catch (e) { notes.push(`${file} not saved (${(e as NodeJS.ErrnoException).code ?? (e as Error).message})`); }
 };
 
+const usageSamples = (folder: string, notes: string[]): UsageSamples => parseUsageSamples(readText(join(folder, 'usage-samples.json'), notes)) ?? {};
+// Keeps each agent's reading in usage-samples.json, paired with its own workers (byAgent) for its burn, and each one kept, at least
+// PAIR_MIN_MS after the last, in the 24-hour history of usage.jsonl. Off or unknown usage writes nothing and keeps the last reading.
+function keepUsage(folder: string, usage: Usage, byAgent: Partial<Record<Agent, number>>, at: number, notes: string[]) {
+  if (usage.state !== 'on') return;
+  const next = usageSamples(folder, notes);
+  let changed = false;
+  for (const h of usage.agents) {
+    const snapshot = snapshotOf(h, byAgent[h.agent] ?? 0, at);
+    if (!snapshot) continue;
+    const samples = nextUsageSamples(next[h.agent] ?? { reading: null, samples: [] }, snapshot);
+    if (samples.reading !== snapshot) continue;
+    next[h.agent] = samples;
+    changed = true;
+    const file = join(folder, 'usage.jsonl');
+    try { keepReading(file, pastUsage(h.agent, snapshot)); } catch (e) { notes.push(`${file} not saved (${(e as NodeJS.ErrnoException).code ?? (e as Error).message})`); }
+  }
+  if (changed) save(join(folder, 'usage-samples.json'), next, notes);
+}
+// The poll's own usage reading, so the history has no hole while no start asks for one: of the agents whose kept reading is PAIR_MIN_MS
+// old, at most once in that time, as an agent whose reader gives no windows never has one. Returns what failed.
+let usageAsked = -Infinity;
+export function pollUsage(folder: string, agents: Agent[], byAgent: Partial<Record<Agent, number>>, read: (agents: Agent[]) => AgentUsage[], now = Date.now()): string[] {
+  const notes: string[] = [];
+  if (now - usageAsked < PAIR_MIN_MS || (readHost(folder) ?? DEFAULTS).usage === false) return notes;
+  const kept = usageSamples(folder, notes);
+  const due = agents.filter((a) => now - (kept[a]?.reading?.at ?? -Infinity) >= PAIR_MIN_MS);
+  if (!due.length) return notes;
+  usageAsked = now;
+  keepUsage(folder, { state: 'on', agents: read(due) }, byAgent, now, notes);
+  return notes;
+}
+
 // The decision of the host-limit precheck from what measure() read and the files of the host lock folder, whose samples, swap counter and usage readings it saves. byAgent: the working workers on each agent, which that agent's usage sample counts. lines: each agent's usage lines of the user config. candidates: the run's role in the order its start tries them (account-usage.mts routed()); the first one that fits is the start's, and the limit is its own, else the last one's. jobs: the jobs whose workers may still run, whose reserves count. Never throws. A start it admits is charged to memory only once reserved (reserved()). A line held by memory names the largest process tree outside the sessions, for the owner to free.
 export function capacity<C extends Candidate>(input: { folder: string; working: number; active: number; byAgent: Partial<Record<Agent, number>>; lines: Record<Agent, Lines>; diskFloor: number; candidates: C[]; jobs: string[] }, measured: Measured, now: () => number = Date.now): Room & { fits: boolean; line: string; candidate: C | null } {
   const { folder, working, active, byAgent, lines, diskFloor, candidates, jobs } = input;
   const { config, machine, taken, other, usage } = measured;
   const notes = [...measured.notes];
-  const memoryFile = join(folder, 'worker-memory.json'), usageFile = join(folder, 'usage-samples.json');
+  const memoryFile = join(folder, 'worker-memory.json');
   const memoryText = readText(memoryFile, notes), parsed = parseMemorySamples(memoryText);
   if (memoryText !== null && !parsed) notes.push('worker-memory.json empty or corrupt, estimate from the seed');
   const kept = parsed ?? { swap: [], reserves: [], matched: [], samples: [] };
@@ -461,7 +494,7 @@ export function capacity<C extends Candidate>(input: { folder: string; working: 
     if (i >= 0) matched.push(...trees.splice(i, 1).map(([pid]) => pid));
     return i < 0;
   });
-  const usageKept: UsageSamples = parseUsageSamples(readText(usageFile, notes)) ?? {};
+  const usageKept = usageSamples(folder, notes);
   const guess = estimate(kept.samples);
   // Swap growth counts from the newest reading at least a minute old, else the oldest, so prechecks seconds apart still see a minute's growth.
   const base = kept.swap.toReversed().find((r) => at - r.at >= 60_000) ?? kept.swap[0] ?? null;
@@ -478,16 +511,7 @@ export function capacity<C extends Candidate>(input: { folder: string; working: 
   const samples = [...kept.samples, ...taken.map(({ pid, bytes }) => ({ pid, bytes, at }))].slice(-KEPT);
   // A matched tree is kept while its samples are: one whose samples aged out can no longer look new.
   save(memoryFile, { swap, reserves, matched: matched.filter((pid) => samples.some((s) => s.pid === pid)), samples }, notes);
-  // Off or unknown usage writes no burn sample and keeps the last reading. Each agent's sample pairs its usage with its own workers.
-  if (usage.state === 'on') {
-    let changed = false;
-    const next: UsageSamples = { ...usageKept };
-    for (const h of usage.agents) {
-      const snapshot = snapshotOf(h, byAgent[h.agent] ?? 0, at);
-      if (snapshot) { next[h.agent] = nextUsageSamples(usageKept[h.agent] ?? { reading: null, samples: [] }, snapshot); changed = true; }
-    }
-    if (changed) save(usageFile, next, notes);
-  }
+  keepUsage(folder, usage, byAgent, at, notes);
   const named = (c: Candidate | null) => (c ? `${c.agent} ${c.model}` : 'any model');
   // A term other than usage is the same for every candidate: its line leads with that cause, without an agent and model.
   const decisions = USAGE_BY.includes(decision.limitedBy) ? `host: ${tried.map(({ c, d }) => `${named(c)}: limit ${d.limit}${working < d.limit ? '' : ', full'}; ${d.reason}`).join('; ')}` : decision.reason;

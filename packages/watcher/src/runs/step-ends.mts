@@ -29,6 +29,7 @@ import { endFlowRun, stopFlowRun } from './end.mts';
 import { checkBodyOf, DRAFTS, type FlowHooks, flowWorktree, ISSUE_BODY, recordJson, RERUN_ASKED, runSandbox, runStart, TEXT, TEXT_MS, unbuilt } from './facts.mts';
 import { type AgentStep, agentStepsOf, type MergeTarget, mergeTargetsOf, type Place, placeFields, placeName, placeOf, placeSide, planStep, recordTargetHead, samePlace, stepRuns } from './places.mts';
 import { authors, looserThan, pickable, pickTemplate, planOf, runPlan } from './plan.mts';
+import { type Pictures, takePictures } from './pictures.mts';
 import { fetched, handedFiles, landHandOff, PR_TEXT } from './push.mts';
 const { pullRequestFields: PR_FIELDS, flowDraft: FLOW_DRAFT } = workerTools;
 
@@ -97,7 +98,7 @@ const startName = (step: string, place: Place, occurrence: number) => `start-${p
 // Fills the text of the run's pull request from the fields step's worker wrote (PR_FIELDS), copied as an artifact, which reads no link,
 // FIFO or file past 5 MiB, and removed once the step's end is recorded (dropFields): the workflow skill's text.mts fills the repository's
 // pull request template in the watcher's clone, which no worker of the run writes, and checks it with the run's issue body, its Done when
-// items. A text other than the run's last is recorded (PR_TEXT). A build step whose worker wrote none, or fields past FIELDS_MAX, that do
+// items. The pictures it names are copied from the same worktree (takePictures). A text other than the run's last is recorded (PR_TEXT). A build step whose worker wrote none, or fields past FIELDS_MAX, that do
 // not parse, that the template check refuses or that fill a body past BODY_MAX, give why it fails; a fix step's worker that wrote none
 // leaves the last text.
 function pullRequestText(state: RunState, step: FlowStep, place: Place, occurrence: number, tree: string): string | null {
@@ -129,11 +130,11 @@ function pullRequestText(state: RunState, step: FlowStep, place: Place, occurren
       const said = String((e as { stderr?: unknown }).stderr ?? '').trim().split('\n').filter(Boolean).slice(0, 5).join('; ');
       return `its pull request fields fail the template check: ${said || message(e)}`;
     }
-    const body = readFileSync(join(tmp, 'body.md'), 'utf8');
+    const last = state.artifacts.findLast((a) => a.kind === PR_TEXT), lastText = last && readArtifact(state.runId, last.id).toString('utf8');
+    const { body, pictures } = takePictures(state.runId, step.id, tree, readFileSync(join(tmp, 'body.md'), 'utf8'), lastText === undefined ? {} : (JSON.parse(lastText) as { pictures?: Pictures }).pictures ?? {});
     if (body.length > BODY_MAX) return `its pull request fields fill a body of more than ${BODY_MAX} characters`;
-    const text = JSON.stringify({ title: title.trim(), body });
-    const last = state.artifacts.findLast((a) => a.kind === PR_TEXT);
-    if (last && readArtifact(state.runId, last.id).toString('utf8') === text) return null;
+    const text = JSON.stringify({ title: title.trim(), body, ...(Object.keys(pictures).length ? { pictures } : {}) });
+    if (lastText === text) return null;
     writeFileSync(join(tmp, 'text.json'), text);
     recordArtifact(state.runId, { sourcePath: join(tmp, 'text.json'), name: `pull-request-text-${name}.json`, kind: PR_TEXT, step: step.id });
     return null;

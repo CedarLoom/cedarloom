@@ -28,8 +28,8 @@ test('the command palette suggests turning on the feature of its view, asks firs
       'GET /api/bench': () => [200, { runs: [], state: null, findings: [] }],
       'GET /api/features': () => [200, featuresOf(false, 'default')],
       'POST /api/features/switch': () => [200, { ...featuresOf(true, 'user'), findings: [] }],
-      'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', paused: false }], findings: [] }],
-      'POST /api/watcher/pause': () => [200, { output: 'paused acme/site\n' }],
+      'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'build' }], findings: [] }],
+      'POST /api/watcher/mode': () => [200, { output: 'mode watch acme/site\n' }],
     },
     '/bench',
   );
@@ -50,11 +50,14 @@ test('the command palette suggests turning on the feature of its view, asks firs
   expect(sent).toEqual([{ feature: 'bench', scope: 'user', on: true }]);
   await palette.getByRole('button', { name: 'Back to the commands' }).click();
   await expect(search).toBeFocused();
-  await search.fill('> pause');
-  await expect(palette.getByRole('option').first()).toHaveAccessibleName(/^Pause acme\/site/);
+  await search.fill('> watch acme');
+  await expect(palette.getByRole('option').first()).toHaveAccessibleName(/^Set the work mode of acme\/site to Watch/);
   await page.keyboard.press('Enter');
-  await expect(palette.locator(':focus')).toHaveText('paused acme/site');
-  expect(sent).toEqual([{ feature: 'bench', scope: 'user', on: true }, { repo: 'acme/site' }]);
+  await expect(palette.locator(':focus')).toHaveText('mode watch acme/site');
+  expect(sent).toEqual([
+    { feature: 'bench', scope: 'user', on: true },
+    { repo: 'acme/site', workMode: 'watch' },
+  ]);
   await accessible(page);
 });
 
@@ -138,7 +141,7 @@ test('palette: lists watched projects in a Projects group and opens a searched p
   await search.fill('acme/site');
   const options = palette.getByRole('option');
   await expect(options.first()).toHaveAccessibleName(/^acme\/site/);
-  await expect(options.nth(1)).toHaveAccessibleName(/^Pause acme\/site/);
+  await expect(options.nth(1)).toHaveAccessibleName(/^Set the work mode of acme\/site to /);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/projects\?repo=acme(%2F|\/)site$/);
   await expect(page.getByRole('region', { name: 'acme' }).getByRole('row', { name: /^site/ })).toBeVisible();

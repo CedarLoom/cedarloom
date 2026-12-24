@@ -8,6 +8,7 @@
     {
       "task": "acme/site#9",
       "jobs": [{ "job": "acme-site-9-1", "scorers": ["verbosity"], "tokens": 6800 }],
+      "unreadable": ["acme-site-9-2"],
       "tokens": 6800
     }
   ],
