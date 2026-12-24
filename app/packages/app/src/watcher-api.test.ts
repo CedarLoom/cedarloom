@@ -328,6 +328,21 @@ describe('a read that a failure or a change ends', () => {
     expect((await get('/api/watcher/repos'))[2]).toBe('3600');
     expect(kept.has('repos')).toBe(false);
   });
+});
+
+describe('a request whose read a change interrupts', () => {
+  it('a read of the projects that a pause interrupts takes the list read after the pause', async () => {
+    const before = Promise.withResolvers<string>();
+    const lists: (string | Promise<string>)[] = [IN_APP[LIST], before.promise, JSON.stringify({ repos: [] })];
+    const { send, later } = await served({ [LIST]: lists, 'cedarloom pause acme/app': 'paused\n' });
+    await send('GET', '/api/watcher/repos');
+    later(61_000);
+    const projects = send('GET', '/api/projects');
+    await expect.poll(() => lists.length).toBe(1);
+    await send('POST', '/api/watcher/pause', { repo: 'acme/app' });
+    before.resolve(IN_APP[LIST]);
+    expect(await projects).toEqual([200, { projects: [], findings: [] }]);
+  });
 
   it('answers a read a CLI update interrupts with a read of its own', async () => {
     const before = Promise.withResolvers<string>();

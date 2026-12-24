@@ -151,12 +151,12 @@ export const lastAnswer = <T>(
     const due = reads.running === undefined && now() - reads.ended >= minAge;
     if (reads.last === undefined) return first(reads, due, fresh);
     if (ageOf(reads.last.at) > maxAge && (due || reads.running !== undefined)) {
-      // An answer older than the request takes waits for the read that renews it, whose error throws here.
+      // An answer older than the request takes waits for the read that renews it, whose error throws here, and for the one
+      // that a change meanwhile started in its place.
       await after();
-      rethrow(reads);
-      // A reset meanwhile dropped the answer.
-      if (reads.last === undefined) return first(reads, true, fresh);
-    } else if (due) void after();
+      return answer(maxAge);
+    }
+    if (due) void after();
     return {
       answer: { ok: true, value: reads.last.value },
       age: ageOf(reads.last.at),

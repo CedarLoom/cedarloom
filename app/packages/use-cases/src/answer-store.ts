@@ -42,6 +42,7 @@ const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_FILES = 50;
 
 const Entry = z.strictObject({ version: z.string(), config: z.string(), at: z.number(), value: z.unknown() });
+type Entry = z.infer<typeof Entry>;
 
 const hash = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 32);
 
@@ -58,7 +59,7 @@ const textOf = (file: string): string | null => {
 };
 
 // The entry a file holds, or undefined when it is larger than one the store writes, or none.
-const entryOf = (file: string): z.infer<typeof Entry> | undefined => {
+const entryOf = (file: string): Entry | undefined => {
   if ((statSync(file, { throwIfNoEntry: false })?.size ?? Infinity) > MAX_BYTES) return undefined;
   try {
     return Entry.safeParse(JSON.parse(textOf(file) ?? 'null')).data;
@@ -113,10 +114,10 @@ export const answerStore = ({ folder, env, home, version, clock, fail }: Place):
         const config = tried(configNow, null);
         return (value) => {
           if (config === null) return;
-          const text = JSON.stringify(
-            { version, config, at: clock.now().getTime(), value } satisfies z.infer<typeof Entry>,
-            (_key, part: unknown) => (typeof part === 'string' ? redact(part) : part),
+          const shown: unknown = JSON.parse(
+            JSON.stringify(value, (_key, part: unknown) => (typeof part === 'string' ? redact(part) : part)),
           );
+          const text = JSON.stringify({ version, config, at: clock.now().getTime(), value: shown } satisfies Entry);
           // An older answer must not come back in place of one that is too large to store.
           if (Buffer.byteLength(text) > MAX_BYTES) drop();
           else
