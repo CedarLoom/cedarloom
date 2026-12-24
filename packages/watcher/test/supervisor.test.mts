@@ -10,22 +10,22 @@ import { runsOf, supervise } from '../src/supervisor.mts';
 import { stopAfter } from '../../shared/test/leftovers.mts';
 
 const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
-const until = async (done) => { for (const end = Date.now() + 30_000; !done() && Date.now() < end;) await sleep(20); };
+const until = async (done: () => boolean) => { for (const end = Date.now() + 30_000; !done() && Date.now() < end;) await sleep(20); };
 
 test('supervisor: a child killed with SIGKILL is restarted once and logged; one ended by stop is not restarted', async () => {
   const pids = join(mkdtempSync(join(tmpdir(), 'supervisor-')), 'pids');
   // Each start of the child appends its process id.
   const child = `require('node:fs').appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n'); setInterval(() => {}, 1e6);`;
   const started = () => (existsSync(pids) ? readFileSync(pids, 'utf8').split('\n').filter(Boolean).map(Number) : []);
-  const lines = [];
+  const lines: string[] = [];
   const { stop, done } = supervise(process.execPath, ['-e', child], (line) => lines.push(line), 50);
   try {
     await until(() => started().length === 1);
-    process.kill(started()[0], 'SIGKILL');
+    process.kill(started()[0]!, 'SIGKILL');
     await until(() => started().length === 2);
     assert.equal(started().length, 2);
     assert.equal(lines.length, 1);
-    assert.match(lines[0], /^watcher ended: signal SIGKILL after \d+ s, restart in 0 s$/);
+    assert.match(lines[0]!, /^watcher ended: signal SIGKILL after \d+ s, restart in 0 s$/);
   } finally {
     stop();
   }
@@ -36,7 +36,7 @@ test('supervisor: a child killed with SIGKILL is restarted once and logged; one 
 });
 
 test('supervisor: after 5 restarts within an hour it gives up with one line naming the owner\'s step', async () => {
-  const lines = [];
+  const lines: string[] = [];
   const { done } = supervise(process.execPath, ['-e', 'process.exit(3)'], (line) => lines.push(line), 1);
   const gaveUp = 'watcher not restarted: it ended 6 times within an hour; find the cause in the end lines above, then run cedarloom start';
   assert.equal(await done, gaveUp);
@@ -61,7 +61,7 @@ test('watcher: start makes the state and clones folders their owner\'s only and 
   // No service manager answers, so start runs the supervisor itself; HOME and XDG_CONFIG_HOME keep stop off the user's service files.
   for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:/usr/bin:/bin` };
-  const run = (command) => JSON.parse(spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' }).stdout);
+  const run = (command: string) => JSON.parse(spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' }).stdout);
   const dir = join(root, 'state', 'cedarloom', 'watcher');
   const log = () => (existsSync(join(dir, 'watcher.log')) ? readFileSync(join(dir, 'watcher.log'), 'utf8') : '');
   const record = () => JSON.parse(readFileSync(join(dir, 'watcher.json'), 'utf8'));
@@ -80,11 +80,11 @@ test('watcher: start makes the state and clones folders their owner\'s only and 
   assert.match(log(), /Z error watcher ended: signal SIGKILL after \d+ s, 0 workers alive, restart in 10 s\n/);
   assert.deepEqual(run('stop'), { watcher: 'stopped', workers: [], notStopped: [], kept: [] });
   assert.equal(run('status').running, false);
-  assert.equal(log().match(/ started\n/g).length, 1);
+  assert.equal(log().match(/ started\n/g)!.length, 1);
 });
 
 test('watcher: service start and stop: start writes and loads the launchd agent, else the systemd user unit of a lingering user, and stop unloads and removes it', () => {
-  const uid = process.getuid();
+  const uid = process.getuid!();
   for (const kind of ['launchd', 'systemd']) {
     const root = mkdtempSync(join(tmpdir(), `service-${kind}-`));
     const bin = join(root, 'bin');
@@ -98,7 +98,7 @@ test('watcher: service start and stop: start writes and loads the launchd agent,
     writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ workerPermissionMode: 'acceptEdits', watch: { logLevel: 'error' } }));
     const path = `${bin}:/usr/bin:/bin`;
     const env = { HOME: root, PATH: path, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data') };
-    const run = (command) => {
+    const run = (command: string) => {
       const out = spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' });
       assert.equal(out.status, 0, out.stderr);
       return JSON.parse(out.stdout);
@@ -202,7 +202,7 @@ test('watcher: start drops the session tag: a watcher started with ORCA_PROVIDER
   // No service manager answers, so start runs the supervisor itself; HOME and XDG_CONFIG_HOME keep stop off the user's service files.
   for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const env = { ...process.env, ORCA_PROVIDER_TREE: 'session-1', HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:/usr/bin:/bin` };
-  const run = (command) => JSON.parse(spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' }).stdout);
+  const run = (command: string) => JSON.parse(spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' }).stdout);
   run('start');
   // The shell creates the file before it writes the line: wait for a whole line.
   await until(() => existsSync(seen) && readFileSync(seen, 'utf8').includes('\n'));
@@ -221,7 +221,7 @@ test('watcher: a watcher ended by a signal and its supervisor each leave their e
   // node on the PATH, as the guard hook the watcher probes runs on it. No service manager answers, so start runs the supervisor itself; HOME and XDG_CONFIG_HOME keep stop off the user's service files.
   for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const env = { ...process.env, HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin` };
-  const run = (command) => JSON.parse(spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' }).stdout);
+  const run = (command: string) => JSON.parse(spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' }).stdout);
   const dir = join(root, 'state', 'cedarloom', 'watcher');
   const log = () => (existsSync(join(dir, 'watcher.log')) ? readFileSync(join(dir, 'watcher.log'), 'utf8') : '');
   const record = () => JSON.parse(readFileSync(join(dir, 'watcher.json'), 'utf8'));
@@ -233,10 +233,10 @@ test('watcher: a watcher ended by a signal and its supervisor each leave their e
   assert.deepEqual(run('stop'), { watcher: 'stopped', workers: [], notStopped: [], kept: [] });
   const lines = log().split('\n').filter((l) => /^\S+Z \w+ /.test(l));
   assert.equal(lines.length, 4, log());
-  assert.match(lines[0], /^\S+Z error started$/);
-  assert.match(lines[1], /^\S+Z error ended: signal SIGTERM after \d+ s, 0 workers alive$/);
-  assert.match(lines[2], /^\S+Z error watcher ended: exit code 0 after \d+ s, 0 workers alive, restart in 10 s$/);
-  assert.match(lines[3], /^\S+Z error supervisor ended: signal SIGTERM after \d+ s, 0 workers alive$/);
+  assert.match(lines[0]!, /^\S+Z error started$/);
+  assert.match(lines[1]!, /^\S+Z error ended: signal SIGTERM after \d+ s, 0 workers alive$/);
+  assert.match(lines[2]!, /^\S+Z error watcher ended: exit code 0 after \d+ s, 0 workers alive, restart in 10 s$/);
+  assert.match(lines[3]!, /^\S+Z error supervisor ended: signal SIGTERM after \d+ s, 0 workers alive$/);
 });
 
 test('watcher: a run without a level, alone or under supervise, runs at watch.logLevel, and run verbose exits 2 with the usage line', async (t) => {
@@ -258,7 +258,7 @@ test('watcher: a run without a level, alone or under supervise, runs at watch.lo
     const exited = new Promise((resolve) => child.once('exit', resolve));
     try {
       // The watcher writes its own process into watcher.json once its signal handlers are set; under supervise, with its supervisor.
-      let watcher;
+      let watcher: { pid?: number; level?: string; supervisor?: { pid?: number } } = {};
       await until(() => {
         watcher = record();
         return watcher.pid !== undefined && (command === 'run' ? watcher.pid === child.pid : watcher.supervisor?.pid === child.pid);
@@ -315,13 +315,13 @@ test('watcher status --full: adds the resources and the count of the workers tha
   const root = mkdtempSync(join(tmpdir(), 'status-full-'));
   const dir = join(root, 'state', 'cedarloom', 'watcher');
   mkdirSync(dir, { recursive: true });
-  const job = (id, more) => ({ job: id, sessionProvider: 'claude', repo: 'o/r', branch: `fix/${id}`, started: '2026-01-01T00:00:00.000Z', ...more });
+  const job = (id: string, more?: object) => ({ job: id, sessionProvider: 'claude', repo: 'o/r', branch: `fix/${id}`, started: '2026-01-01T00:00:00.000Z', ...more });
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([job('a'), job('b'), job('c', { stopped: true }), job('d', { handled: true })]));
-  const status = (...args) => spawnSync(process.execPath, [WATCHER, 'status', ...args], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
+  const status = (...args: string[]) => spawnSync(process.execPath, [WATCHER, 'status', ...args], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
   const full = status('--full');
   assert.equal(full.status, 0, full.stderr);
   const s = JSON.parse(full.stdout);
-  assert.deepEqual([s.running, s.runningWorkers, s.resources.components.map((c) => c.id)], [false, 2, ['workers', 'watcher', 'app', 'sandbox', 'other']]);
+  assert.deepEqual([s.running, s.runningWorkers, s.resources.components.map((c: { id: string }) => c.id)], [false, 2, ['workers', 'watcher', 'app', 'sandbox', 'other']]);
   assert.deepEqual(Object.keys(JSON.parse(status().stdout)).filter((k) => k === 'resources' || k === 'runningWorkers'), []);
   writeFileSync(join(dir, 'jobs.json'), '{');
   const unread = status('--full');
@@ -404,7 +404,7 @@ test('watcher: planned stops (stop, update, restart, handover, shutdown) record 
   const logFile = join(dir, 'watcher.log');
   const log = () => (existsSync(logFile) ? readFileSync(logFile, 'utf8') : '');
   const record = () => (existsSync(join(dir, 'watcher.json')) ? JSON.parse(readFileSync(join(dir, 'watcher.json'), 'utf8')) : {});
-  const runCmd = (extraEnv, ...args) => {
+  const runCmd = (extraEnv: Record<string, string>, ...args: string[]) => {
     const out = spawnSync(process.execPath, [WATCHER, ...args], { env: { ...env, ...extraEnv }, encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' });
     assert.equal(out.status, 0, `${args.join(' ')}: ${out.stderr}`);
     return JSON.parse(out.stdout);
@@ -446,8 +446,8 @@ test('watcher: planned stops (stop, update, restart, handover, shutdown) record 
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let handoverEnded = false;
-    const exited = new Promise((resolve) => handoverSup.once('exit', () => { handoverEnded = true; resolve(); }));
-    const chunks = [];
+    const exited = new Promise<void>((resolve) => handoverSup.once('exit', () => { handoverEnded = true; resolve(); }));
+    const chunks: Buffer[] = [];
     handoverSup.stdout.on('data', (c) => { chunks.push(c); });
     handoverSup.stderr.on('data', (c) => { chunks.push(c); });
     try {

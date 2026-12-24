@@ -6,12 +6,12 @@ import { test } from 'node:test';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-owner-settings-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
+process.env['XDG_STATE_HOME'] = join(root, 'state');
 const watcher = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(watcher, { recursive: true });
-const configDir = join(process.env.XDG_CONFIG_HOME, 'cedarloom');
+const configDir = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom');
 mkdirSync(configDir, { recursive: true });
-const config = (value) => writeFileSync(join(configDir, 'cedarloom.json'), JSON.stringify(value));
+const config = (value: object) => writeFileSync(join(configDir, 'cedarloom.json'), JSON.stringify(value));
 const { noteOwnerSettings } = await import('../src/owner-settings.mts');
 
 test('watcher: a change of an owner setting or overrides.json is noted once, by name; other settings and no change are not', () => {

@@ -1,0 +1,121 @@
+---
+slug: /guides/learn-from-mistakes
+title: Learn from mistakes
+description: Use the mishap log and /kaizen to find what goes wrong most often, and decide what to change.
+---
+
+# Learn from mistakes
+
+At the end, you know what goes wrong most often in your work with agents, and you have decided on a change for it.
+
+## Before you start
+
+You need:
+
+- Claude Code with CedarLoom, as in [Your first change with CedarLoom](/guides/your-first-change)
+- the `cedarloom` command
+
+The log gets useful after a week or two of work. You can try the steps right away with an entry of your own.
+
+## Step 1: Know what gets written down
+
+CedarLoom asks every session to note a mishap when:
+
+- something broke, or a wrong result went out
+- you had to correct the agent
+- a rule stopped work that was fine
+- a lot of time went into a detour
+
+The watcher adds a few by itself, for example when the same check fails on three pull requests.
+
+The notes stay on this computer, one small file per cause. When a cause comes back, its file gets one more line, so the count shows what happens most.
+
+## Step 2: Add one yourself
+
+In a Claude Code session, say what went wrong:
+
+```text
+Record a mishap: you pushed the branch before the tests ran, and the check on GitHub failed.
+```
+
+Claude writes the entry and tells you its name, for example `push-before-tests`.
+
+## Step 3: Read the log
+
+In a terminal:
+
+```sh
+cedarloom mishaps
+```
+
+You should see the folder of the log, then one line per cause with its count, its name and its state:
+
+```text
+folder: /home/you/.local/state/cedarloom/mishaps
+1 push-before-tests (new)
+```
+
+The number goes up each time the same thing happens again.
+
+Each cause is a text file in that folder. You can open it in any editor:
+
+```md
+# Push before tests
+
+- When: 2026-12-23
+- Who: claude
+- Kind: failure
+- Cost: one red pull request
+- Status: new
+
+The branch was pushed before the tests ran. The check on GitHub failed.
+
+## Seen
+- 2026-12-23 claude: one red pull request
+```
+
+## Step 4: Decide with `/kaizen`
+
+Kaizen is a Japanese word for steady improvement. In a Claude Code session, type:
+
+```text
+/kaizen
+```
+
+Claude first shows numbers about the watcher's work, this week next to the week before. A week in which the watcher built nothing shows as no runs.
+
+Then it takes the five most frequent causes that you have not decided yet. For each one it proposes one change and says where the change belongs. A check that catches the mistake comes before one more rule that an agent has to remember.
+
+Answer each proposal with accept, decline or later. Claude notes your answer in the log and changes nothing else.
+
+The setting `features.kaizen`, off by default, adds [one more step](../../../docs/monitor.md#improvements). It files proposals for CedarLoom itself as an issue in CedarLoom's public repository.
+
+## Step 5: Make the change
+
+An accepted proposal is a task like any other. Start it in the project it belongs to:
+
+```text
+/workflow Run npm test before every push with a Git hook. Open a pull request.
+```
+
+## Step 6: See whether it helped
+
+Type `/kaizen` again after a week or two. It asks which accepted changes are in place and marks them as done. To see whether a change helped, open the file of its cause and look at the dates under `Seen`. Compare the weeks before the change with the same number of weeks after it. If it happens as often as before, decide again.
+
+The numbers are also there without a session:
+
+```sh
+cedarloom measures
+```
+
+What each number means: [Kaizen measures](../../../docs/monitor.md#kaizen-measures).
+
+## If it does not work
+
+- **`cedarloom mishaps` shows only the folder.** Nothing is noted yet. Add an entry as in step 2.
+- **The command says that a plugin is missing.** The log belongs to the plugin `cedarloom-skills`. Run `claude plugin list` and check that it is enabled.
+- **`/kaizen` is unknown.** Type `/cedarloom-skills:kaizen`.
+
+## Next
+
+[Use another agent](/guides/use-another-agent): the same work in Codex and others.

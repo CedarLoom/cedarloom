@@ -6,8 +6,8 @@ import { test } from 'node:test';
 
 // One state folder for the file: the watcher module reads it once, at its import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-notify-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
-process.env.XDG_CONFIG_HOME = join(root, 'config');
+process.env['XDG_STATE_HOME'] = join(root, 'state');
+process.env['XDG_CONFIG_HOME'] = join(root, 'config');
 // The watcher's state folder, which its start makes.
 const state = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(state, { recursive: true });
@@ -18,11 +18,11 @@ test('watcher owner step notifies once: one notice per kind and number to the de
   const notes = join(root, 'notes');
   // The desktop notifiers record the text, their last argument.
   for (const name of ['osascript', 'notify-send']) { writeFileSync(join(bin, name), `#!/bin/sh\nfor a; do last="$a"; done\necho "$last" >> '${notes}'\n`); chmodSync(join(bin, name), 0o755); }
-  process.env.PATH = `${bin}:${process.env.PATH}`;
+  process.env['PATH'] = `${bin}:${process.env['PATH']}`;
   const user = join(root, 'cedarloom.json');
   writeFileSync(user, JSON.stringify({ notify: { ntfy: 'https://ntfy.sh/cl-topic' } }));
-  const posted = [];
-  t.mock.method(globalThis, 'fetch', async (url, init) => { posted.push(`${init.method} ${url} ${init.body}`); return new Response('OK'); });
+  const posted: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init?: { method?: string; body?: string }) => { posted.push(`${init?.method} ${url} ${init?.body}`); return new Response('OK'); });
   t.mock.method(console, 'log', () => {});
   const { sendNotices } = await import('../src/poll/loop.mts');
   const { ownerStep } = await import('../src/common.mts');

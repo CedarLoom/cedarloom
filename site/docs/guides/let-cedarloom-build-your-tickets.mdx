@@ -1,0 +1,177 @@
+---
+slug: /guides/let-cedarloom-build-your-tickets
+title: Let CedarLoom build your tickets
+description: Set up a repository, start the watcher, mark one ticket ready and follow it to the pull request.
+---
+
+# Let CedarLoom build your tickets
+
+At the end, CedarLoom has turned one GitHub issue into a pull request while you did something else.
+
+A small program on your computer, the watcher, does this. It looks at your repository every few minutes. When you mark an issue as ready, it starts an agent for it, called a worker.
+
+## Before you start
+
+You need:
+
+- CedarLoom and the `trail-notes` project from [Your first change with CedarLoom](/guides/your-first-change), or a repository of your own with a check that runs on pull requests
+- a computer that stays on while the watcher works
+
+:::warning
+
+A worker runs without asking you, under your user account. By default it can reach everything you can: your files, your SSH keys and your other repositories. For your first try, use a computer or a virtual machine without important data. [Sandbox](../../../docs/providers/sandbox.md) shows how to lock a worker in.
+
+:::
+
+Workers use your Claude Code account, as your own sessions do.
+
+## Step 1: Install the `cedarloom` command
+
+```sh
+npm install --global @cedarloom/cli
+cedarloom --version
+```
+
+You should see a version number.
+
+## Step 2: Set up the repository
+
+Go to the folder of `trail-notes` and run the setup:
+
+```sh
+cedarloom setup --agents claude
+```
+
+It first shows a plan and changes nothing. The plan is long. Look for these parts, shortened here:
+
+```text
+cedarloom setup: you/trail-notes in /home/you/trail-notes; agents: claude
+...
+user config /home/you/.config/cedarloom/cedarloom.json:
+  watch add you/trail-notes /home/you/trail-notes
+labels to create in you/trail-notes:
+  cl:needs-human    Waits for the owner
+  cl:risk:routine   The task is routine. Of two risk labels the higher counts.
+...
+your steps:
+...
+Apply this plan? [y/N]
+```
+
+`you` stands for your GitHub name, here and in the rest of this guide.
+
+- `watch add` tells the watcher to look after this repository.
+- The labels are how you and the watcher talk to each other on GitHub.
+- `your steps` are suggestions for Claude Code's own settings. You can skip them.
+
+Type `y`. The setup then lists warnings, for example that your `gh` login is an admin of the repository. They do not stop you here.
+
+## Step 3: Write the ticket
+
+Save the ticket as a file outside the project, so it does not end up in a commit. Then file it:
+
+```sh
+cat > ../ticket.md <<'END'
+**Goal:** The last line of `node index.mjs` also says how many trails the list has: `Total: 14.1 km in 3 trails`.
+
+**Done when:**
+
+- The count is in the last line. Check: `node index.mjs | grep "in 3 trails"`
+- A test covers the count and passes. Check: `grep -q "in 2 trails" trails.test.mjs && npm test`
+
+**Risk:** routine (one line of output, easy to undo)
+
+**Size:** S
+END
+gh issue create --title "Show how many trails the list has" --body-file ../ticket.md
+```
+
+You should see the link of the new issue. The number at its end is the issue number. This guide uses `2`.
+
+## Step 4: Start the watcher
+
+```sh
+cedarloom start
+```
+
+You should see a line that starts with `watcher started` and names a log file. After it comes the warning from the top of this page: `unattended workers reach your whole account`.
+
+Now check that the watcher has looked at the repository once:
+
+```sh
+cedarloom status
+```
+
+You should see `watcher: running`. A poll is one look at your repositories. Repeat the command until `last poll ended:` shows a time instead of `never`.
+
+The watcher keeps running after you close the terminal. On macOS it also starts again when you log in. For Linux, see [Start and stop](/reference/watcher#start-and-stop).
+
+## Step 5: Mark the ticket ready
+
+The watcher leaves an issue alone until you mark it. Mark it now:
+
+```sh
+cedarloom ready you/trail-notes#2
+```
+
+You should see:
+
+```text
+you/trail-notes#2: labelled cl:ready-for-agent
+```
+
+You can also add the label `cl:ready-for-agent` on GitHub, from your phone for example. The watcher then finds it within about 10 minutes.
+
+## Step 6: Follow the work
+
+Open the issue on GitHub and watch its labels:
+
+1. `cl:ready-for-agent` goes away and `cl:session` appears: CedarLoom has taken the ticket.
+2. A risk label appears, such as `cl:risk:routine`. A short model call reads the ticket and sets it.
+3. A pull request opens and links the issue.
+
+The terminal shows the same work:
+
+```sh
+cedarloom list
+```
+
+While a worker runs, you should see one line with the repository, the issue and `running`. Otherwise it says `no workers`. `cedarloom overview` shows more: open pull requests, what waits, and why.
+
+The worker has its own copy of the project. The files in your folder stay as they are.
+
+## Step 7: Read and merge the pull request
+
+Read the pull request as in [your first change](/guides/your-first-change#step-6-read-the-pull-request). Two things are different:
+
+- **Done when** has one row per point of the ticket, marked met or not met.
+- No second agent has reviewed the change. The default flow for tickets, [Implement](/concepts#the-implement-flow), relies on the project's own checks. To add reviews for every ticket, run `cedarloom config set flow.default builtin/implement-review`.
+
+If the check fails, the watcher starts another worker to fix it, at most twice. You do nothing.
+
+When you are happy, merge the pull request on GitHub. The watcher merges nothing unless you turn that on. The merge closes the issue. Then get the change:
+
+```sh
+git pull
+node index.mjs
+```
+
+The last line should now end with `in 3 trails`.
+
+## Step 8: Stop the watcher
+
+```sh
+cedarloom stop
+```
+
+You should see `watcher: stopped; workers stopped: 0`. The number is higher if a worker was still running, because `stop` ends those too. `cedarloom start` starts the watcher again.
+
+## If it does not work
+
+- **Nothing happens to the issue.** Run `cedarloom queue`. It lists what starts next and, under each entry, why it waits. If `cedarloom status` says `watcher: not running`, read `cedarloom logs`, then start it again.
+- **The issue has the label `cl:needs-human`.** CedarLoom needs you. Read the newest comment on the issue. If it asks a question with options such as `A` and `B`, reply with the letter.
+- **The pull request is open, no check ran, and the issue got `cl:needs-human`.** The watcher waits 10 minutes for a check on the pull request, then gives up. Add a workflow like `check.yml` from the first guide.
+
+## Next
+
+[Write a ticket an agent can build](/guides/write-a-ticket): why the ticket in step 3 looks the way it does.

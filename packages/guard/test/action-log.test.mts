@@ -21,10 +21,10 @@ test('action log: the guard records each outward call with its action, kind and 
   await guardCommand('npm install left-pad', env);
   await guardCommand('gh pr merge 3 --squash', env);
   await guardCommand(`curl -H "Authorization: Bearer ${TOKEN}" -X POST https://example.com`, env);
-  assert.deepEqual(lines(home).map(({ action, kind, refused, command }) => ({ action, kind, refused, command })), [
+  assert.deepEqual(lines(home).map(({ at: _at, ...line }) => line), [
     { action: 'unclassified', kind: 'gh issue comment', refused: false, command: 'gh issue comment 1 --body [redacted]' },
     { action: 'dependencies', kind: 'npm install', refused: false, command: 'npm install left-pad' },
-    { action: 'merge', kind: 'gh pr merge', refused: true, command: 'gh pr merge 3 --squash' },
+    { action: 'merge', kind: 'gh pr merge', refused: true, rule: 'github-merge', command: 'gh pr merge 3 --squash' },
     { action: 'unclassified', kind: 'curl', refused: false, command: 'curl -H [redacted] -X POST https://example.com' },
   ]);
 });
@@ -78,7 +78,7 @@ test('action log: pipeline runs are dispatches, and a kind skips the options bef
     { kind: 'kubectl apply', action: 'unclassified' },
   ]);
   // A push the guard cannot tell from a tag's is covered by actions.release.
-  assert.equal(actionOf(['git', 'push', 'origin', 'x'], 'a push it cannot read')?.action, 'release');
+  assert.equal(actionOf(['git', 'push', 'origin', 'x'], 'git-push-unread')?.action, 'release');
 });
 
 test('action log: the watcher deletes the files of days before watch.logDays and keeps the others', () => {

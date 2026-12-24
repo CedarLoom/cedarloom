@@ -17,7 +17,11 @@
         "count": 5,
         "errors": 1,
         "repeats": 0,
-        "reviewer": false
+        "reviewer": false,
+        "wall_ms": 42000,
+        "plugin": null,
+        "cost_usd": 0.02,
+        "estimated": true
       },
       {
         "agent": "claude",
@@ -30,7 +34,11 @@
         "count": 1,
         "errors": 0,
         "repeats": 0,
-        "reviewer": false
+        "reviewer": false,
+        "wall_ms": 900000,
+        "plugin": null,
+        "cost_usd": 0.01,
+        "estimated": true
       },
       {
         "agent": "codex",
@@ -43,7 +51,11 @@
         "count": 2,
         "errors": 0,
         "repeats": 0,
-        "reviewer": false
+        "reviewer": false,
+        "wall_ms": 3000,
+        "plugin": null,
+        "cost_usd": 0.01,
+        "estimated": true
       },
       {
         "agent": "claude",
@@ -56,10 +68,19 @@
         "count": 3,
         "errors": 0,
         "repeats": 1,
-        "reviewer": false
+        "reviewer": false,
+        "wall_ms": 18000,
+        "plugin": null,
+        "cost_usd": 0.03,
+        "estimated": true
       }
     ],
-    "inventories": [{ "session": "s1", "inventory": "3f9a1c27d0be" }],
+    "inventories": [
+      {
+        "session": "s1",
+        "inventory": "3f9a1c27d0be"
+      }
+    ],
     "tokens": [
       {
         "agent": "claude",
@@ -74,7 +95,9 @@
         "output_tokens": 20,
         "cache_creation_input_tokens": 5,
         "cache_read_input_tokens": 1000,
-        "reviewer": false
+        "reviewer": false,
+        "cost_usd": 0.03,
+        "estimated": false
       },
       {
         "agent": "claude",
@@ -89,7 +112,9 @@
         "output_tokens": 2,
         "cache_creation_input_tokens": 0,
         "cache_read_input_tokens": 50,
-        "reviewer": false
+        "reviewer": false,
+        "cost_usd": 0.03,
+        "estimated": false
       },
       {
         "agent": "codex",
@@ -104,7 +129,9 @@
         "output_tokens": 5,
         "cache_creation_input_tokens": 0,
         "cache_read_input_tokens": 0,
-        "reviewer": false
+        "reviewer": false,
+        "cost_usd": null,
+        "estimated": true
       }
     ],
     "calls": []
@@ -131,7 +158,10 @@
       "hours": 2,
       "lead": null,
       "rounds": 0,
-      "shares": { "time": {}, "tokens": null },
+      "shares": {
+        "time": {},
+        "tokens": null
+      },
       "model": null,
       "agent": "claude",
       "tokens": null,
@@ -148,14 +178,30 @@
       "hours": 5.5,
       "lead": 12,
       "rounds": 1,
-      "shares": { "time": { "build": 0.5 }, "tokens": null },
+      "shares": {
+        "time": {
+          "build": 0.5
+        },
+        "tokens": null
+      },
       "model": "opus",
       "agent": "claude",
-      "tokens": [{ "agent": "claude", "model": "opus", "tokens": 137 }],
+      "tokens": [
+        {
+          "agent": "claude",
+          "model": "opus",
+          "tokens": 137
+        }
+      ],
       "work": "issue",
       "issue": 7,
       "pr": 9
     }
   ],
-  "held": [{ "reason": "cap", "count": 2 }]
+  "held": [
+    {
+      "reason": "cap",
+      "count": 2
+    }
+  ]
 }

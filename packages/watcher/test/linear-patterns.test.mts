@@ -29,7 +29,7 @@ test('CODEOWNERS: a comment names no owner, and a long line of comment signs is 
 });
 
 test('held starts: the reason after each lead, and quick on a line that repeats a lead', () => {
-  const said = [
+  const said: [string, string | null][] = [
     ['held: load: load 27.0 at or above 18 cores', 'load: load 27.0 at or above 18 cores'],
     ['follow-up held: ceiling: ceiling 2, behind acme/tool#3', 'ceiling: ceiling 2'],
     ['due, held: paused', 'paused'],
@@ -41,10 +41,10 @@ test('held starts: the reason after each lead, and quick on a line that repeats 
     ['build worker 12 started', null],
     ['held: ', null],
   ];
-  const lines = (texts) => texts.map((t, i) => `2026-11-02T09:00:00.000Z info acme/tool#${i}: ${t}`).join('\n');
+  const lines = (texts: string[]) => texts.map((t, i) => `2026-11-02T09:00:00.000Z info acme/tool#${i}: ${t}`).join('\n');
   assert.deepEqual(holds(lines(said.map(([t]) => t))).map((h) => h.reason), said.flatMap(([, reason]) => reason ?? []));
   const again = 'a, review follow-up held: a'.repeat(40_000);
-  assert.equal(quick(() => holds(lines([`wait: no valid verdicts at abc1234: ${again}`])))[0].reason, again.slice('a, review follow-up held: '.length));
+  assert.equal(quick(() => holds(lines([`wait: no valid verdicts at abc1234: ${again}`])))[0]!.reason, again.slice('a, review follow-up held: '.length));
 });
 
 test('origins: the slashes around a path are dropped, and a long run of them is quick', () => {
@@ -75,7 +75,7 @@ test('IDs: numbers, commits and task IDs, and quick on a long word', () => {
 });
 
 test('Link header: the next page, and quick on a long blank value', () => {
-  const next = (link) => nextLink(link, 'https://host/a?page=1', 'https://host/api');
+  const next = (link: string) => nextLink(link, 'https://host/a?page=1', 'https://host/api');
   assert.equal(next('<https://host/a?page=3>; rel="last", </a?page=2>;  rel="prev next"'), 'https://host/a?page=2');
   assert.equal(next('</a?page=2>; title=x'), null);
   assert.equal(next('</a?page=2>;\nrel=next'), null);
@@ -83,7 +83,7 @@ test('Link header: the next page, and quick on a long blank value', () => {
 });
 
 test('generated files: *.generated.*, and quick on a long name', () => {
-  const generated = (file) => generatedOnly([{ file, kinds: ['contents'], hunks: [] }], []);
+  const generated = (file: string) => generatedOnly([{ file, kinds: ['contents'], hunks: [] }], []);
   const files = ['src/api.generated.ts', 'a.b.generated.d.ts', 'a.generated.generated.', 'x.generated.generated.ts', 'a\n.generated.ts'];
   const others = ['.generated.ts', 'src/.a.generated.ts', 'api.generated.', 'api.generated', 'generated.ts', 'a.b\n.generated.ts'];
   assert.deepEqual([...files, ...others].filter(generated), files);

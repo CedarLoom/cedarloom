@@ -9,7 +9,7 @@ import { readJob } from './process.mts';
 import { hiddenFiles, operations } from './salvage.mts';
 import { clearRun, EXCLUDED, FLOW_DRAFT, PR_FIELDS, RESULT } from './worker-files.mts';
 import { stateDir } from './worker.mts';
-import { excludeIn } from './worktree.mts';
+import { excludeIn, placed } from './worktree.mts';
 
 // plain records each worker's process in its job.json. A provider without an entry, an extension's included, records none the watcher can
 // check on this machine, so it cannot tell.
@@ -19,4 +19,4 @@ const HOSTS: Record<string, WorkerHost> = {
 };
 export const workerHost = (provider: string): WorkerHost => (Object.hasOwn(HOSTS, provider) ? HOSTS[provider] : undefined) ?? unknown;
 
-export const workerTools: WorkerTools = { jobContainers, stopContainers, removeContainers, removeFolderImages, engine, operations, hiddenFiles, clearRun, excludeIn, sandboxOrigin, result: RESULT, pullRequestFields: PR_FIELDS, flowDraft: FLOW_DRAFT, excluded: EXCLUDED, configuredApp, appBotLogin };
+export const workerTools: WorkerTools = { jobContainers, stopContainers, removeContainers, removeFolderImages, engine, operations, hiddenFiles, placed, clearRun, excludeIn, sandboxOrigin, result: RESULT, pullRequestFields: PR_FIELDS, flowDraft: FLOW_DRAFT, excluded: EXCLUDED, configuredApp, appBotLogin };
