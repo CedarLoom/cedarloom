@@ -124,7 +124,7 @@ test('flows canvas: a built-in flow shows its steps as cards in stages, names it
   page,
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
-  await viewWith(page, flowAnswers, '/flows?id=builtin/implement-review');
+  await viewWith(page, flowAnswers, '/flows?id=builtin/implement-review&tab=steps');
   const canvas = page.getByRole('application', { name: 'Flow diagram for Implement with review' });
   await expect(canvas.getByRole('group', { name: /^Step ready \(script\)/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Full screen' })).toBeVisible();
@@ -148,7 +148,7 @@ test('flows canvas: the wheel scrolls the page, a selected step keeps it in plac
 }) => {
   await page.setViewportSize({ width: 1280, height: 400 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await viewWith(page, flowAnswers, '/flows?id=builtin/implement-review');
+  await viewWith(page, flowAnswers, '/flows?id=builtin/implement-review&tab=steps');
   const viewport = page.locator('.react-flow__viewport');
   await expect(viewport).not.toHaveAttribute('style', /translate\(0px, 0px\) scale\(1\)/);
   const placed = await viewport.getAttribute('style');
@@ -213,7 +213,7 @@ for (const { file, layer, use } of SHOWN) {
   test(`flows lines: no line of ${file}, open to ${use}, crosses a card at 1600 or 390 pixels`, async ({ page }) => {
     const template = shipped(file);
     await page.setViewportSize(FLOW_VIEWPORT);
-    await viewWith(page, shippedAnswers(template, layer), `/flows?id=${template.id}`);
+    await viewWith(page, shippedAnswers(template, layer), `/flows?id=${template.id}&tab=steps`);
     await expect(page.locator('.react-flow__node-step').first()).toBeVisible();
     expect(await crossings(page)).toEqual([]);
     await page.setViewportSize({ width: 390, height: 844 });
@@ -259,7 +259,7 @@ test('flows tasks: a step shows its running tasks, stuck ones first, and the lin
   await viewWith(
     page,
     { ...shippedAnswers(template, 'builtin'), 'GET /api/journal': () => [200, { runs, findings: [] }] },
-    `/flows?id=${template.id}`,
+    `/flows?id=${template.id}&tab=steps`,
   );
   const build = flowCard(page, 'build');
   await expect(build).toHaveAccessibleName(/11 active runs \(1 stuck\)/);
@@ -277,11 +277,136 @@ test('flows tasks: a step shows its running tasks, stuck ones first, and the lin
   await inBothSchemes(page, 'flow-steps-narrow');
 });
 
+// Forty tasks spread over the steps of implement-review, two of them with an open question.
+const fortyRuns = (template: string) => {
+  const way = ['ready', 'classify', 'spec', 'build', 'stale', 'behavior', 'review', 'security', 'fix', 'recheck'];
+  const counts = [2, 1, 3, 18, 0, 1, 3, 2, 2, 2];
+  const at = [...way.map((_, index) => way.slice(0, index + 1)), [...way, 'stale-again', 'gate']];
+  return [...counts, 6].flatMap((count, index) =>
+    Array.from({ length: count }, (_, nth) =>
+      runThrough(
+        template,
+        index * 20 + nth + 1,
+        at[index] ?? [],
+        nth === 0 && count > 5 ? { waiting: { kind: 'question', reason: 'Which currency?' } } : {},
+      ),
+    ),
+  );
+};
+
+test('flows overview: it opens first with 40 tasks on one screen, its stages side by side, and a click opens a step', async ({
+  page,
+}) => {
+  const template = shipped('implement-review.flow.json');
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const runs = fortyRuns(template.id);
+  await viewWith(
+    page,
+    { ...shippedAnswers(template, 'builtin'), 'GET /api/journal': () => [200, { runs, findings: [] }] },
+    `/flows?id=${template.id}`,
+  );
+  await expect(page.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('40 tasks', { exact: true })).toBeVisible();
+  const overview = page.getByRole('group', { name: 'Overview of Implement with review' });
+  const boxes = (): Promise<{ x: number; bottom: number }[]> =>
+    overview.locator('.flows-overview-stage').evaluateAll((stages) =>
+      stages.map((stage) => {
+        const { x, bottom } = stage.getBoundingClientRect();
+        return { x, bottom };
+      }),
+    );
+  await expect(overview.locator('.flows-stage-name')).toHaveText(['Prepare', 'Build', 'Review', 'Merge']);
+  expect(new Set((await boxes()).map(({ x }) => x)).size).toBe(4);
+  expect(Math.max(...(await boxes()).map(({ bottom }) => bottom))).toBeLessThanOrEqual(900);
+  await expect(overview.getByRole('button', { name: /^Gate/ })).toContainText('findings: Recheck');
+  await inBothSchemes(page, 'flow-overview');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => new Set((await boxes()).map(({ x }) => x)).size).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await inBothSchemes(page, 'flow-overview-narrow');
+  await overview.getByRole('button', { name: /^Build/ }).click();
+  await expect(page).toHaveURL(/step=build/);
+  await expect(page).toHaveURL(/tab=steps/);
+  await expect(flowCard(page, 'build').locator('.flows-card')).toHaveAttribute('data-selected', 'true');
+  await expect(flowCard(page, 'build')).toBeInViewport();
+});
+
+const inBranch = (id: string) => ({
+  id,
+  entry: 'run',
+  steps: [
+    { id: 'run', kind: 'instruction', writeAccess: 'read-only', text: 'Check it.', transitions: { ok: 'done' } },
+    { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+  ],
+});
+// A flow with a parallel step of two branches, then one of five, which starts folded.
+const PARALLEL_FLOW = {
+  ...flowShown('quick', 'Quick', 'user').template,
+  entry: 'reviews',
+  steps: [
+    {
+      id: 'reviews',
+      kind: 'parallel',
+      writeAccess: 'read-only',
+      branches: ['code', 'security'].map(inBranch),
+      transitions: { ok: 'checks', fail: 'failed' },
+    },
+    {
+      id: 'checks',
+      kind: 'parallel',
+      writeAccess: 'read-only',
+      branches: ['lint', 'types', 'unit', 'browser', 'links'].map(inBranch),
+      transitions: { ok: 'gate', fail: 'failed' },
+    },
+    ...FLOW_STEPS.filter(({ id }) => !['ready', 'build', 'not-ready'].includes(id)),
+  ],
+};
+
+test('flows parallel: branches share a box in both views, five start folded, and a step inside opens and is edited', async ({
+  page,
+}) => {
+  await page.setViewportSize(FLOW_VIEWPORT);
+  await viewWith(page, shippedAnswers(PARALLEL_FLOW, 'user'), '/flows?id=quick');
+  const overview = page.getByRole('group', { name: 'Overview of Quick' });
+  await expect(overview.getByRole('group', { name: 'Reviews' }).getByRole('button', { name: /^Run/ })).toHaveCount(2);
+  const folded = overview.getByRole('group', { name: 'Checks' });
+  await expect(folded.getByRole('button', { name: /^Run/ })).toHaveCount(0);
+  await folded.getByRole('button', { name: 'Show all' }).click();
+  await expect(folded.getByRole('button', { name: /^Run/ })).toHaveCount(5);
+  await accessible(page);
+  await page.getByRole('tab', { name: 'Steps' }).click();
+  const [code, security] = ['Code', 'Security'].map((name) =>
+    flowCard(page, 'reviews').getByRole('group', { name }).getByRole('button'),
+  );
+  if (code === undefined || security === undefined) throw new Error('the box shows no branch');
+  const [left, right] = [await code.boundingBox(), await security.boundingBox()];
+  expect(left?.y).toBe(right?.y);
+  expect(left?.x).toBeLessThan(right?.x ?? 0);
+  await flowCard(page, 'checks').getByRole('button', { name: 'Show all' }).press('Enter');
+  await expect(flowCard(page, 'checks').getByRole('button', { name: /^Run/ })).toHaveCount(5);
+  await expect(page).not.toHaveURL(/step=/);
+  expect(await crossings(page)).toEqual([]);
+  await security.click();
+  await expect(security).toHaveAttribute('aria-current', 'step');
+  await expect(page.getByRole('textbox', { name: 'Step ID' })).toHaveValue('run');
+  await expect(page.getByRole('textbox', { name: 'Stage' })).toHaveCount(0);
+  await page.getByRole('textbox', { name: 'Text' }).fill('Look for secrets.');
+  await inBothSchemes(page, 'flow-parallel');
+  await page.getByRole('tab', { name: 'Definition' }).click();
+  const definition = z
+    .looseObject({ steps: z.array(z.looseObject({ branches: z.array(z.unknown()).optional() })) })
+    .parse(JSON.parse(await page.getByRole('textbox', { name: 'Definition' }).inputValue()));
+  const [first, second] = definition.steps[0]?.branches ?? [];
+  expect(first).toEqual(inBranch('code'));
+  expect(second).toMatchObject({ id: 'security', steps: [{ id: 'run', text: 'Look for secrets.' }, { id: 'done' }] });
+});
+
 test('flows canvas: Full screen keeps the step panel in reach, so a step is renamed without leaving it', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await viewWith(page, flowAnswers, '/flows?id=quick');
+  await viewWith(page, flowAnswers, '/flows?id=quick&tab=steps');
   await page.getByRole('button', { name: 'Full screen', exact: true }).click();
   await flowCard(page, 'build').dblclick();
   await expect(page.locator('#flows-step-id')).toBeFocused();
@@ -293,7 +418,7 @@ test('flows canvas: an editable flow connects two steps by drag, asks for the ou
   page,
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
-  await viewWith(page, flowAnswers, '/flows?id=quick');
+  await viewWith(page, flowAnswers, '/flows?id=quick&tab=steps');
   const line = page.locator('.react-flow__edge[data-id="build:ready"]');
   await dragBetween(
     page,
@@ -314,7 +439,7 @@ test('flows canvas: at 1280px the templates sit in a row above the flow and the 
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await viewWith(page, flowAnswers, '/flows?id=builtin/implement-review');
+  await viewWith(page, flowAnswers, '/flows?id=builtin/implement-review&tab=steps');
   const canvas = page.locator('.flows-canvas');
   await expect(canvas).toBeVisible();
   // Beside the step panel and the sidebar the flow still has room for a column of steps.
@@ -333,7 +458,7 @@ test('flows panel: a built-in shows the selected step to read, and Duplicate to 
   page,
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
-  await viewWith(page, flowAnswers, '/flows?id=builtin/implement-review&step=build');
+  await viewWith(page, flowAnswers, '/flows?id=builtin/implement-review&tab=steps&step=build');
   const panel = flowPanel(page);
   await expect(panel.locator('input, select, textarea')).toHaveCount(0);
   await panel.getByRole('button', { name: 'gate', exact: true }).click();
@@ -352,7 +477,7 @@ test('flows edit: the palette adds a step, undo and redo step through it, Delete
   page,
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
-  await viewWith(page, flowAnswers, '/flows?id=quick');
+  await viewWith(page, flowAnswers, '/flows?id=quick&tab=steps');
   await page.getByRole('button', { name: /^Add step Gate/ }).press('Enter');
   const added = flowCard(page, 'gate-1');
   await expect(added).toHaveCount(1);
@@ -383,7 +508,7 @@ test('flows edit: the palette adds a step, undo and redo step through it, Delete
   await expect(page.getByRole('alert')).toBeVisible();
   await definition.fill(JSON.stringify({ ...flowShown('quick', 'Quick', 'user').template, name: 'Renamed' }));
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await page.getByRole('tab', { name: 'Diagram' }).click();
+  await page.getByRole('tab', { name: 'Steps' }).click();
   await expect(page.getByRole('application', { name: 'Flow diagram for Renamed' })).toBeVisible();
   await accessible(page);
 });
@@ -484,7 +609,7 @@ test('flow step kinds: with the keyboard, a person adds Command, Skill and File 
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
   const saved: { body?: unknown } = {};
-  await viewWith(page, stepKindAnswers(saved), '/flows?id=quick');
+  await viewWith(page, stepKindAnswers(saved), '/flows?id=quick&tab=steps');
   await addCommandStep(page);
   await page.getByRole('button', { name: /^Add step Skill/ }).press('Enter');
   await expect(page).toHaveURL(/step=skill-1/);
@@ -531,7 +656,7 @@ test('flows accessible: the step kind forms, a command with its argument and exi
   page,
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
-  await viewWith(page, stepKindAnswers({}), '/flows?id=quick');
+  await viewWith(page, stepKindAnswers({}), '/flows?id=quick&tab=steps');
   await commandForm(page);
   await page.getByRole('button', { name: 'Add an argument' }).press('Enter');
   await page.getByRole('button', { name: 'Add an exit code' }).press('Enter');
@@ -548,7 +673,7 @@ test('flows accessible: the step kind forms, a command with its argument and exi
 
 test('flow exit codes: a code typed into a row stays in that row when it sorts after another row', async ({ page }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
-  await viewWith(page, stepKindAnswers({}), '/flows?id=quick');
+  await viewWith(page, stepKindAnswers({}), '/flows?id=quick&tab=steps');
   await commandForm(page);
   await page.getByRole('button', { name: 'Add an exit code' }).press('Enter');
   await page.getByRole('button', { name: 'Add an exit code' }).press('Enter');
@@ -591,6 +716,10 @@ const chainAnswers = (sent: Sent[]): Answers => {
       200,
       { templates: FLOW_TEMPLATES, chains: chains.map((c) => ({ ...c, file: `/flows/${c.name}.chain.json` })) },
     ],
+    'GET /api/flows/show?id=builtin/shape': () => [
+      200,
+      { ...flowShown('builtin/shape', 'Shape', 'builtin'), template: shipped('shape.flow.json') },
+    ],
     'GET /api/flows/chain?id=builtin/full': shown('builtin/full'),
     'GET /api/flows/chain?id=mine': shown('mine'),
     'GET /api/flows/chain?id=full-copy': shown('full-copy'),
@@ -622,16 +751,29 @@ const chainFlows = (page: Page, name: string): Locator =>
   page.getByRole('list', { name: `Flows ${name} runs, in order` }).getByRole('link');
 const chainPanel = (page: Page): Locator => page.getByRole('complementary', { name: 'Chain settings' });
 
-test('flow chain: a built-in chain opens at its address, read-only, with its flows, their steps and what starts the next', async ({
+test('flow chain: a built-in chain opens at its address, read-only, with its flows, their stages and tasks and what starts the next', async ({
   page,
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
-  await viewWith(page, chainAnswers([]), '/flows?id=quick');
-  await page.getByRole('list', { name: 'Flow chains' }).getByRole('button', { name: /^Full/ }).press('Enter');
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
+  const runs = [
+    runThrough('builtin/shape', 1, ['plan'], { chainOf: 'builtin/full' }),
+    runThrough('builtin/shape', 2, ['plan', 'refine', 'split', 'ready', 'approve'], { chainOf: 'builtin/full' }),
+    runThrough('builtin/implement-review', 3, ['ready', 'build'], { chainOf: 'builtin/full' }),
+    // Started by itself, so it is no task of the chain.
+    runThrough('builtin/implement-review', 4, ['ready', 'build']),
+  ];
+  const answers = { ...chainAnswers([]), 'GET /api/journal': (): Reply => [200, { runs, findings: [] }] };
+  await viewWith(page, answers, '/flows?id=quick&tab=steps');
+  await page.getByRole('list', { name: 'Chains' }).getByRole('button', { name: /^Full/ }).press('Enter');
   await expect(page).toHaveURL(/id=builtin(%2F|\/)full/);
   await expect(chainFlows(page, 'Full')).toHaveText(['Shape', 'Implement with review']);
-  await expect(page.getByRole('list', { name: 'Steps of Shape, in order' })).toContainText('plan');
-  await expect(page.getByText(/^When a run of Shape ends done or merged/)).toBeVisible();
+  const stages = page.getByRole('list', { name: 'Stages of Shape, in order' }).getByRole('listitem');
+  await expect(stages.locator('.flows-card-title')).toHaveText(['Plan', 'Refine', 'Your yes', 'File']);
+  await expect(stages.nth(2)).toContainText('you decide');
+  await expect(stages.locator('.flows-task')).toHaveCount(2);
+  await expect(page.getByText('3 tasks', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^starts for each ticket it filed/)).toBeVisible();
   await expect(chainPanel(page)).toContainText('Built-in chains are read-only.');
   await expect(page.getByRole('button', { name: /^Move up|^Remove/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Delete' })).toBeDisabled();
@@ -698,14 +840,14 @@ test('flow chain: Delete of a flow names the chain saved since the flow was show
         return save?.(request) ?? [500, null];
       },
     },
-    '/flows?id=quick',
+    '/flows?id=quick&tab=steps',
   );
-  const quick = page.getByRole('list', { name: 'Flow templates' }).getByRole('button', { name: /^Quick/ });
-  const dialog = page.getByRole('dialog', { name: 'Delete flow template' });
+  const quick = page.getByRole('list', { name: 'Flows', exact: true }).getByRole('button', { name: /^Quick/ });
+  const dialog = page.getByRole('dialog', { name: 'Delete flow' });
   await page.getByRole('button', { name: 'Delete' }).click();
   await expect(dialog).toContainText('No chain, trigger or default uses it.');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await page.getByRole('list', { name: 'Flow chains' }).getByRole('button', { name: /^Full/ }).click();
+  await page.getByRole('list', { name: 'Chains' }).getByRole('button', { name: /^Full/ }).click();
   await chainPanel(page).getByRole('button', { name: 'Duplicate to edit' }).press('Enter');
   await expect(chainPanel(page)).toBeFocused();
   const button = page.getByRole('button', { name: 'Save', exact: true });
@@ -724,13 +866,13 @@ test('flow chain: Delete names what uses an own chain first', async ({ page }) =
   await viewWith(page, chainAnswers(sent), '/flows?id=mine');
   await expect(chainFlows(page, 'Mine')).toHaveText(['Quick', 'Implement with review']);
   await page.getByRole('button', { name: 'Delete' }).press('Enter');
-  const dialog = page.getByRole('dialog', { name: 'Delete flow chain' });
+  const dialog = page.getByRole('dialog', { name: 'Delete chain' });
   await expect(dialog).toContainText('nightly');
   await expect(dialog).toContainText('acme/app: flow.select');
   await accessible(page);
   expect(sent).toEqual([]);
   await dialog.getByRole('button', { name: 'Delete' }).press('Enter');
-  await expect(page.getByRole('list', { name: 'Flow chains' }).getByRole('button')).toHaveCount(1);
+  await expect(page.getByRole('list', { name: 'Chains' }).getByRole('button')).toHaveCount(1);
   expect(sent).toEqual([{ scope: 'user', id: 'mine', expect: HASH }]);
 });
 
@@ -745,7 +887,7 @@ test('flows validate: a changed draft is checked after a pause, and the error ma
     ],
   };
   await page.setViewportSize(FLOW_VIEWPORT);
-  await viewWith(page, invalid, '/flows?id=quick');
+  await viewWith(page, invalid, '/flows?id=quick&tab=steps');
   const status = page.locator('.flows-check');
   await expect(status).toHaveAttribute('data-state', 'idle');
   const width = (await status.boundingBox())?.width;

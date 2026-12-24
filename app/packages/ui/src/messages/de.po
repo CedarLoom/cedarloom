@@ -2641,7 +2641,7 @@ msgstr "Der Watcher beobachtet noch kein Repository."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chains-label"
-msgstr "Flow-Ketten"
+msgstr "Ketten"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chain-links"
@@ -2680,12 +2680,12 @@ msgid "ui.flows.chain.missing"
 msgstr "Nicht verfügbar"
 
 #. js-lingui-explicit-id
-msgid "ui.flows.chain.steps"
-msgstr "Schritte von {flow} der Reihe nach"
+msgid "ui.flows.chain.stages"
+msgstr "Phasen von {flow} der Reihe nach"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chain.next"
-msgstr "Endet ein Lauf von {flow} mit „done“ oder „merged“, startet der nächste Flow auf jedem Issue, das der Lauf angelegt hat, sonst auf dem eigenen Issue."
+msgstr "startet für jedes Ticket, das er angelegt hat, sonst für das eigene"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chain.moved"
@@ -2705,7 +2705,7 @@ msgstr "Eine Kette führt zwei oder drei Flows aus."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chain.delete-title"
-msgstr "Flow-Kette löschen"
+msgstr "Kette löschen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chain.delete-confirm"
@@ -2729,11 +2729,11 @@ msgstr "{kind, select, chains {Ketten} triggers {Trigger} defaults {Standards} o
 
 #. js-lingui-explicit-id
 msgid "ui.flows.empty"
-msgstr "Keine Flow-Vorlagen gefunden."
+msgstr "Keine Flows gefunden."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.list-label"
-msgstr "Flow-Vorlagen"
+msgstr "Flows"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.invalid"
@@ -2745,7 +2745,7 @@ msgstr "{layer, select, builtin {Standard} user {Benutzer} project {Projekt} oth
 
 #. js-lingui-explicit-id
 msgid "ui.flows.tab"
-msgstr "{tab, select, diagram {Diagramm} definition {Definition} other {{tab}}}"
+msgstr "{tab, select, overview {Übersicht} steps {Schritte} definition {Definition} other {{tab}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.needs-you"
@@ -2804,6 +2804,26 @@ msgid "ui.flows.running"
 msgstr "{count} laufen"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.overview-label"
+msgstr "Übersicht von {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.tasks-read"
+msgstr "{count, plural, =0 {keine Aufgabe} one {# Aufgabe} other {# Aufgaben}}{stuck, plural, =0 {} other {, # hängen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.branches-shown"
+msgstr "{open, select, true {Einklappen} other {Alle zeigen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.stage-steps"
+msgstr "{count, plural, one {# Schritt} other {# Schritte}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.flows"
+msgstr "{count, plural, one {# Flow} other {# Flows}}"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.tasks"
 msgstr "{count, plural, one {# Aufgabe} other {# Aufgaben}}"
 
@@ -2829,7 +2849,7 @@ msgstr "Aktive Läufe"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.no-valid"
-msgstr "Keine gültige Flow-Vorlage zum Anzeigen."
+msgstr "Kein gültiger Flow zum Anzeigen."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.local"
@@ -2849,11 +2869,11 @@ msgstr "Löschen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.delete-title"
-msgstr "Flow-Vorlage löschen"
+msgstr "Flow löschen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.delete-confirm"
-msgstr "{scope, select, user {Die Vorlage {id} aus deinem Benutzerordner löschen?} other {Die Vorlage {id} aus dem Projektordner dieses Repositorys löschen?}} Das lässt sich nicht rückgängig machen."
+msgstr "{scope, select, user {Den Flow {id} aus deinem Benutzerordner löschen?} other {Den Flow {id} aus dem Projektordner dieses Repositorys löschen?}} Das lässt sich nicht rückgängig machen."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.preview"
@@ -2869,7 +2889,7 @@ msgstr "Speichern"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.unchanged"
-msgstr "Keine Änderungen gegenüber der gespeicherten Vorlage."
+msgstr "Keine Änderungen gegenüber dem gespeicherten Flow."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.added"
@@ -2889,7 +2909,7 @@ msgstr "Schritt- und Flow-Einstellungen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.readonly"
-msgstr "Standardvorlagen sind schreibgeschützt."
+msgstr "Standard-Flows sind schreibgeschützt."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.remove-step"
@@ -2941,7 +2961,7 @@ msgstr "Erster Schritt"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.branch-steps"
-msgstr "{count, plural, one {# Schritt, im Tab Definition bearbeitbar} other {# Schritte, im Tab Definition bearbeitbar}}"
+msgstr "Schritte von Zweig {n}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.merge-from"
@@ -3033,7 +3053,7 @@ msgstr "Schritt-ID"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.template-id"
-msgstr "Vorlagen-ID"
+msgstr "Flow-ID"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.id-invalid"
@@ -3794,7 +3814,7 @@ msgstr "Befehl"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.command-project"
-msgstr "Eine Projektvorlage führt keinen Befehl aus: ein geklontes Repository würde ihn wählen."
+msgstr "Ein Flow eines Projekts führt keinen Befehl aus: ein geklontes Repository würde ihn wählen."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.program"
