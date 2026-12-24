@@ -104,6 +104,7 @@ Contributions:
   commands: days-left (bin/countdown.mjs) - Print the days left until the date.
   views: countdown (stat -> days-left, slot home.widgets)
   settings: date - The date to count down to, as year-month-day.
+Characters a reader does not see: none
 WARNING: countdown is outside code. Only approve code you have reviewed.
 Type "countdown" to approve: countdown
 Approved countdown at 016bb23e71c23113950850971523e6d92212cd0f.
@@ -165,7 +166,7 @@ cedarloom ext approve countdown
 `ext update` should print the new commit:
 
 ```text
-countdown 1.0.0 updated to b948f3c3fb5eee6eeed1274d2c561918870d22df: not approved; run cedarloom ext approve countdown before use
+countdown 1.0.0 at b948f3c3fb5eee6eeed1274d2c561918870d22df waits for approval: 016bb23e71c23113950850971523e6d92212cd0f stays in use until you run cedarloom ext approve countdown
 ```
 
 Reload Home in the browser. The label now says `Days to go`. Your date is still set.

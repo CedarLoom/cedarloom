@@ -223,7 +223,8 @@ const FlowTabs = ({
   );
 };
 
-const FlowHeader = ({
+/** The shown flow's name, a link to its triggers, its description and extension checks. */
+export const FlowHeader = ({
   name,
   description,
   templateId,
@@ -336,7 +337,8 @@ interface StageProps extends Omit<WorkspaceProps, 'draft' | 'shown' | 'hasClone'
   onReload: () => void;
 }
 
-const StaleNotice = ({ onReload }: { onReload: () => void }): ReactNode => (
+/** Says that the shown flow changed on disk under a draft, with Reload. */
+export const StaleNotice = ({ onReload }: { onReload: () => void }): ReactNode => (
   <Group gap="sm" mb="xs" role="status">
     <Text size="xs" c="red">
       {text('ui.flows.edit.stale-notice')}

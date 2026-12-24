@@ -2,6 +2,7 @@ import {
   ExtensionActionPath,
   ExtensionRunPath,
   ExtensionPath,
+  ExtensionReviewPath,
   ExtensionSettingPath,
   ExtensionViewPath,
 } from '@cedarloom/core';
@@ -11,6 +12,7 @@ import {
   extensionInstallUrl,
   extensionList,
   extensionRemove,
+  extensionReview,
   extensionSettingSet,
   extensionUpdate,
   extensionView,
@@ -40,15 +42,19 @@ export const createSerializer = (): Serialize => {
   };
 };
 
-// Serialized lifecycle mutations: install from a URL, approve, update and remove through cedarloom ext.
+// Serialized lifecycle mutations: install from a URL, approve, update and remove through cedarloom ext, and what an approval shows.
 const extensionManageRoutes = (app: FastifyInstance, { exec, version }: Machine, serialize: Serialize): void => {
-  const { answer } = replies(version);
+  const { answer, output } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const installUrl = {
     schema: { body: BODIES.extensionInstallUrl, response: { 200: BODIES.extensions, ...ERRORS } },
   };
   routes.post('/api/extensions/install-url', installUrl, async ({ body }, reply) =>
     answer(reply, await serialize(() => extensionInstallUrl(exec, body))),
+  );
+  const review = { schema: { params: ExtensionReviewPath, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.get('/api/extensions/:id/review/:commit', review, async ({ params }, reply) =>
+    output(reply, await extensionReview(exec, params)),
   );
   const approve = {
     schema: { params: ExtensionPath, body: BODIES.extensionApprove, response: { 200: BODIES.extensions, ...ERRORS } },
@@ -106,7 +112,7 @@ const extensionRunRoutes = (app: FastifyInstance, { exec, spawn, version }: Mach
   );
 };
 
-// GET /api/extensions: the built-in and the installed extensions.
+// GET /api/extensions: the built-in and the installed extensions. GET /api/extensions/{id}/review/{commit}: what an approval shows.
 // POST /api/extensions/install-url, /{id}/approve, /{id}/update, /{id}/remove and /{id}/settings/{setting}:
 // and /{id}/actions/{action}/revoke: serialized mutations through cedarloom ext. GET /api/extensions/{id}/views/{view} and POST
 // /api/extensions/{id}/actions/{action}: views and confirmed or granted actions of approved extensions.

@@ -26,6 +26,21 @@
         "type": "boolean",
         "const": true
       },
+      "update": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "commit"
+        ]
+      },
       "replaces": {
         "type": "string"
       },
