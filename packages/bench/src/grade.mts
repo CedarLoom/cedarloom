@@ -407,7 +407,9 @@ export async function rescore(suite: Suite, { repo, missing, scorers = [...SCORE
       }
       if (JSON.stringify(next.scored) === JSON.stringify(r.scored ?? {})) { log(`${task.title} ${labelOf(r.configuration)} run ${r.run}: ${due.join(' and ')} gave no grade`); lines.push(line); continue; }
       // The new grade is of the task as it is now, which may not be the one the run did.
-      if (contentOf(task, { start: commitOf(task.startingRepoRefs[0]!), ...(task.mergeRef === undefined ? {} : { merge: commitOf(task.mergeRef) }) }) !== r.content) delete next.content;
+      let content: string | undefined;
+      try { content = contentOf(task, { start: commitOf(task.startingRepoRefs[0]!), ...(task.mergeRef === undefined ? {} : { merge: commitOf(task.mergeRef) }) }); } catch { /* a commit this clone lacks: the grade stays, the task is unknown */ }
+      if (content !== r.content) delete next.content;
     } catch (e) { log(`${task.title} ${labelOf(r.configuration)} run ${r.run}: not graded again: ${said(e)}`); lines.push(line); continue; }
     lines.push(JSON.stringify(next));
     changed++;

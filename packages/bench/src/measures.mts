@@ -85,7 +85,8 @@ function sharesOf(measure: Measure, tries: Tried[]): Shares | null {
     if (measure.join === 'solved') {
       parts.set(task, { y: sum(read), x: own.filter((t) => t.r.solved).length });
     } else if (measure.join === 'spread') {
-      if (read.length > 1) parts.set(task, { y: Math.sqrt(sum(read.map((v) => (v - mean(read)) ** 2)) / (read.length - 1)), x: 1 });
+      const middle = mean(read);
+      if (read.length > 1) parts.set(task, { y: Math.sqrt(sum(read.map((v) => (v - middle) ** 2)) / (read.length - 1)), x: 1 });
     } else if (read.length) parts.set(task, { y: measure.join === 'every' ? Math.min(...read) : mean(read), x: 1 });
   }
   return sum([...parts.values()].map((p) => p.x)) > 0 ? parts : null;

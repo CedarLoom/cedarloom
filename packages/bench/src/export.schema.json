@@ -20,7 +20,7 @@
         "additionalProperties": false,
         "required": ["title", "risk", "size", "language"],
         "properties": {
-          "title": { "description": "Only with --with-titles, and only one without a slash, an @, a # or a dot within a word.", "type": ["string", "null"], "pattern": "^[\\p{L}\\p{N} .,:;()'\"!?&+_-]+$", "maxLength": 120 },
+          "title": { "description": "Only with --with-titles, and only one without a slash, an @, a # or a dot or colon within a word.", "type": ["string", "null"], "pattern": "^[\\p{L}\\p{N} .,:;()'\"!?&+_-]+$", "maxLength": 120 },
           "risk": { "enum": ["routine", "elevated", "critical", null] },
           "size": { "enum": ["S", "M", "L", "other", null] },
           "language": { "type": ["string", "null"], "pattern": "^[a-z]{1,20}$" }
@@ -54,7 +54,7 @@
             }
           },
           "pinned": { "description": "Whether the setup names the CedarLoom version it runs.", "type": "boolean" },
-          "tokenCap": { "description": "The tokens a try may spend, where the setup sets it.", "type": ["integer", "null"], "minimum": 1, "maximum": 1000000000000 },
+          "tokenCap": { "description": "The tokens a try may spend, where the setup sets it.", "type": ["integer", "null"], "minimum": 1, "maximum": 9007199254740991 },
           "settings": { "description": "The settings that differ from the owner's, by name alone.", "type": "array", "maxItems": 500, "items": { "type": "string", "pattern": "^[A-Za-z]{1,40}(?:\\.[A-Za-z]{1,40}){0,9}$" } },
           "models": { "description": "The models its sessions ran.", "type": "array", "maxItems": 50, "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._/[\\]-]{0,99}$" } },
           "reviewModels": { "description": "The models its reviewers ran.", "type": "array", "maxItems": 50, "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._/[\\]-]{0,99}$" } },

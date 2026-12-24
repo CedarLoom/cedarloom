@@ -57,8 +57,8 @@ function settingOf(path: string, all: Set<string>): string[] {
 }
 
 const versionOf = (version: string | null | undefined): string | null => (typeof version === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(version) ? version : null);
-// No path, repository or email address, and no dot within a word, as a host name, an IP address or a file has.
-const TITLE = /^(?!.*\.[\p{L}\p{N}_-])[\p{L}\p{N} .,:;()'"!?&+_-]{1,120}$/u;
+// No path, repository or email address, and no dot or colon within a word, as a host name, an IP address, a port or a file has.
+const TITLE = /^(?!.*(?:\.[\p{L}\p{N}_-]|:\S))[\p{L}\p{N} .,:;()'"!?&+_-]{1,120}$/u;
 const named = ({ agent, model, effort }: Pick<Reviewer, 'agent' | 'model' | 'effort'>): Named => ({ agent, model: modelOf(model), effort: known(EFFORT_ORDER, effort) });
 
 function setupOf(lines: Run[], settings: Set<string>): Setup {
@@ -168,7 +168,7 @@ export function compareLines(files: { name: string; file: BenchFile }[]): string
   };
   return [
     ...files.map(({ name, file }, f) => `file ${f + 1}: ${name}, ${count(file.tasks.length, 'task')}, ${count(file.setups.length, 'setup')}, ${file.tries.length} of ${file.planned ?? '-'} planned tries`), '',
-    ...(same ? ['The files hold the same tasks, so their numbers can be compared.', ...(judges.length > 1 ? [`More than one model judged (${judges.join(', ')}), so a difference in the score may be the judges'.`] : []), '', ...shown('all', lines.flat())] : [
+    ...(same ? ['The files hold the same tasks, so their numbers can be compared.', ...(judges.length > 1 ? [`More than one model judged (${judges.slice(0, 5).join(', ')}${judges.length > 5 ? ` and ${judges.length - 5} more` : ''}), so a difference in the score may be the judges'.`] : []), '', ...shown('all', lines.flat())] : [
       unread ? 'The numbers of these files cannot be compared: a file does not say which tasks it holds, so they may differ.' : 'The tasks differ, so the numbers of these files cannot be compared.', 'Each file stands alone:', '',
       ...lines.flatMap((runs, f) => [`file ${f + 1}`, ...shown('all', runs)]),
     ]),
