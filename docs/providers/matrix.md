@@ -17,7 +17,7 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 112 | 98 | 90 | 87 | 87 |
+| native | 113 | 99 | 91 | 88 | 88 |
 | emulated | 2 | 7 | 1 | 2 | 5 |
 | host lacks | 0 | 4 | 17 | 22 | 18 |
 | not built | 0 | 5 | 6 | 3 | 4 |
@@ -106,6 +106,7 @@ Each cell says how the provider supports the row:
 | `treeLinks` | native | native | native | native | native |
 | `triggerEvents` | native | native | native | native | native |
 | `unresolvedThreads` | native | native | native | native | native |
+| `uploadPullRequestImages` | native | native | native | native | native |
 | `viewerPermission` | native | native | native | native | native |
 
 - `activeWorkflows` on GitLab: emulated, a project's pipeline counts as its one workflow.

@@ -16,6 +16,20 @@ import { flowRunsOf, runsOf } from './flow-runs.mts';
 import type { Pr } from './pull-request.mts';
 import { prTaken } from './takes.mts';
 
+// The commits that wrote the lines commit changed or removed in file, against its first parent: blame names them, along first parents,
+// so a merge commit stands for its branch. Lines written before since count for the last commit before it. Lines commit only added
+// replace none. Kept for the process, as each read of the branch asks again while a merge waits for its fix.
+const replacedBy = new Map<string, ReadonlySet<string>>();
+function replaced(git: (...args: string[]) => string, commit: string, file: string, since: string): ReadonlySet<string> {
+  const known = replacedBy.get(`${commit} ${file}`);
+  if (known) return known;
+  const diff = git('--literal-pathspecs', 'diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-color', '--unified=0', `${commit}^1`, commit, '--', file);
+  const ranges = [...diff.matchAll(/^@@ -(\d+)(?:,(\d+))? \+/gm)].flatMap(([, line, count = '1']) => (count === '0' ? [] : ['-L', `${line},+${count}`]));
+  const blamed = ranges.length ? git('blame', '--no-textconv', '--ignore-revs-file=', '--porcelain', '--first-parent', `--since=${since}`, ...ranges, `${commit}^1`, '--', file) : '';
+  const found = new Set([...blamed.matchAll(/^([0-9a-f]{40,64}) \d+ \d+/gm)].map((m) => m[1]!));
+  replacedBy.set(`${commit} ${file}`, found);
+  return found;
+}
 // The reverted events (tasks.mts reverts) of repo's tasks merged in the last REVERT_DAYS days that tasks.jsonl does not mark reverted yet,
 // and the fixed-after events (tasks.mts fixesAfter) of those merged in the last FIX_DAYS days it does not mark fixed yet, appended: the
 // default branch base is fetched into the clone and its commits since the oldest such merge read, only while one waits.
@@ -46,14 +60,15 @@ export function pollAfterMerge(repo: string, clone: () => string, base: string) 
   if (!unfixed.length) return;
   // Each first-parent commit with the files it changed against its first parent, newest first; a day before the oldest merge, as a squash
   // merge's commit time may come a little before GitHub's merge time. Without -z git quotes a file name holding a control character, so
-  // no name can hold the record mark or a line break; the quotes go, so a lockfile's name still ends its path. A rename lists both names.
+  // no name can hold the record mark or a line break; the quotes go, so a lockfile's name still ends its path, and such a file matches no
+  // change. A rename lists both names.
   const from = new Date(Date.parse(oldest) - 24 * HOUR).toISOString();
-  const changed = git('log', '--first-parent', '--diff-merges=first-parent', '--no-renames', '--name-only', '--format=%x1e%H%x1f%cI', `--since=${from}`, `refs/remotes/origin/${base}`).split('\x1e').filter(Boolean).map((c) => {
+  const changed = git('-c', 'core.quotePath=false', 'log', '--first-parent', '--diff-merges=first-parent', '--no-renames', '--name-only', '--format=%x1e%H%x1f%cI', `--since=${from}`, `refs/remotes/origin/${base}`).split('\x1e').filter(Boolean).map((c) => {
     const [head = '', ...files] = c.split('\n');
     const [oid = '', at = ''] = head.split('\x1f');
     return { oid, at, files: files.filter(Boolean).map((f) => (f.startsWith('"') ? f.slice(1, -1) : f)) };
   });
-  for (const e of fixesAfter(unfixed, changed)) {
+  for (const e of fixesAfter(unfixed, changed, (oid, file) => replaced(git, oid, file, from))) {
     record(e, `${repo}#${e.pr}`);
     log(`${repo}#${e.pr}: changed again within ${FIX_DAYS} days of its merge by ${e.commit.slice(0, 7)}`);
   }
@@ -84,7 +99,8 @@ function closeTask(repo: string, n: number, issue: number | null): Event {
 // Merged or closed: each job of a pull request of repo that prs (its open ones) no longer lists is stopped if it runs or waits and
 // goes through the provider's cleanup (worktree, job folder, containers), and its review request is forgotten.
 // The provider refuses a worktree with work only this machine holds: the job stays, logged, for the next poll and the daily cleanup,
-// which salvages that work daysKept days after the close. A job it drops leaves jobs.json at once, so a worker without a sandbox among
+// which salvages that work daysKept days after the close. A job it kept (cleanupKept) is left to that cleanup and `cedarloom clean`,
+// with no read of its pull request. A job it drops leaves jobs.json at once, so a worker without a sandbox among
 // them is recorded (common.mts UNSANDBOXED) before this poll reads any owner gate approval.
 export function retireClosed(repo: string, prs: Pick<Pr, 'number'>[], poll: Poll) {
   const ofRepo = (j: Job) => sameRepo(j.repo, repo);
@@ -92,7 +108,7 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number'>[], poll: Poll
   const open = new Set(prs.map((pr) => pr.number));
   for (const at of poll.reviewsAsked.keys()) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) poll.reviewsAsked.delete(at);
   for (const kept of [poll.enqueued, poll.stale, poll.left, poll.stopped]) for (const at of kept?.keys() ?? []) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) kept?.delete(at);
-  for (const job of poll.jobs.filter((j): j is Job & { pr: number } => j.pr !== undefined && ofRepo(j) && !open.has(j.pr))) {
+  for (const job of poll.jobs.filter((j): j is Job & { pr: number } => j.pr !== undefined && ofRepo(j) && !open.has(j.pr) && !j.cleanupKept)) {
     // A person took it: no stop, closed event or cleanup until its handback.
     if (prTaken(poll, repo, job.pr, job.branch)) continue;
     try {
@@ -112,6 +128,7 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number'>[], poll: Poll
       ended(job, job.handled ? null : 'stopped', { status: 'stopped', result: null, reason: `its pull request ${state.toLowerCase()} while it ran` }, true);
       const out = provider(job.sessionProvider, 'cleanup', job.job) as Cleaned;
       if (out.removed) drop(job);
+      else job.cleanupKept = true;
       note(poll, `${repo}#${job.pr} worker ${job.job}`, `${state.toLowerCase()}, ${cleaned(out)}`);
     } catch (e) {
       if (job.handled && job.count === undefined && missingJob(e)) {

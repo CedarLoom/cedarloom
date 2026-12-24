@@ -144,7 +144,7 @@ test('ext add pins and validates', (t) => {
   // 3. Duplicate id is refused and does not overwrite.
   const dup = runExt(env, 'add', repoUrl, '--commit', firstCommit);
   assert.equal(dup.status, 1);
-  assert.match(dup.stderr, /sample-ext is in the store already/);
+  assert.match(dup.stderr, /sample-ext is in the store already; ext update sample-ext /);
   assert.equal(JSON.parse(readFileSync(recordsFile, 'utf8'))['sample-ext'].commit, secondCommit);
   assert.equal(statSync(store).mode & 0o777, 0o700);
   const fd = openSync(recordsFile, 'r');

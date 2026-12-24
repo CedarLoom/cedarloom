@@ -5,7 +5,7 @@ import { Cost } from './cost.tsx';
 import { CostGroupsView } from './cost-groups.tsx';
 import { UsageView } from './usage.tsx';
 
-/** What `/cost` shows by the tab its address names: tokens per merged change, the usage report, or tokens and cost per group. */
+/** What `/cost` shows by the tab its address names: what a merged pull request costs, the usage report, or tokens and cost per group. */
 export const CostTabs = ({ client }: { client: Api }): ReactNode => {
   const tab = useSearch({ from: '/cost', select: (search) => search.tab });
   if (tab === 'usage') return <UsageView client={client} />;

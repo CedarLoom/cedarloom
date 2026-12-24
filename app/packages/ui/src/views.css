@@ -428,7 +428,7 @@ main:focus {
     align-items: center;
   }
 
-  .usage-switch .mantine-SegmentedControl-label {
+  .switch .mantine-SegmentedControl-label {
     display: flex;
     align-items: center;
     justify-content: center;

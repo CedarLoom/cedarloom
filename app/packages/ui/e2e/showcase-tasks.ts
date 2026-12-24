@@ -1,11 +1,10 @@
-import { CostReport, flowWaits, TaskRuns, TaskList } from '@cedarloom/core';
+import { flowWaits, TaskRuns, TaskList } from '@cedarloom/core';
 
 // The invented week of a small team that the showcase screenshots show: realistic, but no real person, task or account.
 // Each answer passes the schema the app's server answers with, so the screenshots show what the app could.
 
 type Task = TaskList['tasks'][number];
 type Phases = Task['phases'];
-type Row = CostReport['rows'][number];
 
 /** The moment every screenshot shows: a Friday afternoon. */
 export const NOW = new Date('2026-12-11T14:20:00.000Z');
@@ -488,25 +487,15 @@ const taskOf = (story: Story): Task => {
   };
 };
 
-// The jobs of a story as `cedarloom measures --json` lists them: the build, then each later job at the last fix or wait.
-const rowsOf = (story: Story, task: Task): Row[] => {
+// Which job of a story ended when: the build, then each later job at the last fix or wait.
+const rowsOf = (story: Story, task: Task): { repo: string; kind: string; end: string }[] => {
   const { build, fix, owner } = task.phases;
   if (build?.end === null || build === null) return [];
   const later = fix.at(-1) ?? owner.at(-1) ?? build;
   return story.jobs.map((job, index) => ({
     repo: story.repo,
-    issue: story.issue,
-    pr: story.pr,
-    job: `${job.kind}-${story.repo.replace('/', '-')}-${story.issue}`,
     kind: job.kind,
-    agent: job.agent,
-    start: index === 0 ? build.start : later.start,
     end: (index === 0 ? build.end : later.end) ?? NOW.toISOString(),
-    outcome: story.outcome === 'failed' ? 'failed' : null,
-    tokens: job.tokens,
-    calls: { failed: index + ((story.score ?? 100) < 50 ? 4 : 0), repeated: (story.issue % 3) + index },
-    taskOutcome: story.outcome,
-    taskScore: story.score,
   }));
 };
 
@@ -652,31 +641,12 @@ export const endedRun = (runId: string, template: string, minutes: number, outco
   endedAt: minutesBefore(600),
   gates: {},
 });
-export const rows = STORIES.flatMap((story, index) => rowsOf(story, tasks[index] ?? taskOf(story)));
+const rows = STORIES.flatMap((story, index) => rowsOf(story, tasks[index] ?? taskOf(story)));
 
 // The last 7 UTC days to NOW, oldest first.
-export const DAYS = Array.from({ length: 7 }, (_, index) => iso(Date.UTC(2026, 11, 5 + index)).slice(0, 10));
-export const onDay = (day: string, at: string | null | undefined): boolean => at?.startsWith(day) === true;
+const DAYS = Array.from({ length: 7 }, (_, index) => iso(Date.UTC(2026, 11, 5 + index)).slice(0, 10));
+const onDay = (day: string, at: string | null | undefined): boolean => at?.startsWith(day) === true;
 const mergedOn = (day: string): Task[] => tasks.filter((task) => task.outcome === 'merged' && onDay(day, task.end));
-
-export const periodOf = (day: string) => {
-  const merged = mergedOn(day);
-  const jobs = rows.filter((row) => onDay(day, row.end));
-  const perMerge = (picked: Row[]): number =>
-    merged.length === 0 ? 0 : Math.round(picked.reduce((sum, row) => sum + (row.tokens ?? 0), 0) / merged.length);
-  const agents = [...new Set(jobs.map(({ agent }) => agent ?? ''))];
-  const green = merged.filter((task) => task.phases.ci[0]?.result === 'green').length;
-  return {
-    tokensPerMerge: perMerge(jobs),
-    tokensPerMergeByAgent: Object.fromEntries(
-      agents.map((agent) => [agent, perMerge(jobs.filter((row) => row.agent === agent))]),
-    ),
-    merges: merged.length,
-    firstTryRate: merged.length === 0 ? 0 : Math.round((green / merged.length) * 1000) / 1000,
-    runs: { tasks: new Set(jobs.map(({ repo, issue }) => `${repo}#${issue}`)).size },
-    window: { since: `${day}T00:00:00.000Z`, until: iso(Date.parse(`${day}T00:00:00.000Z`) + 24 * 60 * MINUTE) },
-  };
-};
 
 // The merged change a commit reverted.
 const REVERTED = `${CLI}#131`;

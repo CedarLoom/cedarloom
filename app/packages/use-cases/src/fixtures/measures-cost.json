@@ -1,0 +1,756 @@
+{
+  "weeks": [
+    {
+      "since": "2026-10-19T00:00:00.000Z",
+      "changes": [],
+      "unsized": 1,
+      "sizes": {
+        "all": {
+          "usd": {
+            "merges": 21,
+            "median": 4.1,
+            "parts": {
+              "build": 2.13,
+              "review": 0.98,
+              "fix": 0.66,
+              "other": 0.33
+            },
+            "tenth": 13.12,
+            "unmerged": 9.6,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 21,
+            "median": 779000,
+            "parts": {
+              "build": 405080,
+              "review": 186960,
+              "fix": 124640,
+              "other": 62320
+            },
+            "tenth": 2492800,
+            "unmerged": 1824000,
+            "unknown": 0
+          }
+        },
+        "small": {
+          "usd": {
+            "merges": 16,
+            "median": 3.28,
+            "parts": {
+              "build": 1.71,
+              "review": 0.79,
+              "fix": 0.52,
+              "other": 0.26
+            },
+            "tenth": 10.5,
+            "unmerged": 3.84,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 16,
+            "median": 623200,
+            "parts": {
+              "build": 324064,
+              "review": 149568,
+              "fix": 99712,
+              "other": 49856
+            },
+            "tenth": 1994240,
+            "unmerged": 729600,
+            "unknown": 0
+          }
+        },
+        "large": {
+          "usd": {
+            "merges": 4,
+            "median": 9.43,
+            "parts": {
+              "build": 4.9,
+              "review": 2.26,
+              "fix": 1.51,
+              "other": 0.75
+            },
+            "tenth": 30.18,
+            "unmerged": 5.76,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 4,
+            "median": 1791700,
+            "parts": {
+              "build": 931684,
+              "review": 430008,
+              "fix": 286672,
+              "other": 143336
+            },
+            "tenth": 5733440,
+            "unmerged": 1094400,
+            "unknown": 0
+          }
+        }
+      }
+    },
+    {
+      "since": "2026-10-26T00:00:00.000Z",
+      "changes": [],
+      "unsized": 1,
+      "sizes": {
+        "all": {
+          "usd": {
+            "merges": 24,
+            "median": 3.9,
+            "parts": {
+              "build": 2.03,
+              "review": 0.94,
+              "fix": 0.62,
+              "other": 0.31
+            },
+            "tenth": 12.48,
+            "unmerged": 12.1,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 24,
+            "median": 741000,
+            "parts": {
+              "build": 385320,
+              "review": 177840,
+              "fix": 118560,
+              "other": 59280
+            },
+            "tenth": 2371200,
+            "unmerged": 2299000,
+            "unknown": 0
+          }
+        },
+        "small": {
+          "usd": {
+            "merges": 19,
+            "median": 3.12,
+            "parts": {
+              "build": 1.62,
+              "review": 0.75,
+              "fix": 0.5,
+              "other": 0.25
+            },
+            "tenth": 9.98,
+            "unmerged": 4.84,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 19,
+            "median": 592800,
+            "parts": {
+              "build": 308256,
+              "review": 142272,
+              "fix": 94848,
+              "other": 47424
+            },
+            "tenth": 1896960,
+            "unmerged": 919600,
+            "unknown": 0
+          }
+        },
+        "large": {
+          "usd": {
+            "merges": 4,
+            "median": 8.97,
+            "parts": {
+              "build": 4.66,
+              "review": 2.15,
+              "fix": 1.44,
+              "other": 0.72
+            },
+            "tenth": 28.7,
+            "unmerged": 7.26,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 4,
+            "median": 1704300,
+            "parts": {
+              "build": 886236,
+              "review": 409032,
+              "fix": 272688,
+              "other": 136344
+            },
+            "tenth": 5453760,
+            "unmerged": 1379400,
+            "unknown": 0
+          }
+        }
+      }
+    },
+    {
+      "since": "2026-11-02T00:00:00.000Z",
+      "changes": [],
+      "unsized": 1,
+      "sizes": {
+        "all": {
+          "usd": {
+            "merges": 19,
+            "median": 4.2,
+            "parts": {
+              "build": 2.18,
+              "review": 1.01,
+              "fix": 0.67,
+              "other": 0.34
+            },
+            "tenth": 13.44,
+            "unmerged": 7.4,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 19,
+            "median": 798000,
+            "parts": {
+              "build": 414960,
+              "review": 191520,
+              "fix": 127680,
+              "other": 63840
+            },
+            "tenth": 2553600,
+            "unmerged": 1406000,
+            "unknown": 0
+          }
+        },
+        "small": {
+          "usd": {
+            "merges": 14,
+            "median": 3.36,
+            "parts": {
+              "build": 1.75,
+              "review": 0.81,
+              "fix": 0.54,
+              "other": 0.27
+            },
+            "tenth": 10.75,
+            "unmerged": 2.96,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 14,
+            "median": 638400,
+            "parts": {
+              "build": 331968,
+              "review": 153216,
+              "fix": 102144,
+              "other": 51072
+            },
+            "tenth": 2042880,
+            "unmerged": 562400,
+            "unknown": 0
+          }
+        },
+        "large": {
+          "usd": {
+            "merges": 4,
+            "median": 9.66,
+            "parts": {
+              "build": 5.02,
+              "review": 2.32,
+              "fix": 1.55,
+              "other": 0.77
+            },
+            "tenth": 30.91,
+            "unmerged": 4.44,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 4,
+            "median": 1835400,
+            "parts": {
+              "build": 954408,
+              "review": 440496,
+              "fix": 293664,
+              "other": 146832
+            },
+            "tenth": 5873280,
+            "unmerged": 843600,
+            "unknown": 0
+          }
+        }
+      }
+    },
+    {
+      "since": "2026-11-09T00:00:00.000Z",
+      "changes": [
+        {
+          "at": "2026-11-09T08:12:00.000Z",
+          "kind": "setting",
+          "name": "models.build"
+        }
+      ],
+      "unsized": 1,
+      "sizes": {
+        "all": {
+          "usd": {
+            "merges": 26,
+            "median": 3.4,
+            "parts": {
+              "build": 1.5,
+              "review": 0.95,
+              "fix": 0.65,
+              "other": 0.31
+            },
+            "tenth": 10.88,
+            "unmerged": 11.8,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 26,
+            "median": 646000,
+            "parts": {
+              "build": 284240,
+              "review": 180880,
+              "fix": 122740,
+              "other": 58140
+            },
+            "tenth": 2067200,
+            "unmerged": 2242000,
+            "unknown": 0
+          }
+        },
+        "small": {
+          "usd": {
+            "merges": 21,
+            "median": 2.72,
+            "parts": {
+              "build": 1.2,
+              "review": 0.76,
+              "fix": 0.52,
+              "other": 0.24
+            },
+            "tenth": 8.7,
+            "unmerged": 4.72,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 21,
+            "median": 516800,
+            "parts": {
+              "build": 227392,
+              "review": 144704,
+              "fix": 98192,
+              "other": 46512
+            },
+            "tenth": 1653760,
+            "unmerged": 896800,
+            "unknown": 0
+          }
+        },
+        "large": {
+          "usd": {
+            "merges": 4,
+            "median": 7.82,
+            "parts": {
+              "build": 3.44,
+              "review": 2.19,
+              "fix": 1.49,
+              "other": 0.7
+            },
+            "tenth": 25.02,
+            "unmerged": 7.08,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 4,
+            "median": 1485800,
+            "parts": {
+              "build": 653752,
+              "review": 416024,
+              "fix": 282302,
+              "other": 133722
+            },
+            "tenth": 4754560,
+            "unmerged": 1345200,
+            "unknown": 0
+          }
+        }
+      }
+    },
+    {
+      "since": "2026-11-16T00:00:00.000Z",
+      "changes": [],
+      "unsized": 1,
+      "sizes": {
+        "all": {
+          "usd": {
+            "merges": 28,
+            "median": 3.1,
+            "parts": {
+              "build": 1.36,
+              "review": 0.87,
+              "fix": 0.59,
+              "other": 0.28
+            },
+            "tenth": 9.92,
+            "unmerged": 8.2,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 28,
+            "median": 589000,
+            "parts": {
+              "build": 259160,
+              "review": 164920,
+              "fix": 111910,
+              "other": 53010
+            },
+            "tenth": 1884800,
+            "unmerged": 1558000,
+            "unknown": 0
+          }
+        },
+        "small": {
+          "usd": {
+            "merges": 23,
+            "median": 2.48,
+            "parts": {
+              "build": 1.09,
+              "review": 0.69,
+              "fix": 0.47,
+              "other": 0.22
+            },
+            "tenth": 7.94,
+            "unmerged": 3.28,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 23,
+            "median": 471200,
+            "parts": {
+              "build": 207328,
+              "review": 131936,
+              "fix": 89528,
+              "other": 42408
+            },
+            "tenth": 1507840,
+            "unmerged": 623200,
+            "unknown": 0
+          }
+        },
+        "large": {
+          "usd": {
+            "merges": 4,
+            "median": 7.13,
+            "parts": {
+              "build": 3.14,
+              "review": 2.0,
+              "fix": 1.35,
+              "other": 0.64
+            },
+            "tenth": 22.82,
+            "unmerged": 4.92,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 4,
+            "median": 1354700,
+            "parts": {
+              "build": 596068,
+              "review": 379316,
+              "fix": 257393,
+              "other": 121923
+            },
+            "tenth": 4335040,
+            "unmerged": 934800,
+            "unknown": 0
+          }
+        }
+      }
+    },
+    {
+      "since": "2026-11-23T00:00:00.000Z",
+      "changes": [
+        {
+          "at": "2026-11-23T15:40:00.000Z",
+          "kind": "setting",
+          "name": "flow.gates.routine.review"
+        },
+        {
+          "at": "2026-11-24T06:00:00.000Z",
+          "kind": "version",
+          "name": "0.61.0"
+        }
+      ],
+      "unsized": 1,
+      "sizes": {
+        "all": {
+          "usd": {
+            "merges": 31,
+            "median": 2.4,
+            "parts": {
+              "build": 1.08,
+              "review": 0.53,
+              "fix": 0.55,
+              "other": 0.24
+            },
+            "tenth": 7.68,
+            "unmerged": 6.9,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 31,
+            "median": 456000,
+            "parts": {
+              "build": 205200,
+              "review": 100320,
+              "fix": 104880,
+              "other": 45600
+            },
+            "tenth": 1459200,
+            "unmerged": 1311000,
+            "unknown": 0
+          }
+        },
+        "small": {
+          "usd": {
+            "merges": 26,
+            "median": 1.92,
+            "parts": {
+              "build": 0.86,
+              "review": 0.42,
+              "fix": 0.44,
+              "other": 0.19
+            },
+            "tenth": 6.14,
+            "unmerged": 2.76,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 26,
+            "median": 364800,
+            "parts": {
+              "build": 164160,
+              "review": 80256,
+              "fix": 83904,
+              "other": 36480
+            },
+            "tenth": 1167360,
+            "unmerged": 524400,
+            "unknown": 0
+          }
+        },
+        "large": {
+          "usd": {
+            "merges": 4,
+            "median": 5.52,
+            "parts": {
+              "build": 2.48,
+              "review": 1.21,
+              "fix": 1.27,
+              "other": 0.55
+            },
+            "tenth": 17.66,
+            "unmerged": 4.14,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 4,
+            "median": 1048800,
+            "parts": {
+              "build": 471960,
+              "review": 230736,
+              "fix": 241224,
+              "other": 104880
+            },
+            "tenth": 3356160,
+            "unmerged": 786600,
+            "unknown": 0
+          }
+        }
+      }
+    },
+    {
+      "since": "2026-11-30T00:00:00.000Z",
+      "changes": [],
+      "unsized": 1,
+      "sizes": {
+        "all": {
+          "usd": {
+            "merges": 30,
+            "median": 2.2,
+            "parts": {
+              "build": 0.99,
+              "review": 0.48,
+              "fix": 0.51,
+              "other": 0.22
+            },
+            "tenth": 7.04,
+            "unmerged": 5.1,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 30,
+            "median": 418000,
+            "parts": {
+              "build": 188100,
+              "review": 91960,
+              "fix": 96140,
+              "other": 41800
+            },
+            "tenth": 1337600,
+            "unmerged": 969000,
+            "unknown": 0
+          }
+        },
+        "small": {
+          "usd": {
+            "merges": 25,
+            "median": 1.76,
+            "parts": {
+              "build": 0.79,
+              "review": 0.39,
+              "fix": 0.4,
+              "other": 0.18
+            },
+            "tenth": 5.63,
+            "unmerged": 2.04,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 25,
+            "median": 334400,
+            "parts": {
+              "build": 150480,
+              "review": 73568,
+              "fix": 76912,
+              "other": 33440
+            },
+            "tenth": 1070080,
+            "unmerged": 387600,
+            "unknown": 0
+          }
+        },
+        "large": {
+          "usd": {
+            "merges": 4,
+            "median": 5.06,
+            "parts": {
+              "build": 2.28,
+              "review": 1.11,
+              "fix": 1.16,
+              "other": 0.51
+            },
+            "tenth": 16.19,
+            "unmerged": 3.06,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 4,
+            "median": 961400,
+            "parts": {
+              "build": 432630,
+              "review": 211508,
+              "fix": 221122,
+              "other": 96140
+            },
+            "tenth": 3076480,
+            "unmerged": 581400,
+            "unknown": 0
+          }
+        }
+      }
+    },
+    {
+      "since": "2026-12-07T00:00:00.000Z",
+      "changes": [
+        {
+          "at": "2026-12-08T06:00:00.000Z",
+          "kind": "version",
+          "name": "0.63.0"
+        }
+      ],
+      "unsized": 1,
+      "sizes": {
+        "all": {
+          "usd": {
+            "merges": 12,
+            "median": 2.0,
+            "parts": {
+              "build": 0.9,
+              "review": 0.44,
+              "fix": 0.46,
+              "other": 0.2
+            },
+            "tenth": 6.4,
+            "unmerged": 1.3,
+            "unknown": 2
+          },
+          "tokens": {
+            "merges": 14,
+            "median": 380000,
+            "parts": {
+              "build": 171000,
+              "review": 83600,
+              "fix": 87400,
+              "other": 38000
+            },
+            "tenth": 1216000,
+            "unmerged": 247000,
+            "unknown": 0
+          }
+        },
+        "small": {
+          "usd": {
+            "merges": 7,
+            "median": 1.6,
+            "parts": {
+              "build": 0.72,
+              "review": 0.35,
+              "fix": 0.37,
+              "other": 0.16
+            },
+            "tenth": 5.12,
+            "unmerged": 0.52,
+            "unknown": 2
+          },
+          "tokens": {
+            "merges": 9,
+            "median": 304000,
+            "parts": {
+              "build": 136800,
+              "review": 66880,
+              "fix": 69920,
+              "other": 30400
+            },
+            "tenth": 972800,
+            "unmerged": 98800,
+            "unknown": 0
+          }
+        },
+        "large": {
+          "usd": {
+            "merges": 4,
+            "median": 4.6,
+            "parts": {
+              "build": 2.07,
+              "review": 1.01,
+              "fix": 1.06,
+              "other": 0.46
+            },
+            "tenth": 14.72,
+            "unmerged": 0.78,
+            "unknown": 0
+          },
+          "tokens": {
+            "merges": 4,
+            "median": 874000,
+            "parts": {
+              "build": 393300,
+              "review": 192280,
+              "fix": 201020,
+              "other": 87400
+            },
+            "tenth": 2796800,
+            "unmerged": 148200,
+            "unknown": 0
+          }
+        }
+      }
+    }
+  ],
+  "repos": ["acme/app", "acme/site"]
+}

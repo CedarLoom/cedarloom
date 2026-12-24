@@ -4,32 +4,34 @@
 // folder. It runs only with features.judge on. A transcript goes to the judge's agent alone.
 // Usage: node score.mts [--since <n>m|h|d | <date>] [--session <id or transcript file>]... [--agent <agent>]
 //        node score.mts --task <owner/repo#n>... [--dry-run]   (each task's jobs, as JSON; --dry-run: what it would grade, no judge call)
-//        node score.mts --unscored [--since <n>m|h|d | <date>] [--repo <owner/repo>] [--dry-run]   (each task of the last 7 days (default) with no job scored)
+//        node score.mts --unscored [--since <n>m|h|d | <date>] [--repo <owner/repo>] [--dry-run]   (each task of the last 7 days (default) that no judge scored)
 //        node score.mts report [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--owner <owner>]...   (default: the last 7 days)
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { HOSTS, isAgent } from '@cedarloom/hosts/registry';
+import { isAgent } from '@cedarloom/hosts/registry';
 import { gitProgram } from '@cedarloom/shared/git';
 import type { Answer } from '@cedarloom/contracts/batch';
 import { batchOf } from '@cedarloom/providers/batch/registry';
 import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from '@cedarloom/config/config';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { withLock } from '@cedarloom/shared/lock';
-import { claudeProjects, stateFolder } from '@cedarloom/shared/state';
+import { stateFolder } from '@cedarloom/shared/state';
 import { CHILDREN, judgeOf, runChild, type Candidate, type Judge, type Tokens } from '@cedarloom/watcher/judges';
-import { continued, grouped, read, scope, since as sinceOf } from '@cedarloom/watcher/tasks';
+import { scope } from '@cedarloom/config/scope';
+import { continued } from '@cedarloom/shared/task-record';
+import { grouped, read, since as sinceOf } from '@cedarloom/watcher/tasks';
 import { scorerOf, type Scorer } from './scorer-file.mts';
 import * as efficiency from './scorers/efficiency.mts';
 import * as procedureCompliance from './scorers/procedure-compliance.mts';
 import { untouched } from './scorers/redundant-tests.mts';
 import * as testsRun from './scorers/tests-run.mts';
+import { transcriptOf } from './transcripts.mts';
 import { sameRepo } from '@cedarloom/shared/repository';
 
 const SCORERS = fileURLToPath(new URL('scorers', import.meta.url));
-const SESSION = /^[\w-]{1,100}$/;
 // The worker kinds whose jobs are graded, as tasks.mts names them.
 const WORKERS = ['build', 'follow-up', 'conflict', 'fix'];
 // The most characters of the condensed transcripts of a run, and of one message, tool input or error in them.
@@ -162,33 +164,11 @@ function verdict(answer: string, scorer: Scorer): { label: string; score: number
   throw new Error(`the judge named no label of ${scorer.name}`);
 }
 
-// The transcript of a Claude Code session id in Claude Code's projects folders (claudeProjects), or undefined. A job's folder is the
-// worker's: one it made unreadable is skipped, and so is a project folder in it that is a link. In any folder a link, or a FIFO that
-// would hang the read, is no transcript.
-export function transcriptOf(env: Env, id: string): string | undefined {
-  if (!SESSION.test(id)) return undefined;
-  const [config, ...jobs] = claudeProjects(env);
-  for (const projects of [config, ...jobs]) {
-    let folders: string[];
-    try {
-      folders = projects === config ? readdirSync(projects) : readdirSync(projects, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
-    } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT' || projects !== config) continue; throw e; }
-    for (const folder of folders) {
-      let fd: number;
-      try { fd = openSync(join(projects, folder, `${id}.jsonl`), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); } catch (e) {
-        if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes(String((e as NodeJS.ErrnoException).code)) || projects !== config) continue;
-        throw e;
-      }
-      try { if (fstatSync(fd).isFile()) return readFileSync(fd, 'utf8'); } finally { closeSync(fd); }
-    }
-  }
-  return undefined;
-}
-
 // project: the root of a clone, whose files apply to the jobs of the repository its origin names. agent: the one judge agent to grade
 // on, as a leftover batch checked room on it alone (docs/watcher/scheduled.md#leftover-runs); a run whose judge is on another waits.
 // task: grade only the jobs of that task, the issue or pull request n of repo, at any age and without the sample; it refuses while
 // features.judge is off there. plan: grade nothing, and add to it each run's job, its due scorers and the estimated tokens (ESTIMATE).
+// unreadable: takes the jobs whose transcript cannot be read.
 // A batch runs every prompt of a pass on one model of a batch provider (packages/contracts/src/batch.mts) and answers each in order.
 type Batch = (c: Candidate, prompts: string[]) => Answer[];
 const runBatch: Batch = (c, prompts) => {
@@ -196,7 +176,7 @@ const runBatch: Batch = (c, prompts) => {
   if (!found) throw new Error(`${c.agent} ${c.model}: no batch provider runs it`);
   return found.provider.run(found.model, prompts);
 };
-type Options = { env?: Env; project?: string | null; since?: string; sessions?: string[]; agent?: string; judge?: Judge; batch?: Batch; now?: () => Date; log?: (line: string) => void; task?: { repo: string; n: number }; plan?: Planned[] };
+type Options = { env?: Env; project?: string | null; since?: string; sessions?: string[]; agent?: string; judge?: Judge; batch?: Batch; now?: () => Date; log?: (line: string) => void; task?: { repo: string; n: number }; plan?: Planned[]; unreadable?: string[] };
 // A run a plan would grade: its job, the scorers due and the estimated input tokens of their judge calls.
 type Planned = { job: string | null; scorers: string[]; tokens: number };
 // The characters per token of a plan's estimate: each judge call's prompt length over it, rounded up; output tokens are not counted.
@@ -207,8 +187,8 @@ const ESTIMATE = 4;
 // thing: a job of project's repository runs only the scorers its project config's scoring.scorers also names. A job is graded by the
 // scorers of the plugin's folder, the user's and, for a job of project's repository, project's .cedarloom/scorers, each replacing one
 // of the same name before it; a local session by the first two. A refused project file, or a scoring.scorers name no scorer has, leaves
-// that repository's jobs ungraded, not the others'. A session given is graded by every scorer of scoring.scorers. A worker job of
-// Claude Code that ended since since (7 days back by default) is graded in scoring.sample percent times the scorer's samplingRate,
+// that repository's jobs ungraded, not the others'. A session given is graded by every scorer of scoring.scorers. A worker job
+// that ended since since (7 days back by default) is graded in scoring.sample percent times the scorer's samplingRate,
 // once per scorer; a job that stopped at its usage limit is graded with the run that continued it, by all their sessions.
 export function score({ env = process.env, ...options }: Options = {}): Row[] {
   const folder = stateFolder(env);
@@ -218,7 +198,7 @@ export function score({ env = process.env, ...options }: Options = {}): Row[] {
   return withLock(`${file}.lock`, () => scoreRows(file, { env, ...options }));
 }
 
-function scoreRows(file: string, { env = process.env, project = null, since, sessions = [], agent: only, judge = runChild, batch = runBatch, now = () => new Date(), log = console.error, task, plan }: Options): Row[] {
+function scoreRows(file: string, { env = process.env, project = null, since, sessions = [], agent: only, judge = runChild, batch = runBatch, now = () => new Date(), log = console.error, task, plan, unreadable }: Options): Row[] {
   const projectRepo = project === null ? undefined : originRepo(project)?.toLowerCase();
   const inProject = (repo: string | null) => repo !== null && repo.toLowerCase() === projectRepo;
   const configs = new Map<string | null, ReturnType<typeof resolveConfig>>();
@@ -268,7 +248,7 @@ function scoreRows(file: string, { env = process.env, project = null, since, ses
   const member = task && new Set<unknown>(grouped(events.toSorted((a, b) => a.at.localeCompare(b.at))).find((es) => es.some((e) => sameRepo(e.repo, task.repo) && (e.issue === task.n || e.pr === task.n))));
   const runs: (Run & { chain: string | null })[] = sessions.length
     ? (on(null) ? sessions : []).map((s) => {
-      const transcript = s.endsWith('.jsonl') ? readFileSync(s, 'utf8') : transcriptOf(env, s);
+      const transcript = s.endsWith('.jsonl') ? readFileSync(s, 'utf8') : transcriptOf(env, s, 'claude');
       if (transcript === undefined) throw new Error(`--session ${s}: no Claude Code transcript of that id`);
       return { job: null, chain: null, repo: null, issue: null, pr: null, sessions: [s], builder: 'claude', transcripts: [transcript] };
     })
@@ -276,12 +256,13 @@ function scoreRows(file: string, { env = process.env, project = null, since, ses
       if (task) {
         if (continued(e.outcome) || !member?.has(e)) return [];
       } else if (continued(e.outcome) || e.at < (since ?? sinceOf('7d'))) return [];
-      // shortcut: only Claude Code transcripts are read, so Codex and Antigravity jobs go ungraded; read theirs as scan.mts does.
-      if (!(isAgent(e.agent) && HOSTS[e.agent].projectFolders) || !Array.isArray(e.sessions) || !e.sessions.length || !on(e.repo)) return [];
+      if (!on(e.repo)) return [];
       const chain = e.first ?? e.job;
-      const ids = [...new Set(ended.filter((x) => x.repo === e.repo && (x.first ?? x.job) === chain).flatMap((x) => (Array.isArray(x.sessions) ? x.sessions : [])))];
-      const transcripts = ids.map((id) => transcriptOf(env, id));
-      if (transcripts.includes(undefined)) { log(`${e.job}: a transcript of its sessions is gone, not graded`); return []; }
+      // By session id, as a run that continued another holds its session too: a chain can move from one agent to another.
+      const found = new Map<string, string | undefined>();
+      for (const x of ended) if (x.repo === e.repo && (x.first ?? x.job) === chain && Array.isArray(x.sessions)) for (const id of x.sessions) if (!found.has(id)) found.set(id, isAgent(x.agent) ? transcriptOf(env, id, x.agent) : undefined);
+      const ids = [...found.keys()], transcripts = [...found.values()];
+      if (!Array.isArray(e.sessions) || !e.sessions.length || transcripts.includes(undefined)) { log(`${e.job}: a transcript of its sessions cannot be read, not graded`); unreadable?.push(e.job); return []; }
       return [{ job: e.job, chain, repo: e.repo, issue: e.issue, pr: e.pr, sessions: ids, builder: e.agent, transcripts: transcripts as string[] }];
     });
   const rows: Row[] = [];
@@ -403,22 +384,22 @@ export function scoreReport({ env = process.env, since, until, inScope = () => t
   };
 }
 
-// The tasks, as owner/repo#n, with an ended worker job since since (7 days back by default) and no job with a row in scores.jsonl, of repo
-// only where given: the issue of a job, else its pull request, oldest first.
+// The tasks, as owner/repo#n, with an ended worker job since since (7 days back by default) and no job a judge scored, as a
+// script's grade alone (judge null) scores no task, of repo only where given: the issue of a job, else its pull request, oldest first.
 function unscored({ env = process.env, since = sinceOf('7d'), repo }: { env?: Env; since?: string; repo?: string }): string[] {
-  const rowed = new Set<string>();
+  const judged = new Set<string>();
   try {
     for (const line of readFileSync(join(stateFolder(env), 'scores.jsonl'), 'utf8').split('\n')) {
-      try { const row = JSON.parse(line) as Row; if (typeof row.job === 'string') rowed.add(row.job); } catch { /* a line a crash cut off */ }
+      try { const row = JSON.parse(line) as Row; if (typeof row.job === 'string' && row.judge) judged.add(row.job); } catch { /* a line a crash cut off */ }
     }
   } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   const tasks = new Map<string, boolean>();
   for (const e of read(join(stateFolder(env), 'watcher', 'tasks.jsonl')).toSorted((a, b) => a.at.localeCompare(b.at))) {
     const n = e.issue ?? e.pr;
-    if (e.event !== 'ended' || !WORKERS.includes(e.kind) || continued(e.outcome) || !(isAgent(e.agent) && HOSTS[e.agent].projectFolders) || !Array.isArray(e.sessions) || !e.sessions.length || n === null) continue;
+    if (e.event !== 'ended' || !WORKERS.includes(e.kind) || continued(e.outcome) || n === null) continue;
     if (e.at < since || (repo !== undefined && !sameRepo(e.repo, repo))) continue;
     const ref = `${e.repo}#${n}`;
-    tasks.set(ref, (tasks.get(ref) ?? false) || rowed.has(e.job));
+    tasks.set(ref, (tasks.get(ref) ?? false) || judged.has(e.job));
   }
   return [...tasks].filter(([, scored]) => !scored).map(([ref]) => ref);
 }
@@ -446,11 +427,11 @@ function main() {
     const tasks = refs.map((ref) => {
       const [, repo, n] = /^([^#\s]+\/[^#\s]+)#([1-9]\d{0,9})$/.exec(ref) ?? [];
       if (!repo || !n || !REPO_NAME.test(repo)) throw new Error(usage);
-      const plan: Planned[] | undefined = values['dry-run'] ? [] : undefined;
+      const plan: Planned[] | undefined = values['dry-run'] ? [] : undefined, unreadable: string[] = [];
       // One task refused (features.judge off for its repository) is its own answer, not the batch's.
       try {
-        const rows = score({ project: projectHere(), task: { repo, n: Number(n) }, ...(plan ? { plan } : {}) });
-        return plan ? { task: ref, jobs: plan, tokens: plan.reduce((sum, p) => sum + p.tokens, 0) } : { task: ref, rows };
+        const rows = score({ project: projectHere(), task: { repo, n: Number(n) }, unreadable, ...(plan ? { plan } : {}) });
+        return plan ? { task: ref, jobs: plan, unreadable, tokens: plan.reduce((sum, p) => sum + p.tokens, 0) } : { task: ref, rows, unreadable };
       } catch (e) { if (!/features\.judge is off/.test((e as Error).message)) throw e; return { task: ref, error: (e as Error).message }; }
     });
     // A single task as the first form printed it: no wrapper.

@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkedPart, formHash } from '../../packages/config/src/check.mts';
-import { FEATURES } from '../../packages/config/src/config.mts';
+import { FEATURES, MAX_WORKERS } from '../../packages/config/src/config.mts';
 import { checkedForms } from '../../packages/config/src/forms.mts';
 import { schemaErrors } from '../../packages/contracts/src/schema.mts';
 import { REPO_LEVELS } from '../../packages/shared/src/ranks.mts';
@@ -59,7 +59,11 @@ function projectSchema() {
   const files = readdirSync(`${root}/${CONFIG}/schema`).map((file) => file.replace(/\.json$/, ''));
   const stray = files.filter((name) => !PARTS.includes(name));
   if (stray.length) throw new Error(`${CONFIG}/schema: ${stray.join(', ')}: no part of PARTS in .github/scripts/skills-doc-config.mjs`);
-  return pretty(assemble(PARTS.map((name) => [name, json(`${CONFIG}/schema/${name}.json`)])));
+  const schema = assemble(PARTS.map((name) => [name, json(`${CONFIG}/schema/${name}.json`)]));
+  // The loader's own maximum, so no second place states it.
+  const { minimum, description, ...form } = schema.properties.limits.properties.maxWorkers;
+  schema.properties.limits.properties.maxWorkers = { ...form, minimum, maximum: MAX_WORKERS, description };
+  return pretty(schema);
 }
 
 // The keywords of a checked part that hold forms: by name, in a list, or one.

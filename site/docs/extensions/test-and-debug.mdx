@@ -97,7 +97,7 @@ All `cedarloom` commands in this terminal, and the app you start there, then use
 | `invalid JSON` | The manifest has a typing mistake, often a missing or extra comma. The message names the place. The mistake is there or just before it. |
 | `author: not a key here` | The manifest has a key CedarLoom does not know. Remove it. A key that starts with `//` is a comment and allowed. |
 | `views[0].kind: must be one of ...` | The path names the entry, counted from 0. The [reference](/extensions/reference#keys-of-each-list) has the rule of each key. |
-| `is in the store already` | It is installed. Use `cedarloom ext update <id>`. The message suggests `ext remove`, but that also deletes the settings. |
+| `is in the store already` | It is installed. Use `cedarloom ext update <id>`. If it was installed from another address, remove it first with `cedarloom ext remove <id>`, which also deletes its settings. |
 | `is already at ...` | There is no new commit. Commit your change first. |
 
 ### While it runs

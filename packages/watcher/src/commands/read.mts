@@ -15,7 +15,8 @@ import { memory } from '../memory-use.mts';
 import { heldFiles, type OwnerLists } from '../merge/hold.mts';
 import { readActiveTakes, takenOf } from '../records/takes.mts';
 import { resources } from '../records/watcher-process.mts';
-import { pastReadings } from '../resources.mts';
+import { pastReadings } from '../day-readings.mts';
+import type { Reading } from '../resources.mts';
 import { readCaps, timesOf } from '../starts.mts';
 import { runsOf } from '../supervisor.mts';
 import { since as sinceOf } from '../tasks.mts';
@@ -41,7 +42,7 @@ export function status() {
   try { atNever = loader(undefined, '{}').needsHuman === 'never'; } catch (e) { process.exitCode = 1; console.error(`warning: config not read, no needsHuman: ${message(e)}`); }
   const machine = w?.machine ?? readMachine();
   return {
-    running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, // A watcher that ended leaves its last room check behind, which says nothing now.
+    running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, began: running ? w?.began ?? null : null, // A watcher that ended leaves its last room check behind, which says nothing now.
     scopes: (w?.scopes ?? []).map((s) => (running === null && 'room' in s ? { ...s, room: null } : s)), machine, log,
     started: isUp(w) ? w.at ?? null : null, supervisor: isUp(sup) ? { pid: sup.pid, started: sup.at ?? null } : null, runs: runsOf(text, Date.now(), isUp(w) && w.level !== 'off'),
     ...(atNever ? { needsHuman: 'never' } : {}),
@@ -142,7 +143,7 @@ export function clones(input: string): Record<string, { clone: string; cloned: b
 }
 
 // `resources [--since <t>]`: what CedarLoom uses now, with the readings of its polls since then.
-export const resourcesSince = (since?: string) => ({ ...resources(), ...(since === undefined ? {} : { past: pastReadings(RESOURCES, sinceOf(since)) }) });
+export const resourcesSince = (since?: string) => ({ ...resources(), ...(since === undefined ? {} : { past: pastReadings<Reading>(RESOURCES, sinceOf(since)) }) });
 
 // `actions --since <t>`: the guard's action log since then, counted.
 export const actions = (since: string) => actionCounts(sinceOf(since));

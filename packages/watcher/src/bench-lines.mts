@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { modelOnAgent } from '@cedarloom/config/config';
+import { TEMPLATE_ID } from '@cedarloom/config/flow';
 import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { stateFolder } from '@cedarloom/shared/state';
 import { AGENTS, workerOf, type Agent } from '@cedarloom/hosts/registry';
@@ -22,10 +23,9 @@ export type Variant = (typeof VARIANTS)[number];
 export type Reviewer = { agent: Agent; model: string; effort?: string };
 // flow: the flow template a flow run of the configuration runs through the watcher's flow runner, its build steps on the configuration's
 // model and its reviews on review; none for a replay, one worker session.
-export type Configuration = { agent: Agent; model: string; effort?: string; variant: Variant; review?: Reviewer; version?: string; flow?: string };
-// The flow templates a flow run takes: the builtin one whose reviews bench measures, as shape files a ticket the checks cannot grade and
-// Implement runs no review.
-const FLOWS = ['builtin/implement-review'];
+// settings: the settings of its runs that differ from the user config, as a partial user config; tokenCap: the tokens of each of its runs,
+// in place of the suite's.
+export type Configuration = { agent: Agent; model: string; effort?: string; variant: Variant; review?: Reviewer; version?: string; flow?: string; settings?: Doc; tokenCap?: number };
 
 export type Tokens = { input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
 
@@ -34,7 +34,7 @@ export type Tokens = { input_tokens: number; output_tokens: number; cache_creati
 // cells: that k and the task and configuration of each planned cell, so a cell with no recorded run reads missing. heading: its task's
 // issue title, none for a task without one.
 // plugin: the version in the manifest of the CedarLoom plugin folder the worker loaded (null when unread) and a pinned one's commit;
-// agentVersion: the version the agent's --version prints before the run, null when unread. inventory: the hash of what was active in the run (docs/monitor.md#inventory), none where unread. models: the models the run's own sessions
+// agentVersion: the version the agent's --version prints before the run, null when unread. inventory: the hash of what was active in the run (docs/monitor.md#inventory), none where unread. texts: the hash of the flow template and the rules file its configuration names, none without either. models: the models the run's own sessions
 // ran (not their subagents'), as the sessions name them; none where unread. reviewModels: those of a flow run's sessions on another
 // model than the configuration's, its reviewers'. checks: each check's exit status in order,
 // null for one stopped at its time limit; none for a run that was capped, timed out or failed. error: why the worker failed (its error
@@ -47,7 +47,8 @@ export type Tokens = { input_tokens: number; output_tokens: number; cache_creati
 // scorer, the key of the checks or the review that graded it (scoreKey); bench rescore grades again where the key differs.
 // steps: a flow run's agent steps in the order they ran, each with the agent and model it ran on and its tokens; none for a replay, one
 // session. risk: its task's risk class (riskOf); a line without one, of a task of unknown risk, reports as unknown.
-export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; k: number; cells: { task: string; configuration: Configuration }[]; task: string; heading?: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; agentVersion: string | null; inventory?: string; models?: string[]; reviewModels?: string[]; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number; findings?: number | null; risk?: Risk; contaminated?: true; trial?: string; scored?: Partial<Record<Scorer, string>>; rounds?: number; steps?: StepSpend[] };
+// settings: the settings by which the run's user config differed from the owner's, by their paths (changedSettings).
+export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; k: number; cells: { task: string; configuration: Configuration }[]; task: string; heading?: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; agentVersion: string | null; inventory?: string; texts?: string; models?: string[]; reviewModels?: string[]; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number; findings?: number | null; risk?: Risk; contaminated?: true; trial?: string; scored?: Partial<Record<Scorer, string>>; rounds?: number; steps?: StepSpend[]; settings?: Doc };
 export type StepSpend = { step: string; agent: Agent; model: string; tokens: Tokens };
 
 // The scorers bench rescore grades again: the task's checks (solved, checks) and the review of the final diff (findings).
@@ -58,14 +59,22 @@ export type Scorer = (typeof SCORERS)[number];
 export const VERSION = /^(?:pull\/[1-9]\d{0,9}|[A-Za-z0-9][\w./-]{0,199})$/;
 
 export const isObject = (v: unknown): v is Doc => typeof v === 'object' && v !== null && !Array.isArray(v);
+export const isCap = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 1;
 export const text = (v: unknown) => typeof v === 'string' && v.trim() !== '';
 export const modelLabel = (m: Reviewer) => [m.agent, m.model, ...(m.effort === undefined ? [] : [m.effort])].join('/');
-export const labelOf = (c: Configuration) => `${modelLabel(c)}/${c.variant}${c.review === undefined ? '' : `+review:${modelLabel(c.review)}`}${c.flow === undefined ? '' : `+flow:${c.flow}`}${c.version === undefined ? '' : `@${c.version}`}`;
+// The settings of doc by their dotted paths, sorted: an object's fields each, an empty one none, any other value whole.
+export const leavesOf = (doc: Doc, at = ''): [string, unknown][] => Object.keys(doc).toSorted().flatMap((key): [string, unknown][] => { const value = doc[key]; return isObject(value) ? leavesOf(value, `${at}${key}.`) : [[`${at}${key}`, value]]; });
+// The settings over over base: an object's fields each go over those of the same path, any other value replaces it.
+export const mergedSettings = (base: Doc, over: Doc): Doc => ({ ...base, ...Object.fromEntries(Object.entries(over).map(([key, value]) => { const was = base[key]; return [key, isObject(was) && isObject(value) ? mergedSettings(was, value) : value]; })) });
+export const labelOf = (c: Configuration) => {
+  const settings = leavesOf(c.settings ?? {}).map(([path, value]) => `${path}=${JSON.stringify(value)}`);
+  return `${modelLabel(c)}/${c.variant}${c.review === undefined ? '' : `+review:${modelLabel(c.review)}`}${c.flow === undefined ? '' : `+flow:${c.flow}`}${c.tokenCap === undefined ? '' : `+cap:${c.tokenCap}`}${settings.length ? `+{${settings.join(',')}}` : ''}${c.version === undefined ? '' : `@${c.version}`}`;
+};
 // Why a configuration may not run flow as a flow run, undefined when it may or names none: a flow run follows its template's steps on the
 // installed plugin, so it takes the full variant alone and no version.
 export function flowRefusal(flow: unknown, variant: unknown, version: unknown): string | undefined {
   if (flow === undefined) return undefined;
-  if (typeof flow !== 'string' || !FLOWS.includes(flow)) return `must be one of ${FLOWS.join(', ')}`;
+  if (typeof flow !== 'string' || !TEMPLATE_ID.test(flow)) return 'must be the id of a flow, as cedarloom flow list names it';
   if (variant !== 'full') return 'a flow run takes the full variant alone: its template sets the review steps';
   return version === undefined ? undefined : 'a flow run runs the installed plugin and takes no version';
 }
@@ -113,17 +122,19 @@ export function currentModel(runs: Run[]): Run[] {
   }).map((r) => { const bare = { ...r }; delete bare.models; return bare; });
 }
 
-// One line per configuration whose runs ran more than one model, and per agent that ran at more than one version.
+// One line per configuration whose runs ran more than one model, or whose flow or rules file changed between them, and per agent that ran
+// at more than one version.
 export function changes(runs: Run[]): string[] {
-  const models = new Map<string, Set<string>>(), reviews = new Map<string, Set<string>>(), versions = new Map<string, Set<string>>();
+  const models = new Map<string, Set<string>>(), reviews = new Map<string, Set<string>>(), texts = new Map<string, Set<string>>(), versions = new Map<string, Set<string>>();
   const add = (map: Map<string, Set<string>>, key: string, value: string) => map.set(key, (map.get(key) ?? new Set()).add(value));
   for (const r of runs) {
     if (r.models) add(models, labelOf(r.configuration), r.models.join('+'));
     if (r.reviewModels) add(reviews, labelOf(r.configuration), r.reviewModels.join('+'));
+    if (r.texts) add(texts, labelOf(r.configuration), r.texts);
     if (typeof r.agentVersion === 'string') add(versions, r.configuration.agent, r.agentVersion);
   }
   const changed = (map: Map<string, Set<string>>, what: string) => [...map].flatMap(([key, seen]) => (seen.size > 1 ? [`${key}: ${what} changed: ${[...seen].join(', ')}`] : []));
-  return [...changed(models, 'the model'), ...changed(reviews, "the reviewers' model"), ...changed(versions, "the agent's version")];
+  return [...changed(models, 'the model'), ...changed(reviews, "the reviewers' model"), ...changed(texts, 'its flow or rules file (by hash)'), ...changed(versions, "the agent's version")];
 }
 
 // The tokens a cap and a cell count: input, output and cache writes.
@@ -228,7 +239,7 @@ export function benchLines(env: Env): Run[] {
     if (!isObject(r)) return [];
     const c = r['configuration'];
     const worker = () => { try { return isObject(c) && !!workerOf({ agent: c['agent'] as string, model: c['model'] as string, effort: c['effort'] as string | undefined }); } catch { return false; } };
-    const configured = isObject(c) && typeof c['agent'] === 'string' && typeof c['model'] === 'string' && (c['effort'] === undefined || typeof c['effort'] === 'string') && worker() && VARIANTS.includes(c['variant'] as Variant) && (c['review'] === undefined || reviewerOf(c['review']) !== undefined) && (c['version'] === undefined || (typeof c['version'] === 'string' && VERSION.test(c['version']))) && flowRefusal(c['flow'], c['variant'], c['version']) === undefined;
-    return typeof r['at'] === 'string' && (r['repo'] === undefined || r['repo'] === null || typeof r['repo'] === 'string') && typeof r['suite'] === 'string' && typeof r['task'] === 'string' && configured && typeof r['solved'] === 'boolean' && isObject(r['tokens']) && ['input_tokens', 'output_tokens', 'cache_creation_input_tokens'].every((k) => typeof (r['tokens'] as Doc)[k] === 'number') && (r['findings'] === undefined || r['findings'] === null || Number.isSafeInteger(r['findings'])) && (r['rounds'] === undefined || (Number.isSafeInteger(r['rounds']) && (r['rounds'] as number) >= 0)) && [r['models'], r['reviewModels']].every((list) => list === undefined || (Array.isArray(list) && list.every((m) => typeof m === 'string' && MODEL_ID.test(m)))) ? [r as Run] : [];
+    const configured = isObject(c) && typeof c['agent'] === 'string' && typeof c['model'] === 'string' && (c['effort'] === undefined || typeof c['effort'] === 'string') && worker() && VARIANTS.includes(c['variant'] as Variant) && (c['review'] === undefined || reviewerOf(c['review']) !== undefined) && (c['version'] === undefined || (typeof c['version'] === 'string' && VERSION.test(c['version']))) && flowRefusal(c['flow'], c['variant'], c['version']) === undefined && (c['settings'] === undefined || isObject(c['settings'])) && (c['tokenCap'] === undefined || isCap(c['tokenCap']));
+    return typeof r['at'] === 'string' && (r['repo'] === undefined || r['repo'] === null || typeof r['repo'] === 'string') && typeof r['suite'] === 'string' && typeof r['task'] === 'string' && configured && typeof r['solved'] === 'boolean' && isObject(r['tokens']) && ['input_tokens', 'output_tokens', 'cache_creation_input_tokens'].every((k) => typeof (r['tokens'] as Doc)[k] === 'number') && (r['texts'] === undefined || typeof r['texts'] === 'string') && (r['findings'] === undefined || r['findings'] === null || Number.isSafeInteger(r['findings'])) && (r['rounds'] === undefined || (Number.isSafeInteger(r['rounds']) && (r['rounds'] as number) >= 0)) && [r['models'], r['reviewModels']].every((list) => list === undefined || (Array.isArray(list) && list.every((m) => typeof m === 'string' && MODEL_ID.test(m)))) ? [r as Run] : [];
   });
 }

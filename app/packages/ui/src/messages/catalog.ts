@@ -56,6 +56,8 @@ export const MESSAGE_IDS = [
   'ui.attention.choices',
   'ui.attention.details',
   'ui.attention.group',
+  'ui.attention.health-detail',
+  'ui.attention.health-title',
   'ui.attention.mark-seen',
   'ui.attention.marked',
   'ui.attention.pick',
@@ -74,6 +76,7 @@ export const MESSAGE_IDS = [
   'ui.bench.chart',
   'ui.bench.checks',
   'ui.bench.confirm',
+  'ui.bench.contaminated',
   'ui.bench.empty',
   'ui.bench.file',
   'ui.bench.filter',
@@ -119,6 +122,9 @@ export const MESSAGE_IDS = [
   'ui.bench.run.plan',
   'ui.bench.run.planning',
   'ui.bench.run.repo',
+  'ui.bench.run.review',
+  'ui.bench.run.review-hint',
+  'ui.bench.run.review-rule',
   'ui.bench.run.running',
   'ui.bench.run.source',
   'ui.bench.run.source-option',
@@ -200,14 +206,21 @@ export const MESSAGE_IDS = [
   'ui.cost-groups.tile',
   'ui.cost-groups.under-cent',
   'ui.cost-groups.unpriced',
-  'ui.cost.by',
+  'ui.cost.basis',
+  'ui.cost.changes',
   'ui.cost.chart',
-  'ui.cost.empty',
-  'ui.cost.filter',
+  'ui.cost.fact',
+  'ui.cost.history',
   'ui.cost.legend',
-  'ui.cost.section',
-  'ui.cost.since',
-  'ui.cost.tile',
+  'ui.cost.lines',
+  'ui.cost.part',
+  'ui.cost.size',
+  'ui.cost.switch',
+  'ui.cost.title',
+  'ui.cost.unit',
+  'ui.cost.unknown',
+  'ui.cost.unmerged',
+  'ui.cost.unsized',
   'ui.details.back',
   'ui.details.github',
   'ui.details.held.back',
@@ -340,23 +353,17 @@ export const MESSAGE_IDS = [
   'ui.flow.waits.totals',
   'ui.flows.active-runs',
   'ui.flows.canvas.a11y-edge',
-  'ui.flows.canvas.a11y-moved',
   'ui.flows.canvas.a11y-node',
   'ui.flows.canvas.a11y-node-static',
-  'ui.flows.canvas.add-outcome',
-  'ui.flows.canvas.branch-steps',
   'ui.flows.canvas.controls',
   'ui.flows.canvas.edge',
   'ui.flows.canvas.exit-full-screen',
   'ui.flows.canvas.fit',
   'ui.flows.canvas.full-screen',
-  'ui.flows.canvas.lane-group',
   'ui.flows.canvas.minimap',
-  'ui.flows.canvas.outline',
+  'ui.flows.canvas.move-outcome',
   'ui.flows.canvas.pick-outcome',
   'ui.flows.canvas.redo',
-  'ui.flows.canvas.reset-layout',
-  'ui.flows.canvas.side-outcome',
   'ui.flows.canvas.undo',
   'ui.flows.canvas.zoom-in',
   'ui.flows.canvas.zoom-out',
@@ -455,6 +462,7 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.script-command',
   'ui.flows.edit.script-mode',
   'ui.flows.edit.skill',
+  'ui.flows.edit.stage',
   'ui.flows.edit.stale-notice',
   'ui.flows.edit.step-id',
   'ui.flows.edit.strategy',
@@ -468,10 +476,10 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.when-lacks',
   'ui.flows.edit.write-access',
   'ui.flows.empty',
+  'ui.flows.ends',
   'ui.flows.invalid',
   'ui.flows.keys.delete',
   'ui.flows.keys.escape',
-  'ui.flows.keys.move',
   'ui.flows.keys.palette',
   'ui.flows.keys.redo',
   'ui.flows.keys.rename',
@@ -490,10 +498,10 @@ export const MESSAGE_IDS = [
   'ui.flows.layer',
   'ui.flows.list-label',
   'ui.flows.local',
+  'ui.flows.mark',
   'ui.flows.needs-you',
   'ui.flows.no-valid',
   'ui.flows.node-label',
-  'ui.flows.outline.invalid',
   'ui.flows.palette.add',
   'ui.flows.palette.control',
   'ui.flows.palette.label',
@@ -503,7 +511,14 @@ export const MESSAGE_IDS = [
   'ui.flows.panel.settings',
   'ui.flows.resolved-instruction',
   'ui.flows.resolved-skill',
+  'ui.flows.running',
+  'ui.flows.stage',
+  'ui.flows.stage-ends',
+  'ui.flows.step-line',
+  'ui.flows.step-line-when',
+  'ui.flows.stuck',
   'ui.flows.tab',
+  'ui.flows.tasks',
   'ui.flows.transitions',
   'ui.flows.triggers-link',
   'ui.flows.uses.kind',
@@ -799,6 +814,7 @@ export const MESSAGE_IDS = [
   'ui.score.many.state',
   'ui.score.open',
   'ui.score.session',
+  'ui.score.unreadable',
   'ui.setting.back',
   'ui.setting.back.about',
   'ui.settings.all',
@@ -1102,6 +1118,8 @@ export interface MessagePlaceholders {
   'ui.attention.choices': never;
   'ui.attention.details': never;
   'ui.attention.group': 'kind';
+  'ui.attention.health-detail': 'key' | 'threshold' | 'value';
+  'ui.attention.health-title': 'check' | 'key' | 'repo';
   'ui.attention.mark-seen': never;
   'ui.attention.marked': 'state';
   'ui.attention.pick': 'item';
@@ -1131,6 +1149,7 @@ export interface MessagePlaceholders {
   'ui.bench.chart': 'x' | 'y';
   'ui.bench.checks': 'count';
   'ui.bench.confirm': never;
+  'ui.bench.contaminated': 'runs';
   'ui.bench.empty': never;
   'ui.bench.file': 'file';
   'ui.bench.filter': 'filter';
@@ -1176,6 +1195,9 @@ export interface MessagePlaceholders {
   'ui.bench.run.plan': 'configurations' | 'k' | 'runs' | 'tasks';
   'ui.bench.run.planning': never;
   'ui.bench.run.repo': never;
+  'ui.bench.run.review': never;
+  'ui.bench.run.review-hint': never;
+  'ui.bench.run.review-rule': never;
   'ui.bench.run.running': 'started' | 'suite';
   'ui.bench.run.source': never;
   'ui.bench.run.source-option': 'source';
@@ -1257,14 +1279,21 @@ export interface MessagePlaceholders {
   'ui.cost-groups.tile': 'tile';
   'ui.cost-groups.under-cent': 'cent';
   'ui.cost-groups.unpriced': 'basis' | 'tokens';
-  'ui.cost.by': 'by';
-  'ui.cost.chart': 'by';
-  'ui.cost.empty': 'count' | 'shown';
-  'ui.cost.filter': 'filter';
+  'ui.cost.basis': 'unit';
+  'ui.cost.changes': 'count';
+  'ui.cost.chart': 'unit';
+  'ui.cost.fact': 'fact';
+  'ui.cost.history': never;
   'ui.cost.legend': never;
-  'ui.cost.section': 'period' | 'section';
-  'ui.cost.since': 'since';
-  'ui.cost.tile': 'tile';
+  'ui.cost.lines': never;
+  'ui.cost.part': 'part';
+  'ui.cost.size': 'size';
+  'ui.cost.switch': 'of';
+  'ui.cost.title': never;
+  'ui.cost.unit': 'unit';
+  'ui.cost.unknown': 'count' | 'unit';
+  'ui.cost.unmerged': 'cost' | 'unit';
+  'ui.cost.unsized': 'count';
   'ui.details.back': never;
   'ui.details.github': never;
   'ui.details.held.back': never;
@@ -1397,23 +1426,17 @@ export interface MessagePlaceholders {
   'ui.flow.waits.totals': 'active' | 'ci' | 'limit' | 'owner' | 'queue' | 'total';
   'ui.flows.active-runs': never;
   'ui.flows.canvas.a11y-edge': never;
-  'ui.flows.canvas.a11y-moved': 'x' | 'y';
   'ui.flows.canvas.a11y-node': never;
   'ui.flows.canvas.a11y-node-static': never;
-  'ui.flows.canvas.add-outcome': never;
-  'ui.flows.canvas.branch-steps': 'count';
   'ui.flows.canvas.controls': never;
   'ui.flows.canvas.edge': 'from' | 'outcome' | 'to';
   'ui.flows.canvas.exit-full-screen': never;
   'ui.flows.canvas.fit': never;
   'ui.flows.canvas.full-screen': never;
-  'ui.flows.canvas.lane-group': 'id';
   'ui.flows.canvas.minimap': never;
-  'ui.flows.canvas.outline': never;
+  'ui.flows.canvas.move-outcome': 'outcome' | 'target';
   'ui.flows.canvas.pick-outcome': 'from' | 'to';
   'ui.flows.canvas.redo': never;
-  'ui.flows.canvas.reset-layout': never;
-  'ui.flows.canvas.side-outcome': 'outcome' | 'target';
   'ui.flows.canvas.undo': never;
   'ui.flows.canvas.zoom-in': never;
   'ui.flows.canvas.zoom-out': never;
@@ -1512,6 +1535,7 @@ export interface MessagePlaceholders {
   'ui.flows.edit.script-command': never;
   'ui.flows.edit.script-mode': never;
   'ui.flows.edit.skill': never;
+  'ui.flows.edit.stage': never;
   'ui.flows.edit.stale-notice': never;
   'ui.flows.edit.step-id': never;
   'ui.flows.edit.strategy': never;
@@ -1525,10 +1549,10 @@ export interface MessagePlaceholders {
   'ui.flows.edit.when-lacks': never;
   'ui.flows.edit.write-access': never;
   'ui.flows.empty': never;
+  'ui.flows.ends': 'ends';
   'ui.flows.invalid': never;
   'ui.flows.keys.delete': never;
   'ui.flows.keys.escape': never;
-  'ui.flows.keys.move': never;
   'ui.flows.keys.palette': never;
   'ui.flows.keys.redo': never;
   'ui.flows.keys.rename': never;
@@ -1547,10 +1571,10 @@ export interface MessagePlaceholders {
   'ui.flows.layer': 'layer';
   'ui.flows.list-label': never;
   'ui.flows.local': never;
+  'ui.flows.mark': 'mark';
   'ui.flows.needs-you': never;
   'ui.flows.no-valid': never;
-  'ui.flows.node-label': 'checks' | 'id' | 'kind' | 'runs';
-  'ui.flows.outline.invalid': never;
+  'ui.flows.node-label': 'checks' | 'id' | 'kind' | 'runs' | 'stuck';
   'ui.flows.palette.add': 'kind';
   'ui.flows.palette.control': never;
   'ui.flows.palette.label': never;
@@ -1560,7 +1584,14 @@ export interface MessagePlaceholders {
   'ui.flows.panel.settings': never;
   'ui.flows.resolved-instruction': never;
   'ui.flows.resolved-skill': never;
+  'ui.flows.running': 'count';
+  'ui.flows.stage': 'stage';
+  'ui.flows.stage-ends': never;
+  'ui.flows.step-line': 'count' | 'step';
+  'ui.flows.step-line-when': 'line';
+  'ui.flows.stuck': 'count';
   'ui.flows.tab': 'tab';
+  'ui.flows.tasks': 'count';
   'ui.flows.transitions': never;
   'ui.flows.triggers-link': never;
   'ui.flows.uses.kind': 'kind';
@@ -1856,6 +1887,7 @@ export interface MessagePlaceholders {
   'ui.score.many.state': 'state';
   'ui.score.open': never;
   'ui.score.session': never;
+  'ui.score.unreadable': 'jobs';
   'ui.setting.back': 'origin';
   'ui.setting.back.about': 'known' | 'value';
   'ui.settings.all': never;

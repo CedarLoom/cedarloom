@@ -89,7 +89,7 @@ export {
   VIEW_DATA,
 } from './extensions.ts';
 export { ActiveSkills, Inventory, inventoryOf, RuleLayers } from './inventory.ts';
-export { AccountsReport, Resources, ResourcesPast, UsageReading, UsageReport, UsageResult } from './capacity.ts';
+export { AccountsReport, Resources, ResourcesPast, UsageReport, UsageResult } from './capacity.ts';
 export {
   ArtifactQuery,
   GateDecided,
@@ -181,18 +181,21 @@ export {
 export {
   CostGroups,
   CostGroupsQuery,
-  CostReport,
-  CostWindow,
+  COST_PARTS,
+  COST_SIZES,
+  COST_UNITS,
+  type CostFigures,
+  type CostSize,
+  type CostUnit,
   Flow,
   JOB_KINDS,
   type JobKind,
-  JobRows,
   MeasureRows,
   MeasureScope,
   SCOPE_MAX,
   Measures,
   MeasureWindow,
-  PeriodMeasures,
+  MergeCosts,
   Report,
   ReportData,
   ReportGroups,
@@ -248,7 +251,6 @@ export {
   type UsageShows,
   usageMeter,
   usageMeters,
-  usagePast,
 } from './usage.ts';
 export { type ResourceReading, mergeResourceHistory } from './resources-history.ts';
 export { flowWaits } from './flow-waits.ts';

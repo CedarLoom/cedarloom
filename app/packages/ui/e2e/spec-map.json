@@ -5,7 +5,9 @@
     "board.spec.ts": ["bench.tsx", "board-tabs.tsx", "home.tsx", "settings.tsx"],
     "cost.spec.ts": [
       "cost-tabs.tsx",
+      "flow.tsx",
       "held-detail.tsx",
+      "history.tsx",
       "kaizen.tsx",
       "mishap-detail.tsx",
       "scored-task-detail.tsx",

@@ -39,8 +39,8 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
       text('review', '13:20', '', 'APPROVED'),
       text('review', '13:21', '', 'COMMENTED'),
       text('comment', '11:30', 'CedarLoom follow-up question:\n\n> why?'),
-      // A pending review, which has no submit time, is no round.
-      Object.assign(text('review', '00:00', '1. **Blocking: q** r', 'PENDING'), { author: 'me', at: null }),
+      // An approval whose time the provider does not know is no round.
+      { ...text('review', '00:00', '1. **Blocking: q** r', 'APPROVED'), at: '' },
     ],
     labels: [label('labeled', 'cl:session', '10:00'), label('labeled', 'cl:needs-human', '11:30'), label('unlabeled', 'cl:needs-human', '12:20'), label('labeled', 'cl:needs-human', '13:50')],
   });
@@ -70,7 +70,7 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
   assert.deepEqual([seven.issue, seven.outcome, seven.end, seven.score], [7, null, null, null]);
   assert.deepEqual(rest, []);
   assert.deepEqual(five, {
-    repo: 'o/r', issue: 5, pr: 9, tracker: null, title: null, author: null, authorGroup: null, priority: null, flow: null, risk: null, outcome: 'merged', start: t('09:00'), end: t('14:00'), reverted: null, fixedAfter: null, bots: [],
+    repo: 'o/r', issue: 5, pr: 9, tracker: null, title: null, author: null, authorGroup: null, priority: null, size: null, flow: null, risk: null, outcome: 'merged', start: t('09:00'), end: t('14:00'), reverted: null, fixedAfter: null, bots: [],
     phases: {
       queued: { start: t('09:00'), end: t('10:00') },
       claimed: { start: t('10:00'), end: t('10:45') },
@@ -437,7 +437,7 @@ test('tasks: bot threads of a task: those of each merged pull request of a reope
   assert.deepEqual(task!.bots, [{ bot: 'a[bot]', addressed: false }, { bot: 'c[bot]', addressed: true }]);
 });
 
-test('tasks: fixed after merge: the first commit the log lists after the merge within 14 days that changes a file of the merge, a lockfile aside, fixes it; the fold reads it', () => {
+test('tasks: fixed after merge: the first commit the log lists after the merge within 14 days that changes a line of the merge, a lockfile aside, fixes it; the fold reads it', () => {
   const closed = (pr: number, mergeCommit: string) => closedEvent(pr, mergeCommit, '2026-11-01T12:00:00.000Z');
   const commit = (oid: string, at: string, files: string[]) => ({ oid, at, files });
   // The log, newest first.
@@ -449,12 +449,14 @@ test('tasks: fixed after merge: the first commit the log lists after the merge w
     commit('f1', '2026-11-01T11:30:00Z', ['docs/x.md', 'src/a.ts']),
     // A lockfile alone: none.
     commit('lock', '2026-11-02T00:00:00Z', ['web/package-lock.json', 'pnpm-lock.yaml']),
+    // The same file, but other lines of it: none.
+    commit('beside', '2026-11-01T13:00:00Z', ['src/a.ts']),
     commit('ccc', '2026-11-01T12:00:00Z', ['src/c.ts', 'web/package-lock.json']),
     commit('bbb', '2026-11-01T12:00:00Z', ['src/b.ts']),
     commit('aaa', '2026-11-01T12:00:00Z', ['src/a.ts', 'pnpm-lock.yaml']),
     // Listed before the merge, though its clock is later: none.
     commit('early', '2026-11-03T00:00:00Z', ['src/c.ts']),
-  ]);
+  ], (oid) => new Set(oid === 'beside' ? ['old'] : ['aaa', 'bbb', 'ccc']));
   // ddd's merge commit is not among the commits, so it has no files to match.
   assert.deepEqual(found.map((e) => [e.event, e.pr, e.merge, e.commit, e.at]), [['fixed-after', 11, 'aaa', 'f1', '2026-11-01T11:30:00.000Z']]);
   const merged = { ...closed(11, 'aaa'), pushed: '2026-11-01T10:00:00.000Z', opened: '2026-11-01T10:00:00.000Z', ci: [], reviews: [], questions: 0, owner: [] };

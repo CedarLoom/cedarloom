@@ -6,8 +6,7 @@ import { withLock } from '@cedarloom/shared/lock';
 import type { Level } from '@cedarloom/shared/log';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { keysOf } from '../caps.mts';
-import { type Job, log, message, missingJob, type Poll, type TakesSnapshot } from '../common.mts';
-import { isTaken } from '../ends.mts';
+import { isTaken, type Job, log, message, missingJob, type Poll, type TakesSnapshot } from '../common.mts';
 import { claimRun, isTakeRun } from '../run-journal.mts';
 import { endWaits, provider } from '../starts.mts';
 

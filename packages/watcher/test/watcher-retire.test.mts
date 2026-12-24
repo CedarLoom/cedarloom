@@ -17,8 +17,10 @@ writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json
 const bin = join(root, 'bin');
 mkdirSync(bin);
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
+echo "$1 $2 $3" >> "${join(root, 'gh.log')}"
 case "$*" in
   "api user --jq .login") echo me ;;
+  "pr view 7 "*) echo '{"state":"MERGED","labels":[]}' ;;
   *) echo "cedarloom.json: refused" >&2; exit 1 ;;
 esac
 `, { mode: 0o755 });
@@ -32,7 +34,7 @@ const calls = join(root, 'calls.log');
 const providerScript = installSessionProvider(`import { appendFileSync } from 'node:fs';
 const [cmd, id] = process.argv.slice(2);
 appendFileSync(${JSON.stringify(calls)}, cmd + ' ' + id + '\\n');
-console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'done', result: null } : cmd === 'stop' ? { job: id, stopped: true } : { job: id, removed: true }));
+console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'done', result: null } : cmd === 'stop' ? { job: id, stopped: true } : id === 'held' ? { job: id, removed: false, reason: 'uncommitted changes in 1 paths' } : { job: id, removed: true }));
 `);
 
 const jobs = (list: object[]) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify(list));
@@ -40,6 +42,8 @@ const left = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
 // The jobs the provider was asked to clean up.
 const asked = (cmd: string) => readFileSync(calls, 'utf8').trim().split('\n').filter((line) => line.startsWith(`${cmd} `)).map((line) => line.slice(cmd.length + 1)).sort();
 const { cleanup } = await import('../src/poll/daily-cleanup.mts');
+const { retireClosed } = await import('../src/records/closed.mts');
+const { pollOf } = await import('./poll-memory.mts');
 
 test('watcher daily cleanup: a refused repository config still retires an ended worker older than daysKept, but not one whose merged pull request has no closed event yet', async () => {
   writeFileSync(calls, '');
@@ -48,4 +52,14 @@ test('watcher daily cleanup: a refused repository config still retires an ended 
   await cleanup([['o/r', undefined]], 7, false, null, 'daily');
   assert.deepEqual(asked('cleanup'), ['old']);
   assert.deepEqual(left(), [merged]);
+});
+
+test('watcher: a closed job whose cleanup was refused is not read or cleaned again on the next rounds', () => {
+  writeFileSync(calls, '');
+  writeFileSync(join(root, 'gh.log'), '');
+  const poll = pollOf({ watch: { logDays: 30 } } as never, { jobs: [{ job: 'held', sessionProvider: providerScript, repo: 'o/r', pr: 7, closed: true, handled: true, branch: 'held', started: new Date().toISOString() }] });
+  for (let round = 0; round < 3; round += 1) retireClosed('o/r', [], poll);
+  assert.deepEqual(asked('cleanup'), ['held']);
+  assert.equal(readFileSync(join(root, 'gh.log'), 'utf8').split('\n').filter((line) => line.startsWith('pr view')).length, 1);
+  assert.equal(poll.jobs.length, 1);
 });

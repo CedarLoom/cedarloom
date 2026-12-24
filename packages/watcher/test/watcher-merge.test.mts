@@ -198,7 +198,7 @@ const { ruleHashOf } = await import('@cedarloom/config/verdict');
 const run = (current: string, queue = false) => {
   writeFileSync(calls, '');
   writeFileSync(headFile, `${current}\n`);
-  const result = merge('o/r', 7, queue ? current : 'abc', 'main', queue, () => false);
+  const result = merge('o/r', 7, queue ? current : 'abc', '', 'main', queue, () => false);
   return { result, gh: readFileSync(calls, 'utf8').split('\n').filter(Boolean) };
 };
 
@@ -223,7 +223,7 @@ test('watcher merge: merge queue enqueue: a base that requires a merge queue get
 test('watcher merge: a queue entry that carries an auto-merge flag (a GitLab train car) keeps it: the flag is not turned off and the entry is not taken out', () => {
   writeFileSync(calls, '');
   writeFileSync(headFile, 'queue-armed\n');
-  assert.equal(merge('o/r', 7, 'queue-armed', 'main', true, () => false), 'queued queue-armed');
+  assert.equal(merge('o/r', 7, 'queue-armed', '', 'main', true, () => false), 'queued queue-armed');
   const gh = readFileSync(calls, 'utf8').split('\n').filter(Boolean);
   assert.deepEqual(gh.filter((c) => c.includes('--disable-auto') || c.includes('dequeuePullRequest')), []);
 });
@@ -231,7 +231,7 @@ test('watcher merge: a queue entry that carries an auto-merge flag (a GitLab tra
 test('watcher merge: an auto-merge the author turned on before the enqueue is turned off first, and the entry stays', () => {
   writeFileSync(calls, '');
   writeFileSync(headFile, 'queue-preset\n');
-  assert.equal(merge('o/r', 7, 'queue-preset', 'main', true, () => false), 'queued queue-preset');
+  assert.equal(merge('o/r', 7, 'queue-preset', '', 'main', true, () => false), 'queued queue-preset');
   const gh = readFileSync(calls, 'utf8').split('\n').filter(Boolean);
   const off = gh.findIndex((c) => c === 'pr merge 7 -R o/r --disable-auto'), on = gh.findIndex((c) => c.includes('enqueuePullRequest'));
   assert.ok(off >= 0 && off < on, gh.join('\n'));
@@ -242,7 +242,7 @@ test('watcher merge: auto-merge may be on after a read again or a turn-off that 
   for (const head of ['unread', 'armed']) {
     writeFileSync(calls, '');
     writeFileSync(headFile, `${head}\n`);
-    const result = merge('o/r', 7, head, 'main', false, () => false);
+    const result = merge('o/r', 7, head, '', 'main', false, () => false);
     const gh = readFileSync(calls, 'utf8').split('\n').filter(Boolean);
     assert.match(result, /^not confirmed merged \(.*\); auto-merge may be on: check it; labelled cl:needs-human$/, head);
     assert.equal(gh.filter((c) => c === 'pr merge 7 -R o/r --disable-auto').length, head === 'armed' ? 2 : 1, gh.join('\n'));
@@ -256,7 +256,7 @@ test('watcher merge: a refused merge gives the host\'s whole answer to learn, an
     writeFileSync(calls, '');
     writeFileSync(headFile, 'refused\n');
     let refusal = '';
-    const result = merge('o/r', 7, 'refused', 'main', false, () => false, undefined, undefined, false, (text) => { refusal = text; return learned; });
+    const result = merge('o/r', 7, 'refused', '', 'main', false, () => false, undefined, undefined, false, (text) => { refusal = text; return learned; });
     assert.match(refusal, /Commits must have verified signatures\./);
     assert.match(result, /Repository rule violations found Commits must have verified signatures\./);
     assert.equal(readFileSync(calls, 'utf8').split('\n').includes(label), learned.length === 0, result);
@@ -265,31 +265,31 @@ test('watcher merge: a refused merge gives the host\'s whole answer to learn, an
 
 test('watcher merge: a passing run a fork pull request started at the head does not hide its own failed run', () => {
   writeFileSync(headFile, 'fork\n');
-  assert.equal(merge('o/r', 7, 'fork', 'main', false, () => false), 'not merged: the checks changed');
+  assert.equal(merge('o/r', 7, 'fork', '', 'main', false, () => false), 'not merged: the checks changed');
 });
 
 test('watcher merge: a fork\'s passing run whose run id GitHub leaves null is judged by its details URL and hides no failed run', () => {
   writeFileSync(headFile, 'nullid\n');
-  assert.equal(merge('o/r', 7, 'nullid', 'main', false, () => false), 'not merged: the checks changed');
+  assert.equal(merge('o/r', 7, 'nullid', '', 'main', false, () => false), 'not merged: the checks changed');
 });
 
 test('watcher merge: a pending commit status beside a green check run is not merged', () => {
   writeFileSync(headFile, 'status\n');
-  assert.equal(merge('o/r', 7, 'status', 'main', false, () => false), 'not merged: the checks changed');
+  assert.equal(merge('o/r', 7, 'status', '', 'main', false, () => false), 'not merged: the checks changed');
 });
 
 test('watcher merge no checks: a clean head whose re-read shows no checks merges', () => {
   writeFileSync(headFile, 'bare\n');
-  assert.equal(merge('o/r', 7, 'bare', 'main', false, () => false), 'merged bare');
+  assert.equal(merge('o/r', 7, 'bare', '', 'main', false, () => false), 'merged bare');
 });
 
 test('watcher merge: the release lists judge the title the pull request has at the merge', () => {
-  const release: NonNullable<Parameters<typeof merge>[6]> = (now) => ({ provider: RELEASE_PROVIDERS[0], passes: now.title === 'chore: release 1.0' });
+  const release: NonNullable<Parameters<typeof merge>[7]> = (now) => ({ provider: RELEASE_PROVIDERS[0], passes: now.title === 'chore: release 1.0' });
   for (const [title, merged] of [['chore: release 1.0', true], ['chore: ship it', false]] as const) {
     writeFileSync(calls, '');
     writeFileSync(headFile, 'abc\n');
     writeFileSync(titleFile, `${title}\n`);
-    assert.equal(merge('o/r', 7, 'abc', 'main', false, () => false, release), merged ? 'merged abc' : 'not merged: a release-please pull request: the owner merges it', title);
+    assert.equal(merge('o/r', 7, 'abc', '', 'main', false, () => false, release), merged ? 'merged abc' : 'not merged: a release-please pull request: the owner merges it', title);
   }
   writeFileSync(titleFile, 'chore: release 1.0\n');
 });
@@ -298,6 +298,11 @@ test('watcher merge: a head that moved since the gate judged it is not merged', 
   const { result, gh } = run('def');
   assert.equal(result, 'not merged: the head moved to def');
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
+});
+
+test('watcher merge: a pull request whose held Done when rows changed since the gate judged its text is not merged', () => {
+  run('abc');
+  assert.equal(merge('o/r', 7, 'abc', '## Done when\n\n- Not met: x', 'main', false, () => false), 'not merged: the Done when rows changed');
 });
 
 // The log lines of one cycle on pull request n of o/a, which GitHub reads as conflicting with main.
@@ -630,6 +635,67 @@ test('watcher merge: gate flow run pull request: a pull request a flow run holds
   } finally {
     writeFileSync(jobsFile, before);
     rmSync(runDir(runId), { recursive: true, force: true });
+  }
+});
+
+const ROWS = '**Done when:**\n- **Met:** The page loads.\n- **Not met:** The logo is dark. It waits on the design.\n- The print view: not checked, no printer here.\n\n';
+const UNMET = 'Done when rows not met or not checked: "Not met: The logo is dark. It waits on the design.", "The print view: not checked, no printer here."';
+
+test('watcher merge: unmet rows hold: a Done when row that is not met or not checked takes cl:needs-human whoever opened the pull request, with one comment per head, and at needsHuman never stays open and says why', () => {
+  holdsMain();
+  const head = tip('feat/7-x'), grade = { body: `${ROWS}${risk(...LOW)}` };
+  const labelled = 'api -X POST repos/o/a/issues/10/labels -f labels[]=cl:needs-human';
+  const held = gate([10], { files: A_TXT, grade });
+  assert.ok(held.lines.includes(`o/a#10: not merged, labelled cl:needs-human: ${UNMET}`), held.lines.join('\n'));
+  const said = held.gh.indexOf('pr comment 10 -R o/a --body-file -');
+  assert.ok(said >= 0 && said < held.gh.indexOf(labelled), held.gh.join('\n'));
+  const asked = held.gh[said + 1] ?? '';
+  assert.ok(asked.startsWith(`input: CedarLoom holds the merge for unmet Done when rows at ${head}:`) && asked.includes('The print view: not checked, no printer here.'), asked);
+  const bot = gate([10], { files: A_TXT, grade, config: { trustedAuthors: ['renovate[bot]'] }, author: 'renovate[bot]' });
+  assert.ok(bot.lines.some((l) => l.startsWith('o/a#10: not merged, labelled cl:needs-human: ') && l.endsWith(UNMET)), bot.lines.join('\n'));
+  const never = gate([10], { files: A_TXT, grade, config: { needsHuman: 'never' } });
+  assert.ok(never.lines.includes(`o/a#10: not merged, left open: ${UNMET}`), never.lines.join('\n'));
+  assert.ok(never.gh.some((c) => c.startsWith('input: CedarLoom holds the merge for unmet Done when rows at ')) && !never.gh.includes(labelled), never.gh.join('\n'));
+  for (const { gh } of [held, bot, never]) assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
+  // The comment on the head, as the watcher's --jq filter reads it, is not posted again.
+  writeFileSync(issueComments, `1\n${JSON.stringify({ author: 'me', association: 'OWNER', body: `CedarLoom holds the merge for unmet Done when rows at ${head}: x\n\n<!-- cedarloom: agent -->`, at: '2026-12-08T00:00:00Z', url: 'https://github.com/o/a/pull/10#issuecomment-2', editors: [] })}\n`);
+  try {
+    const again = gate([10], { files: A_TXT, grade });
+    assert.ok(again.lines.includes(`o/a#10: not merged, labelled cl:needs-human: ${UNMET}`), again.lines.join('\n'));
+    assert.deepEqual(again.gh.filter((c) => c.startsWith('pr comment 10 ')), []);
+  } finally { writeFileSync(issueComments, '0\n'); }
+});
+
+test('watcher merge: unmet rows accepted: the owner\'s approval of the gate that names the rows merges the head past them, but not past a row written later or a gate opened for the merge grade alone', () => {
+  holdsMain();
+  const head = tip('feat/7-x'), jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
+  const labels = [{ name: 'cl:needs-human' }], body = (rows: string, lines: string[]) => ({ files: A_TXT, grade: { body: `${rows}${risk(...lines)}` }, built: false });
+  const seen = () => { const m = memory(); m.green.set('o/a#10', { head, since: 0 }); return m; };
+  writeFileSync(jobsFile, JSON.stringify(JSON.parse(before).map((j: Job) => ({ ...j, sandbox: 'srt' }))));
+  const runId = prRun('flow-rows-10', head), other = 'flow-rows-11';
+  try {
+    gate([10], body(ROWS, LOW));
+    writeFileSync(headFile, `${head}\n`);
+    gateCommand(['approve', 'o/a#10']);
+    const later = gate([10], { ...body(ROWS.replace('\n\n', '\n- **Not met:** A later row.\n\n'), LOW), labels, m: seen() });
+    assert.ok(later.lines.some((l) => l.startsWith('o/a#10: not merged, ') && l.endsWith('"Not met: A later row."')), later.lines.join('\n'));
+    const merged = gate([10], { ...body(ROWS, LOW), labels, m: seen() });
+    assert.ok(merged.lines.includes(`o/a#10: merged ${head}; the owner accepted ${UNMET}`), merged.lines.join('\n'));
+    // One of the accepted rows met since leaves the other accepted; a grade that rose to high since is not.
+    const fewer = gate([10], { ...body(ROWS.replace('**Not met:** The', '**Met:** The'), LOW), labels, m: seen() });
+    assert.ok(fewer.lines.some((l) => l.startsWith(`o/a#10: merged ${head}; the owner accepted `)), fewer.lines.join('\n'));
+    const rose = gate([10], { ...body(ROWS, ONE_WAY), labels, m: seen() });
+    assert.ok(rose.lines.some((l) => l.startsWith('o/a#10: not merged, labelled cl:needs-human: merge grade high')), rose.lines.join('\n'));
+    rmSync(runDir(runId), { recursive: true, force: true });
+    prRun(other, head);
+    gate([10], body('', ONE_WAY));
+    writeFileSync(headFile, `${head}\n`);
+    gateCommand(['approve', 'o/a#10']);
+    const graded = gate([10], { ...body(ROWS, ONE_WAY), labels, m: seen() });
+    assert.ok(graded.lines.includes(`o/a#10: not merged, labelled cl:needs-human: ${UNMET}`), graded.lines.join('\n'));
+  } finally {
+    writeFileSync(jobsFile, before);
+    for (const r of [runId, other]) rmSync(runDir(r), { recursive: true, force: true });
   }
 });
 

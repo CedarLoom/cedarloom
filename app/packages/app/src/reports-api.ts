@@ -2,8 +2,7 @@ import {
   ModelChoicesQuery,
   type CostGroups,
   CostGroupsQuery,
-  type CostReport,
-  CostWindow,
+  type MergeCosts,
   ChoiceQuery,
   MeasureScope,
   MeasureWindow,
@@ -12,8 +11,6 @@ import {
   Report,
   type ResourceReading,
   mergeResourceHistory,
-  type UsageReading,
-  usagePast,
 } from '@cedarloom/core';
 import {
   attentionThresholds,
@@ -22,7 +19,7 @@ import {
   modelOverrides,
   setModel,
   costGroups,
-  costReport,
+  mergeCosts,
   flow,
   gateDecide,
   attentionMark,
@@ -64,7 +61,7 @@ export const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): 
   );
 };
 
-// GET /api/usage: each account's use against its usage lines, with the readings of the last 24 hours this server took.
+// GET /api/usage: each account's use against its usage lines, with the watcher's readings of the last 24 hours.
 // GET /api/watcher/runs: whether the watcher runs, since when, and its runs of the last 7 days. GET /api/health: each
 // check of cedarloom health. GET /api/export: the anonymous report, which the page shows before it saves it. All four read
 // only local files.
@@ -73,16 +70,8 @@ export const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): 
 export const usageRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  // shortcut: cedarloom usage gives only the last reading, so the readings live in this server's memory, taken while a
-  // page asks; read them from cedarloom once it prints its readings of the day.
-  let past: UsageReading[] = [];
   let resourceReadings: ResourceReading[] = [];
-  routes.get('/api/usage', read(BODIES.usage), async (_req, reply) => {
-    const done = await usageReport(exec);
-    if (!done.ok) return answer(reply, done);
-    past = usagePast(past, done.value);
-    return { ...done.value, past };
-  });
+  routes.get('/api/usage', read(BODIES.usage), async (_req, reply) => answer(reply, await usageReport(exec)));
   routes.get('/api/accounts', read(BODIES.accounts), async (_req, reply) => answer(reply, await accountsReport(exec)));
   routes.get('/api/health', read(BODIES.health), async (_req, reply) => answer(reply, await healthReport(exec)));
   routes.get('/api/export', read(BODIES.export), async (_req, reply) => answer(reply, await anonymousReport(exec)));
@@ -111,7 +100,18 @@ export const scopeOf = ({ repo, owner }: MeasureScope): { repos: string[]; owner
   owners: owner === undefined ? [] : [owner].flat(),
 });
 
-// GET /api/cost and /api/metrics: the measures of a window for a scope. GET /api/cost/groups: the tokens, time and cost of a
+// The remembered read of a key, made at its first request.
+const rememberedAt = <K, T>(
+  reads: Map<K, { read: Remembered<T> }>,
+  key: K,
+  make: () => Remembered<T>,
+): { read: Remembered<T> } => {
+  const found = reads.get(key) ?? { read: make() };
+  reads.set(key, found);
+  return found;
+};
+
+// GET /api/cost: what a merged pull request of a scope cost per week. GET /api/metrics: the measures of a window for a scope. GET /api/cost/groups: the tokens, time and cost of a
 // window per plugin, skill, subagent, MCP server, model or account. GET /api/report: the usage report's data of a window.
 export const measureRoutes = (
   app: FastifyInstance,
@@ -120,19 +120,15 @@ export const measureRoutes = (
 ): void => {
   const { answer, kept } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  // The window as ?since=7d&by=day, the scope as ?repo=a/b&owner=c: only these values reach the command line.
-  const cost = {
-    schema: { querystring: CostWindow.extend(MeasureScope.shape), response: { 200: BODIES.cost, ...ERRORS } },
-  };
-  // The cost of each window and scope asked answers with its last read while a fresh one runs.
-  // shortcut: keeps one answer per window and scope until the app ends, drop the oldest once scopes grow past a user's picks.
-  const costs = new Map<string, { read: Remembered<CostReport> }>();
-  routes.get('/api/cost', cost, async ({ query: { since, by, ...scope } }, reply) => {
-    const scoped = scopeOf(scope);
-    const key = JSON.stringify([since, by, scoped]);
-    const remembered = costs.get(key) ?? { read: lastAnswer(() => costReport(exec, { since, by }, scoped), now) };
-    costs.set(key, remembered);
-    return kept(reply, await remembered.read());
+  // The scope as ?repo=a/b&owner=c: only these values reach the command line. The cost of each scope asked answers with
+  // its last read while a fresh one runs.
+  // shortcut: keeps one answer per scope until the app ends, drop the oldest once scopes grow past a user's picks.
+  const costs = new Map<string, { read: Remembered<MergeCosts> }>();
+  const cost = { schema: { querystring: MeasureScope, response: { 200: BODIES.cost, ...ERRORS } } };
+  routes.get('/api/cost', cost, async ({ query }, reply) => {
+    const scoped = scopeOf(query);
+    const key = JSON.stringify(scoped);
+    return kept(reply, await rememberedAt(costs, key, () => lastAnswer(() => mergeCosts(exec, scoped), now)).read());
   });
   const window = {
     schema: {
@@ -153,18 +149,14 @@ export const measureRoutes = (
       remembered.reset(log);
   });
   routes.get('/api/report', windowRead(BODIES.report), async ({ query: { since } }, reply) => {
-    const remembered = reads.get(since) ?? { read: lastAnswer(() => report(exec, since), now) };
-    reads.set(since, remembered);
-    return kept(reply, await remembered.read());
+    return kept(reply, await rememberedAt(reads, since, () => lastAnswer(() => report(exec, since), now)).read());
   });
   const grouped = {
     schema: { querystring: CostGroupsQuery, response: { 200: BODIES.costGroups, ...ERRORS } },
   };
   routes.get('/api/cost/groups', grouped, async ({ query }, reply) => {
     const key = `${query.since} ${query.by}`;
-    const remembered = groups.get(key) ?? { read: lastAnswer(() => costGroups(exec, query), now) };
-    groups.set(key, remembered);
-    return kept(reply, await remembered.read());
+    return kept(reply, await rememberedAt(groups, key, () => lastAnswer(() => costGroups(exec, query), now)).read());
   });
 };
 

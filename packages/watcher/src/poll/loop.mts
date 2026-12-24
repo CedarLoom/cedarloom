@@ -8,10 +8,13 @@ import { actionNotices } from '@cedarloom/guard/action-log';
 import { notice } from '@cedarloom/contracts/notify';
 import { notify } from '@cedarloom/providers/notify/registry';
 import { budget, calls } from '@cedarloom/providers/registry';
+import { accountsMap } from '@cedarloom/config/config';
+import { readAccounts } from '@cedarloom/config/provider-reads';
 import { startTime } from '@cedarloom/shared/lock';
 import { type LogLevel, rotate } from '@cedarloom/shared/log';
 import { cleanupDue, retain } from '../cleanup.mts';
 import { CLEAN_NOW, configFileOf, DIR, HOUR, isUp, log, logAt, type Memory, message, note, ownRepository, pending, POLL_STATE, readJobs, readJson, repositoryOf, RESOURCES, STOP_REASON, type Watcher, WATCHER, writeJson } from '../common.mts';
+import { pollUsage } from '../capacity.mts';
 import { prober, waker } from '../events.mts';
 import { advanceFlowRuns } from '../flow-runner.mts';
 import { heartbeat, writeNotes } from '../records/pulls.mts';
@@ -98,8 +101,8 @@ export async function run(level: LogLevel) {
     // A failed poll observed no branch, so it leaves the last record and its time, and health reads the branches as stale in time; a record that cannot be read is logged.
     try {
       if (!failed) {
-        const before = readJson<{ red?: Record<string, { oid: string; since: string }> } | null>(POLL_STATE, null);
-        writeJson(POLL_STATE, { at: new Date().toISOString(), ms: Date.now() - pollBegan, red: Object.fromEntries([...memory.red].flatMap(([repo, r]) => (r.since === undefined ? [] : [[repo, { oid: r.oid, since: before?.red?.[repo]?.oid === r.oid ? before.red[repo].since : new Date(r.since).toISOString() }]]))) });
+        const before = readJson<{ rounds?: string[]; red?: Record<string, { oid: string; since: string }> } | null>(POLL_STATE, null);
+        writeJson(POLL_STATE, { at: new Date().toISOString(), ms: Date.now() - pollBegan, rounds: [...(before?.rounds ?? []), new Date(pollBegan).toISOString()].slice(-3), red: Object.fromEntries([...memory.red].flatMap(([repo, r]) => (r.since === undefined ? [] : [[repo, { oid: r.oid, since: before?.red?.[repo]?.oid === r.oid ? before.red[repo].since : new Date(r.since).toISOString() }]]))) });
       }
     } catch (e) { log(`poll.json not written: ${message(e)}`, 'error'); }
     // A failed poll read no machine and checked no room: the last ones would pass for current.
@@ -108,15 +111,18 @@ export async function run(level: LogLevel) {
       for (const s of self.scopes ?? []) delete (s as { room?: unknown }).room;
     }
     self.polled = new Date().toISOString();
+    delete self.began;
     try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
     writeNotes();
   };
   for (;;) {
     pollDone = false;
     pollBegan = Date.now();
+    self.began = new Date(pollBegan).toISOString();
+    try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
     try {
       try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); }
-      const { cfg, repos, handled, unread, scopes, machine } = cycle(memory);
+      const { cfg, repos, handled, unread, scopes, machine, workers } = cycle(memory);
       self.scopes = scopes;
       self.machine = machine;
       pollEnded();
@@ -138,6 +144,7 @@ export async function run(level: LogLevel) {
           if (gone.length) log(`cleanup: older than watch.logDays: ${gone.join(', ')}`);
         } catch (e) { log(`cleanup: records older than watch.logDays not deleted: ${message(e)}`, 'warn'); }
       }
+      for (const failed of pollUsage(DIR, cfg.agents, workers, (agents) => readAccounts(agents, accountsMap(cfg.accounts)))) log(`usage reading: ${failed}`, 'warn');
       try { rotate(DIR); } catch (e) { log(`watcher.log not rotated: ${message(e)}`, 'warn'); }
       try { pending.push(...actionNotices().map((body) => notice('new action kind', body))); } catch (e) { log(`action log: new kinds not noticed: ${message(e)}`, 'warn'); }
       try { pending.push(...guardFailures().map((body) => notice('guard failure', body))); } catch (e) { log(`guard check: ${message(e)}`, 'warn'); }
