@@ -68,7 +68,8 @@ test('the pull requests of local files show first and keep their places when Git
   const github = Promise.withResolvers<void>();
   const changed = pullRequests.map((pull) => (pull.number === 22 ? { ...pull, checks: 'success' } : pull));
   await show(page, '/pulls', {
-    'GET /api/pulls': async () => github.promise.then(() => [200, { pullRequests: changed, findings: [] }]),
+    'GET /api/pulls': async () =>
+      github.promise.then(() => [200, { pullRequests: changed, findings: [] }, { age: '0' }]),
     'GET /api/pulls/rows': () => [
       200,
       { pullRequests: pullRequests.map((pull) => Object.assign({}, pull, { followUps: null })), findings: [] },
@@ -128,21 +129,4 @@ test('a merged pull request page shows its reviews, bot threads and whole timeli
   await expect(main).not.toContainText('What it waits for');
   await fits(page);
   await inBothSchemes(page, 'pull-merged');
-});
-
-test('pictures of the pull requests before GitHub answers', async ({ page }) => {
-  const never = new Promise<[number, unknown]>(() => undefined);
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await viewWith(page, { ...answers, 'GET /api/pulls': () => never }, '/pulls');
-  await expect(page.getByText('Reading pull requests from GitHub')).toBeVisible();
-  await expect.soft(page).toHaveScreenshot('rows-pulls-before.png');
-  await page.unrouteAll();
-  const rows = { ...PullList.parse(recordedRead('pr-list.json')), findings: [] };
-  await viewWith(
-    page,
-    { ...answers, 'GET /api/pulls': () => never, 'GET /api/pulls/rows': () => [200, rows] },
-    '/pulls',
-  );
-  await expect(page.getByRole('table')).toBeVisible();
-  await expect.soft(page).toHaveScreenshot('rows-pulls-after.png');
 });

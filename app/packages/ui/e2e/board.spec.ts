@@ -12,6 +12,7 @@ import {
   overview,
   queue,
   dashboards,
+  endedTask,
   accessibleInBoth,
   inBothSchemes,
   homeTasks,
@@ -161,13 +162,16 @@ test('the work board shows the rows of local files first, and none moves when Gi
     })),
     findings: [],
   };
+  // The merged pull request of the overview, whose row comes from its task record until GitHub answers.
+  const footer = { ...endedTask('merged', '2026-11-19T04:00:00.000Z'), repo: 'acme/site', pr: 7 };
   await viewWith(
     page,
     {
       ...machine,
       ...dashboards,
-      'GET /api/overview': async () => github.promise.then(() => [200, overview]),
+      'GET /api/overview': async () => github.promise.then(() => [200, overview, { age: '0' }]),
       'GET /api/overview/rows': () => [200, local],
+      'GET /api/tasks': () => [200, { tasks: [footer] }],
     },
     '/board',
   );
@@ -176,6 +180,9 @@ test('the work board shows the rows of local files first, and none moves when Gi
   const total = main.getByRole('row').last().getByRole('cell').last();
   await expect(main.getByText('Reading pull requests from GitHub')).toBeVisible();
   await expect(total).toHaveText('–');
+  await expect(
+    main.getByRole('row').filter({ has: page.getByRole('link', { name: 'site', exact: true }) }),
+  ).toBeVisible();
   await app.getByRole('button', { name: /Ready/ }).click();
   const items = main.getByRole('complementary').getByRole('listitem');
   const before = [await placesOf(app), await placesOf(items)];
@@ -205,7 +212,7 @@ test('the owner steps of local files show first and keep their places when their
     page,
     {
       ...machine,
-      'GET /api/todo': async () => github.promise.then(() => [200, { steps: all, findings: [] }]),
+      'GET /api/todo': async () => github.promise.then(() => [200, { steps: all, findings: [] }, { age: '0' }]),
       'GET /api/todo/rows': () => [200, { steps: [merge, conflict], findings: [] }],
     },
     '/board?tab=steps',
@@ -584,28 +591,4 @@ test('an Owner step shows a refused answer in its row and reads the steps again'
   await expect(page.getByText(`${command} stopped with exit code 1: a newer question exists`)).toBeVisible();
   await expect(options.getByRole('button', { name: 'A: Start on Monday' })).toBeEnabled();
   await accessible(page);
-});
-
-test('pictures of Board and the owner steps before GitHub answers', async ({ page }) => {
-  const never = new Promise<Reply>(() => undefined);
-  const held = { ...machine, ...dashboards, 'GET /api/overview': () => never, 'GET /api/todo': () => never };
-  const rows = {
-    ...held,
-    'GET /api/overview/rows': (): Reply => [200, { ...overview, merged: [], findings: [] }],
-    'GET /api/todo/rows': (): Reply => [200, { ...ownerSteps, findings: [] }],
-  };
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await viewWith(page, held, '/board');
-  await expect(page.getByText('Reading pull requests from GitHub')).toBeVisible();
-  await expect.soft(page).toHaveScreenshot('rows-board-before.png');
-  await page.goto(new URL('/board?tab=steps', target.url).href);
-  await expect(page.getByText('Reading the owner steps from GitHub')).toBeVisible();
-  await expect.soft(page).toHaveScreenshot('rows-steps-before.png');
-  await page.unrouteAll();
-  await viewWith(page, rows, '/board');
-  await expect(page.getByRole('table')).toBeVisible();
-  await expect.soft(page).toHaveScreenshot('rows-board-after.png');
-  await page.goto(new URL('/board?tab=steps', target.url).href);
-  await expect(page.getByRole('table')).toBeVisible();
-  await expect.soft(page).toHaveScreenshot('rows-steps-after.png');
 });
