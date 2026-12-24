@@ -10,6 +10,7 @@ import { authorLogin } from '@cedarloom/shared/precheck';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { applied, capOf } from '../caps.mts';
+import { CARE_TRIGGER, careHeldOf } from '../care.mts';
 import { branchKey, comment, dropLabel, headChecks, key, labelsOf, log, message, namesOf, note, notes, noTried, ownerLift, ownerStep, repositoryOf, sameLabel, trackerOf, writeJobs } from '../common.mts';
 import { defaulted } from '../ends.mts';
 import { prRisk } from '../merge/grade.mts';
@@ -31,7 +32,7 @@ import { asPending, type Lost, rerunLost } from '../starts/lost-runner.mts';
 import { followUpPull, mergedInCode, reviewPull } from '../starts/pull-follow-up.mts';
 import { greenWait, held, releaseComment, staleSession, withoutBots, WORKTREE_MINUTES } from '../watch.mts';
 import { decidePull, handedBack, reviewThreads } from './decide-pull.mts';
-import { CARE_TRIGGER, careHeldOf, isJobOf, ownerTakes, type PullAct, type PullHold, type PullPoll } from './pull-poll.mts';
+import { isJobOf, ownerTakes, type PullAct, type PullHold, type PullPoll } from './pull-poll.mts';
 import type { RepoPoll } from './repo.mts';
 
 // The key of a release pull request's note: one that is red or old is the owner's step, with its cause; one gone green and young, or closed, is no more.
