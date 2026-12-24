@@ -3,7 +3,7 @@
 import { readdirSync, readlinkSync, realpathSync } from 'node:fs';
 import { isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULTS, type Gate, gatesOf, keepCpu, machineOf, PRESSURE, psRows, readHost, readings, system, type Readings } from './capacity.mts';
+import { DEFAULTS, type Gate, gatesOf, keepCpu, machineOf, PRESSURE, psRows, readHost, readings, startsOf, system, type Readings } from './capacity.mts';
 import { executable } from '@cedarloom/shared/git';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { keepReading } from './day-readings.mts';
@@ -141,7 +141,7 @@ export const withoutCpu = (): Readings => readings(undefined, keepCpu);
 // The resources now: one ps read, the working folders, the machine's readings, the gate's memory hold thresholds and how near each
 // resource is to its limit (null when host.json is invalid or unreadable) and, while a Podman VM or a container monitor runs, the jobs' containers. self defaults to the reading
 // process and the one that started it; the watcher's own reading passes none.
-export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 'supervisor' | 'run' | 'plugin'> & { self?: number[] | undefined; folder?: string | undefined }, read: () => Readings = readings, ps = () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,%cpu=,command=']), cwd = processCwds, containers = podmanContainers): Resources {
+export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 'supervisor' | 'run' | 'plugin'> & { self?: number[] | undefined; folder?: string | undefined; work?: { active: number; paused: boolean; reserving: string[] } | undefined }, read: () => Readings = readings, ps = () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,%cpu=,command=']), cwd = processCwds, containers = podmanContainers): Resources {
   const rows = parseProcesses(ps());
   const worktrees = c.jobs.flatMap((j) => (j.worktree === null ? [] : [j.worktree]));
   const runtime = rows.some((r) => isVm(r.command) || name(r.command) === 'conmon');
@@ -155,7 +155,7 @@ export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 
     at: new Date().toISOString(),
     machine: { totalBytes: m.total, usedBytes: Math.max(0, m.total - m.available), compressedBytes: m.compressor, freeBytes: m.free, pressure: m.pressure === null ? null : PRESSURE[m.pressure] ?? null, load: m.load, cores: m.cores, diskFreeBytes: m.diskFree, diskTotalBytes: now.diskTotal },
     holds: host ? { compressedBytes: Math.round((host.compressorPct / 100) * m.total), freeBytes: host.minFreeMiB * 2 ** 20 } : null,
-    gates: host ? gatesOf(m, now.diskTotal, host) : null,
+    gates: host ? gatesOf(m, now.diskTotal, host, c.folder && c.work ? startsOf(c.folder, c.work, c.work.reserving) : null) : null,
     total: total(components),
     components,
   };

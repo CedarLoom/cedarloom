@@ -16,9 +16,9 @@
     "freeBytes": 67108864
   },
   "gates": [
-    { "id": "cpu", "percent": 81.5, "limit": 85, "state": "ok" },
-    { "id": "disk", "percent": 80.7, "limit": 95.7, "state": "ok" },
-    { "id": "memory", "percent": 63.3, "limit": 90, "state": "ok" }
+    { "id": "cpu", "percent": 81.5, "limit": 85, "state": "ok", "by": "use" },
+    { "id": "disk", "percent": 80.7, "limit": 95.7, "state": "ok", "by": "use" },
+    { "id": "memory", "percent": 63.3, "limit": 90, "state": "ok", "by": "use" }
   ],
   "total": { "rssBytes": 12257460224, "cpuPercent": 48.2, "processes": 37 },
   "components": [

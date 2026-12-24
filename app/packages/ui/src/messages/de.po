@@ -4432,6 +4432,10 @@ msgid "ui.top.looked"
 msgstr "Hat zuletzt {when} nach Arbeit gesucht"
 
 #. js-lingui-explicit-id
+msgid "ui.top.overdue"
+msgstr "Die Suche nach Arbeit ist überfällig"
+
+#. js-lingui-explicit-id
 msgid "ui.top.what"
 msgstr "{light, select, watching {CedarLoom beobachtet deine Projekte nur, daher startet keine neue Aufgabe} stopped {CedarLoom ist gestoppt, daher startet keine Aufgabe} crashed {CedarLoom wurde unerwartet beendet} missing {CedarLoom ist auf diesem Computer nicht installiert} offline {Diese Seite hat die Verbindung zur App verloren} other {CedarLoom sagt nicht, was es gerade tut}}"
 
@@ -4465,7 +4469,7 @@ msgstr "{memory}, {cores} Kerne"
 
 #. js-lingui-explicit-id
 msgid "ui.machine.limit"
-msgstr "{state, select, ok {Ab {limit} warten neue Aufgaben} hold {Neue Aufgaben warten: Die Grenze von {limit} ist erreicht} other {Neue Aufgaben warten, und laufende Nacharbeiten pausieren}}"
+msgstr "{state, select, ok {Ab {limit} warten neue Aufgaben} compressed {Neue Aufgaben warten, sobald zu viel Arbeitsspeicher komprimiert ist} alone {Eine Aufgabe darf laufen, obwohl der Computer ausgelastet ist} hold {Neue Aufgaben warten: Die Grenze von {limit} ist erreicht} compressor {Neue Aufgaben warten: Zu viel Arbeitsspeicher ist komprimiert} free {Neue Aufgaben warten: Fast kein Arbeitsspeicher ist frei} pressure {Neue Aufgaben warten: Das System meldet Speicherdruck} swap {Neue Aufgaben warten: Die Auslagerung wächst schnell} room {Neue Aufgaben warten: Für eine weitere Aufgabe reicht der Arbeitsspeicher nicht} other {Neue Aufgaben warten, und laufende Nacharbeiten pausieren}}"
 
 #. js-lingui-explicit-id
 msgid "ui.machine.room"

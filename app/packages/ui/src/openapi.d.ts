@@ -10222,6 +10222,8 @@ export interface components {
             limit: number;
             /** @enum {string} */
             state: 'ok' | 'hold' | 'hard';
+            /** @enum {string} */
+            by: 'use' | 'compressor' | 'free' | 'pressure' | 'swap' | 'room' | 'alone';
           }[]
         | null;
       total: {
@@ -10307,6 +10309,8 @@ export interface components {
             limit: number;
             /** @enum {string} */
             state: 'ok' | 'hold' | 'hard';
+            /** @enum {string} */
+            by: 'use' | 'compressor' | 'free' | 'pressure' | 'swap' | 'room' | 'alone';
           }[]
         | null;
       total: {
@@ -14993,6 +14997,8 @@ export interface components {
             limit: number;
             /** @enum {string} */
             state: 'ok' | 'hold' | 'hard';
+            /** @enum {string} */
+            by: 'use' | 'compressor' | 'free' | 'pressure' | 'swap' | 'room' | 'alone';
           }[]
         | null;
       total: {
@@ -15078,6 +15084,8 @@ export interface components {
             limit: number;
             /** @enum {string} */
             state: 'ok' | 'hold' | 'hard';
+            /** @enum {string} */
+            by: 'use' | 'compressor' | 'free' | 'pressure' | 'swap' | 'room' | 'alone';
           }[]
         | null;
       total: {

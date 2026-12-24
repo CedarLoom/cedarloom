@@ -2470,7 +2470,14 @@
         "select",
         {
           "ok": ["Ab ", ["limit"], " warten neue Aufgaben"],
+          "compressed": ["Neue Aufgaben warten, sobald zu viel Arbeitsspeicher komprimiert ist"],
+          "alone": ["Eine Aufgabe darf laufen, obwohl der Computer ausgelastet ist"],
           "hold": ["Neue Aufgaben warten: Die Grenze von ", ["limit"], " ist erreicht"],
+          "compressor": ["Neue Aufgaben warten: Zu viel Arbeitsspeicher ist komprimiert"],
+          "free": ["Neue Aufgaben warten: Fast kein Arbeitsspeicher ist frei"],
+          "pressure": ["Neue Aufgaben warten: Das System meldet Speicherdruck"],
+          "swap": ["Neue Aufgaben warten: Die Auslagerung wächst schnell"],
+          "room": ["Neue Aufgaben warten: Für eine weitere Aufgabe reicht der Arbeitsspeicher nicht"],
           "other": ["Neue Aufgaben warten, und laufende Nacharbeiten pausieren"]
         }
       ]
@@ -4034,6 +4041,7 @@
       ],
       ["waiting", "plural", { "0": [], "one": [", ", "#", " wartet"], "other": [", ", "#", " warten"] }]
     ],
+    "ui.top.overdue": ["Die Suche nach Arbeit ist überfällig"],
     "ui.top.start": ["Starten"],
     "ui.top.watcher": [
       [

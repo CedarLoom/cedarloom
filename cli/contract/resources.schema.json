@@ -134,13 +134,26 @@
                   "hold",
                   "hard"
                 ]
+              },
+              "by": {
+                "type": "string",
+                "enum": [
+                  "use",
+                  "compressor",
+                  "free",
+                  "pressure",
+                  "swap",
+                  "room",
+                  "alone"
+                ]
               }
             },
             "required": [
               "id",
               "percent",
               "limit",
-              "state"
+              "state",
+              "by"
             ]
           }
         },
