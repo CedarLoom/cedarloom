@@ -31,7 +31,6 @@ export const reviewStateOf = (r: GtReview): string => {
     case 'CHANGES_REQUESTED': return 'CHANGES_REQUESTED';
     case 'COMMENT':
     case 'COMMENTED': return 'COMMENTED';
-    case 'PENDING': return 'PENDING';
     default: return r.state.toUpperCase();
   }
 };

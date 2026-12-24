@@ -54,6 +54,13 @@ test('scan switch: refuses while monitor.scripts is off', () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /^scan: monitor\.scripts is off/);
 });
+test('scan: an unreadable transcript folder is named after the first line, which the watcher logs', () => {
+  const profile = mkdtempSync(join(tmpdir(), 'scan-ann@example.com-'));
+  writeFileSync(join(profile, 'projects'), '');
+  const r = spawn(ON, [], { CLAUDE_CONFIG_DIR: profile });
+  assert.equal(r.status, 1);
+  assert.equal(r.stderr.split('\n')[0], 'scan: a file or folder of the sessions could not be read (ENOTDIR, scandir):');
+});
 const rows = (report: Report) => ({
   usage: report.usage.map((r) => `${r.agent} ${r.project} ${r.session} ${r.day} ${r.kind} ${r.name} ${r.count} ${r.errors}`),
   tokens: report.tokens.map((r) => `${r.agent} ${r.project} ${r.session} ${r.day} ${r.model}${r.subagent ? ' subagent' : ''} ${r.input_tokens} ${r.output_tokens} ${r.cache_creation_input_tokens} ${r.cache_read_input_tokens}`),
