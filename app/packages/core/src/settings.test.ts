@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import type { JsonValue } from './canonical-json.ts';
 import {
   type SettingsRead,
   SchemaNode,
@@ -51,6 +52,14 @@ describe('settings from schema', () => {
     expect(shown.filter((key) => key.includes('//'))).toEqual([]);
   });
 
+  it('lists a map the scope holds no entry of as one empty field', () => {
+    const maps = settingFields(read, 'user').filter(({ path }) =>
+      ['modelServers', 'providers'].includes(path[0] ?? ''),
+    );
+    expect(maps.map(({ path, value }) => [path.join('.'), value])).toContainEqual(['modelServers', undefined]);
+    expect(maps.map(({ path, value }) => [path.join('.'), value])).toContainEqual(['providers.issueMap', undefined]);
+  });
+
   it('gives a field its value in the scope, the layer config show names and its key effects', () => {
     const merge = settingFields(read, 'project').find(({ path }) => path.join('.') === 'merge');
     expect(merge).toMatchObject({ value: true, effects: ['merging'], hidden: false });
@@ -90,21 +99,13 @@ const set = (path: string[], value: unknown) => SettingSet.safeParse({ path, sco
 
 describe('setting refusal', () => {
   it('refuses a key the schema does not name as a field of the scope', () => {
-    for (const key of [
-      'nothing',
-      '__proto__',
-      'constructor',
-      'features.guard',
-      'repos.acme/app.merge',
-      'watch',
-      'watch.repos',
-    ])
+    for (const key of ['nothing', '__proto__', 'constructor', 'features.guard', 'repos.acme/app.merge', 'watch'])
       expect(refusal(key)).toEqual(unknown(key));
     expect(refusal(['watch', 'owners', 'acme', '//x'])).toEqual(unknown('watch.owners.acme.//x'));
     expect(refusal('scoring.sample', 'project')).toEqual(unknown('scoring.sample'));
   });
 
-  it('refuses a map entry the scope does not hold', () => {
+  it('refuses a key of a map entry the scope does not hold', () => {
     expect(refusal('watch.owners.constructor.priority')).toEqual(unknown('watch.owners.constructor.priority'));
     expect(refusal('watch.repos.acme/new.priority')).toEqual(unknown('watch.repos.acme/new.priority'));
     expect(refusal(['watch', 'owners', 'acme', 'repos', 'acme/site.github.io', 'priority'])).toBeNull();
@@ -139,6 +140,40 @@ describe('setting refusal', () => {
     expect(settingRefusal(read, { path: ['features', 'guard'], scope: 'user', value: false })).toEqual(
       unknown('features.guard'),
     );
+  });
+});
+
+const writes = (path: string[], value: JsonValue) => settingRefusal(read, { path, scope: 'user', value });
+
+describe('a write into a map', () => {
+  it('takes a new entry whose key fits its map, and refuses one that does not', () => {
+    expect(writes(['modelServers', 'home'], 'ollama/local')).toBeNull();
+    expect(writes(['modelServers', 'My Server'], 'ollama/local')).toEqual(unknown('modelServers.My Server'));
+    expect(writes(['levels', '__proto__', 'merge'], 'ask')).toEqual(unknown('levels.__proto__.merge'));
+    expect(writes(['modelServers', 'home'], null)).toEqual(unknown('modelServers.home'));
+  });
+
+  it('takes one cell of the actions, and refuses an unknown action or risk', () => {
+    expect(writes(['actions', 'merge', 'elevated'], 'ask')).toBeNull();
+    expect(writes(['levels', 'mine', 'merge', 'elevated'], 'ask')).toBeNull();
+    expect(writes(['actions', 'nonsense', 'elevated'], 'ask')).toEqual(unknown('actions.nonsense.elevated'));
+    expect(writes(['actions', 'merge', 'nonsense'], 'ask')).toEqual(unknown('actions.merge.nonsense'));
+  });
+
+  it('takes a new entry of fixed keys only whole, and no key that config set would split into another one', () => {
+    expect(writes(['watch', 'repos', 'acme/new.io'], { path: '/work/new' })).toBeNull();
+    expect(writes(['watch', 'repos', 'acme/new', 'path'], '/work/new')).toEqual(unknown('watch.repos.acme/new.path'));
+    expect(writes(['watch', 'repos', 'acme/new.areas'], {})).toEqual(unknown('watch.repos.acme/new.areas'));
+    expect(writes(['watch', 'repos', 'acme/app', 'actions', 'merge'], 'ask')).toEqual(
+      unknown('watch.repos.acme/app.actions.merge'),
+    );
+    const issues = { issues: 'jira', repo: 'acme/app' };
+    expect(writes(['providers', 'issueMap', 'WEB'], issues)).toBeNull();
+    expect(writes(['providers', 'issueMap', 'acme/site.io'], issues)).toEqual(
+      unknown('providers.issueMap.acme/site.io'),
+    );
+    expect(writes(['levels', 'my.level', 'merge'], 'ask')).toEqual(unknown('levels.my.level.merge'));
+    expect(writes(['providers', 'issueMap'], { 'acme/site.io': issues })).toBeNull();
   });
 });
 
