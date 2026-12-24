@@ -340,7 +340,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       }),
 
     origins: (repo, numbers) => {
-      const fields = ['summary', 'creator', 'labels'];
+      const fields = ['summary', 'description', 'creator', 'labels'];
       // Jira refuses a search for a key it does not hold and names it: the search runs again without those.
       const search = (asked: number[]): JiraIssue[] => {
         if (!asked.length) return [];
@@ -352,7 +352,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
         }
       };
       // An issue moved to another project answers under its new key, whose number may be another issue's here.
-      return new Map(search(numbers).filter((i) => parseKey(i.key)?.repo.toUpperCase() === repo.toUpperCase()).map((i) => [parseKey(i.key)!.number, { title: i.fields.summary ?? '', author: userLogin(i.fields.creator), association: 'NONE', bot: i.fields.creator?.accountType === 'app', labels: i.fields.labels ?? [] }]));
+      return new Map(search(numbers).filter((i) => parseKey(i.key)?.repo.toUpperCase() === repo.toUpperCase()).map((i) => [parseKey(i.key)!.number, { title: i.fields.summary ?? '', author: userLogin(i.fields.creator), association: 'NONE', bot: i.fields.creator?.accountType === 'app', labels: i.fields.labels ?? [], body: adfToMarkdown(i.fields.description) }]));
     },
 
     id: (repo, n) => getJson<{ id: string }>(`/issue/${encodeURIComponent(issueKey(repo, n))}?fields=id`).id,

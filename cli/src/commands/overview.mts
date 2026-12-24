@@ -148,7 +148,7 @@ async function overview(since: number) {
       if (caps.permissionMode === false) permissions = "the provider's app";
     } catch { warn('session provider capabilities not read: invalid JSON'); }
   }
-  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.planned ? `planned (${lastRun.cause})` : lastRun.cause}` : null, sessionProvider: cfg.session, ...(permissions ? { permissions } : {}), maxWorkers: cfg.maxWorkers, log: String(s['log']) };
+  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, began: (s['began'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.planned ? `planned (${lastRun.cause})` : lastRun.cause}` : null, sessionProvider: cfg.session, ...(permissions ? { permissions } : {}), maxWorkers: cfg.maxWorkers, log: String(s['log']) };
   // The hours per wait cause of the tasks that ended within since, from the plugin's packages/watcher/src/tasks.mts; tasks it cannot list warn and leave null.
   let waits: Record<TaskWaitCause, number> | null = null;
   try {
@@ -189,13 +189,13 @@ async function overview(since: number) {
 
 function printOverview(o: Overview) {
   const h = o.health;
-  console.log(`watcher: ${h.running ? `running, process ${h.pid}` : 'not running'}; last poll ${h.polled ? `${ago(h.polled)} ago (${h.polled})` : 'never'}`);
+  console.log(`watcher: ${h.running ? `running, process ${h.pid}` : 'not running'}; last poll ${h.polled ? `${ago(h.polled)} ago (${h.polled})` : 'never'}${h.began ? `; a round has been running since ${h.began}` : ''}`);
   console.log(`last end: ${h.ended === null ? 'none logged' : printable(h.ended)}`);
   console.log(`session ${h.sessionProvider}, maxWorkers ${h.maxWorkers}, ${o.inProgress.length} in progress`);
   const host = o.limits.find((l) => l.name === 'host');
   if (host?.room) {
     const { limit, limitedBy, other } = host.room;
-    console.log(`${host.workers} working, room for ${Math.max(0, limit - host.workers)} more. Limit: ${limitedBy}`);
+    console.log(`${host.workers} working, room for ${Math.max(0, limit - host.workers)} more. Limit: ${limitedBy === 'busy' ? 'processor busy, one worker may run' : limitedBy}`);
     if (other) console.log(`  Largest other program: ${printable(other.name)} (${gib(other.bytes)})`);
   }
   if (h.permissions) console.log(`permissions: ${h.permissions}`);

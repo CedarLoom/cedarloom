@@ -242,6 +242,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
   assert.deepEqual(callOp('mergeQueue', 'acme/app', 12), { required: false, queued: false, removed: null });
   assert.throws(() => callOp('enqueuePullRequest', 'acme/app', 12, SHA), /unsupported/);
   assert.throws(() => callOp('dequeuePullRequest', 'acme/app', 12), /unsupported/);
+  assert.throws(() => callOp('uploadPullRequestImages', 'acme/app', 12, 'body.md', []), /uploads no pictures/);
   for (const op of ['stackPullRequest', 'mergeStack'] as const) assert.throws(() => callOp(op, 'acme/app', 12, 13), /no stacked pull requests/, op);
   callOp('disableAutoMerge', 'acme/app', 12);
   assert.equal(callOp('pullRequestChecks', '12', 'acme/app').length, 2);

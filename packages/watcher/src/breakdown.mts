@@ -8,8 +8,8 @@ import { parseArgs } from 'node:util';
 import { builder } from '@cedarloom/config/grade';
 import { escaped, printableJson } from '@cedarloom/shared/child';
 import type { Risk } from '@cedarloom/shared/ranks';
-import type { Job, StepTokens, Task, Tokens } from '@cedarloom/shared/task-record';
-import { continued, hoursToMerge, median, PICKS, picked, tasksNow, tokensKnown } from './tasks.mts';
+import { continued, median, type Job, type StepTokens, type Task, type Tokens } from '@cedarloom/shared/task-record';
+import { hoursToMerge, PICKS, picked, tasksNow, tokensKnown } from './tasks.mts';
 
 type Spent = Pick<Tokens, 'input_tokens' | 'output_tokens' | 'cache_creation_input_tokens' | 'cache_read_input_tokens'>;
 // fresh: input, output and cache writes; all: with the cache reads.

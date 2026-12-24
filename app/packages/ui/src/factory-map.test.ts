@@ -22,7 +22,15 @@ const hoursAgo = (hours: number): string => new Date(NOW - hours * 3_600_000).to
 const overview: Schemas['WatcherOverview'] = {
   since: hoursAgo(24),
   actions: null,
-  health: { running: true, pid: 42, polled: hoursAgo(0.05), ended: null, sessionProvider: 'plain', maxWorkers: 4 },
+  health: {
+    running: true,
+    pid: 42,
+    polled: hoursAgo(0.05),
+    began: null,
+    ended: null,
+    sessionProvider: 'plain',
+    maxWorkers: 4,
+  },
   limits: [{ name: 'host', workers: 2, open: 0, starting: 0, maxOpenPullRequests: 10 }],
   inProgress: [
     {

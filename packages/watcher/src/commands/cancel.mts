@@ -2,8 +2,7 @@
 import { effectiveClaimKeys, releaseClaim } from '@cedarloom/flow/journal';
 import { escaped } from '@cedarloom/shared/child';
 import { keysOf } from '../caps.mts';
-import { edited, type Job, JOBS, message, missingJob, readJobs, writeJson } from '../common.mts';
-import { isTaken } from '../ends.mts';
+import { isTaken, edited, type Job, JOBS, message, missingJob, readJobs, writeJson } from '../common.mts';
 import { ENTRY } from '../queue.mts';
 import { takeClaims } from '../records/takes.mts';
 import { stopFlowRun } from '../runs/end.mts';

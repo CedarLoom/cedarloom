@@ -19,7 +19,7 @@ type Schemas = components['schemas'];
 type Watched = Schemas['WatchedRepos']['repos'][number];
 
 const REFRESH_MS = 60_000;
-const COST = { since: '7d', by: 'day' } as const;
+const COST = { since: '7d' } as const;
 const COLUMNS = [
   'repo',
   'workers',
@@ -49,7 +49,7 @@ const NUMBERS = [
 interface Reads {
   overview: Schemas['WatcherOverview'] | null;
   states: Schemas['ProjectStates'] | null;
-  cost: Schemas['CostReport'] | null;
+  cost: Schemas['CostJobs'] | null;
 }
 
 // Settings acts on the clone, so a project without one links only Settings for the user config.
@@ -268,7 +268,7 @@ const withOldest = <T,>(watched: Answered<T>, read: readonly Renewed<unknown>[])
 export const Projects = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const overview = useAnswer(['overview'], () => client.GET('/api/overview'), REFRESH_MS);
   const states = useAnswer(['projects'], () => client.GET('/api/projects'), REFRESH_MS);
-  const cost = useAnswer(['cost', COST], () => client.GET('/api/cost', { params: { query: COST } }));
+  const cost = useAnswer(['cost-jobs', COST], () => client.GET('/api/cost/jobs', { params: { query: COST } }));
   const read: Renewed<unknown>[] = [overview, states, cost];
   const reads = { overview: dataOf(overview.answered), states: dataOf(states.answered), cost: dataOf(cost.answered) };
   // The tables wait for every read, so no figure arriving later widens a column.
