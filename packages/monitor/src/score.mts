@@ -375,8 +375,8 @@ export function scoreReport({ env = process.env, since, until, inScope = () => t
     } catch { return []; }
   });
   const rows = all.filter((r) => r.at >= since && r.at < until);
-  const nameOf = taskNames(read(join(stateFolder(env), 'watcher', 'tasks.jsonl')));
-  const owner = ownerScores(env, nameOf);
+  const events = read(join(stateFolder(env), 'watcher', 'tasks.jsonl')), nameOf = taskNames(events);
+  const owner = ownerScores(env, events);
   let improved = '';
   try { improved = readFileSync(join(stateFolder(env), 'improvements.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   const groups = improved.split('\n').flatMap((line): { tokens?: Tokens | null }[] => {
@@ -420,7 +420,7 @@ function unscored({ env = process.env, since = sinceOf('7d'), repo }: { env?: En
     }
   } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   const events = read(join(stateFolder(env), 'watcher', 'tasks.jsonl')), nameOf = taskNames(events);
-  const owner = ownerScores(env, nameOf);
+  const owner = ownerScores(env, events);
   const tasks = new Map<string, boolean>();
   for (const e of events.toSorted((a, b) => a.at.localeCompare(b.at))) {
     const n = e.issue ?? e.pr;

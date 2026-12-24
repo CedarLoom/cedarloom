@@ -115,7 +115,7 @@ function failures(from: string, until: string, run: Run): Failure[] {
   const chainOf = new Map<string | null, string>(ended.map((e) => [e.job, e.first ?? e.job]));
   const nameOf = taskNames(events);
   const taskOf = (repo: string, issue: number | null, pr: number | null, alone: string) => nameOf(repo, issue, pr) ?? alone;
-  const owner = ownerScores(process.env, nameOf);
+  const owner = ownerScores(process.env, events);
   let scores: { at: string; scorer: string; label: string; reason: string; passed: boolean; repo: string | null; issue: number | null; pr: number | null; job: string | null; sessions: string[] }[] = [];
   try { scores = readFileSync(join(stateFolder(), 'scores.jsonl'), 'utf8').split('\n').flatMap((line) => { try { return line ? [JSON.parse(line)] : []; } catch { return []; } }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   const self = hosted(resolveConfig({ project: null }).providers, run).repository.login();

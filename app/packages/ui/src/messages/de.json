@@ -911,9 +911,9 @@
           "latest_merged": ["Zuletzt gemergter Pull Request"],
           "clone": ["Clone"],
           "created_by": ["Erstellt von"],
-          "judge": ["Prüfer"],
-          "shared_tasks": ["Von euch beiden bewertete Aufgaben"],
-          "agreement": ["Stimmt dir zu"],
+          "judge": ["Bewertungsmodell"],
+          "shared_tasks": ["Von beiden bewertete Aufgaben"],
+          "agreement": ["Stimmt mit Ihnen überein"],
           "active": ["Aktive Zeit"],
           "other": [["column"]]
         }
@@ -2073,7 +2073,7 @@
             "Kein Rubrik-Bewerter hat in diesem Zeitraum einen Lauf bewertet. CedarLoom bewertet eine Stichprobe der beendeten Jobs des Watchers mit seinen Rubrik-Bewertern."
           ],
           "failed": ["In diesem Zeitraum ist kein bewerteter Lauf durchgefallen."],
-          "judges": ["Noch hat kein Prüfer eine Aufgabe bewertet."],
+          "judges": ["Noch hat kein Bewertungsmodell eine Aufgabe bewertet."],
           "causes": [
             "Keine gereihten Ursachen in diesem Zeitraum. Der Kaizen-Skill reiht die Ursachen fehlgeschlagener Jobs, Korrekturen des Owners und nicht bestandener Rubrik-Bewertungen und legt für jede wiederkehrende Ursache ein Vorschlags-Issue an."
           ],
@@ -2116,7 +2116,7 @@
           "mishaps": ["Ursachen nach Seen-Zeilen"],
           "proposals": ["Vorschläge"],
           "unscored": ["Unbewertete Aufgaben"],
-          "judges": ["Wie oft jeder Prüfer dir zustimmt"],
+          "judges": ["Wie oft jedes Bewertungsmodell mit Ihnen übereinstimmt"],
           "other": [["section"]]
         }
       ]
@@ -2393,8 +2393,8 @@
     ],
     "ui.owner-score.kept": ["Gespeichert"],
     "ui.owner-score.note": ["Notiz (optional)"],
-    "ui.owner-score.of": ["Deine Bewertung von ", ["task"]],
-    "ui.owner-score.open": ["Deine Bewertung"],
+    "ui.owner-score.of": ["Ihre Bewertung von ", ["task"]],
+    "ui.owner-score.open": ["Ihre Bewertung"],
     "ui.owner-score.reason": [
       [
         "reason",
@@ -2413,8 +2413,8 @@
     "ui.owner-score.verdict": [
       ["verdict", "select", { "good": ["Gut"], "usable": ["Brauchbar"], "bad": ["Schlecht"], "other": [["verdict"]] }]
     ],
-    "ui.owner-score.was-wrong": ["Du sagst, der Prüfer lag falsch"],
-    "ui.owner-score.wrong": ["Der Prüfer lag falsch"],
+    "ui.owner-score.was-wrong": ["Laut Ihnen war das Urteil falsch"],
+    "ui.owner-score.wrong": ["Das Urteil war falsch"],
     "ui.palette.action": [
       ["action", "select", { "doctor": ["Doctor ausführen"], "stop": ["Watcher stoppen"], "other": [["action"]] }]
     ],

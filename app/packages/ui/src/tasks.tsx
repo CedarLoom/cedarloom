@@ -6,7 +6,7 @@ import type { Api } from './api.ts';
 import { Empty, Listing } from './listing.tsx';
 import { focused, Load } from './load.tsx';
 import { text } from './message.ts';
-import { OwnerScoreMenu } from './owner-score.tsx';
+import { OwnerScoreMenu, scoredRef, useRecentScores } from './owner-score.tsx';
 import type { ScopeSearch } from './repo-filter.ts';
 import { Scoped } from './repo-scope.tsx';
 import { useRecentRubricFailures } from './score-breakdown.tsx';
@@ -66,12 +66,12 @@ const Author = ({ task: { author, authorGroup } }: { task: Task }): ReactNode =>
   );
 };
 
-// A task's row: its button opens it, and takes the focus when the task was the one left for the list.
+// A task's row, `mine` its last cell: its button opens it, and takes the focus when the task was the one left for the list.
 const taskRow = (
-  client: Api,
   task: Task,
   open: (key: string) => void,
   left: string | null,
+  mine: ReactNode,
 ): [string, ...ReactNode[]] => {
   const key = taskKey(task);
   const hours = hoursToMerge(task);
@@ -103,7 +103,7 @@ const taskRow = (
     String(roundsOf(task)),
     tokensText(tokensOf(task)),
     <When time={task.start} />,
-    <OwnerScoreMenu client={client} task={task} />,
+    mine,
   ];
 };
 
@@ -121,6 +121,11 @@ const TaskList = ({
 }): ReactNode => {
   // The task left for the list shows, so its button takes the focus back.
   const leftAt = listed.findIndex((task) => taskKey(task) === left);
+  const scores = useRecentScores(client);
+  const mineOf = (task: Task): ReactNode => {
+    const ref = scoredRef(task);
+    return ref === null ? null : <OwnerScoreMenu client={client} task={ref} scores={scores} />;
+  };
   return (
     <ShowAll items={listed} count={Math.max(FIRST, leftAt + 1)}>
       {(first) => (
@@ -139,7 +144,7 @@ const TaskList = ({
           ]}
           numbers={['score', 'to_merge', 'rounds', 'tokens']}
           empty={text('ui.empty')}
-          rows={first.map((task) => taskRow(client, task, open, left))}
+          rows={first.map((task) => taskRow(task, open, left, mineOf(task)))}
         />
       )}
     </ShowAll>

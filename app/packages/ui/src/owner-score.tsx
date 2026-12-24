@@ -52,39 +52,65 @@ const Why = ({
   </>
 );
 
-// The verdicts, each kept on its tap, then the reasons and the note to it, kept with Save.
-const Form = ({ client, task, mine }: { client: Api; task: string; mine: Mine | undefined }): ReactNode => {
+// The verdicts, each kept on its tap.
+const Verdicts = ({
+  task,
+  verdict,
+  sending,
+  send,
+}: {
+  task: string;
+  verdict: OwnerVerdict | undefined;
+  sending: OwnerVerdict | undefined;
+  send: (verdict: OwnerVerdict) => void;
+}): ReactNode => (
+  <Group gap="xs" role="group" aria-label={text('ui.owner-score.of', { task })}>
+    {OwnerVerdict.options.map((one) => (
+      <Button
+        key={one}
+        size="xs"
+        variant={one === verdict ? 'filled' : 'default'}
+        aria-pressed={one === verdict}
+        loading={one === sending}
+        onClick={() => send(one)}
+      >
+        {text('ui.owner-score.verdict', { verdict: one })}
+      </Button>
+    ))}
+  </Group>
+);
+
+type FormProps = { client: Api; task: string; mine: Mine | undefined; kept: (mine: Mine) => void };
+
+// The verdicts, then the reasons and the note to the one given, kept with Save.
+const Form = ({ client, task, mine, kept }: FormProps): ReactNode => {
   const queries = useQueryClient();
   const [verdict, setVerdict] = useState(mine?.verdict);
   const [reasons, setReasons] = useState<readonly OwnerReason[]>(mine?.reasons ?? []);
   const [note, setNote] = useState(mine?.note ?? '');
   const keep = useRequest(async (next: OwnerVerdict) => {
-    accepted(await client.POST('/api/score/mine', { body: { task, verdict: next, reasons: [...reasons], note } }));
+    const body = { task, verdict: next, reasons: [...reasons], note };
+    accepted(await client.POST('/api/score/mine', { body }));
     setVerdict(next);
+    kept(body);
     void queries.invalidateQueries({ queryKey: ['scores'] });
     return text('ui.owner-score.kept');
   });
   // One at a time, as the newest row counts: two at once could land in the other order.
   const send = (next: OwnerVerdict): void => void (keep.sending || keep.send(next));
+  // Saved no longer holds once a reason or the note changes.
+  const change =
+    <T,>(set: (value: T) => void) =>
+    (value: T): void => {
+      keep.reset();
+      set(value);
+    };
   return (
     <Stack gap="xs" align="flex-start">
-      <Group gap="xs" role="group" aria-label={text('ui.owner-score.of', { task })}>
-        {OwnerVerdict.options.map((one) => (
-          <Button
-            key={one}
-            size="xs"
-            variant={one === verdict ? 'filled' : 'default'}
-            aria-pressed={one === verdict}
-            loading={keep.sending && keep.variables === one}
-            onClick={() => send(one)}
-          >
-            {text('ui.owner-score.verdict', { verdict: one })}
-          </Button>
-        ))}
-      </Group>
+      <Verdicts task={task} verdict={verdict} sending={keep.sending ? keep.variables : undefined} send={send} />
       {verdict !== undefined && (
         <>
-          <Why reasons={reasons} note={note} setReasons={setReasons} setNote={setNote} />
+          <Why reasons={reasons} note={note} setReasons={change(setReasons)} setNote={change(setNote)} />
           <Button size="xs" variant="default" loading={keep.sending} onClick={() => send(verdict)}>
             {text('ui.owner-score.save')}
           </Button>
@@ -96,19 +122,26 @@ const Form = ({ client, task, mine }: { client: Api; task: string; mine: Mine | 
   );
 };
 
-// A finished task as the owner scores it: its issue, else its pull request; null for another task.
-const scoredRef = (task: Task): string | null => {
+/** A finished task as the owner scores it: its issue, else its pull request; null for another task. */
+export const scoredRef = (task: Task): string | null => {
   const target = task.issue ?? task.pr;
   return target === null || task.outcome === null || endedInQueue(task) ? null : `${task.repo}#${String(target)}`;
 };
 
-/** The owner's own score of a finished task behind one button, which names the verdict once given; nothing for another task. */
-export const OwnerScoreMenu = ({ client, task }: { client: Api; task: Task }): ReactNode => {
-  const scores = useRecentScores(client);
-  const ref = scoredRef(task);
-  if (ref === null) return null;
-  const names = new Set([task.issue, task.pr].map((number) => `${task.repo}#${String(number)}`.toLowerCase()));
-  const find = (mine: Mine[]): Mine | undefined => mine.find((one) => names.has(one.task.toLowerCase()));
+/** The owner's own score of the finished task `task` (scoredRef) behind one button, which names the verdict once given. */
+export const OwnerScoreMenu = ({
+  client,
+  task,
+  scores,
+}: {
+  client: Api;
+  task: string;
+  scores: ReturnType<typeof useRecentScores>;
+}): ReactNode => {
+  // The score just kept: a form opened again before the next read arrives must not start from the one before.
+  const [last, setLast] = useState<Mine | null>(null);
+  const find = (mine: Mine[]): Mine | undefined =>
+    last ?? mine.find((one) => one.task.toLowerCase() === task.toLowerCase());
   const verdict = find(dataOf(scores.answered)?.mine ?? [])?.verdict;
   const open = text('ui.owner-score.open');
   const given = verdict === undefined ? null : text('ui.owner-score.verdict', { verdict });
@@ -120,28 +153,30 @@ export const OwnerScoreMenu = ({ client, task }: { client: Api; task: Task }): R
         </Button>
       </Popover.Target>
       <Popover.Dropdown>
-        <Shown {...scores}>{({ mine }) => <Form client={client} task={ref} mine={find(mine)} />}</Shown>
+        <Shown {...scores}>{({ mine }) => <Form client={client} task={task} mine={find(mine)} kept={setLast} />}</Shown>
       </Popover.Dropdown>
     </Popover>
   );
 };
 
-/** On a judge's failed row: a button that keeps the owner's verdict that the judge was wrong, or that they said so. */
-export const JudgeWrong = ({ client, run }: { client: Api; run: RubricScores['failed'][number] }): ReactNode => {
+const WrongButton = ({ client, job, scorer }: { client: Api; job: string; scorer: string }): ReactNode => {
   const queries = useQueryClient();
-  const { job, scorer } = run;
-  const wrong = useRequest(async (body: { job: string; scorer: string }) => {
-    accepted(await client.POST('/api/score/wrong', { body }));
+  const wrong = useRequest(async () => {
+    accepted(await client.POST('/api/score/wrong', { body: { job, scorer } }));
     await queries.invalidateQueries({ queryKey: ['scores'] });
   });
-  if (run.wrong) return text('ui.owner-score.was-wrong');
-  if (!run.judged || job === null) return null;
   return (
     <Stack gap="xs" align="flex-start">
-      <Button size="xs" variant="default" loading={wrong.sending} onClick={() => void wrong.send({ job, scorer })}>
+      <Button size="xs" variant="default" loading={wrong.sending} onClick={() => void wrong.send()}>
         {text('ui.owner-score.wrong')}
       </Button>
       <SentAnswer failed={wrong.error} />
     </Stack>
   );
+};
+
+/** A failed row's action: a button that keeps the owner's verdict that the judge was wrong, or that they said so; null where no judge graded it. */
+export const judgeWrong = (client: Api, { job, scorer, judged, wrong }: RubricScores['failed'][number]): ReactNode => {
+  if (wrong) return text('ui.owner-score.was-wrong');
+  return judged && job !== null ? <WrongButton client={client} job={job} scorer={scorer} /> : null;
 };

@@ -66,6 +66,14 @@ test('owner scores: a task the owner scored is no longer unscored, also by its p
   assert.deepEqual(tasks.map((t: { task: string }) => t.task), [2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `acme/app#${n}`));
 });
 
+test('owner scores: an issue keeps its score where another task\'s merge request has its number', () => {
+  const m = machine();
+  const file = join(m.env.XDG_STATE_HOME, 'cedarloom', 'watcher', 'tasks.jsonl');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('"pr":101', '"pr":5'));
+  assert.equal(score(m, 'acme/app#5', 'bad').task, 'acme/app#5');
+  assert.deepEqual(scoreReport({ env: m.env, ...REPORT }).mine.map((s) => s.task), ['acme/app#5']);
+});
+
 test('owner scores: a try has the owner\'s score from 0 to 1, or none', () => {
   const m = machine(), trial = '20261211090000000-0a1b2c3d';
   assert.equal(ownerTryScore(trial, m.env), null);

@@ -15,7 +15,7 @@ import { Empty, Listing } from './listing.tsx';
 import { dataOf, Failed, failureOf, focused, useAnswer } from './load.tsx';
 import { language, text } from './message.ts';
 import type { components } from './openapi.d.ts';
-import { OwnerScoreMenu } from './owner-score.tsx';
+import { OwnerScoreMenu, scoredRef, useRecentScores } from './owner-score.tsx';
 import { PullLink } from './pull-link.tsx';
 import { ScoreBreakdown } from './score-breakdown.tsx';
 import { taskGithubLinks } from './score-parts.ts';
@@ -263,6 +263,7 @@ type Detail = {
 
 // The actions on a task's page: adding an issue to a bench suite, scoring an issue or pull request, and the owner's own score.
 const TaskActions = ({ task, client }: { task: Task; client: Api }): ReactNode => {
+  const scores = useRecentScores(client);
   const target = task.issue ?? task.pr;
   if (target === null) return null;
   const ref = `${task.repo}#${String(target)}`;
@@ -270,7 +271,7 @@ const TaskActions = ({ task, client }: { task: Task; client: Api }): ReactNode =
     <Group align="flex-start">
       {task.issue !== null && <AddToBench client={client} issue={`${task.repo}#${String(task.issue)}`} />}
       <ScoreTask key={ref} client={client} task={ref} />
-      <OwnerScoreMenu key={`mine ${ref}`} client={client} task={task} />
+      {scoredRef(task) !== null && <OwnerScoreMenu key={`mine ${ref}`} client={client} task={ref} scores={scores} />}
     </Group>
   );
 };

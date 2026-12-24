@@ -31,7 +31,7 @@ export type OwnerScore = z.infer<typeof OwnerScore>;
 /** A judge's row the owner calls wrong, as `cedarloom score --wrong <scorer> --job <job>` takes it. */
 export const JudgeWrong = z.strictObject({
   job: z.string().regex(/^(?!--)\S+$/),
-  scorer: z.string().regex(/^(?!--)\S+$/),
+  scorer: z.string().regex(/^(?!--).*\S/),
 });
 export type JudgeWrong = z.infer<typeof JudgeWrong>;
 

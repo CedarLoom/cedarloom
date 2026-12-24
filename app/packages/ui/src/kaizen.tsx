@@ -11,7 +11,7 @@ import { Empty, Listing } from './listing.tsx';
 import { dataOf, Load } from './load.tsx';
 import { text } from './message.ts';
 import { Mishaps } from './mishaps.tsx';
-import { JudgeWrong } from './owner-score.tsx';
+import { judgeWrong } from './owner-score.tsx';
 import { ProposalsView } from './proposals.tsx';
 import type { components } from './openapi.d.ts';
 import { RateChart } from './rate-chart.tsx';
@@ -87,7 +87,7 @@ const FailedRuns = ({ client, failed }: { client: Api; failed: Scores['failed'] 
       run.label,
       numberText(run.score),
       run.reason,
-      <JudgeWrong client={client} run={run} />,
+      judgeWrong(client, run),
     ])}
   />
 );

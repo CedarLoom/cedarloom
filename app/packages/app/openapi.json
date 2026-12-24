@@ -20248,7 +20248,7 @@
                 "type": "object",
                 "properties": {
                   "job": { "type": "string", "pattern": "^(?!--)\\S+$" },
-                  "scorer": { "type": "string", "pattern": "^(?!--)\\S+$" }
+                  "scorer": { "type": "string", "pattern": "^(?!--).*\\S" }
                 },
                 "required": ["job", "scorer"],
                 "additionalProperties": false

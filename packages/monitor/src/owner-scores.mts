@@ -40,15 +40,24 @@ export function taskNames(events: Event[]): (repo: string, issue: number | null,
   };
 }
 
+// The name of the task a bare number stands for: the issue of that number, else the pull request, as some forges number the two apart.
+function numberNames(events: Event[]): (repo: string, n: number) => string {
+  const nameOf = taskNames(events);
+  const issues = new Set(events.map((e) => `${e.repo.toLowerCase()}#${e.issue}`));
+  return (repo, n) => (issues.has(`${repo.toLowerCase()}#${n}`) ? nameOf(repo, n, null)! : nameOf(repo, null, n)!);
+}
+
 export const checkKey = (job: string | null, scorer: string) => `${job}\0${scorer}`;
 
 // The owner's newest score of each task, by its name of taskNames, and newest verdict of each check, by checkKey.
-export function ownerScores(env: Env, nameOf: ReturnType<typeof taskNames>): { tasks: Map<string, TaskScore>; checks: Map<string, boolean> } {
+export function ownerScores(env: Env, events: Event[]): { tasks: Map<string, TaskScore>; checks: Map<string, boolean> } {
+  const nameOf = numberNames(events);
   const tasks = new Map<string, TaskScore>(), checks = new Map<string, boolean>();
   for (const row of rowsOf(env, 'owner-scores.jsonl') as Row[]) {
     if ('task' in row) {
       const [repo = '', n] = row.task.split('#');
-      tasks.set(nameOf(repo, null, Number(n))!, row);
+      const name = nameOf(repo, Number(n));
+      tasks.set(name, { ...row, task: `${repo}#${name.split('#')[1]}` });
     } else if ('job' in row) checks.set(checkKey(row.job, row.scorer), row.passed);
   }
   return { tasks, checks };
@@ -72,7 +81,7 @@ function finished(ref: string): string {
   const [, repo, n] = /^([^#\s]+\/[^#\s]+)#([1-9]\d{0,9})$/.exec(ref) ?? [];
   if (!repo || !n) throw new Error(`not a task as owner/repo#number: ${ref}`);
   const events = read(join(stateFolder(), 'watcher', 'tasks.jsonl'));
-  const nameOf = taskNames(events), name = nameOf(repo, null, Number(n))!;
+  const nameOf = taskNames(events), name = numberNames(events)(repo, Number(n));
   const found = events.find((e) => (e.event === 'ended' || e.event === 'closed') && nameOf(e.repo, e.issue, e.pr) === name);
   if (!found) throw new Error(`${ref}: no finished task of the watcher`);
   return `${found.repo}#${name.split('#')[1]}`;

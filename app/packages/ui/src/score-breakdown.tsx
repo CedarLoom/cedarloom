@@ -6,7 +6,7 @@ import { Listing } from './listing.tsx';
 import { dataOf } from './load.tsx';
 import { language, text } from './message.ts';
 import type { components } from './openapi.d.ts';
-import { JudgeWrong, useRecentScores } from './owner-score.tsx';
+import { judgeWrong, useRecentScores } from './owner-score.tsx';
 import { type ScorePart, type ScoreReason, scorePartsOf } from './score-parts.ts';
 import { Section } from './section.tsx';
 import { durationText, numberText, timeText, tokensText } from './task-format.ts';
@@ -114,7 +114,7 @@ export const RubricFailureTable = ({
           run.label,
           numberText(run.score),
           run.reason,
-          <JudgeWrong client={client} run={run} />,
+          judgeWrong(client, run),
         ])}
       />
     </Section>
