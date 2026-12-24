@@ -31,7 +31,10 @@ export const OwnerHeader = ({
     <div className="owner-header">
       <button type="button" className="owner-fold" aria-expanded={open} onClick={onToggle}>
         <ChevronRight className="owner-chevron" size={14} aria-hidden />
-        <span className="owner-name">{owner}</span> <span className="owner-count">{String(count)}</span>
+        <span className="owner-name" title={owner}>
+          {owner}
+        </span>{' '}
+        <span className="owner-count">{String(count)}</span>
       </button>
       <a
         href={ownerPage(owner)}
@@ -98,7 +101,9 @@ export const OwnerRepoList = ({
                 {repos.map(({ repo, count: repoCount }) => (
                   <li key={repo}>
                     <a href={pageOf(repo, null)} target="_blank" rel="noreferrer" className="rail-link">
-                      <span className="owner-repo-name">{shortRepoOf(repo)}</span>{' '}
+                      <span className="owner-repo-name" title={repo}>
+                        {shortRepoOf(repo)}
+                      </span>{' '}
                       <span className="owner-count">{String(repoCount)}</span>
                     </a>
                   </li>

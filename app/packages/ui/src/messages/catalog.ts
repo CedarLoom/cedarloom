@@ -57,6 +57,8 @@ export const MESSAGE_IDS = [
   'ui.attention.choices',
   'ui.attention.details',
   'ui.attention.group',
+  'ui.attention.health-detail',
+  'ui.attention.health-title',
   'ui.attention.mark-seen',
   'ui.attention.marked',
   'ui.attention.pick',
@@ -1072,6 +1074,8 @@ export interface MessagePlaceholders {
   'ui.attention.choices': never;
   'ui.attention.details': never;
   'ui.attention.group': 'kind';
+  'ui.attention.health-detail': 'key' | 'threshold' | 'value';
+  'ui.attention.health-title': 'check' | 'key' | 'repo';
   'ui.attention.mark-seen': never;
   'ui.attention.marked': 'state';
   'ui.attention.pick': 'item';

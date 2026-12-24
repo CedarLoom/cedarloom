@@ -6,13 +6,16 @@
   gap: var(--cl-space-lg);
 }
 
+/* Each grid in the rail holds its column to the rail's width: an auto column grows to its longest entry, under the list. */
 .inbox-rail {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--cl-space-lg);
 }
 
 .inbox-groups ul {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   margin: 0;
   padding: 0;
@@ -22,6 +25,11 @@
 .inbox-groups a[aria-current="page"] {
   background: var(--cl-raised);
   box-shadow: inset 2px 0 0 var(--cl-accent);
+}
+
+.inbox-groups a > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .inbox-rows {
