@@ -1,6 +1,6 @@
 # Accounts providers
 
-An accounts provider reads account usage windows and login health for a worker agent (`claude`, `codex`, `antigravity`, `opencode`, `copilot`), picks an account per worker by weekly pace and wraps non-active worker launches without switching the global default login or running a model turn ([decision 0009](../decisions/0009-providers-by-capability.md), [decision 0011](../decisions/0011-extensions.md), [decision 0015](../decisions/0015-app-extension-slots.md)). The watcher, session providers, `cedarloom doctor`, `cedarloom usage` (through the watcher's kept readings), `cedarloom accounts` (a live reading) and reviewer routing use accounts only through `packages/providers/src/accounts/`.
+An accounts provider reads account usage windows and login health for a worker agent (`claude`, `codex`, `antigravity`, `opencode`, `copilot`), picks an account per worker by weekly pace and wraps non-active worker launches without switching the global default login or running a model turn ([decision 0009](../decisions/0009-providers-by-capability.md), [decision 0011](../decisions/0011-extensions.md), [decision 0015](../decisions/0015-app-extension-slots.md)). The watcher, session providers, `cedarloom doctor`, `cedarloom usage`, `cedarloom accounts` (both a live reading) and reviewer routing use accounts only through `packages/providers/src/accounts/`.
 
 ## Built-in provider
 

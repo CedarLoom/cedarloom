@@ -16,19 +16,19 @@ A flow is a template of steps a run follows. `flow.select` rules pick the flow o
 ## A flow or one of its steps
 
 1. Read. `cedarloom flow list --json` lists the flows with their layer. `cedarloom flow show <id> --json` prints a flow's steps and transitions, and a builtin one is the model for a new one. `cedarloom flow catalog --json` lists the skills, scripts, model roles, instruction files and `{{name}}` variables a step may name; an untrusted variable only reaches a worker's text, as data.
-2. Draft it in your scratch folder: a new flow as a copy of the closest builtin one under its own id (lowercase letters, digits and `-`, without `builtin/`), a change from the flow's current file. Builtin flows are read-only: copy one to change it.
+2. Draft it in your scratch folder: a new flow as a copy of the closest builtin one under its own id (lowercase letters, digits and `-`, without a prefix), a change from the flow's current file. A builtin flow and an extension's (`<extension id>/<name>`) are read-only: copy one to change it. Only a user flow may name an extension's skill.
 3. `cedarloom flow preview <file> --scope <user|project> --json` checks it and lists the steps added, removed and changed, and the saved flow's `previousPlanHash`. Fix what it refuses.
 4. Show that change. Save only after the user says yes: `cedarloom flow save <file> --expect <previousPlanHash, none for a new flow> --scope project --json`. A user flow may run a command on the user's machine, so only the user saves one: give them the same command with `--scope user` for their terminal, or the app's Flows page. It prints the saved id, file and planHash, or the command's refusal; a flow changed since that preview is not overwritten: preview it again.
 
 ## A chain
 
-A chain runs two or three builtin or user flows one after another: `{ schemaVersion: 1, id, name, description, chain: [<flow ids>] }`. Draft it as a flow, check it with `cedarloom flow validate <file> --scope user --json`, and show it. It lives in the user folder alone, so the user saves it: give them `cedarloom flow save <file> --expect <planHash of flow show, none for a new chain> --scope user`, or the app's Flows page.
+A chain runs two or three builtin, extension or user flows one after another: `{ schemaVersion: 1, id, name, description, chain: [<flow ids>] }`. Draft it as a flow, check it with `cedarloom flow validate <file> --scope user --json`, and show it. It lives in the user folder alone, so the user saves it: give them `cedarloom flow save <file> --expect <planHash of flow show, none for a new chain> --scope user`, or the app's Flows page.
 
 Before the delete of a flow or chain, show the user the `usedBy` of `cedarloom flow show <id> --json`.
 
 ## A rule
 
-1. `cedarloom config show --json` lists the rules in `flow.select`, each with its layer. A rule is `{ when: { risk?, labels?, paths?, repo? }, template, step? }`, and the first match wins, a later layer's first. A run follows a builtin, user or project flow, and a project rule picks among them. A project flow, in the repository's `.cedarloom/flows`, never replaces a builtin or user flow of its id, and can only add or tighten steps: the gates of the config and the watcher's points hold it, so a loosening one is refused at the pick and the start.
+1. `cedarloom config show --json` lists the rules in `flow.select`, each with its layer. A rule is `{ when: { risk?, labels?, paths?, repo? }, template, step? }`, and the first match wins, a later layer's first. A run follows a builtin, extension, user or project flow, and a project rule picks among them, but no extension's. A project flow, in the repository's `.cedarloom/flows`, never replaces a builtin or user flow of its id, and can only add or tighten steps: the gates of the config and the watcher's points hold it, so a loosening one is refused at the pick and the start.
 2. Draft the scope's whole list in your scratch folder: that layer's rules with the change.
 3. Show it. Save only after the user says yes: `cedarloom config set --scope <user|owner|local|project> flow.select "$(cat <file>)"`, the file holding the list as JSON, then show the merged rules with `cedarloom config show --json` (`flow.select`). A refusal writes nothing. An empty list `[]` clears the scope's rules. A project rule only tightens.
 

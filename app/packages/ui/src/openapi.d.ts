@@ -5625,59 +5625,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/usage': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Usage'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/accounts': {
     parameters: {
       query?: never;
@@ -9799,43 +9746,13 @@ export interface components {
       }[];
       cut: boolean;
     };
-    UsageInput: {
-      agents: {
-        agent: string;
-        /** Format: date-time */
-        readAt: string;
-        accounts: {
-          account: number;
-          fiveHour: {
-            pct: number;
-            resetsAt: string | null;
-          };
-          sevenDay: {
-            pct: number;
-            resetsAt: string | null;
-          };
-          lines: {
-            fiveHour: number;
-            weekly: number;
-          };
-        }[];
-      }[];
-      past: {
-        agent: string;
-        /** Format: date-time */
-        at: string;
-        fiveHour: {
-          account: number;
-          pct: number;
-        }[];
-      }[];
-    };
     AccountsInput: {
       agents: {
         agent: string;
         provider: string;
         reader: string;
         vendor: string | null;
+        listed: boolean;
         /** @enum {string} */
         state: 'read' | 'unknown';
         why?: string;
@@ -9856,6 +9773,11 @@ export interface components {
             pct: number;
             resetsAt: string | null;
           } | null;
+          others: {
+            pct: number;
+            resetsAt: string | null;
+            minutes: number;
+          }[];
           models: {
             [key: string]: {
               fiveHour: {
@@ -9866,6 +9788,11 @@ export interface components {
                 pct: number;
                 resetsAt: string | null;
               } | null;
+              others: {
+                pct: number;
+                resetsAt: string | null;
+                minutes: number;
+              }[];
               group: string | null;
             };
           };
@@ -9875,6 +9802,15 @@ export interface components {
             /** @enum {string} */
             from: 'account' | 'user' | 'default';
           };
+        }[];
+      }[];
+      past: {
+        agent: string;
+        /** Format: date-time */
+        at: string;
+        fiveHour: {
+          account: number;
+          pct: number;
         }[];
       }[];
     };
@@ -10695,7 +10631,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            layer: 'builtin' | 'user' | 'project';
+            layer: 'builtin' | 'extension' | 'user' | 'project';
             file: string;
             planHash: string;
             steps: {
@@ -10706,7 +10642,7 @@ export interface components {
         | {
             id: string;
             /** @enum {string} */
-            layer: 'builtin' | 'user' | 'project';
+            layer: 'builtin' | 'extension' | 'user' | 'project';
             file: string;
             error: string;
           }
@@ -10733,7 +10669,7 @@ export interface components {
       skills: {
         name: string;
         /** @enum {string} */
-        layer: 'project' | 'user' | 'external' | 'core';
+        layer: 'project' | 'user' | 'external' | 'extension' | 'core';
       }[];
       scripts: {
         id: string;
@@ -10745,7 +10681,7 @@ export interface components {
       instructions: {
         file: string;
         /** @enum {string} */
-        layer: 'builtin' | 'user' | 'project';
+        layer: 'builtin' | 'extension' | 'user' | 'project';
         sha256: string;
       }[];
       variables: {
@@ -10757,7 +10693,7 @@ export interface components {
     FlowShowResultInput: {
       id: string;
       /** @enum {string} */
-      layer: 'builtin' | 'user' | 'project';
+      layer: 'builtin' | 'extension' | 'user' | 'project';
       file: string;
       planHash: string;
       template: {
@@ -10797,7 +10733,7 @@ export interface components {
             step: string;
             skill: string;
             /** @enum {string} */
-            layer: 'project' | 'user' | 'external' | 'core';
+            layer: 'project' | 'user' | 'external' | 'extension' | 'core';
             path: string;
             sha256: string;
           }[]
@@ -10807,7 +10743,7 @@ export interface components {
             step: string;
             file: string;
             /** @enum {string} */
-            layer: 'builtin' | 'user' | 'project';
+            layer: 'builtin' | 'extension' | 'user' | 'project';
             path: string;
             sha256: string;
           }[]
@@ -14403,43 +14339,13 @@ export interface components {
       }[];
       cut: boolean;
     };
-    Usage: {
-      agents: {
-        agent: string;
-        /** Format: date-time */
-        readAt: string;
-        accounts: {
-          account: number;
-          fiveHour: {
-            pct: number;
-            resetsAt: string | null;
-          };
-          sevenDay: {
-            pct: number;
-            resetsAt: string | null;
-          };
-          lines: {
-            fiveHour: number;
-            weekly: number;
-          };
-        }[];
-      }[];
-      past: {
-        agent: string;
-        /** Format: date-time */
-        at: string;
-        fiveHour: {
-          account: number;
-          pct: number;
-        }[];
-      }[];
-    };
     Accounts: {
       agents: {
         agent: string;
         provider: string;
         reader: string;
         vendor: string | null;
+        listed: boolean;
         /** @enum {string} */
         state: 'read' | 'unknown';
         why?: string;
@@ -14460,6 +14366,11 @@ export interface components {
             pct: number;
             resetsAt: string | null;
           } | null;
+          others: {
+            pct: number;
+            resetsAt: string | null;
+            minutes: number;
+          }[];
           models: {
             [key: string]: {
               fiveHour: {
@@ -14470,6 +14381,11 @@ export interface components {
                 pct: number;
                 resetsAt: string | null;
               } | null;
+              others: {
+                pct: number;
+                resetsAt: string | null;
+                minutes: number;
+              }[];
               group: string | null;
             };
           };
@@ -14479,6 +14395,15 @@ export interface components {
             /** @enum {string} */
             from: 'account' | 'user' | 'default';
           };
+        }[];
+      }[];
+      past: {
+        agent: string;
+        /** Format: date-time */
+        at: string;
+        fiveHour: {
+          account: number;
+          pct: number;
         }[];
       }[];
     };
@@ -15299,7 +15224,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            layer: 'builtin' | 'user' | 'project';
+            layer: 'builtin' | 'extension' | 'user' | 'project';
             file: string;
             planHash: string;
             steps: {
@@ -15310,7 +15235,7 @@ export interface components {
         | {
             id: string;
             /** @enum {string} */
-            layer: 'builtin' | 'user' | 'project';
+            layer: 'builtin' | 'extension' | 'user' | 'project';
             file: string;
             error: string;
           }
@@ -15337,7 +15262,7 @@ export interface components {
       skills: {
         name: string;
         /** @enum {string} */
-        layer: 'project' | 'user' | 'external' | 'core';
+        layer: 'project' | 'user' | 'external' | 'extension' | 'core';
       }[];
       scripts: {
         id: string;
@@ -15349,7 +15274,7 @@ export interface components {
       instructions: {
         file: string;
         /** @enum {string} */
-        layer: 'builtin' | 'user' | 'project';
+        layer: 'builtin' | 'extension' | 'user' | 'project';
         sha256: string;
       }[];
       variables: {
@@ -15361,7 +15286,7 @@ export interface components {
     FlowShowResult: {
       id: string;
       /** @enum {string} */
-      layer: 'builtin' | 'user' | 'project';
+      layer: 'builtin' | 'extension' | 'user' | 'project';
       file: string;
       planHash: string;
       template: {
@@ -15401,7 +15326,7 @@ export interface components {
             step: string;
             skill: string;
             /** @enum {string} */
-            layer: 'project' | 'user' | 'external' | 'core';
+            layer: 'project' | 'user' | 'external' | 'extension' | 'core';
             path: string;
             sha256: string;
           }[]
@@ -15411,7 +15336,7 @@ export interface components {
             step: string;
             file: string;
             /** @enum {string} */
-            layer: 'builtin' | 'user' | 'project';
+            layer: 'builtin' | 'extension' | 'user' | 'project';
             path: string;
             sha256: string;
           }[]

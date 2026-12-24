@@ -1665,7 +1665,7 @@ msgstr "Usage against the lines"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.meter"
-msgstr "{agent} account {account}: {window, select, fiveHour {5-hour window} other {7-day window}}"
+msgstr "{agent} account {account}: {window, select, fiveHour {5-hour window} sevenDay {7-day window} other {{window} window}}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.value"
@@ -1677,11 +1677,11 @@ msgstr "Account {account}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.window"
-msgstr "{window, select, fiveHour {5h} other {7d}}"
+msgstr "{window, select, fiveHour {5h} sevenDay {7d} other {{window}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.tag"
-msgstr "{tag, select, active {Active} other {At line}}"
+msgstr "{tag, select, active {Active} off {Off} other {At line}}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.resets"
@@ -1689,7 +1689,7 @@ msgstr "{when, select, null {No use in this window} other {Resets {when}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.none"
-msgstr "The watcher has read no usage yet."
+msgstr "No agent of your user config has an account to read."
 
 #. js-lingui-explicit-id
 msgid "ui.usage.chart"
@@ -2404,12 +2404,8 @@ msgid "ui.top.start"
 msgstr "Start"
 
 #. js-lingui-explicit-id
-msgid "ui.top.usage"
-msgstr "{name} 5h {five} · 7d {week}"
-
-#. js-lingui-explicit-id
 msgid "ui.top.free"
-msgstr "{name} {until, select, no {OK} near {near limit} limited {limited} other {limited until {until}}}"
+msgstr "{name} {until, select, no {OK} near {near limit} limited {limited} keys {pays per use} unknown {has no usage reading} other {limited until {until}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.top.bell"
@@ -2869,7 +2865,7 @@ msgstr "Invalid"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.layer"
-msgstr "{layer, select, builtin {Built-in} user {User} project {Project} other {{layer}}}"
+msgstr "{layer, select, builtin {Built-in} extension {Extension} user {User} project {Project} other {{layer}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.tab"
@@ -3041,7 +3037,7 @@ msgstr "Step and flow settings"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.readonly"
-msgstr "Built-in flows are read-only."
+msgstr "Built-in flows and those of extensions are read-only."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.remove-step"
@@ -4362,6 +4358,14 @@ msgstr "Not known"
 #. js-lingui-explicit-id
 msgid "ui.pull.tile"
 msgstr "{tile, select, follow_ups {Follow-ups} cost {Cost so far (estimate)} cost_running {Without the worker running now} score {Score} score_open {Given once it is merged or closed} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.no-windows"
+msgstr "{why, select, api_key {API key: pays per use, without a usage limit} no_credentials {Not signed in, so there is no usage to read} relogin_required {Needs a new sign-in before its usage can be read} other {Gives no usage reading}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.read"
+msgstr "Read {when}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.health-title"

@@ -1694,7 +1694,7 @@
     "ui.flows.edit.preview": ["Preview & save"],
     "ui.flows.edit.preview-title": ["Preview flow changes"],
     "ui.flows.edit.program": ["Program"],
-    "ui.flows.edit.readonly": ["Built-in flows are read-only."],
+    "ui.flows.edit.readonly": ["Built-in flows and those of extensions are read-only."],
     "ui.flows.edit.reload": ["Reload"],
     "ui.flows.edit.remove-argument": ["Remove argument ", ["n"]],
     "ui.flows.edit.remove-branch": ["Remove branch ", ["n"]],
@@ -1746,7 +1746,17 @@
     "ui.flows.kind.script": ["Script"],
     "ui.flows.kind.skill": ["Skill"],
     "ui.flows.layer": [
-      ["layer", "select", { "builtin": ["Built-in"], "user": ["User"], "project": ["Project"], "other": [["layer"]] }]
+      [
+        "layer",
+        "select",
+        {
+          "builtin": ["Built-in"],
+          "extension": ["Extension"],
+          "user": ["User"],
+          "project": ["Project"],
+          "other": [["layer"]]
+        }
+      ]
     ],
     "ui.flows.list-label": ["Flows"],
     "ui.flows.local": ["local"],
@@ -3673,11 +3683,17 @@
       [
         "until",
         "select",
-        { "no": ["OK"], "near": ["near limit"], "limited": ["limited"], "other": ["limited until ", ["until"]] }
+        {
+          "no": ["OK"],
+          "near": ["near limit"],
+          "limited": ["limited"],
+          "keys": ["pays per use"],
+          "unknown": ["has no usage reading"],
+          "other": ["limited until ", ["until"]]
+        }
       ]
     ],
     "ui.top.start": ["Start"],
-    "ui.top.usage": [["name"], " 5h ", ["five"], " · 7d ", ["week"]],
     "ui.top.watcher": [
       [
         "light",
@@ -4065,10 +4081,27 @@
       " account ",
       ["account"],
       ": ",
-      ["window", "select", { "fiveHour": ["5-hour window"], "other": ["7-day window"] }]
+      [
+        "window",
+        "select",
+        { "fiveHour": ["5-hour window"], "sevenDay": ["7-day window"], "other": [["window"], " window"] }
+      ]
     ],
     "ui.usage.no-repo": ["No repository"],
-    "ui.usage.none": ["The watcher has read no usage yet."],
+    "ui.usage.no-windows": [
+      [
+        "why",
+        "select",
+        {
+          "api_key": ["API key: pays per use, without a usage limit"],
+          "no_credentials": ["Not signed in, so there is no usage to read"],
+          "relogin_required": ["Needs a new sign-in before its usage can be read"],
+          "other": ["Gives no usage reading"]
+        }
+      ]
+    ],
+    "ui.usage.none": ["No agent of your user config has an account to read."],
+    "ui.usage.read": ["Read ", ["when"]],
     "ui.usage.resets": [["when", "select", { "null": ["No use in this window"], "other": ["Resets ", ["when"]] }]],
     "ui.usage.section": [
       [
@@ -4099,7 +4132,7 @@
       "."
     ],
     "ui.usage.switch": ["Show usage as"],
-    "ui.usage.tag": [["tag", "select", { "active": ["Active"], "other": ["At line"] }]],
+    "ui.usage.tag": [["tag", "select", { "active": ["Active"], "off": ["Off"], "other": ["At line"] }]],
     "ui.usage.tile": [
       [
         "tile",
@@ -4118,7 +4151,7 @@
     "ui.usage.title": ["Usage against the lines"],
     "ui.usage.unknown": ["unknown"],
     "ui.usage.value": [["use"], ", new work stops at ", ["line"]],
-    "ui.usage.window": [["window", "select", { "fiveHour": ["5h"], "other": ["7d"] }]],
+    "ui.usage.window": [["window", "select", { "fiveHour": ["5h"], "sevenDay": ["7d"], "other": [["window"]] }]],
     "ui.view": [
       [
         "view",

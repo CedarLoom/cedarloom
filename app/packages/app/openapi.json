@@ -5348,7 +5348,7 @@
           "mode": { "anyOf": [{ "type": "string", "enum": ["replay", "flow"] }, { "type": "null" }] },
           "flow": {
             "anyOf": [
-              { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               { "type": "null" }
             ]
           },
@@ -6530,102 +6530,6 @@
         "required": ["lines", "cut"],
         "additionalProperties": false
       },
-      "UsageInput": {
-        "type": "object",
-        "properties": {
-          "agents": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "agent": { "type": "string" },
-                "readAt": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
-                "accounts": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "account": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                      "fiveHour": {
-                        "type": "object",
-                        "properties": {
-                          "pct": { "type": "number", "minimum": 0 },
-                          "resetsAt": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              { "type": "null" }
-                            ]
-                          }
-                        },
-                        "required": ["pct", "resetsAt"]
-                      },
-                      "sevenDay": {
-                        "type": "object",
-                        "properties": {
-                          "pct": { "type": "number", "minimum": 0 },
-                          "resetsAt": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              { "type": "null" }
-                            ]
-                          }
-                        },
-                        "required": ["pct", "resetsAt"]
-                      },
-                      "lines": {
-                        "type": "object",
-                        "properties": { "fiveHour": { "type": "number" }, "weekly": { "type": "number" } },
-                        "required": ["fiveHour", "weekly"]
-                      }
-                    },
-                    "required": ["account", "fiveHour", "sevenDay", "lines"]
-                  }
-                }
-              },
-              "required": ["agent", "readAt", "accounts"]
-            }
-          },
-          "past": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "agent": { "type": "string" },
-                "at": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
-                "fiveHour": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "account": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                      "pct": { "type": "number", "minimum": 0 }
-                    },
-                    "required": ["account", "pct"]
-                  }
-                }
-              },
-              "required": ["agent", "at", "fiveHour"]
-            }
-          }
-        },
-        "required": ["agents", "past"]
-      },
       "AccountsInput": {
         "type": "object",
         "properties": {
@@ -6638,6 +6542,7 @@
                 "provider": { "type": "string" },
                 "reader": { "type": "string" },
                 "vendor": { "type": ["string", "null"] },
+                "listed": { "type": "boolean" },
                 "state": { "type": "string", "enum": ["read", "unknown"] },
                 "why": { "type": "string" },
                 "accounts": {
@@ -6705,6 +6610,27 @@
                           { "type": "null" }
                         ]
                       },
+                      "others": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "pct": { "type": "number", "minimum": 0 },
+                            "resetsAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                { "type": "null" }
+                              ]
+                            },
+                            "minutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+                          },
+                          "required": ["pct", "resetsAt", "minutes"]
+                        }
+                      },
                       "models": {
                         "type": "object",
                         "propertyNames": { "type": "string" },
@@ -6755,9 +6681,30 @@
                                 { "type": "null" }
                               ]
                             },
+                            "others": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "pct": { "type": "number", "minimum": 0 },
+                                  "resetsAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "minutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+                                },
+                                "required": ["pct", "resetsAt", "minutes"]
+                              }
+                            },
                             "group": { "type": ["string", "null"] }
                           },
-                          "required": ["fiveHour", "sevenDay", "group"]
+                          "required": ["fiveHour", "sevenDay", "others", "group"]
                         }
                       },
                       "lines": {
@@ -6780,17 +6727,44 @@
                       "readAt",
                       "fiveHour",
                       "sevenDay",
+                      "others",
                       "models",
                       "lines"
                     ]
                   }
                 }
               },
-              "required": ["agent", "provider", "reader", "vendor", "state", "accounts"]
+              "required": ["agent", "provider", "reader", "vendor", "listed", "state", "accounts"]
+            }
+          },
+          "past": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string" },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "fiveHour": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "account": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                      "pct": { "type": "number", "minimum": 0 }
+                    },
+                    "required": ["account", "pct"]
+                  }
+                }
+              },
+              "required": ["agent", "at", "fiveHour"]
             }
           }
         },
-        "required": ["agents"]
+        "required": ["agents", "past"]
       },
       "WatcherRunsInput": {
         "type": "object",
@@ -8091,7 +8065,7 @@
         "properties": {
           "enabled": { "type": "boolean" },
           "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
-          "flow": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "flow": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
           "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
           "at": {
             "type": "string",
@@ -8232,7 +8206,10 @@
             "properties": {
               "enabled": { "type": "boolean" },
               "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
-              "flow": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "flow": {
+                "type": "string",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+              },
               "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               "at": {
                 "type": "string",
@@ -8296,7 +8273,10 @@
             "properties": {
               "scope": { "type": "string", "enum": ["user", "owner", "local"] },
               "enabled": { "type": "boolean" },
-              "flow": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "flow": {
+                "type": "string",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+              },
               "activeHours": {
                 "type": "string",
                 "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$"
@@ -8393,9 +8373,12 @@
                 {
                   "type": "object",
                   "properties": {
-                    "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                    },
                     "name": { "type": "string" },
-                    "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
                     "file": { "type": "string" },
                     "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
                     "steps": {
@@ -8413,7 +8396,7 @@
                   "type": "object",
                   "properties": {
                     "id": { "type": "string" },
-                    "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
                     "file": { "type": "string" },
                     "error": { "type": "string" }
                   },
@@ -8429,7 +8412,10 @@
                 {
                   "type": "object",
                   "properties": {
-                    "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                    },
                     "name": { "type": "string" },
                     "layer": { "type": "string", "enum": ["builtin", "user"] },
                     "file": { "type": "string" },
@@ -8437,7 +8423,10 @@
                       "minItems": 2,
                       "maxItems": 3,
                       "type": "array",
-                      "items": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" }
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                      }
                     }
                   },
                   "required": ["id", "name", "layer", "file", "chain"]
@@ -8466,8 +8455,11 @@
             "items": {
               "type": "object",
               "properties": {
-                "name": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
-                "layer": { "type": "string", "enum": ["project", "user", "external", "core"] }
+                "name": {
+                  "type": "string",
+                  "pattern": "^(?:(?!builtin\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z0-9]+(?:-[a-z0-9]+)*$"
+                },
+                "layer": { "type": "string", "enum": ["project", "user", "external", "extension", "core"] }
               },
               "required": ["name", "layer"]
             }
@@ -8491,7 +8483,7 @@
               "type": "object",
               "properties": {
                 "file": { "type": "string" },
-                "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
                 "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
               },
               "required": ["file", "layer", "sha256"]
@@ -8514,15 +8506,18 @@
       "FlowShowResultInput": {
         "type": "object",
         "properties": {
-          "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
-          "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+          "id": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
           "file": { "type": "string" },
           "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
           "template": {
             "type": "object",
             "properties": {
               "schemaVersion": { "type": "number", "const": 1 },
-              "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "id": {
+                "type": "string",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+              },
               "name": { "type": "string" },
               "description": { "type": "string" },
               "entry": { "type": "string" },
@@ -8577,7 +8572,7 @@
                   "properties": {
                     "step": { "type": "string" },
                     "skill": { "type": "string" },
-                    "layer": { "type": "string", "enum": ["project", "user", "external", "core"] },
+                    "layer": { "type": "string", "enum": ["project", "user", "external", "extension", "core"] },
                     "path": { "type": "string" },
                     "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
                   },
@@ -8596,7 +8591,7 @@
                   "properties": {
                     "step": { "type": "string" },
                     "file": { "type": "string" },
-                    "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
                     "path": { "type": "string" },
                     "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
                   },
@@ -8740,7 +8735,7 @@
       "FlowChainShowInput": {
         "type": "object",
         "properties": {
-          "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "id": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
           "layer": { "type": "string", "enum": ["builtin", "user"] },
           "file": { "type": "string" },
           "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
@@ -8748,14 +8743,20 @@
             "type": "object",
             "properties": {
               "schemaVersion": { "type": "number", "const": 1 },
-              "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "id": {
+                "type": "string",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+              },
               "name": { "type": "string" },
               "description": { "type": "string" },
               "chain": {
                 "minItems": 2,
                 "maxItems": 3,
                 "type": "array",
-                "items": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" }
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                }
               }
             },
             "required": ["schemaVersion", "id", "name", "description", "chain"],
@@ -14577,7 +14578,7 @@
           "mode": { "anyOf": [{ "type": "string", "enum": ["replay", "flow"] }, { "type": "null" }] },
           "flow": {
             "anyOf": [
-              { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               { "type": "null" }
             ]
           },
@@ -15792,110 +15793,6 @@
         "required": ["lines", "cut"],
         "additionalProperties": false
       },
-      "Usage": {
-        "type": "object",
-        "properties": {
-          "agents": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "agent": { "type": "string" },
-                "readAt": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
-                "accounts": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "account": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                      "fiveHour": {
-                        "type": "object",
-                        "properties": {
-                          "pct": { "type": "number", "minimum": 0 },
-                          "resetsAt": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              { "type": "null" }
-                            ]
-                          }
-                        },
-                        "required": ["pct", "resetsAt"],
-                        "additionalProperties": false
-                      },
-                      "sevenDay": {
-                        "type": "object",
-                        "properties": {
-                          "pct": { "type": "number", "minimum": 0 },
-                          "resetsAt": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              { "type": "null" }
-                            ]
-                          }
-                        },
-                        "required": ["pct", "resetsAt"],
-                        "additionalProperties": false
-                      },
-                      "lines": {
-                        "type": "object",
-                        "properties": { "fiveHour": { "type": "number" }, "weekly": { "type": "number" } },
-                        "required": ["fiveHour", "weekly"],
-                        "additionalProperties": false
-                      }
-                    },
-                    "required": ["account", "fiveHour", "sevenDay", "lines"],
-                    "additionalProperties": false
-                  }
-                }
-              },
-              "required": ["agent", "readAt", "accounts"],
-              "additionalProperties": false
-            }
-          },
-          "past": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "agent": { "type": "string" },
-                "at": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
-                "fiveHour": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "account": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                      "pct": { "type": "number", "minimum": 0 }
-                    },
-                    "required": ["account", "pct"],
-                    "additionalProperties": false
-                  }
-                }
-              },
-              "required": ["agent", "at", "fiveHour"],
-              "additionalProperties": false
-            }
-          }
-        },
-        "required": ["agents", "past"],
-        "additionalProperties": false
-      },
       "Accounts": {
         "type": "object",
         "properties": {
@@ -15908,6 +15805,7 @@
                 "provider": { "type": "string" },
                 "reader": { "type": "string" },
                 "vendor": { "type": ["string", "null"] },
+                "listed": { "type": "boolean" },
                 "state": { "type": "string", "enum": ["read", "unknown"] },
                 "why": { "type": "string" },
                 "accounts": {
@@ -15977,6 +15875,28 @@
                           { "type": "null" }
                         ]
                       },
+                      "others": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "pct": { "type": "number", "minimum": 0 },
+                            "resetsAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                { "type": "null" }
+                              ]
+                            },
+                            "minutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+                          },
+                          "required": ["pct", "resetsAt", "minutes"],
+                          "additionalProperties": false
+                        }
+                      },
                       "models": {
                         "type": "object",
                         "propertyNames": { "type": "string" },
@@ -16029,9 +15949,31 @@
                                 { "type": "null" }
                               ]
                             },
+                            "others": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "pct": { "type": "number", "minimum": 0 },
+                                  "resetsAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "minutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+                                },
+                                "required": ["pct", "resetsAt", "minutes"],
+                                "additionalProperties": false
+                              }
+                            },
                             "group": { "type": ["string", "null"] }
                           },
-                          "required": ["fiveHour", "sevenDay", "group"],
+                          "required": ["fiveHour", "sevenDay", "others", "group"],
                           "additionalProperties": false
                         }
                       },
@@ -16056,6 +15998,7 @@
                       "readAt",
                       "fiveHour",
                       "sevenDay",
+                      "others",
                       "models",
                       "lines"
                     ],
@@ -16063,12 +16006,40 @@
                   }
                 }
               },
-              "required": ["agent", "provider", "reader", "vendor", "state", "accounts"],
+              "required": ["agent", "provider", "reader", "vendor", "listed", "state", "accounts"],
+              "additionalProperties": false
+            }
+          },
+          "past": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string" },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "fiveHour": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "account": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                      "pct": { "type": "number", "minimum": 0 }
+                    },
+                    "required": ["account", "pct"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["agent", "at", "fiveHour"],
               "additionalProperties": false
             }
           }
         },
-        "required": ["agents"],
+        "required": ["agents", "past"],
         "additionalProperties": false
       },
       "WatcherRuns": {
@@ -17412,7 +17383,7 @@
         "properties": {
           "enabled": { "type": "boolean" },
           "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
-          "flow": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "flow": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
           "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
           "at": {
             "type": "string",
@@ -17558,7 +17529,10 @@
             "properties": {
               "enabled": { "type": "boolean" },
               "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
-              "flow": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "flow": {
+                "type": "string",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+              },
               "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               "at": {
                 "type": "string",
@@ -17622,7 +17596,10 @@
             "properties": {
               "scope": { "type": "string", "enum": ["user", "owner", "local"] },
               "enabled": { "type": "boolean" },
-              "flow": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "flow": {
+                "type": "string",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+              },
               "activeHours": {
                 "type": "string",
                 "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$"
@@ -17719,9 +17696,12 @@
                 {
                   "type": "object",
                   "properties": {
-                    "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                    },
                     "name": { "type": "string" },
-                    "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
                     "file": { "type": "string" },
                     "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
                     "steps": {
@@ -17741,7 +17721,7 @@
                   "type": "object",
                   "properties": {
                     "id": { "type": "string" },
-                    "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
                     "file": { "type": "string" },
                     "error": { "type": "string" }
                   },
@@ -17758,7 +17738,10 @@
                 {
                   "type": "object",
                   "properties": {
-                    "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                    },
                     "name": { "type": "string" },
                     "layer": { "type": "string", "enum": ["builtin", "user"] },
                     "file": { "type": "string" },
@@ -17766,7 +17749,10 @@
                       "minItems": 2,
                       "maxItems": 3,
                       "type": "array",
-                      "items": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" }
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                      }
                     }
                   },
                   "required": ["id", "name", "layer", "file", "chain"],
@@ -17798,8 +17784,11 @@
             "items": {
               "type": "object",
               "properties": {
-                "name": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
-                "layer": { "type": "string", "enum": ["project", "user", "external", "core"] }
+                "name": {
+                  "type": "string",
+                  "pattern": "^(?:(?!builtin\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z0-9]+(?:-[a-z0-9]+)*$"
+                },
+                "layer": { "type": "string", "enum": ["project", "user", "external", "extension", "core"] }
               },
               "required": ["name", "layer"],
               "additionalProperties": false
@@ -17825,7 +17814,7 @@
               "type": "object",
               "properties": {
                 "file": { "type": "string" },
-                "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
                 "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
               },
               "required": ["file", "layer", "sha256"],
@@ -17851,15 +17840,18 @@
       "FlowShowResult": {
         "type": "object",
         "properties": {
-          "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
-          "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+          "id": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
           "file": { "type": "string" },
           "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
           "template": {
             "type": "object",
             "properties": {
               "schemaVersion": { "type": "number", "const": 1 },
-              "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "id": {
+                "type": "string",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+              },
               "name": { "type": "string" },
               "description": { "type": "string" },
               "entry": { "type": "string" },
@@ -17916,7 +17908,7 @@
                   "properties": {
                     "step": { "type": "string" },
                     "skill": { "type": "string" },
-                    "layer": { "type": "string", "enum": ["project", "user", "external", "core"] },
+                    "layer": { "type": "string", "enum": ["project", "user", "external", "extension", "core"] },
                     "path": { "type": "string" },
                     "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
                   },
@@ -17936,7 +17928,7 @@
                   "properties": {
                     "step": { "type": "string" },
                     "file": { "type": "string" },
-                    "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
                     "path": { "type": "string" },
                     "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
                   },
@@ -18082,7 +18074,7 @@
       "FlowChainShow": {
         "type": "object",
         "properties": {
-          "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "id": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
           "layer": { "type": "string", "enum": ["builtin", "user"] },
           "file": { "type": "string" },
           "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
@@ -18090,14 +18082,20 @@
             "type": "object",
             "properties": {
               "schemaVersion": { "type": "number", "const": 1 },
-              "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "id": {
+                "type": "string",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+              },
               "name": { "type": "string" },
               "description": { "type": "string" },
               "chain": {
                 "minItems": 2,
                 "maxItems": 3,
                 "type": "array",
-                "items": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" }
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                }
               }
             },
             "required": ["schemaVersion", "id", "name", "description", "chain"],
@@ -20562,7 +20560,10 @@
             "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
           },
           {
-            "schema": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+            },
             "in": "query",
             "name": "id",
             "required": true
@@ -20598,7 +20599,10 @@
             "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
           },
           {
-            "schema": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+            },
             "in": "query",
             "name": "id",
             "required": true
@@ -21097,24 +21101,6 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SettingOverrides" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
-    "/api/usage": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Usage" } } }
           },
           "4XX": {
             "description": "Default Response",

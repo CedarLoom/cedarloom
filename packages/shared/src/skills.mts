@@ -22,6 +22,8 @@ export type ResolveOptions = {
 
 const PIN_PATH = join(PLUGIN, 'skills-version.json');
 export const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** The most bytes a step's SKILL.md may hold. */
+export const MAX_SKILL_BYTES = 256 * 1024;
 
 let cachedPin: SkillsPin | undefined;
 

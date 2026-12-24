@@ -3,7 +3,7 @@
 // first that matches wins: a project rule, else the user's or local config's, else flow.default. A project rule only tightens:
 // the template it picks may not run looser gates, for any risk class, or more follow-ups than the one the owner's rules or default pick
 // for the same run, and it names no step, so a cloned repository never starts a run past its reviews.
-import { effectiveGateFor, FlowValidationError, GATE_FIELDS, looser, STEP_ID, TEMPLATE_ID, type FlowFloor, type FlowTemplate } from './flow.mts';
+import { effectiveGateFor, extensionOf, FlowValidationError, GATE_FIELDS, looser, STEP_ID, TEMPLATE_ID, type FlowFloor, type FlowTemplate } from './flow.mts';
 import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { globMatcher } from '@cedarloom/shared/glob';
 import { REPO_NAME } from '@cedarloom/contracts/names';
@@ -49,7 +49,7 @@ export const SELECT_SCHEMA = ownRule(RULES, {
     }, 'One rule.'),
     required: ['when', 'template'],
   },
-  description: 'Rules that pick the flow template a run follows, the first that matches winning, each layer\'s before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner\'s pick, and names no step.',
+  description: 'Rules that pick the flow template a run follows, the first that matches winning, each layer\'s before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner\'s pick, and names no step and no extension\'s flow.',
 });
 
 // What the form cannot state of the rule at path: a label of characters that count for nothing, and who picks the step.
@@ -59,6 +59,8 @@ function ruleErrors(rule: unknown, path: string, layer: SelectLayer): string[] {
   return [
     ...(isStrings(labels) && (labels as string[]).some((label) => !normalizeLabels([label]).length) ? [`${path}.when.labels: must be a list of 1 to ${MAX_LIST} different values, each ${A_LABEL}`] : []),
     // A run started at a later step would skip the reviews before it.
+    // An approved extension's flow still runs on the owner's pick alone: a repository starts none of an outsider's.
+    ...(layer === 'project' && typeof rule['template'] === 'string' && extensionOf(rule['template']) !== null ? [`${path}.template: only the user's, owner's or local config picks an extension's flow`] : []),
     ...(rule['step'] !== undefined && layer === 'project' ? [`${path}.step: only the user's or local config picks the step a run starts at`] : []),
   ];
 }
