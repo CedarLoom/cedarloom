@@ -18,7 +18,8 @@ const BenchRunSummary = z.object({
   ended: z.iso.datetime().nullable(),
   state: z.enum(['running', 'done', 'stopped']),
   stopped: z.string().nullable(),
-  setups: z.array(z.string()),
+  // Each configuration by the name the report gives it, also a planned one without a try.
+  setups: z.array(z.object({ setup: z.string(), configuration: BenchRun.shape.configuration })),
   tasks: Count,
   planned: Count.nullable(),
   tries: Count,
@@ -77,9 +78,10 @@ const BenchTry = z.object({
 
 // A measure over the tries of each setup: its value with the likely range (null with fewer than 2 tasks), the best setup, whether it
 // is clearly the best, and what a clear answer would take at least.
+const Group = z.enum(['quality', 'reliability', 'stability', 'time', 'cost', 'independence', 'scope']);
 const BenchMeasure = z.object({
   key: z.string(),
-  group: z.enum(['quality', 'reliability', 'stability', 'time', 'cost', 'independence', 'scope']),
+  group: Group,
   unit: z.enum(['share', 'score', 'count', 'ms', 'tokens', 'usd']),
   better: z.enum(['high', 'low']),
   best: z.string().nullable(),
@@ -95,20 +97,55 @@ const BenchMeasure = z.object({
   ),
 });
 
+// What the numbers of a run advise: take setup, keep it as the one used today, too close to call (then setup is the one used today,
+// where it ran), or nothing to compare. reason, measure, value and other say why, for the first two.
+const BenchAdvice = z.object({
+  kind: z.enum(['use', 'keep', 'close', 'alone', 'unsolved']),
+  setup: z.string().nullable(),
+  reason: z.enum(['quality', 'cost']).nullable(),
+  measure: z.string().nullable(),
+  value: Amount.nullable(),
+  other: z.object({ setup: z.string(), value: Amount }).nullable(),
+});
+
 /**
- * `cedarloom bench show <run> --json`: a bench run with its setups, their measures over all its tasks and per risk class, size and
+ * `cedarloom bench show <run> --json`: a bench run with its advice, its setups, its tasks with a cell per setup, their measures over all its tasks and per risk class, size and
  * language, how often the judge's scores are the owner's, and its tries.
  */
 export const BenchShow = z.object({
   run: BenchRunSummary,
+  advice: BenchAdvice,
   setups: z.array(
     z.object({
       setup: z.string(),
       configuration: BenchRun.shape.configuration,
+      // Whether the owner's config starts such tasks on it now.
+      today: z.boolean(),
       models: z.array(z.string()),
       reviewModels: z.array(z.string()),
       cedarloom: z.string().nullable(),
       agentVersions: z.array(z.string()),
+    }),
+  ),
+  tasks: z.array(
+    z.object({
+      task: z.string(),
+      heading: z.string().nullable(),
+      risk: ChoiceRisk.nullable(),
+      size: z.string().nullable(),
+      language: z.string().nullable(),
+      cells: z.array(
+        z.object({
+          setup: z.string(),
+          planned: Count,
+          // The numbers of its recorded tries, of which counted count and solved are solved.
+          tries: z.array(z.int().positive()),
+          counted: Count,
+          solved: Count,
+          // The mean score of the tries that count, null while one has none.
+          score: z.number().min(0).max(1).nullable(),
+        }),
+      ),
     }),
   ),
   parts: z.array(
@@ -116,6 +153,8 @@ export const BenchShow = z.object({
       by: z.enum(['all', 'risk', 'size', 'language']),
       name: z.string(),
       setups: z.array(z.object({ setup: z.string(), tasks: Count, tries: Count, solved: Count, uncounted: Count })),
+      // The measure that stands for each group.
+      groups: z.array(z.object({ group: Group, key: z.string() })),
       measures: z.array(BenchMeasure),
     }),
   ),

@@ -26,14 +26,14 @@ function bench(args: string[]): Bench {
     return only({ json: {} }, 2, 'bench show: not an argument here; bench show <run> [<try>] [--json]');
   }
   if (sub === 'suggest') return only({ repo: plain, pick: plain });
-  if (sub === 'rescore') return only({ missing: {}, scorer: plain }, 1, 'bench rescore: not an argument here; bench rescore [<suite>] [--missing] [--scorer checks|findings|judge]');
+  if (sub === 'rescore') return only({ missing: {}, scorer: plain, run: plain }, 1, 'bench rescore: not an argument here; bench rescore [<suite> | --run <run>] [--missing] [--scorer checks|findings|judge]');
   if (sub === 'screen') return only({}, 1, 'bench screen: not an argument here; bench screen [<suite name or file>]');
   if (sub === 'promote') return only({ json: {} }, 1, 'bench promote: not an argument here; bench promote [<suite name or file>] [--json]');
   if (sub === 'report') return only({ since: plain, latest: {} }, 1, 'bench report: not an argument here; bench report [<suite>] [--since <number>m|h|d or a date] [--latest]');
   if (sub !== 'run') throw new Usage('bench init, bench run [<suite>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade <grade>] [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <id>] [--review <agent>:<model>[:<effort>]] [--set <key>=<JSON>]... [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run [--json]], bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], bench remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list [--json], bench suggest [--repo <owner/repo>] [--pick <n>], bench rescore [<suite>] [--missing] [--scorer checks|findings|judge], bench runs [--json], bench show <run> [<try>] [--json], bench stop, bench screen [<suite name or file>], bench promote [<suite name or file>] [--json], bench clean or bench report [<suite>] [--since <t>]');
   // --task, --config and --set repeat; every other option once.
   const many = { value: 'plain', multiple: true } as const;
-  const s = scan(rest, { task: many, config: many, set: many, review: plain, split: plain, risk: plain, compare: plain, grade: plain, effort: plain, mode: plain, flow: plain, k: plain, 'dry-run': {}, json: {} },
+  const s = scan(rest, { task: many, config: many, set: many, review: plain, again: plain, split: plain, risk: plain, compare: plain, grade: plain, effort: plain, mode: plain, flow: plain, k: plain, 'dry-run': {}, json: {} },
     'bench run: not an argument here; --k takes 1 to 99, --task a task title or owner/repo#n, --config <agent>:<model>[:<effort>], --grade fast, standard or frontier', { max: 1 });
   if (s.has('k') && !/^[1-9]\d?$/.test(s.one('k') ?? '')) throw new Usage('bench run: --k takes 1 to 99');
   if (s.has('json') && !s.has('dry-run')) throw new Usage('bench run --json prints the plan: give --dry-run with it');
@@ -60,6 +60,8 @@ export default command({
                                    names each one's reviewer, --set a setting each one's runs take instead of your config's; --dry-run prints the planned runs and starts
                                    none, --json as JSON; --compare adds each Claude Code configuration pinned to a CedarLoom tag,
                                    branch, commit or pull/<n>; needs features.bench; works with bench.auto off
+  bench run --again <run> [--dry-run [--json]]
+                                   run the suite, tasks, configurations and k of a bench run, as bench runs lists it, once more
   bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]
                                    add a merged issue to a suite (default) as a task: its body, its Check: commands, its pull
                                    request's base and merge commits and test files, its kind and size; user (the default): your suite folder, project: .cedarloom/bench;
@@ -72,8 +74,8 @@ export default command({
                                    merged tasks of this clone's repository (or --repo) in the watcher's task log that bench add takes
                                    and no suite holds, several tries and low task scores first, each with why; --pick n picks a set
                                    of n, kinds and sizes in proportion; adds none
-  bench rescore [<suite>] [--missing] [--scorer checks|findings|judge]
-                                   grade the suite's retained runs (bench.retainTrials) again by their checks, review and judge, with no
+  bench rescore [<suite> | --run <run>] [--missing] [--scorer checks|findings|judge]
+                                   grade the suite's retained runs (bench.retainTrials), or one bench run's alone, again by their checks, review and judge, with no
                                    worker run: where a scorer has no grade yet, and without --missing where its checks, review
                                    or judge changed since; a second call changes nothing; needs features.bench
   bench screen [<suite name or file>]
