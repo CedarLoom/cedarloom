@@ -380,7 +380,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
 
     origins: (repo, numbers) =>
       new Map(getPages<GitLabIssue>(`${project(repo)}/issues?scope=all&per_page=100&${numbers.map((n) => `iids[]=${n}`).join('&')}`, numbers.length)
-        .map((i) => [i.iid, { title: i.title, author: i.author?.username ?? null, association: null, bot: isBot(i.author ?? null), labels: i.labels ?? [] }])),
+        .map((i) => [i.iid, { title: i.title, author: i.author?.username ?? null, association: null, bot: isBot(i.author ?? null), labels: i.labels ?? [], body: i.description ?? '' }])),
 
     id: (repo, n) => {
       const i = getJson<GitLabIssue>(`${project(repo)}/issues/${n}`);

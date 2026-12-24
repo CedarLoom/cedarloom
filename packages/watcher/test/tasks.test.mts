@@ -70,7 +70,7 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
   assert.deepEqual([seven.issue, seven.outcome, seven.end, seven.score], [7, null, null, null]);
   assert.deepEqual(rest, []);
   assert.deepEqual(five, {
-    repo: 'o/r', issue: 5, pr: 9, tracker: null, title: null, author: null, authorGroup: null, priority: null, flow: null, risk: null, outcome: 'merged', start: t('09:00'), end: t('14:00'), reverted: null, fixedAfter: null, bots: [],
+    repo: 'o/r', issue: 5, pr: 9, tracker: null, title: null, author: null, authorGroup: null, priority: null, size: null, flow: null, risk: null, outcome: 'merged', start: t('09:00'), end: t('14:00'), reverted: null, fixedAfter: null, bots: [],
     phases: {
       queued: { start: t('09:00'), end: t('10:00') },
       claimed: { start: t('10:00'), end: t('10:45') },

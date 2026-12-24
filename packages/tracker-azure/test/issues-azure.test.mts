@@ -366,10 +366,10 @@ test('azure outside edit: a revision that changed the title or description lists
 ));
 
 test('azure origins: one batch read, a deleted work item left out', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
-  const value = [{ id: 294, fields: { 'System.Title': 'A', 'System.CreatedBy': { uniqueName: 'jane@example.com' }, 'System.Tags': 'cl:p1; x' } }, null];
+  const value = [{ id: 294, fields: { 'System.Title': 'A', 'System.Description': 'B', 'System.CreatedBy': { uniqueName: 'jane@example.com' }, 'System.Tags': 'cl:p1; x' } }, null];
   const { run, calls } = replay([JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ value }) })]);
   assert.deepEqual([...azureIssues(run).origins('fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git', [294, 999])], [
-    [294, { title: 'A', author: 'jane@example.com', association: null, bot: false, labels: ['cl:p1', 'x'] }],
+    [294, { title: 'A', author: 'jane@example.com', association: null, bot: false, labels: ['cl:p1', 'x'], body: 'B' }],
   ]);
   assert.deepEqual([calls[0]!.body.ids, calls[0]!.body.errorPolicy], [[294, 999], 'Omit']);
 }));

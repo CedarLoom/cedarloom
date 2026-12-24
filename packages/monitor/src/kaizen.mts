@@ -18,8 +18,9 @@ import { recordProposals, type ProposalInput } from '@cedarloom/watcher/proposal
 import { holds, readLog } from '@cedarloom/shared/log';
 import { builder } from '@cedarloom/config/grade';
 import { footprintThreshold } from '@cedarloom/watcher/footprint';
-import { continued, firstTry, fold, medians, read, scope, score, since, tasksFile, total } from '@cedarloom/watcher/tasks';
-import { endedInQueue, type Task } from '@cedarloom/shared/task-record';
+import { scope } from '@cedarloom/config/scope';
+import { firstTry, fold, medians, read, score, since, tasksFile } from '@cedarloom/watcher/tasks';
+import { continued, endedInQueue, total, type Task } from '@cedarloom/shared/task-record';
 import { help } from '@cedarloom/shared/help';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { unreadReferences } from './reference-prune.mts';

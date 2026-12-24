@@ -5,7 +5,7 @@ import type { Agent } from '@cedarloom/hosts/registry';
 import { escaped } from '@cedarloom/shared/child';
 import { ENTRY } from '@cedarloom/watcher/queue';
 import { stepLines, stepsOf } from '@cedarloom/watcher/breakdown';
-import { median } from '@cedarloom/watcher/tasks';
+import { median } from '@cedarloom/shared/task-record';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { changes, clears, type Configuration, currentModel, labelOf, MARGIN, report, reportByRisk, rowOf, rowsOf, type Run, SIGN_TASKS, spent } from '@cedarloom/watcher/bench-lines';
 import { sameRepo } from '@cedarloom/shared/repository';

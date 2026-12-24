@@ -221,6 +221,8 @@ function claimRun({ l: { repo, home, poll, inside, names, ready, ref, board }, c
   if (run.status === 'ended') return hold(`not started: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`, null);
   // The run holds its build's slot from its start (holdRunSlots): later starts of this poll count it.
   poll.running.add(branchKey(repo, branch));
+  // Its worker starts on a later poll, so no further issue takes a busy computer's one start this poll.
+  poll.claimed = true;
   poll.runFiles.set(branchKey(repo, branch), files);
   // Task records hold the repository's own issues only, as a build's do.
   if (inside) record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, ref(n));
