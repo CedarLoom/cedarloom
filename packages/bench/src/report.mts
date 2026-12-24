@@ -12,7 +12,7 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import { ofSplit, sameConfiguration, type Split, type Suite, type Task } from '@cedarloom/watcher/bench-suite';
 import { trialsOf } from './grade.mts';
 import { BENCH_HOSTS } from './hosts.mts';
-import { type Agreement, agreementOf, type Owner, type Row, type Part, partsOf } from './measures.mts';
+import { type Advice, type Agreement, agreementOf, MEASURES, type Owner, type Row, type Part, partsOf } from './measures.mts';
 import type { Env } from './session.mts';
 
 // The tokens the k runs of each task of suite would spend, as report counts them: per configuration, the median of its earlier
@@ -119,6 +119,15 @@ export function partLines(parts: Part[]): string[] {
       '',
     ];
   });
+}
+
+// What a run's numbers advise, in a sentence.
+export function adviceLine({ kind, setup, reason, measure, value, other }: Advice): string {
+  if (kind === 'alone') return 'advice: none, fewer than two configurations have a try that counts';
+  if (kind === 'unsolved') return 'advice: none, no configuration solved a task';
+  if (kind === 'close') return `advice: too close to call${setup === null ? '' : `, keep what you have: ${setup}`}`;
+  const unit = MEASURES.find((m) => m.key === measure)!.unit;
+  return `advice: ${kind === 'keep' ? 'keep what you have' : 'use'}: ${setup}, ${reason === 'quality' ? 'clearly better' : 'about as good and clearly cheaper'} by ${spelled(measure!)}, ${shown(value, unit)} against ${shown(other!.value, unit)} for ${other!.setup}`;
 }
 
 // How often the judge agrees with the owner, once enough tries hold both scores; none before.

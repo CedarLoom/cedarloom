@@ -330,11 +330,11 @@ export function clean(env: Env, now = new Date()): number {
 }
 
 // Grades the retained trials of suite again, with no worker run, by the scorers: the checks with the retained diff applied at the task's
-// start, and the review and, where it is solved, the judge's score of that diff. A trial is graded by a scorer when its line has no key of it (missing, or from before), or, unless
+// start, and the review and, where it is solved, the judge's score of that diff; started: only the bench run that started then. A trial is graded by a scorer when its line has no key of it (missing, or from before), or, unless
 // missing, when the key differs from now (a changed check, reference file, review or judge). So a second call with nothing changed grades
 // nothing and leaves bench.jsonl as it is. A trial whose files are gone, its task not in the suite or that did not end cleanly is
 // skipped. SIGINT or SIGTERM stops the running check and keeps the lines graded so far. Returns the lines changed.
-export async function rescore(suite: Suite, { repo, missing, scorers = [...SCORERS], log = console.error }: { repo: string; missing: boolean; scorers?: Scorer[]; log?: (line: string) => void }): Promise<number> {
+export async function rescore(suite: Suite, { repo, missing, started, scorers = [...SCORERS], log = console.error }: { repo: string; missing: boolean; started?: string; scorers?: Scorer[]; log?: (line: string) => void }): Promise<number> {
   const env = workerEnv();
   const config = resolveConfig({ project: repo, env });
   const file = join(stateFolder(env), 'bench.jsonl');
@@ -359,7 +359,7 @@ export async function rescore(suite: Suite, { repo, missing, scorers = [...SCORE
     try { r = JSON.parse(line) as Run; } catch { lines.push(line); continue; }
     if (!isObject(r)) { lines.push(line); continue; }
     const task = suite.tasks.find((t) => t.title === r.task);
-    const folder = r.trial === undefined || r.suite !== suite.name ? undefined : join(trialsOf(env, suite.name), r.trial);
+    const folder = r.trial === undefined || r.suite !== suite.name || (started !== undefined && r.started !== started) ? undefined : join(trialsOf(env, suite.name), r.trial);
     if (task === undefined || folder === undefined || r.error !== null || !existsSync(join(folder, 'diff.patch'))) { lines.push(line); continue; }
     const { reviewer, judge } = diffReviewers(config.models, r.configuration.agent);
     const stale = (sc: Scorer) => scorers.includes(sc) && (r.scored?.[sc] === undefined || (!missing && r.scored[sc] !== scoreKey(sc, task, reviewer, judge)));
