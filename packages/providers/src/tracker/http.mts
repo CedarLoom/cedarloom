@@ -1,12 +1,16 @@
 // The HTTP client of the forges without a CLI (Gitea and Forgejo, Azure DevOps, Jira, Linear), synchronous over Run
 // (packages/contracts/src/tracker.mts). Secrets stay in input, never in args; redirect: 'error' keeps credentials from crossing hosts.
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { basename, dirname, relative, sep } from 'node:path';
 import { MessageChannel, type MessagePort, receiveMessageOnPort, Worker } from 'node:worker_threads';
 import { keep } from '@cedarloom/config/policy';
 import type { Run } from '@cedarloom/contracts/tracker';
 import { type Answer, type HttpRequest, serve, type WorkerData } from './http-worker.mts';
 
 type HttpResponse = { status: number; headers: Record<string, string>; body: string };
-type Payload = { headers?: Record<string, string>; body?: string };
+// base64: the bytes of a body that is no text.
+type Payload = { headers?: Record<string, string>; body?: string; base64?: string };
 
 // An error carrying an HTTP status, response headers, and a stderr line matching gh's "HTTP <code>" shape.
 export function httpError(status: number, message: string, headers: Record<string, string> = {}): Error & { status: number; stderr: string; headers: Record<string, string> } {
@@ -91,11 +95,11 @@ function sent(request: HttpRequest): string {
   return answer.response;
 }
 
-// The default Run: one HTTP request, args its method and URL, input its headers and body.
+// The default Run: one HTTP request, args its method and URL, input its Payload.
 export const httpRunner = (): Run => (args, input) => {
   const [method = 'GET', url = ''] = args;
   assertSafeUrl(url);
-  const { headers = {}, body } = input ? (JSON.parse(input) as Payload) : {};
+  const { headers = {}, base64, body = base64 === undefined ? undefined : Buffer.from(base64, 'base64') } = input ? (JSON.parse(input) as Payload) : {};
   return sent({ method, url, headers, ...(body === undefined ? {} : { body }) });
 };
 
@@ -108,11 +112,12 @@ function request(
   run: Run,
   method: string,
   url: string,
-  opts: { headers?: Record<string, string>; body?: string; ok?: number[] } = {},
+  opts: { headers?: Record<string, string>; body?: string | Buffer; ok?: number[] } = {},
 ): HttpResponse {
   const payload: Payload = {};
   if (opts.headers && Object.keys(opts.headers).length) payload.headers = opts.headers;
-  if (opts.body !== undefined) payload.body = opts.body;
+  if (Buffer.isBuffer(opts.body)) payload.base64 = opts.body.toString('base64');
+  else if (opts.body !== undefined) payload.body = opts.body;
   const raw = run([method, url], Object.keys(payload).length ? JSON.stringify(payload) : undefined);
   const parsed = JSON.parse(raw) as HttpResponse;
   const res: HttpResponse = { status: parsed.status, headers: lowerHeaders(parsed.headers), body: parsed.body ?? '' };
@@ -133,7 +138,7 @@ function text(
   return request(run, method, url, { ...opts, headers });
 }
 
-// Runs one JSON HTTP request and parses the JSON body (undefined on 204 or empty body).
+// Runs one JSON HTTP request and parses the JSON body (undefined on 204 or empty body). A Buffer goes out as it is, under the caller's Content-Type.
 function json<T>(
   run: Run,
   method: string,
@@ -141,8 +146,9 @@ function json<T>(
   opts: { headers?: Record<string, string>; body?: unknown; ok?: number[] } = {},
 ): { status: number; headers: Record<string, string>; data: T } {
   const headers: Record<string, string> = { Accept: 'application/json', ...opts.headers };
-  let body: string | undefined;
-  if (opts.body !== undefined) {
+  let body: string | Buffer | undefined;
+  if (Buffer.isBuffer(opts.body)) body = opts.body;
+  else if (opts.body !== undefined) {
     if (!Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) headers['Content-Type'] = 'application/json';
     body = JSON.stringify(opts.body);
   }
@@ -223,6 +229,33 @@ export function httpClient(run: Run, access: () => Access, { etags = new Map(), 
       return text(run, 'GET', url, { headers });
     }).body,
   };
+}
+
+// The multipart form that carries file as its field name, for send's opts.
+export function fileForm(name: string, file: string): { headers: Record<string, string>; body: Buffer } {
+  const boundary = `cedarloom-${randomUUID()}`;
+  const head = `--${boundary}\r\nContent-Disposition: form-data; name="${name}"; filename="${encodeURIComponent(basename(file))}"\r\nContent-Type: application/octet-stream\r\n\r\n`;
+  return { headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` }, body: Buffer.concat([Buffer.from(head), readFileSync(file), Buffer.from(`\r\n--${boundary}--\r\n`)]) };
+}
+
+// The address a forge answered for an upload, where it lies below base, the configured forge, and can stand in a Markdown link. The error
+// does not quote it.
+export function uploadBelow(base: string, address: unknown): string {
+  const url = typeof address === 'string' && URL.canParse(address) ? new URL(address).href : '';
+  if (!url.toLowerCase().startsWith(`${base.toLowerCase()}/`) || /[\s()<>]/.test(url)) throw new Error(`the address of the upload is not below ${base}`);
+  return url;
+}
+
+// uploadPullRequestImages (packages/contracts/src/tracker.mts) for a forge that takes one file at a time: upload gives the link of a file,
+// save writes the body. The first failure ends the uploads, and the body keeps the links made until then.
+export function uploadImages(bodyFile: string, files: string[], upload: (file: string) => string, save: (body: string) => void): void {
+  let body = readFileSync(bodyFile, 'utf8');
+  try {
+    for (const file of files) {
+      const path = relative(dirname(bodyFile), file).replaceAll(sep, '/').replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`), link = upload(file);
+      body = body.replace(new RegExp(String.raw`(!\[[^[\]\n]*\]\(\s*<?)(?:\./)?${path}(?=\s*[>)])`, 'g'), (_, start: string) => `${start}${link}`);
+    }
+  } finally { save(body); }
 }
 
 // Parses the RFC 8288 Link header for an exact rel="next" parameter, resolves relative URLs against currentUrl,
