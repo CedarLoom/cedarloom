@@ -251,7 +251,7 @@ A pull request that the watcher opened after GitHub refused the worker's `gh pr 
 
 ## Rows not met
 
-A row of a `Done when` section of the pull request's body, a list item, checkbox, line or table cell that starts with `Not met` or `Not checked`, holds the merge in every risk class, whoever opened the pull request. Text in code blocks and HTML comments does not count, and neither does an unticked checkbox without those words.
+A row of a `Done when` section of the pull request's body, a list item, checkbox, line or table row whose status is `not met` or `not checked`, holds the merge in every risk class, whoever opened the pull request. The status stands first (`- **Not met:** <item>`), in a table cell of its own, or after the item and a colon or dash (`- <item>: not met, <reason>`); the first one a row states counts. Text in code blocks and HTML comments does not count, and neither does an unticked checkbox without those words.
 
 - It gets one comment per head that names the rows, and `cl:needs-human`. Where an open flow run holds the pull request, it opens the same owner gate as a high grade, with the rows in its summary.
 - `cedarloom gate approve <owner/repo#n>` accepts the rows the gate names at that head. The run's journal and `cedarloom history` keep the decision, and the merge line names the rows. A row the body gained since is not accepted, and removing the label accepts nothing.

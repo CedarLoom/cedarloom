@@ -624,8 +624,8 @@ test('watcher merge: gate flow run pull request: a pull request a flow run holds
   }
 });
 
-const ROWS = '**Done when:**\n- **Met:** The page loads.\n- **Not met:** The logo is dark. It waits on the design.\n- **Not checked:** The print view. No printer here.\n\n';
-const UNMET = 'Done when rows not met or not checked: Not met: The logo is dark. It waits on the design.; Not checked: The print view. No printer here.';
+const ROWS = '**Done when:**\n- **Met:** The page loads.\n- **Not met:** The logo is dark. It waits on the design.\n- The print view: not checked, no printer here.\n\n';
+const UNMET = 'Done when rows not met or not checked: Not met: The logo is dark. It waits on the design.; The print view: not checked, no printer here.';
 
 test('watcher merge: unmet rows hold: a Done when row that is not met or not checked takes cl:needs-human whoever opened the pull request, with one comment per head, and at needsHuman never stays open and says why', () => {
   holdsMain();
@@ -635,7 +635,7 @@ test('watcher merge: unmet rows hold: a Done when row that is not met or not che
   assert.ok(held.lines.includes(`o/a#10: not merged, labelled cl:needs-human: ${UNMET}`), held.lines.join('\n'));
   const said = held.gh.indexOf('pr comment 10 -R o/a --body-file -');
   assert.ok(said >= 0 && said < held.gh.indexOf(labelled), held.gh.join('\n'));
-  assert.ok(held.gh[said + 1].startsWith(`input: CedarLoom holds the merge for unmet Done when rows at ${head}:`) && held.gh[said + 1].includes('Not checked: The print view. No printer here.'), held.gh[said + 1]);
+  assert.ok(held.gh[said + 1].startsWith(`input: CedarLoom holds the merge for unmet Done when rows at ${head}:`) && held.gh[said + 1].includes('The print view: not checked, no printer here.'), held.gh[said + 1]);
   const bot = gate([10], { files: A_TXT, grade, config: { trustedAuthors: ['renovate[bot]'] }, author: 'renovate[bot]' });
   assert.ok(bot.lines.some((l) => l.startsWith('o/a#10: not merged, labelled cl:needs-human: ') && l.endsWith(UNMET)), bot.lines.join('\n'));
   const never = gate([10], { files: A_TXT, grade, config: { needsHuman: 'never' } });
