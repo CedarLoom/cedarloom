@@ -212,12 +212,12 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['commitVerifications', ['acme/app', 12], ['false', 'true']],
     ['requestedReviewers', ['acme/app', 12], { users: ['bob'], teams: ['core'] }],
     ['reviewersAt', ['acme/app', 12, SHA], ['bob']],
-    ['reviews', ['acme/app', 12, false], [{ author: 'bob', association: 'NONE', body: 'Looks good', at: '2026-12-15T10:05:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-101', state: 'APPROVED' }]],
+    ['reviews', ['acme/app', 12, false], [{ author: 'bob', association: 'NONE', body: 'Looks good', at: '2026-12-15T10:05:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-101', editors: [], state: 'APPROVED' }]],
     ['reviewComments', ['acme/app', 12, false], [
-      { author: 'bob', association: 'NONE', body: 'Check nil', at: '2026-12-15T10:05:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-201', thread: '201', bot: false, path: 'src/app.ts', line: 10, commit: 'bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222' },
-      { author: 'alice', association: 'NONE', body: 'Fixed', at: '2026-12-15T10:06:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-202', thread: '202', bot: false, path: 'src/old.ts', line: 4, commit: 'bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222' },
+      { author: 'bob', association: 'NONE', body: 'Check nil', at: '2026-12-15T10:05:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-201', editors: [], thread: '201', bot: false, path: 'src/app.ts', line: 10, commit: 'bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222' },
+      { author: 'alice', association: 'NONE', body: 'Fixed', at: '2026-12-15T10:06:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-202', editors: [{ author: null, association: 'NONE' }], thread: '202', bot: false, path: 'src/old.ts', line: 4, commit: 'bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222' },
     ]],
-    ['pullRequestComments', ['acme/app', 12, false], [{ author: 'developer_joe', association: 'NONE', body: 'Reproduced on main.', at: '2026-06-05T12:00:00Z', url: 'https://code.example.org/octocat/Hello-World/issues/42#issuecomment-900' }]],
+    ['pullRequestComments', ['acme/app', 12, false], [{ author: 'developer_joe', association: 'NONE', body: 'Reproduced on main.', at: '2026-06-05T12:00:00Z', url: 'https://code.example.org/octocat/Hello-World/issues/42#issuecomment-900', editors: [] }]],
     ['pullRequestLabelEvents', ['acme/app', 12, false], [{ event: 'labeled', label: 'cl:ready', at: '2026-06-05T09:00:00Z', by: 'octocat' }, { event: 'unlabeled', label: 'kind/bug', at: '2026-06-05T10:00:00Z', by: 'octocat' }]],
     ['unresolvedThreads', ['acme/app', 12], [{ id: 'gitea:acme/app#201', comment: '201', bot: false, author: 'bob', path: 'src/app.ts', line: 10, outdated: false, url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-201', body: 'Check nil', answeredBy: null }]],
     ['runHeadRepository', ['acme/app', 50], 'acme/app'],
@@ -339,6 +339,18 @@ test('gitea pagination, comparedFiles fail-closed, review normalization, and inj
   assert.throws(() => on.mergePullRequest('acme/app', 12, 'not-a-sha'), /Invalid commit sha for pinned merge/);
   assert.throws(() => on.mergePullRequest('acme/app', 12, 'a'.repeat(45)), /Invalid commit sha for pinned merge/);
   assert.throws(() => on.compareStatus('acme/app', 'a...b', SHA, false), /Invalid base ref/);
+});
+
+test('gitea review editors: a review whose timeline entry changed, or that has none, lists an unknown editor', () => {
+  const review = (id: number, body: string) => ({ id, user: { login: 'bob' }, body, state: 'COMMENT', commit_id: SHA, submitted_at: '2026-12-15T10:00:00Z' });
+  const entry = (review_id: number, updated_at: string) => ({ id: review_id + 100, type: 'review', review_id, created_at: '2026-12-15T10:00:00Z', updated_at });
+  const answer = (body: object) => ({ status: 200, headers: {}, body: JSON.stringify(body) });
+  const { on } = makeProvider({
+    'GET /repos/acme/app/pulls/12/reviews': answer([review(1, 'as written'), review(2, 'changed'), review(3, 'no entry'), review(4, '')]),
+    'GET /repos/acme/app/issues/12/timeline': answer([entry(1, '2026-12-15T10:00:00Z'), entry(2, '2026-12-15T11:00:00Z')]),
+  });
+  const unknown = [{ author: null, association: 'NONE' }];
+  assert.deepEqual(on.reviews('acme/app', 12, false).map((r) => r.editors), [[], unknown, unknown, []]);
 });
 
 test('gitea edge cases: owner permission, @me author filter, stale change requests, empty repo 409, slash branches, and unsafe closingIssues', () => {

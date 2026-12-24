@@ -40,7 +40,7 @@ function toolCall(name: unknown, given: unknown): { tool_name: string; tool_inpu
   switch (name) {
     case 'bash': case 'powershell':
       if (typeof fields['command'] !== 'string') throw new Error(`the ${name} call names no command`);
-      return { tool_name: 'Bash', tool_input: { command: fields['command'] } };
+      return { tool_name: name === 'bash' ? 'Bash' : 'PowerShell', tool_input: { command: fields['command'] } };
     case 'create': case 'edit': case 'str_replace_editor':
       if (typeof fields['path'] !== 'string') throw new Error(`the ${name} call names no path`);
       return { tool_name: name === 'create' ? 'Write' : 'Edit', tool_input: { file_path: fields['path'] } };

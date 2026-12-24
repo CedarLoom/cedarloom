@@ -172,6 +172,17 @@ export const WatcherOverview = z.object({
       open: z.int(),
       // Its workers without a pull request yet, which count as open.
       starting: z.int(),
+      // Only the host's: what the last start check found, null without a recent one. other: the largest program outside the workers
+      // while memory holds a start; its name stays on this machine.
+      room: z
+        .object({
+          limit: z.int(),
+          limitedBy: z.string(),
+          reason: z.string(),
+          other: z.object({ name: z.string(), bytes: z.number() }).nullable(),
+        })
+        .nullable()
+        .optional(),
     }),
   ),
   // The guard's action log, per day newest first: the calls of each action key or unclassified; null where it was not read.

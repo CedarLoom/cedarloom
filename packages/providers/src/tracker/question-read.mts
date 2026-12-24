@@ -3,7 +3,7 @@
 // can be the question only when its author is the viewer. Some hosts name only the last editor of a post, so an edited post names no
 // author here, whoever edited it.
 import { byAgent } from '@cedarloom/shared/thread';
-import type { IssuePost, IssueProvider, QuestionRead } from '@cedarloom/contracts/tracker';
+import type { Post, IssueProvider, QuestionRead } from '@cedarloom/contracts/tracker';
 
 // A login the host named; a host that names none is not logged in.
 export const named = (login: string | null | undefined, host: string): string => {
@@ -24,7 +24,7 @@ export function questionReadOf(issues: Pick<IssueProvider, 'login' | 'viewerPerm
       if (e.event === 'labeled' && (labelled === null || Date.parse(e.at) > Date.parse(labelled))) labelled = e.at;
       if (e.event === 'unlabeled' && (unlabelled === null || Date.parse(e.at) > Date.parse(unlabelled))) unlabelled = e.at;
     }
-    const post = (p: IssuePost) => ({
+    const post = (p: Post) => ({
       id: p.url,
       url: p.url,
       author: p.editors.length === 0 ? p.author : null,
@@ -33,7 +33,7 @@ export function questionReadOf(issues: Pick<IssueProvider, 'login' | 'viewerPerm
       at: p.at,
     });
     // An edited post is a plain text: it counts as a reply, never as the question.
-    const asText = (p: IssuePost) => { const out = post(p); return out.author === null && byAgent(p.body) ? { ...out, body: '' } : out; };
+    const asText = (p: Post) => { const out = post(p); return out.author === null && byAgent(p.body) ? { ...out, body: '' } : out; };
     return {
       repo: item.repo,
       viewer,

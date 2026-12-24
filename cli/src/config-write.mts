@@ -2,6 +2,7 @@
 import { closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { COLLECTOR, collectorVersion } from '@cedarloom/monitor/otel';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { changeOf, type ConfigChange } from './actions.mts';
 import { type Edit, edit, keyOf } from './config-edit.mts';
@@ -55,6 +56,8 @@ export function write(c: Edit | Edit[], planned?: Buffer | null, quiet = false) 
   const before = structuredClone(doc);
   let edited: Doc;
   try { edited = edit(doc, one?.name === 'config set' && section.length ? { ...one, key: [...section, ...one.key] } : c); } catch (e) { throw new Error(`${file}: ${(e as Error).message}`); }
+  const otel = (config: Doc) => isObject(config['monitor']) && config['monitor']['otel'] === true;
+  if (otel(edited) && !otel(before) && collectorVersion() === null) throw new Error(`not written: monitor.otel needs ${COLLECTOR.program} ${COLLECTOR.version} on PATH, which receives the workers' telemetry on this machine: install it from https://github.com/open-telemetry/opentelemetry-collector-releases first`);
   const next = `${JSON.stringify(edited, null, 2)}\n`;
   // The agent the result names checks it, so a change of pluginAgent needs only the new agent's install.
   const loader = loaderPath(scope === 'project' ? undefined : agentIn(edited, file));

@@ -1662,7 +1662,7 @@
           "rate_limit": ["GitHub rate limit"],
           "paused": ["Paused"],
           "conflict_follow_up": ["A conflict follow-up runs"],
-          "machine": ["Machine memory, load or disk"],
+          "machine": ["Machine memory, processor, load or disk"],
           "usage": ["Usage room"],
           "worker_cap": ["Worker cap"],
           "limit": ["Another limit"],
@@ -2571,6 +2571,26 @@
     "ui.resources.used": ["Used machine memory"],
     "ui.resources.vm": ["VM of ", ["amount"]],
     "ui.resources.watcher": ["supervisor ", ["supervisor"], ", run ", ["run"], ", its children ", ["children"]],
+    "ui.room": [
+      ["working"],
+      " working, room for ",
+      ["more"],
+      " more. Limit: ",
+      [
+        "limitedBy",
+        "select",
+        {
+          "ceiling": ["worker limit"],
+          "memory": ["memory"],
+          "cpu": ["processor"],
+          "load": ["processor load"],
+          "disk": ["disk space"],
+          "account": ["agent account"],
+          "other": ["agent usage"]
+        }
+      ]
+    ],
+    "ui.room.other": ["Largest other program: ", ["name"], " (", ["size"], " GiB)"],
     "ui.runs.field": [
       [
         "field",

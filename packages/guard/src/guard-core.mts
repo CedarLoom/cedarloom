@@ -23,6 +23,7 @@ import { consented, dispatchAllowed, runGh } from './github.mts';
 import { switchedByFile } from './host-switches.mts';
 import { lockedSettings, PROBE } from './locked.mts';
 import { actions, logged, removalTarget } from './logged.mts';
+import { shellTool } from './git-push.mts';
 import { disk, writesOwnerFile, writeTargets } from './owner-files.mts';
 import { type Added, readyCall, readyTargets } from './ready-call.mts';
 import { refusal } from './refusal.mts';
@@ -65,6 +66,7 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
     const allow = (action: Guarded, thing?: string | null) => !('warning' in loaded) && loaded.settings.passes(action, thing);
     // A config it could not load names no owner's label: every label a call names counts as one.
     ownerLabels('warning' in loaded ? null : loaded.settings.owners);
+    shellTool(input?.tool_name, env);
     // The consent lookup runs once per command, and only for a removal it would refuse.
     let consent: Promise<boolean> | undefined;
     if (typeof command === 'string' && ('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit, options.cwd ?? '.', env))) {

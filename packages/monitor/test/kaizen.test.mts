@@ -119,7 +119,7 @@ test('kaizen: reverts by agent and model of the worker that built the reverted c
 });
 
 test('kaizen: addressed rate: a bot thread on a line a later commit changed within 3 lines is addressed, one elsewhere is not, grouped by bot', () => {
-  const comment = (thread: string, author: string, line: number, at = '2026-11-01T10:10:00Z', bot = true) => ({ author, association: 'NONE', body: 'x', at, url: 'u', thread, bot, path: 'src/a.ts', line, commit: 'c1' });
+  const comment = (thread: string, author: string, line: number, at = '2026-11-01T10:10:00Z', bot = true) => ({ author, association: 'NONE', body: 'x', at, url: 'u', editors: [], thread, bot, path: 'src/a.ts', line, commit: 'c1' });
   // From c1 to the head, lines 10 and 11 of src/a.ts change (one removed, one added before old line 11).
   const compared = (commit: string) => (commit === 'c1' ? [{ path: 'src/a.ts', previousPath: null, status: 'modified', additions: 1, patch: '@@ -8,4 +8,4 @@\n a\n b\n-c\n+d\n e' }] : null);
   const comments = [
@@ -332,7 +332,7 @@ test('improve: owner feedback is the owner\'s replies to the reviewer, each on t
   const { feedback } = await import('../src/improve.mts');
   const at = (m: string) => `2026-11-01T10:${m}:00Z`;
   const review = '1. **Important: the test computes its expected value.**\n\n<!-- cedarloom: agent -->';
-  const text = (author: string, body: string, m: string, kind: 'comment' | 'review comment' = 'comment') => ({ url: 'u', kind, author, association: 'OWNER', body, at: at(m) });
+  const text = (author: string, body: string, m: string, kind: 'comment' | 'review comment' = 'comment') => ({ url: 'u', kind, author, association: 'OWNER', body, at: at(m), editors: [] as { author: string; association: string }[] });
   assert.deepEqual(feedback([
     text('owner', 'Before any review.', '00'),
     text('owner', review, '01'),
@@ -346,6 +346,7 @@ test('improve: owner feedback is the owner\'s replies to the reviewer, each on t
     text('owner', 'A reply to mallory.', '07'),
     text('owner', review, '08'),
     text('Owner', 'Keep the rule.', '09'),
+    { ...text('owner', 'Drop the rule.', '10'), editors: [{ author: 'someone', association: 'NONE' }] },
   ], 'owner'), [
     { review, reply: 'Wrong: the value is hardcoded.', at: at('03') },
     { review, reply: 'Keep the rule.', at: at('09') },

@@ -131,7 +131,7 @@ function triagesOf({ repo, clone, base, cfg, home, issues }: ReadyList, flowOf: 
 type PickOptions = Parameters<typeof pick>[1] & Required<Pick<Parameters<typeof pick>[1], 'areaRoom' | 'formless'>>;
 // What the pick judges the issues by, each pull request a body names read once.
 function pickOptions(l: ReadyList, limit: Limit, areas: Candidates['areas']): PickOptions {
-  const { repo, cfg, writes, poll, names } = l;
+  const { repo, cfg, poll, names } = l;
   // Each area's room under its own limits now, so an issue held there takes no slot of the worker cap from another area's.
   const areaRoom = areaScopes(poll, repo).map((s) => ({ area: s.area, ...scopeRoom([s], true) }));
   const pullStates = new Map<string, ReturnType<typeof pullState>>();
@@ -143,7 +143,7 @@ function pickOptions(l: ReadyList, limit: Limit, areas: Candidates['areas']): Pi
     pullStates.set(k, state);
     return state;
   };
-  return { trusted: writes, ...limit, now: Date.now(), pull, areas, areaRoom, labels: names, formless: triagesOf(l, (risk, labels, at) => pickFlow(cfg, 'implement', { risk, repo, paths: [], labels }, at).template) };
+  return { trusted: trustOf(l).labels, ...limit, now: Date.now(), pull, areas, areaRoom, labels: names, formless: triagesOf(l, (risk, labels, at) => pickFlow(cfg, 'implement', { risk, repo, paths: [], labels }, at).template) };
 }
 // A critical issue starts on the build role's first candidate or one within the bench margin, a retried one on the first alone, at
 // no size's model. While none of its candidates has room it waits alone: they take no slot from the other issues and hold neither a leftover run (hostWaits) nor a scheduled run (readyWaits).
@@ -262,7 +262,7 @@ function readyComments(repo: string, issues: { number: number; body: string; que
         note(poll, `${key(repo, number)} ready check`, 'not commented: a bot wrote or edited it, and the GitHub App bot login was not read this poll');
         continue;
       }
-      if (!trust.issue(item)) {
+      if (!trust.counts(item)) {
         note(poll, `${key(repo, number)} ready check`, textToOwner(repo, number, item, ready, issue?.queued !== undefined));
         continue;
       }

@@ -28,7 +28,7 @@ const AGENT = '\n\n<!-- cedarloom: agent -->';
 const run = (name, conclusion) => ({ name, workflow: 'ci', state: conclusion ? 'completed' : 'pending', conclusion, runId: null, startedAt: '2026-12-01T10:00:00Z', completedAt: conclusion ? '2026-12-01T10:05:00Z' : '', url: '' });
 const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', checks: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
 const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'], reviewBots: ['rabbit[bot]'] };
-const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, body, at, ...(state ? { state } : {}) });
+const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, editors: [], body, at, ...(state ? { state } : {}) });
 const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], fixBots: () => true, followUps: 2, labels: LABELS, ...over });
 const red = { checks: [run('checks', 'FAILURE')] };
 const [PLEASE, CHANGESETS] = RELEASE_PROVIDERS;
@@ -1531,7 +1531,7 @@ test('app bot counts as the owner: decide, red-main fixes and precheck issue tru
     return '';
   };
   const planResult = acceptPlan({ repo: 'o/r', n: 12, gh: planGh, ready: true, trustedAuthors: [] });
-  assert.match(planResult.refused ?? '', /who has no write access/);
+  assert.match(planResult.refused ?? '', /whose labels do not count/);
 });
 
 // One cycle on o/r#7, green or red at its head, with a take of it recorded by the gh call that matches at (a shell case pattern): its

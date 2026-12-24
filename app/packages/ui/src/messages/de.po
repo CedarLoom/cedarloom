@@ -1721,7 +1721,7 @@ msgstr "{edge, select, start {vor 7 Tagen} other {jetzt}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.reason"
-msgstr "{key, select, blocked {Durch ein Issue blockiert} starts_after {Startet nach einem anderen Issue} overlap {Ändert Dateien, die ein laufender Worker ändert} red_branch {Wartet auf einen roten Standardzweig} rate_limit {GitHub-Ratenlimit} paused {Pausiert} conflict_follow_up {Eine Konflikt-Nacharbeit läuft} machine {Speicher, Last oder Platte der Maschine} usage {Nutzungsspielraum} worker_cap {Worker-Obergrenze} limit {Eine andere Grenze} other {{reason}}}"
+msgstr "{key, select, blocked {Durch ein Issue blockiert} starts_after {Startet nach einem anderen Issue} overlap {Ändert Dateien, die ein laufender Worker ändert} red_branch {Wartet auf einen roten Standardzweig} rate_limit {GitHub-Ratenlimit} paused {Pausiert} conflict_follow_up {Eine Konflikt-Nacharbeit läuft} machine {Speicher, Prozessor, Last oder Platte der Maschine} usage {Nutzungsspielraum} worker_cap {Worker-Obergrenze} limit {Eine andere Grenze} other {{reason}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.tab"
@@ -3883,3 +3883,11 @@ msgstr "{by, select, trigger {Triage durch ihren Trigger} hand {Triage von Hand}
 #. js-lingui-explicit-id
 msgid "ui.triage.empty"
 msgstr "{ran, select, yes {Keinem offenen Ticket fehlte ein Risiko- oder Prioritäts-Label.} no {Es lief noch keine Triage. Schalten Sie den Trigger triage ein oder führen Sie cedarloom triage aus.} other {{ran}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.room"
+msgstr "{working} arbeiten, Platz für {more} weitere. Grenze: {limitedBy, select, ceiling {Worker-Obergrenze} memory {Speicher} cpu {Prozessor} load {Prozessorlast} disk {Plattenplatz} account {Agent-Konto} other {Agent-Nutzung}}"
+
+#. js-lingui-explicit-id
+msgid "ui.room.other"
+msgstr "Größtes anderes Programm: {name} ({size} GiB)"

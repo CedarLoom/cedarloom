@@ -191,15 +191,20 @@ export function health(src: Sources = defaults()): Health {
   guard('resources', ['cpu-busy', 'free-memory', 'leftover-containers', 'orphan-processes'], () => {
     const m = src.machine();
     const host = readHost(folder);
-    const holdPct = host?.holdCpuPct ?? 85;
     const busy = m?.cpu == null ? null : round(m.cpu * 100);
     // The load average decides only where CPU use cannot be read.
     const load = m && m.cpu == null ? round((m.load / m.cores) * 100) : null;
+    // Only a lasting use above hardPct fails: the watcher's reading of the last poll, over a minute or more, and the one taken now.
+    const hardPct = host?.hardCpuPct ?? 98;
+    const w = json<{ polled?: string; machine?: Machine | null }>(join(folder, 'watcher.json'));
+    const before = w?.polled !== undefined && now - Date.parse(w.polled) <= LIMITS.pollAgeMin[0] * 60_000 ? w.machine : null;
+    const hard = (x: Machine) => (x.cpu == null ? x.load >= (host?.hardLoadPerCore ?? 2) * x.cores : x.cpu * 100 > hardPct);
+    const lasting = m && before ? hard(m) && hard(before) : false;
     const free = m ? round(m.available / 2 ** 20) : null;
     const containers = src.containers();
     const orphans = src.orphans();
     return [
-      one('cpu-busy', 'resources', busy !== null ? (busy >= (host?.hardCpuPct ?? 98) ? 'fail' : busy >= holdPct ? 'warn' : 'ok') : load !== null ? (load >= 100 ? 'warn' : 'ok') : 'unknown', busy ?? load, `${holdPct}% busy`, 'cedarloom resources'),
+      one('cpu-busy', 'resources', (busy ?? load) === null ? 'unknown' : lasting ? 'fail' : 'ok', busy ?? load, busy === null && load !== null ? `${(host?.hardLoadPerCore ?? 2) * 100}% load` : `${hardPct}% busy`, 'cedarloom resources'),
       one('free-memory', 'resources', free === null ? 'unknown' : free < LIMITS.freeMiB[1] ? 'fail' : free < LIMITS.freeMiB[0] ? 'warn' : 'ok', free, `${LIMITS.freeMiB[0]} MiB`, 'cedarloom resources'),
       one('leftover-containers', 'resources', containers === null ? 'unknown' : containers.length ? 'warn' : 'ok', containers === null ? null : containers.length, '0', 'cedarloom resources'),
       one('orphan-processes', 'resources', orphans === null ? 'unknown' : orphans ? 'warn' : 'ok', orphans, '0', 'cedarloom resources'),
