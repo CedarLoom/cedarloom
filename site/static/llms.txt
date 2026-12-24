@@ -16,6 +16,12 @@
 - [Your first change with CedarLoom](https://cedarloom.github.io/cedarloom/guides/your-first-change): from install to a pull request you understand
 - [Let CedarLoom build your tickets](https://cedarloom.github.io/cedarloom/guides/let-cedarloom-build-your-tickets): set up a repository, start the watcher and follow one ticket to its pull request
 - [Write a ticket an agent can build](https://cedarloom.github.io/cedarloom/guides/write-a-ticket): a thin ticket, what is missing, and the same ticket refined
+- [Decide how much gets checked](https://cedarloom.github.io/cedarloom/guides/decide-how-much-gets-checked): choose the risk class, and turn on reviews for all or some tickets
+- [Step away and come back](https://cedarloom.github.io/cedarloom/guides/step-away-and-come-back): away mode, and answering the collected questions in one go
+- [When a check turns red](https://cedarloom.github.io/cedarloom/guides/when-a-check-turns-red): what the watcher fixes by itself, and when it stops and asks
+- [Keep the last word](https://cedarloom.github.io/cedarloom/guides/keep-the-last-word): what the guard refuses, and the rules to set on GitHub beside it
+- [Learn from mistakes](https://cedarloom.github.io/cedarloom/guides/learn-from-mistakes): the mishap log and `/kaizen`
+- [Use another agent](https://cedarloom.github.io/cedarloom/guides/use-another-agent): the same work in Codex, Antigravity, OpenCode or Copilot CLI
 
 ## Optional
 
