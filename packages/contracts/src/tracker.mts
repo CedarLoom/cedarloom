@@ -432,7 +432,8 @@ export type RepositoryProvider = RepositoryLinks & {
   reviewComments(repo: string, n: number, cached: boolean): ReviewComment[];
   // Its comments apart from its reviews and review comments, and its label events, each oldest first and cached as reviews are. A
   // pull request's own number, which on GitLab and Azure DevOps is no issue's.
-  pullRequestComments(repo: string, n: number, cached: boolean): Post[];
+  // thread: the opening comment's id, as unresolvedThreads names it, of a comment in a thread that can be resolved.
+  pullRequestComments(repo: string, n: number, cached: boolean): (Post & { thread?: string })[];
   pullRequestLabelEvents(repo: string, n: number, cached: boolean): LabelEvent[];
   // Its unresolved review threads, each by its opening comment; a reply in a comment's thread, returning the reply's link; and a
   // thread's resolve. repo null: the current folder's repository.
@@ -528,13 +529,12 @@ export const ISSUE_PROVIDERS: Record<string, HostedProvider<IssueRow>> = {
 
 // A text someone wrote: an issue's or pull request's body, or a comment. author: a login, null for a deleted account; association: the
 // author's tie to the repository (OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE, ...); body: '' for none; at: when it was written, an
-// ISO time; url: its page.
-export type Post = { author: string | null; association: string; body: string; at: string; url: string };
-// An account that changed a text after its author wrote it; UNKNOWN_EDITOR stands for an edit the provider cannot attribute, which no policy trusts.
+// ISO time; url: its page; editors: the accounts that edited its text, an issue's title too (empty: unedited).
+export type Post = { author: string | null; association: string; body: string; at: string; url: string; editors: Editor[] };
+// An account that changed a text after its author wrote it; UNKNOWN_EDITOR stands for an edit the provider cannot attribute, as where it
+// names only the last of several, which no policy trusts.
 export type Editor = { author: string | null; association: string };
 export const UNKNOWN_EDITOR: Editor = { author: null, association: 'NONE' };
-// A post of an issue tracker: editors are the accounts that edited its text, an issue's title too, as far as the provider can name them (empty: unedited).
-export type IssuePost = Post & { editors: Editor[] };
 
 // An issue or pull request as updatedSince gives it.
 export type UpdatedIssue = { number: number; url: string; title: string; user: { login: string | null }; labels: string[]; createdAt: string; pullRequest: boolean };
@@ -546,7 +546,7 @@ export type ListedIssue = { number: number; title: string; state: string; body: 
 export type Issue = { state: string; stateReason: string | null; title: string; body: string; labels: { name: string }[]; milestone: string | null; createdAt: string; updatedAt: string };
 
 // An issue or pull request with its body as a post: repo is the repository that holds it now, which a transferred issue changes.
-export type Item = IssuePost & { number: number; title: string; state: string; labels: { name: string }[]; repo: string; pullRequest: boolean };
+export type Item = Post & { number: number; title: string; state: string; labels: { name: string }[]; repo: string; pullRequest: boolean };
 
 // An event of an issue or pull request: event names it (labeled, unlabeled, closed, ...); label: the label of a labeled or unlabeled
 // event, else null; actor: a login, null for none or a deleted account; to: where a tracker with a workflow gives them, the status a
@@ -594,7 +594,8 @@ export type QuestionRead = Omit<AnswerInput, 'letter' | 'text' | 'question'> & {
 export type IssueProvider = {
   // The issues of repo in state, newest first; label and search (GitHub's search syntax) filter them, limit caps them.
   list(repo: string, filter: { state: 'open' | 'closed' | 'all'; label?: string; search?: string; limit: number }): ListedIssue[];
-  // Every issue of repo in state, paged, with its comments and closing pull requests, and the caller's permission on repo.
+  // Every issue of repo in state, paged, with its comments and closing pull requests, and the caller's permission on repo. Each
+  // issue and comment has its editors (Post) where the provider reads them along; read and comments give them where it does not.
   inventory(repo: string, state: 'open' | 'closed' | 'all'): IssueInventory;
   // The issues of repo by number that exist (deleted, transferred or non-issue numbers left out), and repo's canonical name as the
   // provider writes it, each with the pull requests that close it and their commits and files.
@@ -647,7 +648,7 @@ export type IssueProvider = {
   login(repo?: string): string;
   viewerPermission(repo: string): string;
   // The comments of an issue or pull request, oldest first; a comment on an issue, returning its link.
-  comments(repo: string, n: number, cached: boolean): IssuePost[];
+  comments(repo: string, n: number, cached: boolean): Post[];
   comment(repo: string, n: number, body: string): string;
   // An issue or pull request as cedarloom answer reads it again before it posts the owner's choice (packages/shared/src/question.mts): repo the
   // repository that holds it now, label with its last addition and removal as needsHuman, its newest 100 comments and label events, older

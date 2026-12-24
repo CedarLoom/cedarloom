@@ -11,12 +11,14 @@
             {
               "body": "Second comment",
               "createdAt": "2026-12-10T12:00:00.000Z",
+              "editedAt": null,
               "url": "https://linear.app/acme/issue/ENG-42#comment-2",
               "user": { "displayName": "jsmith", "name": "John Smith", "email": "john@acme.example", "admin": false }
             },
             {
               "body": "First comment",
               "createdAt": "2026-12-10T11:00:00.000Z",
+              "editedAt": null,
               "url": "https://linear.app/acme/issue/ENG-42#comment-1",
               "user": { "displayName": "jdoe", "name": "Jane Doe", "email": "jane@acme.example", "admin": true }
             }

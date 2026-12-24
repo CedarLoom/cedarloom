@@ -2,9 +2,10 @@
 import { AGENT_LINE } from '@cedarloom/shared/thread';
 import { isGiteaName } from '@cedarloom/contracts/origins';
 import { after } from '@cedarloom/contracts/trigger-events';
+import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import type { ListedPullRequest, OpenPullRequest, PullRequest, PullRequestRef, RepositoryProvider, Thread } from '@cedarloom/contracts/tracker';
 import { PER_POLL, type PullEventItem, type RunItem, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
-import { type GiteaApi, type GtBranch, type GtCommit, type GtForgejoRun, type GtPr, type GtPrFile, type GtReviewComment, type GtTimeline, type GtUser, isBotLogin, positiveId, repoPath, safePath } from './api.mts';
+import { editorsOf, type GiteaApi, type GtBranch, type GtCommit, type GtForgejoRun, type GtPr, type GtPrFile, type GtReviewComment, type GtTimeline, type GtUser, isBotLogin, positiveId, repoPath, safePath } from './api.mts';
 import { linksOf, originFromCwd } from './links.mts';
 import { rawRunsOf, runBranch, runConclusionOf } from './repository-reads.mts';
 import { checksOf, reviewDecisionOf, reviewStateOf } from './repository-rules.mts';
@@ -230,13 +231,18 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
       return [...logins];
     },
 
-    reviews: (repo, n) => getReviews(repo, n).map((r) => ({
-      author: r.user?.login ?? null, association: associationOf(repo, r.user?.login), body: r.body ?? '',
-      at: r.submitted_at ?? '', url: r.html_url || links.webUrl(repo, { kind: 'pullRequest', number: n }), state: reviewStateOf(r),
-    })),
+    // A review's own times do not move with its text; its entry in the timeline, a comment, does.
+    reviews: (repo, n) => {
+      const found = getReviews(repo, n);
+      const entries = new Map((found.some((r) => r.body) ? all<GtTimeline>(`/repos/${repoPath(repo)}/issues/${positiveId(n, 'pull request number')}/timeline`) : []).flatMap((e) => (e.type === 'review' && e.review_id && e.created_at ? [[e.review_id, editorsOf({ created_at: e.created_at, ...(e.updated_at ? { updated_at: e.updated_at } : {}) })] as const] : [])));
+      return found.map((r) => ({
+        author: r.user?.login ?? null, association: associationOf(repo, r.user?.login), body: r.body ?? '', editors: r.body ? entries.get(r.id) ?? [UNKNOWN_EDITOR] : [],
+        at: r.submitted_at ?? '', url: r.html_url || links.webUrl(repo, { kind: 'pullRequest', number: n }), state: reviewStateOf(r),
+      }));
+    },
     // Gitea and Forgejo number a pull request as an issue, so its comments and timeline are the issue's of its number.
-    pullRequestComments: (repo, n) => all<{ user?: { login: string } | null; body: string; created_at: string; html_url: string }>(`/repos/${repoPath(repo)}/issues/${positiveId(n, 'pull request number')}/comments`)
-      .map((c) => ({ author: c.user?.login ?? null, association: associationOf(repo, c.user?.login), body: c.body, at: c.created_at, url: c.html_url }))
+    pullRequestComments: (repo, n) => all<{ user?: { login: string } | null; body: string; created_at: string; updated_at?: string; html_url: string }>(`/repos/${repoPath(repo)}/issues/${positiveId(n, 'pull request number')}/comments`)
+      .map((c) => ({ author: c.user?.login ?? null, association: associationOf(repo, c.user?.login), body: c.body, at: c.created_at, url: c.html_url, editors: editorsOf(c) }))
       .sort((a, b) => a.at.localeCompare(b.at)),
     // A label event's body is 1 for an addition.
     pullRequestLabelEvents: (repo, n) => all<{ type: string; body: string; label?: { name: string } | null; created_at: string; user?: { login?: string } | null }>(`/repos/${repoPath(repo)}/issues/${positiveId(n, 'pull request number')}/timeline`)
@@ -252,7 +258,7 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
       return comments.map((c) => ({
         author: c.user?.login ?? null, association: associationOf(repo, c.user?.login), body: c.body,
         at: c.created_at, url: c.html_url || links.webUrl(repo, { kind: 'pullRequest', number: n }), thread: String(opening.get(threadKey(c))),
-        bot: isBotLogin(c.user?.login), path: c.path ?? null, line: c.position || c.original_position || null, commit: c.commit_id || null,
+        editors: editorsOf(c), bot: isBotLogin(c.user?.login), path: c.path ?? null, line: c.position || c.original_position || null, commit: c.commit_id || null,
       }));
     },
     unresolvedThreads: (repo, n) => {

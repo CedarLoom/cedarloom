@@ -1,5 +1,5 @@
 // A pull request as the watcher reads it, its texts and who they count from, and what the watcher decides on it (watch.mts decide).
-import type { OpenPullRequest, Thread } from '@cedarloom/contracts/tracker';
+import type { Editor, OpenPullRequest, Thread } from '@cedarloom/contracts/tracker';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import type { Choice } from '@cedarloom/shared/question';
 import type { Kind } from '../choices.mts';
@@ -9,8 +9,8 @@ import type { WorkflowRun } from '../starts/failed-runs.mts';
 // An open pull request (the repository provider's), with its files and their count where a read gave them.
 export type Pr = OpenPullRequest & { files?: { path: string }[]; changedFiles?: number };
 // An issue comment, a review or a review (inline) comment, as the REST API gives it; author null for a deleted account.
-// url: its page on GitHub; thread: a review comment's thread, by the id of its opening comment (Thread's comment).
-export type Text = { kind: 'comment' | 'review' | 'review comment'; author: string | null; association: string; body: string; at: string; state?: string; url: string; thread?: string };
+// url: its page on GitHub; editors: who edited it since (tracker.mts Post); thread: a review comment's thread, by the id of its opening comment (Thread's comment).
+export type Text = { kind: 'comment' | 'review' | 'review comment'; author: string | null; association: string; body: string; at: string; state?: string; url: string; editors: Editor[]; thread?: string };
 // writes(login): write access to the repository (precheck.mts writers); trustedAuthors: the config's list; reviewBots: the config's
 // reviewBots.logins, the bots whose threads and texts follow-ups fix.
 export type Trust = { writes: (login: string | undefined) => boolean; trustedAuthors: string[]; reviewBots: string[] };

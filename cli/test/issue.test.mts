@@ -154,7 +154,7 @@ if (args[0] === 'issue' && args[1] === 'view' && args[2] === '12') {
     milestone: 'v1',
     createdAt: '2026-12-01T00:00:00Z',
     updatedAt: '2026-12-02T00:00:00Z',
-    comments: [{ author: 'alice', association: 'MEMBER', body: 'Looks good', at: '2026-12-02T01:00:00Z', url: 'https://github.com/acme/site/issues/12#issuecomment-1' }],
+    comments: [{ author: 'alice', association: 'MEMBER', body: 'Looks good', editors: [], at: '2026-12-02T01:00:00Z', url: 'https://github.com/acme/site/issues/12#issuecomment-1' }],
     blockers: [{ repo: 'acme/site', number: 10, state: 'OPEN' }],
   });
 

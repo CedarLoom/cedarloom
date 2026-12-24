@@ -5,7 +5,7 @@
 Fetches every issue of the repository in scope through its configured issue provider (`packages/watcher/src/backlog.mts`) into `.cedarloom/backlog/inventory.json` (or `inventory.partial.json` when a fetch stops early).
 
 - `--state` filters by `open` (default), `closed` or `all`.
-- `--trusted-only` keeps titles, bodies and comments only from authors with write access.
+- `--trusted-only` keeps an issue's title and body, and a comment, only when its author and every account that edited it count ([Trusted text](../watcher/follow-ups.md#trusted-text)). An issue whose text does not count keeps none of its comments.
 - Stops without a retry on a rate limit and exits 1 when the fetch is incomplete.
 
 ## `cedarloom backlog apply --plan <file> [--apply]`

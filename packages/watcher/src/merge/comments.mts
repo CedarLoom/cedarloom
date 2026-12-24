@@ -92,9 +92,11 @@ export const NO_RUNNER = 'CedarLoom waits for you at';
 // at that head, and of the one it could not take out.
 export const QUEUE_LEFT = 'CedarLoom took this pull request out of the merge queue at';
 export const QUEUE_KEPT = 'CedarLoom could not take this pull request out of the merge queue at';
-// The heading of the comment that leaves review bot texts, which it links, to the owner where follow-ups do not fix their findings, and
-// the line that marks one posted at never, which sets no needsHuman label.
+// The heading of the comment that leaves review bot texts, which it links, to the owner where follow-ups do not fix their findings.
 export const BOT_TEXTS_LEFT = 'CedarLoom leaves these review bot findings to you at';
+// The heading of the comment that leaves texts asking for changes that an account whose text does not count edited, which it lists, to the owner.
+export const EDITED_LEFT = 'CedarLoom leaves these edited texts to you at';
+// The line that marks such a comment posted at never, which sets no needsHuman label.
 export const NO_LABEL = 'At `needsHuman` never it gets no owner label.';
 // The heading of each comment with which the watcher takes a default at needsHuman never in place of asking the owner; the choice
 // follows it. MORE, in the reasons of the one more follow-up a safety stop gets, so its count comment records it; OPEN, with the head
