@@ -3890,4 +3890,4 @@ msgstr "{working} arbeiten, Platz für {more} weitere. Grenze: {limitedBy, selec
 
 #. js-lingui-explicit-id
 msgid "ui.room.other"
-msgstr "Größtes anderes Programm: {name} ({size} GiB)."
+msgstr "Größtes anderes Programm: {name} ({size} GiB)"

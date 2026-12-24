@@ -23,7 +23,15 @@ type Schemas = components['schemas'];
 const REFRESH_MS = 60_000;
 
 // The host's workers against its cap, the next start, and the owner's open steps or why they did not load.
-const Slots = ({ data, room, steps }: { data: BoardMatrixData; room: ReturnType<typeof hostRoom>; steps: ReactNode }): ReactNode => (
+const Slots = ({
+  data,
+  room,
+  steps,
+}: {
+  data: BoardMatrixData;
+  room: ReturnType<typeof hostRoom>;
+  steps: ReactNode;
+}): ReactNode => (
   <Group gap="md">
     {room === null ? (
       data.slots !== null && <Text fw={600}>{text('ui.board.slots', data.slots)}</Text>
@@ -136,7 +144,11 @@ export const Board = ({ client }: { client: Api }): ReactNode => {
                   ...(journal?.findings ?? []),
                 ]}
               >
-                <Slots data={data} room={hostRoom(overview)} steps={stepsSlot(todo, todoFailure, keep, todoRead.again)} />
+                <Slots
+                  data={data}
+                  room={hostRoom(overview)}
+                  steps={stepsSlot(todo, todoFailure, keep, todoRead.again)}
+                />
                 <BoardMatrix data={data} client={client} />
               </WithFindings>
             );

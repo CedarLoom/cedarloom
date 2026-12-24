@@ -591,7 +591,8 @@ export function scopesNow(poll: Poll): (Scope & { room?: Room | null })[] {
   for (const k of use.keys()) if (!names.has(k)) names.set(k, k);
   const all = new Map<string, Scope>();
   for (const repo of names.values()) for (const s of scopesOf(poll, repo, use)) if (!all.has(s.name.toLowerCase())) all.set(s.name.toLowerCase(), s);
-  return [...all.values()].flatMap((s) => (s.name === 'host' ? [{ ...s, room }] : s.workers || s.open ? [s] : []));
+  // A worker that ended since the check leaves room, and then no memory holds a start.
+  return [...all.values()].flatMap((s) => (s.name === 'host' ? [{ ...s, room: room && s.workers < room.limit ? { ...room, other: null } : room }] : s.workers || s.open ? [s] : []));
 }
 // An HTTP 5xx answer from GitHub, as gh reports it (`HTTP 502`, `HTTP/2.0 500`).
 const SERVER_ERROR = /\bHTTP(?:\/[\d.]+)? 5\d\d\b/;

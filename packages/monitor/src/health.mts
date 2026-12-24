@@ -203,7 +203,7 @@ export function health(src: Sources = defaults()): Health {
     const containers = src.containers();
     const orphans = src.orphans();
     return [
-      one('cpu-busy', 'resources', (busy ?? load) === null ? 'unknown' : lasting ? 'fail' : 'ok', busy ?? load, `${hardPct}% busy`, 'cedarloom resources'),
+      one('cpu-busy', 'resources', (busy ?? load) === null ? 'unknown' : lasting ? 'fail' : 'ok', busy ?? load, busy === null && load !== null ? `${(host?.hardLoadPerCore ?? 2) * 100}% load` : `${hardPct}% busy`, 'cedarloom resources'),
       one('free-memory', 'resources', free === null ? 'unknown' : free < LIMITS.freeMiB[1] ? 'fail' : free < LIMITS.freeMiB[0] ? 'warn' : 'ok', free, `${LIMITS.freeMiB[0]} MiB`, 'cedarloom resources'),
       one('leftover-containers', 'resources', containers === null ? 'unknown' : containers.length ? 'warn' : 'ok', containers === null ? null : containers.length, '0', 'cedarloom resources'),
       one('orphan-processes', 'resources', orphans === null ? 'unknown' : orphans ? 'warn' : 'ok', orphans, '0', 'cedarloom resources'),

@@ -2759,7 +2759,7 @@
         }
       ]
     ],
-    "ui.room.other": ["Größtes anderes Programm: ", ["name"], " (", ["size"], " GiB)."],
+    "ui.room.other": ["Größtes anderes Programm: ", ["name"], " (", ["size"], " GiB)"],
     "ui.runs.field": [
       [
         "field",

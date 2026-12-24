@@ -10,7 +10,7 @@ export const RoomLine = ({ room }: { room: NonNullable<ReturnType<typeof hostRoo
   const line = [
     text('ui.room', counts),
     ...(other ? [text('ui.room.other', { name: other.name, size: numberText(other.bytes / 2 ** 30) })] : []),
-  ].join(' ');
+  ].join('. ');
   return (
     <Text fw={600} truncate="end" miw={0} title={line}>
       {line}
