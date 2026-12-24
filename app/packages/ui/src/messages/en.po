@@ -4142,7 +4142,7 @@ msgstr "{writes, select, yes {Yes, in a pull request} other {No, only report}}"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.writes-hint"
-msgstr "{writes, select, yes {Runs once and puts its change in a pull request, which no reviewer reads: your merge rules decide the rest. A run that changes nothing ends failed.} other {Runs once, then ends. Its result is on the run.}}"
+msgstr "{target, select, none {Runs once, then ends. Its result is on the run.} pull {Runs once and pushes its change to the pull request that started it, which no reviewer reads: your merge rules decide the rest. A run that changes nothing ends failed.} issue {Runs once and puts its change in a pull request, which no reviewer reads and whose merge closes the issue: your merge rules decide the rest. A run that changes nothing ends failed.} other {Runs once and puts its change in a pull request, which no reviewer reads: your merge rules decide the rest. A run that changes nothing ends failed.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.chain-hint"
@@ -4170,7 +4170,19 @@ msgstr "Also delete its one-step flow {flow}"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.delete-flow-hint"
-msgstr "A run of it that is still open then ends failed. A flow something else uses stays."
+msgstr "A run of it that is still open then ends failed. A flow something else uses, or one you built up in the flow editor, stays."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.open-run-hint"
+msgstr "If you change what it runs, a run that is still open ends failed."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.step-unsaved"
+msgstr "The trigger is saved, but it still runs what it ran before: {error}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.flow-edited"
+msgstr "The flow {flow} stays, as it was edited in the flow editor. Delete it on the Flows page."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.flow-kept"
@@ -4190,4 +4202,4 @@ msgstr "Written by triggers"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.trusted"
-msgstr "{category, select, issues {Only an issue whose text is by accounts you trust starts a run.} other {An open pull request starts a run only where the watcher opened it; a merged or closed one, also where someone with write access did.}}"
+msgstr "{category, select, issues {Only an issue whose text is by accounts you trust starts a run. On such an issue, anyone's comment can.} other {An open pull request starts a run only where the watcher opened it, a closed one also where someone with write access did, and a merged one whoever opened it. Anyone's review can start a run on an open one.}}"

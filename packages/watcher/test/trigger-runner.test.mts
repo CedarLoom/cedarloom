@@ -142,7 +142,7 @@ test('trigger runner pull request: a pull request event\'s run continues its hea
   }
 });
 
-test('trigger runner past pull request: a merged one starts a run on a branch of its own, with its description only from an author with write access, and one a stranger closed starts nothing', () => {
+test('trigger runner past pull request: a merged one starts a run on a branch of its own, with its description only from an author with write access, and one a stranger closed or its own run opened starts nothing', () => {
   const cfg = configure({ after: { enabled: true, trigger: 'pr.merged', flow: 'builtin/implement-review' }, gone: { enabled: true, trigger: 'pr.closed', flow: 'builtin/implement-review' } });
   const stranger = { author: { login: 'stranger' }, isCrossRepository: true };
   const p = poll();
@@ -151,6 +151,8 @@ test('trigger runner past pull request: a merged one starts a run on a branch of
     [{ state: 'MERGED', ...stranger }, [['cedarloom/after-9', ''], ['cedarloom/gone-9', '']]],
     [{ state: 'CLOSED', ...stranger }, []],
     [{ state: 'OPEN' }, []],
+    // The pull request a run of `after` opened starts `gone` alone, never `after` again.
+    [{ state: 'MERGED', headRefName: 'cedarloom/after-8' }, [['cedarloom/gone-9', 'A change.\n']]],
   ];
   fire(cfg, p, T(0), io([]).io);
   cases.forEach(([pull, want], i) => {

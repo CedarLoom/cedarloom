@@ -3469,7 +3469,7 @@
     ],
     "ui.triggers.delete-flow": ["Also delete its one-step flow ", ["flow"]],
     "ui.triggers.delete-flow-hint": [
-      "A run of it that is still open then ends failed. A flow something else uses stays."
+      "A run of it that is still open then ends failed. A flow something else uses, or one you built up in the flow editor, stays."
     ],
     "ui.triggers.delete-label": ["Delete trigger ", ["name"]],
     "ui.triggers.delete-prompt": [
@@ -3591,6 +3591,11 @@
     "ui.triggers.field.workflows": ["Workflows"],
     "ui.triggers.field.writes": ["May it change files?"],
     "ui.triggers.filtered": ["Filtered to flow ", ["flow"], "."],
+    "ui.triggers.flow-edited": [
+      "The flow ",
+      ["flow"],
+      " stays, as it was edited in the flow editor. Delete it on the Flows page."
+    ],
     "ui.triggers.flow-kept": [
       "The flow ",
       ["flow"],
@@ -3629,6 +3634,7 @@
     ],
     "ui.triggers.models.add": ["Add a candidate"],
     "ui.triggers.narrow-time": ["Name a later or rarer time"],
+    "ui.triggers.open-run-hint": ["If you change what it runs, a run that is still open ends failed."],
     "ui.triggers.preview.clone": ["Pick a watched repository clone to see what this trigger would match."],
     "ui.triggers.preview.incomplete": ["Complete the event and its fields to see what this trigger would match."],
     "ui.triggers.preview.merges": ["Fires after ", ["count"], " merges to the default branch"],
@@ -3650,6 +3656,7 @@
     "ui.triggers.set-time": ["Set another time than ", ["at"]],
     "ui.triggers.starts-at": ["Starts at the step ", ["step"], " of the flow."],
     "ui.triggers.state": [["state", "select", { "on": ["On"], "other": ["Off"] }]],
+    "ui.triggers.step-unsaved": ["The trigger is saved, but it still runs what it ran before: ", ["error"]],
     "ui.triggers.test-blocked": ["Would not run: ", ["reasons"]],
     "ui.triggers.test-ok": ["Would run (", ["checks"], " ready checks)."],
     "ui.triggers.toggle-aria": ["Toggle trigger ", ["name"]],
@@ -3675,9 +3682,11 @@
         "category",
         "select",
         {
-          "issues": ["Only an issue whose text is by accounts you trust starts a run."],
+          "issues": [
+            "Only an issue whose text is by accounts you trust starts a run. On such an issue, anyone's comment can."
+          ],
           "other": [
-            "An open pull request starts a run only where the watcher opened it; a merged or closed one, also where someone with write access did."
+            "An open pull request starts a run only where the watcher opened it, a closed one also where someone with write access did, and a merged one whoever opened it. Anyone's review can start a run on an open one."
           ]
         }
       ]
@@ -3692,13 +3701,19 @@
     "ui.triggers.writes": [["writes", "select", { "yes": ["Yes, in a pull request"], "other": ["No, only report"] }]],
     "ui.triggers.writes-hint": [
       [
-        "writes",
+        "target",
         "select",
         {
-          "yes": [
-            "Runs once and puts its change in a pull request, which no reviewer reads: your merge rules decide the rest. A run that changes nothing ends failed."
+          "none": ["Runs once, then ends. Its result is on the run."],
+          "pull": [
+            "Runs once and pushes its change to the pull request that started it, which no reviewer reads: your merge rules decide the rest. A run that changes nothing ends failed."
           ],
-          "other": ["Runs once, then ends. Its result is on the run."]
+          "issue": [
+            "Runs once and puts its change in a pull request, which no reviewer reads and whose merge closes the issue: your merge rules decide the rest. A run that changes nothing ends failed."
+          ],
+          "other": [
+            "Runs once and puts its change in a pull request, which no reviewer reads: your merge rules decide the rest. A run that changes nothing ends failed."
+          ]
         }
       ]
     ],

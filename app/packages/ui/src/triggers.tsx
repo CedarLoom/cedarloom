@@ -484,7 +484,8 @@ const prepareSubmit = (
 
 type Submitted = { ok: true } | { ok: false; error: string };
 
-// Writes the trigger, before it the flow of its one step, which goes back to what it was where the trigger is refused.
+// Writes the trigger and the flow of its one step. A new flow comes first, as the trigger names it, and goes again where the trigger is
+// refused and does not name it. A flow the trigger already runs comes last, so a refused trigger leaves it as it was.
 const writeTrigger = async (
   client: Api,
   { clone, source }: Pick<EditorState, 'clone' | 'source'>,
@@ -493,12 +494,18 @@ const writeTrigger = async (
 ): Promise<Submitted> => {
   if (draft.run === 'flow' || body.scope === 'project') return saveTrigger(client, clone, name, body);
   const before = replacedStep(draft, source);
-  const flow = before?.id ?? newStepFlowId(name);
-  const step = await saveStep(client, clone, flow, draft, before);
-  if (!step.ok) return step;
+  if (before !== null) {
+    const res = await saveTrigger(client, clone, name, { ...body, flow: before.id });
+    if (!res.ok) return res;
+    const refused = await saveStep(client, clone, before.id, draft, before);
+    return refused === null ? res : { ok: false, error: text('ui.triggers.step-unsaved', { error: refused }) };
+  }
+  const flow = newStepFlowId(name);
+  const refused = await saveStep(client, clone, flow, draft, null);
+  if (refused !== null) return { ok: false, error: refused };
   const res = await saveTrigger(client, clone, name, { ...body, flow });
   if (res.ok) return res;
-  const left = await step.data.undo();
+  const left = await deleteStep(client, clone, flow);
   return { ok: false, error: left === null ? res.error : `${res.error} ${left}` };
 };
 

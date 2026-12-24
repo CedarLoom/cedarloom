@@ -15,11 +15,10 @@ export interface OneStep {
   text: string;
   writes: boolean;
 }
-/** A one-step flow as read, which a save replaces and a failed save puts back. */
+/** A one-step flow as read, which a save replaces. */
 export interface ReadStep {
   id: string;
   planHash: string;
-  template: FlowTemplate;
   step: OneStep;
 }
 
@@ -81,7 +80,7 @@ const sorted = (value: unknown): string =>
   );
 
 /** The one step of `template`, null for a flow the form did not write or one edited since into another shape. */
-export const stepOf = (template: FlowTemplate): OneStep | null => {
+const stepOf = (template: FlowTemplate): OneStep | null => {
   const step = template.steps[0];
   if (step === undefined || (step.kind !== 'skill' && step.kind !== 'instruction')) return null;
   const { skill, text: said } = step;
@@ -118,35 +117,27 @@ export const readStep = async (
   if (!shown.ok) return shown;
   const { template, planHash } = shown.data;
   const step = stepOf(template);
-  return { ok: true, data: step === null ? null : { id, planHash, template, step } };
+  return { ok: true, data: step === null ? null : { id, planHash, step } };
 };
 
-/** Saves `one` as the flow `id`, over `before` where given; `undo` puts back what was there and gives the error of a try that failed. */
+/** Saves `one` as the flow `id`, over `before` where given; the error of a refused save, else null. */
 export const saveStep = async (
   client: Api,
   clone: string | undefined,
   id: string,
   one: OneStep,
   before: ReadStep | null,
-): Promise<Outcome<{ undo: () => Promise<string | null> }>> => {
-  const draft = { scope: 'user' as const, readOnly: false, dirty: true };
-  const expect = before?.planHash ?? 'none';
-  const saved = await saveFlow(client, clone, { ...draft, expect, template: stepTemplate(id, one) });
-  if (!saved.ok) return { ok: false, error: saved.error };
-  const { planHash } = saved.data;
-  const undo = async (): Promise<string | null> => {
-    const res = await (before === null
-      ? deleteFlow(client, clone, { id, layer: 'user', planHash })
-      : saveFlow(client, clone, { ...draft, expect: planHash, template: before.template }));
-    return res.ok ? null : res.error;
-  };
-  return { ok: true, data: { undo } };
+): Promise<string | null> => {
+  const draft = { scope: 'user' as const, readOnly: false, dirty: true, expect: before?.planHash ?? 'none' };
+  const saved = await saveFlow(client, clone, { ...draft, template: stepTemplate(id, one) });
+  return saved.ok ? null : saved.error;
 };
 
-/** Deletes the one-step flow `id` of a deleted trigger, unless something still uses it; the error of one that stays, else null. */
+/** Deletes the one-step flow `id`, unless something uses it or it was edited into another shape; why one stays, else null. */
 export const deleteStep = async (client: Api, clone: string | undefined, id: string): Promise<string | null> => {
   const shown = await showFlow(client, clone, id);
   if (!shown.ok) return shown.error;
+  if (stepOf(shown.data.template) === null) return text('ui.triggers.flow-edited', { flow: id });
   const { chains, triggers, defaults, unread } = shown.data.usedBy;
   const uses = [...chains, ...triggers, ...defaults, ...unread];
   if (uses.length > 0) return text('ui.triggers.flow-kept', { flow: id, uses: uses.join(', ') });

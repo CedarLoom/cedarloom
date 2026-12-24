@@ -3696,7 +3696,7 @@
     ],
     "ui.triggers.delete-flow": ["Auch den Flow mit einem Schritt löschen: ", ["flow"]],
     "ui.triggers.delete-flow-hint": [
-      "Ein noch offener Lauf davon endet dann als fehlgeschlagen. Ein Flow, den noch etwas verwendet, bleibt."
+      "Ein noch offener Lauf davon endet dann als fehlgeschlagen. Ein Flow, den noch etwas verwendet oder den Sie im Flow-Editor ausgebaut haben, bleibt."
     ],
     "ui.triggers.delete-label": ["Trigger ", ["name"], " löschen"],
     "ui.triggers.delete-prompt": [
@@ -3817,6 +3817,11 @@
     "ui.triggers.field.workflows": ["Workflows"],
     "ui.triggers.field.writes": ["Darf es Dateien ändern?"],
     "ui.triggers.filtered": ["Gefiltert auf Flow ", ["flow"], "."],
+    "ui.triggers.flow-edited": [
+      "Der Flow ",
+      ["flow"],
+      " bleibt, weil er im Flow-Editor bearbeitet wurde. Löschen Sie ihn auf der Seite „Flows“."
+    ],
     "ui.triggers.flow-kept": [
       "Der Flow ",
       ["flow"],
@@ -3855,6 +3860,9 @@
     ],
     "ui.triggers.models.add": ["Kandidat hinzufügen"],
     "ui.triggers.narrow-time": ["Eine spätere oder seltenere Zeit wählen"],
+    "ui.triggers.open-run-hint": [
+      "Wenn Sie ändern, was der Trigger ausführt, endet ein noch offener Lauf als fehlgeschlagen."
+    ],
     "ui.triggers.preview.clone": [
       "Wählen Sie einen überwachten Repository-Klon, um zu sehen, was dieser Auslöser träfe."
     ],
@@ -3880,6 +3888,10 @@
     "ui.triggers.set-time": ["Eine andere Zeit als ", ["at"], " setzen"],
     "ui.triggers.starts-at": ["Beginnt beim Schritt ", ["step"], " des Flows."],
     "ui.triggers.state": [["state", "select", { "on": ["An"], "other": ["Aus"] }]],
+    "ui.triggers.step-unsaved": [
+      "Der Trigger ist gespeichert, führt aber noch aus, was er vorher ausgeführt hat: ",
+      ["error"]
+    ],
     "ui.triggers.test-blocked": ["Würde nicht laufen: ", ["reasons"]],
     "ui.triggers.test-ok": ["Würde laufen (", ["checks"], " Bereitschaftsprüfungen)."],
     "ui.triggers.toggle-aria": ["Auslöser ", ["name"], " umschalten"],
@@ -3905,9 +3917,11 @@
         "category",
         "select",
         {
-          "issues": ["Nur ein Issue, dessen Text von vertrauten Konten stammt, startet einen Lauf."],
+          "issues": [
+            "Nur ein Issue, dessen Text von vertrauten Konten stammt, startet einen Lauf. Bei einem solchen Issue kann das jeder Kommentar, egal von wem."
+          ],
           "other": [
-            "Ein offener Pull Request startet nur dann einen Lauf, wenn der Watcher ihn geöffnet hat; ein gemergter oder geschlossener auch, wenn jemand mit Schreibrecht ihn geöffnet hat."
+            "Ein offener Pull Request startet nur dann einen Lauf, wenn der Watcher ihn geöffnet hat, ein geschlossener auch, wenn jemand mit Schreibrecht ihn geöffnet hat, und ein gemergter unabhängig davon, wer ihn geöffnet hat. Bei einem offenen kann jedes Review einen Lauf starten, egal von wem."
           ]
         }
       ]
@@ -3926,13 +3940,19 @@
     ],
     "ui.triggers.writes-hint": [
       [
-        "writes",
+        "target",
         "select",
         {
-          "yes": [
-            "Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen."
+          "none": ["Läuft einmal und endet dann. Das Ergebnis steht beim Lauf."],
+          "pull": [
+            "Läuft einmal und pusht die Änderung in den Pull Request, der den Lauf gestartet hat. Kein Reviewer liest sie: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen."
           ],
-          "other": ["Läuft einmal und endet dann. Das Ergebnis steht beim Lauf."]
+          "issue": [
+            "Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest und dessen Merge das Issue schließt: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen."
+          ],
+          "other": [
+            "Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen."
+          ]
         }
       ]
     ],

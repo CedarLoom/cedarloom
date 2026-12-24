@@ -269,6 +269,12 @@ const WritesField = ({ draft, busy, patch }: FieldProps): ReactNode => (
   />
 );
 
+// What a step that may change files works on, which decides where its change goes.
+const workOf = (trigger: string): string => {
+  if (trigger.startsWith('issue.')) return 'issue';
+  return trigger.startsWith('pr.') && trigger !== 'pr.merged' && trigger !== 'pr.closed' ? 'pull' : 'other';
+};
+
 /** The one skill or instruction, and whether it may change files. */
 const StepFields = (props: StepFieldProps & { data: Data }): ReactNode => {
   const { draft, busy, patch, error } = props;
@@ -296,8 +302,13 @@ const StepFields = (props: StepFieldProps & { data: Data }): ReactNode => {
         </>
       )}
       <Text size="xs" c="dimmed">
-        {text('ui.triggers.writes-hint', { writes: draft.writes ? 'yes' : 'no' })}
+        {text('ui.triggers.writes-hint', { target: draft.writes ? workOf(draft.trigger) : 'none' })}
       </Text>
+      {!draft.isNew && (
+        <Text size="xs" c="dimmed">
+          {text('ui.triggers.open-run-hint')}
+        </Text>
+      )}
     </>
   );
 };

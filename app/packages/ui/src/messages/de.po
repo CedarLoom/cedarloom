@@ -4142,7 +4142,7 @@ msgstr "{writes, select, yes {Ja, in einem Pull Request} other {Nein, nur berich
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.writes-hint"
-msgstr "{writes, select, yes {Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen.} other {Läuft einmal und endet dann. Das Ergebnis steht beim Lauf.}}"
+msgstr "{target, select, none {Läuft einmal und endet dann. Das Ergebnis steht beim Lauf.} pull {Läuft einmal und pusht die Änderung in den Pull Request, der den Lauf gestartet hat. Kein Reviewer liest sie: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen.} issue {Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest und dessen Merge das Issue schließt: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen.} other {Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.chain-hint"
@@ -4170,7 +4170,19 @@ msgstr "Auch den Flow mit einem Schritt löschen: {flow}"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.delete-flow-hint"
-msgstr "Ein noch offener Lauf davon endet dann als fehlgeschlagen. Ein Flow, den noch etwas verwendet, bleibt."
+msgstr "Ein noch offener Lauf davon endet dann als fehlgeschlagen. Ein Flow, den noch etwas verwendet oder den Sie im Flow-Editor ausgebaut haben, bleibt."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.open-run-hint"
+msgstr "Wenn Sie ändern, was der Trigger ausführt, endet ein noch offener Lauf als fehlgeschlagen."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.step-unsaved"
+msgstr "Der Trigger ist gespeichert, führt aber noch aus, was er vorher ausgeführt hat: {error}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.flow-edited"
+msgstr "Der Flow {flow} bleibt, weil er im Flow-Editor bearbeitet wurde. Löschen Sie ihn auf der Seite „Flows“."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.flow-kept"
@@ -4190,4 +4202,4 @@ msgstr "Von Triggern angelegt"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.trusted"
-msgstr "{category, select, issues {Nur ein Issue, dessen Text von vertrauten Konten stammt, startet einen Lauf.} other {Ein offener Pull Request startet nur dann einen Lauf, wenn der Watcher ihn geöffnet hat; ein gemergter oder geschlossener auch, wenn jemand mit Schreibrecht ihn geöffnet hat.}}"
+msgstr "{category, select, issues {Nur ein Issue, dessen Text von vertrauten Konten stammt, startet einen Lauf. Bei einem solchen Issue kann das jeder Kommentar, egal von wem.} other {Ein offener Pull Request startet nur dann einen Lauf, wenn der Watcher ihn geöffnet hat, ein geschlossener auch, wenn jemand mit Schreibrecht ihn geöffnet hat, und ein gemergter unabhängig davon, wer ihn geöffnet hat. Bei einem offenen kann jedes Review einen Lauf starten, egal von wem.}}"

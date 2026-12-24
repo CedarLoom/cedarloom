@@ -156,7 +156,7 @@ test('the trigger form asks when first, then saves one instruction as a flow of 
           mergesLeft: null,
         },
       ],
-      'POST /api/flows/save': kept('save', { id: 'x1', file: '/x', previousPlanHash: null, planHash: hash }),
+      'POST /api/flows/save': kept('save', { id: 'x1', file: 'x1.json', previousPlanHash: null, planHash: hash }),
       'PUT /api/triggers/greet': kept('put', { repo: 'acme/app', triggers: TRIGGERS }),
       'POST /api/triggers/greet/run': kept('run', {
         name: 'greet',

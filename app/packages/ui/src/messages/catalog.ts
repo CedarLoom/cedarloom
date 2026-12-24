@@ -968,6 +968,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.workflows',
   'ui.triggers.field.writes',
   'ui.triggers.filtered',
+  'ui.triggers.flow-edited',
   'ui.triggers.flow-kept',
   'ui.triggers.flow-picked',
   'ui.triggers.inherit',
@@ -984,6 +985,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.modal.project-hint',
   'ui.triggers.models.add',
   'ui.triggers.narrow-time',
+  'ui.triggers.open-run-hint',
   'ui.triggers.preview.clone',
   'ui.triggers.preview.incomplete',
   'ui.triggers.preview.merges',
@@ -1003,6 +1005,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.set-time',
   'ui.triggers.starts-at',
   'ui.triggers.state',
+  'ui.triggers.step-unsaved',
   'ui.triggers.test-blocked',
   'ui.triggers.test-ok',
   'ui.triggers.toggle-aria',
@@ -2033,6 +2036,7 @@ export interface MessagePlaceholders {
   'ui.triggers.field.workflows': never;
   'ui.triggers.field.writes': never;
   'ui.triggers.filtered': 'flow';
+  'ui.triggers.flow-edited': 'flow';
   'ui.triggers.flow-kept': 'flow' | 'uses';
   'ui.triggers.flow-picked': never;
   'ui.triggers.inherit': never;
@@ -2049,6 +2053,7 @@ export interface MessagePlaceholders {
   'ui.triggers.modal.project-hint': never;
   'ui.triggers.models.add': never;
   'ui.triggers.narrow-time': never;
+  'ui.triggers.open-run-hint': never;
   'ui.triggers.preview.clone': never;
   'ui.triggers.preview.incomplete': never;
   'ui.triggers.preview.merges': 'count';
@@ -2068,6 +2073,7 @@ export interface MessagePlaceholders {
   'ui.triggers.set-time': 'at';
   'ui.triggers.starts-at': 'step';
   'ui.triggers.state': 'state';
+  'ui.triggers.step-unsaved': 'error';
   'ui.triggers.test-blocked': 'reasons';
   'ui.triggers.test-ok': 'checks';
   'ui.triggers.toggle-aria': 'name';
@@ -2079,7 +2085,7 @@ export interface MessagePlaceholders {
   'ui.triggers.unsupported': never;
   'ui.triggers.when': 'when';
   'ui.triggers.writes': 'writes';
-  'ui.triggers.writes-hint': 'writes';
+  'ui.triggers.writes-hint': 'target';
   'ui.unreachable': never;
   'ui.uptime.band': 'down' | 'restarts' | 'running';
   'ui.uptime.band.planned': 'down' | 'planned' | 'restarts' | 'running';
