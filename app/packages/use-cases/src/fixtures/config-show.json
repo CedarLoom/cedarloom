@@ -236,14 +236,14 @@
       "offWins": true,
       "parts": [
         {
-          "key": "alerts.fix",
+          "key": "flow.triggers.alerts.enabled",
           "value": false,
           "default": false,
           "layer": "default",
           "model": true,
           "scopes": ["user", "owner", "local", "project"],
           "project": "off-only",
-          "offWins": true
+          "offWins": false
         }
       ]
     },

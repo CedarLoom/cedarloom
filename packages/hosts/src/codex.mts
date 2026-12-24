@@ -60,6 +60,7 @@ export const codex = {
   envVersion: () => null,
   stateFolder: codexFolder,
   noMainInterface: null,
+  scratch: null,
   stateVar: 'CODEX_HOME',
   workerSettings: false,
   ownSandbox: true,

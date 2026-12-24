@@ -48,21 +48,24 @@ export const rosettaWarnings = (machines: Machine[]): string[] => machines.filte
 
 const firstLine = (e: unknown) => ((e as { stderr?: string }).stderr || (e as Error).message || '').split('\n')[0]?.replace(/[\p{Cc}\p{Cf}]/gu, '?') ?? '';
 
-// The facts from GitHub, and a warning for each read that failed: nothing it cannot read passes as safe.
-function gather(repo: string, repository: RepositoryProvider): { facts: Facts; failed: string[] } {
+// The facts from GitHub, none where the repository cannot be read, and a warning for each read that failed: nothing it cannot read
+// passes as safe, or counts as missing.
+export function gather(repo: string, repository: RepositoryProvider): { facts?: Facts; failed: string[] } {
   const failed: string[] = [];
-  const read = <T,>(what: string, get: () => T, fallback: T): T => {
+  const read = <T,>(what: string, get: () => T): T | undefined => {
     try {
       return get();
     } catch (e) {
       failed.push(`Could not read ${what} of ${repo} (${firstLine(e)}): check it on GitHub.`);
-      return fallback;
+      return undefined;
     }
   };
-  const meta = read('the repository', () => repository.repository(repo), { admin: false, defaultBranch: '' });
-  const rulesets = read('the rulesets', () => repository.rulesets(repo), []);
-  const stable = read('the branch stable', () => repository.branchHead(repo, 'stable') !== null, true);
-  const tag = read('the newest release', () => repository.latestRelease(repo) ?? undefined, undefined);
+  const meta = read('the repository', () => repository.repository(repo));
+  if (!meta) return { failed };
+  const rulesets = read('the rulesets', () => repository.rulesets(repo));
+  if (!rulesets) return { facts: { repo, ...meta, rulesets: [], stable: false }, failed };
+  const stable = read('the branch stable', () => repository.branchHead(repo, 'stable') !== null) ?? false;
+  const tag = read('the newest release', () => repository.latestRelease(repo) ?? undefined);
   return { facts: { repo, ...meta, rulesets, stable, tag }, failed };
 }
 
@@ -98,7 +101,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
           machine.push(`Could not read the Podman machines (${firstLine(e)}): check that they run with Rosetta.`);
         }
       }
-      for (const line of [...failed, ...warnings(facts), ...hosts, ...machine]) console.log(line);
+      for (const line of [...failed, ...(facts ? warnings(facts) : []), ...hosts, ...machine]) console.log(line);
     }
   }
 }

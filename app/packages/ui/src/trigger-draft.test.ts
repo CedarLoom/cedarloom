@@ -87,6 +87,8 @@ it('a duplicate is a new trigger with every field of the row, named <name>-copy,
   const row: TriggerRow = {
     name: 'nightly',
     layer: 'project',
+    enabledLayer: 'project',
+    flowLayer: 'project',
     builtin: false,
     enabled: true,
     supported: true,

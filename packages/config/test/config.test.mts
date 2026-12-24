@@ -533,17 +533,15 @@ void test('config: bench key: suites, k, maxTokens and auto come from the last o
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-void test('config: alerts.enabled is on by default, alerts.fix is off by default, off once any layer turns them off, and a project config may only turn them off', () => {
+void test('config: alerts.enabled is on by default, off once any layer turns it off, and a project config may only turn it off', () => {
   const resolved = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).alerts;
-  assert.deepEqual(resolved(undefined, undefined), { enabled: true, fix: false });
-  assert.deepEqual(resolved({ alerts: { fix: true } }, undefined), { enabled: true, fix: true });
-  assert.deepEqual(resolved({ owners: { owner: { alerts: { fix: true } } } }, undefined), { enabled: true, fix: true });
-  assert.deepEqual(resolved({ alerts: { fix: true } }, { alerts: { fix: false } }), { enabled: true, fix: false });
-  assert.deepEqual(resolved({ repos: { 'owner/repo': { alerts: { enabled: false } } } }), { enabled: false, fix: false });
+  assert.deepEqual(resolved(undefined, undefined), { enabled: true });
+  assert.deepEqual(resolved({ alerts: { enabled: false }, repos: { 'owner/repo': { alerts: { enabled: true } } } }), { enabled: false });
+  assert.deepEqual(resolved({ alerts: { enabled: true } }, { alerts: { enabled: false } }), { enabled: false });
   for (const [files, message] of [
     [{ user: { alerts: false } }, /alerts: must be an object/],
-    [{ project: { alerts: { fix: true } } }, /alerts\.fix: a project config may only switch off/],
-    [{ user: { alerts: { fix: 'no' } } }, /alerts\.fix: must be true or false/],
+    [{ project: { alerts: { enabled: true } } }, /alerts\.enabled: a project config may only switch off/],
+    [{ user: { alerts: { enabled: 'no' } } }, /alerts\.enabled: must be true or false/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
@@ -561,11 +559,11 @@ void test('config: bench.auto and scoring.auto, which the watcher reads from the
 
 void test('config: a trigger entry with no trigger or flow that names no shipped trigger is refused with the shipped names', () => {
   const refused = (name: string) => { try { resolveConfig({ ...setup({ user: { flow: { triggers: { [name]: { enabled: false } } } } }), repo: 'owner/repo' }); } catch (e) { return refusal(e); } throw new Error(`${name} was not refused`); };
-  assert.match(refused('nightly').message, /flow\.triggers\.nightly\.trigger: required for a new trigger; no shipped trigger is named nightly \(implement, refine, shape, maintain, backlog, maintain-merges, backlog-merges, triage, triage-opened\)/);
+  assert.match(refused('nightly').message, /flow\.triggers\.nightly\.trigger: required for a new trigger; no shipped trigger is named nightly \(implement, refine, shape, red-main, alerts, maintain, backlog, maintain-merges, backlog-merges, triage, triage-opened\)/);
   assert.equal(resolveConfig({ ...setup({ user: { flow: { triggers: { implement: { enabled: false } } } } }), repo: 'owner/repo' }).flow.triggers['implement']?.enabled, false);
 });
 
-void test('config: default triggers: implement, refine and shape come from the default layer, implement and refine on and shape off until the user, owner or local config switches one, the more specific of them winning and a project off winning', () => {
+void test('config: default triggers: implement, refine, shape, red-main and alerts come from the default layer, shape and alerts off and the others on until the user, owner or local config switches one, the more specific of them winning and a project off winning', () => {
   const resolved = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
   const local = (settings: object) => ({ repos: { 'owner/repo': settings } });
   const build = (enabled: boolean) => ({ flow: { triggers: { implement: { enabled } } } });
@@ -574,6 +572,8 @@ void test('config: default triggers: implement, refine and shape come from the d
     implement: { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, flow: 'builtin/implement' },
     refine: { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:refine'] }, flow: 'builtin/refine' },
     shape: { enabled: false, trigger: 'issue.labeled', filter: { labels: ['cl:shape'] }, flow: 'builtin/shape' },
+    'red-main': { enabled: true, trigger: 'branch.red', flow: 'builtin/implement' },
+    alerts: { enabled: false, trigger: 'alert.opened', flow: 'builtin/implement' },
     maintain: { enabled: false, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/maintain' },
     'maintain-merges': { enabled: false, trigger: 'merges', count: 25, flow: 'builtin/maintain' },
     backlog: { enabled: false, trigger: 'schedule', at: 'Thu 04:00', flow: 'builtin/backlog' },
@@ -600,17 +600,51 @@ void test('config: default triggers: implement, refine and shape come from the d
   assert.equal(resolved(undefined, build(false)).flow.triggers['implement']?.enabled, false);
   // Comment keys (//) are no trigger and no field, at any depth.
   const commented = resolved({ flow: { triggers: { '// why': 'labels start work', implement: { '// note': 'on here', enabled: true } } } }).flow.triggers;
-  assert.deepEqual(Object.keys(commented), ['implement', 'refine', 'shape', 'maintain', 'maintain-merges', 'backlog', 'backlog-merges', 'triage', 'triage-opened']);
+  assert.deepEqual(Object.keys(commented), ['implement', 'refine', 'shape', 'red-main', 'alerts', 'maintain', 'maintain-merges', 'backlog', 'backlog-merges', 'triage', 'triage-opened']);
   assert.deepEqual(commented['implement'], { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, flow: 'builtin/implement' });
   assert.throws(() => resolved(undefined, build(true)), /cedarloom\.json: flow\.triggers\.implement\.enabled: a project config may only switch a trigger off/);
   assert.equal(resolved(local(build(true)), build(false)).flow.triggers['implement']?.enabled, false);
-  // Their label and flow follow labels and flow.default; a layer sets only their switch and activeHours.
+  // Their label follows labels, and the flow of implement flow.default; a layer sets only their switch, flow and activeHours.
   const renamed = resolved({ labels: { ready: 'go', shape: 'plan it' }, flow: { default: 'builtin/implement-review', triggers: { implement: { activeHours: '22:00-06:00' } } } }).flow.triggers;
   assert.deepEqual([renamed['implement']?.filter, renamed['implement']?.flow, renamed['implement']?.activeHours, renamed['implement']?.enabled, renamed['shape']?.filter], [{ labels: ['go'] }, 'builtin/implement-review', '22:00-06:00', true, { labels: ['plan it'] }]);
-  assert.throws(() => resolved({ flow: { triggers: { implement: { filter: { labels: ['go'] } } } } }), /flow\.triggers\.implement\.filter: the default trigger implement takes only enabled, activeHours; its filter comes from labels\.ready/);
-  assert.throws(() => resolved({ flow: { triggers: { shape: { flow: 'builtin/implement-review' } } } }), /flow\.triggers\.shape\.flow: the default trigger shape takes only enabled, activeHours;/);
+  assert.throws(() => resolved({ flow: { triggers: { implement: { filter: { labels: ['go'] } } } } }), /flow\.triggers\.implement\.filter: the default trigger implement takes only enabled, flow, activeHours; its filter comes from labels\.ready/);
+  assert.throws(() => resolved({ flow: { triggers: { 'red-main': { maxRunsPerWindow: { runs: 1, minutes: 60 } } } } }), /flow\.triggers\.red-main\.maxRunsPerWindow: the default trigger red-main takes only enabled, flow, activeHours;/);
   // No default trigger is named ready: a layer that switches one is a trigger without its event and flow.
   assert.throws(() => resolved({ flow: { triggers: { ready: { enabled: true } } } }), /flow\.triggers\.ready/);
+});
+
+void test('config: trigger flow: each default trigger takes flow from the user, owner and local config, the most specific winning, sources name the layer, and a project config that sets it is refused', () => {
+  const resolved = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
+  for (const name of ['implement', 'refine', 'shape', 'red-main', 'alerts', 'maintain', 'maintain-merges', 'backlog', 'backlog-merges', 'triage', 'triage-opened']) {
+    const flow = (id: string) => ({ flow: { triggers: { [name]: { flow: id } } } });
+    const of = (user: object) => { const r = resolved(user); return [r.flow.triggers[name]?.flow, r.sources[`flow.triggers.${name}.flow`]]; };
+    assert.equal(resolved().sources[`flow.triggers.${name}.flow`], 'default', name);
+    assert.deepEqual(of(flow('one')), ['one', 'user'], name);
+    assert.deepEqual(of({ ...flow('one'), owners: { owner: flow('two') } }), ['two', 'owner'], name);
+    assert.deepEqual(of({ ...flow('one'), owners: { owner: flow('two') }, repos: { 'owner/repo': flow('three') } }), ['three', 'local'], name);
+    // Also at the value the layers before it give, as a set flow comes before flow.select.
+    for (const id of ['two', 'one']) assert.throws(() => resolved(flow('one'), flow(id)), new RegExp(`flow\\.triggers\\.${name}\\.flow: a project config may not change it`), `${name} ${id}`);
+  }
+  // A layer that sets only the switch sets no flow; a batch follows implement's flow where flow.batch.flow names none.
+  const both = resolved({ flow: { triggers: { implement: { flow: 'one' } } }, repos: { 'owner/repo': { flow: { triggers: { implement: { enabled: false } } } } } });
+  assert.deepEqual(['flow', 'enabled'].map((key) => both.sources[`flow.triggers.implement.${key}`]), ['user', 'local']);
+  assert.deepEqual(both.flow.batch.flow, { routine: 'one', elevated: 'one' });
+});
+
+void test('config: the events branch.red and alert.opened are refused on a trigger of your own in every layer, with the reason', () => {
+  const own = (trigger: string) => ({ flow: { triggers: { mine: { enabled: true, trigger, flow: 'audit' } } } });
+  for (const [trigger, shipped] of [['branch.red', 'red-main'], ['alert.opened', 'alerts']] as const) {
+    const why = new RegExp(`flow\\.triggers\\.mine\\.trigger: ${trigger} is for the shipped trigger ${shipped} alone`);
+    for (const user of [own(trigger), { owners: { owner: own(trigger) } }, { repos: { 'owner/repo': own(trigger) } }]) assert.throws(() => resolveConfig({ ...setup({ user }), repo: 'owner/repo' }), why);
+  }
+  // Nor may a later layer move a trigger onto one.
+  assert.throws(() => resolveConfig({ ...setup({ user: { ...own('pr.merged'), repos: { 'owner/repo': { flow: { triggers: { mine: { trigger: 'branch.red' } } } } } } }), repo: 'owner/repo' }), /branch\.red is for the shipped trigger red-main alone/);
+});
+
+void test('config: mergeHours is false by default and takes false or a window', () => {
+  const hours = (mergeHours?: unknown) => resolveConfig(setup({ user: mergeHours === undefined ? {} : { mergeHours } })).mergeHours;
+  assert.deepEqual([hours(), hours(false), hours('22:00-06:00')], [false, false, '22:00-06:00']);
+  for (const bad of [true, '9-18', '09:00-09:00', null]) assert.throws(() => hours(bad), /mergeHours: must be false or a window of local time/, String(bad));
 });
 
 void test('config: owner layer: an owners section reaches each repository of its owner, ignoring case, between the user and the local config', () => {
@@ -653,8 +687,8 @@ void test('config: schedule triggers default: the four default run triggers star
   assert.equal('schedules' in resolved(undefined, undefined), false);
   const on = resolved({ flow: { triggers: { maintain: { enabled: true, at: 'Tue 05:00', models: pair('opus', 'high') }, 'backlog-merges': { enabled: true, count: 10 } } } }).flow.triggers;
   assert.deepEqual([on['maintain']?.enabled, on['maintain']?.at, on['maintain']?.models, on['backlog-merges']?.enabled, on['backlog-merges']?.count], [true, 'Tue 05:00', pair('opus', 'high'), true, 10]);
-  assert.throws(() => resolved({ flow: { triggers: { maintain: { flow: 'builtin/implement-review' } } } }), /flow\.triggers\.maintain\.flow: the default trigger maintain takes only enabled, activeHours, timezone, maxRunsPerWindow, models, precheck, at/);
-  assert.throws(() => resolved({ flow: { triggers: { triage: { models: pair('opus', 'high') } } } }), /flow\.triggers\.triage\.models: the default trigger triage takes only enabled, activeHours, timezone, maxRunsPerWindow, precheck, at/);
+  assert.throws(() => resolved({ flow: { triggers: { maintain: { trigger: 'merges' } } } }), /flow\.triggers\.maintain\.trigger: the default trigger maintain takes only enabled, flow, activeHours, timezone, maxRunsPerWindow, models, precheck, at/);
+  assert.throws(() => resolved({ flow: { triggers: { triage: { models: pair('opus', 'high') } } } }), /flow\.triggers\.triage\.models: the default trigger triage takes only enabled, flow, activeHours, timezone, maxRunsPerWindow, precheck, at/);
   assert.throws(() => resolved({ flow: { triggers: { maintain: { models: pair('opus', 'huge') } } } }), /flow\.triggers\.maintain\.models\[0\]\.effort: must be one of/);
   assert.throws(() => resolved(undefined, { flow: { triggers: { maintain: { models: pair('opus', 'high') } } } }), /flow\.triggers\.maintain\.models: a project config may not set it/);
 });
@@ -771,7 +805,7 @@ void test('config: --json names the files by the layer names default, user, loca
 void test('config: --json gives sources per key: the layer that decides each feature and setting, else default, and feature details: each feature with its value, default, layer and model use', () => {
   const at = setup({
     user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: { enabled: false }, bench: { auto: true }, repos: { 'owner/repo': { features: { scores: false, bench: true }, trustedAuthors: ['app[bot]'], merge: true, labels: { ready: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
-    project: { features: { rules: true }, trustedAuthors: [], alerts: { fix: false }, merge: true, limits: { maxWorkers: 1 } },
+    project: { features: { rules: true }, trustedAuthors: [], flow: { triggers: { alerts: { enabled: false } } }, merge: true, limits: { maxWorkers: 1 } },
   });
   const printed = spawnSync(process.execPath, [script, '--repository', join(at.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(printed.status, 0, printed.stderr);
@@ -784,7 +818,7 @@ void test('config: --json gives sources per key: the layer that decides each fea
     judge: { key: 'features.judge', value: true, default: false, layer: 'user', model: true, scopes: ['user', 'owner', 'local'], project: null, offWins: false, parts: [{ key: 'scoring.auto', value: false, default: false, layer: 'default', model: true, scopes: ['user'], project: null, offWins: false }] },
     bench: { key: 'features.bench', value: true, default: false, layer: 'local', model: true, scopes: ['user', 'owner', 'local'], project: null, offWins: false, parts: [{ key: 'bench.auto', value: true, default: false, layer: 'user', model: true, scopes: ['user'], project: null, offWins: false }] },
     kaizen: { key: 'features.kaizen', value: false, default: false, layer: 'default', model: true, scopes: ['user'], project: null, offWins: false, parts: [] },
-    alerts: { key: 'alerts.enabled', value: false, default: true, layer: 'user', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: true, parts: [{ key: 'alerts.fix', value: false, default: false, layer: 'project', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: true }] },
+    alerts: { key: 'alerts.enabled', value: false, default: true, layer: 'user', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: true, parts: [{ key: 'flow.triggers.alerts.enabled', value: false, default: false, layer: 'project', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: false }] },
     monitor: { key: 'monitor.scripts', value: true, default: true, layer: 'default', model: false, scopes: ['user'], project: null, offWins: false, parts: [{ key: 'monitor.analyze', value: false, default: false, layer: 'default', model: true, scopes: ['user'], project: null, offWins: false }] },
     schedules: {
       key: null,
@@ -807,21 +841,21 @@ void test('config: --json gives sources per key: the layer that decides each fea
   });
   // Narrowing a scheduled trigger's time in project config without setting enabled leaves its enabled part's layer on owner.
   const narrowed = setup({
-    user: { monitor: { analyze: true }, owners: { owner: { alerts: { fix: true }, flow: { triggers: { maintain: { enabled: true } } } } } },
+    user: { monitor: { analyze: true }, owners: { owner: { flow: { triggers: { alerts: { enabled: true }, maintain: { enabled: true } } } } } },
     project: { flow: { triggers: { maintain: { at: 'Mon 05:00' } } } },
   });
   const narrowedOut = spawnSync(process.execPath, [script, '--repository', join(narrowed.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...narrowed.env } });
   assert.equal(narrowedOut.status, 0, narrowedOut.stderr);
   const narrowedDetails = JSON.parse(narrowedOut.stdout).featureDetails;
   const maintainPart = narrowedDetails.schedules.parts[0];
-  const alertsFixPart = narrowedDetails.alerts.parts[0];
+  const alertsPart = narrowedDetails.alerts.parts[0];
   const monitorAnalyzePart = narrowedDetails.monitor.parts[0];
   assert.deepEqual([maintainPart.key, maintainPart.value, maintainPart.layer], ['flow.triggers.maintain.enabled', true, 'owner']);
-  assert.deepEqual([alertsFixPart.key, alertsFixPart.value, alertsFixPart.layer], ['alerts.fix', true, 'owner']);
+  assert.deepEqual([alertsPart.key, alertsPart.value, alertsPart.layer], ['flow.triggers.alerts.enabled', true, 'owner']);
   assert.deepEqual([monitorAnalyzePart.key, monitorAnalyzePart.value, monitorAnalyzePart.layer], ['monitor.analyze', true, 'user']);
   assert.deepEqual(
-    Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'trustedAuthors', 'alerts.enabled', 'alerts.fix', 'merge', 'flow.triggers.implement', 'labels.ready', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests'].map((key) => [key, sources[key]])),
-    { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', trustedAuthors: 'local', 'alerts.enabled': 'user', 'alerts.fix': 'project', merge: 'local', 'flow.triggers.implement': 'default', 'labels.ready': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user' },
+    Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'trustedAuthors', 'alerts.enabled', 'flow.triggers.alerts.enabled', 'merge', 'flow.triggers.implement', 'labels.ready', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests'].map((key) => [key, sources[key]])),
+    { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', trustedAuthors: 'local', 'alerts.enabled': 'user', 'flow.triggers.alerts.enabled': 'project', merge: 'local', 'flow.triggers.implement': 'default', 'labels.ready': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user' },
   );
 });
 
