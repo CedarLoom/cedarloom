@@ -156,9 +156,9 @@ export const KINDS: Record<string, Kind> = {
         optional: true,
         items: [1, 12],
         keys: {
-          status: { about: 'met or not met', oneOf: ['met', 'not met'], plain: true },
+          status: { about: 'met, not met or not checked (it could not be checked); one that is not met holds the merge until the owner accepts it', oneOf: ['met', 'not met', 'not checked'], plain: true },
           item: { about: 'the done item in a few words', words: 20 },
-          evidence: { about: 'the check and its result, or what is missing', words: 40 },
+          evidence: { about: 'the check and its result, what is missing, or why it could not be checked', words: 40 },
         },
       },
       risk: { about: 'what could break and for whom, and how to undo it', words: 100 },
@@ -167,7 +167,7 @@ export const KINDS: Record<string, Kind> = {
     render: (v, closingLine) => blocks(
       `## Summary\n\n${text(v, 'summary')}\n\n${text(v, 'ui') === 'yes' ? `${rows(v, 'changes').length ? `${beforeAfter(rows(v, 'changes'))}\n\n` : ''}UI change: add before and after screenshots here.` : beforeAfter(rows(v, 'changes'))}`,
       `## Linked issue\n\n${[...list(v, 'closes').filter((ref) => ref !== 'none').map((ref) => { const [repo = '', n = ''] = ref.split('#'); return closingLine(repo, Number(n)); }), ...list(v, 'related').map((ref) => `Related: ${ref}`)].join('\n') || 'None'}`,
-      `## Done when\n\n${bullets(rows(v, 'done').map((row) => `**${row['status'] === 'met' ? 'Met' : 'Not met'}:** ${row['item']} ${row['evidence']}`)) || 'None'}`,
+      `## Done when\n\n${bullets(rows(v, 'done').map((row) => `**${row['status'] === 'met' ? 'Met' : row['status'] === 'not met' ? 'Not met' : 'Not checked'}:** ${row['item']} ${row['evidence']}`)) || 'None'}`,
       `## Risk\n\n${text(v, 'risk')}`,
       `## ${MERGE_RISK}\n\n${bullets(list(v, 'merge'))}`,
     ),

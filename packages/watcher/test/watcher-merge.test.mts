@@ -624,6 +624,61 @@ test('watcher merge: gate flow run pull request: a pull request a flow run holds
   }
 });
 
+const ROWS = '**Done when:**\n- **Met:** The page loads.\n- **Not met:** The logo is dark. It waits on the design.\n- **Not checked:** The print view. No printer here.\n\n';
+const UNMET = 'Done when rows not met or not checked: Not met: The logo is dark. It waits on the design.; Not checked: The print view. No printer here.';
+
+test('watcher merge: unmet rows hold: a Done when row that is not met or not checked takes cl:needs-human whoever opened the pull request, with one comment per head, and at needsHuman never stays open and says why', () => {
+  holdsMain();
+  const head = tip('feat/7-x'), grade = { body: `${ROWS}${risk(...LOW)}` };
+  const labelled = 'api -X POST repos/o/a/issues/10/labels -f labels[]=cl:needs-human';
+  const held = gate([10], { files: A_TXT, grade });
+  assert.ok(held.lines.includes(`o/a#10: not merged, labelled cl:needs-human: ${UNMET}`), held.lines.join('\n'));
+  const said = held.gh.indexOf('pr comment 10 -R o/a --body-file -');
+  assert.ok(said >= 0 && said < held.gh.indexOf(labelled), held.gh.join('\n'));
+  assert.ok(held.gh[said + 1].startsWith(`input: CedarLoom holds the merge for unmet Done when rows at ${head}:`) && held.gh[said + 1].includes('Not checked: The print view. No printer here.'), held.gh[said + 1]);
+  const bot = gate([10], { files: A_TXT, grade, config: { trustedAuthors: ['renovate[bot]'] }, author: 'renovate[bot]' });
+  assert.ok(bot.lines.some((l) => l.startsWith('o/a#10: not merged, labelled cl:needs-human: ') && l.endsWith(UNMET)), bot.lines.join('\n'));
+  const never = gate([10], { files: A_TXT, grade, config: { needsHuman: 'never' } });
+  assert.ok(never.lines.includes(`o/a#10: not merged, left open: ${UNMET}`), never.lines.join('\n'));
+  assert.ok(never.gh.some((c) => c.startsWith('input: CedarLoom holds the merge for unmet Done when rows at ')) && !never.gh.includes(labelled), never.gh.join('\n'));
+  for (const { gh } of [held, bot, never]) assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
+  // The comment on the head, as the watcher's --jq filter reads it, is not posted again.
+  writeFileSync(issueComments, `1\n${JSON.stringify({ author: 'me', association: 'OWNER', body: `CedarLoom holds the merge for unmet Done when rows at ${head}: x\n\n<!-- cedarloom: agent -->`, at: '2026-12-08T00:00:00Z', url: 'https://github.com/o/a/pull/10#issuecomment-2', editors: [] })}\n`);
+  try {
+    const again = gate([10], { files: A_TXT, grade });
+    assert.ok(again.lines.includes(`o/a#10: not merged, labelled cl:needs-human: ${UNMET}`), again.lines.join('\n'));
+    assert.deepEqual(again.gh.filter((c) => c.startsWith('pr comment 10 ')), []);
+  } finally { writeFileSync(issueComments, '0\n'); }
+});
+
+test('watcher merge: unmet rows accepted: the owner\'s approval of the gate that names the rows merges the head past them, but not past a row written later or a gate opened for the merge grade alone', () => {
+  holdsMain();
+  const head = tip('feat/7-x'), jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
+  const labels = [{ name: 'cl:needs-human' }], body = (rows, lines) => ({ files: A_TXT, grade: { body: `${rows}${risk(...lines)}` }, built: false });
+  const seen = () => { const m = memory(); m.green.set('o/a#10', { head, since: 0 }); return m; };
+  writeFileSync(jobsFile, JSON.stringify(JSON.parse(before).map((j) => ({ ...j, sandbox: 'srt' }))));
+  const runId = prRun('flow-rows-10', head), other = 'flow-rows-11';
+  try {
+    gate([10], body(ROWS, LOW));
+    writeFileSync(headFile, `${head}\n`);
+    gateCommand(['approve', 'o/a#10']);
+    const later = gate([10], { ...body(ROWS.replace('\n\n', '\n- **Not met:** A later row.\n\n'), LOW), labels, m: seen() });
+    assert.ok(later.lines.some((l) => l.startsWith('o/a#10: not merged, ') && l.endsWith('Not met: A later row.')), later.lines.join('\n'));
+    const merged = gate([10], { ...body(ROWS, LOW), labels, m: seen() });
+    assert.ok(merged.lines.includes(`o/a#10: merged ${head}; the owner accepted ${UNMET}`), merged.lines.join('\n'));
+    rmSync(runDir(runId), { recursive: true, force: true });
+    prRun(other, head);
+    gate([10], body('', ONE_WAY));
+    writeFileSync(headFile, `${head}\n`);
+    gateCommand(['approve', 'o/a#10']);
+    const graded = gate([10], { ...body(ROWS, ONE_WAY), labels, m: seen() });
+    assert.ok(graded.lines.includes(`o/a#10: not merged, labelled cl:needs-human: ${UNMET}`), graded.lines.join('\n'));
+  } finally {
+    writeFileSync(jobsFile, before);
+    for (const r of [runId, other]) rmSync(runDir(r), { recursive: true, force: true });
+  }
+});
+
 test('watcher merge: flow run merge grade: a pull request a critical flow run holds takes its critical review and grades high whatever its body\'s merge risk lines say', () => {
   holdsMain();
   const runId = 'flow-grade-10';

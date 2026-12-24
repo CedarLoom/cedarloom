@@ -35,6 +35,13 @@ export const doneItems = (body: string): string[] => {
   }, []);
 };
 
+// The rows of a pull request's Done when parts that say Not met or Not checked, each as one line without its markup, whoever wrote the
+// text: a list item, a line of its own or a table cell. A part runs to the next heading or bold label, so a wrapped line hides no row after it.
+export const heldRows = (body: string): string[] => [...outsideCode(body).matchAll(/^[#*_ \t]*Done when\b[^\n]*\n([\s\S]*?)(?=^#{1,6}[ \t]|^[*_]{2}(?!(?:not )?met\b|not checked\b)[^*_\n]+|(?![\s\S]))/gim)]
+  .flatMap((m) => (m[1] ?? '').split('\n'))
+  .filter((line) => /(?:^|\|)[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(?:\[[ xX]?\][ \t]+)?[*_`]*not[ \t]+(?:met|checked)(?![a-z])/i.test(line))
+  .map((line) => line.replace(/^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(?:\[[ xX]?\][ \t]+)?/, '').replace(/\*\*|__/g, '').trim());
+
 // A GitHub issue form renders each field as a heading with its value on the lines below it (GitHub Docs, "Syntax for issue forms"),
 // and an optional field left empty as this text: no value.
 const NO_RESPONSE = '_No response_';

@@ -14,6 +14,7 @@ import { ownerOnly, unsafe } from '../merge-checks.mts';
 import { changesOf } from './changes.mts';
 import { ensureDecisionRecord } from './decisions.mts';
 import { closingOf, flowWorktree, issuesOf, lastPush, read, runSandbox, runStart, Unread } from './facts.mts';
+import { type Pictures, takesPictures, uploadPictures, without } from './pictures.mts';
 import type { AgentStep } from './places.mts';
 const { pullRequestFields: PR_FIELDS, flowDraft: FLOW_DRAFT } = workerTools;
 
@@ -67,16 +68,18 @@ export function pushPullRequest(runId: string, state: RunState) {
     }
     pr = open[0]?.number ?? null;
     if (pr === null) {
-      const { title, body, text } = textOf(runId, state, nextHead);
+      // A host uploads a picture to a pull request it has, so the one opened here takes its pictures right after (postText).
+      const { title, body, text, pictures } = textOf(runId, state, nextHead);
       try {
-        const url = provider.createPullRequest(repo, branch, baseBranch, title, body).trim();
+        const url = provider.createPullRequest(repo, branch, baseBranch, title, pictures ? without(body, () => 'its upload follows') : body).trim();
         const made = provider.parseWebUrl(url);
         if (made?.kind !== 'pullRequest') throw new Error(`its link names none: ${url}`);
         pr = made.number;
       } catch (e) { throw new Unread(`pull request of ${branch} not opened: ${message(e)}`); }
       link(pr);
-      if (text) posted(runId, text);
+      if (text && !pictures) posted(runId, text);
       appendEvent(runId, { event: 'pr.pushed', pr, headSha: nextHead });
+      if (pictures) postText(runId, state, pr);
       return;
     }
   }
@@ -177,13 +180,15 @@ export function dropHandOff(state: RunState, branch: string): boolean {
 // The title and body of the run's pull request: its newest text (PR_TEXT), else the head's commit subject and a line that names the run,
 // with a run's issue's closing line first where the body's first line is not that line: there no block of the body hides it, as a block
 // anywhere else could;
-// text: the PR_TEXT artifact's ID, if any. The artifact is the watcher's own record: one that cannot be read fails the step.
-function textOf(runId: string, state: RunState, head: string): { title: string; body: string; text: string | null } {
+// text: the PR_TEXT artifact's ID, if any; pictures: those the body names, null where it names none or the host takes none, which the body then says. The artifact is the watcher's own record: one that cannot be read fails the step.
+function textOf(runId: string, state: RunState, head: string): { title: string; body: string; text: string | null; pictures: Pictures | null } {
   const text = state.artifacts.findLast((a) => a.kind === PR_TEXT);
-  const { title, body } = text ? JSON.parse(readArtifact(runId, text.id).toString('utf8')) as { title: string; body: string } : { title: hookFreeGit(flowWorktree(runId))('log', '-1', '--format=%s', head).trim(), body: `Flow run ${runId} of ${state.template}.` };
+  const { title, body: named, pictures = null } = text ? JSON.parse(readArtifact(runId, text.id).toString('utf8')) as { title: string; body: string; pictures?: Pictures } : { title: hookFreeGit(flowWorktree(runId))('log', '-1', '--format=%s', head).trim(), body: `Flow run ${runId} of ${state.template}.` };
+  const uploads = pictures !== null && takesPictures(state.repo ?? '');
+  const body = pictures === null || uploads ? named : without(named, () => 'the upload to this host is not built');
   const closings = issuesOf(state).map((n) => closingOf(state, n));
   const first = body.split(/\r\n?|\n/).filter((l) => l.trim() !== '').slice(0, closings.length).map((l) => l.trimEnd());
-  return { title, body: agentPost(!closings.length || closings.every((c) => first.includes(c)) ? body : `${closings.join('\n')}\n\n${body}`), text: text?.id ?? null };
+  return { title, body: agentPost(!closings.length || closings.every((c) => first.includes(c)) ? body : `${closings.join('\n')}\n\n${body}`), text: text?.id ?? null, pictures: uploads ? pictures : null };
 }
 // Records that the run's pull request carries the text of PR_TEXT artifact id (PR_POSTED).
 function posted(runId: string, id: string) {
@@ -199,7 +204,7 @@ function postText(runId: string, state: RunState, pr: number) {
   const text = state.artifacts.findLast((a) => a.kind === PR_TEXT);
   const last = state.artifacts.findLast((a) => a.kind === PR_POSTED);
   if (!text || (last && readArtifact(runId, last.id).toString('utf8') === text.id)) return;
-  const { body } = textOf(runId, state, lastPush(runId)?.headSha ?? '');
-  try { repositoryOf(state.repo ?? '').editPullRequestBody(state.repo ?? '', pr, body); } catch (e) { throw new Unread(`the text of pull request #${pr} not updated: ${message(e)}`); }
+  const { body, pictures } = textOf(runId, state, lastPush(runId)?.headSha ?? ''), repo = state.repo ?? '';
+  try { if (pictures) uploadPictures(runId, repo, pr, body, pictures); else repositoryOf(repo).editPullRequestBody(repo, pr, body); } catch (e) { throw new Unread(`the text of pull request #${pr} not updated: ${message(e)}`); }
   posted(runId, text.id);
 }

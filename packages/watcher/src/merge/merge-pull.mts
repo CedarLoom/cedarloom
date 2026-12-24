@@ -4,16 +4,18 @@ import { GRADE_HIGH, type Graded, gradeComment, inHours } from '@cedarloom/confi
 import type { ComparedFile } from '@cedarloom/contracts/tracker';
 import { inForce } from '@cedarloom/contracts/tracker-rules';
 import { hookFreeGit } from '@cedarloom/shared/git';
+import { heldRows } from '@cedarloom/shared/issue-text';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { comment, message, note, repositoryOf } from '../common.mts';
+import { defaulted } from '../ends.mts';
 import { type On, ownerTakes, type PullAct } from '../poll/pull-poll.mts';
 import { kaizenIssues } from '../proposals.mts';
 import { runsOf } from '../records/flow-runs.mts';
-import { ownerGate } from '../run-journal.mts';
+import { gateSummary, ownerGate } from '../run-journal.mts';
 import { isFlowRun, stackParent } from '../runs/facts.mts';
 import { stacksOn } from '../stack.mts';
 import { lastPost } from '../watch.mts';
-import { TOOK } from './comments.mts';
+import { ROWS_HELD, rowsComment, TOOK } from './comments.mts';
 import { issuesOfPull, mergeGrade } from './grade.mts';
 import { mergeHold } from './hold.mts';
 import { baseLinks, baseTipOf, fetchBranches, holdsTip, isOwnerKind, landedFiles, manifestHolds, merge, mergeBase, mergedAtNever, MovedUnder, NextPoll, ownerListsOf } from './land.mts';
@@ -72,7 +74,15 @@ function updateHead({ r, pr, fence }: PullAct, tip: string): string {
 const STALE_HOLD = 60 * 60_000;
 // How the base takes the merge: at tip, through its merge queue or not, and as part of a stack or not.
 type MergeWay = { tip: string; queue: boolean; stacked: boolean };
-// What a merge would land, judged by its paths, its grade and the merge.before steps: the owner's, a wait, or the merge.
+// The most held rows a comment, a gate and a log line name, and the most characters of each.
+const ROWS_SHOWN = 12;
+const ROW_SHOWN = 200;
+// The Done when rows of body that hold the merge, as they are named to the owner; none where every row is met.
+function rowsOf(body: string): string[] {
+  const rows = heldRows(body).map((row) => row.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').trim().slice(0, ROW_SHOWN));
+  return rows.length > ROWS_SHOWN ? [...rows.slice(0, ROWS_SHOWN), `and ${rows.length - ROWS_SHOWN} more`] : rows;
+}
+// What a merge would land, judged by its paths, its grade, the Done when rows of its text and the merge.before steps: the owner's, a wait, or the merge.
 function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   const { r: { repo, poll, cfg, names, base, clone, repoBot, appUnread, redFixes }, pr, at, flowRuns, labelledCritical, holder, approved, release, all, fence } = a;
   const { tip } = way;
@@ -106,30 +116,47 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   // A bot's pull request, maybe the App's, waits for its login: graded without it, the App's would read as another author's;
   // so does a red fix branch's, which may be the App's own fix.
   if (appUnread(pr) && (hold.owner === null || redFixes.includes(pr.headRefName))) throw new NextPoll('not graded: the GitHub App bot login was not read this poll');
+  const { body } = repositoryOf(repo).pullRequest(repo, pr.number);
   // A pull request whose issue a kaizen proposal was filed as goes to the owner whatever its grade, at every level. A proposals.jsonl
   // that cannot be read throws: no pull request merges until it can.
   const filed = hold.owner === null ? kaizenIssues() : new Set<string>();
   const issues: ReturnType<typeof issuesOfPull> = hold.owner === null ? issuesOfPull(repo, pr, poll.jobs, flowRuns) : new Map();
-  const own = hold.owner === null ? mergeGrade(repo, pr, issues, poll.jobs, flowRuns, labelledCritical, poll.self ?? '', repoBot) : null;
+  const own = hold.owner === null ? mergeGrade(repo, pr, body, issues, poll.jobs, flowRuns, labelledCritical, poll.self ?? '', repoBot) : null;
   const kaizen = [...issues.keys()].filter((ref) => filed.has(ref));
   const graded: Graded | null = kaizen.length ? { grade: 'high', reasons: [`${kaizen.join(', ')} is a filed kaizen proposal`, ...(own?.reasons ?? [])], lines: own?.lines ?? [] } : own;
   const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
   fence();
   // The owner approved the owner gate of this head: it merges past its high grade.
-  const approvedHigh = graded?.grade === 'high' && approved(pr.headRefOid);
+  const high = graded?.grade === 'high', approvedHigh = high && approved(pr.headRefOid);
+  // The rows its text says are not met or not checked hold it at every level, whoever opened it, until they are met or the owner
+  // approved the gate that names them: one approved for less covers no row written later at the same head.
+  const rows = rowsOf(body), unmet = rows.length ? `Done when rows not met or not checked: ${rows.join('; ')}` : '';
+  const holding = high || rows.length ? holder() : null, asked = holding ? gateSummary(holding.runId, pr.headRefOid) : '';
+  const accepted = unmet !== '' && asked.includes(unmet) && approved(pr.headRefOid), owed = unmet !== '' && !accepted;
+  // The owner gate of the head, in the run that holds it, where one does and waits at no gate of its own: one decision at a time.
+  const gate = holding && !holding.waits && (asked === '' || asked.includes(unmet)) ? holding : null;
+  const asksHigh = high && (mergeAt !== 'never' || kaizen.length > 0) && !approvedHigh;
+  const reasons = [...(high && !approvedHigh ? [why] : []), ...(owed ? [unmet] : [])].join('; ');
+  if (owed && !lastPost(all, poll.self ?? '', `${ROWS_HELD} ${pr.headRefOid}:`)) {
+    const open = mergeAt === 'never' && hold.owner === null && !asksHigh;
+    const say = () => comment(repo, pr.number, rowsComment(pr.headRefOid, rows, open ? null : names.needsHuman, gate && hold.owner === null ? at : null));
+    if (open) defaulted({ repo, n: pr.number, kind: 'left open', ask: 'never', reason: unmet }, say, cfg.answers); else say();
+    fence();
+  }
   let holds: Hold[] = [];
   if (hold.owner !== null) {
-    line = `not merged, labelled ${names.needsHuman}: ${named}${hold.owner}`;
+    line = `not merged, labelled ${names.needsHuman}: ${named}${hold.owner}${owed ? `; ${unmet}` : ''}`;
     ownerTakes(a, line, step);
-  } else if (graded?.grade === 'high' && (mergeAt !== 'never' || kaizen.length > 0) && !approvedHigh) {
+  } else if (asksHigh || (owed && mergeAt !== 'never')) {
     // The comment first, once per head: one that fails leaves the label off, so the next poll posts it.
-    if (!lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
+    if (asksHigh && graded && !lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
     fence();
-    line = `not merged, labelled ${names.needsHuman}: ${named}${why}`;
-    // The owner gate of the head, in the run that holds it, where one does and waits at no gate of its own: one decision at a time.
-    const held = holder();
-    if (held && !held.waits) ownerGate(held, repo, pr.number, pr.headRefOid, why);
+    line = `not merged, labelled ${names.needsHuman}: ${named}${reasons}`;
+    if (gate) ownerGate(gate, repo, pr.number, pr.headRefOid, reasons);
     ownerTakes(a, line, step);
+  } else if (owed) {
+    line = `not merged, left open: ${named}${unmet}`;
+    if (gate) ownerGate(gate, repo, pr.number, pr.headRefOid, reasons);
   } else if (graded?.grade === 'medium' && cfg.mergeHours !== false && d.fix === undefined && !inHours(cfg.mergeHours, new Date())) {
     // A red default branch holds every other merge, so its fix waits for no hours.
     line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;
@@ -145,12 +172,12 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
       line = `not merged, labelled ${names.needsHuman}: ${named}merge.before held by ${steps}`;
       ownerTakes(a, line, step);
     }
-  } else return landMerge(a, way, { hold, graded, why, approvedHigh, holds });
+  } else return landMerge(a, way, { hold, graded, why, approvedHigh, accepted: accepted ? unmet : null, holds });
   return line;
 }
-type Judged = { hold: ReturnType<typeof mergeHold>; graded: ReturnType<typeof mergeGrade> | null; why: string; approvedHigh: boolean; holds: Hold[] };
+type Judged = { hold: ReturnType<typeof mergeHold>; graded: ReturnType<typeof mergeGrade> | null; why: string; approvedHigh: boolean; accepted: string | null; holds: Hold[] };
 // Merges it, and says on it what the merge went past.
-function landMerge(a: PullAct, { queue, stacked }: MergeWay, { hold, graded, why, approvedHigh, holds }: Judged): string {
+function landMerge(a: PullAct, { queue, stacked }: MergeWay, { hold, graded, why, approvedHigh, accepted, holds }: Judged): string {
   const { r, pr, at, releaseFor, release, takenNow } = a;
   const { repo, poll, cfg, base } = r;
   const enqueued = (poll.enqueued ??= new Map());
@@ -169,6 +196,7 @@ function landMerge(a: PullAct, { queue, stacked }: MergeWay, { hold, graded, why
   if (line.startsWith('merged ') || entered) {
     if (graded?.grade === 'medium') line += `; ${why}`;
     if (approvedHigh) line += `; the owner approved its gate at ${pr.headRefOid} past ${why}`;
+    if (accepted !== null) line += `; the owner accepted ${accepted}`;
     // At never, the sensitive paths, weakened tests and high grade it merged past, said after the merge, so a merge that fails says nothing.
     // One past sensitive paths alone is answered by the sensitivePaths row, one past new dependencies alone by the dependencies
     // row, any other by the merge row.

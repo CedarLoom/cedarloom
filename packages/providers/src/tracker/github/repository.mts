@@ -476,6 +476,8 @@ export const github = (run: Run): RepositoryProvider => {
     commitVerifications: (repo, n) => listed(gh('api', '--paginate', `repos/${repo}/pulls/${n}/commits?per_page=100`, '--jq', '.[].commit.verification.verified')),
     createPullRequest: (repo, head, base, title, body) => run(['pr', 'create', '-R', repo, '--head', head, '--base', base, '--title', title, '--body-file', '-'], body),
     editPullRequestBody: (repo, n, body) => { run(['pr', 'edit', String(n), '-R', repo, '--body-file', '-'], body); },
+    // https://cli.github.com/manual/gh_pr_edit: the token gh uses needs write access; GitHub Enterprise Server takes no upload.
+    uploadPullRequestImages: (repo, n, bodyFile, files) => { gh('pr', 'edit', String(n), '-R', repo, '--body-file', bodyFile, ...files.flatMap((f) => ['--attach', f])); },
     mergePullRequest: (repo, n, head) => { gh('pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', head); },
     disableAutoMerge: (repo, n) => { gh('pr', 'merge', String(n), '-R', repo, '--disable-auto'); },
     // The REST calls of GitHub's stacked pull requests (https://docs.github.com/en/rest/pulls/stacks), which the gh stack extension makes

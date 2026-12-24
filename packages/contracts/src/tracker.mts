@@ -409,6 +409,9 @@ export type RepositoryProvider = RepositoryLinks & {
   // turns auto-merge off.
   createPullRequest(repo: string, head: string, base: string, title: string, body: string): string;
   editPullRequestBody(repo: string, n: number, body: string): void;
+  // Uploads the image files and sets a pull request's body from bodyFile, each image it names by its path from that file's folder
+  // pointed at its upload. A failure part way leaves the names of the files not uploaded in the body. Left out where a host's upload is not built.
+  uploadPullRequestImages?(repo: string, n: number, bodyFile: string, files: string[]): void;
   mergePullRequest(repo: string, n: number, head: string): void;
   disableAutoMerge(repo: string, n: number): void;
   // Stacked pull requests: puts pull request n, whose base is pull request below's head branch, on the top of the stack that holds

@@ -937,14 +937,14 @@ test('flow runner pull request body: the build step\'s worker gives the title an
   // A run of shipped on an issue with one Done when item, in a clone whose template has a Summary and a Merge risk section, or none where
   // bare, whose build commits and writes fields where given, or reports the issue done where done; gives its state once the build ended
   // and the gate read its pull request.
-  const shipped = async (fields: object | undefined, done?: string, bare = false) => {
+  const shipped = async (fields: object | undefined, done?: string, bare = false, save?: (tree: string) => void, ctl: object = {}) => {
     const s = start('shipped', { body: '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n' });
     if (!bare) {
       mkdirSync(join(s.clone, '.github'), { recursive: true });
       writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
     }
     // A done commit reads the needsHuman of the default branch's config.
-    gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [], ...(done ? { needsHuman: 'always' } : {}) });
+    gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [], ...(done ? { needsHuman: 'always' } : {}), ...ctl });
     const runId = startFlowRun(s);
     await advanceFlowRun(runId);
     poll();
@@ -954,6 +954,7 @@ test('flow runner pull request body: the build step\'s worker gives the title an
       mkdirSync(join(tree, '.cedarloom'), { recursive: true });
       writeFileSync(join(tree, '.cedarloom', 'pull-request.json'), JSON.stringify({ title: 'feat: build it as asked', fields }));
     }
+    save?.(tree);
     status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'build')!.job, { status: 'done', result: { summary: 'built', reason: null, ...(done ? { done } : {}) } });
     poll();
     return advanceFlowRun(runId);
@@ -984,6 +985,34 @@ test('flow runner pull request body: the build step\'s worker gives the title an
   const kind = await shipped({ summary: 'Builds it.', changes: [{ before: 'It did not build.', after: 'It builds.' }], closes: ['o/r#1'], done: [{ status: 'met', item: 'It builds', evidence: '`true` passes' }], risk: 'Low: one file, a revert undoes it.', merge: risk }, undefined, true);
   assert.deepEqual([kind.status, kind.pr], ['open', 7]);
   assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^\| It did not build\. \| It builds\. \|$/m);
+  // The pictures a worker names are uploaded, but no link, no file whose content is no image and none past 5 MiB, and an upload that
+  // stops part way keeps what it uploaded and leaves no broken image.
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+  const jpeg = Buffer.from('ffd8ffc0000b080001000101011100ffda0008010100003f0000ffd9', 'hex');
+  const save = (tree: string) => {
+    const dir = join(tree, '.cedarloom', 'screenshots');
+    mkdirSync(dir);
+    writeFileSync(join(dir, 'a.png'), png);
+    writeFileSync(join(dir, 'b.jpg'), jpeg);
+    writeFileSync(join(dir, 'text.png'), 'a secret');
+    writeFileSync(join(dir, 'tail.png'), Buffer.concat([png, Buffer.from('a secret')]));
+    writeFileSync(join(dir, 'large.png'), Buffer.alloc(5 * 1024 * 1024 + 1));
+    symlinkSync(join(dir, 'a.png'), join(dir, 'link.png'));
+  };
+  const shots = { Summary: ['a.png', 'b.jpg', 'text.png', 'tail.png', 'large.png', 'link.png', 'gone.png', '../result.png'].map((f) => `${f}: ![x](.cedarloom/screenshots/${f})`).join('\n\n'), 'Done when': '- It builds: met, `true` passes.', 'Merge risk': risk.join('\n') };
+  const shown = () => readFileSync(join(root, 'pr-body.md'), 'utf8').split('\n').filter((l) => /^\S+: (?:!|N\/A)/.test(l));
+  const refusals = [
+    'text.png: N/A (picture not uploaded: its content is not the image its name says)',
+    'tail.png: N/A (picture not uploaded: its content is not the image its name says)',
+    'large.png: N/A (picture not uploaded: it holds more than 5 MB)',
+    'link.png: N/A (picture not uploaded: it is no regular file)',
+    'gone.png: N/A (picture not uploaded: no such file)',
+    '../result.png: N/A (picture not uploaded: its name is no plain PNG or JPEG file name)',
+  ];
+  assert.equal((await shipped(shots, undefined, false, save)).pr, 7);
+  assert.deepEqual(shown(), [`a.png: ![x](https://github.com/user-attachments/assets/${png.length})`, `b.jpg: ![x](https://github.com/user-attachments/assets/${jpeg.length})`, ...refusals]);
+  assert.equal((await shipped(shots, undefined, false, save, { uploads: 1 })).pr, 7);
+  assert.deepEqual(shown(), [`a.png: ![x](https://github.com/user-attachments/assets/${png.length})`, 'b.jpg: N/A (picture not uploaded: the upload failed)', ...refusals]);
 });
 
 test('batch pull request: a batch run\'s pull request closes each issue and holds a row per Done when item of all of them, and a diff past hardFiles opens none', async () => {
