@@ -3,7 +3,7 @@
 // alone hides exactly the process that fills the swap. No poll reads it, as macOS' top takes half a second, and more under load.
 import { readdirSync, readFileSync } from 'node:fs';
 import { totalmem } from 'node:os';
-import { system } from './capacity.mts';
+import { system, systemStarted } from './capacity.mts';
 
 type Holder = { pid: number; name: string; bytes: number };
 // swapBytes, largest: null where this system gives none.
@@ -44,13 +44,13 @@ const linuxLargest = () => readdirSync('/proc').filter((pid) => /^\d+$/.test(pid
   return bytes > (top?.bytes ?? 0) ? { pid: Number(pid), name: /^Name:\s+(.+)$/m.exec(status)?.[1] ?? pid, bytes } : top;
 }, null);
 
-function read(): MemoryUse {
+async function read(): Promise<MemoryUse> {
   const totalBytes = totalmem();
   if (process.platform === 'darwin') {
     const swapBytes = parseSwapUsage(system('sysctl', ['-n', 'vm.swapusage']));
     // A machine short of memory is where top is slow: the swap warns without it.
     let largest: Holder | null = null;
-    try { largest = parseTop(system('top', ['-l', '1', '-n', '2', '-o', 'mem', '-stats', 'pid,mem,command'], 30_000)); } catch (e) { console.error(`warning: largest process not read: ${(e as Error).message}`); }
+    try { largest = parseTop(await systemStarted('top', ['-l', '1', '-n', '2', '-o', 'mem', '-stats', 'pid,mem,command'], 30_000)); } catch (e) { console.error(`warning: largest process not read: ${(e as Error).message}`); }
     return { totalBytes, swapBytes, largest };
   }
   if (process.platform === 'linux') {
@@ -75,4 +75,4 @@ export function memoryWarning({ totalBytes, swapBytes, largest }: MemoryUse): st
 }
 
 // `memory`: the machine's memory use and its warning.
-export const memory = () => { const use = read(); return { ...use, warning: memoryWarning(use) }; };
+export const memory = async () => { const use = await read(); return { ...use, warning: memoryWarning(use) }; };
