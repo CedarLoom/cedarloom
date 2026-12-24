@@ -144,7 +144,7 @@ export function mergeTargetsOf(state: RunState, step: string, place: Place, occu
 }
 
 // The steps of state that ended, as advanceFlow replays them: a step that ended without a transition threw.
-export const completedOf = (state: RunState): CompletedStep[] => state.steps.filter((s) => s.status !== 'running').map((s) => ({ step: s.step, ...placeOf(s), ...(s.transition !== undefined ? { outcome: s.transition, ...(s.selectedIndex === undefined ? {} : { selectedIndex: s.selectedIndex }) } : { error: s.reason ?? `step ${s.step} failed` }) }));
+export const completedOf = (state: RunState): CompletedStep[] => state.steps.filter((s) => s.status !== 'running').map((s) => ({ step: s.step, ...placeOf(s), ...(s.round === undefined ? {} : { round: s.round }), ...(s.transition !== undefined ? { outcome: s.transition, ...(s.selectedIndex === undefined ? {} : { selectedIndex: s.selectedIndex }) } : { error: s.reason ?? `step ${s.step} failed` }) }));
 
 // Whether the last start of step at place in state is still open.
 export const running = (state: RunState, step: string, place: Place) => state.steps.findLast((s) => s.step === step && atPlace(s, place))?.status === 'running';

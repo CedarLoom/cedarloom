@@ -99,7 +99,7 @@ async function looped(polled: boolean) {
   return { runId, briefOf, reviews, fixed };
 }
 
-test('review loop: a public pull request gets the findings as one review, a security one without its details, and the answers in the threads; the next round knows the rejected finding, and a person\'s rejected thread stays open', async () => {
+test('review loop: a public pull request gets the findings as one review, a security one without its details, and the answers in the threads; the next round knows the rejected finding, a person\'s rejected thread stays open, and what one wrote while the fix worked reaches the next fix', async () => {
   const { runId, briefOf, reviews, fixed } = await looped(true);
   // The review's call fails after GitHub took it: the next poll finds it and posts no second one.
   writeFileSync(forge, JSON.stringify({ ...forgeNow(), fails: true }));
@@ -119,9 +119,11 @@ test('review loop: a public pull request gets the findings as one review, a secu
   const brief = briefOf('fix');
   for (const text of [/the token leaks/, /rename it/, /add a line/]) assert.match(brief, text);
   assert.doesNotMatch(brief, /run my script/);
+  now = forgeNow();
+  writeFileSync(forge, JSON.stringify({ ...now, comments: [...now.comments, { ...person('ann', '901', 'keep the old one too'), at: new Date().toISOString(), url: 'https://github.com/o/r/pull/7#late' }] }));
   await fixed([{ id: 'r1-1', answer: 'fixed' }, { id: 'r1-2', answer: 'rejected', reason: 'line 9 does not exist' }, { id: 'r1-3', answer: 'fixed', reason: 'the log is gone' }, { id: 't900', answer: 'rejected', reason: 'the name is public' }, { id: 't901', answer: 'fixed' }]);
   now = forgeNow();
-  assert.deepEqual(now.open, ['900', '902']);
+  assert.deepEqual(now.open, ['900', '901', '902']);
   const reply = (thread: string) => now.comments.filter((c) => c.thread === thread).at(-1)!.body;
   assert.match(reply(second), /^Rejected: line 9 does not exist/);
   assert.match(reply('900'), /^Rejected: the name is public/);
@@ -130,9 +132,18 @@ test('review loop: a public pull request gets the findings as one review, a secu
   assert.match(now.said[0]!.body, /\*\*r1-3\*\* Fixed at/);
   assert.doesNotMatch(JSON.stringify(now), /the log is gone/);
   assert.match(briefOf('review'), /line 9 does not exist/);
-  await reviews([]);
+  await reviews([{ id: 'r2-1' }]);
+  const next = briefOf('fix');
+  assert.match(next, /keep the old one too/);
+  assert.doesNotMatch(next, /t900/);
+  await fixed([{ id: 'r2-1', answer: 'fixed' }, { id: 't901', answer: 'fixed' }]);
+  assert.deepEqual(forgeNow().open, ['900', '902']);
+  // A security finding a later review reports as none stays without its details.
+  await reviews([{ id: 'r1-3', text: 'the token leaks', security: false }]);
+  assert.equal(forgeNow().reviews.length, 3);
+  assert.doesNotMatch(JSON.stringify(forgeNow()), /the token leaks/);
   const state = stateOf(runId);
-  assert.deepEqual([state.outcome, state.reason ?? null, state.steps.map((s) => s.round ?? null)], ['escalated', null, [null, 1, 1, 2]]);
+  assert.deepEqual([state.outcome, state.reason, state.steps.map((s) => s.round ?? null)], ['escalated', 'finding r1-3 (b.js:1) came back after its fix in round 1', [null, 1, 1, 2, 2, 3]]);
 });
 
 test('review loop: it stops on a finding that is still there, came back or is repeated without a new case, and at its last round, and says so', async () => {

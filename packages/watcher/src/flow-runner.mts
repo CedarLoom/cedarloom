@@ -25,12 +25,12 @@ import { appendEvent, listRuns, readJournal, reduceRun, type RunState } from '@c
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { sessionOf } from '@cedarloom/shared/order';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { isTaken, branchKey, type Candidate, cleaned, type Cleaned, cloneOf, type Job, labelsOf, live, log, message, missingJob, note, noteHeld, ownerLift, type Poll, readJobs, type Role, writeJobs } from './common.mts';
+import { isTaken, branchKey, type Candidate, cleaned, type Cleaned, cloneOf, type Job, labelsOf, live, log, message, missingJob, note, noteHeld, ownerLift, type Poll, readJobs, repositoryOf, type Role, writeJobs } from './common.mts';
 import { answered, briefOf, candidatesOf, criticalModels, defaultConfig, type Resolved, retried, threadOf, topLevel } from './runs/briefs.mts';
 import { pullRequestGate } from './runs/checks-gate.mts';
 import { checkDecisionChange, pollDecisionAnswer } from './runs/decisions.mts';
 import { endFlowRun, stopFlowRun } from './runs/end.mts';
-import { type FlowHooks, flowWorktree, isFlowRun, issueHome, openFlowRuns, outputsRoot, Unread } from './runs/facts.mts';
+import { type FlowHooks, flowWorktree, isFlowRun, issueHome, openFlowRuns, outputsRoot, read, Unread } from './runs/facts.mts';
 import { type AgentStep, agentStepsOf, branchTree, completedOf, mergeTargets, type Place, placeFields, placeName, placeOf, placeSide, running, samePlace, started, targetTree } from './runs/places.mts';
 import { settlesFirst, settleTicket } from './runs/class.mts';
 import { instructionOf, readsPr, runPlan } from './runs/plan.mts';
@@ -103,13 +103,18 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
       return forgeHolds(now, plan, id);
     };
     // Brings the run's pull request to where the review loop's next step starts: before a round's review the head is pushed and the answers of the
-    // round before are posted, before its fix the round's findings. False where the forge does not give an untrusted run its gates.
+    // round before are posted, before its fix the round's findings. False where the forge does not give an untrusted run its gates; a pull
+    // request that is no longer open ends the run.
     const postRound = (step: FlowStep): boolean => {
       const now = reduceRun(runId, readJournal(runId).events), why = hooks.untrusted?.(now);
       if (why) {
         const fails = failsAt(now, plan, why);
         if (fails) throw new FlowValidationError(fails);
         if (!forgeHolds(now, plan, step.id)) return false;
+      }
+      if (now.pr !== null) {
+        const pr = now.pr, { state: is } = read(`pull request #${pr}`, () => repositoryOf(now.repo ?? '').pullRequest(now.repo ?? '', pr));
+        if (is !== 'OPEN') throw new FlowValidationError(`pull request #${pr} was ${is === 'MERGED' ? 'merged' : 'closed'} while its review loop ran`);
       }
       if (step.id === loop?.fix.id) { postFindings(now); return true; }
       const decisionCheck = checkDecisionChange(runId, now, flowWorktree(runId), step.id, hooks);
@@ -228,7 +233,10 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
     else if (out.status === 'done' && endsNow(out.terminalOutcome, out.terminalStepId)) {
       const now = reduceRun(runId, readJournal(runId).events);
       let posted = true;
-      if (loop && !hooks.pullRequest) try { postFindings(now); } catch (e) { posted = unread(out.terminalStepId, e); }
+      if (loop && !hooks.pullRequest) try { postFindings(now); } catch (e) {
+        if (e instanceof Unread) posted = unread(out.terminalStepId, e);
+        else log(`${state.repo} flow run ${runId}: ${(e as Error).message}`, 'warn');
+      }
       if (posted) endFlowRun(runId, out.terminalOutcome, out.terminalOutcome === 'not-ready' ? now.steps.at(-1)?.reason : loop && out.terminalOutcome === 'escalated' ? loopEnd(now, plan, loop, out.terminalStepId) : undefined, hooks);
     }
   } catch (e) {

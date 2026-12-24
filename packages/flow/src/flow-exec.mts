@@ -108,8 +108,8 @@ type Pending = typeof STEP_PENDING;
 // target, a fanOut target's index.
 type WaitingStep = { step: string; branchPath: string[]; target?: number | undefined };
 // A step a handler ended, as onComplete gives it and advanceFlow's completed takes it back, in the order the steps ended. A handler
-// that threw gives error, which a replay throws again, so a branch fails as it did.
-export type CompletedStep = WaitingStep & ({ outcome: TransitionOutcome; output?: unknown; selectedIndex?: number | undefined } | { error: string });
+// that threw gives error, which a replay throws again, so a branch fails as it did. round: the review loop's it ran in.
+export type CompletedStep = WaitingStep & { round?: number | undefined } & ({ outcome: TransitionOutcome; output?: unknown; selectedIndex?: number | undefined } | { error: string });
 
 export type LeafFlowStep = AgentFlowStep | ScriptFlowStep | GateFlowStep;
 
@@ -427,6 +427,9 @@ function reach(walk: Walk, at: WaitingStep): { occurrence: number; replayed: Com
   return { occurrence, replayed: walk.replay.get(key)?.[occurrence - 1] };
 }
 
+// The round of the review loop that the step at a place ended in the next time the walk reaches it, undefined where it has not.
+const nextRoundOf = (walk: Walk, at: WaitingStep) => walk.replay.get(placeKey(at))?.[walk.reached.get(placeKey(at)) ?? 0]?.round;
+
 // The answer of one occurrence of a handler's step: replayed, else the handler's, checked and recorded; null while it waits. A replayed
 // or recorded throw throws again.
 async function answer<T extends StepOutcome>(walk: Walk, at: WaitingStep, replayed: CompletedStep | undefined, call: () => Promise<unknown>, check: (raw: unknown) => T): Promise<T | null> {
@@ -493,10 +496,17 @@ async function runGraph(
     if (!cur) throw new FlowValidationError(`unknown entry step: ${graph.entry}`);
     // The round of the review loop the run is in: a fix of the loop leads to the next, any other way to its first review starts anew.
     const loop = loopOf(graph.steps);
-    let round = 0, from: string | null = null;
+    let round = 0, from: string | null = null, recorded: number | undefined;
 
     for (;;) {
-      if (cur.id === loop?.first.id) round = from === loop.fix.id ? round + 1 : 1;
+      if (cur.id === loop?.first.id) {
+        round = from === loop.fix.id ? round + 1 : 1;
+        recorded = nextRoundOf(walk, { step: cur.id, branchPath: [...branchPath] });
+      } else if (loop?.ids.has(cur.id) && cur.id !== loop.fix.id && recorded !== undefined && nextRoundOf(walk, { step: loop.fix.id, branchPath: [...branchPath] }) === recorded && nextRoundOf(walk, { step: cur.id, branchPath: [...branchPath] }) !== recorded) {
+        // The round's fix ran without this step, which only the class that fix raised the run to asks for: the next round runs it.
+        cur = nextStep({ steps: [...graph.steps] }, cur.id, cur.kind === 'script' ? 'ok' : 'findings');
+        continue;
+      }
       if (cur.kind !== 'end' && cur.role === 'fix' && (loop ? round >= loopRounds(loop, resources.fixRounds) : resources.fixRoundsLeft-- <= 0)) {
         trace.push({ stepId: cur.id, kind: cur.kind, outcome: 'escalated' });
         return { terminalStepId: cur.id, terminalOutcome: 'escalated', stepsExecuted, trace, outputs };

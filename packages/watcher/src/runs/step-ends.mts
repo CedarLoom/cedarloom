@@ -355,6 +355,12 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
     if (!Array.isArray(s.result?.drafts)) [transition, reason] = ['fail', 'its result has no drafts list'];
     else try { recordJson(runId, `drafts-${id}-${occurrence}.json`, DRAFTS, job.flow.step, s.result.drafts.slice(0, MAX_DRAFTS)); } catch (e) { [transition, reason] = ['fail', `its drafts were not kept: ${message(e).split('\n')[0] ?? ''}`]; }
   }
+  // The answers of a fix of the review loop, before anything of it is kept: one that is missing fails the step.
+  const round = roundOf(state, job.flow.step);
+  let answers: ReturnType<typeof answersIn> = [];
+  if (round !== undefined && step.step.role === 'fix' && !broken && transition !== 'fail') {
+    try { answers = answersIn(state, round, (handed && handedFiles(job)) || step.tree); } catch (e) { [transition, reason] = ['fail', message(e)]; }
+  }
   // Commit an updated shared draft only when a top-level sequential step succeeded; an invalid draft fails the step and leaves the prior draft intact.
   const draftDir = handed ? handedFiles(job) : step.tree;
   if (!broken && transition !== 'fail' && writesDraft(at) && draftDir !== null) {
@@ -375,12 +381,11 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
     try { seedDraft(step.tree, runDraft(state), false); } catch (e) { log(`${state.repo} flow run ${runId} step ${id}: ${FLOW_DRAFT} not restored: ${message(e)}`, 'warn'); }
   }
   // What a round of the review loop found or answered is recorded before the step's end, so an end recorded twice records it again.
-  const round = roundOf(state, job.flow.step);
   if (round !== undefined && judged.found) recordFound(runId, round, job.flow.step, judged.found);
-  if (round !== undefined && step.step.role === 'fix' && !broken && transition !== 'fail') {
+  if (round !== undefined && answers.length && transition !== 'fail') {
     try {
       const headSha = hookFreeGit(step.tree)('rev-parse', '--verify', 'HEAD^{commit}').trim();
-      for (const a of answersIn(state, round, (handed && handedFiles(job)) || step.tree)) appendEvent(runId, { event: 'finding.answered', round, ...a, headSha });
+      for (const a of answers) appendEvent(runId, { event: 'finding.answered', round, ...a, headSha });
     } catch (e) { [transition, reason] = ['fail', message(e)]; }
   }
   // A worker that failed outside its work earns the run's issue its one retry (ended.mts flowEnded).

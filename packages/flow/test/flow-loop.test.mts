@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FLOW, FlowValidationError, validateFlowTemplate } from '@cedarloom/config/flow';
-import { advanceFlow } from '../src/flow-exec.mts';
+import { advanceFlow, STEP_PENDING } from '../src/flow-exec.mts';
 import { compileFlow } from '../src/flow-plan.mts';
 
 const review = (id: string, role: string, approved: string, more: object = {}, findings = 'fix') => ({ id, kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role, transitions: { approved, findings, escalated: 'left', fail: 'failed' }, ...more });
@@ -38,4 +38,13 @@ test('review loop rounds: a loop that names none runs 3, one round at critical s
   assert.deepEqual(await run({ rounds: 1 }, 'routine', { ...FLOW, gates: { ...FLOW.gates, routine: { ...FLOW.gates.routine, fixRounds: 0 } } }), ['build review', 'escalated']);
   assert.deepEqual(await run({ rounds: 1 }, 'critical'), ['build review security-findings fix review security-findings fix review security-findings', 'escalated']);
   assert.deepEqual(await run({}, 'routine', { ...FLOW, gates: { ...FLOW.gates, routine: { ...FLOW.gates.routine, review: 0 } } }), ['build gate', 'done']);
+});
+
+test('review loop at a raised class: a round whose fix raised the run to critical is replayed without the security review it did not have, and the next round runs it', async () => {
+  const plan = compileFlow(validateFlowTemplate(looped({})), FLOW, 'critical'), started: string[] = [];
+  const done = (step: string, outcome: 'ok' | 'findings', round?: number) => ({ step, branchPath: [], outcome, round });
+  const completed = [done('build', 'ok'), done('review', 'findings', 1), done('fix', 'ok', 1), done('review', 'findings', 2), done('security-findings', 'findings', 2), done('fix', 'ok', 2)];
+  const from = (n: number) => advanceFlow(plan, { completed: completed.slice(0, n), onComplete: () => {}, runStep: ({ step, occurrence }) => { started.push(`${step.id} ${occurrence}`); return STEP_PENDING; } });
+  for (const n of [3, 4, 5, 6]) await from(n);
+  assert.deepEqual(started, ['review 2', 'security-findings 1', 'fix 2', 'review 3']);
 });
