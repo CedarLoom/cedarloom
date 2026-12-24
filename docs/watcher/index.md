@@ -63,7 +63,7 @@ A run whose journal cannot be read counts, with or without a sandbox, as critica
 
 ### Commits of a failed run
 
-A run that ends other than `done`, `merged` or `proposals-only` with commits it did not push keeps them on the branch `cedarloom/kept/<run ID>` of the clone the watcher started it from, before its worktree goes. The comment on its issue names that branch, or the pushed one. To go on from them, push it to the origin as the run's branch, then add the ready label again: the next run continues that branch. The commits of `fanOut` targets that no `merge` step took are not kept. Nothing deletes a kept branch: `git branch -D` it once you are done with it.
+A run that ends other than `done`, `merged` or `proposals-only` with commits it did not push keeps them on the branch `cedarloom/kept/<run ID>` of the clone the watcher started it from, before its worktree goes. The comment on its issue names that branch, or the pushed one. A run that [gets a retry](config.md#needs-human) has them on its branch at the origin, and the retry goes on from there. Else, to go on from them, push it to the origin as the run's branch, then add the ready label again: the next run continues that branch. The commits of `fanOut` targets that no `merge` step took are not kept. Nothing deletes a kept branch: `git branch -D` it once you are done with it.
 
 ## Start and stop
 

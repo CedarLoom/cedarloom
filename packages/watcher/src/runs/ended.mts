@@ -18,6 +18,7 @@ import { alertsOf, CANCELLED, endedInLoop, isFlowRun, issueHome, issuesOf, redOf
 import { staleOf, unreadyOf } from './scripts.mts';
 import { rewrittenNote } from './ticket.mts';
 import { triageNote } from './triage.mts';
+import { pushForRetry } from './push.mts';
 
 // The issue of a flow run, once the run ends (flow-runner.mts): it loses cl:session and the label that
 // started the run, the refine or shape label for a run that label started (labelRunOf, whatever its template) and else the ready label, and goes to the
@@ -82,7 +83,7 @@ export function flowEnded(state: RunState, again = false) {
     // A run that failed outside its work, by the worker of its newest failed step (step.ended failure), after which only steps of
     // parallel branches or fanOut targets ended, its siblings, with no other step failed on its work, and without a pull request gets
     // the one retry (retryOnce): its issue gets its ready label back, unless queued, and the retry continues the
-    // branch where the run pushed it. A run that went on past that step failed for another reason. The retry's labels are its own. A
+    // branch with what the run committed (pushForRetry). A run that went on past that step failed for another reason. The retry's labels are its own. A
     // retry that fails part-way leaves the issue to its owner below, as the end settles again without a retry.
     const ended = state.steps.filter((x) => x.endedAt !== null).sort((a, b) => Date.parse(a.endedAt!) - Date.parse(b.endedAt!));
     const failed = ended.filter((x) => x.transition === 'fail'), last = failed.at(-1);
@@ -90,8 +91,10 @@ export function flowEnded(state: RunState, again = false) {
     const failure = state.outcome === 'failed' && state.pr === null && label === ready && state.batch === null && siblings && failed.every((x) => x.failure !== undefined) ? last.failure : undefined;
     const ask = failure ? levelAt(askOf(repo, 'questions'), state.risk ?? 'routine') : 'always';
     let retried = false;
+    // What the watcher pushes for no run, as a change of the checks, stays on the kept branch alone.
+    const push = () => { try { pushForRetry(state); } catch (e) { log(`${home}#${issue}: flow run ${state.runId}: its commits not pushed, so its retry starts without them: ${message(e)}`, 'warn'); } };
     if (failure && ask !== 'always' && !again) {
-      try { retried = retryOnce({ repo, branch: state.branch ?? '', issue, ready, ...(state.risk ? { risk: state.risk } : {}), ...(state.tracker === null ? {} : { tracker: state.tracker }), ...(state.queued ? { queued: true } : {}) }, failure, ask, ownRepository().login()); } catch (e) { log(`${home}#${issue}: flow run ${state.runId} not retried, so it goes to you: ${message(e)}`, 'warn'); }
+      try { retried = retryOnce({ repo, branch: state.branch ?? '', issue, ready, ...(state.risk ? { risk: state.risk } : {}), ...(state.tracker === null ? {} : { tracker: state.tracker }), ...(state.queued ? { queued: true } : {}) }, failure, ask, ownRepository().login(), push); } catch (e) { log(`${home}#${issue}: flow run ${state.runId} not retried, so it goes to you: ${message(e)}`, 'warn'); }
     }
     if (retried) {
       log(`${home}#${issue}: flow run ${state.runId} ${failure} without a pull request, retried once by needsHuman ${ask}`);
