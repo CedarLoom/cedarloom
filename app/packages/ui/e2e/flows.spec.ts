@@ -305,6 +305,7 @@ test("flows panel: an extension's flow is read-only, and Duplicate to edit opens
     layer: 'extension',
     file: '/flows/Clean.flow.json',
     planHash: HASH,
+    steps: FLOW_STEPS.map(({ id, kind }) => ({ id, kind })),
   };
   await viewWith(
     page,
@@ -318,7 +319,7 @@ test("flows panel: an extension's flow is read-only, and Duplicate to edit opens
   await expect(page.getByRole('button', { name: /^Clean/ })).toContainText('Extension');
   const panel = flowPanel(page);
   await expect(panel.locator('input, select, textarea')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Delete' })).toBeDisabled();
   await panel.getByRole('button', { name: 'Duplicate to edit' }).click();
   await expect(panel.locator('input').first()).toHaveValue('clean-copy');
   await accessible(page);
