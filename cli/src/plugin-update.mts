@@ -131,7 +131,7 @@ function hooksToTrust() {
   const check = run(process.execPath, [scriptIn(folder, 'packages/hosts/src/agent/codex.mts')], { timeout: 30_000, killSignal: 'SIGKILL' });
   let trust: { trusted?: unknown; fix?: unknown } | null = null;
   try { trust = JSON.parse(check.stdout); } catch { /* no answer */ }
-  if (trust?.trusted === false) console.error(`warning: Codex does not run the plugin's hooks as they are now: ${String(trust.fix)}. Until then Codex runs shell commands and file edits without the guard, or refuses them with "PreToolUse hook failed".`);
+  if (trust?.trusted === false) console.error(`warning: Codex does not run the plugin's hooks as they are now: ${String(trust.fix)}. Until then Codex can run shell commands and file edits without the guard, or refuse them with "PreToolUse hook failed".`);
 }
 // Antigravity has no update command: installing again replaces its copy.
 function updateAntigravity(u: Updating) {
