@@ -190,10 +190,10 @@ const useAttentionAnswers = (
   client: Api,
   lists: boolean,
 ): Omit<AttentionAnswers, 'overview'> & { overview: Renewed<components['schemas']['WatcherOverview']> } => ({
-  overview: useAnswer(['overview'], lists ? () => client.GET('/api/overview') : null, REFRESH_MS),
+  overview: useAnswer(['overview'], lists ? () => client.GET('/api/overview') : null),
   setup: useAnswer(['setup'], lists ? () => client.GET('/api/setup') : null),
   health: useAnswer(['health'], () => client.GET('/api/health'), REFRESH_MS),
-  tasks: useAnswer(['tasks'], () => client.GET('/api/tasks'), REFRESH_MS),
+  tasks: useAnswer(['tasks'], () => client.GET('/api/tasks')),
   steps: useAnswer(['todo'], lists ? () => client.GET('/api/todo') : null),
   thresholds: useAnswer(['thresholds'], () => client.GET('/api/thresholds')),
   usage: useUsage(client),

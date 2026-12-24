@@ -21,6 +21,7 @@ const hoursAgo = (hours: number): string => new Date(NOW - hours * 3_600_000).to
 
 const overview: Schemas['WatcherOverview'] = {
   since: hoursAgo(24),
+  reads: [],
   actions: null,
   health: {
     running: true,

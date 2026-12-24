@@ -6607,6 +6607,11 @@ export interface components {
             page: string;
           }
       )[];
+      reads: {
+        repo: string;
+        /** Format: date-time */
+        at: string;
+      }[];
       findings: {
         /** @enum {string} */
         code:
@@ -6846,6 +6851,11 @@ export interface components {
           dirty: boolean;
         } | null;
       }[];
+      reads: {
+        repo: string;
+        /** Format: date-time */
+        at: string;
+      }[];
       findings: {
         /** @enum {string} */
         code:
@@ -7007,6 +7017,11 @@ export interface components {
     };
     WatcherOverviewInput: {
       since: string;
+      reads: {
+        repo: string;
+        /** Format: date-time */
+        at: string;
+      }[];
       health: {
         running: boolean;
         pid: number | null;
@@ -7255,6 +7270,11 @@ export interface components {
         }[];
         createdAt: string | null;
         botChecks: string[];
+      }[];
+      reads: {
+        repo: string;
+        /** Format: date-time */
+        at: string;
       }[];
       findings: {
         /** @enum {string} */
@@ -11013,6 +11033,11 @@ export interface components {
             page: string;
           }
       )[];
+      reads: {
+        repo: string;
+        /** Format: date-time */
+        at: string;
+      }[];
       findings: {
         /** @enum {string} */
         code:
@@ -11252,6 +11277,11 @@ export interface components {
           dirty: boolean;
         } | null;
       }[];
+      reads: {
+        repo: string;
+        /** Format: date-time */
+        at: string;
+      }[];
       findings: {
         /** @enum {string} */
         code:
@@ -11413,6 +11443,11 @@ export interface components {
     };
     WatcherOverview: {
       since: string;
+      reads: {
+        repo: string;
+        /** Format: date-time */
+        at: string;
+      }[];
       health: {
         running: boolean;
         pid: number | null;
@@ -11661,6 +11696,11 @@ export interface components {
         }[];
         createdAt: string | null;
         botChecks: string[];
+      }[];
+      reads: {
+        repo: string;
+        /** Format: date-time */
+        at: string;
       }[];
       findings: {
         /** @enum {string} */

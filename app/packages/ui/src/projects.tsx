@@ -19,7 +19,6 @@ import { WorkModeControl } from './work-mode.tsx';
 type Schemas = components['schemas'];
 type Watched = Schemas['WatchedRepos']['repos'][number];
 
-const REFRESH_MS = 60_000;
 const COST = { since: '7d' } as const;
 const COLUMNS = [
   'repo',
@@ -272,8 +271,8 @@ const withOldest = <T,>(watched: Answered<T>, read: readonly Renewed<unknown>[])
  * that fails says so below.
  */
 export const Projects = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
-  const overview = useAnswer(['overview'], () => client.GET('/api/overview'), REFRESH_MS);
-  const states = useAnswer(['projects'], () => client.GET('/api/projects'), REFRESH_MS);
+  const overview = useAnswer(['overview'], () => client.GET('/api/overview'));
+  const states = useAnswer(['projects'], () => client.GET('/api/projects'));
   const cost = useAnswer(['cost-jobs', COST], () => client.GET('/api/cost/jobs', { params: { query: COST } }));
   const read: Renewed<unknown>[] = [overview, states, cost];
   const reads = { overview: dataOf(overview.answered), states: dataOf(states.answered), cost: dataOf(cost.answered) };

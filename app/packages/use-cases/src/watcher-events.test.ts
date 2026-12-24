@@ -32,8 +32,8 @@ const watched = () => {
   );
   return {
     sent,
-    finish: () => {
-      vi.runAllTimers();
+    finish: (ms = 100) => {
+      vi.advanceTimersByTime(ms);
       stop?.();
     },
   };
@@ -60,4 +60,12 @@ it.each(['change', 'rename'])('events proposals changed: reports a %s of the pro
   events.emit('change', kind, 'proposals.jsonl');
   finish();
   expect(sent).toEqual([{ type: 'proposals.changed' }]);
+});
+
+it('events store changed: reports the end of a poll, and a store no poll wrote for six minutes', () => {
+  const { sent, finish } = watched();
+  events.emit('change', 'rename', 'watcher.json');
+  events.emit('change', 'rename', 'watcher.json.tmp');
+  finish(6 * 60_000 + 100);
+  expect(sent).toEqual([{ type: 'store.changed' }, { type: 'store.changed' }]);
 });

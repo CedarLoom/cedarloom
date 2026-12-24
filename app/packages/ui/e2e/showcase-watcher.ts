@@ -94,6 +94,7 @@ const pull = (repo: string, number: number) => `https://github.com/${repo}/pull/
 
 export const overview = {
   since: '2026-12-10T14:20:00.000Z',
+  reads: [],
   health: {
     running: true,
     pid: 48213,
@@ -315,6 +316,7 @@ export const queue = {
 };
 
 export const todo = {
+  reads: [],
   steps: [
     {
       kind: 'needs-owner',

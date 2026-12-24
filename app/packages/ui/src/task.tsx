@@ -347,7 +347,7 @@ const startRef = (starts: readonly { issue?: string | null }[], task: Task, issu
 // The Model control of a task's issue, as the watcher keys it: the owner/repo#n of its one start in the start order. A
 // task that waits for no such start has none: its override is set in the queue or with `cedarloom model set`.
 const TaskModel = ({ task, issue, client }: { task: Task; issue: number; client: Api }): ReactNode => {
-  const { answered } = useAnswer(['queue'], () => client.GET('/api/queue'), RUNS_MS);
+  const { answered } = useAnswer(['queue'], () => client.GET('/api/queue'));
   // A failed refresh keeps the last read, so the form's unsent picks stay mounted.
   const read = dataOf(answered)?.starts;
   const last = useRef(read);
@@ -413,9 +413,6 @@ const Scores = ({
   );
 };
 
-// How often the Task detail page reads the open runs for the risk class its slot matches.
-const RUNS_MS = 60_000;
-
 // The `task.detail` slot, matched against the task's repository, status and, while a run of the watcher's journal is
 // open for its issue or pull request, that run's risk class.
 type JournalRun = components['schemas']['RunList']['runs'][number];
@@ -446,7 +443,7 @@ export const TaskDetail = ({
   rubricFailed = [],
 }: Detail): ReactNode => {
   const board = useBoardTask(task, tasks, client);
-  const journalRuns = dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), RUNS_MS).answered)?.runs ?? [];
+  const journalRuns = dataOf(useAnswer(['journal'], () => client.GET('/api/journal')).answered)?.runs ?? [];
   const running = openRunOf(task, journalRuns);
   return (
     <Stack align="flex-start">
