@@ -1,0 +1,13 @@
+{
+  "name": "ponytail",
+  "version": "0.4.0",
+  "description": "Ponytail agent plugin for CedarLoom workers, backed by the pinned @dietrichgebert/ponytail package.",
+  "author": {
+    "name": "CedarLoom",
+    "url": "https://github.com/CedarLoom"
+  },
+  "homepage": "https://github.com/CedarLoom/cedarloom-ponytail#readme",
+  "repository": "https://github.com/CedarLoom/cedarloom-ponytail",
+  "license": "MIT",
+  "hooks": "./hooks/hooks.json"
+}
