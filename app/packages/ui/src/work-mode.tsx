@@ -18,7 +18,14 @@ const Modes = ({ mode, pick }: { mode: WorkMode; pick: (next: WorkMode) => void 
     {WorkMode.options.map((option) => {
       const Icon = ICONS[option];
       return (
-        <Menu.RadioItem key={option} value={option} closeMenuOnClick rightSection={<Icon size={16} aria-hidden />}>
+        <Menu.RadioItem
+          key={option}
+          value={option}
+          // The menu opens on the current mode, so a second Enter changes nothing.
+          data-autofocus={option === mode || undefined}
+          closeMenuOnClick
+          rightSection={<Icon size={16} aria-hidden />}
+        >
           <Text size="sm" fw={option === mode ? 700 : 400}>
             {text('ui.work-mode', { mode: option })}
           </Text>
