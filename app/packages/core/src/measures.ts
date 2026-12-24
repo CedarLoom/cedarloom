@@ -477,6 +477,23 @@ export const ReportWithInventories = ReportData.extend({
     tokens: z.array(ReportData.shape.scan.shape.tokens.element.extend({ cost_usd: Cost, estimated: z.boolean() })),
     inventories: z.array(z.object({ session: z.string(), inventory: InventoryHash })),
     groups: z.array(ReportGroup).optional(),
+    // Per session whose workers sent telemetry (monitor.otel): its model requests and hook runs with their time in ms, and its cost.
+    telemetry: z
+      .array(
+        z.object({
+          agent: z.string(),
+          project: z.string(),
+          repo: z.string().nullable(),
+          session: z.string(),
+          requests: z.int().nonnegative(),
+          request_ms: z.number().nonnegative(),
+          cost_usd: Cost,
+          hooks: z.int().nonnegative(),
+          hook_ms: z.number().nonnegative(),
+          plugins: z.array(z.string()),
+        }),
+      )
+      .optional(),
   }),
 });
 

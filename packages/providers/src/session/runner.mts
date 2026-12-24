@@ -14,6 +14,7 @@ import { sandbox } from '../sandbox/registry.mts';
 import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
 import { jobContainers, stopContainers } from './containers.mts';
 import { renewal, scrubbed, tokensOf, type App } from './credentials.mts';
+import { telemetryArgs, telemetryVars } from './otel.mts';
 import { repinEnv } from './pinned-env.mts';
 import { inBox, pluginFolders } from './settings.mts';
 import { GRACE } from './status.mts';
@@ -94,7 +95,7 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
   });
   const spawned = async (argv: string[]): Promise<Ended> => {
     try {
-      const base = account ? { ...wrapped(account, argv), env: withoutClaudeConfigDir(process.env) } : { file: cli, args: argv, env: process.env };
+      const base = account ? { ...wrapped(account, argv), env: withoutClaudeConfigDir(process.env) } : { file: cli, args: argv, env: { ...process.env, ...(box.name === 'none' ? telemetryVars(worker.agent, process.env) : {}) } };
       const c = box.wrap(base, job, tokens);
       // Again at each run: srt builds the worker's environment anew, and the project files may have changed before a resume. A
       // container's runner pins its own (container.mts).
@@ -115,17 +116,18 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
     '--settings', join(dirname(output), 'settings.json'),
     ...(workerSettings && box.name === 'none' ? pluginFolders(job.plugin, job.plugins, account, false).flatMap((d) => ['--plugin-dir', d]) : []),
   ];
+  const before = box.name === 'none' ? telemetryArgs(worker.agent) : [];
   // A signal that arrived while spawnSync blocked runs its handler only once the event loop turns.
   const turn = () => new Promise((done) => setImmediate(done));
   try {
-    const first = await once(args(worker, 'print', PROMPT, extra));
+    const first = await once([...before, ...args(worker, 'print', PROMPT, extra)]);
     await turn();
     if (turns && resume && !signalled && first.signal === null && !existsSync(join(job.worktree, RESULT))) {
       const text = readFileSync(output, 'utf8');
       const last = turns(text).at(-1);
       // The watcher may have switched the Claude account since the first run.
       if (last?.session && !limitOf(text, Date.now())) {
-        await once(args(worker, 'print', last.stopped ? RESUME : NUDGE, [...extra, ...resume(last.session)]));
+        await once([...before, ...args(worker, 'print', last.stopped ? RESUME : NUDGE, [...extra, ...resume(last.session)])]);
         await turn();
       }
     }
