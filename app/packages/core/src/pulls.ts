@@ -80,10 +80,6 @@ export const PullList = z.object({
 export type PullList = z.infer<typeof PullList>;
 /** The list, and a warning when the command could not read a part. */
 export const PullListResult = PullList.extend({ findings: z.array(Finding) });
-/** The open pull requests labeled needs-human, whoever opened them, as the list gives them. */
-export const NeedsOwner = PullListResult.pick({ reads: true, findings: true }).extend({
-  pullRequests: PullList.shape.needsHuman,
-});
 
 const CheckRun = z.object({
   name: z.string(),

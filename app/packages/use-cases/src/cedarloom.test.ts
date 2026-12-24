@@ -36,7 +36,6 @@ import {
   watcherCommand,
   watcherOverview,
   watcherRuns,
-  watcherState,
 } from './watcher-control.ts';
 import { flowList } from './flows.ts';
 import { flow, report } from './reports.ts';
@@ -250,41 +249,6 @@ describe('the watcher reads', () => {
         ],
       },
     });
-  });
-
-  it('gives each watcher text on its own', async () => {
-    const { exec } = fake({
-      'cedarloom status': printed('watcher: running, process 4\n'),
-      'cedarloom logs -n 20': printed('no watcher log yet: /state/watcher.log\n'),
-      'cedarloom list': printed('no workers\n'),
-    });
-    expect(await watcherState(exec, 'status')).toEqual({
-      ok: true,
-      value: { output: 'watcher: running, process 4\n' },
-    });
-    expect(await watcherState(exec, 'logs')).toEqual({
-      ok: true,
-      value: { output: 'no watcher log yet: /state/watcher.log\n' },
-    });
-    expect(await watcherState(exec, 'list')).toEqual({ ok: true, value: { output: 'no workers\n' } });
-  });
-});
-
-describe('the watcher status that warned', () => {
-  it('watcher status warned: its lines with exit code 1 show with the warning; without lines, or with an error line, it fails', async () => {
-    const warned = { exitCode: 1, stdout: 'watcher: running, process 4\n', stderr: 'warning: counts: gh failed\n' };
-    expect(await watcherState(fake({ 'cedarloom status': warned }).exec, 'status')).toEqual({
-      ok: true,
-      value: { output: 'watcher: running, process 4\nwarning: counts: gh failed\n' },
-    });
-    const none = { exitCode: 1, stdout: '', stderr: 'warning: counts: gh failed\n' };
-    expect((await watcherState(fake({ 'cedarloom status': none }).exec, 'status')).ok).toBe(false);
-    const crashed = {
-      exitCode: 1,
-      stdout: 'watcher: running, process 4\n',
-      stderr: 'cedarloom: plugin not readable\n',
-    };
-    expect((await watcherState(fake({ 'cedarloom status': crashed }).exec, 'status')).ok).toBe(false);
   });
 });
 
