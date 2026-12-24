@@ -53,7 +53,7 @@ export interface AppIo extends SessionSource {
   version: string;
   /** Opens a file in its default program: the redirect page in the browser. */
   open: (path: string) => void;
-  /** Runs the cedarloom and gh commands in a folder. */
+  /** Runs the cedarloom and git commands in a folder. */
   exec: (cwd: string) => Exec;
   /** Runs a cedarloom command that prints bytes in a folder. */
   execBytes: (cwd: string) => ExecBytes;
@@ -63,7 +63,7 @@ export interface AppIo extends SessionSource {
   startIn: (cwd: string) => Start;
   /** Whether a process runs. */
   alive: (pid: number, started: string) => Promise<boolean>;
-  /** The user's home folder, where the cedarloom and gh commands run but in a watched clone. */
+  /** The user's home folder, where the cedarloom and git commands run but in a watched clone. */
   home: string;
   /** The paths of CedarLoom's bench runs and of its latest suite run's state, and a file's text. */
   bench: string;

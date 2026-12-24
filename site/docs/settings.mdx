@@ -53,7 +53,7 @@ Each model role is a grade (`frontier`, `standard` or `fast`), which runs that g
 
 Every key this page does not list goes in your user config, never in this file, and so do `rules` (your user config or its `repos` section) and `needsHuman` `"never"` or a name of `levels`. `cedarloom config schema --json` prints each key with the scopes that take it (`x-scopes`: `user`, `owner`, `local`, `project`).
 
-`app` holds the thresholds of the app's Home, which its Settings view edits: `app.stalePollMinutes` (default 10), the minutes after which the watcher's last poll, or a round that still runs, shows red; `app.failedTaskHours` (default 24), the hours within which a task that gave up shows red; and `app.usageNearPoints` (default 5), the points below its usage line within which an account shows amber. Each is a whole number of 1 or more ([Watcher config](../../docs/watcher/config.md#keys)).
+`app` holds the thresholds of the app's Home, which its Settings view edits: `app.stalePollMinutes` (default 10), the minutes without a sign of life from the watcher after which its last poll, or the round that still runs, shows red; `app.failedTaskHours` (default 24), the hours within which a task that gave up shows red; and `app.usageNearPoints` (default 5), the points below its usage line within which an account shows amber. Each is a whole number of 1 or more ([Watcher config](../../docs/watcher/config.md#keys)).
 
 In depth: [Watcher config](../../docs/watcher/config.md#keys)
 

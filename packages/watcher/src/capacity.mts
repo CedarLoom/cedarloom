@@ -1,8 +1,9 @@
 // How many workers this machine takes now (the watcher's worker cap, docs/watcher/start-order.md#worker-cap): measures each agent session's process tree and the machine's free memory, compressor, swap, CPU use (the load average where CPU use cannot be read) and disk, adds the usage terms of account-usage.mts for each candidate of the run's role and decides with admit(), up to host.json's maxWorkers. Past a hard machine-wide threshold, followUpThrottle() pauses running follow-ups until the readings recover. At a job's end, and once it has waited containers.idleMinutes (idleJobs), it stops the containers the job started (endContainers), so they take no memory from the next workers.
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, statfsSync, statSync } from 'node:fs';
 import { availableParallelism, cpus, freemem, homedir, loadavg, totalmem } from 'node:os';
 import { isAbsolute, join } from 'node:path';
+import { promisify } from 'node:util';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { burn, nextUsageSamples, PAIR_MIN_MS, parseUsageSamples, pastUsage, snapshotOf, usageNumbers, usageTerms, type Burn, type Candidate, type Usage, type UsageSamples, type UsageTerm } from '@cedarloom/config/account-usage';
 import { MAX_WORKERS } from '@cedarloom/config/config';
@@ -263,10 +264,13 @@ export function admit(input: { machine: Machine | null; memory: { estimate: numb
 
 // Programs by their file, never a bare name; the C locale keeps their numbers plain. Five seconds each by default.
 const program = (name: string, folders: string[]) => folders.filter((f) => isAbsolute(f)).map((f) => join(f, name)).find((path) => { try { return statSync(path).isFile(); } catch { return false; } });
-const run = (path: string, args: string[], timeout: number) =>
-  execFileSync(path, args, { encoding: 'utf8', env: { LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'ignore'], timeout, killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true });
+const limits = (timeout: number) => ({ encoding: 'utf8', env: { LC_ALL: 'C' }, timeout, killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true }) as const;
+const run = (path: string, args: string[], timeout: number) => execFileSync(path, args, { ...limits(timeout), stdio: ['ignore', 'pipe', 'ignore'] });
 const SYSTEM = ['/usr/bin', '/bin', '/usr/sbin', '/sbin'];
-export const system = (name: string, args: string[], timeout = 5_000) => { const path = program(name, SYSTEM); if (!path) throw new Error(`no ${name}`); return run(path, args, timeout); };
+const systemProgram = (name: string) => { const path = program(name, SYSTEM); if (!path) throw new Error(`no ${name}`); return path; };
+export const system = (name: string, args: string[], timeout = 5_000) => run(systemProgram(name), args, timeout);
+// system, without waiting for the child.
+export const systemStarted = async (name: string, args: string[], timeout: number) => (await promisify(execFile)(systemProgram(name), args, limits(timeout))).stdout;
 
 // The CPU use window: from this process's newest counter reading at least CPU_MIN_MS old, else its oldest up to CPU_WINDOW_MS old, so a
 // watcher's readings minutes apart each span a minute or more and a short burst decides no pause; without one, CPU_SAMPLE_MS measured now.

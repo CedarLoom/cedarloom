@@ -91,7 +91,7 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
       readAt(repo);
       // shortcut: the newest 100 open pull requests only; read on once a repository has more.
       if ((answer instanceof Error ? 0 : answer?.[0]?.count ?? 0) > 100) warn(`${repo}: only the newest 100 open pull requests are read`);
-      return page.filter((pr) => step(repo, pr)).map((pr) => [`${repo}#${pr.number}`, repo, { ...pr, state: 'OPEN', files: [], changedFiles: 0 }]);
+      return page.filter((pr) => step(repo, pr)).map((pr) => [`${repo}#${pr.number}`, repo, { ...pr, state: 'OPEN', files: [], changedFiles: null }]);
     });
     const withSteps = [...new Set(possible.map(([, repo]) => repo))];
     const files = await cedarloomFiles(withSteps);
@@ -221,11 +221,12 @@ export function comesBack(repo: string, pr: Pr): Promise<string[] | null> {
   })());
   return files;
 }
-// The reason's part for comesBack: at most 3 paths and a count; with none among fewer files than it changes, that the rest is unread.
+// The reason's part for comesBack: at most 3 paths and a count; with none among fewer files than it changes, that the rest or all are unread.
 export async function backText(repo: string, pr: Pr): Promise<string> {
   const files = await comesBack(repo, pr);
   if (files === null) return '';
   if (files.length) return `; comes back after removal: changes ${files.slice(0, 3).join(', ')}${files.length > 3 ? ` and ${files.length - 3} more` : ''}; merge or close it yourself`;
+  if (pr.changedFiles === null) return '; its changed files are not read: the label may come back after removal';
   return pr.changedFiles > pr.files.length ? `; ${pr.files.length} of its ${pr.changedFiles} changed files read: the label may come back after removal` : '';
 }
 export const UNMERGEABLE: Record<string, string> = { DIRTY: 'a merge conflict', BEHIND: 'behind its base', UNSTABLE: 'a failed check', CLEAN: 'a check not green' };

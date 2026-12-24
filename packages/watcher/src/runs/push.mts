@@ -85,9 +85,10 @@ export function pushPullRequest(runId: string, state: RunState) {
       return;
     }
   }
+  // Recorded before the text: a run cancelled while the text fails still holds the head it pushed. The next push of this head posts the text.
+  appendEvent(runId, { event: 'pr.pushed', pr, headSha: nextHead });
   link(pr);
   postText(runId, state, pr);
-  appendEvent(runId, { event: 'pr.pushed', pr, headSha: nextHead });
 }
 // The watcher's git in tree, a worktree of state's run, which pushes over HTTPS alone under a sandbox, where the run's workers set its
 // remotes.

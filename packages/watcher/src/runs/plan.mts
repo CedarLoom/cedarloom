@@ -2,7 +2,7 @@
 import { modelFloors, Refused, resolveConfig } from '@cedarloom/config/config';
 import { type Selected, type SelectInput, selectTemplate } from '@cedarloom/config/flow-select';
 import { type PickedTrigger, triggerState } from '@cedarloom/config/triggers';
-import { effectiveGateFor, exitsOf, labelRisk, type Flow, type FlowLayer, type FlowStep, type FlowTemplate, FlowValidationError, GATE_FIELDS, type InstructionFile, isAgentStep, looser, type ModelFloor, resolveStaticScript, type TransitionOutcome, verifyPlaceholders, whenUnmet } from '@cedarloom/config/flow';
+import { effectiveGateFor, exitsOf, labelRisk, type Flow, type FlowLayer, type FlowStep, type FlowTemplate, FlowValidationError, GATE_FIELDS, type InstructionFile, isAgentStep, looser, loopOf, type ModelFloor, resolveStaticScript, type TransitionOutcome, verifyPlaceholders, whenUnmet } from '@cedarloom/config/flow';
 import { type OverrideStep, overrideSteps, REVIEWS } from '@cedarloom/config/model-override';
 import { compileFlow, type FlowPlan } from '@cedarloom/flow/flow-plan';
 import { FlowNotFoundError, loadFlowAtRef, loadFlowById } from '@cedarloom/flow/flows';
@@ -134,8 +134,8 @@ export function pickReadyFlow(cfg: Pick<Config, 'flow' | 'sources'>, home: strin
   return picked.step === undefined && first?.kind === 'script' && first.script === 'triage' && first.when !== undefined && whenUnmet(first.when, input.labels, names) === null ? picked : { template: 'builtin/implement', layer: 'default' };
 }
 
-// The steps a plan runs that check a write: its reviews, fixes, rechecks and specs by role, and its gates by kind.
-const checks = (plan: FlowPlan) => new Set(plan.steps.flatMap((s) => (s.kind === 'gate' ? [`gate ${s.gateKind}`] : isAgentStep(s) && s.role ? [s.role] : [])));
+// The steps a plan runs that check a write: its reviews, fixes, rechecks and specs by role, and its gates by kind. A review loop rechecks each fix.
+const checks = (plan: FlowPlan) => new Set([...plan.steps.flatMap((s) => (s.kind === 'gate' ? [`gate ${s.gateKind}`] : isAgentStep(s) && s.role ? [s.role] : [])), ...(loopOf(plan.steps) ? ['recheck'] : [])]);
 
 // The step roles a ready issue's run in the repository whose config is cfg takes an override on: those of the plan of the template pickFlow picks.
 export const flowOverrideSteps = (cfg: Pick<Config, 'flow' | 'sources'>, input: SelectInput, at: PickAt): OverrideStep[] => overrideSteps(compileFlow(pickable(pickFlow(cfg, 'implement', input, at).template, cfg.flow, at).template, cfg.flow, input.risk));

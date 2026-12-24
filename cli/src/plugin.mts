@@ -37,7 +37,7 @@ export const AGY_INSTALL = agyInstall('stable');
 // folder in place, and whether its support is experimental, so its failed update stops no other's.
 export type PluginAgent = 'claude' | 'codex' | 'antigravity' | 'copilot';
 const factsOf = (agent: PluginAgent) => ({ name: HOSTS[agent].name, program: HOSTS[agent].program });
-export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; install: string; installed: () => Install | undefined; loadErrors?: () => string[]; inPlace?: true; experimental?: true }> = {
+export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; install: string; installed: () => Install | undefined; loadErrors?: () => Promise<string[]>; inPlace?: true; experimental?: true }> = {
   claude: {
     ...factsOf('claude'), installed: claudeInstall, loadErrors: claudeLoadErrors,
     install: `claude plugin marketplace add ${SKILLS_REPO}#${SKILLS_TAG} && claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
@@ -182,25 +182,27 @@ export function claudeExtraMarketplaceFile(market: string): string | undefined {
 }
 // Why Claude Code refuses to load the plugin, as claude plugin list --json names it (a skills release outside its range, say);
 // none when it loads, or without a claude that lists it.
-function claudeLoadErrors(): string[] {
+async function claudeLoadErrors(): Promise<string[]> {
   const claude = onPath('claude');
-  const listed = claude ? run(claude, ['plugin', 'list', '--json'], { timeout: 15_000, killSignal: 'SIGKILL' }) : undefined;
-  let plugins: unknown;
-  try { plugins = listed?.status === 0 ? JSON.parse(listed.stdout) : undefined; } catch { /* no list: nothing to name */ }
-  const own = (Array.isArray(plugins) ? plugins : []).find((p) => isObject(p) && p['id'] === `${PLUGIN}@${MARKETPLACE}`);
-  return isObject(own) && Array.isArray(own['errors']) ? own['errors'].map(String) : [];
+  const own = claude ? listedPlugins(await started(claude, LIST, LIST_LIMITS)).find((p) => p['id'] === `${PLUGIN}@${MARKETPLACE}`) : undefined;
+  return Array.isArray(own?.['errors']) ? own['errors'].map(String) : [];
 }
-// All Antigravity plugins reported by agy plugin list --json.
-export function agyPlugins(): Doc[] {
-  const agy = onPath('agy');
-  const listed = agy ? run(agy, ['plugin', 'list', '--json'], { timeout: 15_000, killSignal: 'SIGKILL' }) : undefined;
+// An agent's `plugin list --json`, and the plugins it printed; none where it failed.
+const LIST = ['plugin', 'list', '--json'];
+const LIST_LIMITS = { timeout: 15_000, killSignal: 'SIGKILL' } as const;
+function listedPlugins(listed: ReturnType<typeof run>): Doc[] {
   let plugins: unknown;
-  try { plugins = listed?.status === 0 ? JSON.parse(listed.stdout) : undefined; } catch { /* not installed */ }
+  try { plugins = listed.status === 0 ? JSON.parse(listed.stdout) : undefined; } catch { /* no list */ }
   return (Array.isArray(plugins) ? plugins : []).filter((p): p is Doc => isObject(p));
 }
-// Antigravity's entry of the plugin, as agy plugin list --json names it.
-export function agyPlugin(): Doc | undefined {
-  return agyPlugins().find((p) => p['name'] === PLUGIN);
+// All Antigravity plugins reported by agy plugin list --json; agyListed without waiting for the child.
+export function agyPlugins(): Doc[] {
+  const agy = onPath('agy');
+  return agy ? listedPlugins(run(agy, LIST, LIST_LIMITS)) : [];
+}
+export async function agyListed(): Promise<Doc[]> {
+  const agy = onPath('agy');
+  return agy ? listedPlugins(await started(agy, LIST, LIST_LIMITS)) : [];
 }
 // The first file the install at folder lacks of those its build lists (files.json), undefined for a whole one. A source checkout
 // has no list and lacks none.
@@ -218,7 +220,7 @@ export function codexInstall(): Install | undefined {
   return { folder, version: isObject(release) && typeof release['version'] === 'string' ? release['version'] : name };
 }
 function agyInstalled(): Install | undefined {
-  const agy = agyPlugin();
+  const agy = agyPlugins().find((p) => p['name'] === PLUGIN);
   return typeof agy?.['path'] === 'string' && isAbsolute(agy['path']) ? { folder: agy['path'], version: typeof agy['version'] === 'string' ? agy['version'] : 'unknown' } : undefined;
 }
 // Copilot keeps one copy per marketplace and plugin (https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference).

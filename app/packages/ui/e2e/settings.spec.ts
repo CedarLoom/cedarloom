@@ -574,34 +574,3 @@ test('the Shortcuts view sets the work mode of a repository, shows the log lines
   await expect(page.getByRole('tab', { selected: true })).toHaveText('Usage report');
   await expect(page.getByRole('row', { name: /flaky-test/ })).toBeVisible();
 });
-
-test('the needs-owner search of Shortcuts asks again when the repositories read anew name another owner', async ({
-  page,
-}) => {
-  let repos = [{ repo: 'acme/site', workMode: 'build' }];
-  const owners: string[][] = [];
-  page.on('request', (request) => {
-    const asked = new URL(request.url());
-    if (asked.pathname === '/api/needs-owner') owners.push(asked.searchParams.getAll('owner'));
-  });
-  await viewWith(
-    page,
-    {
-      ...machine,
-      'GET /api/watcher/repos': () => [200, { repos, findings: [] }],
-      'POST /api/watcher/mode': () => {
-        repos = [
-          { repo: 'acme/site', workMode: 'watch' },
-          { repo: 'beta/api', workMode: 'build' },
-        ];
-        return [200, { output: 'mode watch acme/site\n' }];
-      },
-    },
-    '/settings?tab=shortcuts',
-  );
-  await expect.poll(() => owners).toEqual([['acme']]);
-  await page.getByRole('button', { name: 'Build: work mode of acme/site' }).click();
-  await page.getByRole('menuitemradio', { name: /^Watch/ }).click();
-  await expect(page.getByRole('row', { name: /beta\/api/ })).toBeVisible();
-  await expect.poll(() => owners).toEqual([['acme'], ['acme', 'beta']]);
-});

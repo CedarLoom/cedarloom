@@ -326,10 +326,10 @@ type Blob = { text?: string | null; isTruncated?: boolean } | null;
 type Branch = Record<string, Blob> & { defaultBranchRef?: { name: string; target?: { oid?: string; statusCheckRollup?: { state: string } | null; history?: { nodes: { oid: string; author: { email: string | null } | null }[] } } | null } | null };
 // The fields of an open pull request, and that pull request as gh pr list prints it: gh names a GitHub App author app/<slug> and an
 // empty review decision "".
-const PR_NODE = `number url title author { kind: __typename login } headRefName headRefOid baseRefName isDraft isCrossRepository labels(first: 100) { nodes { name } } mergeable mergeStateStatus reviewDecision createdAt updatedAt commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ${CONTEXT} } } } } } }`;
-type PrNode = Omit<OpenPullRequest, 'author' | 'labels' | 'reviewDecision' | 'checks'> & { author: { kind: string; login: string } | null; labels: { nodes: { name: string }[] }; reviewDecision: string | null; commits: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: Context[] } } | null } }[] } };
-const listedPr = ({ author, labels, reviewDecision, commits, ...pr }: PrNode): OpenPullRequest => ({
-  ...pr, author: author && { login: author.kind === 'Bot' ? `app/${author.login}` : author.login }, labels: labels.nodes, reviewDecision: reviewDecision ?? '',
+const PR_NODE = `number url title author { kind: __typename login } headRefName headRefOid baseRefName isDraft isCrossRepository labels(first: 100) { nodes { name } } mergeable mergeStateStatus reviewDecision createdAt updatedAt changedFiles files(first: 100) { nodes { path } } commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ${CONTEXT} } } } } } }`;
+type PrNode = Omit<OpenPullRequest, 'author' | 'labels' | 'reviewDecision' | 'checks'> & { author: { kind: string; login: string } | null; labels: { nodes: { name: string }[] }; reviewDecision: string | null; changedFiles: number; files: { nodes: { path: string }[] } | null; commits: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: Context[] } } | null } }[] } };
+const listedPr = ({ author, labels, reviewDecision, files, commits, ...pr }: PrNode): ListedPullRequest => ({
+  ...pr, author: author && { login: author.kind === 'Bot' ? `app/${author.login}` : author.login }, labels: labels.nodes, reviewDecision: reviewDecision ?? '', files: files?.nodes ?? [],
   checks: (commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []).map(checkOf),
 });
 type Heads = Record<string, { pullRequests?: { totalCount?: number; nodes?: PrNode[] }; defaultBranchRef: { target: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } | null>;
@@ -574,6 +574,7 @@ export const github = (run: Run): RepositoryProvider => {
       const { owner, name } = ownerName(repo ?? HERE);
       return parsed(gh('api', 'graphql', '--paginate', '-f', `query=${THREADS}`, ...(repo ? ['-f', `owner=${owner}`, '-f', `name=${name}`] : ['-F', `owner=${owner}`, '-F', `name=${name}`]), '-F', `n=${n}`, '--jq', UNRESOLVED));
     },
+    reviewPullRequest: (repo, n, head, body, comments) => { run(['api', '-X', 'POST', `repos/${repo}/pulls/${n}/reviews`, '--input', '-', '--silent'], JSON.stringify({ commit_id: head, event: 'COMMENT', body, comments: comments.map((c) => ({ ...c, side: 'RIGHT' })) })); },
     replyInThread: (repo, n, comment, body) => run(['api', '-X', 'POST', `repos/${repo ?? HERE}/pulls/${n}/comments/${comment}/replies`, '--input', '-', '--jq', '.html_url'], JSON.stringify({ body })).trim(),
     resolveThread: (id) => { graphql(RESOLVE, { id }); },
 
