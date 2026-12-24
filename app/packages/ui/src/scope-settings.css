@@ -1,0 +1,32 @@
+/* A setting's row: its name and description, then its value, where that comes from and its buttons, which wrap below on a narrow screen. */
+.setting-row {
+  padding: var(--cl-space-sm-md) 0;
+}
+
+.setting-row + .setting-row {
+  border-top: 1px solid var(--cl-line);
+}
+
+.setting-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--cl-space-xs) var(--cl-space-md);
+}
+
+.setting-row-name {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.setting-row-value {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.setting-row-actions {
+  display: flex;
+  gap: var(--cl-space-xs);
+  min-width: 9.5rem;
+}

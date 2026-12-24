@@ -1,33 +1,43 @@
 {
   "data": {
     "r0": {
-      "issues": { "totalCount": 12 },
       "latestRelease": {
         "tagName": "v2.4.0",
         "publishedAt": "2026-12-10T09:30:00Z",
         "url": "https://github.com/acme/docs/releases/tag/v2.4.0"
       },
-      "defaultBranchRef": { "name": "main", "target": { "statusCheckRollup": { "state": "SUCCESS" } } },
-      "pullRequests": {
+      "defaultBranchRef": {
+        "name": "main",
+        "target": {
+          "statusCheckRollup": {
+            "state": "SUCCESS"
+          }
+        }
+      },
+      "refs": {
         "nodes": [
           {
-            "number": 88,
-            "title": "docs: explain the release steps",
-            "url": "https://github.com/acme/docs/pull/88",
-            "mergedAt": "2026-12-11T14:00:00Z",
-            "baseRefName": "main",
-            "author": { "login": "ada" }
+            "name": "v2.4.0",
+            "compare": {
+              "aheadBy": 3
+            }
           }
         ]
-      },
-      "refs": { "nodes": [{ "name": "v2.4.0", "compare": { "aheadBy": 3 } }] }
+      }
     },
     "r1": {
-      "issues": { "totalCount": 3 },
       "latestRelease": null,
-      "defaultBranchRef": { "name": "main", "target": { "statusCheckRollup": { "state": "FAILURE" } } },
-      "pullRequests": { "nodes": [] },
-      "refs": { "nodes": [] }
+      "defaultBranchRef": {
+        "name": "main",
+        "target": {
+          "statusCheckRollup": {
+            "state": "FAILURE"
+          }
+        }
+      },
+      "refs": {
+        "nodes": []
+      }
     }
   }
 }

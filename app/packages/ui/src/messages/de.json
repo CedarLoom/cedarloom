@@ -78,7 +78,7 @@
     "ui.agents.grade-effort": [["grade"], ", Aufwand ", ["effort"]],
     "ui.agents.here": ["In der ", ["scope"], "-Konfiguration"],
     "ui.agents.intro": [
-      "Was jede Modellrolle ausführt und was eine Konfigurationsebene dafür festlegt. Nur dieser Tab ändert Modelle; Speichern schreibt über cedarloom config set in die gewählte Ebene."
+      "Was jede Modellrolle ausführt und was Ihre Benutzerkonfiguration dafür festlegt, für jedes Projekt auf diesem Rechner. Speichern fragt vorher nach und schreibt über cedarloom config set. Ein Projekt oder eine Organisation kann auf ihrer Seite unter Projekte eigene Modelle festlegen."
     ],
     "ui.agents.kept": ["Ein Reviewer ohne Felder bleibt unverändert. Ändern mit:"],
     "ui.agents.layer": ["Gesetzt durch ", ["layer"]],
@@ -90,7 +90,6 @@
       "Der Editor kann diesen Wert nicht vollständig anzeigen, daher bleibt er unverändert. Ändern mit:"
     ],
     "ui.agents.remove-agent": ["Entfernen"],
-    "ui.agents.remove-value": ["Aus dieser Konfiguration entfernen"],
     "ui.agents.reset": ["Zurücksetzen"],
     "ui.agents.reviewer": ["Reviewer ", ["position"]],
     "ui.agents.risk": [
@@ -982,13 +981,8 @@
           "part": ["Anteil"],
           "error_rate": ["Fehlerrate"],
           "date": ["Datum"],
-          "owner_pulls": ["Für Sie"],
-          "ready_pulls": ["Bereit zum Mergen"],
-          "open_issues": ["Offene Issues"],
-          "ready_issues": ["Bereite Issues"],
           "main": ["Prüfungen auf main"],
           "release": ["Letztes Release"],
-          "tokens_7d": ["Tokens, 7 Tage"],
           "links": ["Öffnen"],
           "step": ["Schritt"],
           "duration": ["Dauer"],
@@ -1006,7 +1000,6 @@
           "template": ["Vorlage"],
           "failure_rate": ["Fehlerquote"],
           "average": ["Durchschnittliche Laufzeit"],
-          "latest_merged": ["Zuletzt gemergter Pull Request"],
           "clone": ["Clone"],
           "created_by": ["Erstellt von"],
           "active": ["Aktive Zeit"],
@@ -1484,8 +1477,6 @@
       ["value"],
       " und weckt den Watcher, damit er die Änderung liest."
     ],
-    "ui.feature.confirm": [["on", "select", { "true": ["Einschalten"], "other": ["Ausschalten"] }]],
-    "ui.feature.details": ["Was dies tut"],
     "ui.feature.does": [
       [
         "feature",
@@ -1498,7 +1489,7 @@
         }
       ]
     ],
-    "ui.feature.enable": ["Aktivieren"],
+    "ui.feature.enable": ["In den Einstellungen aktivieren"],
     "ui.feature.off": ["Die Funktion ", ["feature"], " ist aus"],
     "ui.feature.on": [
       "Das Feature ",
@@ -1528,9 +1519,6 @@
           "other": ["Projekt: die cedarloom.json des Repositorys, für alle, die daran arbeiten"]
         }
       ]
-    ],
-    "ui.feature.scopes": [
-      ["on", "select", { "true": ["Wo es eingeschaltet wird"], "other": ["Wo es ausgeschaltet wird"] }]
     ],
     "ui.feature.source": [
       [
@@ -1868,6 +1856,7 @@
     "ui.flows.mark": [
       ["mark", "select", { "running": ["läuft"], "again": ["neuer Versuch"], "stuck": ["hängt"], "other": [["mark"]] }]
     ],
+    "ui.flows.more-tasks": ["+", ["count"], " weitere Aufgaben bei ", ["step"]],
     "ui.flows.needs-you": ["Benötigt Sie"],
     "ui.flows.no-valid": ["Kein gültiger Flow zum Anzeigen."],
     "ui.flows.node-label": [
@@ -2525,6 +2514,7 @@
     "ui.never.detail": [
       "needsHuman ist never: Der Watcher fragt Sie nichts und nimmt bei jedem Halt eine Vorgabe, die Sie danach prüfen. Zum Ändern entfernen Sie needsHuman aus Ihrer Benutzerkonfiguration mit cedarloom config set needsHuman null oder unter Befehle; ein watch-Eintrag setzt die Stufe eines Repositorys. Öffnet die für Sie getroffenen Entscheidungen."
     ],
+    "ui.organization.link": ["Einstellungen für alle Projekte von ", ["owner"]],
     "ui.overview.health": [
       [
         "item",
@@ -2763,26 +2753,132 @@
     "ui.priority": [
       ["priority", "select", { "high": ["Hoch"], "normal": ["Normal"], "low": ["Niedrig"], "other": [["priority"]] }]
     ],
-    "ui.projects.clone-branch": ["Branch des Clones"],
-    "ui.projects.default-branch": ["Standardbranch"],
-    "ui.projects.empty": ["Der Watcher beobachtet noch kein Repository."],
-    "ui.projects.fetched": ["Zurück und voraus zählen nach dem letzten Fetch des Clones"],
-    "ui.projects.link": [
+    "ui.project.back": ["Alle Projekte"],
+    "ui.project.change": [["name", "select", { "none": ["Ändern"], "other": [["name"], " ändern"] }]],
+    "ui.project.copy": [
+      "cedarloom.json in Ihrer lokalen Kopie setzt ",
+      ["value"],
+      ". Das gilt, sobald es auf dem Hauptbranch ist, und nur, wo es den Wert senkt oder Sie öfter fragt."
+    ],
+    "ui.project.elsewhere": [
       [
-        "view",
+        "place",
         "select",
         {
-          "history": ["Verlauf"],
-          "board": ["Board"],
-          "pulls": ["Pull Requests"],
-          "tasks": ["Aufgaben"],
-          "settings": ["Einstellungen"],
-          "other": [["view"]]
+          "project": ["Nur für Sie auf diesem Rechner: cedarloom.json kann das nicht setzen."],
+          "other": ["Nur im Repository: Ihre eigene Konfiguration kann das nicht setzen."]
         }
-      ],
-      " von ",
-      ["repo"]
+      ]
     ],
+    "ui.project.fact": [
+      ["fact", "select", { "main": ["Hauptbranch"], "release": ["Letztes Release"], "other": ["Lokale Kopie"] }]
+    ],
+    "ui.project.for-every": ["Ihre Einstellungen legen es für jedes Projekt fest."],
+    "ui.project.group": [
+      [
+        "group",
+        "select",
+        {
+          "work": ["Arbeit"],
+          "merging": ["Mergen und Autonomie"],
+          "flows": ["Flows und Auslöser"],
+          "models": ["Modelle"],
+          "features": ["Funktionen"],
+          "other": ["Alles andere"]
+        }
+      ]
+    ],
+    "ui.project.needs": [
+      "Braucht Sie: ",
+      [
+        "questions",
+        "select",
+        {
+          "true": [["count", "plural", { "one": ["1 Frage"], "other": ["#", " Fragen"] }]],
+          "other": [["count", "plural", { "one": ["1 Schritt"], "other": ["#", " Schritte"] }]]
+        }
+      ]
+    ],
+    "ui.project.no-clone": [
+      [
+        "kind",
+        "select",
+        {
+          "organization": [
+            "Kein Projekt dieser Organisation hat eine lokale Kopie, darum steht hier nur, was der Watcher für sie führt. Die übrigen Einstellungen brauchen eine lokale Kopie."
+          ],
+          "other": [
+            "Dieses Projekt hat keine lokale Kopie, darum steht hier nur, was der Watcher für es führt. Die übrigen Einstellungen brauchen eine lokale Kopie."
+          ]
+        }
+      ]
+    ],
+    "ui.project.nothing": ["Keine"],
+    "ui.project.origin": [
+      [
+        "origin",
+        "select",
+        {
+          "here": ["Hier gesetzt"],
+          "local": ["Hier gesetzt, auf diesem Rechner"],
+          "project": ["Hier gesetzt, in cedarloom.json"],
+          "owner": ["Von ", ["owner"]],
+          "user": ["Aus Ihren Einstellungen"],
+          "other": ["Standard"]
+        }
+      ]
+    ],
+    "ui.project.part": [
+      [
+        "part",
+        "select",
+        {
+          "needs": ["Braucht Sie"],
+          "running": ["Läuft gerade"],
+          "queued": ["In der Warteschlange"],
+          "other": ["Offene Pull Requests"]
+        }
+      ]
+    ],
+    "ui.project.place": [
+      [
+        "place",
+        "select",
+        { "project": ["Im Repository, für alle, die daran arbeiten"], "other": ["Für Sie auf diesem Rechner"] }
+      ]
+    ],
+    "ui.project.places": ["Änderungen speichern"],
+    "ui.project.places.about": [
+      "Für Sie auf diesem Rechner bleibt eine Änderung in Ihrer eigenen Konfiguration. Im Repository kommt sie in die cedarloom.json Ihrer lokalen Kopie und gilt für alle, sobald Sie sie committen."
+    ],
+    "ui.project.settings": [
+      [
+        "kind",
+        "select",
+        {
+          "organization": [
+            "Alles, was für alle ihre Projekte auf diesem Rechner eingestellt ist, und woher jeder Wert kommt. Die eigene Einstellung eines Projekts geht vor. Die beiden Limits zählen alle ihre Projekte zusammen."
+          ],
+          "other": ["Alles, was für dieses Projekt eingestellt ist, und woher jeder Wert kommt."]
+        }
+      ]
+    ],
+    "ui.project.state": [["state", "select", { "failing": ["Hauptbranch schlägt fehl"], "other": ["Nichts zu tun"] }]],
+    "ui.project.switch": [["on", "select", { "true": ["An"], "other": ["Aus"] }]],
+    "ui.project.tab": [["tab", "select", { "settings": ["Einstellungen"], "other": ["Übersicht"] }]],
+    "ui.project.unset": ["Nicht gesetzt"],
+    "ui.project.unwatched": ["Der Watcher beobachtet ", ["repo"], " nicht. cedarloom watch add nimmt es auf."],
+    "ui.project.waiting": [
+      ["count", "plural", { "one": ["1 Ticket wartet"], "other": ["#", " Tickets warten"] }],
+      ": ",
+      ["reason"]
+    ],
+    "ui.project.working": [
+      ["count", "plural", { "one": ["Arbeitet an 1 Ticket"], "other": ["Arbeitet an ", "#", " Tickets"] }]
+    ],
+    "ui.projects.clone-branch": ["Branch des Clones"],
+    "ui.projects.empty": ["Der Watcher beobachtet noch kein Repository."],
+    "ui.projects.fetched": ["Zurück und voraus zählen nach dem letzten Fetch des Clones"],
     "ui.projects.sync": [
       [
         "sync",
@@ -3219,8 +3315,28 @@
     "ui.score.open": ["Bewerten"],
     "ui.score.session": ["Sitzung"],
     "ui.score.unreadable": ["Nicht bewertbar, weil das Transkript nicht lesbar ist: ", ["jobs"]],
+    "ui.setting.back": [
+      [
+        "origin",
+        "select",
+        {
+          "default": ["Standard verwenden"],
+          "owner": ["Einstellung der Organisation verwenden"],
+          "project": ["Einstellung des Repositorys verwenden"],
+          "other": ["Eigene Einstellung verwenden"]
+        }
+      ]
+    ],
+    "ui.setting.back.about": [
+      [
+        "known",
+        "select",
+        { "true": ["Dann gilt ", ["value"], "."], "other": ["Dann gilt der Standard von CedarLoom."] }
+      ],
+      " Es werden keine Daten gelöscht."
+    ],
     "ui.settings.all": [
-      "Jede Einstellung aus CedarLooms Konfigurationsschema, die die gewählte Konfiguration enthalten darf, mit ihrem Wert dort, der Konfiguration, die sie bestimmt, und ihrem Standard. Speichern führt cedarloom config set in dieser Konfiguration aus, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; Entfernen löscht den Schlüssel dort. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Die Beschreibungen stammen von cedarloom, auf Englisch."
+      "Jede Einstellung, die Ihre Benutzerkonfiguration enthalten darf, für jedes Projekt auf diesem Rechner, mit ihrem Wert und ihrem Standard. Speichern führt cedarloom config set aus, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; „Standard verwenden“ nimmt den Wert wieder heraus. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Was ein einzelnes Projekt oder eine Organisation setzt, steht auf ihrer Seite unter Projekte. Die Beschreibungen stammen von cedarloom, auf Englisch."
     ],
     "ui.settings.area": [
       [
@@ -3283,14 +3399,11 @@
       " ausschalten? Es betrifft die Sicherheit."
     ],
     "ui.settings.confirm-off-action": [["feature"], " ausschalten"],
-    "ui.settings.decided": [
-      [
-        "layer",
-        "select",
-        { "default": ["Keine Konfiguration setzt sie."], "other": ["Ihre ", ["layer"], "-Konfiguration bestimmt sie."] }
-      ]
+    "ui.settings.default": [
+      "Standard: ",
+      ["value", "select", { "true": ["an"], "false": ["aus"], "other": [["value"]] }],
+      "."
     ],
-    "ui.settings.default": ["Standard: ", ["value"], "."],
     "ui.settings.description": [
       [
         "feature",
@@ -3336,14 +3449,17 @@
         "held",
         "select",
         {
-          "set": ["In dieser Konfiguration gesetzt."],
-          "hidden": ["In dieser Konfiguration gesetzt; der Wert ist geheim und bleibt verborgen."],
-          "other": ["In dieser Konfiguration nicht gesetzt."]
+          "value": ["Hier ", ["value", "select", { "true": ["an"], "false": ["aus"], "other": [["value"]] }], "."],
+          "set": ["Hier gesetzt."],
+          "hidden": ["Hier gesetzt und verborgen, weil der Wert geheim ist."],
+          "other": ["Hier nicht gesetzt."]
         }
       ]
     ],
     "ui.settings.intro": [
-      "Schaltet CedarLoom-Features in der gewählten Konfiguration mit cedarloom config set ein oder aus und weckt dann den Watcher."
+      "Schaltet CedarLoom-Features für jedes Projekt auf diesem Rechner ein oder aus. Ein Schalter schreibt mit cedarloom config set in ",
+      ["file"],
+      " und weckt dann den Watcher."
     ],
     "ui.settings.list-add": ["Hinzufügen"],
     "ui.settings.list-item": ["Neuer Eintrag für ", ["key"]],
@@ -3354,6 +3470,7 @@
     "ui.settings.models-link": ["Modelle im Tab „Agenten“ bearbeiten"],
     "ui.settings.no-matches": ["Keine Einstellungen passen zum aktuellen Filter."],
     "ui.settings.none": ["Nicht gesetzt"],
+    "ui.settings.overridden": ["Überschrieben in:"],
     "ui.settings.part-description": [
       [
         "part",
@@ -3391,7 +3508,6 @@
       ]
     ],
     "ui.settings.remove": ["Entfernen"],
-    "ui.settings.resolved": ["Ergibt: ", ["value"], "."],
     "ui.settings.save": ["Speichern"],
     "ui.settings.saved": [
       [
@@ -3403,19 +3519,6 @@
         }
       ]
     ],
-    "ui.settings.scope-note": [
-      [
-        "scope",
-        "select",
-        {
-          "user": ["Schreibt in ", ["file"], "."],
-          "owner": ["Schreibt in den Eintrag für den Besitzer von ", ["repo"], " in ", ["file"], "."],
-          "local": ["Schreibt in den Eintrag für ", ["repo"], " in ", ["file"], "."],
-          "other": ["Schreibt in die cedarloom.json des Repositorys."]
-        }
-      ]
-    ],
-    "ui.settings.scopes": ["Die Konfiguration, die angezeigt und geändert wird"],
     "ui.settings.search": ["Einstellungen suchen"],
     "ui.settings.search-placeholder": ["Nach Schlüssel oder Beschreibung filtern"],
     "ui.settings.section-count": [

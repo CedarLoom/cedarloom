@@ -1481,7 +1481,8 @@
         "repo",
         "sources",
         "answers"
-      ]
+      ],
+      "additionalProperties": {}
     },
     {
       "type": "object",

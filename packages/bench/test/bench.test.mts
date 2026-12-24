@@ -1234,7 +1234,8 @@ test('bench rescore: grades again only a run whose scorer has no key or a change
     assert.equal(readFileSync(file, 'utf8'), written);
     // Without --missing a changed check regrades the run whose key differs.
     assert.equal(await rescore(stricter, { ...options, missing: false }), 1);
-    assert.deepEqual(lines().map((l) => l.solved), [false, false]);
+    // Other checks make another task, which no file may name as the old one (bench compare).
+    assert.deepEqual([lines().map((l) => l.solved), [a.content, b.content].map((c) => c?.length), lines().map((l) => l.content)], [[false, false], [64, 64], [undefined, undefined]]);
     assert.equal(await rescore(stricter, { ...options, missing: false }), 0);
   } finally {
     done();

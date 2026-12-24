@@ -680,6 +680,46 @@ describe('a change of mode after a read that threw', () => {
   });
 });
 
+describe("a setting of a repository's own watch entry", () => {
+  const REPO = 'acme/site.github.io';
+  // What cedarloom project prints for REPO of the watched owner acme, needsHuman at `needsHuman`.
+  const recorded = (needsHuman: string[]) => {
+    const { settings } = JSON.parse(
+      readFileSync(new URL('../../use-cases/src/fixtures/project.json', import.meta.url), 'utf8'),
+    );
+    const entry = ['watch', 'owners', 'acme', 'repos', REPO];
+    settings.workMode.key = [...entry, 'workMode'];
+    settings.needsHuman.key = needsHuman;
+    return { [`cedarloom project ${REPO} --json`]: JSON.stringify({ repo: REPO, settings }) };
+  };
+
+  it('writes the setting beside the key cedarloom project names, in the user config', async () => {
+    const write = `cedarloom config set --scope user watch.owners.acme.repos.${REPO}.maxWorkers 3`;
+    const { send, ran } = await served({ ...recorded(['watch', 'needsHuman']), [write]: 'set\n' });
+    const change = { repo: REPO, setting: 'maxWorkers', value: 3 };
+    expect(await send('POST', '/api/projects/setting', change)).toEqual([200, { saved: true }]);
+    expect(ran).toContain(write);
+  });
+
+  it('refuses a needsHuman of its own under one of the whole user config, which overrides it', async () => {
+    const { send, ran } = await served(recorded(['needsHuman']));
+    const change = { repo: REPO, setting: 'needsHuman', value: 'always' };
+    expect(await send('POST', '/api/projects/setting', change)).toEqual([
+      409,
+      {
+        code: 'config.scope',
+        params: {
+          key: `watch.owners.acme.repos.${REPO}.needsHuman`,
+          scope: 'local',
+          reason: 'overridden',
+          layer: 'user',
+        },
+      },
+    ]);
+    expect(commands(ran)).not.toContain('config set');
+  });
+});
+
 describe('the watcher routes that read gh and check their input', () => {
   it('searches the needs-owner pull requests of each owner the query names', async () => {
     const search =
@@ -2134,8 +2174,10 @@ const shownFiles = (files: object) =>
   JSON.stringify({
     files,
     repo: 'acme/app',
-    sources: { merge: 'user' },
+    sources: { merge: 'user', workers: 'user' },
     answers: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } },
+    merge: false,
+    workers: { githubToken: { file: '/home/sam/token' } },
   });
 const NTFY = 'https://ntfy.example/secret-topic';
 const configs = {
@@ -2162,13 +2204,6 @@ describe('config routes', () => {
       404,
       { code: 'project.clone-unknown', params: { clone: 'acme/site' } },
     ]);
-    expect(folders).toEqual([APP_CLONE]);
-  });
-
-  it('compares the config in the clone clone names, and in the home folder without one', async () => {
-    const { send, folders } = await served({ 'cedarloom config compare': '{"rows":[]}', ...IN_APP });
-    expect(await send('GET', '/api/config?clone=acme/app')).toEqual([200, { rows: [] }]);
-    expect(await send('GET', '/api/config')).toEqual([200, { rows: [] }]);
     expect(folders).toEqual([APP_CLONE]);
   });
 
@@ -2200,7 +2235,8 @@ describe('settings apply', () => {
       resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
       repo: 'acme/app',
     });
-    expect(Object.keys(body.values.user)).toEqual(['merge', 'watch']);
+    // The value in effect of each key a repository's config may set, so none of workers.
+    expect([Object.keys(body.values.user), body.inEffect]).toEqual([['merge', 'watch'], { merge: false }]);
     expect(JSON.stringify(body)).not.toContain(NTFY);
   });
 
@@ -2232,6 +2268,27 @@ describe('settings apply', () => {
       'config set',
       'config schema',
       'config show',
+    ]);
+  });
+});
+
+describe('the overrides of the user config', () => {
+  it('names the watched projects and organizations that set a key themselves', async () => {
+    const clone = join(APP_CLONE, 'cedarloom.json');
+    const { send } = await served(
+      { ...settingsAnswers(), ...IN_APP },
+      { ...configs, [clone]: JSON.stringify({ $schema: 'x', merge: true, labels: { ready: 'go' } }) },
+    );
+    expect(await send('GET', '/api/settings/overrides')).toEqual([
+      200,
+      {
+        overrides: [
+          { key: 'daysKept', by: ['acme', 'acme/app'] },
+          { key: 'merge', by: ['acme/app'] },
+          { key: 'labels.ready', by: ['acme/app'] },
+        ],
+        findings: [],
+      },
     ]);
   });
 });

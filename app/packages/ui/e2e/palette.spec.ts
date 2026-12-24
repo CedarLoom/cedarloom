@@ -143,7 +143,6 @@ test('palette: lists watched projects in a Projects group and opens a searched p
   await expect(options.first()).toHaveAccessibleName(/^acme\/site/);
   await expect(options.nth(1)).toHaveAccessibleName(/^Set the work mode of acme\/site to /);
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/projects\?repo=acme(%2F|\/)site$/);
-  await expect(page.getByRole('region', { name: 'acme' }).getByRole('row', { name: /^site/ })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'beta' })).toHaveCount(0);
+  await expect(page).toHaveURL(new URL('/projects/acme/site', target.url).href);
+  await expect(page.getByRole('heading', { name: 'acme/site', level: 2 })).toBeVisible();
 });
