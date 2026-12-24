@@ -151,8 +151,9 @@ export function usageRoom(config: Resolved, env: Env, agents: Agent[], now: () =
     for (const m of models) {
       const until = Math.max(paused[m.agent] ?? 0, paused[`${m.agent}:${m.model.toLowerCase()}`] ?? 0);
       if (until > at) return `${m.agent} is at its usage limit until ${new Date(until).toISOString()}`;
-      // A job that waits for its limit or was set aside runs no worker, and the jobs of one pull request or branch hold one slot.
-      const working = new Set(jobs.filter((j) => j.agent === m.agent && !j.handled && !j.limited && !j.waitedOut).map(live)).size;
+      // A job that waits for its limit or was set aside runs no worker, and of the jobs of one pull request or branch the newest holds its slot.
+      const held = new Map(jobs.filter((j) => !j.handled && !j.limited && !j.waitedOut).map((j) => [live(j), j.agent]));
+      const working = [...held.values()].filter((a) => a === m.agent).length;
       const full = usageTerms(usage, burn(samples?.[m.agent]?.samples ?? []), m, at, config.usage.lines).terms.find((t) => t.value <= working);
       if (full !== undefined) return `no usage room for ${m.agent}: ${full.reason}`;
     }

@@ -40,13 +40,16 @@ function repoOfTask(written: string | undefined, title: string): { repo?: string
 
 // The settings no configuration changes, with every setting under them: the guards, the sandbox and what a worker may do, what the watcher
 // does and when, who is asked or told, the forge and its labels, the settings of other repositories, and a file's schema and comments. In a bench nothing merges, releases or asks.
-const REFUSED = ['features.guard', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'dispatchWorkflows', 'watch', 'maxWorkers', 'scheduleHours', 'caps', 'actions', 'needsHuman', 'levels', 'merge', 'mergeHours', 'resumeOnReply', 'stacks', 'notify', 'providers', 'labels', 'bench', 'owners', 'repos', '$schema', '//'];
+const REFUSED = ['features.guard', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'dispatchWorkflows', 'watch', 'maxWorkers', 'scheduleHours', 'caps', 'actions', 'needsHuman', 'levels', 'merge', 'mergeHours', 'resumeOnReply', 'stacks', 'notify', 'providers', 'labels', 'bench', 'owners', 'repos', '$schema'];
 
 // Why settings are none a configuration may name, undefined where they are: no object, one of REFUSED, or what the user config's check says.
 function settingsRefusal(settings: unknown): string | undefined {
   if (!isObject(settings)) return 'must be an object of the settings that differ from your config';
   const paths = REFUSED.filter((path) => path.split('.').reduce<unknown>((at, key) => (isObject(at) ? at[key] : undefined), settings) !== undefined);
   if (paths.length) return `${paths.join(', ')}: a bench takes ${paths.length === 1 ? 'it' : 'them'} from your config alone`;
+  let comment = false;
+  JSON.stringify(settings, (key, value: unknown) => { comment ||= key.startsWith('//'); return value; });
+  if (comment) return '// comments would name a configuration of their own: leave them out';
   const errors = userErrors(settings);
   return errors.length ? errors.join('; ') : undefined;
 }

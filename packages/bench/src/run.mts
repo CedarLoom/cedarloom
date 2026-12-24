@@ -143,8 +143,8 @@ function loaderRefusal(plugin: string, c: Configuration, user: Doc, env: Env, di
 type Options = { repo: string; k: number; maxTokens?: number | null; now?: () => Date; log?: (line: string) => void; timeoutMs?: number; source?: string };
 
 // The models the runs of each configuration of suite start sessions of, by its label, with its user config over the project config in repo.
-// Throws what the config or the bench refuses of one: its settings, its flow, an agent whose tokens are unread, or, on a scanned host,
-// monitor.scripts off.
+// Throws what the config or the bench refuses of one: its settings, its flow, an agent whose tokens are unread, a rules file
+// that cannot be read, or, on a scanned host, monitor.scripts off.
 export function readied(suite: Suite, repo: string, env: Env, user: Doc): Map<string, Launch[]> {
   const risks = [...new Set(suite.tasks.map((t) => runRisk(t, suite)))];
   return new Map(suite.configurations.map((c) => [labelOf(c), withConfig(c, repo, env, user, (own, config) => {
@@ -152,6 +152,7 @@ export function readied(suite: Suite, repo: string, env: Env, user: Doc): Map<st
     const models = launches(c, flow?.steps ?? [], config.models, risks);
     refuseUnread(c, models);
     if (!config.monitor.scripts && launched(c).some((m) => BENCH_HOSTS[m.agent].scanned)) throw new Error(`${labelOf(c)}: its tokens come from the usage scan, which monitor.scripts turns off`);
+    try { textsOf(c, null); } catch (e) { throw new Error(`${labelOf(c)}: its rules file cannot be read: ${(e as Error).message}`); }
     return models;
   })]));
 }
