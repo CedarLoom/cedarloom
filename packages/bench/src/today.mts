@@ -53,12 +53,12 @@ export const todayOf = (config: Config | undefined): Today => (risk) => {
 };
 
 // bench today: the configuration most tasks of suite run in today, by their risk class, the lower class on a tie; and the models a run can
-// take, those of the build role and of the grades on an agent whose tokens the bench reads.
-export function todayFor(config: Config, suite: Suite): { suite: string; today: Configuration | null; models: ModelPick[] } {
+// take, those of the build role and of the grades on an agent whose tokens the bench reads; and k, the tries per task of bench.k.
+export function todayFor(config: Config, suite: Suite): { suite: string; today: Configuration | null; models: ModelPick[]; k: number } {
   const count = (risk: Risk) => suite.tasks.filter((t) => riskOf(t, suite) === risk).length;
   const risk = RISKS.reduce((best, one) => (count(one) > count(best) ? one : best));
   const models = [...RISKS.flatMap((r) => config.models.levels.build[r].candidates.map(pickOf)), ...graded(config)].filter((m) => BENCH_HOSTS[m.agent].unread === undefined);
-  return { suite: suite.name, today: todayOf(config)(risk) ?? null, models: [...new Map(models.map((m) => [modelLabel(m), m])).values()] };
+  return { suite: suite.name, today: todayOf(config)(risk) ?? null, models: [...new Map(models.map((m) => [modelLabel(m), m])).values()], k: config.bench.k };
 }
 const graded = ({ grades }: Config): ModelPick[] => Object.entries(grades).flatMap(([agent, rows]) => Object.values(rows).flat().map((row) => ({ agent: agent as ModelPick['agent'], ...row })));
 

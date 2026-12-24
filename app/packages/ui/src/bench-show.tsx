@@ -5,13 +5,14 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { RunActions } from './bench-actions.tsx';
-import { AdviceBox } from './bench-advice.tsx';
+import { AdviceBox, NamedSetups } from './bench-advice.tsx';
 import { SetupChart } from './bench-chart.tsx';
 import { Facts, Path } from './bench-facts.tsx';
 import { EVERY_MS, ofText, setupNames } from './bench-format.ts';
 import { RunState } from './bench-runs.tsx';
 import { MeasureTable } from './bench-table.tsx';
 import { SetupList, TaskGrid, TriesList } from './bench-tries.tsx';
+import { UseForBuilds } from './bench-use.tsx';
 import { dataOf, failureOf, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { costText, durationText, timeText } from './task-format.ts';
@@ -40,6 +41,7 @@ const Result = ({ show }: { show: BenchShow }): ReactNode => {
     <Stack gap="lg">
       <Facts facts={factsOf(show.run)} />
       <AdviceBox show={show} nameOf={nameOf} />
+      <NamedSetups show={show} nameOf={nameOf} />
       <MeasureTable show={show} nameOf={nameOf} />
     </Stack>
   );
@@ -130,6 +132,7 @@ export const BenchRunPage = ({ client, run }: { client: Api; run: string }): Rea
             </Group>
             <Group gap="xs" align="flex-start">
               <CompareWith client={client} run={run} other={other} choose={(picked) => choose({ with: picked })} />
+              <UseForBuilds client={client} run={show.run} />
               <RunActions client={client} run={show.run} />
             </Group>
           </Group>

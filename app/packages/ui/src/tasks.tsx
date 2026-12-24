@@ -1,5 +1,5 @@
 import { failureReason, roundsOf, statusOf } from '@cedarloom/core';
-import { Anchor, Button, Stack, Text } from '@mantine/core';
+import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
 import { useLocation, useNavigate, useParams, useRouter, useRouterState, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -15,6 +15,7 @@ import { ShowAll } from './show-all.tsx';
 import { itemOf } from './starts.tsx';
 import { TaskFilters, valueText } from './task-filters.tsx';
 import { statusText, TaskDetail } from './task.tsx';
+import { TaskMenu } from './task-menu.tsx';
 import { TemplateRuns } from './template-runs.tsx';
 import { durationText, numberText, percentText, tokensText } from './task-format.ts';
 import { StatusBadge } from './badge.tsx';
@@ -107,7 +108,7 @@ const taskRow = (
   ];
 };
 
-// The tasks as rows, each finished one with the menu of the owner's own score.
+// The tasks as rows, each finished one with the menu of the owner's own score and that of the row.
 const TaskList = ({
   client,
   listed,
@@ -124,7 +125,14 @@ const TaskList = ({
   const scores = useRecentScores(client);
   const mineOf = (task: Task): ReactNode => {
     const ref = scoredRef(task);
-    return ref === null ? null : <OwnerScoreMenu client={client} task={ref} scores={scores} size="xs" />;
+    if (ref === null) return null;
+    const issue = task.issue === null ? null : `${task.repo}#${String(task.issue)}`;
+    return (
+      <Group gap="xs" wrap="nowrap">
+        <OwnerScoreMenu client={client} task={ref} scores={scores} size="xs" />
+        <TaskMenu client={client} issue={issue} task={ref} />
+      </Group>
+    );
   };
   return (
     <ShowAll items={listed} count={Math.max(FIRST, leftAt + 1)}>

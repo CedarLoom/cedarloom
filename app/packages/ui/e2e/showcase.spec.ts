@@ -56,6 +56,7 @@ const SHOTS: {
   { name: 'cost', path: '/cost' },
   { name: 'metrics', path: '/metrics' },
   { name: 'bench', path: '/bench' },
+  { name: 'bench-start', path: '/bench/start' },
   { name: 'bench-run', path: `/bench/${SHOWN.benchRun}` },
   { name: 'bench-try', path: `/bench/${SHOWN.benchRun}/1` },
   { name: 'health', path: '/health' },

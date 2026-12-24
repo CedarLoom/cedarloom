@@ -8,11 +8,8 @@ import type { Refusal } from './finding.ts';
 /** The agents cedarloom's config schema names. */
 export const KnownAgent = z.enum(AGENTS);
 
-/** The effort levels, the least first. */
-export const Effort = z.enum(EFFORT_ORDER);
-
-/** The effort levels the Agents editor offers beside empty (not set). */
-export const EFFORT_LEVELS = Effort.options;
+/** The effort levels to pick beside empty (not set), the least first. */
+export const EFFORT_LEVELS = EFFORT_ORDER;
 
 /** The grades a model role may name, the weakest first. */
 export const ModelGrade = z.enum(['fast', 'standard', 'frontier']);

@@ -1,5 +1,5 @@
-import { BenchRunList, BenchShow, BenchShowTry } from '@cedarloom/core';
-import { expect, type Locator, test } from '@playwright/test';
+import { BenchRunList, BenchShow, BenchShowTry, BenchUse } from '@cedarloom/core';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import { ANSWERS } from './showcase-data.ts';
 import {
@@ -37,37 +37,25 @@ const showAnswers = (show: () => BenchShow = () => ended): Answers => ({
   [`GET ${RUN_API}/tries/1`]: () => [200, firstTry],
 });
 
-// The answers of the Bench view with one watched clone and its default suite, whose start adds a running run.
-const benchRunAnswers = () => {
-  const suites = [
-    {
-      name: 'default',
-      scope: 'user',
-      tasks: ['acme/site#7', 'acme/site#9'],
-      configurations: [{ agent: 'claude', model: 'opus', effort: 'high', variant: 'full' }],
-    },
-  ];
-  const plan = {
-    suite: 'default',
-    tasks: ['acme/site#7'],
-    configurations: ['claude/sonnet/high/full'],
-    k: 2,
-    runs: 2,
-    estimate: { tokens: 1800, unestimated: ['claude/sonnet/high/full'] },
-  };
-  let runs: object[] = [];
+// The answers of the page that starts a run, with one watched clone and its default suite, whose start adds a running run.
+const startAnswers = () => {
+  let { runs } = benchRuns;
   return {
-    'GET /api/bench/runs': () => [200, { runs }],
     'GET /api/features': () => [200, featuresOf(true, 'user')],
+    'GET /api/bench/runs': () => [200, { runs, changed: null }],
     'GET /api/watcher/repos': () => [
       200,
       { repos: [{ repo: 'acme/site', workMode: 'build', clone: '/home/me/src/site' }], findings: [] },
     ],
-    'GET /api/bench/suites': () => [200, { suites, findings: [] }],
     'GET /api/flows': () => [200, recordedRead('flow-list.json')],
-    'POST /api/bench/plan': () => [200, plan],
+    'GET /api/bench/suites': () => [200, ANSWERS['GET /api/bench/suites']],
+    'GET /api/bench/today': () => [200, ANSWERS['GET /api/bench/today']],
+    'GET /api/bench/suggested': () => [200, ANSWERS['GET /api/bench/suggested']],
+    'POST /api/bench/plan': () => [200, ANSWERS['POST /api/bench/plan']],
     'POST /api/bench/run': () => {
-      runs = [{ ...benchRuns.runs[0], started: new Date().toISOString(), ended: null, state: 'running' }];
+      const [last] = benchRuns.runs;
+      if (last !== undefined)
+        runs = [{ ...last, started: new Date().toISOString(), ended: null, state: 'running' }, ...benchRuns.runs];
       return [200, { started: true }];
     },
   } satisfies Answers;
@@ -76,8 +64,11 @@ const benchRunAnswers = () => {
 test('the bench view lists every run, and one opens its page: what to use, how clear each measure is, and its place in the chart', async ({
   page,
 }) => {
-  await viewWith(page, { ...benchRunAnswers(), ...showAnswers() }, '/bench');
+  await viewWith(page, showAnswers(), '/bench');
   const panel = page.getByRole('main');
+  await expect(
+    panel.getByText('Changed since the last run: new model claude/claude-opus-5-6 and your models.'),
+  ).toBeVisible();
   const rows = panel.getByRole('table').first().locator('tbody tr');
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText('default');
@@ -331,82 +322,159 @@ test('Add to bench picks a suite and scope, shows why the task is a candidate, a
   await expect(suite).toBeHidden();
 });
 
-test('the bench Run panel plans the picked tasks and configurations in a clone, starts the run, and waits while a suite runs', async ({
+// What the run below starts with: today's setup beside one with settings of its own, on the routine tasks.
+const PICKED = {
+  repo: 'acme/site',
+  suite: 'default',
+  tasks: ['larkspur-studio/tidepool-api#61', 'larkspur-studio/tidepool-api#64'],
+  configs: [
+    { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' },
+    {
+      agent: 'claude',
+      model: 'sonnet',
+      effort: 'medium',
+      variant: 'full',
+      flow: 'builtin/implement-review',
+      tokenCap: 900_000,
+      settings: {
+        models: { verify: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
+        rules: { extra: '/home/me/rules.md' },
+        flow: {
+          gates: { routine: { fixRounds: 2 }, elevated: { fixRounds: 2 }, critical: { fixRounds: 2 } },
+        },
+      },
+    },
+  ],
+  k: 3,
+};
+
+// Gives a setup a checker, fix rounds, rule texts and a token limit of its own.
+const setOthers = async (page: Page, setup: Locator): Promise<void> => {
+  await setup.getByRole('button', { name: 'Other settings' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Other settings: Setup 2' });
+  await dialog.getByRole('checkbox', { name: 'Another model checks the fixes' }).check();
+  await dialog.getByLabel('Fix rounds after a review (0 to 5)').fill('2');
+  await dialog.getByLabel('File with your rule texts').fill('/home/me/rules.md');
+  await dialog.getByLabel('Token limit per try').fill('900000');
+  await accessible(page);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+};
+
+test("a run starts with today's setup beside others, once its tries, tokens, cost and time show, and waits while it runs", async ({
   page,
 }) => {
   const bodies: { path: string; body: unknown }[] = [];
-  await viewWith(page, benchRunAnswers(), '/bench');
+  await viewWith(page, startAnswers(), '/bench');
   page.on('request', (request) => {
     if (request.method() === 'POST')
       bodies.push({ path: new URL(request.url()).pathname, body: request.postDataJSON() });
   });
   const panel = page.getByRole('main');
-  await panel.getByLabel('Tasks').click();
-  await page.getByRole('option', { name: 'acme/site#7' }).click();
-  await page.keyboard.press('Escape');
-  await panel.getByLabel('Configurations', { exact: true }).selectOption({ label: 'One grade per agent' });
-  await panel.getByLabel('Grade').selectOption({ label: 'Fast' });
-  await panel.getByRole('checkbox', { name: 'high', exact: true }).check();
-  await panel.getByLabel('Runs per task and configuration (k)').fill('2');
-  await expect(panel.getByLabel('Flow', { exact: true })).toBeDisabled();
-  await panel.getByLabel('Mode').selectOption({ label: 'Flow run' });
-  await panel.getByLabel('Flow', { exact: true }).selectOption({ label: 'builtin/implement-review' });
-  await panel.getByLabel('Reviewer').fill('codex:gpt-5.6:high');
-  await expect(panel.getByText('2 runs: 1 task × 1 configuration × 2.', { exact: false })).toBeVisible();
-  await accessible(page);
-  await panel.getByRole('button', { name: 'Start run' }).click();
-  await expect(panel.getByText('The bench run started.', { exact: false })).toBeVisible();
+  await panel.getByRole('link', { name: 'Start a run' }).click();
+  await expect(page).toHaveURL(/\/bench\/start$/);
+  const today = panel.getByRole('group', { name: "Today's setup" });
+  await expect(today.getByLabel('Model')).toHaveValue('opus');
+  await expect(today.getByLabel('Model')).toBeDisabled();
+  await expect(panel.getByText('$61.40')).toBeVisible();
+  await accessibleInBoth(page);
+  await panel.getByRole('button', { name: 'Remove: Setup 3' }).click();
+  const second = panel.getByRole('group', { name: 'Setup 2' });
+  await second.getByLabel('Flow').selectOption('builtin/implement-review');
+  await setOthers(page, second);
+  await panel.getByRole('checkbox', { name: 'Elevated (2 of 2)' }).uncheck();
+  await panel.getByRole('checkbox', { name: 'Sign in with a passkey' }).uncheck();
+  await panel.getByLabel('Tries per task').fill('3');
+  const start = panel.getByRole('button', { name: 'Start', exact: true });
+  await start.click();
   await expect(panel.getByText('The suite default has been running since', { exact: false })).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Start run' })).toBeDisabled();
-  expect(bodies.at(-1)).toEqual({
-    path: '/api/bench/run',
-    body: {
-      repo: 'acme/site',
-      suite: 'default',
-      tasks: ['acme/site#7'],
-      configs: [],
-      grade: 'fast',
-      efforts: ['high'],
-      k: 2,
-      mode: 'flow',
-      flow: 'builtin/implement-review',
-      review: 'codex:gpt-5.6:high',
-    },
-  });
+  await expect(start).toBeDisabled();
+  expect(bodies.at(-1)).toEqual({ path: '/api/bench/run', body: PICKED });
 });
 
-test('the bench Compare panel shows per risk class the pick or what would decide it, and applies the suggested change once confirmed', async ({
-  page,
-}) => {
-  let sent: unknown;
+test('the suggested tasks go into the suite one by one, and one that is refused says why', async ({ page }) => {
+  const sent: unknown[] = [];
   await viewWith(
     page,
     {
-      ...benchRunAnswers(),
-      'GET /api/bench/promote': () => [200, ANSWERS['GET /api/bench/promote']],
-      'POST /api/bench/promote': (request) => {
-        sent = request.postDataJSON();
-        return [200, ANSWERS['GET /api/bench/promote']];
+      ...startAnswers(),
+      'POST /api/bench/add': (request) => {
+        sent.push(request.postDataJSON());
+        return sent.length === 1
+          ? [200, { output: 'added\n' }]
+          : [409, { code: 'bench.running', params: { suite: 'default', started: '2026-12-10T07:00:00.000Z' } }];
       },
     },
-    '/bench',
+    '/bench/start',
   );
   const panel = page.getByRole('main');
-  await expect(panel.getByText('Pick: claude/claude-sonnet-5-5/medium/full')).toBeVisible();
-  await expect(panel.getByText('At least k = 9 runs per task would decide it.', { exact: false })).toBeVisible();
-  await panel.getByRole('button', { name: 'Apply' }).click();
-  const confirm = panel.getByRole('group', { name: 'Apply' });
-  await accessible(page);
-  await confirm.getByRole('button', { name: 'Set', exact: true }).click();
-  await expect(panel.getByText('Set the routine models in your user config.')).toBeVisible();
-  expect(sent).toEqual({
-    repo: 'acme/site',
-    suite: 'default',
-    risk: 'routine',
-    changes: [
-      { key: 'models.build.routine', value: [{ agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium' }] },
+  await panel.getByRole('checkbox', { name: 'feat(map): Show the tide at a tapped spot' }).check();
+  await panel.getByRole('checkbox', { name: 'fix(table): Keep the header while the list scrolls' }).check();
+  await panel.getByRole('button', { name: 'Add to bench' }).click();
+  await expect(panel.getByText('Added 1 task to the suite default.')).toBeVisible();
+  await expect(panel.getByRole('alert')).toContainText('larkspur-studio/tidepool-api#81: ');
+  await expect(panel.getByRole('checkbox', { name: 'feat(map): Show the tide at a tapped spot' })).toHaveCount(0);
+  expect(sent).toEqual([
+    { issue: 'larkspur-studio/tidepool-api#88', suite: 'default', scope: 'user' },
+    { issue: 'larkspur-studio/tidepool-api#81', suite: 'default', scope: 'user' },
+  ]);
+});
+
+test('Use for builds shows each setting now and then, warns where the data is thin, and sets them once confirmed', async ({
+  page,
+}) => {
+  let sent: unknown;
+  const use = BenchUse.parse(ANSWERS[`GET ${RUN_API}/use`]);
+  await viewWith(
+    page,
+    {
+      ...showAnswers(),
+      [`GET ${RUN_API}/use`]: () => [200, use],
+      [`POST ${RUN_API}/use`]: (request) => {
+        sent = request.postDataJSON();
+        return [200, { ...use, set: [] }];
+      },
+    },
+    RUN,
+  );
+  await page.getByRole('main').getByRole('button', { name: 'Use for builds' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Use for builds' });
+  await expect(dialog.getByRole('region', { name: 'Routine' })).toContainText(
+    'claude opus (high) → claude sonnet (medium), codex gpt-6 (high) for size XS',
+  );
+  await expect(dialog.getByRole('region', { name: 'Elevated' })).toContainText('Too little data to be sure');
+  await accessibleInBoth(page);
+  expect(sent).toBeUndefined();
+  await dialog.getByRole('button', { name: 'Set these' }).click();
+  await expect(dialog.getByText('Set in your user config.', { exact: false })).toBeVisible();
+  expect(sent).toEqual({ repo: 'larkspur-studio/field-notes', set: use.set });
+});
+
+test('the row menu of a finished task adds it to the bench and scores it, each in a dialog', async ({ page }) => {
+  let sent: unknown;
+  const panel = await tasksView(page, {
+    'GET /api/bench/suites': () => [200, { suites: [], findings: [] }],
+    'GET /api/bench/candidate': () => [
+      200,
+      { file: '/home/owner/bench/default.json', kind: null, size: 'M', checks: [], reason: null },
     ],
+    'POST /api/bench/add': (request) => {
+      sent = request.postDataJSON();
+      return [200, { output: 'added acme/site#7 to the default suite\n' }];
+    },
+    'GET /api/score/estimate': () => [200, recordedRead('score-estimate.json')],
   });
+  const more = panel.getByRole('button', { name: 'More for acme/site#7' });
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Add to bench' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('dialog').getByText('added acme/site#7 to the default suite')).toBeVisible();
+  expect(sent).toEqual({ issue: 'acme/site#7', suite: 'default', scope: 'user' });
+  await accessible(page);
+  await page.keyboard.press('Escape');
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Score' }).click();
+  await expect(page.getByRole('dialog').getByText('Score acme/site#7?', { exact: false })).toBeVisible();
 });
 
 test('Add to bench takes a new suite once its name is valid', async ({ page }) => {
@@ -510,7 +578,7 @@ test('the Bench view says its feature is off, what it does, and leads to its swi
   await viewWith(
     page,
     {
-      'GET /api/bench/runs': () => [200, { runs: [] }],
+      'GET /api/bench/runs': () => [200, { runs: [], changed: null }],
       'GET /api/features': () => [200, on ? featuresOf(true, 'user') : featuresOf(false, 'default')],
       'POST /api/features/switch': (request) => {
         sent.push(request.postDataJSON());
@@ -521,7 +589,7 @@ test('the Bench view says its feature is off, what it does, and leads to its swi
     '/bench',
   );
   const notice = page.getByRole('group', { name: 'The bench feature is off' });
-  const empty = page.getByRole('main').getByText('cedarloom bench run', { exact: true });
+  const empty = page.getByRole('main').getByText('No bench runs yet.', { exact: false });
   // While off, the notice stands alone in place of the view.
   await expect(notice).toBeVisible();
   await expect(empty).toHaveCount(0);

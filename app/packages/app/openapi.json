@@ -6132,9 +6132,10 @@
               },
               "required": ["agent", "model"]
             }
-          }
+          },
+          "k": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
         },
-        "required": ["suite", "today", "models"]
+        "required": ["suite", "today", "models", "k"]
       },
       "BenchSuggestedInput": {
         "type": "array",
@@ -16199,9 +16200,10 @@
               "required": ["agent", "model"],
               "additionalProperties": false
             }
-          }
+          },
+          "k": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
         },
-        "required": ["suite", "today", "models"],
+        "required": ["suite", "today", "models", "k"],
         "additionalProperties": false
       },
       "BenchSuggested": {

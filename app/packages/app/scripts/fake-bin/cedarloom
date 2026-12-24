@@ -133,7 +133,7 @@ const benchRun = () => {
 const OPUS = { agent: 'claude', model: 'opus', effort: 'high' };
 const SONNET = { agent: 'claude', model: 'sonnet', effort: 'medium' };
 // bench today <suite> --json: Opus today, with Sonnet to pick beside it.
-const benchToday = () => JSON.stringify({ suite: args[2], today: { ...OPUS, variant: 'full' }, models: [OPUS, SONNET] });
+const benchToday = () => JSON.stringify({ suite: args[2], today: { ...OPUS, variant: 'full' }, models: [OPUS, SONNET], k: 2 });
 // bench suggest --pick <n> --json: two finished tasks of two sizes and risk classes.
 const benchSuggest = () =>
   JSON.stringify([

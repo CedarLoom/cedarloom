@@ -87,7 +87,7 @@ Prints, per risk class of one bench run, the setup that won and the `cedarloom c
 
 ## `cedarloom bench today [<suite name or file>] [--json]`
 
-Prints the configuration your config runs most of the suite's tasks in now, by their risk class: the first `models.build` candidate, in the flow of that class. `--json` prints `{ "suite", "today", "models" }`, where `models` lists the models of your build role and `grades` on an agent whose tokens the bench can read.
+Prints the configuration your config runs most of the suite's tasks in now, by their risk class: the first `models.build` candidate, in the flow of that class. `--json` prints `{ "suite", "today", "models", "k" }`, where `models` lists the models of your build role and `grades` on an agent whose tokens the bench can read, and `k` is `bench.k`.
 
 ## `cedarloom bench export <run> [--with-titles]`
 

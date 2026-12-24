@@ -258,7 +258,14 @@ const routeTree = root.addChildren([
   ),
   createRoute({ getParentRoute: () => root, path: '/bench' }).lazy(() =>
     import('./bench.tsx').then(({ Bench }) =>
-      createLazyRoute('/bench')({ component: () => <Bench client={useClient()} watched={useWatched()} /> }),
+      createLazyRoute('/bench')({ component: () => <Bench client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/bench/start' }).lazy(() =>
+    import('./bench-start.tsx').then(({ BenchStart }) =>
+      createLazyRoute('/bench/start')({
+        component: () => <BenchStart client={useClient()} watched={useWatched()} />,
+      }),
     ),
   ),
   createRoute({ getParentRoute: () => root, path: '/bench/$run', validateSearch: benchRunSearch }).lazy(() =>

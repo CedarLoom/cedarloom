@@ -9864,6 +9864,7 @@ export interface components {
         model: string;
         effort?: string;
       }[];
+      k: number;
     };
     BenchSuggestedInput: {
       task: string;
@@ -14703,6 +14704,7 @@ export interface components {
         model: string;
         effort?: string;
       }[];
+      k: number;
     };
     BenchSuggested: {
       task: string;

@@ -42,26 +42,29 @@ const settingsOf = (settings: object, at = ''): string[] =>
       : [`${at}${key}=${JSON.stringify(value)}`],
   );
 
-const modelText = ({ agent, model, effort }: Pick<BenchConfiguration, 'agent' | 'model' | 'effort'>): string => {
+/** A model as a reader names it, with its effort. */
+export const modelText = ({ agent, model, effort }: Pick<BenchConfiguration, 'agent' | 'model' | 'effort'>): string => {
   const named = model.startsWith(agent) ? model : `${agent} ${model}`;
   return effort === undefined ? named : `${named} (${effort})`;
 };
 
 const extra = (part: string, value = ''): string => text('ui.bench.extra', { part, value });
 
+const extrasOf = ({ variant, review, flow, tokenCap, settings, version }: BenchConfiguration): string[] => [
+  ...(variant === 'full' ? [] : [extra(variant.replaceAll('-', '_'), variant)]),
+  ...(flow === undefined ? [] : [extra('flow', flow)]),
+  ...(review === undefined ? [] : [extra('review', modelText(review))]),
+  ...(tokenCap === undefined ? [] : [extra('cap', tokensText(tokenCap))]),
+  ...settingsOf(settings ?? {}),
+  ...(version === undefined ? [] : [extra('version', version)]),
+];
+
+/** What of a setup differs from a plain run of its model on the installed CedarLoom. */
+export const extrasText = (configuration: BenchConfiguration): string => extrasOf(configuration).join(', ');
+
 /** A setup as a reader names it: its model and effort, then what else differs from a plain run of the installed CedarLoom. */
-export const setupText = (configuration: BenchConfiguration): string => {
-  const { variant, review, flow, tokenCap, settings, version } = configuration;
-  return [
-    modelText(configuration),
-    ...(variant === 'full' ? [] : [extra(variant.replaceAll('-', '_'), variant)]),
-    ...(flow === undefined ? [] : [extra('flow', flow)]),
-    ...(review === undefined ? [] : [extra('review', modelText(review))]),
-    ...(tokenCap === undefined ? [] : [extra('cap', tokensText(tokenCap))]),
-    ...settingsOf(settings ?? {}),
-    ...(version === undefined ? [] : [extra('version', version)]),
-  ].join(', ');
-};
+export const setupText = (configuration: BenchConfiguration): string =>
+  [modelText(configuration), ...extrasOf(configuration)].join(', ');
 
 /** The names of a run's setups by their key; two of one name, as before and after an alias moved, also name the models they ran. */
 export const setupNames = (

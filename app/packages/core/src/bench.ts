@@ -73,11 +73,12 @@ export const BenchPlan = z.object({
 });
 export type BenchPlan = z.infer<typeof BenchPlan>;
 
-/** `cedarloom bench today <suite> --json`: the configuration most tasks of a suite run in now, and the models a run can take. */
+/** `cedarloom bench today <suite> --json`: the configuration most tasks of a suite run in now, the models a run can take and the tries per task (k) the config sets. */
 export const BenchToday = z.object({
   suite: z.string(),
   today: BenchConfiguration.nullable(),
   models: z.array(z.object(Model)),
+  k: z.int().positive(),
 });
 export type BenchToday = z.infer<typeof BenchToday>;
 
