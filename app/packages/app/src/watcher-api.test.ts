@@ -2759,10 +2759,7 @@ describe('plugins page install routes', () => {
       400,
       { code: 'api.bad-fields', params: { issues: ['url'] } },
     ]);
-    expect(await send('POST', '/api/extensions/install-url', { url, id: 'notes' })).toEqual([
-      200,
-      [standup, notes],
-    ]);
+    expect(await send('POST', '/api/extensions/install-url', { url, id: 'notes' })).toEqual([200, [standup, notes]]);
   });
 });
 
