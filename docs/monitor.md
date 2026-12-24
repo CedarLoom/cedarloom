@@ -399,7 +399,7 @@ Each write command of the `cedarloom` command ([CLI](../cli/README.md)) adds one
 
 ## Choices
 
-Each default the [watcher](watcher/index.md) takes in place of asking you, at `needsHuman` `"high"`, `"critical"` or `"never"` ([Needs human](watcher/config.md#needs-human)), adds one JSON line to `choices.jsonl` in its state folder once the comment that says it is posted, written as `tasks.jsonl` is: a line a crash cut off is skipped. A post that fails adds none, and the watcher posts it again on a later poll; only the comments after a merge past sensitive paths or weakened tests, and the count comment of one more conflict follow-up whose merge the watcher pushed itself, are not posted again, and their line has no link. `cedarloom choices [--since <time>] [--json]` ([CLI](cli/choices.md)) lists the lines newest first, those since `--since` (`<number>` and `m`, `h` or `d`, or a date). A line names:
+Each default the [watcher](watcher/index.md) takes in place of asking you, at `needsHuman` `"elevated"`, `"critical"` or `"never"` ([Needs human](watcher/config.md#needs-human)), adds one JSON line to `choices.jsonl` in its state folder once the comment that says it is posted, written as `tasks.jsonl` is: a line a crash cut off is skipped. A post that fails adds none, and the watcher posts it again on a later poll; only the comments after a merge past sensitive paths or weakened tests, and the count comment of one more conflict follow-up whose merge the watcher pushed itself, are not posted again, and their line has no link. `cedarloom choices [--since <time>] [--json]` ([CLI](cli/choices.md)) lists the lines newest first, those since `--since` (`<number>` and `m`, `h` or `d`, or a date). A line names:
 
 - `at` (UTC) and `task`, the pull request or issue as `owner/repo#n`;
 - `reason`, why the watcher would have asked, and `choice`, what it took in place of asking: a worker's own text for a worker's default;
@@ -410,8 +410,8 @@ Each default the [watcher](watcher/index.md) takes in place of asking you, at `n
 | Default | `risk` | `asks` |
 | --- | --- | --- |
 | A worker stopped past its usage cap without a red check, a failed build run's one retry | `medium` | `always` |
-| A worker's default, by the most its level lets it decide: a reading of the issue's text at `high`, a product choice too at `critical`, anything but work only you can do at `never` | `low`, `medium`, `high`, `critical` | `always`, `elevated`, `critical` |
-| A plan the watcher accepted for you (`actions.plans` notifies) | `high` | `high` |
+| A worker's default, by the most its level lets it decide: a reading of the issue's text at `elevated`, a product choice too at `critical`, anything but work only you can do at `never` | `medium`, `high`, `critical` | `always`, `elevated`, `critical` |
+| A plan the watcher accepted for you (`actions.plans` notifies) | `high` | `elevated` |
 | At `never`: one more follow-up past the safety stop, a pull request left open at the stop, any other worker out of time, the issue of a build run left open | `high` | `critical` |
 | At `never`: a pull request left open for review threads no follow-up fixes, a merge past sensitive paths or weakened tests, an issue closed as completed | `critical` | `critical` |
 | A session's ready label the [guard](plugins/github.md#the-ready-label) passed where `actions.ready` answers `notify`, written by the guard when the call runs, with no `url`; `allow` writes `watcher.log` instead | the issue's class | `always`, `elevated`, `critical` by the level of the row |

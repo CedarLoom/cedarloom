@@ -13,6 +13,7 @@ import { removalOkFor } from '@cedarloom/config/hook-settings';
 import { DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/registry';
 import { escaped, printableJson } from '@cedarloom/shared/child';
 import { help } from '@cedarloom/shared/help';
+import { RISKS } from '@cedarloom/shared/ranks';
 import { FORGES, load } from './forges.mts';
 import { decide, type Decision, type GuardLoaded } from './guard-core.mts';
 import { judgeOf } from './judges.mts';
@@ -46,12 +47,12 @@ type Answer = { outcome: Outcome | 'depends'; otherwise: Outcome | null; rule: R
 type Input = { tool: string; input: Record<string, string> };
 const outcomeOf = ({ refused, removals, edited, readied }: Decision): Outcome => (refused ? 'refused' : removals.length + edited.length + readied.length ? 'logged' : 'passes');
 
-// The answer to a question that lifts most: the issue has the consent label, is medium and has the text of any other, and the remote lacks the tag.
+// The answer to a question that lifts most: the issue has the consent label, is of the mildest class and has the text of any other, and the remote lacks the tag.
 // shortcut: no other label, so an actions.ready list by label may count as unmet; read its globs once an owner needs the exact answer.
 const bestAnswer = (loaded: GuardLoaded) => (what: string) => {
   const repo = / -R (\S+)/.exec(what)?.[1];
   if (!what.startsWith('gh ')) throw Object.assign(new Error('no such tag'), { status: 2 });
-  const risks = 'warning' in loaded ? [] : (loaded.settings.owners?.risk ?? []).slice(0, 1).map((prefix) => `${prefix}:medium`);
+  const risks = 'warning' in loaded ? [] : (loaded.settings.owners?.risk ?? []).slice(0, 1).map((prefix) => `${prefix}:${RISKS[0]}`);
   const consent = repo ? removalOkFor(repo) : null;
   return JSON.stringify({ labels: [...risks, ...(consent === null ? [] : [consent])].map((name) => ({ name })), title: 'x', body: 'x' });
 };

@@ -642,7 +642,7 @@ function decided(pr: Pr, c: Context): Decision {
   }
   if (owner) return { action: 'skip', reason: waits };
   if (lost?.stop) return atNever ? open(lost.why) : { action: 'needs-human', reason: lost.why, comment: `${NO_RUNNER} ${pr.headRefOid}: ${lost.why}. No worker starts for that. Start the failed jobs again once it is settled, or push, and remove \`${needsHuman}\`.` };
-  // At high, a default taken waits DEFAULT_HOLD for the owner to overrule it.
+  // At elevated, a default taken waits DEFAULT_HOLD for the owner to overrule it.
   const until = ask === 'elevated' ? Date.parse(taken?.at ?? '') + DEFAULT_HOLD : NaN;
   if (until > (c.now ?? Date.now())) return { action: 'wait', reason: `a default was taken, it merges after ${new Date(until).toISOString()} unless you overrule it` };
   if (!c.merge) return { action: 'wait', reason: 'merge is off' };

@@ -44,6 +44,6 @@ test('task filters: each value picks the tasks that have it', () => {
 
 test('task filters: the number of tasks per value, a value no task has at 0 where the filter always offers it', () => {
   assert.deepEqual([...countsOf(tasks, 'created-by')], [['team', 1], ['outside', 2], ['bots', 1], ['unknown', 1], ['@ada', 1], ['@dependabot[bot]', 1], ['@rita', 1]]);
-  assert.deepEqual([...countsOf(tasks, 'risk')], [['medium', 0], ['high', 1], ['critical', 0], ['unknown', 4]]);
+  assert.deepEqual([...countsOf(tasks, 'risk')], [['low', 0], ['medium', 0], ['high', 1], ['critical', 0], ['unknown', 4]]);
   assert.deepEqual([...countsOf(tasks, 'agent')], [['claude', 3], ['codex', 1], ['none', 2]]);
 });

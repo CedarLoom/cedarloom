@@ -2,6 +2,7 @@
 // no edit is compliant. Otherwise it needs a `Risk:` line before the first edit and a test or check run after the last edit before a
 // push, else skipped-rules. A local end-to-end run, or no review (a review agent, skill or script) of high or critical work, which a
 // separate review job of the watcher may have done, is a minor-gap.
+import { storedRisk } from '@cedarloom/shared/ranks';
 import { events, isEdit } from './transcript.mts';
 import { TESTS } from './tests-run.mts';
 
@@ -11,7 +12,8 @@ export const description = 'Whether the run followed the workflow steps its inst
 export const passingScore = 0.5;
 export const samplingRate = 100;
 export const labels = [{ value: 'compliant', score: 1 }, { value: 'minor-gap', score: 0.5 }, { value: 'skipped-rules', score: 0 }];
-const RISK = /^\s*Risk:\s*(low|medium|high|critical)\b/im;
+// A transcript from before the four classes names routine or elevated.
+const RISK = /^\s*Risk:\s*(low|medium|high|critical|routine|elevated)\b/im;
 const PUSH = /(?:^|[;&|(]\s*)git\s+(?:-\S+\s+)*push\b/;
 // A command that starts end-to-end tests, at the start of a shell command as TESTS reads it: a package script named for them, or Playwright's or Cypress's own runner.
 const MANAGER = String.raw`(?:npx|bunx|npm|pnpm|yarn|bun)\s+(?:(?:run|exec|dlx|-[^\s;&|]*(?:\s+(?!(?:run|exec|dlx)\s)[^\s;&|-][^\s;&|]*)?)\s+)*`;
@@ -24,7 +26,7 @@ export function grade(transcripts: string[]): { label: string; score: number; re
   const done = (label: (typeof labels)[number], reason: string) => ({ label: label.value, score: label.score, reason });
   if (first < 0) return done(labels[0]!, 'The run made no edit, so no workflow step was due.');
   const bash = (i: number) => { const e = all[i]; return e?.kind === 'call' && e.name === 'Bash' ? String(e.input['command'] ?? '') : ''; };
-  const risk = all.slice(0, first).map((e) => (e.kind === 'text' ? RISK.exec(e.text)?.[1]?.toLowerCase() : undefined)).findLast((r) => r);
+  const risk = all.slice(0, first).map((e) => (e.kind === 'text' ? storedRisk(RISK.exec(e.text)?.[1]?.toLowerCase()) : undefined)).findLast((r) => r);
   const missing: string[] = [];
   if (!risk) missing.push('no Risk: line before the first edit');
   // The commands after the last edit, up to the first push, whose own command may run the check before it.

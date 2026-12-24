@@ -14,7 +14,7 @@ import { rows, since, tasksFile } from './tasks.mts';
 export type Choice = { at: string; task: string; reason: string; ask: Exclude<NeedsHuman, 'always'>; asks: Level; choice: string; url: string | null; risk: Risk };
 
 // Each default the watcher takes, by kind: the loosest level that still asks, its risk class and the choice taken. The defaults of
-// high (usage cap, retry) are medium; a safety stop at never high; outside text, sensitive paths, weakened tests
+// elevated (usage cap, retry) are medium; a safety stop at never high; outside text, sensitive paths, weakened tests
 // and an issue closed in place of the owner critical. A sensitive merge is a merge taken past sensitive paths alone, an owner-path merge one past built-in owner-only paths alone, a dependency merge
 // one past new dependencies alone.
 const KINDS = {
@@ -36,7 +36,7 @@ const KINDS = {
   'large ticket': ['critical', 'high', 'make the ticket smaller before its build'],
   'plan accepted': ['elevated', 'high', 'file each item of the plan as its own issue and close the plan'],
 } as const satisfies Record<string, readonly [Level, Risk, string]>;
-// A worker's default counts by the most its level lets it decide: at high a reading of the issue's text, at critical a product
+// A worker's default counts by the most its level lets it decide: at elevated a reading of the issue's text, at critical a product
 // choice too, at never anything but work the owner alone can do, a critical task among it. The loosest level that still asks is the
 // one before its level (asksOf).
 const WORKER: Record<Choice['ask'], Risk> = { elevated: 'medium', critical: 'high', never: 'critical' };

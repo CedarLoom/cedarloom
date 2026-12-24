@@ -9,7 +9,7 @@ import { readJournal, reduceRun } from '@cedarloom/flow/journal';
 import { runs } from '@cedarloom/hosts/registry';
 import { size } from '@cedarloom/shared/issue-text';
 import { sessionOf } from '@cedarloom/shared/order';
-import type { Risk } from '@cedarloom/shared/ranks';
+import { belowHigh, type Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { settleHand } from '../batch-command.mts';
 import { type Planned, sizeOfAll } from '../batch.mts';
@@ -50,7 +50,7 @@ function turnOf(s: ReadyStart, hold: HoldStart): Turn | null {
   const levelBuild = cfg.models.levels?.build[risk] ?? build;
   const own = risky || retry ? levelBuild : buildFor(levelBuild, sized);
   const none = !own.candidates.length && !overrideOf(l, issue);
-  if (none || (own !== levelBuild && !own.candidates.some((c) => (risk === 'medium' && serverOf(c, poll.cfg.modelServers) !== null) || (serverOf(c, poll.cfg.modelServers) === null && runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))))) {
+  if (none || (own !== levelBuild && !own.candidates.some((c) => (belowHigh(risk) && serverOf(c, poll.cfg.modelServers) !== null) || (serverOf(c, poll.cfg.modelServers) === null && runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))))) {
     readAgain(s);
     if (group) unbatched.add(ref(n));
     hold(none ? `not picked: models.build names no candidate for ${risk} work` : `not picked: models.build names no size ${sized} candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has no refusal that holds`);

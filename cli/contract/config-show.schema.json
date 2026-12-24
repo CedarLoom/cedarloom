@@ -530,7 +530,7 @@
                 "build": {
                   "type": "object",
                   "properties": {
-                    "routine": {
+                    "low": {
                       "type": "object",
                       "properties": {
                         "grade": {
@@ -588,7 +588,65 @@
                         "layer"
                       ]
                     },
-                    "elevated": {
+                    "medium": {
+                      "type": "object",
+                      "properties": {
+                        "grade": {
+                          "type": "string"
+                        },
+                        "effort": {
+                          "type": "object",
+                          "properties": {
+                            "low": {
+                              "type": "string"
+                            },
+                            "high": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "low",
+                            "high"
+                          ]
+                        },
+                        "candidates": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "agent": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "effort": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "agent",
+                              "model"
+                            ]
+                          }
+                        },
+                        "layer": {
+                          "type": "string",
+                          "enum": [
+                            "default",
+                            "user",
+                            "owner",
+                            "local",
+                            "project"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "candidates",
+                        "layer"
+                      ]
+                    },
+                    "high": {
                       "type": "object",
                       "properties": {
                         "grade": {
@@ -706,15 +764,16 @@
                     }
                   },
                   "required": [
-                    "routine",
-                    "elevated",
+                    "low",
+                    "medium",
+                    "high",
                     "critical"
                   ]
                 },
                 "review": {
                   "type": "object",
                   "properties": {
-                    "routine": {
+                    "low": {
                       "type": "array",
                       "items": {
                         "anyOf": [
@@ -801,7 +860,94 @@
                         ]
                       }
                     },
-                    "elevated": {
+                    "medium": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "grade": {
+                                "type": "string"
+                              },
+                              "effort": {
+                                "type": "object",
+                                "properties": {
+                                  "low": {
+                                    "type": "string"
+                                  },
+                                  "high": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "low",
+                                  "high"
+                                ]
+                              },
+                              "candidates": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "agent": {
+                                      "type": "string"
+                                    },
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "effort": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "agent",
+                                    "model"
+                                  ]
+                                }
+                              },
+                              "layer": {
+                                "type": "string",
+                                "enum": [
+                                  "default",
+                                  "user",
+                                  "owner",
+                                  "local",
+                                  "project"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "candidates",
+                              "layer"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "command": {
+                                "type": "string"
+                              },
+                              "layer": {
+                                "type": "string",
+                                "enum": [
+                                  "default",
+                                  "user",
+                                  "owner",
+                                  "local",
+                                  "project"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "command",
+                              "layer"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "high": {
                       "type": "array",
                       "items": {
                         "anyOf": [
@@ -977,15 +1123,16 @@
                     }
                   },
                   "required": [
-                    "routine",
-                    "elevated",
+                    "low",
+                    "medium",
+                    "high",
                     "critical"
                   ]
                 },
                 "verify": {
                   "type": "object",
                   "properties": {
-                    "routine": {
+                    "low": {
                       "type": "object",
                       "properties": {
                         "grade": {
@@ -1043,7 +1190,65 @@
                         "layer"
                       ]
                     },
-                    "elevated": {
+                    "medium": {
+                      "type": "object",
+                      "properties": {
+                        "grade": {
+                          "type": "string"
+                        },
+                        "effort": {
+                          "type": "object",
+                          "properties": {
+                            "low": {
+                              "type": "string"
+                            },
+                            "high": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "low",
+                            "high"
+                          ]
+                        },
+                        "candidates": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "agent": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "effort": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "agent",
+                              "model"
+                            ]
+                          }
+                        },
+                        "layer": {
+                          "type": "string",
+                          "enum": [
+                            "default",
+                            "user",
+                            "owner",
+                            "local",
+                            "project"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "candidates",
+                        "layer"
+                      ]
+                    },
+                    "high": {
                       "type": "object",
                       "properties": {
                         "grade": {
@@ -1161,8 +1366,9 @@
                     }
                   },
                   "required": [
-                    "routine",
-                    "elevated",
+                    "low",
+                    "medium",
+                    "high",
                     "critical"
                   ]
                 }

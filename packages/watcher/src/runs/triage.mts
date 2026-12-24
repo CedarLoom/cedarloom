@@ -7,6 +7,7 @@ import { STEP_PENDING } from '@cedarloom/flow/flow-exec';
 import { appendEvent, type QuestionState, readArtifact, type RunState } from '@cedarloom/flow/journal';
 import { size } from '@cedarloom/shared/issue-text';
 import { choiceIn } from '@cedarloom/shared/question';
+import { RISKS, storedRisks } from '@cedarloom/shared/ranks';
 import { agentPost } from '@cedarloom/shared/thread';
 import { addLabel, askOf, type Config, labelsOf, log, message, ownerLabel, ownerLift, repoConfig, sameLabel, trackerOf } from '../common.mts';
 import { defaulted, labelTimes } from '../ends.mts';
@@ -31,7 +32,7 @@ type End = { outcome: TransitionOutcome; output?: unknown };
 
 const foundOf = (state: RunState): Found | null => {
   const art = state.artifacts.findLast((a) => a.kind === TRIAGE);
-  return art ? JSON.parse(readArtifact(state.runId, art.id).toString('utf8')) as Found : null;
+  return art ? storedRisks(JSON.parse(readArtifact(state.runId, art.id).toString('utf8')) as Found) : null;
 };
 // What the owner of a ticket reads where its triage ended the run: no class came of it, or its text is too thin and no question can be asked
 // there, or its owner drops it. Null for any other run.
@@ -40,7 +41,7 @@ export function triageNote(state: RunState): string | null {
   if (found === null) return null;
   const { risk } = labelsOf(issueHome(state));
   if ('problem' in found && found.problem === UNTRUSTED) return `Its triage did not read it: ${UNTRUSTED}. No worker builds from such a text, whatever label the ticket has.`;
-  if ('problem' in found) return `Its triage gave no risk class: ${found.problem}. Set one of the labels \`${risk}:medium\`, \`${risk}:high\` and \`${risk}:critical\` on it: with one, the build starts without a triage.`;
+  if ('problem' in found) return `Its triage gave no risk class: ${found.problem}. Set one of the labels ${RISKS.map((r) => `\`${risk}:${r}\``).join(', ')} on it: with one, the build starts without a triage.`;
   if (state.questions[TRIAGE_QUESTION]?.answer === DROP) return 'You chose to drop it, so nothing builds it. CedarLoom closes no ticket: close it yourself.';
   if (state.tracker === null || (found.enough && !found.low)) return null;
   return `${[...(found.low ? [lowPoint(found)] : []), ...(found.enough ? [] : [openPoints(found)])].join('\n\n')}\n\nChange its text first: the next start builds it as it is.`;

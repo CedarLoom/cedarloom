@@ -36,7 +36,7 @@ export function endOutOfTime(job: PullJob, s: Status) {
     // cl:session goes first, as for a worker that ended, so held() lets the usual rules go on; a failed call keeps the job for the
     // next poll.
     dropLabel(job.repo, job.pr, 'pull request', labelsOf(job.repo).session);
-    // At never, a stop high takes too counts as the usage cap's default.
+    // At never, a stop elevated takes too counts as the usage cap's default.
     const pr = job.pr, kind = ask !== 'never' || (job.capped !== undefined && !job.requested && capDefault('elevated', view, labelsOf(job.repo).needsHuman)) ? 'usage cap' : 'out of time';
     defaulted({ repo: job.repo, n: pr, kind, ask, reason: `its worker ran out of time (${limitOf(job)})`, ...(job.role ? { risk: job.role.risk } : {}) }, (allow) => allow ? '' : comment(job.repo, pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped. ${ask === 'never' ? `${TOOK} the usual rules instead of asking: it gets no \`${labelsOf(job.repo).needsHuman}\`, follow-ups go on within their caps, and it merges once green.` : `No check of its pull request is red, so by \`needsHuman\` ${ask} CedarLoom takes the default in place of asking you: it goes on by its usual rules and merges once green.`} To look first, add \`${labelsOf(job.repo).needsHuman}\`.${raise}`));
     job.handled = true;

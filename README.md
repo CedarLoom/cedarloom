@@ -39,9 +39,10 @@ A chat gets a flow only when you type `/workflow` with the task. Claude then cla
 
 | Risk class | Used for | What Claude does |
 |---|---|---|
-| medium | effects stay local and are easy to undo | the default flow: builds the change, has a fresh reviewer check it once, fixes in one round, rechecked when it fixed a Blocking finding or rejected one, opens the pull request and ends there, leaving red CI and review threads to the watcher's follow-ups; a change of plain text files that nothing follows, runs or reads skips the review, comments and renames in code keep it |
-| high | a mistake can break the build, a release or another component, or the change adds a dependency | the default flow |
-| critical | a mistake can weaken security, lose data or money, or cannot be undone | the critical flow: a spec with an acceptance table, one completion check against it, up to 2 review rounds and a security pass |
+| low | nothing runs differently, undone in a minute: docs, comments, a test | the default flow: builds the change, has a fresh reviewer check it once, fixes in one round, rechecked when it fixed a Blocking finding or rejected one, opens the pull request and ends there, leaving red CI and review threads to the watcher's follow-ups; a change of plain text files that nothing follows, runs or reads skips the review, comments and renames in code keep it |
+| medium | the behavior of one part changes, easy to undo: a fix in one view | the default flow |
+| high | a mistake can break the build, the release or another part, or the change touches shared behavior or a dependency: a shared module | the default flow |
+| critical | a mistake can harm people, security, data or money, or cannot be undone: the guard, a migration | the critical flow: a spec with an acceptance table, one completion check against it, up to 2 review rounds and a security pass |
 
 These are the defaults: the `flow` key of the config sets the review depth per class, and a repository's `cedarloom.json` may only tighten it.
 

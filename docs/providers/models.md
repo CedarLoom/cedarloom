@@ -66,11 +66,11 @@ An OpenCode worker of a graded build runs the grade's first open model a route t
 
 ## Model servers
 
-A model server serves one open model on a GPU machine while medium jobs use it, for an OpenCode provider id whose models a local OpenCode worker runs. An approved extension provides it, the way to add a server CedarLoom starts and stops ([Extension model servers](#extension-model-servers)). A medium job runs on one where `models.build.medium` lists its model, `{ "agent": "opencode", "model": "<provider id>/<model>" }`, before the models that take a job while it cannot.
+A model server serves one open model on a GPU machine while low or medium jobs use it, for an OpenCode provider id whose models a local OpenCode worker runs. An approved extension provides it, the way to add a server CedarLoom starts and stops ([Extension model servers](#extension-model-servers)). A low or medium job runs on one where its level of `models.build` lists its model, `{ "agent": "opencode", "model": "<provider id>/<model>" }`, before the models that take a job while it cannot.
 
-- A medium job planned for a server takes the first listed server that is free. It starts the server where it is down and waits while it starts, and only where this machine has room for one more worker under its worker cap, memory and disk. It then runs as a local OpenCode worker through your `session` provider, in a worktree on this machine, and commits and pushes as any worker does.
-- A start that fails sends medium jobs to the level's other models, another free server first, for 30 minutes.
-- One medium job uses a server at a time; another meanwhile takes the level's next model. A server stops on the first poll with no medium job running on it or waiting for it, and at `cedarloom stop`.
+- A job planned for a server takes the first listed server that is free. It starts the server where it is down and waits while it starts, and only where this machine has room for one more worker under its worker cap, memory and disk. It then runs as a local OpenCode worker through your `session` provider, in a worktree on this machine, and commits and pushes as any worker does.
+- A start that fails sends those jobs to their level's other models, another free server first, for 30 minutes.
+- One job uses a server at a time; another meanwhile takes the level's next model. A server stops on the first poll with no job running on it or waiting for it, and at `cedarloom stop`.
 - High and critical work, fixes of a red default branch, retries, judges and continued workers never run on a model server.
 
 ### Extension model servers

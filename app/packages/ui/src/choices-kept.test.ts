@@ -12,7 +12,7 @@ const made = (task: string, risk: ChoiceMade['risk'], ask: ChoiceMade['ask']): C
   risk,
 });
 const choices = [
-  made('acme/app#45', 'medium', 'high'),
+  made('acme/app#45', 'medium', 'elevated'),
   made('acme/site#7', 'critical', 'never'),
   made('acme/app#89', 'high', 'critical'),
   made('beta/api#12', 'critical', 'never'),

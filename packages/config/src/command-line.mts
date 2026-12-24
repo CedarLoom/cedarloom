@@ -12,7 +12,7 @@ import { type Limits, sessionOf } from '@cedarloom/shared/order';
 import { RISKS } from '@cedarloom/shared/ranks';
 import { configSchema } from './config-schema.mts';
 import { readJson } from './files.mts';
-import { GATE_FIELDS, POINT_NAMES } from './flow.mts';
+import { BATCH_RISKS, GATE_FIELDS, POINT_NAMES } from './flow.mts';
 import { capabilitiesOf, gatesLine, modelLine, modelOf, writeSessionEnv } from './hook-output.mts';
 import { cut, leftOut } from './hook-settings.mts';
 import { DEFAULTS } from './layers.mts';
@@ -214,7 +214,7 @@ function main() {
   console.log(`flow: followUps ${result.flow.followUps} (${layerOf('followUps')}), recheckShare ${result.flow.recheckShare} (${layerOf('recheckShare')})`);
   console.log(`flow.default: ${result.flow.default} (${layerOf('default')})`);
   const batch = result.flow.batch;
-  console.log(`flow.batch: ${batch.enabled ? 'on' : 'off'} (${layerOf('batch.enabled')}), flow medium ${batch.flow.medium}, high ${batch.flow.high} (${layerOf('batch.flow')}), at most ${batch.issues} issues (${layerOf('batch.issues')}), soft ${batch.softFiles} (${layerOf('batch.softFiles')}) and hard ${batch.hardFiles} files (${layerOf('batch.hardFiles')})`);
+  console.log(`flow.batch: ${batch.enabled ? 'on' : 'off'} (${layerOf('batch.enabled')}), flow ${BATCH_RISKS.map((r) => `${r} ${batch.flow[r]}`).join(', ')} (${layerOf('batch.flow')}), at most ${batch.issues} issues (${layerOf('batch.issues')}), soft ${batch.softFiles} (${layerOf('batch.softFiles')}) and hard ${batch.hardFiles} files (${layerOf('batch.hardFiles')})`);
   for (const [i, r] of result.flow.select.entries()) {
     const when = Object.entries(r.when).map(([k, v]) => `${k} ${(v as string[]).map(shown).join(', ')}`).join('; ') || 'any run';
     console.log(`flow.select[${i}] (${r.layer}): ${when} -> ${r.template}${r.step !== undefined ? ` at ${r.step}` : ''}`);

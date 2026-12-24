@@ -308,7 +308,7 @@ test('watch: a cl:needs-human pull request gets a review bot thread follow-up, u
 });
 
 test('watch: needsHuman elevated takes the default for a capped worker\'s pull request; every asks the owner', () => {
-  // A worker stopped at its usage cap: cl:needs-human at always, none at high and critical while no check is red.
+  // A worker stopped at its usage cap: cl:needs-human at always, none at elevated and critical while no check is red.
   const pending = { checks: [run('checks', null)] };
   assert.equal(capDefault('always', pr(), LABELS.needsHuman), false);
   for (const ask of ['elevated', 'critical'] as const) {
@@ -903,7 +903,7 @@ test('follow-up brief no recheck: on a high or critical pull request of the watc
 
 test('review after merge off: with merge off no review follow-up runs, so no worker skips its review', () => {
   const gates = { low: { review: 1 }, medium: { review: 1 }, high: { review: 1 }, critical: { review: 1 } };
-  assert.deepEqual((['low', 'medium', 'high', 'critical'] as const).map((r) => reviewAfterOf(r, { merge: true, flow: { gates } })), [null, 'high', 'critical']);
+  assert.deepEqual((['low', 'medium', 'high', 'critical'] as const).map((r) => reviewAfterOf(r, { merge: true, flow: { gates } })), [null, null, 'high', 'critical']);
   assert.equal(reviewAfterOf('critical', { merge: false, flow: { gates } }), null);
   assert.equal(reviewAfterOf('critical', { merge: true, flow: { gates: { ...gates, critical: { review: 0 } } } }), null);
 });
@@ -924,8 +924,8 @@ test('watch: the owner\'s change request before a conflict follow-up still count
   assert.deepEqual(followUp.texts, [ask]);
 });
 
-test('watch: at high a default taken holds the merge for 2 hours; a reply after the watcher\'s default post starts a follow-up whose brief quotes it', () => {
-  const taken = say('me', 'OWNER', `${defaultComment('Port 8080.', 'high')}${AGENT}`, '2026-12-01T10:00:00Z');
+test('watch: at elevated a default taken holds the merge for 2 hours; a reply after the watcher\'s default post starts a follow-up whose brief quotes it', () => {
+  const taken = say('me', 'OWNER', `${defaultComment('Port 8080.', 'elevated')}${AGENT}`, '2026-12-01T10:00:00Z');
   const now = (time: string) => Date.parse(`2026-12-01T${time}Z`);
   assert.equal(decide(pr(), ctx({ texts: [taken], needsHuman: 'elevated', now: now('11:59:00') })).action, 'wait');
   assert.equal(decide(pr(), ctx({ texts: [taken], needsHuman: 'elevated', now: now('12:00:01') })).action, 'merge');
@@ -996,7 +996,7 @@ test('watch: a worker that ended loses cl:session, also after its question or st
     [{ status: 'done', result: asked }, false, 'critical', { question: q, taken: null, ended: true }],
     [{ status: 'needs-you', result: null, reason: 'Merge it?' }, false, 'critical', { question: 'Merge it?', taken: null, ended: false }],
     [{ status: 'needs-you', result: null, reason: 'Merge it?' }, true, 'critical', { question: null, taken: null, ended: true }],
-    [{ status: 'done', result: chose }, false, 'high', { question: null, taken: { text: 'Port 8080.', ask: 'elevated' }, ended: true }],
+    [{ status: 'done', result: chose }, false, 'elevated', { question: null, taken: { text: 'Port 8080.', ask: 'elevated' }, ended: true }],
     [{ status: 'done', result: chose }, false, 'never', { question: null, taken: { text: 'Port 8080.', ask: 'never' }, ended: true }],
     [{ status: 'done', result: chose }, false, 'always', { question: 'Port 8080.', taken: null, ended: true }],
     [{ status: 'done', result: { ...chose, question: q } }, false, 'critical', { question: q, taken: null, ended: true }],
@@ -1603,7 +1603,7 @@ test('app bot counts as the owner: decide, red-main fixes and precheck issue tru
   assert.equal(answeredQ.action, 'follow-up');
   assert.equal(answeredQ.resume?.author, 'me');
   // Forged DEFAULT by appBot does not hold merge; genuine DEFAULT holds merge against botReply and starts follow-up on humanReply.
-  const defaultBody = `${defaultComment('Port 8080.', 'high')}${AGENT}`;
+  const defaultBody = `${defaultComment('Port 8080.', 'elevated')}${AGENT}`;
   const defaultCtx = (texts: Text[]) => ctx({ trust: noTrust, appBot: bot, needsHuman: 'elevated', now: Date.parse('2026-12-01T10:10:00Z'), texts });
   assert.equal(decide(appPr(), defaultCtx([say(bot, 'NONE', defaultBody, '2026-12-01T10:00:00Z')])).action, 'merge');
   assert.equal(decide(appPr(), defaultCtx([say('me', 'OWNER', defaultBody, '2026-12-01T10:00:00Z'), botReply])).action, 'wait');

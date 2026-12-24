@@ -23,9 +23,10 @@ You see the result as one line, such as `Risk: high (dependency major)`, so you 
 
 | Risk class | Used for | Flow |
 |---|---|---|
-| medium | effects that stay local and are easy to undo | default |
-| high | a mistake can break the build, a release or another component, or the change adds a dependency | default |
-| critical | a mistake can weaken security, lose data or money, harm people, or cannot be undone | critical |
+| low | nothing runs differently, undone in a minute: docs, comments, a test | default |
+| medium | the behavior of one part changes, easy to undo: a fix in one view | default |
+| high | a mistake can break the build, the release or another part, or the change touches shared behavior or a dependency: a shared module | default |
+| critical | a mistake can harm people, security, data or money, or cannot be undone: the guard, a migration | critical |
 
 When two classes both fit, Claude takes the higher one. When Claude is unsure whether a task is critical, it treats the task as critical.
 
@@ -179,7 +180,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 
 | Term | Meaning |
 |---|---|
-| Risk class | Medium, high or critical: the worst a mistake could do ([above](#kind-and-risk-class)). |
+| Risk class | Low, medium, high or critical: the worst a mistake could do ([above](#kind-and-risk-class)). |
 | Default flow, critical flow | The two ways a change is checked: one review and one fix round for low, medium and high, a spec and a completion check against it for critical ([above](#the-two-flows)). |
 | Guardrail | A hook that stops a session that forgets a rule, such as the guard. It refuses only what it recognizes and can be worked around. |
 | Boundary | What holds even when a session misbehaves: GitHub rulesets and required checks, sensitive paths, scoped tokens and an isolated environment. |

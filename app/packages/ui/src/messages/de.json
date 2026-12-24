@@ -96,7 +96,7 @@
       [
         "risk",
         "select",
-        { "routine": ["Routine"], "elevated": ["Erhöht"], "critical": ["Kritisch"], "other": [["risk"]] }
+        { "low": ["Niedrig"], "medium": ["Mittel"], "high": ["Hoch"], "critical": ["Kritisch"], "other": [["risk"]] }
       ]
     ],
     "ui.agents.role-about": [
@@ -506,7 +506,13 @@
       [
         "risk",
         "select",
-        { "routine": ["Routine"], "elevated": ["Erhöht"], "critical": ["Kritisch"], "other": ["Ohne Risikoklasse"] }
+        {
+          "low": ["Niedrig"],
+          "medium": ["Mittel"],
+          "high": ["Hoch"],
+          "critical": ["Kritisch"],
+          "other": ["Ohne Risikoklasse"]
+        }
       ]
     ],
     "ui.bench.promote.solved": [
@@ -829,7 +835,13 @@
       [
         "risk",
         "select",
-        { "routine": ["Routine"], "elevated": ["Erhöht"], "critical": ["Kritisch"], "other": ["Jedes Risiko"] }
+        {
+          "low": ["Niedrig"],
+          "medium": ["Mittel"],
+          "high": ["Hoch"],
+          "critical": ["Kritisch"],
+          "other": ["Jedes Risiko"]
+        }
       ]
     ],
     "ui.choices.since": [
@@ -3239,6 +3251,25 @@
     "ui.resources.used": ["Belegter Speicher des Rechners"],
     "ui.resources.vm": ["VM mit ", ["amount"]],
     "ui.resources.watcher": ["Supervisor ", ["supervisor"], ", Lauf ", ["run"], ", seine Kindprozesse ", ["children"]],
+    "ui.risk.means": [
+      [
+        "risk",
+        "select",
+        {
+          "low": ["Nichts läuft anders, in einer Minute rückgängig gemacht. Beispiel: Doku, Kommentare, ein Test."],
+          "medium": [
+            "Das Verhalten eines Teils ändert sich, leicht rückgängig zu machen. Beispiel: eine Korrektur in einer Ansicht."
+          ],
+          "high": [
+            "Kann den Build, das Release oder einen anderen Teil stören oder ändert gemeinsames Verhalten oder eine Abhängigkeit. Beispiel: ein gemeinsames Modul."
+          ],
+          "critical": [
+            "Kann Menschen, Sicherheit, Daten oder Geld schaden oder lässt sich nicht rückgängig machen. Beispiel: der Guard, eine Migration."
+          ],
+          "other": []
+        }
+      ]
+    ],
     "ui.room": [
       ["working"],
       " arbeiten, Platz für ",
@@ -3902,8 +3933,8 @@
           "many_fix_rounds": ["3 oder mehr Korrekturrunden"],
           "waited_for_you": ["Hat auf Sie gewartet"],
           "reverted": ["Später zurückgenommen"],
-          "routine": ["Routine"],
-          "elevated": ["Erhöht"],
+          "medium": ["Medium"],
+          "high": ["Erhöht"],
           "critical": ["Kritisch"],
           "other": [["value"]]
         }

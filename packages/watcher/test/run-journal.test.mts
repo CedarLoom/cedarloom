@@ -145,7 +145,7 @@ test("run journal: the verdicts a job's reviews wrote are recorded at its end, e
   assert.equal(first.status, 0, first.stderr);
   const line = JSON.parse(first.stdout);
   // The rule of the default high gates (packages/config/src/flow.mts), so a change to the hash's input shows.
-  assert.deepEqual([line.verdict, line.headSha, line.treeSha, line.baseSha, line.round, line.ruleHash], ['fail', git('rev-parse', 'HEAD').trim(), git('rev-parse', 'HEAD^{tree}').trim(), git('rev-parse', 'main').trim(), 0, 'ebba54344264baf655b6aae76d4dcfc3b3a7b5cff81403e85536fbebff947c6b']);
+  assert.deepEqual([line.verdict, line.headSha, line.treeSha, line.baseSha, line.round, line.ruleHash], ['fail', git('rev-parse', 'HEAD').trim(), git('rev-parse', 'HEAD^{tree}').trim(), git('rev-parse', 'main').trim(), 0, '105f5d297fa82cc8200079889383332a7dfbcd48e6646542bd5483570c20b4bf']);
   assert.equal(verdict('--reviewer', 'neon', '--round', '1', '--void').status, 0);
   // The file stays out of the worker's commits; a usage error writes nothing.
   assert.equal(git('status', '--porcelain').trim(), '');

@@ -17,7 +17,7 @@ import { type Check, type CheckState, type HostAnswers, type OwnedRepository, ty
 import type { OwnBranchRules } from '@cedarloom/contracts/tracker-rules';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { type Flow } from '@cedarloom/config/flow';
-import { type Risk } from '@cedarloom/shared/ranks';
+import { type Risk, storedRisks } from '@cedarloom/shared/ranks';
 import { hosted } from '@cedarloom/providers/registry';
 import { REPO_NAME, type Hosted } from '@cedarloom/contracts/names';
 import { withLock } from '@cedarloom/shared/lock';
@@ -253,6 +253,7 @@ export const readJson = <T,>(file: string, empty: T): T => { try { return JSON.p
 // or clean it with: it is left out, and the poll drops it from the file with a log line (cycle).
 export const readJobs = () => {
   const all = readJson<Job[]>(JOBS, []);
+  for (const j of all) storedRisks(j.role);
   return { all, jobs: all.filter((j) => typeof j.sessionProvider === 'string') };
 };
 function applyCancellation(job: Job, c: Job) {

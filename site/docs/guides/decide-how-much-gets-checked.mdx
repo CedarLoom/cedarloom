@@ -32,7 +32,7 @@ The two ways to start work use different flows:
 | with a ticket | Implement | no. The project's own checks decide |
 | with a ticket, after step 3 or 4 | Implement with review | yes, by risk class, as in a chat |
 
-One exception: a medium change to plain text that nothing runs or reads, such as a note, skips the review.
+One exception: a low or medium change to plain text that nothing runs or reads, such as a note, skips the review.
 
 A review finds mistakes that tests miss. It also takes longer and uses more of your Claude Code account.
 
@@ -111,7 +111,7 @@ git switch main
 git pull
 ```
 
-Now a ticket labelled `cl:risk:medium` is built without a review, and every other ticket gets one.
+Now a ticket labelled `cl:risk:low` or `cl:risk:medium` is built without a review, and every other ticket gets one.
 
 A rule can also ask for a label of yours. With `"when":{"labels":["review"]}`, only tickets with the label `review` get a review. More rules: [`flow.select`](/reference/watcher/config#flowselect).
 

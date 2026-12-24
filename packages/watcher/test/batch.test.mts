@@ -23,7 +23,7 @@ test('batch group: a batch label groups first, then a milestone, then the area t
 test('batch group: critical issues and solo issues keep their own run; the batch runs at its highest class', () => {
   const issues = [issue(1, ['a/b.ts']), issue(2, ['a/c.ts'], { risk: 'critical' }), issue(3, ['a/d.ts'], { risk: 'high' }), issue(4, ['a/e.ts'])];
   assert.deepEqual(plan(issues, {}, [4]), [[1, 3]]);
-  const [planned] = groupBatches(issues, { ...batch, flow: { medium: 'builtin/shape', high: 'builtin/implement-review' } }, new Set([4]));
+  const [planned] = groupBatches(issues, { ...batch, flow: { low: 'builtin/shape', medium: 'builtin/shape', high: 'builtin/implement-review' } }, new Set([4]));
   assert.deepEqual([planned!.risk, planned!.flow], ['high', 'builtin/implement-review']);
 });
 

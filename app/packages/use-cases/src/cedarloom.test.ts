@@ -122,6 +122,7 @@ describe('the agent setup of cedarloom config show', () => {
     const read = await agentSetup(exec);
     const build = read.ok ? read.value.inEffect.filter(({ role }) => role === 'build') : [];
     expect(build.map(({ risk, models }) => [risk, models[0]?.grade, models[0]?.effortTo])).toEqual([
+      ['low', 'standard', 'high'],
       ['medium', 'standard', 'high'],
       ['high', 'standard', 'high'],
       ['critical', null, null],
@@ -175,7 +176,7 @@ describe('a model role write through the settings', () => {
       },
     });
     expect(await write('verify', classes)).toEqual([
-      `${SET} models.verify {"medium":"fast","critical":[{"agent":"antigravity","model":"gemini-4-neon-high"}]}`,
+      `${SET} models.verify {"low":"fast","medium":"fast","critical":[{"agent":"antigravity","model":"gemini-4-neon-high"}]}`,
     ]);
     expect(await write('light', null)).toEqual([`${SET} models.light null`]);
   });
@@ -1252,7 +1253,7 @@ describe('the choices made for the owner', () => {
       [
         '2026-12-14T14:52:07.311Z',
         'acme/app#45',
-        'high',
+        'elevated',
         'medium',
         'https://github.com/acme/app/pull/46#issuecomment-3301',
       ],

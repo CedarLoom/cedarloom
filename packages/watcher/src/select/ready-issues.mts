@@ -4,7 +4,7 @@ import { buildFor } from '@cedarloom/config/config';
 import { labelRisk } from '@cedarloom/config/flow';
 import { size, startsAfter } from '@cedarloom/shared/issue-text';
 import { areasOf, scopeRoom, sessionOf } from '@cedarloom/shared/order';
-import { type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { belowHigh, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost } from '@cedarloom/shared/thread';
 import { handGroups, recordPlan } from '../batch-command.mts';
@@ -44,7 +44,7 @@ function readyRoom(l: ReadyList): Limit | null {
     ? [...new Map(RISKS.flatMap((r) => [...cfg.models.levels!.build[r].candidates, ...(cfg.models.levels!.build[r].sized ?? [])]).map((c) => [JSON.stringify(c), c])).values()]
     : [...build.candidates, ...(build.sized ?? [])];
   const { byRisk: _byRisk, ...flatBuild } = build;
-  const serverCandidates = cfg.models.levels?.build.medium.candidates ?? build.candidates;
+  const serverCandidates = cfg.models.levels ? RISKS.filter(belowHigh).flatMap((r) => cfg.models.levels!.build[r].candidates) : build.candidates;
   const serverFree = planServer({
     risk: 'medium',
     candidates: serverCandidates,

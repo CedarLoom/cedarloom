@@ -1,6 +1,6 @@
 // A pull request's risk class and merge grade.
 import { grade, type Graded, revertRate } from '@cedarloom/config/grade';
-import { labelRisk } from '@cedarloom/config/flow';
+import { labelRisk, oldRiskLabel } from '@cedarloom/config/flow';
 import { RATE_LIMIT } from '@cedarloom/config/policy';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
@@ -24,10 +24,15 @@ const revertOf = (agent: string) => {
 // work (a run's class), as its body's closing line is its worker's text; and the revert rate of its agent in tasks.jsonl, high where that cannot be read. Its build job: the newest job
 // of pr with an agent that is no follow-up, regenerate or schedule, as a build continued past its usage cap may run on another agent.
 // shortcut: read again on every poll a medium grade waits outside mergeHours; keep it per head in memory once those reads add up.
-// The class issue n of repo has by its risk labels, null without one, undefined where it cannot be read (deleted or moved).
+// The class labels of an issue or a pull request of repo give it, high where they name an old class alone, null without one.
+function classOf(repo: string, labels: string[]): Risk | null {
+  const prefixes = [labelsOf(repo).risk];
+  return labelRisk(labels, prefixes) ?? (oldRiskLabel(labels, prefixes) ? 'high' : null);
+}
+// The class issue n of repo has by its risk labels (classOf), undefined where it cannot be read (deleted or moved).
 function issueRisk(repo: string, n: number): Risk | null | undefined {
   const issue = trackerOf(repo).issue(repo, n);
-  return issue ? labelRisk(issue.labels, [labelsOf(repo).risk]) : undefined;
+  return issue ? classOf(repo, issue.labels) : undefined;
 }
 // Whether job is a flow run step's on the branch of pr of repo, its build job.
 export const buildOf = (repo: string, pr: Pr) => (j: Job) => sameRepo(j.repo, repo) && j.flow !== undefined && j.branch === pr.headRefName;
@@ -61,7 +66,7 @@ export function mergeGrade(repo: string, pr: Pr, body: string, issues: ReturnTyp
 // else critical. A label under the class its runs were built at never lowers it.
 export function prRisk(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>): Risk {
   const built = jobs.findLast(buildOf(repo, pr));
-  const known = [built?.role?.risk, ...runs.map((r) => r.risk), labelRisk(pr.labels.map((l) => l.name), [labelsOf(repo).risk])].flatMap((r) => (r ? [rankOf(r, RISKS)] : []));
+  const known = [built?.role?.risk, ...runs.map((r) => r.risk), classOf(repo, pr.labels.map((l) => l.name))].flatMap((r) => (r ? [rankOf(r, RISKS)] : []));
   if (known.length) return RISKS[Math.max(...known)]!;
   return (built?.issue === undefined ? null : issueRisk(homeOf(built), built.issue)) ?? 'critical';
 }

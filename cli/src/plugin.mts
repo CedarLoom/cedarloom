@@ -362,7 +362,7 @@ export function configIn(configs: Map<string, Resolved | Error>, repo: string): 
 // The config of one repository (configsOf).
 export const repoConfigOf = async (repo: string, text: string | null) => configIn(await configsOf(new Map([[repo, text]])), repo);
 // The label names by role that the CLI reads (labels in the plugin's packages/config/src/config.mts).
-export type Labels = Record<'ready' | 'session' | 'needsHuman' | 'decision' | 'deferred', string>;
+export type Labels = Record<'ready' | 'session' | 'needsHuman' | 'decision' | 'deferred' | 'risk', string>;
 // Each repository's labels as the watcher reads them: the user config sets them, never a cedarloom.json, so one loader process reads
 // those of all repositories without the host. A refused repository returns its Error without failing the others. Read once per run.
 const repoLabels = new Map<string, Promise<Labels | Error>>();
