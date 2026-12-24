@@ -160,7 +160,7 @@ function rowFor(measure: Measure, tries: Map<string, Tried[]>): Row {
 // One part of runs: all of them, or those of a risk class, size or language. setups: each configuration's tasks, counted tries, those
 // solved, and the tries that count for nothing (counts).
 export type Part = { by: 'all' | 'risk' | 'size' | 'language'; name: string; setups: { setup: string; tasks: number; tries: number; solved: number; uncounted: number }[]; measures: Row[] };
-function partOf(by: Part['by'], name: string, runs: Run[], owner: Owner, row: (r: Run) => string): Part {
+export function partOf(by: Part['by'], name: string, runs: Run[], owner: Owner, row: (r: Run) => string): Part {
   const all = Map.groupBy(runs, row);
   const tries = new Map([...all].map(([setup, own]) => [setup, own.filter(counts).map((r) => ({ r, score: scoreOf(r, owner) }))]));
   return {

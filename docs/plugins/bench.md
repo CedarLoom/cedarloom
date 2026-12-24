@@ -81,6 +81,16 @@ The judge that confirms the findings also scores the final diff of each solved r
 - `bench show <run> <try> --json` prints `{ "run", "try" }`: the try with its configuration, settings, findings, judge score, price per model and, while its [trial](#retained-trials) is kept, `output` (of its checks), `changes` (its diff) and `log` (its transcript), each with secrets of a recognizable shape redacted.
 - `cedarloom bench stop` ends the running bench run. The try under way is not recorded; the finished ones stay.
 
+### Sharing a run
+
+`cedarloom bench export <run> [--with-titles]` prints a run as JSON and writes it to `cedarloom-bench-<run>.json` in the current folder, to be shared by hand. `cedarloom bench compare <file or run> <file or run>...` puts such files and your own runs side by side. Neither needs `features.bench` or sends anything.
+
+- The file is built from a list of allowed fields: `schemaVersion`, `tasksKey`, `planned`, each task's `title`, `risk`, `size` and `language`, each setup's agent, model, effort, variant, flow, reviewer, models that ran, CedarLoom and agent versions and the names of its changed settings, and each try's result, score, judge score, time, tokens and list price. The [schema](https://cedarloom.github.io/cedarloom/schema/cli/bench-export.schema.json) allows no other field, and a change of its fields raises `schemaVersion`.
+- A text is written only where a fixed list holds it. A model, size or language outside CedarLoom's lists reads `other`, a flow of your own `own`, and a changed setting keeps the part of its name the config schema holds (`flow.triggers`, never a trigger's name), without its value. The judge's reasons and the suite's name stay out.
+- `title` is empty without `--with-titles`. With it, a title from the suite is written as it is, so read the printed text before you share the file. A title such as `owner/repo#5`, as `bench add` writes it, or one with a path or an address stays a number, and an issue's title is never written.
+- `tasksKey` is one hash over the start commit, prompt, install commands and checks of all tasks together. Two files compare only with the same key. Someone who can read the repository and guesses the exact set of tasks can confirm it by the key; nobody can read a task from it. A run recorded without these hashes has no key, so its numbers compare with no other file.
+- A file from someone else is untrusted: it is read up to 8 MiB, must fit the schema, and is printed without control characters. Its numbers are its author's claim.
+
 ### Bench promote
 
 `cedarloom bench promote [<suite>] [--json]` finds, per risk class, the cheapest configuration that is as good as the best, from the suite's held-out runs in the current clone's repository alone (the dev split never decides), counted as `bench report` counts them. It needs no `features.bench` and changes nothing. Of a configuration whose runs name a model, it judges only the runs on the model of its newest one, as the alias now picks that model, and those since that model first ran whose model was not read, and says on stderr how many it leaves out; critical work's build candidates are judged the same way.

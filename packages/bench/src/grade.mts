@@ -55,6 +55,10 @@ const FORGE_SEARCH = new RegExp(String.raw`^search: [^\n]*${FORGE_HOST}`, 'im');
 export const scoreKey = (scorer: Scorer, task: Task, reviewer: Candidate | undefined, judge: Candidate | undefined): string =>
   createHash('sha256').update(JSON.stringify(scorer === 'checks' ? [task.successCriteria, task.referencePaths ?? [], task.mergeRef ?? null, ...(task.install ? [task.install] : [])] : scorer === 'findings' ? [REVIEW_ASK, JUDGE_ASK, reviewer ?? null, judge ?? null] : [SCORE_ASK, judge ?? null])).digest('hex').slice(0, 16);
 
+// What a task was in a run that started at commit start, as a hash.
+export const contentOf = (task: Task, start: string): string =>
+  createHash('sha256').update(JSON.stringify([start, task.prompt, task.install ?? [], task.successCriteria, task.mergeRef ?? null, task.referencePaths ?? []])).digest('hex');
+
 // The last line of answer that holds a JSON object which is takes, else undefined.
 function lineIn<T extends Record<string, unknown>>(answer: string, is: (value: Record<string, unknown>) => value is T): T | undefined {
   for (const line of answer.split('\n').toReversed()) {
@@ -392,6 +396,7 @@ export async function rescore(suite: Suite, { repo, missing, scorers = [...SCORE
         next.scored!.checks = scoreKey('checks', task, reviewer, judge);
         // The checks may be others than those run at the task's start.
         delete next.before;
+        if (next.scored!.checks !== r.scored?.checks) delete next.content;
       }
       if (due.includes('findings')) {
         const found = findingsLeft(task.prompt, diff, reviewer, judge);

@@ -70,6 +70,17 @@ Prints one bench run by its id: each configuration's [measures](../plugins/bench
 - `--json` prints `{ "run", "setups", "parts", "judge", "tries" }`, and for a try `{ "run", "try" }` with its whole log ([Runs and tries](../plugins/bench.md#runs-and-tries)).
 - It exits 1 for a run or try that is not recorded.
 
+## `cedarloom bench export <run> [--with-titles]`
+
+Prints one bench run as JSON made to be shared, then writes the same text to `cedarloom-bench-<run>.json` in the current folder ([Sharing a run](../plugins/bench.md#sharing-a-run)). It needs no `features.bench`.
+
+- The file holds no code, prompt, log, ticket text, path, repository, account or host name. Tasks are numbers; `--with-titles` adds their titles in the suite, except one that may name a repository, a path or an address.
+- It exits 1 for a run that is not recorded, has no try or still runs, and where the file already exists.
+
+## `cedarloom bench compare <file or run> <file or run>...`
+
+Prints exported files and your own runs, by their ids, side by side: each setup's score, solve rate, time, tokens and cost with their likely range, and the best of each. Where the tasks differ, or a file does not say which tasks it holds, it says that the numbers cannot be compared and prints each file alone. It takes 2 to 20 of them, each file up to 8 MiB, and exits 1 for a file that does not fit the [schema](https://cedarloom.github.io/cedarloom/schema/cli/bench-export.schema.json).
+
 ## `cedarloom bench stop`
 
 Stops the running bench run: the try under way ends unrecorded, its finished tries stay. It exits 1 when none runs.

@@ -27,7 +27,7 @@ import { requireProgram, withLockAsync } from '@cedarloom/shared/lock';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { diffReviewers, type Suite, type Task } from '@cedarloom/watcher/bench-suite';
 import { versionAt } from './claude.mts';
-import { atCommit, check, checkEnvOf, cloneAt, findingsLeft, gapLines, install, judged, launched, readsAnswer, retainTrial, scoreKey, screen, writeReference } from './grade.mts';
+import { atCommit, check, checkEnvOf, cloneAt, contentOf, findingsLeft, gapLines, install, judged, launched, readsAnswer, retainTrial, scoreKey, screen, writeReference } from './grade.mts';
 import { factsOf, scopeOf } from './facts.mts';
 import { BENCH_REPO, changedSettings, configFolder, flowLabels, flowSteps, harness, type Launch, launches, ownFolders, usageRoom, withConfig } from './harness.mts';
 import { BENCH_HOSTS } from './hosts.mts';
@@ -418,7 +418,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
         let setup: string | undefined, texts: string | undefined;
         const risk = riskOf(task, suite), size = tagged(task, 'size'), language = tagged(task, 'language');
         // What each line of the run holds, however it ended, and how it is appended.
-        const about = () => ({ at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, settings, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), ...(texts === undefined ? {} : { texts }), run: i, ...(risk === 'unknown' ? {} : { risk }), ...(size === undefined ? {} : { size }), ...(language === undefined ? {} : { language }) });
+        const about = () => ({ at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, content: contentOf(task, refs[t]!.start), ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, settings, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), ...(texts === undefined ? {} : { texts }), run: i, ...(risk === 'unknown' ? {} : { risk }), ...(size === undefined ? {} : { size }), ...(language === undefined ? {} : { language }) });
         const record = (run: Run) => {
           mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
           // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
