@@ -103,12 +103,15 @@ export function pickFlow(cfg: Pick<Config, 'flow' | 'sources'>, trigger: PickedT
 export const triages = (id: string, flow: Flow, at: PickAt): boolean => pickable(id, flow, at).template.steps.some((s) => s.kind === 'script' && s.script === 'triage');
 
 // The template and step the run of a ready ticket of home starts on: pickFlow's, but builtin/implement for a ticket without a risk label where
-// that pick would not triage it, as its template has no triage step or it starts at a step of its own. The triage sets the class first,
-// and the run then goes back to its start for the flow that class picks (class.mts returnWhy).
+// that pick would not triage it first: its template's entry is no triage step with a when, which the run settles its class after
+// (class.mts settleTicket), or the pick starts at a step of its own. Once the class is set, the run goes back to its start for the flow that
+// class picks (returnWhy).
 export function pickReadyFlow(cfg: Pick<Config, 'flow' | 'sources'>, home: string, input: SelectInput, at: PickAt): Selected {
   const picked = pickFlow(cfg, 'implement', input, at);
-  if (labelRisk(input.labels, [labelsOf(home).risk]) !== null || (picked.step === undefined && triages(picked.template, cfg.flow, at))) return picked;
-  return { template: 'builtin/implement', layer: 'default' };
+  if (labelRisk(input.labels, [labelsOf(home).risk]) !== null) return picked;
+  const { entry, steps } = pickable(picked.template, cfg.flow, at).template;
+  const first = steps.find((s) => s.id === entry);
+  return picked.step === undefined && first?.kind === 'script' && first.script === 'triage' && first.when !== undefined ? picked : { template: 'builtin/implement', layer: 'default' };
 }
 
 // The steps a plan runs that check a write: its reviews, fixes, rechecks and specs by role, and its gates by kind.

@@ -31,12 +31,18 @@ function otherFlow(state: RunState, cfg: Config, risk: Risk, now: string[]): str
 // Why the run gives its ticket back to its start instead of building it, or null: with the class its triage set or the text its refine step
 // wrote, otherFlow builds it, or flow.batch may group it. Only a run that a ready ticket started alone goes back, and only where the ticket's
 // labels gained the class or lost the refine label since, so the next start finds nothing left to go back for: where no flow can be picked, it
-// holds the ticket and says why.
-function returnWhy(state: RunState, cfg: Config, risk: Risk | null, now: string[]): string | null {
+// holds the ticket and says why. A ticket whose class is off again after the triage would come back each time: where otherFlow builds work of the
+// run's class, the run ends failed (FlowValidationError).
+function returnWhy(state: RunState, plan: FlowPlan, cfg: Config, risk: Risk | null, now: string[]): string | null {
   const { labels: before, stack } = runStart(state), names = labelsOf(issueHome(state));
   const classed = labelRisk(before, [names.risk]) === null;
   const refined = before.some((l) => sameLabel(l, names.refine)) && !now.some((l) => sameLabel(l, names.refine));
-  if (risk === null || (!classed && !refined) || !startedReady(state)) return null;
+  if ((!classed && !refined) || !startedReady(state)) return null;
+  if (risk === null) {
+    const other = classed && plan.steps.some((s) => s.kind === 'script' && s.script === 'triage') ? otherFlow(state, cfg, state.risk ?? 'critical', now) : null;
+    if (other !== null) throw new FlowValidationError(`the ticket has no risk label after its triage, and ${other}`);
+    return null;
+  }
   return otherFlow(state, cfg, risk, now) ?? (cfg.flow.batch.enabled && risk !== 'critical' && state.tracker === null && !state.queued && !state.retry && stack === null ? 'flow.batch may group it with other tickets' : null);
 }
 
@@ -60,13 +66,8 @@ export function settleTicket(runId: string, state: RunState, plan: FlowPlan, hoo
   try {
     const item = trackerOf(home).read(home, state.issue, false), now = item.labels.map((l) => l.name);
     const risk = labelRisk(now, [labelsOf(home).risk]);
-    const cfg = hooks.pullRequest ? null : repoConfig(state.repo ?? '')?.cfg;
-    if (cfg === undefined) throw new Error('its default branch was not read');
-    // Without a class even now, as where its label was taken off again, the run builds as critical. Where critical work is not the run's to
-    // build, it ends failed: a ticket given back without a class would come back each time.
+    // Without a class even now, as where its label was taken off again, the run counts as critical.
     if (state.risk === null) {
-      const other = risk === null && cfg && startedReady(state) ? otherFlow(state, cfg, 'critical', now) : null;
-      if (other !== null) throw new FlowValidationError(`the ticket has no risk label after its triage, and ${other}`);
       appendEvent(runId, { event: 'run.classified', risk: risk ?? 'critical' });
       return 'again';
     }
@@ -74,7 +75,9 @@ export function settleTicket(runId: string, state: RunState, plan: FlowPlan, hoo
       appendEvent(runId, { event: 'run.escalated', fromRisk: state.risk, toRisk: risk, reason: 'its ticket has a higher risk label now' });
       return 'again';
     }
-    const why = cfg ? returnWhy(state, cfg, risk, now) : null;
+    const cfg = hooks.pullRequest ? null : repoConfig(state.repo ?? '')?.cfg;
+    if (cfg === undefined) throw new Error('its default branch was not read');
+    const why = cfg ? returnWhy(state, plan, cfg, risk, now) : null;
     if (why !== null) {
       appendEvent(runId, { event: 'run.returned', reason: why });
       return 'returned';

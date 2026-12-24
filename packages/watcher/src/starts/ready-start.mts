@@ -1,7 +1,7 @@
 // The start of a picked ready issue: its room, its batch and models as they are now, its branch, its flow run and its claim.
 import { buildFor } from '@cedarloom/config/config';
 import type { Selected } from '@cedarloom/config/flow-select';
-import { FlowValidationError } from '@cedarloom/config/flow';
+import { FlowValidationError, labelRisk } from '@cedarloom/config/flow';
 import type { RunModels } from '@cedarloom/config/model-override';
 import type { Post } from '@cedarloom/contracts/tracker';
 import { FlowNotFoundError } from '@cedarloom/flow/flows';
@@ -13,7 +13,7 @@ import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { settleHand } from '../batch-command.mts';
 import { type Planned, sizeOfAll } from '../batch.mts';
-import { addLabel, branchKey, dropLabel, key, log, message, note, record, type Role, trackerOf } from '../common.mts';
+import { addLabel, branchKey, dropLabel, key, labelsOf, log, message, note, record, type Role, trackerOf } from '../common.mts';
 import { headOf, RETRY, RETRY_BRANCH, retryPost } from '../ends.mts';
 import { serverOf } from '../model-servers.mts';
 import { branchOf, branchStem } from '../ready.mts';
@@ -96,12 +96,14 @@ function readBatch(s: ReadyStart, item: Item): Fresh {
   const { l: { repo, home, cfg, poll, names, ready, ref }, c: { candidates }, trust, issue, group } = s;
   const n = issue.number;
   // The class by the labels read just now, which the run starts at. A batch's other issues are read again as well: one no
-  // longer open, ready, unclaimed, trusted or below critical stays out of the batch and goes back to its own run.
+  // longer open, ready, unclaimed, trusted, classed or below critical stays out of the batch and goes back to its own run, and one that
+  // leads without a class starts alone, for its triage.
   const leadRisk = taskRisk(home, item.labels.map((l) => l.name));
-  const found = leadRisk === 'critical' || !group ? [] : group.issues.slice(1).flatMap((m) => {
+  const classed = (i: Item) => labelRisk(i.labels.map((l) => l.name), [labelsOf(home).risk]) !== null;
+  const found = leadRisk === 'critical' || !group || !classed(item) ? [] : group.issues.slice(1).flatMap((m) => {
     try {
       const it = trackerOf(home).read(home, m, true), h = it.labels.map((l) => l.name.toLowerCase());
-      const ok = !it.pullRequest && it.number === m && it.state === 'OPEN' && sameRepo(it.repo, home) && h.includes(ready.toLowerCase()) && ![names.session, names.needsHuman, names.deferred].some((l) => h.includes(l.toLowerCase())) && trust.issue(it);
+      const ok = !it.pullRequest && it.number === m && it.state === 'OPEN' && sameRepo(it.repo, home) && h.includes(ready.toLowerCase()) && ![names.session, names.needsHuman, names.deferred].some((l) => h.includes(l.toLowerCase())) && classed(it) && trust.issue(it);
       if (trust.waits(it)) readAgain(s);
       const itRisk = ok ? taskRisk(home, it.labels.map((l) => l.name)) : 'critical';
       if (itRisk === 'critical') return [];

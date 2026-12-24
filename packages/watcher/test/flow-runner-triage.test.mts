@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { gitAt } from '../../shared/test/git-repo.mts';
 import { SPEC } from '../../shared/test/spec.mts';
-import { advanceFlowRun, drop, flowEnded, flowWorktree, root, start, startFlowRun, stateOf } from './flow-runner-env.mts';
+import { advanceFlowRun, appendEvent, drop, flowEnded, flowWorktree, root, start, startFlowRun, stateOf } from './flow-runner-env.mts';
 import { bodyOf } from '../src/runs/facts.mts';
 import { change, lastComment, lift, prompts, reply, setTicket, startReady, ticket, withFlow, work } from './flow-runner-ticket-env.mts';
 
@@ -279,10 +279,23 @@ test('run of a ready ticket: after its triage it builds nothing where its class 
   });
 });
 
-test('run of a ready ticket: where its risk label is off again after the triage and another flow builds critical work, it goes to its owner', () => withFlow({ select: [{ when: { risk: ['critical'] }, template: 'builtin/implement-review' }] }, async () => {
-  setTicket(['cl:session'], { triage: [enough] });
-  change({ loses: 'cl:risk:routine' });
-  const runId = ready();
-  await advanceFlowRun(runId, hooks);
-  assert.deepEqual([stateOf(runId).outcome, steps(runId), ticket().labels.includes('cl:needs-human')], ['failed', ['triage ok', 'refine skipped', 'write skipped'], true]);
-}));
+test('run of a ready ticket: where its risk label is off again after the triage and another flow builds its class, it goes to its owner', async () => {
+  const goes = (risk: string, runs: (runId: string) => void) => withFlow({ select: [{ when: { risk: [risk] }, template: 'builtin/implement-review' }] }, async () => {
+    setTicket(['cl:session'], { triage: [enough] });
+    change({ loses: 'cl:risk:routine' });
+    const runId = ready();
+    runs(runId);
+    await advanceFlowRun(runId, hooks);
+    assert.deepEqual([stateOf(runId).outcome, stateOf(runId).risk, steps(runId), ticket().labels.includes('cl:needs-human')], ['failed', risk, ['triage ok', 'refine skipped', 'write skipped'], true]);
+  });
+  // Off before the run took its class, which then counts as critical.
+  await goes('critical', () => {});
+  // Off once the run took it, as over a restart of the watcher.
+  await goes('routine', (runId) => {
+    for (const [step, outcome] of [['triage', 'ok'], ['refine', 'skipped'], ['write', 'skipped']] as const) {
+      appendEvent(runId, { event: 'step.started', step, kind: step === 'refine' ? 'skill' : 'script' });
+      appendEvent(runId, { event: 'step.ended', step, outcome, transition: 'ok' });
+    }
+    appendEvent(runId, { event: 'run.classified', risk: 'routine' });
+  });
+});
