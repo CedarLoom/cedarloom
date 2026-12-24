@@ -12,7 +12,8 @@ import type { Risk } from '@cedarloom/shared/ranks';
 import { stateFolder } from '@cedarloom/shared/state';
 import { type Configuration, isObject, labelOf, leavesOf, mergedSettings } from '@cedarloom/watcher/bench-lines';
 import { measure, readings } from '@cedarloom/watcher/capacity';
-import { launched } from './grade.mts';
+import { type Job, live } from '@cedarloom/watcher/common';
+import { emptyFolders, launched } from './grade.mts';
 import type { Doc, Env } from './session.mts';
 
 type Resolved = ReturnType<typeof resolveConfig>;
@@ -53,14 +54,14 @@ export function changedSettings(yours: Doc, run: Doc): Doc {
 }
 
 // The run's config folder: a link to each entry of the user's config folder but cedarloom and the forge CLIs' logins, and in cedarloom the
-// harness's user config with copies of the user's flows and skills, so a run that writes one changes its own.
+// harness's user config with copies of the user's flows and skills (a link to nothing left out), so a run that writes one changes its own.
 export function configFolder(dir: string, env: Env, user: Doc): string {
   const folder = join(dir, 'config');
   mkdirSync(join(folder, 'cedarloom'), { recursive: true });
   let names: string[] = [];
   try { names = readdirSync(configHome(env)); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   for (const name of names.filter((n) => !UNLINKED.has(n))) symlinkSync(join(configHome(env), name), join(folder, name));
-  for (const name of ['flows', 'skills']) if (existsSync(join(userFolder(env), name))) cpSync(join(userFolder(env), name), join(folder, 'cedarloom', name), { recursive: true, dereference: true });
+  for (const name of ['flows', 'skills']) if (existsSync(join(userFolder(env), name))) cpSync(join(userFolder(env), name), join(folder, 'cedarloom', name), { recursive: true, dereference: true, filter: (from) => existsSync(from) });
   writeFileSync(join(folder, 'cedarloom', 'cedarloom.json'), `${JSON.stringify(user, null, 2)}\n`);
   return folder;
 }
@@ -68,8 +69,7 @@ export function configFolder(dir: string, env: Env, user: Doc): string {
 // The variables that name a run's own config, state, data and cache folders under dir, so no run reads or writes another's or yours. Its
 // state starts with a copy of the extension store, whose approvals the run's hooks read.
 export function ownFolders(dir: string, env: Env, user: Doc): Record<string, string> {
-  const folders = { XDG_STATE_HOME: join(dir, 'state'), XDG_DATA_HOME: join(dir, 'data'), XDG_CACHE_HOME: join(dir, 'cache') };
-  for (const folder of Object.values(folders)) mkdirSync(folder, { recursive: true });
+  const folders = emptyFolders(dir);
   const store = join(stateFolder(env), 'extensions');
   if (existsSync(store)) cpSync(store, join(stateFolder(folders), 'extensions'), { recursive: true, verbatimSymlinks: true });
   return { XDG_CONFIG_HOME: configFolder(dir, env, user), ...folders };
@@ -100,9 +100,9 @@ export const flowLabels = (config: Resolved, risk: Risk) => [`${config.labels.ri
 const TICKET_SCRIPTS = ['triage', 'write-ticket'], TICKET_SKILLS = ['refine', 'backlog', 'maintain'];
 const every = (steps: readonly FlowStep[]): FlowStep[] => steps.flatMap((s) => (s.kind === 'parallel' ? [s, ...s.branches.flatMap((b) => every(b.steps))] : [s]));
 
-// The steps of c's flow, as a run finds it with env in repo. Throws why a bench runs none of it: no such flow, a chain, no step that
+// The steps of c's flow and the hash of its template, as a run finds it with env in repo. Throws why a bench runs none of it: no such flow, a chain, no step that
 // builds the task, or a step that files tickets in a run of one of risks.
-export function flowSteps(c: Configuration, repo: string, env: Env, config: Resolved, risks: Risk[]): { steps: FlowStep[]; project: boolean } {
+export function flowSteps(c: Configuration, repo: string, env: Env, config: Resolved, risks: Risk[]): { steps: FlowStep[]; planHash: string } {
   const id = c.flow!, refuse = (why: string) => new Error(`${labelOf(c)}: flow ${id}: ${why}`);
   let found: ReturnType<typeof loadFlowById>;
   try {
@@ -115,7 +115,7 @@ export function flowSteps(c: Configuration, repo: string, env: Env, config: Reso
   if (files !== undefined) throw refuse(`its step ${files.id} files or changes tickets, which a bench does not`);
   if (!steps.some((s) => isAgentStep(s) && s.writeAccess === 'workspace' && s.role !== 'fix')) throw refuse('no step of it builds the task, so the checks have nothing to grade');
   if (c.review !== undefined && !steps.some((s) => (isAgentStep(s) || s.kind === 'merge') && s.modelRole === 'review')) throw refuse('no step of it runs on the review model role, which the configuration\'s review names');
-  return { steps, project: found.layer === 'project' };
+  return { steps, planHash: found.planHash };
 }
 
 // The models c's runs start sessions of, each with the model role that names it, none for c's own and its review's: in a flow run, what
@@ -147,11 +147,12 @@ export function usageRoom(config: Resolved, env: Env, agents: Agent[], now: () =
     const limits = Object.fromEntries(Object.entries(JSON.parse(kept('limits.json') ?? '{}') as Record<string, string>).map(([key, until]) => [key, Date.parse(until)]));
     const { usage, paused } = heldBy(read.usage, limits, at, () => false);
     const samples = parseUsageSamples(kept('usage-samples.json'));
-    const jobs = JSON.parse(kept('jobs.json') ?? '[]') as { agent?: string; handled?: boolean; limited?: unknown }[];
+    const jobs = JSON.parse(kept('jobs.json') ?? '[]') as Job[];
     for (const m of models) {
       const until = Math.max(paused[m.agent] ?? 0, paused[`${m.agent}:${m.model.toLowerCase()}`] ?? 0);
       if (until > at) return `${m.agent} is at its usage limit until ${new Date(until).toISOString()}`;
-      const working = jobs.filter((j) => j.agent === m.agent && !j.handled && !j.limited).length;
+      // A job that waits for its limit or was set aside runs no worker, and the jobs of one pull request or branch hold one slot.
+      const working = new Set(jobs.filter((j) => j.agent === m.agent && !j.handled && !j.limited && !j.waitedOut).map(live)).size;
       const full = usageTerms(usage, burn(samples?.[m.agent]?.samples ?? []), m, at, config.usage.lines).terms.find((t) => t.value <= working);
       if (full !== undefined) return `no usage room for ${m.agent}: ${full.reason}`;
     }

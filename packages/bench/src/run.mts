@@ -27,7 +27,7 @@ import { requireProgram, withLockAsync } from '@cedarloom/shared/lock';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { diffReviewers, type Suite, type Task } from '@cedarloom/watcher/bench-suite';
 import { versionAt } from './claude.mts';
-import { check, checkEnvOf, cloneAt, findingsLeft, install, launched, readsAnswer, retainTrial, scoreKey, screen, writeReference } from './grade.mts';
+import { atCommit, check, checkEnvOf, cloneAt, findingsLeft, gapLines, install, launched, readsAnswer, retainTrial, scoreKey, screen, writeReference } from './grade.mts';
 import { BENCH_REPO, changedSettings, configFolder, flowLabels, flowSteps, harness, type Launch, launches, ownFolders, usageRoom, withConfig } from './harness.mts';
 import { BENCH_HOSTS } from './hosts.mts';
 import { type Doc, type Env, said, type Session, sumOf, TRANSCRIPT_MAX, usageOf } from './session.mts';
@@ -142,19 +142,34 @@ function loaderRefusal(plugin: string, c: Configuration, user: Doc, env: Env, di
 // suite run may spend, none without it.
 type Options = { repo: string; k: number; maxTokens?: number | null; now?: () => Date; log?: (line: string) => void; timeoutMs?: number; source?: string };
 
-// What a configuration's runs need of its user config, read before any of them: the models they start sessions of, whether the usage scan
-// may run, and whether its flow is the project's.
-type Ready = { models: Launch[]; scans: boolean; projectFlow: boolean };
-// The Ready of each configuration of suite, by its label. Throws what the config or the bench refuses of one: its settings, its flow, or
-// an agent whose tokens are unread.
-export function readied(suite: Suite, repo: string, env: Env, user: Doc): Map<string, Ready> {
+// The models the runs of each configuration of suite start sessions of, by its label, with its user config over the project config in repo.
+// Throws what the config or the bench refuses of one: its settings, its flow, an agent whose tokens are unread, or, on a scanned host,
+// monitor.scripts off.
+export function readied(suite: Suite, repo: string, env: Env, user: Doc): Map<string, Launch[]> {
   const risks = [...new Set(suite.tasks.map((t) => runRisk(t, suite)))];
   return new Map(suite.configurations.map((c) => [labelOf(c), withConfig(c, repo, env, user, (own, config) => {
     const flow = c.flow === undefined ? undefined : flowSteps(c, repo, own, config, risks);
     const models = launches(c, flow?.steps ?? [], config.models, risks);
     refuseUnread(c, models);
-    return { models, scans: config.monitor.scripts, projectFlow: flow?.project === true };
+    if (!config.monitor.scripts && launched(c).some((m) => BENCH_HOSTS[m.agent].scanned)) throw new Error(`${labelOf(c)}: its tokens come from the usage scan, which monitor.scripts turns off`);
+    return models;
   })]));
+}
+// readied at the commit each task starts at, where its runs read their project config and flow: a configuration's models over all tasks.
+async function readiedAt(suite: Suite, repo: string, refs: { start: string }[], env: Env, user: Doc): Promise<Map<string, Launch[]>> {
+  const models = new Map<string, Launch[]>(suite.configurations.map((c) => [labelOf(c), []]));
+  for (const [t, task] of suite.tasks.entries()) {
+    let at: Map<string, Launch[]>;
+    try { at = await atCommit(repo, refs[t]!.start, async (clone) => readied({ ...suite, tasks: [task] }, clone, env, user)); } catch (e) { throw new Error(`${task.title}: ${(e as Error).message}`); }
+    for (const [label, own] of at) models.get(label)!.push(...own);
+  }
+  return models;
+}
+// The hash of what a configuration names and its label does not hold: its flow's template and its rules file's text; undefined without either.
+function textsOf(c: Configuration, planHash: string | null): string | undefined {
+  const rules = c.settings?.['rules'], extra = isObject(rules) && typeof rules['extra'] === 'string' ? rules['extra'] : null;
+  if (planHash === null && extra === null) return undefined;
+  return createHash('sha256').update(JSON.stringify([planHash, extra === null ? null : readFileSync(extra, 'utf8')])).digest('hex').slice(0, 16);
 }
 // The risk class a flow run of task takes: an unknown one runs as elevated.
 const runRisk = (task: Task, suite: Suite): Risk => { const risk = riskOf(task, suite); return risk === 'unknown' ? 'elevated' : risk; };
@@ -163,14 +178,12 @@ export const userDoc = (config: ReturnType<typeof resolveConfig>): Doc => (confi
 
 // The commits of each task's start and merge, after the checks a run would fail on, so a suite that cannot run spends nothing: each
 // agent a configuration launches as a worker of the user config's workerPermissionMode, as the plain provider refuses a
-// worker there and, on a scanned host, with monitor.scripts on for the usage scan, no-plugins with at least one approved extension agent plugin, and
+// worker there, no-plugins with at least one approved extension agent plugin, and
 // no-rules by the loader on the commit's project config under the no-rules user config: refused, or turning features.rules on; a setting
-// the commit's project config sets too, and a project's flow the commit lacks; and a
-// task whose repo is not origin, the owner/repo of the origin of the repository bench run runs in.
-function preflight(suite: Suite, repo: string, origin: string | null, config: ReturnType<typeof resolveConfig>, env: Env, user: Doc, extPlugins: string[], ready: Map<string, Ready>): { start: string; merge?: string }[] {
+// the commit's project config sets too; and a task whose repo is not origin, the owner/repo of the origin of the repository bench run runs in.
+function preflight(suite: Suite, repo: string, origin: string | null, config: ReturnType<typeof resolveConfig>, env: Env, user: Doc, extPlugins: string[]): { start: string; merge?: string }[] {
   for (const c of suite.configurations) for (const m of launched(c)) {
     const w = workerOf({ agent: m.agent, 'permission-mode': config.workerPermissionMode, model: m.model, effort: m.effort });
-    if (BENCH_HOSTS[m.agent].scanned && !ready.get(labelOf(c))!.scans) throw new Error(`${labelOf(c)}: its tokens come from the usage scan, which monitor.scripts turns off`);
     agent(m.agent).refuseHooksOff?.();
     refuseFallback(requireProgram(agent(m.agent).program), w, repo);
     if (c.variant === 'no-plugins' && !extPlugins.length) throw new Error(`${labelOf(c)}: no approved extension declares an agent plugin to switch off`);
@@ -190,7 +203,6 @@ function preflight(suite: Suite, repo: string, origin: string | null, config: Re
     for (const c of suite.configurations) {
       const taken = leavesOf(c.settings ?? {}).map(([path]) => path).find((path) => theirs.some((their) => their === path || their.startsWith(`${path}.`) || path.startsWith(`${their}.`)));
       if (taken !== undefined) throw new Error(`${t.title}: ${labelOf(c)}: the project config at ${ref} sets ${taken} too, so the configuration's may not count`);
-      if (ready.get(labelOf(c))!.projectFlow && shown(`.cedarloom/flows/${c.flow}.flow.json`) === null) throw new Error(`${t.title}: ${labelOf(c)}: ${ref} has no flow ${c.flow}`);
     }
     if (suite.configurations.some((c) => c.variant === 'no-rules')) {
       const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
@@ -315,10 +327,10 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
   const user = userDoc(config);
   const origin = originRepo(repo) ?? null;
   const extPlugins = suite.configurations.some((c) => BENCH_HOSTS[c.agent].pluginFolders) ? approvedAgentPlugins(env) : [];
-  const ready = readied(suite, repo, env, user);
-  const refs = preflight(suite, repo, origin, config, env, user, extPlugins, ready);
-  const room = usageRoom(config, env, [...new Set([...ready.values()].flatMap((r) => r.models.map((m) => m.agent)))], () => now().getTime());
-  // The tokens of the final-diff reviews and their judges, which count toward maxTokens with the runs'.
+  const refs = preflight(suite, repo, origin, config, env, user, extPlugins);
+  const models = await readiedAt(suite, repo, refs, env, user);
+  const room = usageRoom(config, env, [...new Set([...models.values()].flat().map((m) => m.agent))], () => now().getTime());
+  // The tokens of the prompts' screens and of the final-diff reviews and their judges, which count toward maxTokens with the runs'.
   let reviewed = 0;
   const counted: Judge = (c, prompt) => {
     const answer = runChild(c, prompt);
@@ -356,9 +368,11 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
     }
     // A configuration whose accounts have no room for a worker starts no run.
     for (const c of suite.configurations) {
-      const why = refused.has(labelOf(c)) ? undefined : room(ready.get(labelOf(c))!.models);
+      const why = refused.has(labelOf(c)) ? undefined : room(models.get(labelOf(c))!);
       if (why !== undefined) { refused.set(labelOf(c), why); log(`${labelOf(c)}: refused, ${why}`); }
     }
+    // A task whose prompt leaves out what its tests check measures the prompt, so the run names it and goes on.
+    if (refused.size < suite.configurations.length) for (const line of gapLines(suite, env, repo, counted)) log(line);
     const cells = suite.tasks.flatMap((t) => suite.configurations.filter((c) => !refused.has(labelOf(c))).map((c) => ({ task: t.title, configuration: c })));
     const planned = cells.length * k;
     const installed = new Map([...new Set(suite.configurations.map((c) => c.agent))].map((a) => [a, BENCH_HOSTS[a].installedVersion?.(env, repo) ?? null]));
@@ -367,7 +381,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
     // The configurations whose accounts had no room left for a run, with why.
     const full = new Map<string, string>();
     // A configuration with the agent of one of its sessions cut off cannot finish a run.
-    const cut = (c: Configuration) => full.has(labelOf(c)) || ready.get(labelOf(c))!.models.some((m) => out.has(m.agent));
+    const cut = (c: Configuration) => full.has(labelOf(c)) || models.get(labelOf(c))!.some((m) => out.has(m.agent));
     const stops = () => [...out.values(), ...full.values()].join('; ');
     const done = () => suite.configurations.every((o) => refused.has(labelOf(o)) || cut(o));
     for (const [t, task] of suite.tasks.entries()) for (const c of suite.configurations) {
@@ -383,7 +397,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
         if (interrupted) return { runs, stopped: 'interrupted', refused };
         const used = runs.reduce((n, r) => n + spent(r.tokens), reviewed);
         if (maxTokens !== null && used >= maxTokens) return { runs, stopped: `bench.maxTokens is spent: ${used} tokens, at most ${maxTokens}`, refused };
-        const none = room(ready.get(labelOf(c))!.models);
+        const none = room(models.get(labelOf(c))!);
         if (none !== undefined) {
           full.set(labelOf(c), `${labelOf(c)}: ${none}`);
           log(`${labelOf(c)}: no further run: ${none}`);
@@ -395,7 +409,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
         let workerTokens = usageOf({});
         // Read per run: an agent that updated itself during the suite shows in the report.
         const agentVersion = agentVersionOf(c.agent, env);
-        let setup: string | undefined;
+        let setup: string | undefined, texts: string | undefined;
         try {
           const clone = cloneAt(repo, refs[t]!.start, dir);
           const temp = join(dir, 'tmp');
@@ -405,6 +419,8 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
             setup = keep(inventory(c.agent, clone, { env: runEnv, model: c.model, effort: c.effort, version: agentVersion, loaded: [...(plugin === undefined ? [] : [plugin]), ...h.plugins] }), env);
           } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its inventory was not kept: ${(e as NodeJS.ErrnoException).code ?? (e as Error).name}`); }
           await install(task, clone, runEnv, (k) => { stop = k; });
+          const own = c.flow === undefined ? undefined : resolveConfig({ project: clone, repo: BENCH_REPO, env: runEnv });
+          texts = textsOf(c, own === undefined ? null : flowSteps(c, clone, runEnv, own, [runRisk(task, suite)]).planHash);
           const begun = Date.now();
           // One session of worker sw on prompt in cwd: a replay's one, or a flow run's step's.
           const session = async (sw: Worker, prompt: string, cwd: string, cap: number, ms: number): Promise<Session> => {
@@ -412,7 +428,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
             workerTokens = sumOf(workerTokens, s.tokens);
             return s;
           };
-          const ran: Session & { rounds?: number; halted?: string; reviewModels?: string[]; steps?: StepSpend[] } = c.flow === undefined ? await session(w, h.prompt, clone, tokenCap, timeoutMs) : await flowWork(c, runRisk(task, suite), task.prompt, clone, runEnv, resolveConfig({ project: clone, repo: BENCH_REPO, env: runEnv }), tokenCap, timeoutMs, session, () => interrupted);
+          const ran: Session & { rounds?: number; halted?: string; reviewModels?: string[]; steps?: StepSpend[] } = own === undefined ? await session(w, h.prompt, clone, tokenCap, timeoutMs) : await flowWork(c, runRisk(task, suite), task.prompt, clone, runEnv, own, tokenCap, timeoutMs, session, () => interrupted);
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           const wallMs = Date.now() - begun;
@@ -439,7 +455,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
           if (diff !== undefined) {
             try { trial = retainTrial(env, suite.name, `${now().toISOString().replace(/\D/g, '')}-${createHash('sha256').update(`${task.title}\0${labelOf(c)}\0${i}`).digest('hex').slice(0, 8)}`, { diff, transcript: ran.transcript, checks: task.successCriteria.slice(0, outputs.length).map((command, n) => `$ ${command}\nexit ${checks[n] ?? 'killed'}\n${outputs[n]}`).join('\n\n') }, config.bench.retainTrials); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its trial was not kept: ${said(e)}`); }
           }
-          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, settings, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), ...(ran.models.length ? { models: ran.models.toSorted() } : {}), ...(ran.reviewModels?.length ? { reviewModels: ran.reviewModels.toSorted() } : {}), run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs, findings, ...(riskOf(task, suite) === 'unknown' ? {} : { risk: riskOf(task, suite) as Risk }), ...(readsAnswer(ran.calls, task.title) ? { contaminated: true as const } : {}), ...(trial === undefined ? {} : { trial }), ...(ran.rounds === undefined ? {} : { rounds: ran.rounds }), ...(ran.steps?.length ? { steps: ran.steps } : {}), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(typeof findings === 'number' ? { findings: scoreKey('findings', task, reviewer, judge) } : {}) } };
+          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, settings, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), ...(texts === undefined ? {} : { texts }),...(ran.models.length ? { models: ran.models.toSorted() } : {}), ...(ran.reviewModels?.length ? { reviewModels: ran.reviewModels.toSorted() } : {}), run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs, findings, ...(riskOf(task, suite) === 'unknown' ? {} : { risk: riskOf(task, suite) as Risk }), ...(readsAnswer(ran.calls, task.title) ? { contaminated: true as const } : {}), ...(trial === undefined ? {} : { trial }), ...(ran.rounds === undefined ? {} : { rounds: ran.rounds }), ...(ran.steps?.length ? { steps: ran.steps } : {}), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(typeof findings === 'number' ? { findings: scoreKey('findings', task, reviewer, judge) } : {}) } };
           mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
           // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
           appendFileSync(file, `\n${JSON.stringify(run)}`);
@@ -455,7 +471,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
         } catch (e) {
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           // A run that could not run fails alone, as a worker's error does.
-          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, settings, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), run: i, solved: false, capped: false, timedOut: false, error: escaped((e as Error).message), checks: [], account: null, tokens: workerTokens, wallMs: 0, findings: null };
+          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, settings, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), ...(texts === undefined ? {} : { texts }),run: i, solved: false, capped: false, timedOut: false, error: escaped((e as Error).message), checks: [], account: null, tokens: workerTokens, wallMs: 0, findings: null };
           mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
           appendFileSync(file, `\n${JSON.stringify(run)}`);
           runs.push(run);

@@ -39,8 +39,8 @@ function repoOfTask(written: string | undefined, title: string): { repo?: string
 }
 
 // The settings no configuration changes, with every setting under them: the guards, the sandbox and what a worker may do, what the watcher
-// does and when, who is asked or told, the forge and its labels, and the settings of other repositories. In a bench nothing merges, releases or asks.
-const REFUSED = ['features.guard', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'dispatchWorkflows', 'watch', 'actions', 'needsHuman', 'levels', 'merge', 'mergeHours', 'notify', 'providers', 'labels', 'bench', 'owners', 'repos'];
+// does and when, who is asked or told, the forge and its labels, the settings of other repositories, and a file's schema and comments. In a bench nothing merges, releases or asks.
+const REFUSED = ['features.guard', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'dispatchWorkflows', 'watch', 'maxWorkers', 'scheduleHours', 'caps', 'actions', 'needsHuman', 'levels', 'merge', 'mergeHours', 'resumeOnReply', 'stacks', 'notify', 'providers', 'labels', 'bench', 'owners', 'repos', '$schema', '//'];
 
 // Why settings are none a configuration may name, undefined where they are: no object, one of REFUSED, or what the user config's check says.
 function settingsRefusal(settings: unknown): string | undefined {

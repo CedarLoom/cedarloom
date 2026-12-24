@@ -199,13 +199,13 @@ test('bench: a flow run of builtin/implement-review builds, reviews, fixes and r
   mkdirSync(join(skills, 'skills', 'spec', 'references'), { recursive: true });
   writeFileSync(join(skills, 'skills', 'spec', 'references', 'risk-classes.md'), '# Risk classes\n\n## Classes\n\n- **Critical**: harm.\n');
   process.env['CEDARLOOM_SKILLS_DIR'] = skills;
-  const { runs: [run] } = await runSuite({ ...suite, configurations: [{ ...CLAUDE, model: 'sonnet', flow: 'builtin/implement-review' }] }, { repo, k: 1, log: () => {} });
+  const { runs: [run] } = await runSuite({ ...suite, configurations: [{ ...CLAUDE, model: 'sonnet', flow: 'builtin/implement-review', settings: { models: { verify: [{ agent: 'claude', model: 'haiku', effort: 'high' }] } } }] }, { repo, k: 1, log: () => {} });
   assert.ok(run);
   assert.deepEqual([run.error, run.solved, run.checks, run.rounds, run.tokens.output_tokens], [null, true, [0], 1, 200]);
-  assert.deepEqual(run.steps!.map((s) => [s.step, s.model, s.tokens.output_tokens]), [['build', 'sonnet', 50], ['review', 'opus', 50], ['fix', 'sonnet', 50], ['recheck', 'opus', 50]]);
+  assert.deepEqual(run.steps!.map((s) => [s.step, s.model, s.tokens.output_tokens]), [['build', 'sonnet', 50], ['review', 'opus', 50], ['fix', 'sonnet', 50], ['recheck', 'haiku', 50]]);
   assert.deepEqual(stepReport([run]).map((l) => l.split(/ {2,}/).slice(1, 6)), [['STEP', 'RUNS', 'FRESH MEAN', 'MEDIAN', 'SHARE'], ...['build', 'review', 'fix', 'recheck'].map((step) => [step, '1', '200', '200', '25%'])]);
-  // The reviewers' model is not the configuration's, so it names no row.
-  assert.deepEqual([run.models, run.reviewModels], [['claude-sonnet'], ['claude-opus']]);
+  // The reviewers' models are not the configuration's, so they name no row; the recheck ran on the one its settings name.
+  assert.deepEqual([run.models, run.reviewModels], [['claude-sonnet'], ['claude-haiku', 'claude-opus']]);
   // Four sessions, each with a memory folder of its own.
   assert.equal(readFileSync(process.env['FAKE_COUNT']!, 'utf8'), '4');
   assert.equal(new Set(readFileSync(process.env['FAKE_PLUGINS']!, 'utf8').trim().split('\n')).size, 4);
@@ -230,9 +230,9 @@ test('bench: a Claude Code run that did not load CedarLoom is an error, not a re
   assert.deepEqual(lines().map((l) => [l.error, l.solved, l.checks]), [['Claude Code ran without CedarLoom: Dependency "cedarloom-skills@cedarloom-skills" is disabled', false, []], [null, true, [0]]]);
 });
 
-test('bench: a run stops at its token cap unsolved, without its checks', async () => {
-  const { repo, suite } = machine('cap', { tokenCap: 1000 });
-  const { runs: [run] } = await runSuite(suite, { repo, k: 1, log: () => {} });
+test('bench: a run stops at its configuration\'s token cap unsolved, without its checks', async () => {
+  const { repo, suite } = machine('cap');
+  const { runs: [run] } = await runSuite({ ...suite, configurations: [{ ...CLAUDE, tokenCap: 1000 }] }, { repo, k: 1, log: () => {} });
   assert.ok(run);
   assert.equal(run.capped, true);
   assert.equal(run.solved, false);
@@ -512,6 +512,7 @@ test('bench models: a line records the models its session ran, not its subagents
   assert.deepEqual(lines().map((l) => l.models), [['claude-sonnet-5-5'], ['claude-sonnet-5-6']]);
   assert.deepEqual(report(lines()).rates.map((r) => [r.configuration, r.solved, r.runs]), [['claude/opus/high/full [claude-sonnet-5-5]', 1, 1], ['claude/opus/high/full [claude-sonnet-5-6]', 0, 1]]);
   assert.deepEqual(changes(lines()), ['claude/opus/high/full: the model changed: claude-sonnet-5-5, claude-sonnet-5-6']);
+  assert.deepEqual(changes(['a1', 'b2'].map((texts) => ({ ...lines()[0]!, texts }))), ['claude/opus/high/full: its flow or rules file (by hash) changed: a1, b2']);
   // bench promote and critical work judge the newest model alone.
   // An older line without a model and a newer errored run on another one change nothing; a later run whose model was not read counts.
   const [old, now] = lines() as [Run, Run];
@@ -618,7 +619,7 @@ test('bench: run refuses a suite whose tasks are not red at the start and green 
   execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'merge']);
   const merge = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   const task = (title: string, check: string) => ({ ...suite.tasks[0]!, title, successCriteria: [check], startingRepoRefs: [start], mergeRef: merge });
-  const tasks = [task('fit', 'test -f done'), task('green', 'test -f README.md'), task('unsolvable', 'test -f missing')];
+  const tasks = [task('fit', `test -f done && test -d "$XDG_CACHE_HOME" && test -z "$(ls "$XDG_DATA_HOME")" && test "$XDG_STATE_HOME" != '${process.env['XDG_STATE_HOME']}'`), task('green', 'test -f README.md'), task('unsolvable', 'test -f missing')];
   await assert.rejects(runSuite({ ...suite, tasks }, { repo, k: 1, log: () => {} }), (e: Error) => {
     assert.match(e.message, /green: its checks pass at its start/);
     assert.match(e.message, /unsolvable: its checks fail at its merge/);
@@ -1063,7 +1064,12 @@ test('bench usage room: an account at its usage line has no room, as for the wat
   // At 10 points per worker-hour, a worker needs 20 points for the watcher's two hours: 50% used leaves room for one or two, all taken.
   writeFileSync(join(watcher, 'usage-samples.json'), JSON.stringify({ claude: { reading: null, samples: Array.from({ length: 5 }, () => ({ at: now, workerHours: 1, points5: 10, points7: 0 })) } }));
   assert.equal(room(50), undefined);
-  writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([{ agent: 'claude' }, { agent: 'claude' }, { agent: 'claude', handled: true }]));
+  // A job set aside, one that ended and a second one of the same branch hold no slot of their own.
+  const job = (branch: string, more: object = {}) => ({ agent: 'claude', repo: 'acme/widget', branch, ...more });
+  const idle = [job('a'), job('a'), job('b', { handled: true }), job('c', { waitedOut: true }), job('d', { waitedOut: true })];
+  writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(idle));
+  assert.equal(room(50), undefined);
+  writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...idle, job('e')]));
   assert.match(room(50)!, /^no usage room for claude: claude 5-hour room/);
 });
 
@@ -1284,7 +1290,7 @@ test('bench flow: a run takes a flow that changes the code, the user\'s own too,
   });
   const home = { 'flows/mine.flow.json': own('mine'), 'flows/files.flow.json': own('files', 'refine'), 'flows/both.chain.json': { schemaVersion: 1, id: 'both', name: 'Both', description: 'Both.', chain: ['builtin/implement', 'mine'] } };
   const run = (flow: string) => ready({ ...CLAUDE, flow }, {}, home);
-  assert.deepEqual([run('builtin/implement').models, run('mine').models], [[{ agent: 'claude', model: 'opus' }], [{ agent: 'claude', model: 'opus' }]]);
+  assert.deepEqual([run('builtin/implement'), run('mine')], [[{ agent: 'claude', model: 'opus' }], [{ agent: 'claude', model: 'opus' }]]);
   assert.throws(() => run('both'), /flow both: a flow chain/);
   assert.throws(() => run('files'), /flow files: its step file files or changes tickets/);
   assert.throws(() => run('builtin/shape'), /flow builtin\/shape: its step refine files or changes tickets/);
