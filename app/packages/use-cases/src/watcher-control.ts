@@ -1,5 +1,4 @@
 import {
-  GitHubRepo,
   type CommandOutput,
   type CapChange,
   type EntryChange,
@@ -14,12 +13,12 @@ import {
   type MarkAction,
   type NeedsOwner,
   OwnerSteps,
+  ProjectList,
   ProjectSettings,
   type ProjectStates,
   PullList,
   PullView,
   type QueueMove,
-  CheckState,
   RepoName,
   StartQueue,
   type TaskList,
@@ -33,7 +32,7 @@ import { z } from 'zod';
 import { type Exec, stoppedEarly } from './command-runner.ts';
 import type { Opened } from './opened.ts';
 import { configSet } from './settings.ts';
-import { printed, document, whole, partial } from './command-output.ts';
+import { printed, whole, partial } from './command-output.ts';
 
 // `local` reads what the watcher's last poll and the other files of this machine hold, without GitHub.
 const jsonOf = (command: string, local: boolean): string[] => [command, '--json', ...(local ? ['--local'] : [])];
@@ -252,66 +251,6 @@ export const needsOwner = async (exec: Exec, owners: readonly string[]): Promise
   return { ok: true, value: { pullRequests } };
 };
 
-// The fields of one repository that the projects read asks GitHub for, once, so each repository adds only its alias.
-const PROJECT_FIELDS =
-  'fragment P on Repository { latestRelease { tagName publishedAt url } ' +
-  'defaultBranchRef { name target { ... on Commit { statusCheckRollup { state } } } } ' +
-  // The newest tags, compared with the default branch's head: the commits since the latest release's tag among them.
-  'refs(refPrefix: "refs/tags/", first: 10, orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) ' +
-  '{ nodes { name compare(headRef: "HEAD") { aheadBy } } } }';
-
-// GitHub's answer of each repository by its alias, null where it found none.
-const ProjectsRead = z.object({
-  data: z.record(
-    z.string(),
-    z
-      .object({
-        latestRelease: z
-          .object({
-            tagName: z.string(),
-            publishedAt: z.iso.datetime().nullable(),
-            url: z.url({ protocol: /^https$/ }),
-          })
-          .nullable(),
-        defaultBranchRef: z
-          .object({
-            name: z.string(),
-            target: z.object({ statusCheckRollup: z.object({ state: CheckState }).nullable().optional() }).nullable(),
-          })
-          .nullable(),
-        refs: z.object({
-          nodes: z.array(
-            z.object({ name: z.string(), compare: z.object({ aheadBy: z.int().nonnegative() }).nullable() }),
-          ),
-        }),
-      })
-      .nullable(),
-  ),
-});
-
-type Found = NonNullable<z.infer<typeof ProjectsRead>['data'][string]>;
-
-// The commits since the latest release's tag, where it is among the newest tags read.
-const unreleasedOf = (found: Found): number | null =>
-  found.refs.nodes.find((tag) => tag.name === found.latestRelease?.tagName)?.compare?.aheadBy ?? null;
-
-// One repository's project, from GitHub's answer and the commands of its clone, if it has one.
-const projectOf = async (
-  repo: string,
-  found: Found,
-  clone: Exec | undefined,
-): Promise<ProjectStates['projects'][number]> => {
-  const { latestRelease: release, defaultBranchRef: branch } = found;
-  return {
-    repo,
-    release: release === null ? null : { tag: release.tagName, published: release.publishedAt, url: release.url },
-    checks: branch?.target?.statusCheckRollup?.state ?? null,
-    defaultBranch: branch?.name ?? null,
-    unreleased: unreleasedOf(found),
-    clone: clone === undefined ? null : await cloneState(clone),
-  };
-};
-
 // Git as the app runs it in a clone: its configuration starts no fsmonitor, replace refs or commit-graph file bends
 // what it reads, and a read takes no index lock that a worker's commit would meet.
 const GIT_READ = [
@@ -358,40 +297,19 @@ const cloneState = async (exec: Exec): Promise<ProjectStates['projects'][number]
 };
 
 /**
- * The open issues, latest release, default branch and its checks, latest merged pull request and unreleased commits of
- * each GitHub repository `watched` names (owner/repo), in one `gh api graphql` read that takes the names as variables,
- * never as query text, and the clone state of each repository `clones` has the commands of. A repository of another
- * provider, such as Azure DevOps' organization/project/repository, and one GitHub did not find are left out; for the
- * latter a warning says GitHub answered in part.
+ * What GitHub tells of each watched repository, from `cedarloom project --json`, and the clone state of each repository
+ * `clones` has the commands of; a warning when the command did not read them all.
  */
-export const projectStates = async (
-  exec: Exec,
-  watched: readonly string[],
-  clones: ReadonlyMap<string, Exec>,
-): Promise<Opened<ProjectStates>> => {
-  const repos = watched.filter((repo) => GitHubRepo.safeParse(repo).success);
-  if (repos.length === 0) return { ok: true, value: { projects: [], findings: [] } };
-  const variables = repos.map((_, i) => `$o${i}: String!, $n${i}: String!`).join(', ');
-  const fields = repos.map((_, i) => `r${i}: repository(owner: $o${i}, name: $n${i}) { ...P }`).join(' ');
-  const names = repos.flatMap((repo, i) => {
-    const [owner, name] = repo.split('/');
-    return ['-f', `o${i}=${owner}`, '-f', `n${i}=${name}`];
-  });
-  // shortcut: one argument holds the query, about 80 characters a repository, which Linux caps at 128 KiB; read in
-  // batches once a watch list nears 1,500 repositories.
-  const args = ['api', 'graphql', '-f', `query=query(${variables}) { ${fields} } ${PROJECT_FIELDS}`, ...names];
-  const read = await document(exec, 'gh', args, ProjectsRead);
+export const projectStates = async (exec: Exec, clones: ReadonlyMap<string, Exec>): Promise<Opened<ProjectStates>> => {
+  const read = await partial(exec, ['project', '--json'], ProjectList);
   if (!read.ok) return read;
-  const { data, exitCode } = read.value;
   const projects = await Promise.all(
-    repos.flatMap((repo, i) => {
-      const found = data.data[`r${i}`];
-      return found === null || found === undefined ? [] : [projectOf(repo, found, clones.get(repo))];
+    read.value.projects.map(async (project) => {
+      const clone = clones.get(project.repo);
+      return { ...project, clone: clone === undefined ? null : await cloneState(clone) };
     }),
   );
-  const params = { command: 'gh api graphql', exitCode };
-  const findings: Finding[] = exitCode === 0 ? [] : [{ code: 'command.partial', severity: 'warning', params }];
-  return { ok: true, value: { projects, findings } };
+  return { ok: true, value: { ...read.value, projects } };
 };
 
 /** Wakes the watcher for a poll now, or sets the mode of a watched repository; each changes only the local watcher. */

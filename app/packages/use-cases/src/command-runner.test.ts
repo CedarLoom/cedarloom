@@ -35,6 +35,7 @@ describe('timeoutFor', () => {
   it('gives score runs and report longer timeouts than dry runs and other commands', () => {
     expect(timeoutFor('cedarloom', ['score', 'acme/site#7'])).toBe(600_000);
     expect(timeoutFor('cedarloom', ['score', 'acme/site#7', '--dry-run', '--json'])).toBe(120_000);
+    expect(timeoutFor('cedarloom', ['score', 'acme/site#7', '--mine', 'good'])).toBe(120_000);
     expect(timeoutFor('cedarloom', ['report', '--json', '--since', '7d'])).toBe(300_000);
     expect(timeoutFor('cedarloom', ['update'])).toBe(300_000);
     expect(timeoutFor('cedarloom', ['scores', '--json', '--since', '7d'])).toBe(120_000);

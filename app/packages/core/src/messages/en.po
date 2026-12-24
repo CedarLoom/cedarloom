@@ -285,7 +285,7 @@ msgstr "The job {job} on {at} stopped at its usage cap."
 
 #. js-lingui-explicit-id
 msgid "attention.usage-near"
-msgstr "{agent} account {account}: {pct}% {shows, select, left {left} other {used}} in its {window, select, fiveHour {5-hour} other {7-day}} window, {over, select, true {at or past} other {near}} its line at {line}% {shows, select, left {left} other {used}}."
+msgstr "{agent} account {account}: {pct}% {shows, select, left {left} other {used}} in its {window, select, fiveHour {5-hour} sevenDay {7-day} other {{window}}} window, {over, select, true {at or past} other {near}} its line at {line}% {shows, select, left {left} other {used}}."
 
 #. js-lingui-explicit-id
 msgid "attention.watcher-restarted"

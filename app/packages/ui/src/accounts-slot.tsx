@@ -3,21 +3,15 @@ import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { actionLabel } from './extension-actions.tsx';
 import { ToolbarParts } from './extension-slot.tsx';
-import { dataOf, type Renewed, useAnswer } from './load.tsx';
+import { dataOf, useAnswer } from './load.tsx';
 import type { components } from './openapi.d.ts';
+import { useAccounts } from './use-accounts.ts';
 
 type Report = components['schemas']['Accounts'];
 type Agent = Report['agents'][number];
 type Listed = components['schemas']['ExtensionList'];
 type Action = Listed[number]['actions'][number];
 type Parts = Slotted<Listed[number]>[];
-
-// cedarloom accounts asks each agent's accounts provider, which may take a few seconds; a minute keeps it current enough.
-const REFRESH_MS = 60_000;
-
-/** The accounts as `cedarloom accounts` reads them, asked again every minute. */
-export const useAccounts = (client: Api): Renewed<Report> =>
-  useAnswer(['accounts'], () => client.GET('/api/accounts'), REFRESH_MS);
 
 // What an agent's account rows give a slot's `when`: their agent, provider and the vendor they sign in with, where one.
 export const contextOf = ({ agent, provider, vendor }: Agent): SlotContext =>

@@ -1,7 +1,9 @@
-import { MeasureScope, MeasureWindow, ScoreTask } from '@cedarloom/core';
+import { JudgeWrong, MeasureScope, MeasureWindow, OwnerScore, ScoreTask } from '@cedarloom/core';
 import {
   improvements,
+  judgeWrong,
   mishapLog,
+  ownerScore,
   proposalDismiss,
   proposalRestore,
   proposalFile,
@@ -22,7 +24,8 @@ import { scopeOf, windowRead } from './reports-api.ts';
 // GET /api/scores and /api/improvements: the rubric scores and the kaizen skill's ranked causes of a window. GET
 // /api/mishaps: the mishap log by cause. GET /api/score/estimate: what grading one task would run and its estimated
 // tokens, without calling the judge. GET /api/score/unscored: the same for each finished task without a score row. POST
-// /api/score: grades the due jobs of one or more tasks with the rubric judge.
+// /api/score: grades the due jobs of one or more tasks with the rubric judge. POST /api/score/mine and /api/score/wrong: keep
+// the owner's own score of a task, and their verdict that a judge got a check wrong.
 export const kaizenRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer, output } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -49,6 +52,10 @@ export const kaizenRoutes = (app: FastifyInstance, { exec, version }: Machine): 
   );
   const runScore = { schema: { body: BODIES.scoreTasks, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/score', runScore, async ({ body }, reply) => output(reply, await scoreTasks(exec, body)));
+  const mine = { schema: { body: OwnerScore, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/score/mine', mine, async ({ body }, reply) => output(reply, await ownerScore(exec, body)));
+  const wrong = { schema: { body: JudgeWrong, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/score/wrong', wrong, async ({ body }, reply) => output(reply, await judgeWrong(exec, body)));
 };
 
 // GET /api/proposals: the watcher's local proposals. POST /api/proposals/file files one as an issue in its repository,

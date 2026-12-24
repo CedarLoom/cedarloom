@@ -91,7 +91,7 @@ export const ANSWERS: Record<string, unknown> = {
   }),
   'GET /api/thresholds': AttentionThresholds.parse({ stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 }),
   'GET /api/attention': AttentionMarks.parse({ marks: [] }),
-  'GET /api/usage': UsageResult.parse(usage),
+  'GET /api/accounts': UsageResult.parse(usage),
   'GET /api/watcher/runs': WatcherRunsResult.parse(watcherRuns),
   'GET /api/tasks': TaskList.parse({ tasks }),
   'GET /api/task-runs': taskRuns,
@@ -512,6 +512,7 @@ export const ANSWERS: Record<string, unknown> = {
     findings: [],
   }),
   'GET /api/projects': ProjectStates.parse({
+    reads: [],
     projects: [
       { repo: FIELD, release: null, checks: 'SUCCESS', ...REPO_STATUS },
       {
