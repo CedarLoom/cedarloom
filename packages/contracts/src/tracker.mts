@@ -305,6 +305,27 @@ export type OpenPullRequest = {
 
 // An open pull request with the paths of its first 100 files and its count of changed files.
 export type ListedPullRequest = OpenPullRequest & { files: { path: string }[]; changedFiles: number };
+// What a repository's page shows of it: its open issues, latest release with the commits since (null where its tag is not among the 10
+// newest), default branch with the state of its newest commit's checks, and the latest pull request merged into that branch among the 30 last updated.
+export type ProjectFacts = {
+  openIssues: number; release: { tag: string; published: string | null; url: string } | null; unreleased: number | null;
+  defaultBranch: string | null; checks: CheckState; latestMerged: { number: number; title: string; author: string | null; merged: string; url: string } | null;
+};
+// What pageReads asks of a repository: its open issues with each of labels, the issues and pull requests items, the issues each of
+// pulls closes, the comments of each of comments, and with facts its ProjectFacts and the text of its cedarloom.json.
+export type PageAsk = { repo: string; labels: string[]; items: number[]; pulls: number[]; comments: number[]; facts: boolean };
+// issues: the newest 100 of each label, in the order asked. An item the answer lacks is left out; a pull request blocks none. file: as
+// DefaultBranch gives it.
+export type PageRead = {
+  issues: Pick<ListedIssue, 'number' | 'title' | 'state' | 'url' | 'labels' | 'createdAt' | 'updatedAt'>[][];
+  items: { number: number; title: string; state: string }[];
+  closing: { number: number; issues: { repo: string; number: number }[] }[];
+  comments: { number: number; comments: { author: string | null; body: string }[] }[];
+  // The issues each issue above blocks, listed, asked or closed by a pull request.
+  blocking: { repo: string; number: number; blocks: Blocker[] }[];
+  facts?: ProjectFacts;
+  file?: string | null | false;
+};
 // A pull request found by its state, head or author: url its page; closedAt null while open.
 export type PullRequestRef = { number: number; title: string; url: string; headRefName: string; headRefOid: string; isCrossRepository: boolean; labels: { name: string }[]; createdAt: string; closedAt: string | null };
 
@@ -491,6 +512,10 @@ export type RepositoryProvider = RepositoryLinks & {
   // In one read, for each of asks: the open pull requests of repo, listing the newest list of them where list is above 0, and its
   // default branch's head; null for a repository the answer lacks. The read fails as a whole.
   openPullRequests(asks: { repo: string; list: number }[]): (OpenPullRequests | null)[];
+  // In one read, what the pages show of each of asks beside its open pull requests, and the ProjectFacts of each of repos; null for a
+  // repository the answer lacks. Only GitHub has them.
+  pageReads?(asks: PageAsk[]): (PageRead | null)[];
+  projectFacts?(repos: string[]): (ProjectFacts | null)[];
   // The checks of commit sha in repo, all pages.
   commitChecks(repo: string, sha: string): Check[];
   // The checks on the heads of repo's 20 most recently updated open or merged pull requests, the first 100 of each.

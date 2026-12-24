@@ -1,14 +1,19 @@
-// cedarloom project: the settings of one watched repository, each with the layer it comes from and the key that sets it for this repository alone.
+// cedarloom project: the settings of one watched repository, each with the layer it comes from and the key that sets it for this repository alone;
+// without one, what each watched repository holds on the host.
+import type { ProjectFacts } from '@cedarloom/contracts/tracker';
 import { areasOf, entryValue, priorityOf } from '@cedarloom/shared/order';
 import { repoArg, scan } from '../arguments.mts';
 import { command } from '../command.mts';
 import { keyOf } from '../config-edit.mts';
-import { type Resolved, repoConfigOf } from '../plugin.mts';
-import { cedarloomFile, refuseUndiscovered } from '../repositories.mts';
+import { configIn, configsOf, type Resolved, repoConfigOf, resolving } from '../plugin.mts';
+import { readPolledPulls } from '../polled-pulls.mts';
+import { cedarloomFile, refuseUndiscovered, watchedRepos } from '../repositories.mts';
+import { reads, storedEach, takeStored } from '../stored.mts';
+import { ago, table } from '../table.mts';
 import { userDoc } from '../user-config.mts';
-import { isObject, same } from '../values.mts';
+import { isObject, same, warn } from '../values.mts';
 
-const USAGE = 'project <owner/repo> [--json]';
+const USAGE = 'project [<owner/repo>] [--json]';
 type Setting = { value: unknown; layer: string; key: string[] };
 
 // The config of repo as the watcher reads it, with the cedarloom.json of its default branch. key: where the user config sets the value for
@@ -49,11 +54,31 @@ async function project(repo: string, json: boolean) {
   for (const [name, { value, layer }] of Object.entries(settings)) console.log(`${name.padEnd(width)}  ${typeof value === 'string' ? value : JSON.stringify(value)} (${layer})`);
 }
 
+// Each watched repository on GitHub, whose provider alone gives these facts; one not read warns and is left out.
+async function projects(json: boolean) {
+  takeStored();
+  const cfg = await resolving(), watched = await watchedRepos(cfg, readPolledPulls());
+  const configs = await configsOf(new Map(watched.map((repo) => [repo, null])));
+  const repos = watched.filter((repo) => configIn(configs, repo).providers?.['repository'] === 'github').sort((a, b) => a.localeCompare(b));
+  const read = await storedEach<(ProjectFacts | null)[]>('repository', 'projectFacts', repos.map((repo) => ({ repo, args: [[repo]] })));
+  const found = repos.flatMap((repo, i) => {
+    const answer = read[i], facts = answer instanceof Error ? null : answer?.[0];
+    if (!facts) warn(`${repo}: not read: ${answer instanceof Error ? answer.message : 'GitHub found no such repository'}`);
+    return facts ? [{ repo, ...facts }] : [];
+  });
+  if (json) return console.log(JSON.stringify({ projects: found, reads: reads() }, null, 2));
+  if (!found.length) return console.log('no watched repositories on GitHub');
+  const rows = found.map((p) => [p.repo, p.checks?.toLowerCase() ?? '-', String(p.openIssues), p.release?.tag ?? '-', String(p.unreleased ?? '-'), p.latestMerged ? `${ago(p.latestMerged.merged)} ago` : '-']);
+  console.log(table(['REPOSITORY', 'CHECKS', 'ISSUES', 'RELEASE', 'SINCE', 'MERGED'], rows, 0));
+}
+
 export default command({
-  help: { order: 225, text: `  ${USAGE}   one watched repository's work mode, limits and flow settings, each with the config layer it comes from` },
+  help: { order: 225, text: `  ${USAGE}   one watched repository's work mode, limits and flow settings, each with the config layer it comes from; without one, each
+                                   watched repository's checks, open issues, latest release, commits since and latest merge on GitHub` },
   parse(args) {
     const flags = scan(args, { json: {} }, USAGE, { max: 1 });
-    return { name: 'project' as const, repo: repoArg(flags.positionals[0]), json: flags.has('json') };
+    const [repo] = flags.positionals;
+    return { name: 'project' as const, repo: repo === undefined ? null : repoArg(repo), json: flags.has('json') };
   },
-  run: (c) => project(c.repo, c.json),
+  run: (c) => (c.repo === null ? projects(c.json) : project(c.repo, c.json)),
 });

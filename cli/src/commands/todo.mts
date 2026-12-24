@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { byUnblocked, forMergeCommand, localSteps, openSteps, type Step, TODO_KINDS } from '../steps.mts';
+import { reads, takeStored } from '../stored.mts';
 import { quoted, warn } from '../values.mts';
 
 const stepLine = (s: Step) => `${s.kind}${s.target ? ` ${s.target}` : ''}: ${s.reason}${s.unblocks ? `; unblocks ${s.unblocks} issue(s)` : ''}${s.command ? ` (run: ${s.command.join(' ')})` : s.page ? ` (by hand: ${s.page})` : ''}`;
@@ -49,8 +50,9 @@ async function todo(c: Todo) {
     const reason = await kind.open(c.check.target);
     return console.log(reason === null ? 'done: no longer open' : `open: ${reason}`);
   }
+  if (!c.refresh) takeStored(c.local);
   const steps = c.local ? await localSteps() : await byUnblocked(await openSteps(warn, c.refresh, TODO_KINDS, Boolean(c.json)), warn);
-  if (c.json) return console.log(JSON.stringify({ steps }, null, 2));
+  if (c.json) return console.log(JSON.stringify({ steps, reads: reads() }, null, 2));
   if (c.script) {
     writeFileSync(c.script, script(steps), { mode: 0o755 });
     return console.log(`written: ${c.script}, ${steps.filter((s) => s.command && !forMergeCommand(s)).length} steps to run, ${steps.filter((s) => !s.command).length} by hand, ${steps.filter(forMergeCommand).length} for cedarloom merge; run it with bash ${c.script}`);

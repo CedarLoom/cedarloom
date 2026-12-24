@@ -22,6 +22,7 @@
     "./queue": "./src/queue.mts",
     "./resources": "./src/resources.mts",
     "./run-journal": "./src/run-journal.mts",
+    "./stored": "./src/stored.mts",
     "./tasks": "./src/tasks.mts",
     "./watch": "./src/watch.mts"
   }

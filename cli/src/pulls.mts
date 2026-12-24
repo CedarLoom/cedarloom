@@ -9,6 +9,7 @@ import { configIn, configsOf, host, hostEach, type Labels, labelsFor, labelsOf, 
 import { LOCAL_TTL, type PolledBucket, polledRepos, type Pr, type PrCheck, readPolledPulls } from './polled-pulls.mts';
 import { gate, started } from './process.mts';
 import { cedarloomFile, cedarloomFiles, watchedRepos } from './repositories.mts';
+import { readAt, storedAnswer } from './stored.mts';
 import { HOUR, isObject, printable, warn } from './values.mts';
 
 // The head branch of a release pull request of release-please or changesets (RELEASE_PROVIDERS in the plugin's packages/watcher/src/merge/release.mts): the
@@ -56,6 +57,7 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
     }
     names.set(repo, own);
     const bucket = cached?.fresh.get(repo.toLowerCase());
+    readAt(repo, bucket?.polled);
     if (bucket) freshRepos.push([repo, bucket]);
     else staleRepos.push(repo);
   }
@@ -231,6 +233,8 @@ export const UNMERGEABLE: Record<string, string> = { DIRTY: 'a merge conflict', 
 // What blocks a pull request the host reports BLOCKED: the branch rules it breaks, as the plugin's check script names them, with what it
 // could not check. A read that fails (a plan without rulesets, say) keeps the step, with what was not read, and warns.
 export async function blocked(repo: string, n: number): Promise<string> {
+  const kept = storedAnswer('page', 'blocked', repo, [repo, n]);
+  if (kept) return blockedText(kept.value as BranchCheck);
   if (polledOnly) return 'blocked';
   const out = await scriptGate(() => started(process.execPath, [pluginScript('packages/watcher/src/branch-check.mts'), String(n), '-R', repo, '--json'], { timeout: 120_000, killSignal: 'SIGKILL' }));
   if (![0, 1, 3].includes(out.status ?? 2) || !out.stdout.trim()) {
@@ -238,9 +242,10 @@ export async function blocked(repo: string, n: number): Promise<string> {
     warn(`${repo}#${n}: ${why}`);
     return `blocked, ${why}`;
   }
-  const { violations, unchecked } = JSON.parse(out.stdout) as { violations: { rule: string; at: string; text: string }[]; unchecked: string[] };
-  return printable(`blocked: ${[violations.length ? violations.map((v) => `${v.rule}: ${v.at}: ${v.text}`).join('; ') : 'it breaks none of the branch rules CedarLoom checks', ...unchecked.map((u) => `not checked: ${u}`)].join('; ')}`);
+  return blockedText(JSON.parse(out.stdout) as BranchCheck);
 }
+type BranchCheck = { violations: { rule: string; at: string; text: string }[]; unchecked: string[] };
+const blockedText = ({ violations, unchecked }: BranchCheck) => printable(`blocked: ${[violations.length ? violations.map((v) => `${v.rule}: ${v.at}: ${v.text}`).join('; ') : 'it breaks none of the branch rules CedarLoom checks', ...unchecked.map((u) => `not checked: ${u}`)].join('; ')}`);
 
 // Reads target again at the next prOf.
 export const forget = (target: string) => { prs.delete(target); prReads.delete(target); };

@@ -30,7 +30,7 @@ const pullsFile = () => join(stateFolder(), 'pulls.json');
 const isCheck = (c: unknown): c is PrCheck => isObject(c) && typeof c['name'] === 'string' && (c['workflow'] === null || typeof c['workflow'] === 'string')
   && (c['state'] === 'pending' || c['state'] === 'completed') && (c['conclusion'] === null || typeof c['conclusion'] === 'string')
   && (c['runId'] === null || Number.isInteger(c['runId'])) && typeof c['startedAt'] === 'string' && typeof c['completedAt'] === 'string' && typeof c['url'] === 'string';
-const PULLS_TTL = 2 * 3 * 60_000;
+export const PULLS_TTL = 2 * 3 * 60_000;
 // How old a poll --local still prints: its rows stand in for a read of the host that runs meanwhile.
 export const LOCAL_TTL = 60 * 60_000;
 export function readPolledPulls(ttl = PULLS_TTL): PolledPulls | null {
