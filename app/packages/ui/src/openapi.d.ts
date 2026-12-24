@@ -8811,7 +8811,16 @@ export interface components {
             model: string;
             effort?: string;
             variant: string;
+            review?: {
+              agent: string;
+              model: string;
+              effort?: string;
+            };
             flow?: string;
+            tokenCap?: number;
+            settings?: {
+              [key: string]: components['schemas']['JsonValueInput'];
+            };
             version?: string;
           };
         }[];
@@ -8822,9 +8831,22 @@ export interface components {
           model: string;
           effort?: string;
           variant: string;
+          review?: {
+            agent: string;
+            model: string;
+            effort?: string;
+          };
           flow?: string;
+          tokenCap?: number;
+          settings?: {
+            [key: string]: components['schemas']['JsonValueInput'];
+          };
           version?: string;
         };
+        models?: string[];
+        reviewModels?: string[];
+        /** @constant */
+        contaminated?: true;
         run: number;
         solved: boolean;
         capped: boolean;
@@ -8959,7 +8981,8 @@ export interface components {
       efforts: ('low' | 'medium' | 'high' | 'xhigh' | 'max')[];
       k: number | null;
       mode: ('replay' | 'flow') | null;
-      flow: 'builtin/implement-review' | null;
+      flow: string | null;
+      review: string | null;
     };
     BenchPlanInput: {
       suite: string;
@@ -9085,7 +9108,16 @@ export interface components {
           model: string;
           effort?: string;
           variant: string;
+          review?: {
+            agent: string;
+            model: string;
+            effort?: string;
+          };
           flow?: string;
+          tokenCap?: number;
+          settings?: {
+            [key: string]: components['schemas']['JsonValueInput'];
+          };
           version?: string;
         }[];
       }[];
@@ -13372,7 +13404,16 @@ export interface components {
             model: string;
             effort?: string;
             variant: string;
+            review?: {
+              agent: string;
+              model: string;
+              effort?: string;
+            };
             flow?: string;
+            tokenCap?: number;
+            settings?: {
+              [key: string]: components['schemas']['JsonValue'];
+            };
             version?: string;
           };
         }[];
@@ -13383,9 +13424,22 @@ export interface components {
           model: string;
           effort?: string;
           variant: string;
+          review?: {
+            agent: string;
+            model: string;
+            effort?: string;
+          };
           flow?: string;
+          tokenCap?: number;
+          settings?: {
+            [key: string]: components['schemas']['JsonValue'];
+          };
           version?: string;
         };
+        models?: string[];
+        reviewModels?: string[];
+        /** @constant */
+        contaminated?: true;
         run: number;
         solved: boolean;
         capped: boolean;
@@ -13520,7 +13574,8 @@ export interface components {
       efforts: ('low' | 'medium' | 'high' | 'xhigh' | 'max')[];
       k: number | null;
       mode: ('replay' | 'flow') | null;
-      flow: 'builtin/implement-review' | null;
+      flow: string | null;
+      review: string | null;
     };
     BenchPlan: {
       suite: string;
@@ -13646,7 +13701,16 @@ export interface components {
           model: string;
           effort?: string;
           variant: string;
+          review?: {
+            agent: string;
+            model: string;
+            effort?: string;
+          };
           flow?: string;
+          tokenCap?: number;
+          settings?: {
+            [key: string]: components['schemas']['JsonValue'];
+          };
           version?: string;
         }[];
       }[];

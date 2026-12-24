@@ -1,7 +1,9 @@
 import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import { FlowDiagram } from './flow-diagram.tsx';
-import { activeRunPaths, type FlowRun, type FlowStep, layoutFlow } from './flow-layout.ts';
+import { layoutFlow } from './flow-layout.ts';
+import { type FlowRun, marksOf, runsByStep, takenLines } from './flow-runs.ts';
+import type { FlowStep } from './flow-step.ts';
 import { renderView } from './render-view.ts';
 
 const BUILD: FlowStep = {
@@ -85,12 +87,9 @@ const renderDiagram = (overrides: Partial<Parameters<typeof FlowDiagram>[0]>): P
         checks: [],
         runsMap: new Map(),
         readOnly: true,
-        moved: {},
         invalidStep: undefined,
         check: { state: 'idle' },
         history: { canUndo: false, canRedo: false, onUndo: () => undefined, onRedo: () => undefined },
-        onMove: () => undefined,
-        onResetLayout: () => undefined,
         onSelect: () => undefined,
         onRename: () => undefined,
         onConnect: () => undefined,
@@ -101,110 +100,111 @@ const renderDiagram = (overrides: Partial<Parameters<typeof FlowDiagram>[0]>): P
     [],
   );
 
-const FAILING: FlowStep[] = [
+const agent = (id: string, transitions: Record<string, string>, more: Partial<FlowStep> = {}): FlowStep => ({
+  id,
+  kind: 'skill',
+  skill: 'workflow',
+  writeAccess: 'read-only',
+  transitions,
+  ...more,
+});
+const REVIEWED: FlowStep[] = [
+  agent('ready', { ok: 'build', rejected: 'not-ready', fail: 'failed' }),
+  agent('build', { ok: 'check', fail: 'failed' }, { writeAccess: 'workspace', role: 'build' }),
+  agent('check', { approved: 'gate', ok: 'review' }),
+  agent('review', { approved: 'gate', findings: 'fix' }, { role: 'review' }),
+  agent('fix', { ok: 'gate', fail: 'failed' }, { writeAccess: 'workspace', role: 'fix' }),
   {
-    id: 'ready',
-    kind: 'script',
+    id: 'gate',
+    kind: 'gate',
+    gateKind: 'checks',
     writeAccess: 'read-only',
-    transitions: { ok: 'spec', rejected: 'not-ready', fail: 'failed' },
+    transitions: { approved: 'done', findings: 'fix' },
   },
-  {
-    id: 'spec',
-    kind: 'skill',
-    skill: 'workflow',
-    writeAccess: 'read-only',
-    transitions: { ok: 'build', fail: 'failed' },
-  },
-  {
-    id: 'build',
-    kind: 'skill',
-    skill: 'workflow',
-    writeAccess: 'workspace',
-    transitions: { ok: 'done', fail: 'failed' },
-  },
-  { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'merged' },
+  DONE,
   { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
   { id: 'not-ready', kind: 'end', writeAccess: 'read-only', outcome: 'not-ready' },
 ];
 
-const placed = (layout: ReturnType<typeof layoutFlow>, id: string) => {
-  const card = layout.steps.find((c) => c.step.id === id);
-  if (card === undefined) throw new Error(`missing step ${id}`);
-  return card;
-};
-
-it('flows layout: runs the main path top to bottom and puts end steps only side outcomes reach in one column beside it', () => {
-  const layout = layoutFlow(FAILING, 'ready', false);
-  const ready = placed(layout, 'ready');
-  const spec = placed(layout, 'spec');
-  const build = placed(layout, 'build');
-  const done = placed(layout, 'done');
-  const failed = placed(layout, 'failed');
-  const notReady = placed(layout, 'not-ready');
-  expect(ready.y < spec.y && spec.y < build.y && build.y < done.y).toBe(true);
-  const right = Math.max(...[ready, spec, build, done].map((c) => c.x + c.width));
-  expect(failed.x).toBe(notReady.x);
-  expect(failed.x).toBeGreaterThan(right);
-  expect(layout.steps.map((c) => c.step.id)).toEqual(['ready', 'spec', 'build', 'done', 'failed', 'not-ready']);
-  expect(layout.edges.filter((e) => e.side).map((e) => e.id)).toEqual([
-    'ready:rejected:not-ready',
-    'ready:fail:failed',
-    'spec:fail:failed',
-    'build:fail:failed',
+it('flows layout: the way through every check is one column, a way back runs left of it, a way past steps right', () => {
+  const { stages, steps, edges } = layoutFlow(REVIEWED, 'ready', false, 900);
+  expect(steps.map((card) => card.step.id)).toEqual(['ready', 'build', 'check', 'review', 'fix', 'gate']);
+  expect(new Set(steps.map((card) => card.x)).size).toBe(1);
+  expect(stages.map(({ name, steps: inside }) => [name, inside])).toEqual([
+    ['Prepare', ['ready']],
+    ['Build', ['build', 'check']],
+    ['Review', ['review', 'fix']],
+    ['Merge', ['gate']],
   ]);
-  expect(placed(layout, 'ready').outcomes.map((row) => [row.outcome, row.side])).toEqual([
-    ['ok', false],
-    ['rejected', true],
-    ['fail', true],
+  expect(edges.map(({ id, route, label }) => [id, route, label?.text ?? null])).toEqual([
+    ['ready:build', 'straight', null],
+    ['build:check', 'straight', null],
+    ['check:review', 'straight', 'ok'],
+    ['review:fix', 'straight', 'findings'],
+    ['fix:gate', 'straight', null],
+    ['gate:fix', 'back', 'findings: Fix'],
+    ['review:gate', 'skip', 'approved: Gate'],
+    ['check:gate', 'skip', 'approved: Gate'],
+  ]);
+  expect(steps[0]?.ends).toEqual(['not-ready']);
+});
+
+it('flows layout: named stages keep their names and order, and a step without one joins the step before it', () => {
+  const named = REVIEWED.map((step) =>
+    step.id === 'ready' || step.id === 'review' ? { ...step, stage: `My ${step.id}` } : step,
+  );
+  expect(layoutFlow(named, 'ready', false, 900).stages.map(({ name, steps }) => [name, steps])).toEqual([
+    ['My ready', ['ready', 'build', 'check']],
+    ['My review', ['review', 'fix', 'gate']],
   ]);
 });
 
-it('flows layout: an editable step gets a new-outcome row while outcomes remain, an end step none', () => {
-  const readOnly = layoutFlow(STEPS, 'build', false);
-  const editable = layoutFlow(STEPS, 'build', true);
-  expect(placed(editable, 'build').height).toBeGreaterThan(placed(readOnly, 'build').height);
-  expect(placed(editable, 'done').height).toBe(placed(readOnly, 'done').height);
+it('flows layout: a draft shows its ends as cards, and a step no run reaches comes last', () => {
+  const { steps } = layoutFlow([agent('loose', {}), ...STEPS], 'build', true, 900);
+  expect(steps.map((card) => card.step.id)).toEqual(['build', 'review', 'loose', 'done']);
 });
 
-it('flows layout: puts the steps of one rank side by side', () => {
-  const fork: FlowStep[] = [
-    { id: 'root', kind: 'gate', writeAccess: 'read-only', transitions: { approved: 'left', rejected: 'right' } },
-    { id: 'left', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', transitions: { ok: 'done' } },
-    { id: 'right', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', transitions: { ok: 'done' } },
-    DONE,
-  ];
-  const layout = layoutFlow(fork, 'root', false);
-  expect(placed(layout, 'left').y).toBe(placed(layout, 'right').y);
-  expect(placed(layout, 'left').x).not.toBe(placed(layout, 'right').x);
-  expect(placed(layout, 'done').y).toBeGreaterThan(placed(layout, 'left').y);
-});
-
-it('flows layout: keeps the entry at the top when a loop leads back to it', () => {
-  const loop: FlowStep[] = [
-    { id: 'gate', kind: 'gate', writeAccess: 'read-only', transitions: { approved: 'done', rejected: 'refine' } },
-    { id: 'refine', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', transitions: { ok: 'build' } },
-    { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', transitions: { ok: 'gate' } },
-    DONE,
-  ];
-  const layout = layoutFlow(loop, 'refine', false);
-  expect(placed(layout, 'refine').y).toBeLessThan(placed(layout, 'build').y);
-  expect(placed(layout, 'build').y).toBeLessThan(placed(layout, 'gate').y);
-});
-
-it('flows canvas: shows parallel branches and fanOut targets as lanes, and the new-outcome handle only when editable', async () => {
+it('flows canvas: a parallel and a fanOut step say how many run at once, and only a draft connects steps', async () => {
   const html = await renderDiagram({ name: 'Parallel', steps: PARALLEL_STEPS, entry: 'par', readOnly: false });
-  expect(html.match(/<li><span>/g)).toHaveLength(4);
-  expect(html.match(/data-side="true"/g)).toHaveLength(1);
-  expect(html).toContain('data-handleid="+"');
-  const locked = await renderDiagram({ name: 'Parallel', steps: PARALLEL_STEPS, entry: 'par' });
-  expect(locked).not.toContain('data-handleid="+"');
+  expect(html).toContain('2 branches at the same time');
+  expect(html).toContain('2 models on one task');
+  expect(html).toContain('connectionindicator');
+  expect(await renderDiagram({ name: 'Parallel', steps: PARALLEL_STEPS, entry: 'par' })).not.toContain(
+    'connectionindicator',
+  );
 });
 
-it('flows canvas: marks the steps and edges on the path of a live run', async () => {
-  const runsMap = new Map<string, FlowRun[]>([['review', [runAt('review')]]]);
-  const paths = activeRunPaths(STEPS, 'build', runsMap);
-  expect([...paths.activeSteps]).toEqual(['review']);
-  expect([...paths.activeEdges]).toEqual(['build:ok:review']);
-  const html = await renderDiagram({ runsMap });
-  expect(html.match(/data-active="true"/g)).toHaveLength(1);
+const ran = (...steps: string[]): FlowRun => ({
+  ...runAt(steps.at(-1) ?? ''),
+  steps: steps.map((step, index) => ({
+    step,
+    status: index === steps.length - 1 ? 'running' : 'ok',
+    startedAt: '2026-12-24T08:00:00.000Z',
+    endedAt: index === steps.length - 1 ? null : '2026-12-24T08:05:00.000Z',
+  })),
+});
+
+const taken = (run: FlowRun) => [...takenLines(REVIEWED, runsByStep([run], 'custom', REVIEWED))];
+
+it('flows runs: the marked lines are the way the run took, through a step its risk level leaves out', () => {
+  // The shortest way to the gate skips the review this run went through.
+  expect(taken(ran('ready', 'build', 'check', 'review', 'fix', 'gate'))).toEqual([
+    'ready:build',
+    'build:check',
+    'check:review',
+    'review:fix',
+    'fix:gate',
+  ]);
+  expect(taken(ran('ready', 'check'))).toEqual(['ready:build', 'build:check']);
+});
+
+it('flows runs: a task is stuck on a question or after 12 hours, comes first, and tries again on a second round', () => {
+  const asks: FlowRun = { ...ran('build'), waiting: { kind: 'question', reason: 'Which one?' } };
+  const now = Date.parse('2026-12-24T09:00:00.000Z');
+  expect(marksOf([ran('build'), ran('fix', 'gate', 'fix'), asks], now)).toEqual(['stuck', 'again', 'running']);
+  expect(marksOf([ran('build')], now + 12 * 3_600_000)).toEqual(['stuck']);
+});
+
+it('flows runs: a run in a branch counts at its parallel step', () => {
+  expect([...runsByStep([runAt('t2')], 'custom', PARALLEL_STEPS).keys()]).toEqual(['par']);
 });
