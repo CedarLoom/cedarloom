@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { stopAfter } from '../../shared/test/leftovers.mts';
 import type { Job } from '../src/common.mts';
 
 const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
@@ -158,4 +159,37 @@ test('watcher cancel: concurrent continuation refuses to replace a cancelled lim
     { job: 'limit-20', stopped: true },
     { job: 'live-21', stopped: true },
   ]);
+});
+
+test('watcher stop: a watcher busy in a round ends after the step it runs, and starts neither the next one nor a cleanup', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'watcher-busy-'));
+  stopAfter(t, root);
+  const bin = join(root, 'bin'), reads = join(root, 'reads'), dir = join(root, 'state', 'cedarloom', 'watcher');
+  for (const folder of [bin, dir]) mkdirSync(folder, { recursive: true });
+  // No service manager answers, so start runs the supervisor itself.
+  for (const name of ['gh', 'launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const env = { HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:/usr/bin:/bin` };
+  // Each of the 12 workers takes 2 seconds to read.
+  const provider = installSessionProvider(`import { appendFileSync } from 'node:fs';
+const [cmd, id] = process.argv.slice(2);
+if (cmd === 'status') { appendFileSync(${JSON.stringify(reads)}, id + '\\n'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000); }
+console.log(JSON.stringify(cmd === 'stop' ? { job: id, stopped: true } : { job: id, status: 'running', branch: 'feat/x', result: null }));
+`, { id: 'busy-ext', provider: 'p', env });
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify(Array.from({ length: 12 }, (_, i) => ({ job: `w${i}`, sessionProvider: provider, repo: 'o/r', pr: i + 1, branch: `feat/${i}`, followUp: 'x', started: new Date().toISOString() }))));
+  const run = (...args: string[]) => spawnSync(process.execPath, [WATCHER, ...args], { env, encoding: 'utf8', timeout: 100_000, killSignal: 'SIGKILL' });
+  const count = () => (existsSync(reads) ? readFileSync(reads, 'utf8').trim().split('\n').length : 0);
+  assert.equal(run('start').status, 0);
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  for (const end = Date.now() + 60_000; count() < 2 && Date.now() < end;) Atomics.wait(pause, 0, 0, 100);
+  const before = count();
+  assert.ok(before >= 2, 'the round reads its workers');
+  const stopped = run('stop');
+  assert.equal(stopped.status, 0, stopped.stderr);
+  assert.equal(JSON.parse(stopped.stdout).watcher, 'stopped');
+  assert.match(stopped.stderr, /^the watcher finishes its current step, at most 60 seconds$/m);
+  // The step that ran at the stop, and one that began before the stop was written.
+  assert.ok(count() <= before + 2, `${count() - before} workers read after the stop`);
+  const log = readFileSync(join(dir, 'watcher.log'), 'utf8');
+  assert.match(log, / error ended: planned \(stop\) after /);
+  assert.doesNotMatch(log, /cleanup started/);
 });

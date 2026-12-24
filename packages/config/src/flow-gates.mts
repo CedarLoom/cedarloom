@@ -48,7 +48,10 @@ export const FLOW_RANGES = {
   followUps: [0, 10] as const,
   batchIssues: [2, 20] as const,
   batchFiles: [1, 1000] as const,
+  loopRounds: [1, 10] as const,
 };
+// The rounds of a review loop whose template names none.
+export const LOOP_ROUNDS = 3;
 
 // Why who's value of a gate field of risk is refused against before, the value found where from says, as the text after the value, or
 // null where it is equal or tighter. Only more critical fix rounds are a tighter gate: for another class they are the user's to set.

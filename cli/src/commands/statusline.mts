@@ -19,7 +19,7 @@ function statusLine() {
     try { writeFileSync(file, '', { flag: 'wx' }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; refresh = false; }
   } else if (refresh) utimesSync(file, new Date(), new Date());
   process.exitCode = statusPrint([], { stdio: 'inherit' }).status;
-  if (refresh && process.exitCode === 0) spawn(process.execPath, [realpathSync(process.argv[1] ?? ''), 'status'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  if (refresh && process.exitCode === 0) spawn(process.execPath, [realpathSync(process.argv[1] ?? ''), 'status', '--refresh'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
 }
 
 export default command({

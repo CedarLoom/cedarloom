@@ -12,7 +12,7 @@ import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { codexVersions } from '@cedarloom/shared/codex-cache';
 import { type Limits, type Mode, modeOf, type Priority, type Watch } from '@cedarloom/shared/order';
 import { stateFolder as cedarloomState, userFolder } from '@cedarloom/shared/state';
-import { call, calls, type Capability } from './host.mts';
+import { call, calls, type Capability, type Operation } from './host.mts';
 import { onPath, run, started } from './process.mts';
 import { type Doc, isObject, readJson, same } from './values.mts';
 
@@ -293,13 +293,14 @@ export const pluginScript = (path: string) => scriptIn(pluginFolder(), path);
 export const loaderPath = (agent?: PluginAgent) => scriptIn(pluginFolder(agent), 'hooks/config.mts');
 // A host call of the installed plugin (host.mts): one operation on the providers repo's config names, the user config's for null; and
 // several calls of one operation at once.
-export const host = <T,>(capability: Capability, operation: string, repo: string | null, ...args: unknown[]) => call<T>(pluginScript('packages/providers/src/call.mts'), capability, operation, repo, ...args);
-export const hostEach = <T,>(capability: Capability, operation: string, list: { repo: string | null; args: unknown[] }[]) => calls<T>(pluginScript('packages/providers/src/call.mts'), capability, operation, list);
+export const host = <T,>(capability: Capability, operation: Operation, repo: string | null, ...args: unknown[]) => call<T>(pluginScript('packages/providers/src/call.mts'), capability, operation, repo, ...args);
+export const hostEach = <T,>(capability: Capability, operation: Operation, list: { repo: string | null; args: unknown[] }[]) => calls<T>(pluginScript('packages/providers/src/call.mts'), capability, operation, list);
 // The watcher script's JSON answer to command, with its warnings on stderr. stop exits 1 with its JSON when a worker was not stopped,
 // end while the watcher still polls, and status when its log or user config could not be read.
 export function watcher<T = Record<string, unknown>>(...args: string[]): T {
   // A whole store, such as attention's marks, can pass spawnSync's default 1 MiB of output.
-  return watcherAnswer<T>(args, run(process.execPath, [pluginScript('packages/watcher/src/cedarloom.mts'), ...args], { maxBuffer: 2 ** 30 }));
+  // stop says what it waits for while it waits.
+  return watcherAnswer<T>(args, run(process.execPath, [pluginScript('packages/watcher/src/cedarloom.mts'), ...args], { maxBuffer: 2 ** 30, ...(args[0] === 'stop' ? { stdio: ['ignore', 'pipe', 'inherit'] } : {}) }));
 }
 // watcher, without waiting for the script, so other reads run meanwhile.
 export async function watcherAsync<T = Record<string, unknown>>(...args: string[]): Promise<T> {

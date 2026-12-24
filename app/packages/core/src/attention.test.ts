@@ -231,17 +231,26 @@ describe('attention without a problem', () => {
 describe('attention rows of jobs', () => {
   it("gives a failed task's row the failure reason of its last job, and none where it has none", () => {
     const reason = { class: 'no result', text: 'ended failed without a pull request' };
+    const ended = {
+      kind: 'build',
+      step: 'build',
+      start: '2026-12-08T08:00:00.000Z',
+      agent: 'codex',
+      outcome: null,
+      tokens: null,
+      calls: null,
+      reason: null,
+      ownerWaits: [],
+    };
     const tasks = [
       {
         ...task,
-        jobs: [{ kind: 'build', agent: 'codex', outcome: null, tokens: null, calls: null, reason, ownerWaits: [] }],
+        jobs: [{ ...ended, reason }],
       },
       {
         ...task,
         issue: 14,
-        jobs: [
-          { kind: 'build', agent: 'codex', outcome: null, tokens: null, calls: null, reason: null, ownerWaits: [] },
-        ],
+        jobs: [ended],
       },
     ];
     expect(attentionItems({ ...calm, tasks }, NOW)).toEqual([
