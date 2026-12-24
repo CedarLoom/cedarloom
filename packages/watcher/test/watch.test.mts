@@ -1786,7 +1786,7 @@ test('watcher: take fences merge: a take recorded after the poll read takes and 
 
 test('watcher: a follow-up on a pull request no flow run built only fixes, whatever flow.default names, and a review follow-up comes after it only where the trigger pull-requests names a flow that reviews', () => {
   const LATER = "the watcher's review follow-up rechecks your commits";
-  const cases: [NonNullable<Parameters<typeof takeFence>[5]>, boolean][] = [[{}, false], [{ default: 'builtin/implement-review' }, false], [REVIEWS, true]];
+  const cases: [NonNullable<Parameters<typeof takeFence>[4]>, boolean][] = [[{}, false], [{ default: 'builtin/implement-review' }, false], [REVIEWS, true]];
   for (const [flow, later] of cases) {
     const { brief: text, log } = takeFence('red', 'never', undefined, false, flow);
     assert.ok(text && !text.includes(RECHECK), log);

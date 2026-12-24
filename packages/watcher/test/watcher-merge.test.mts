@@ -451,7 +451,7 @@ test('watcher merge: a file a sensitive link of the default branch leads to, rea
 test('watcher merge: at needsHuman never a sensitivePaths file merges with a comment that names it; a built-in owner-only path still takes cl:needs-human', () => {
   const files = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
   const held = gate([10], { files, config: { sensitivePaths: ['a.txt'] } });
-  assert.ok(held!.lines.includes('o/a#10: not merged, labelled cl:needs-human: sensitive paths a.txt'), held.lines.join('\n'));
+  assert.ok(held.lines.includes('o/a#10: not merged, labelled cl:needs-human: sensitive paths a.txt'), held.lines.join('\n'));
   const taken = gate([10], { files, config: { sensitivePaths: ['a.txt'], needsHuman: 'never' } });
   assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; needsHuman never took the merge past sensitive paths a.txt')), taken.lines.join('\n'));
   const said = taken.gh.indexOf('pr comment 10 -R o/a --body-file -');
@@ -489,7 +489,7 @@ test('watcher merge: merge grade high holds: a one-way door or a body without th
   holdsMain();
   const held = gate([10], { files: A_TXT, grade: { body: risk(...ONE_WAY) } });
   const head = tip('feat/7-x');
-  assert.ok(held!.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge grade high (merge risk lines high)'), held.lines.join('\n'));
+  assert.ok(held.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge grade high (merge risk lines high)'), held.lines.join('\n'));
   assert.deepEqual(held.gh.filter((c) => c.startsWith('pr merge')), []);
   const said = held.gh.indexOf('pr comment 10 -R o/a --body-file -');
   assert.ok(said >= 0 && said < held.gh.indexOf('api -X POST repos/o/a/issues/10/labels -f labels[]=cl:needs-human'), held.gh.join('\n'));
@@ -519,7 +519,7 @@ test('watcher merge: kaizen proposal merge hold: a pull request whose issue a ka
     for (const events of [[filed], [{ ...filed, issue: null }, linked], [filed, { ...linked, issue: 6 }]]) {
       write(proposal(1, 'kaizen', ...events));
       const held = gate([10], { files: A_TXT, grade });
-      assert.ok(held!.lines.includes(HELD), held.lines.join('\n'));
+      assert.ok(held.lines.includes(HELD), held.lines.join('\n'));
       assert.deepEqual(held.gh.filter((c) => c.startsWith('pr merge')), []);
     }
     const never = gate([10], { files: A_TXT, grade, config: { needsHuman: 'never' } });
@@ -854,7 +854,7 @@ test('watcher merge: on a red main a pull request that passes its failed check m
     redFixRun('flow-red-other', 'cedarloom/red-953c306', null);
     mergedLine(gate([10], { files: A_TXT }));
     const held = gate([10], { config: { trustedAuthors: ['renovate[bot]'] }, author: 'renovate[bot]' });
-    assert.ok(held!.lines.includes(WAITS_CI), held.lines.join('\n'));
+    assert.ok(held.lines.includes(WAITS_CI), held.lines.join('\n'));
     assert.deepEqual(held.gh.filter((c) => c.startsWith('pr merge')), []);
   });
 });
@@ -880,7 +880,7 @@ test('watcher merge: a red fix run\'s pull request takes the gates of any other 
       // A workflow file waits where its row asks, and merges where the row lets it.
       for (const config of [always, {}]) {
         const held = gate([10], { config });
-        assert.ok(held!.lines.includes(WAITS_CI), held.lines.join('\n'));
+        assert.ok(held.lines.includes(WAITS_CI), held.lines.join('\n'));
         assert.deepEqual(held.gh.filter((c) => c.startsWith('pr merge')), []);
       }
       mergedLine(gate([10], { config: { actions: { ciPaths: 'notify' } } }), '; actions took the merge past owner-only paths (ciPaths) .github/workflows/ci.yml');
@@ -1041,7 +1041,7 @@ test('watcher merge: merge.before hold: a user step that holds keeps the pull re
   holdsMain();
   step('license-hold', '{"pass":false,"text":"a file without a license header"}');
   const held = gate([10], { files: A_TXT, config: points({ run: ['license-hold', '--strict'] }) });
-  assert.ok(held!.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge.before held by run license-hold --strict (user): a file without a license header'), held.lines.join('\n'));
+  assert.ok(held.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge.before held by run license-hold --strict (user): a file without a license header'), held.lines.join('\n'));
   assert.deepEqual(held.gh.filter((c) => c.startsWith('pr merge')), []);
   step('license-pass', '{"pass":true}');
   const passed = gate([10], { files: A_TXT, config: points({ run: ['license-pass'] }) });
