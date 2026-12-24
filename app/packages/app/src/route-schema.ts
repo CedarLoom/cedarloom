@@ -72,9 +72,9 @@ import {
   NeedsOwner,
   OwnerStepsResult,
   QuestionAnswer,
+  ModeChange,
   ProjectStates,
   QueueMove,
-  RepoName,
   Report,
   Resources,
   ResourcesPast,
@@ -105,6 +105,7 @@ import {
   PullViewResult,
   WatcherOverviewResult,
   WatcherRunsResult,
+  RepoName,
 } from '@cedarloom/core';
 import { z } from 'zod';
 import { ERRORS } from './api.ts';
@@ -119,7 +120,7 @@ export const BODIES = {
   repos: WatchedRepos.meta({ id: 'WatchedRepos' }),
   projects: ProjectStates.meta({ id: 'ProjectStates' }),
   output: CommandOutput.meta({ id: 'CommandOutput' }),
-  repo: z.strictObject({ repo: RepoName }).meta({ id: 'WatchedRepo' }),
+  mode: ModeChange.meta({ id: 'ModeChange' }),
   report: Report.meta({ id: 'Report' }),
   overview: WatcherOverviewResult.meta({ id: 'WatcherOverview' }),
   pulls: PullListResult.meta({ id: 'PullList' }),

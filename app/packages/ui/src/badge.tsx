@@ -162,7 +162,6 @@ const LOOKS = {
     security: ['warn', ShieldAlert],
     merging: ['warn', GitMerge],
   },
-  watch: { active: ['ok', Play], paused: ['warn', CirclePause] },
   phase: { slow: ['warn', TriangleAlert] },
   score: { ok: ['ok', Check], deducted: ['warn', TriangleAlert], unknown: ['neutral', Minus] },
   level: { error: ['bad', X], warn: ['warn', TriangleAlert], info: ['neutral', Info], debug: ['neutral', Minus] },

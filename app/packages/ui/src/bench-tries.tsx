@@ -90,11 +90,11 @@ const GridCell = ({
 /** The tasks by the setups: each cell its score, its solved tries and the way to them. */
 export const TaskGrid = ({ show, nameOf }: Shared): ReactNode => (
   <Stack gap="xs">
-    <Table.ScrollContainer minWidth={260 + show.setups.length * 150}>
+    <Table.ScrollContainer minWidth={384 + show.setups.length * 210}>
       <Table className="bench-table">
         <Table.Thead>
           <Table.Tr>
-            <Table.Th>{text('ui.column', { column: 'task' })}</Table.Th>
+            <Table.Th w="24rem">{text('ui.column', { column: 'task' })}</Table.Th>
             {show.setups.map((setup) => (
               <Table.Th key={setup.setup}>
                 {nameOf(setup.setup)}
@@ -106,8 +106,8 @@ export const TaskGrid = ({ show, nameOf }: Shared): ReactNode => (
         <Table.Tbody>
           {show.tasks.map(({ task, heading, risk, size, cells }) => (
             <Table.Tr key={task}>
-              <Table.Th scope="row" className="bench-value">
-                <span>{heading ?? task}</span>
+              <Table.Th scope="row" className="bench-value bench-task">
+                <span title={heading ?? task}>{heading ?? task}</span>
                 {/* The line stays before the first try names the task's title, risk and size. */}
                 <small>
                   {[

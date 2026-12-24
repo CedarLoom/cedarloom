@@ -134,12 +134,12 @@ const runningNow = async (exec: Exec): Promise<Opened<BenchRunSummary | null>> =
   return list.ok ? { ok: true, value: list.value.runs.find(({ state }) => state === 'running') ?? null } : list;
 };
 
-/** Stops a running bench run with `cedarloom bench stop`; refused for one that no longer runs, as the command stops whichever does. */
+/** Stops a running bench run with `cedarloom bench stop`; refused for one that no longer runs. */
 export const benchStop = async (exec: Exec, run: string): Promise<Opened<string>> => {
   const now = await runningNow(exec);
   if (!now.ok) return now;
   if (now.value?.run !== run) return { ok: false, refusal: { code: 'bench.not-running', params: {} } };
-  return printed(exec, 'cedarloom', ['bench', 'stop']);
+  return printed(exec, 'cedarloom', ['bench', 'stop', run]);
 };
 
 // Starts a cedarloom command on its own, past this app's exit; null for one that started, else why it did not.

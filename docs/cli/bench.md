@@ -61,6 +61,8 @@ Runs the plugin's `bench.mts`, which grades the suite's retained runs again with
 - `--scorer` grades one scorer only; all three without it. It prints how many runs it graded again.
 - It needs `features.bench`.
 
+One rescore runs at a time; a second one is refused.
+
 ## `cedarloom bench runs [--json]`
 
 Runs the plugin's `bench.mts`, which lists the bench runs in `bench.jsonl`, the newest first: the run's id, suite, state, configurations, solved tries, time, tokens and list price. It needs no `features.bench`.
@@ -75,9 +77,9 @@ Prints one bench run by its id: each configuration's [measures](../plugins/bench
 - `--json` prints `{ "run", "advice", "setups", "tasks", "parts", "judge", "tries" }`, and for a try `{ "run", "try" }` with its log ([Runs and tries](../plugins/bench.md#runs-and-tries)).
 - It exits 1 for a run or try that is not recorded.
 
-## `cedarloom bench stop`
+## `cedarloom bench stop [<run>]`
 
-Stops the running bench run: the try under way ends unrecorded, its finished tries stay. It exits 1 when none runs.
+Stops the running bench run: the try under way ends unrecorded, its finished tries stay. It exits 1 when none runs, or when the run given by its id is not the running one.
 
 ## `cedarloom bench clean`
 

@@ -201,14 +201,15 @@ export function partsOf(runs: Run[], owner: Owner): Part[] {
 export type Advice = { kind: 'use' | 'keep' | 'close' | 'alone' | 'unsolved'; setup: string | null; reason: 'quality' | 'cost' | null; measure: string | null; value: number | null; other: { setup: string; value: number } | null };
 export function adviceOf(runs: Run[], owner: Owner, today: (r: Run) => boolean): Advice {
   const row = rowsOf(runs), tries = new Map([...triesOf(runs, owner, row)].filter(([, own]) => own.length)), able = solvers(tries);
-  const used = runs.find(today), none = { setup: null, reason: null, measure: null, value: null, other: null };
+  // The setup used today, where each of its tries ran as one of today, as bench show marks it.
+  const used = [...Map.groupBy(runs, row)].find(([, own]) => own.every(today))?.[0], none = { setup: null, reason: null, measure: null, value: null, other: null };
   if (tries.size < 2) return { kind: 'alone', ...none };
   if (!able.size) return { kind: 'unsolved', ...none };
   const rowOf = (key: string, of: Tries) => rowFor(MEASURES.find((measure) => measure.key === key)!, of);
   const won = (reason: 'quality' | 'cost', found: Row): Advice => {
     const value = found.setups.find((s) => s.setup === found.best)!.value!;
     const next = found.setups.filter((s): s is typeof s & { value: number } => s.setup !== found.best && s.value !== null).toSorted((a, b) => (found.better === 'high' ? b.value - a.value : a.value - b.value))[0]!;
-    return { kind: runs.some((r) => row(r) === found.best && today(r)) ? 'keep' : 'use', setup: found.best, reason, measure: found.key, value, other: { setup: next.setup, value: next.value } };
+    return { kind: found.best === used ? 'keep' : 'use', setup: found.best, reason, measure: found.key, value, other: { setup: next.setup, value: next.value } };
   };
   const keys = HEADLINES['quality']!, quality = rowOf(headline(keys, keys.map((key) => rowOf(key, tries)), tries), tries);
   if (quality.verdict === 'clear') return won('quality', quality);
@@ -216,7 +217,8 @@ export function adviceOf(runs: Run[], owner: Owner, today: (r: Run) => boolean):
   const near = new Map([...able].filter(([setup]) => quality.setups.find((s) => s.setup === setup)!.value! >= best - MARGIN));
   const cost = HEADLINES['cost']!.map((key) => rowOf(key, near)).find((r) => known(r, near));
   if (cost?.verdict === 'clear') return won('cost', cost);
-  return { kind: 'close', ...none, setup: used === undefined ? null : row(used) };
+  // One that solved nothing is not one to keep.
+  return { kind: 'close', ...none, setup: used !== undefined && able.has(used) ? used : null };
 }
 
 // The mean score of a configuration's tries at one task, null while one that counts has none.

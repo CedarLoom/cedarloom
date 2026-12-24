@@ -2516,7 +2516,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/watcher/pause': {
+  '/api/watcher/mode': {
     parameters: {
       query?: never;
       header?: never;
@@ -2534,64 +2534,7 @@ export interface paths {
       };
       requestBody: {
         content: {
-          'application/json': components['schemas']['WatchedRepoInput'];
-        };
-      };
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['CommandOutput'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/watcher/resume': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          'application/json': components['schemas']['WatchedRepoInput'];
+          'application/json': components['schemas']['ModeChangeInput'];
         };
       };
       responses: {
@@ -6894,7 +6837,8 @@ export interface components {
     WatchedReposInput: {
       repos: {
         repo: string;
-        paused: boolean;
+        /** @enum {string} */
+        workMode: 'off' | 'watch' | 'fix' | 'build';
         clone: string | null;
       }[];
       findings: {
@@ -7119,8 +7063,10 @@ export interface components {
     CommandOutputInput: {
       output: string;
     };
-    WatchedRepoInput: {
+    ModeChangeInput: {
       repo: string;
+      /** @enum {string} */
+      workMode: 'off' | 'watch' | 'fix' | 'build';
     };
     ReportInput: {
       sessions: {
@@ -8480,6 +8426,7 @@ export interface components {
           scorers: string[];
           tokens: number;
         }[];
+        unreadable?: string[];
         tokens?: number;
         error?: string;
       }[];
@@ -8492,6 +8439,7 @@ export interface components {
         scorers: string[];
         tokens: number;
       }[];
+      unreadable: string[];
       tokens: number;
     };
     ImprovementsInput: {
@@ -9865,11 +9813,6 @@ export interface components {
         }
       | {
           /** @constant */
-          kind: 'repo-resume';
-          repo: string;
-        }
-      | {
-          /** @constant */
           kind: 'cap-double';
           task: string;
         };
@@ -10555,6 +10498,7 @@ export interface components {
         enabled: boolean;
         /** @enum {string} */
         enabledLayer: 'default' | 'user' | 'owner' | 'local' | 'project';
+        workMode: ('off' | 'watch' | 'fix' | 'build') | null;
         /** @enum {string} */
         flowLayer: 'default' | 'user' | 'owner' | 'local' | 'project';
         supported: boolean;
@@ -11466,7 +11410,8 @@ export interface components {
     WatchedRepos: {
       repos: {
         repo: string;
-        paused: boolean;
+        /** @enum {string} */
+        workMode: 'off' | 'watch' | 'fix' | 'build';
         clone: string | null;
       }[];
       findings: {
@@ -11691,8 +11636,10 @@ export interface components {
     CommandOutput: {
       output: string;
     };
-    WatchedRepo: {
+    ModeChange: {
       repo: string;
+      /** @enum {string} */
+      workMode: 'off' | 'watch' | 'fix' | 'build';
     };
     Report: {
       sessions: {
@@ -13052,6 +12999,7 @@ export interface components {
           scorers: string[];
           tokens: number;
         }[];
+        unreadable?: string[];
         tokens?: number;
         error?: string;
       }[];
@@ -13064,6 +13012,7 @@ export interface components {
         scorers: string[];
         tokens: number;
       }[];
+      unreadable: string[];
       tokens: number;
     };
     Improvements: {
@@ -14445,11 +14394,6 @@ export interface components {
         }
       | {
           /** @constant */
-          kind: 'repo-resume';
-          repo: string;
-        }
-      | {
-          /** @constant */
           kind: 'cap-double';
           task: string;
         };
@@ -15135,6 +15079,7 @@ export interface components {
         enabled: boolean;
         /** @enum {string} */
         enabledLayer: 'default' | 'user' | 'owner' | 'local' | 'project';
+        workMode: ('off' | 'watch' | 'fix' | 'build') | null;
         /** @enum {string} */
         flowLayer: 'default' | 'user' | 'owner' | 'local' | 'project';
         supported: boolean;

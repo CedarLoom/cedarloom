@@ -331,7 +331,9 @@
           "again": [
             "Dieselben Aufgaben und Setups als neuen Lauf starten, ",
             ["tries", "plural", { "one": ["#", " Versuch"], "other": ["#", " Versuche"] }],
-            "? Das verbraucht Nutzung: Dieser Lauf brauchte ",
+            "? Das verbraucht Nutzung: ",
+            ["done", "plural", { "one": ["#", " Versuch"], "other": ["#", " Versuche"] }],
+            " dieses Laufs brauchten ",
             ["tokens"],
             " Tokens, ",
             ["cost"],
@@ -340,7 +342,7 @@
             "."
           ],
           "other": [
-            "Die Versuche dieses Laufs neu bewerten lassen? Das verbraucht Nutzung, und neue Bewertungen ersetzen die alten."
+            "Diesen Lauf neu bewerten? Bewertet werden nur aufgehobene Versuche ohne Punktzahl oder solche, deren Prüfungen, Review oder Prüfer sich seither geändert haben. Neue Punktzahlen ersetzen die alten. Das kann Nutzung verbrauchen."
           ]
         }
       ]
@@ -350,9 +352,9 @@
         "kind",
         "select",
         {
-          "stop": ["Gestoppt."],
-          "again": ["Gestartet. Der neue Lauf erscheint in der Liste der Läufe."],
-          "other": ["Gestartet. Neue Bewertungen erscheinen hier."]
+          "stop": ["Wird gestoppt…"],
+          "again": ["Gestartet, siehe alle Läufe."],
+          "other": ["Gestartet, Punkte kommen am Ende."]
         }
       ]
     ],
@@ -430,9 +432,7 @@
           "unsolved_none": [
             "Behalten Sie, was Sie haben: Diese Aufgaben zeigen keinen Unterschied zwischen den Setups."
           ],
-          "other": [
-            "Behalten Sie, was Sie haben: Kein Setup ist klar besser oder günstiger. Die Tabelle zeigt, was eine klare Antwort braucht."
-          ]
+          "other": ["Kein Setup ist klar besser oder günstiger. Die Tabelle zeigt, was eine klare Antwort braucht."]
         }
       ]
     ],
@@ -482,7 +482,9 @@
     ],
     "ui.bench.confirm": ["Hinzufügen"],
     "ui.bench.cut": [
-      "Nur ein Teil ist zu sehen, weil die Datei zu lang ist. Die ganze Datei liegt im Ordner des Versuchs."
+      "Nur ein Teil ist zu sehen, weil die Datei zu lang ist. Die ganze Datei liegt in ",
+      ["folder"],
+      "."
     ],
     "ui.bench.empty": ["Noch keine Bench-Läufe. Dieser Befehl startet eine Suite:"],
     "ui.bench.extra": [
@@ -597,8 +599,8 @@
         "part",
         "select",
         {
-          "equal": ["Die besten sind gleich"],
-          "unknown": ["Mehr Aufgaben würden es entscheiden"],
+          "none": ["Kein einzelnes bestes"],
+          "unknown": ["Mehr Versuche allein entscheiden es nicht"],
           "priced": [
             "Mindestens ",
             ["tries", "plural", { "one": ["#", " Versuch"], "other": ["#", " Versuche"] }],
@@ -755,7 +757,7 @@
           "capped": ["Token-Limit erreicht"],
           "timed_out": ["Zeitlimit erreicht"],
           "crashed": ["Abgestürzt"],
-          "limit": ["Nutzungslimit erreicht"],
+          "limit": ["Nutzungslimit oder abgemeldet"],
           "other": ["Bench-Fehler"]
         }
       ]
@@ -936,7 +938,7 @@
         "uncounted",
         "select",
         {
-          "limit": ["Nicht gezählt: Das Nutzungslimit des Kontos hat ihn gestoppt."],
+          "limit": ["Nicht gezählt: Sein Agent war am Nutzungslimit oder abgemeldet."],
           "contaminated": ["Nicht gezählt: Der Worker kann die Antwort gelesen haben."],
           "other": ["Nicht gezählt: Der Bench selbst ist fehlgeschlagen."]
         }
@@ -1123,6 +1125,7 @@
           "title": ["Titel"],
           "checks": ["Checks"],
           "merge": ["Merge-Status"],
+          "work_mode": ["Arbeitsmodus"],
           "note": ["Hinweis"],
           "merged": ["Gemergt"],
           "time": ["Zeit"],
@@ -1836,7 +1839,6 @@
           "start": ["Watcher starten"],
           "poll": ["Jetzt abfragen"],
           "apply": ["Korrektur anwenden"],
-          "resume": ["Repository fortsetzen"],
           "cap": ["Limit verdoppeln"],
           "other": [["label"]]
         }
@@ -2257,7 +2259,7 @@
           "overlap": ["Ändert Dateien, die ein laufender Worker ändert"],
           "red_branch": ["Wartet auf einen roten Standardzweig"],
           "rate_limit": ["GitHub-Ratenlimit"],
-          "paused": ["Pausiert"],
+          "paused": ["Vom Arbeitsmodus gehalten"],
           "conflict_follow_up": ["Eine Konflikt-Nacharbeit läuft"],
           "machine": ["Speicher, Prozessor, Last oder Platte der Maschine"],
           "usage": ["Nutzungsspielraum"],
@@ -3453,6 +3455,7 @@
     ],
     "ui.score.open": ["Bewerten"],
     "ui.score.session": ["Sitzung"],
+    "ui.score.unreadable": ["Nicht bewertbar, weil das Transkript nicht lesbar ist: ", ["jobs"]],
     "ui.settings.all": [
       "Jede Einstellung aus CedarLooms Konfigurationsschema, die die gewählte Konfiguration enthalten darf, mit ihrem Wert dort, der Konfiguration, die sie bestimmt, und ihrem Standard. Speichern führt cedarloom config set in dieser Konfiguration aus, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; Entfernen löscht den Schlüssel dort. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Die Beschreibungen stammen von cedarloom, auf Englisch."
     ],
@@ -3689,18 +3692,7 @@
     "ui.settings.unavailable": [
       "Die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository: Wählen Sie eines mit Klon."
     ],
-    "ui.shortcuts.command": [
-      [
-        "command",
-        "select",
-        { "poll": ["Jetzt abfragen"], "pause": ["Pausieren"], "resume": ["Fortsetzen"], "other": [["command"]] }
-      ]
-    ],
-    "ui.shortcuts.command-repo": [
-      ["command", "select", { "pause": ["Pausieren"], "resume": ["Fortsetzen"], "other": [["command"]] }],
-      " ",
-      ["repo"]
-    ],
+    "ui.shortcuts.command": [["command", "select", { "poll": ["Jetzt abfragen"], "other": [["command"]] }]],
     "ui.shortcuts.list": ["Worker, Koordinatoren und geplante Läufe"],
     "ui.shortcuts.local": ["Die Schaltflächen auf dieser Seite ändern nur den Watcher auf diesem Rechner."],
     "ui.shortcuts.logs": ["Letzte Protokollzeilen"],
@@ -3709,7 +3701,6 @@
     "ui.shortcuts.open-report": ["Nutzungsbericht öffnen"],
     "ui.shortcuts.report": ["Nutzungsbericht"],
     "ui.shortcuts.repos": ["Beobachtete Repositorys"],
-    "ui.shortcuts.state": [["paused", "select", { "true": ["Pausiert"], "other": ["Aktiv"] }]],
     "ui.shortcuts.watcher": ["Watcher"],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
     "ui.sidebar.link": [
@@ -4054,7 +4045,7 @@
         {
           "running": ["Läuft"],
           "starting": ["Startet"],
-          "paused": ["Pausiert"],
+          "watching": ["Beobachtet nur"],
           "failing": ["Prüfungen scheitern"],
           "stale": ["Abfrage überfällig"],
           "crashed": ["Abgestürzt"],
@@ -4245,6 +4236,11 @@
     "ui.triggers.modal.project-hint": [
       "Die Projektebene schränkt bestehende Auslöser nur ein oder schaltet sie aus. Weggelassene Felder behalten ihre bisherige Projektüberschreibung."
     ],
+    "ui.triggers.mode": [
+      "Aus im Arbeitsmodus ",
+      ["mode", "select", { "off": ["Aus"], "watch": ["Beobachten"], "fix": ["Reparieren"], "other": ["Bauen"] }],
+      " des Repositorys"
+    ],
     "ui.triggers.models.add": ["Kandidat hinzufügen"],
     "ui.triggers.narrow-time": ["Eine spätere oder seltenere Zeit wählen"],
     "ui.triggers.preview.clone": [
@@ -4393,7 +4389,7 @@
     "ui.usage.share": [["shows", "select", { "left": [["pct"], " % frei"], "other": [["pct"], " % belegt"] }]],
     "ui.usage.shows": [["shows", "select", { "left": ["% frei"], "other": ["% belegt"] }]],
     "ui.usage.since": [
-      "Das Diagramm enthält die Messwerte, die diese App gelesen hat, während Home oder Health offen war."
+      "Das Diagramm enthält die Messwerte, die der Watcher während seiner Laufzeit etwa alle zehn Minuten gelesen hat."
     ],
     "ui.usage.stop": ["Neue Arbeit stoppt bei ", ["line"]],
     "ui.usage.stop-tip": [
@@ -4478,6 +4474,33 @@
           "other": [["work"]]
         }
       ]
+    ],
+    "ui.work-mode": [
+      ["mode", "select", { "off": ["Aus"], "watch": ["Beobachten"], "fix": ["Reparieren"], "other": ["Bauen"] }]
+    ],
+    "ui.work-mode.button": [
+      ["mode", "select", { "off": ["Aus"], "watch": ["Beobachten"], "fix": ["Reparieren"], "other": ["Bauen"] }],
+      ": Arbeitsmodus von ",
+      ["repo"]
+    ],
+    "ui.work-mode.does": [
+      [
+        "mode",
+        "select",
+        {
+          "off": ["Tut dort nichts; es verlässt diese Liste, bis cedarloom mode einen anderen Modus setzt"],
+          "watch": ["Zeigt es, startet und mergt nichts"],
+          "fix": ["Repariert offene Pull Requests, einen roten Standardbranch und Sicherheitswarnungen"],
+          "other": ["Baut auch neue Issues"]
+        }
+      ]
+    ],
+    "ui.work-mode.set": [
+      "Arbeitsmodus von ",
+      ["repo"],
+      " auf ",
+      ["mode", "select", { "off": ["Aus"], "watch": ["Beobachten"], "fix": ["Reparieren"], "other": ["Bauen"] }],
+      " setzen"
     ]
   }
 }

@@ -75,6 +75,11 @@ test('bench measures: the advice takes the clearly better setup, else the clearl
   // B is far cheaper but solves 6 of 8 where A solves all: too few tasks to call it, and too far below to take for its price.
   const doubt = [...each(A, all, 4), ...each(B, (i) => i < 6, 1)];
   assert.deepEqual([advice(doubt), advice(doubt, isB)], [['close', null, null, null, null, null], ['close', LB, null, null, null, null]]);
+  // Too few tasks to call it, but a setup that solved nothing is not one to keep.
+  const few = [...each(A, all, 4), ...each(B, no, 1)].filter((r) => Number(r.task.slice(1)) < 5);
+  assert.deepEqual(advice(few, isB), ['close', null, null, null, null, null]);
+  // A setup used today for some of its tasks alone is not the one in use.
+  assert.deepEqual(advice(cheaper, (r) => isB(r) && r.task === 't0')[0], 'use');
   assert.deepEqual([advice(each(A, all, 1))[0], advice([...each(A, no, 1), ...each(B, no, 1)])[0]], ['alone', 'unsolved']);
 });
 

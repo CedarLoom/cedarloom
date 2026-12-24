@@ -30,7 +30,7 @@ export const SetupMarks = ({ setup, advice }: { setup: Setup; advice: BenchShow[
 // What a clear answer would take, where more tries can give one.
 const moreText = ({ verdict, best, more }: Measure): string => {
   if (verdict !== 'close') return '';
-  if (best === null) return text('ui.bench.more', { part: 'equal', tries: 0, cost: '', time: '' });
+  if (best === null) return text('ui.bench.more', { part: 'none', tries: 0, cost: '', time: '' });
   if (more === null) return text('ui.bench.more', { part: 'unknown', tries: 0, cost: '', time: '' });
   const part = more.usd === null ? 'unpriced' : 'priced';
   return text('ui.bench.more', { part, tries: more.tries, cost: costText(more.usd), time: durationText(more.ms) });
@@ -102,18 +102,18 @@ export const MeasureTable = ({ show, nameOf }: { show: BenchShow; nameOf: (setup
   const { groups = [], measures = [] } = show.parts[0] ?? {};
   return (
     <Section title={text('ui.bench.section', { section: 'setups' })}>
-      <Table.ScrollContainer minWidth={320 + show.setups.length * 170}>
+      <Table.ScrollContainer minWidth={384 + show.setups.length * 210}>
         <Table className="bench-table">
           <Table.Thead>
             <Table.Tr>
-              <Table.Th>{text('ui.bench.head', { column: 'measure' })}</Table.Th>
+              <Table.Th w="10rem">{text('ui.bench.head', { column: 'measure' })}</Table.Th>
               {show.setups.map((setup) => (
                 <Table.Th key={setup.setup}>
                   {nameOf(setup.setup)}
                   <SetupMarks setup={setup} advice={show.advice} />
                 </Table.Th>
               ))}
-              <Table.Th w="15rem">{text('ui.bench.head', { column: 'verdict' })}</Table.Th>
+              <Table.Th w="14rem">{text('ui.bench.head', { column: 'verdict' })}</Table.Th>
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>

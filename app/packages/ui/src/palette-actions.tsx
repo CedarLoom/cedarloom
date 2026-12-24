@@ -8,6 +8,7 @@ import {
   settingFields,
   settingRefusal,
   type WatcherRuns,
+  WorkMode,
 } from '@cedarloom/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
@@ -88,9 +89,9 @@ const watcherActions = (client: Api, doctor: () => void): PaletteCommand[] => [
   },
 ];
 
-const repoAction = (client: Api, watched: WatchedRepos, repo: string, command: 'pause' | 'resume'): PaletteCommand => ({
-  id: `action:${command}:${repo}`,
-  label: text('ui.shortcuts.command-repo', { command, repo }),
+const repoAction = (client: Api, watched: WatchedRepos, repo: string, mode: WorkMode): PaletteCommand => ({
+  id: `action:mode:${mode}:${repo}`,
+  label: text('ui.work-mode.set', { mode, repo }),
   group: groupOf('repos'),
   kind: 'action',
   icon: <FolderGit2 size={16} aria-hidden />,
@@ -98,7 +99,7 @@ const repoAction = (client: Api, watched: WatchedRepos, repo: string, command: '
     ask: null,
     run: async (): Promise<Outcome> => {
       const outcome = await outcomeOf(
-        () => client.POST(`/api/watcher/${command}`, { body: { repo } }),
+        () => client.POST('/api/watcher/mode', { body: { repo, workMode: mode } }),
         ({ output }) => output,
       );
       if ('shown' in outcome) watched.refresh();
@@ -107,14 +108,14 @@ const repoAction = (client: Api, watched: WatchedRepos, repo: string, command: '
   },
 });
 
-// Pause or Resume of each repository the watcher polls, and its inverse while the list is unsure; the list is read again after a change.
+// Each mode a repository the watcher polls is not in, and also the listed one while the list is unsure; the list is read again after a change.
 const repoActions = (client: Api, watched: WatchedRepos): PaletteCommand[] => {
   const uncertain = unsureRepos(watched);
-  return (dataOf(watched.answered)?.repos ?? []).flatMap(({ repo, paused }) => {
-    const primary = paused ? 'resume' : 'pause';
-    const commands = uncertain ? ([primary, paused ? 'pause' : 'resume'] as const) : ([primary] as const);
-    return commands.map((command) => repoAction(client, watched, repo, command));
-  });
+  return (dataOf(watched.answered)?.repos ?? []).flatMap(({ repo, workMode }) =>
+    WorkMode.options
+      .filter((other) => uncertain || other !== workMode)
+      .map((other) => repoAction(client, watched, repo, other)),
+  );
 };
 
 // The switch of each feature to its other state in the first scope that may make it, as the feature's notice offers it,

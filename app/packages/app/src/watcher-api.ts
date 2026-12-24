@@ -60,7 +60,7 @@ import { kaizenRoutes, proposalRoutes } from './kaizen-api.ts';
 const shown = ({ repos, findings }: WatchedClones): WatchedRepos => ({
   repos: repos.map((entry) => ({
     repo: entry.repo,
-    paused: entry.workMode === 'watch',
+    workMode: entry.workMode,
     clone: changeRoots([entry], rootOf)[0]?.root ?? null,
   })),
   findings,
@@ -75,8 +75,8 @@ const maxAgeOf = (header: string | undefined): number | undefined => {
 // GET /api/watcher, /api/watcher/logs, /api/watcher/list and /api/watcher/repos: the watcher's status, its last log lines,
 // its workers and its repositories, each read on its own; the repositories wait for a fresh read when the last one is older
 // than the request's Cache-Control: max-age. GET /api/needs-owner: the needs-owner pull requests of owners.
-// POST /api/watcher/poll, /api/watcher/pause and /api/watcher/resume: the commands that change only the local watcher; a
-// pause or resume answers once the repositories are read anew. POST /api/watcher/cap: sets the usage caps of a task's jobs.
+// POST /api/watcher/poll and /api/watcher/mode: the commands that change only the local watcher; a change of mode answers
+// once the repositories are read anew. POST /api/watcher/cap: sets the usage caps of a task's jobs.
 const shortcutRoutes = (
   app: FastifyInstance,
   { exec, now, version }: Machine,
@@ -109,18 +109,13 @@ const shortcutRoutes = (
   routes.post('/api/watcher/poll', read(BODIES.output), async (_req, reply) =>
     output(reply, await watcherCommand(exec, ['poll'])),
   );
-  const repo = { schema: { body: BODIES.repo, response: { 200: BODIES.output, ...ERRORS } } };
-  for (const [command, mode] of [
-    ['pause', 'watch'],
-    ['resume', 'build'],
-  ] as const) {
-    routes.post(`/api/watcher/${command}`, repo, async ({ body }, reply) => {
-      const done = await watcherCommand(exec, ['mode', body.repo, mode]);
-      // The repositories in memory hold the state before the change; the next GET answers with the new one.
-      if (done.ok) await repos.renew(controls.log);
-      return output(reply, done);
-    });
-  }
+  const mode = { schema: { body: BODIES.mode, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/watcher/mode', mode, async ({ body }, reply) => {
+    const done = await watcherCommand(exec, ['mode', body.repo, body.workMode]);
+    // The repositories in memory hold the mode before the change; the next GET answers with the new one.
+    if (done.ok) await repos.renew(controls.log);
+    return output(reply, done);
+  });
   // A new cap lets a task's jobs spend more usage: only a checked task and value reach the command line.
   const cap = { schema: { body: BODIES.cap, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/watcher/cap', cap, async ({ body }, reply) => output(reply, await capTask(exec, body)));
@@ -252,7 +247,7 @@ const pullRoutes = (app: FastifyInstance, { exec, now, version }: Machine): Reme
  * a try below it, /api/bench/suites and /api/bench/candidate: the reads of the cedarloom command and gh.
  * The config, todo, status, repos, overview, pulls, projects, setup, cost and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer and start a fresh read at most once a minute.
- * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
+ * POST /api/watcher/poll, /api/watcher/mode and /api/queue/move: the commands that change only the local
  * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/bench/plan and
  * /api/bench/run: plan and start a bench run of picked tasks and configurations. POST stop, again and rescore below /api/bench/runs/<run>: stop a
  * running one, run it once more and grade its tries again. POST /api/score: grades the due

@@ -70,6 +70,18 @@
   display: block;
 }
 
+.bench-value > small,
+.bench-cell > small {
+  line-height: 1.4;
+}
+
+/* The name and the line below stay one line each, also once the first try names the task. */
+.bench-task > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .bench-value > small {
   min-height: 1.4em;
   color: var(--cl-ink-2);
@@ -122,7 +134,7 @@
 .bench-cell {
   display: flex;
   flex-direction: column;
-  min-height: 3.25rem;
+  min-height: 4.75rem;
   padding: var(--cl-space-2xs) var(--cl-space-xs);
   border: 1px solid var(--cl-line);
   border-radius: var(--cl-radius-sm);

@@ -315,7 +315,9 @@
           "again": [
             "Run the same tasks and setups again as a new run, ",
             ["tries", "plural", { "one": ["#", " try"], "other": ["#", " tries"] }],
-            "? This spends usage: this run took ",
+            "? This spends usage: ",
+            ["done", "plural", { "one": ["#", " try"], "other": ["#", " tries"] }],
+            " of this run took ",
             ["tokens"],
             " tokens, ",
             ["cost"],
@@ -324,7 +326,7 @@
             "."
           ],
           "other": [
-            "Let the judge score the tries of this run again? This spends usage, and new scores replace the old ones."
+            "Score this run again? Only kept tries without a score, or whose checks, review or judge changed since, are graded, and their new scores replace the old ones. This can spend usage."
           ]
         }
       ]
@@ -333,11 +335,7 @@
       [
         "kind",
         "select",
-        {
-          "stop": ["Stopped."],
-          "again": ["Started. The new run shows in the list of runs."],
-          "other": ["Started. New scores show here as they come."]
-        }
+        { "stop": ["Stopping…"], "again": ["Started, see all runs."], "other": ["Started, scores show at the end."] }
       ]
     ],
     "ui.bench.add": ["Add to bench"],
@@ -412,9 +410,7 @@
           ],
           "alone_none": ["Fewer than two setups have tries that count."],
           "unsolved_none": ["Keep what you have: these tasks show no difference between the setups."],
-          "other": [
-            "Keep what you have: no setup is clearly better or cheaper. The table shows what a clear answer needs."
-          ]
+          "other": ["No setup is clearly better or cheaper. The table shows what a clear answer needs."]
         }
       ]
     ],
@@ -463,7 +459,7 @@
       ]
     ],
     "ui.bench.confirm": ["Add"],
-    "ui.bench.cut": ["Only a part is shown, as the file is too long. The whole file is in the folder of the try."],
+    "ui.bench.cut": ["Only a part is shown, as the file is too long. The whole file is in ", ["folder"], "."],
     "ui.bench.empty": ["No bench runs yet. This command runs a suite:"],
     "ui.bench.extra": [
       [
@@ -577,8 +573,8 @@
         "part",
         "select",
         {
-          "equal": ["The best ones are equal"],
-          "unknown": ["More tasks would decide it"],
+          "none": ["No single best one"],
+          "unknown": ["More tries alone would not decide it"],
           "priced": [
             "At least ",
             ["tries", "plural", { "one": ["#", " more try"], "other": ["#", " more tries"] }],
@@ -713,7 +709,7 @@
           "capped": ["Token cap reached"],
           "timed_out": ["Time limit reached"],
           "crashed": ["Crashed"],
-          "limit": ["Usage limit reached"],
+          "limit": ["Usage limit or signed out"],
           "other": ["Bench failed"]
         }
       ]
@@ -890,7 +886,7 @@
         "uncounted",
         "select",
         {
-          "limit": ["Not counted: the usage limit of the account stopped it."],
+          "limit": ["Not counted: its agent reached the usage limit or was signed out."],
           "contaminated": ["Not counted: the worker may have read the answer."],
           "other": ["Not counted: the bench itself failed."]
         }
@@ -1057,6 +1053,7 @@
           "checks": ["Checks"],
           "merge": ["Merge state"],
           "note": ["Note"],
+          "work_mode": ["Work mode"],
           "merged": ["Merged"],
           "time": ["Time"],
           "position": ["Position"],
@@ -1734,7 +1731,6 @@
           "start": ["Start watcher"],
           "poll": ["Poll now"],
           "apply": ["Apply fix"],
-          "resume": ["Resume repository"],
           "cap": ["Double cap"],
           "other": [["label"]]
         }
@@ -2130,7 +2126,7 @@
           "overlap": ["Changes files a running worker changes"],
           "red_branch": ["Waits for a red default branch"],
           "rate_limit": ["GitHub rate limit"],
-          "paused": ["Paused"],
+          "paused": ["Held by the work mode"],
           "conflict_follow_up": ["A conflict follow-up runs"],
           "machine": ["Machine memory, processor, load or disk"],
           "usage": ["Usage room"],
@@ -3235,6 +3231,7 @@
     ],
     "ui.score.open": ["Score"],
     "ui.score.session": ["session"],
+    "ui.score.unreadable": ["Cannot be scored, as the transcript cannot be read: ", ["jobs"]],
     "ui.settings.all": [
       "Every setting of CedarLoom's config schema that the config you pick may hold, with its value there, the config that decides it and its default. Save runs cedarloom config set in that config, which checks the result and keeps the file before it as a .bak file; Remove deletes the key there. A change that affects security or merging asks first. The descriptions come from cedarloom, in English."
     ],
@@ -3462,14 +3459,7 @@
       ]
     ],
     "ui.settings.unavailable": ["The local and project configs belong to a watched repository: pick one with a clone."],
-    "ui.shortcuts.command": [
-      ["command", "select", { "poll": ["Poll now"], "pause": ["Pause"], "resume": ["Resume"], "other": [["command"]] }]
-    ],
-    "ui.shortcuts.command-repo": [
-      ["command", "select", { "pause": ["Pause"], "resume": ["Resume"], "other": [["command"]] }],
-      " ",
-      ["repo"]
-    ],
+    "ui.shortcuts.command": [["command", "select", { "poll": ["Poll now"], "other": [["command"]] }]],
     "ui.shortcuts.list": ["Workers, coordinators and scheduled runs"],
     "ui.shortcuts.local": ["The buttons on this page change only the watcher on this machine."],
     "ui.shortcuts.logs": ["Last log lines"],
@@ -3478,7 +3468,6 @@
     "ui.shortcuts.open-report": ["Open the usage report"],
     "ui.shortcuts.report": ["Usage report"],
     "ui.shortcuts.repos": ["Watched repositories"],
-    "ui.shortcuts.state": [["paused", "select", { "true": ["Paused"], "other": ["Active"] }]],
     "ui.shortcuts.watcher": ["Watcher"],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.sidebar.link": [
@@ -3810,7 +3799,7 @@
         {
           "running": ["Running"],
           "starting": ["Starting"],
-          "paused": ["Paused"],
+          "watching": ["Watch only"],
           "failing": ["Checks failing"],
           "stale": ["Poll overdue"],
           "crashed": ["Crashed"],
@@ -4000,6 +3989,10 @@
     "ui.triggers.modal.project-hint": [
       "Project scope only narrows or disables an existing trigger. Omitted fields keep their current project override."
     ],
+    "ui.triggers.mode": [
+      "Off in the repository's work mode ",
+      ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]
+    ],
     "ui.triggers.models.add": ["Add a candidate"],
     "ui.triggers.narrow-time": ["Name a later or rarer time"],
     "ui.triggers.preview.clone": ["Pick a watched repository clone to see what this trigger would match."],
@@ -4135,7 +4128,7 @@
     "ui.usage.series": [["agent"], " account ", ["account"]],
     "ui.usage.share": [["shows", "select", { "left": [["pct"], "% left"], "other": [["pct"], "% used"] }]],
     "ui.usage.shows": [["shows", "select", { "left": ["% left"], "other": ["% used"] }]],
-    "ui.usage.since": ["The chart holds the readings this app took while Home or Health was open."],
+    "ui.usage.since": ["The chart holds the readings the watcher took while it ran, about every ten minutes."],
     "ui.usage.stop": ["New work stops at ", ["line"]],
     "ui.usage.stop-tip": [
       "From ",
@@ -4217,6 +4210,30 @@
           "other": [["work"]]
         }
       ]
+    ],
+    "ui.work-mode": [["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]],
+    "ui.work-mode.button": [
+      ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }],
+      ": work mode of ",
+      ["repo"]
+    ],
+    "ui.work-mode.does": [
+      [
+        "mode",
+        "select",
+        {
+          "off": ["Does nothing there; it leaves this list until cedarloom mode sets another mode"],
+          "watch": ["Shows it, starts and merges nothing"],
+          "fix": ["Fixes open pull requests, a red default branch and security alerts"],
+          "other": ["Builds new issues too"]
+        }
+      ]
+    ],
+    "ui.work-mode.set": [
+      "Set the work mode of ",
+      ["repo"],
+      " to ",
+      ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]
     ]
   }
 }

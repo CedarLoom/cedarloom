@@ -44,7 +44,7 @@ export const AdviceBox = ({ show, nameOf }: { show: BenchShow; nameOf: (setup: s
       </Title>
       <Text>{whyText(show, nameOf)}</Text>
       {/* The line stays when the run ends, so nothing below moves. */}
-      <Text size="sm" c="dimmed" mih="1.25rem">
+      <Text size="sm" c="dimmed" mih="1.5rem">
         {show.run.state === 'running' && text('ui.bench.advice.running')}
       </Text>
     </Paper>

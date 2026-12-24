@@ -31,7 +31,7 @@ const merged = (issue, pr, opened, at) => ({ event: 'closed', at, repo: REPO, is
 const { home, cli: inHome } = setup(JSON.stringify({
   features: { bench: true, judge: true, kaizen: true },
   accounts: { claude: 'pool/acc' },
-  watch: { repos: { [REPO]: {} } },
+  watch: { repos: { [REPO]: { workMode: 'build' } } },
   flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/implement-review' } } },
 }));
 const clone = join(home, 'widget');
@@ -212,6 +212,7 @@ const DOCUMENTS = [
   ['report', () => ['report', '--json', '--since', '7d']],
   ['doctor', () => ['doctor', '--json'], 1],
   ['usage', () => ['usage', '--json']],
+  ['usage-since', () => ['usage', '--json', '--since', '24h']],
   ['accounts', () => ['accounts', '--json']],
   ['status', () => ['status', '--json'], 1],
   ['resources', () => ['resources', '--json']],

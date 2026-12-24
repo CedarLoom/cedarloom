@@ -19,7 +19,9 @@ function bench(args: string[]): Bench {
     scan(args.slice(2), { suite: plain, scope: plain, ...(sub === 'add' ? { 'dry-run': {}, json: {} } : {}) }, `bench ${sub}: not an argument here`);
     return { name: 'bench', args };
   }
-  if ((sub === 'init' || sub === 'clean' || sub === 'stop') && args.length === 1) return { name: 'bench', args };
+  if (sub === 'stop' && issue !== undefined && !/^\d{17}$/.test(issue)) throw new Usage(`not a bench run as cedarloom bench runs lists it: ${issue}`);
+  if (sub === 'stop') return only({}, 1, 'bench stop: not an argument here; bench stop [<run>]');
+  if ((sub === 'init' || sub === 'clean') && args.length === 1) return { name: 'bench', args };
   if (sub === 'list' || sub === 'runs') return only({ json: {} });
   if (sub === 'show') {
     if (!issue || !/^\d{17}$/.test(issue)) throw new Usage(`not a bench run as cedarloom bench runs lists it: ${issue ?? '(none)'}`);
@@ -30,7 +32,7 @@ function bench(args: string[]): Bench {
   if (sub === 'screen') return only({}, 1, 'bench screen: not an argument here; bench screen [<suite name or file>]');
   if (sub === 'promote') return only({ json: {} }, 1, 'bench promote: not an argument here; bench promote [<suite name or file>] [--json]');
   if (sub === 'report') return only({ since: plain, latest: {} }, 1, 'bench report: not an argument here; bench report [<suite>] [--since <number>m|h|d or a date] [--latest]');
-  if (sub !== 'run') throw new Usage('bench init, bench run [<suite>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade <grade>] [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <id>] [--review <agent>:<model>[:<effort>]] [--set <key>=<JSON>]... [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run [--json]], bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], bench remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list [--json], bench suggest [--repo <owner/repo>] [--pick <n>], bench rescore [<suite>] [--missing] [--scorer checks|findings|judge], bench runs [--json], bench show <run> [<try>] [--json], bench stop, bench screen [<suite name or file>], bench promote [<suite name or file>] [--json], bench clean or bench report [<suite>] [--since <t>]');
+  if (sub !== 'run') throw new Usage('bench init, bench run [<suite>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade <grade>] [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <id>] [--review <agent>:<model>[:<effort>]] [--set <key>=<JSON>]... [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run [--json]], bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], bench remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list [--json], bench suggest [--repo <owner/repo>] [--pick <n>], bench run --again <run> [--dry-run [--json]], bench rescore [<suite> | --run <run>] [--missing] [--scorer checks|findings|judge], bench runs [--json], bench show <run> [<try>] [--json], bench stop [<run>], bench screen [<suite name or file>], bench promote [<suite name or file>] [--json], bench clean or bench report [<suite>] [--since <t>]');
   // --task, --config and --set repeat; every other option once.
   const many = { value: 'plain', multiple: true } as const;
   const s = scan(rest, { task: many, config: many, set: many, review: plain, again: plain, split: plain, risk: plain, compare: plain, grade: plain, effort: plain, mode: plain, flow: plain, k: plain, 'dry-run': {}, json: {} },
@@ -85,7 +87,7 @@ export default command({
   bench show <run> [<try>] [--json]
                                    one bench run: each configuration's measures with their likely range, the best of each, and its
                                    tries; with a try: its setup, score, checks, findings, changes and log
-  bench stop                       stop the running bench run; its finished tries stay
+  bench stop [<run>]               stop the running bench run, with a run only that one; its finished tries stay
   bench clean                      remove the kept trials (bench.retainTrials) last written more than 14 days ago
   bench report [<suite>] [--since <t>] [--latest]
                                    each configuration's quality, reliability, stability, time, cost, independence and scope in

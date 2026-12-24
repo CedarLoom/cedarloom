@@ -61,7 +61,7 @@ const benchRunAnswers = () => {
     'GET /api/features': () => [200, featuresOf(true, 'user')],
     'GET /api/watcher/repos': () => [
       200,
-      { repos: [{ repo: 'acme/site', paused: false, clone: '/home/me/src/site' }], findings: [] },
+      { repos: [{ repo: 'acme/site', workMode: 'build', clone: '/home/me/src/site' }], findings: [] },
     ],
     'GET /api/bench/suites': () => [200, { suites, findings: [] }],
     'GET /api/flows': () => [200, recordedRead('flow-list.json')],
@@ -158,7 +158,7 @@ test('a try says why it does not count, and that its files were deleted', async 
   await viewWith(page, { ...showAnswers(), [`GET ${RUN_API}/tries/1`]: () => [200, lost] }, `${RUN}/1`);
   const panel = page.getByRole('main');
   await expect(
-    panel.getByText('Not counted: the usage limit of the account stopped it. usage limit reached'),
+    panel.getByText('Not counted: its agent reached the usage limit or was signed out. usage limit reached'),
   ).toBeVisible();
   await expect(panel.getByText('The files of this try were deleted', { exact: false })).toBeVisible();
   await accessible(page);
@@ -268,7 +268,7 @@ test('an ended run runs again or is scored again once confirmed, and shows besid
   await panel.getByRole('button', { name: 'Run again' }).click();
   await expect(page.getByRole('dialog')).toContainText('36 tries');
   await page.getByRole('dialog').getByRole('button', { name: 'Run again' }).click();
-  await expect(panel.getByText('Started. The new run shows in the list of runs.')).toBeVisible();
+  await expect(panel.getByText('Started, see all runs.')).toBeVisible();
   await panel.getByRole('button', { name: 'Score again' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Score again' }).click();
   await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
