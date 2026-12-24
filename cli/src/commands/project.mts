@@ -9,7 +9,7 @@ import { configIn, configsOf, type Resolved, repoConfigOf, resolving } from '../
 import { readPolledPulls } from '../polled-pulls.mts';
 import { cedarloomFile, refuseUndiscovered, watchedRepos } from '../repositories.mts';
 import { reads, storedEach, takeStored } from '../stored.mts';
-import { ago, table } from '../table.mts';
+import { table } from '../table.mts';
 import { userDoc } from '../user-config.mts';
 import { isObject, same, warn } from '../values.mts';
 
@@ -68,13 +68,13 @@ async function projects(json: boolean) {
   });
   if (json) return console.log(JSON.stringify({ projects: found, reads: reads() }, null, 2));
   if (!found.length) return console.log('no watched repositories on GitHub');
-  const rows = found.map((p) => [p.repo, p.checks?.toLowerCase() ?? '-', String(p.openIssues), p.release?.tag ?? '-', String(p.unreleased ?? '-'), p.latestMerged ? `${ago(p.latestMerged.merged)} ago` : '-']);
-  console.log(table(['REPOSITORY', 'CHECKS', 'ISSUES', 'RELEASE', 'SINCE', 'MERGED'], rows, 0));
+  const rows = found.map((p) => [p.repo, p.checks?.toLowerCase() ?? '-', p.release?.tag ?? '-', String(p.unreleased ?? '-')]);
+  console.log(table(['REPOSITORY', 'CHECKS', 'RELEASE', 'SINCE'], rows, 0));
 }
 
 export default command({
   help: { order: 225, text: `  ${USAGE}   one watched repository's work mode, limits and flow settings, each with the config layer it comes from; without one, each
-                                   watched repository's checks, open issues, latest release, commits since and latest merge on GitHub` },
+                                   watched repository's checks, latest release and commits since on GitHub` },
   parse(args) {
     const flags = scan(args, { json: {} }, USAGE, { max: 1 });
     const [repo] = flags.positionals;

@@ -365,9 +365,9 @@ describe('the projects read', () => {
   it('gives what cedarloom project read of each repository with the state of its clone, and a warning when it did not read all', async () => {
     const { exec } = fake({ [PROJECTS]: printed(recorded('project-list.json'), 1) });
     const read = await projectStates(exec, new Map([['acme/docs', dirtyClone]]));
-    expect(read.ok && read.value.projects.map(({ repo, openIssues, clone }) => [repo, openIssues, clone])).toEqual([
-      ['acme/docs', 12, { branch: 'feature', behind: 2, ahead: 1, dirty: true }],
-      ['acme/site', 3, null],
+    expect(read.ok && read.value.projects.map(({ repo, unreleased, clone }) => [repo, unreleased, clone])).toEqual([
+      ['acme/docs', 3, { branch: 'feature', behind: 2, ahead: 1, dirty: true }],
+      ['acme/site', null, null],
     ]);
     expect(read.ok && read.value.findings).toEqual([
       { code: 'command.partial', severity: 'warning', params: { command: PROJECTS, exitCode: 1 } },

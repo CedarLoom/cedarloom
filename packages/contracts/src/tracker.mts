@@ -309,11 +309,11 @@ export type OpenPullRequest = {
 
 // An open pull request with the paths of its first 100 files and its count of changed files.
 export type ListedPullRequest = OpenPullRequest & { files: { path: string }[]; changedFiles: number };
-// What a repository's page shows of it: its open issues, latest release with the commits since (null where its tag is not among the 10
-// newest), default branch with the state of its newest commit's checks, and the latest pull request merged into that branch among the 30 last updated.
+// What a repository's page shows of it: its latest release with the commits since (null where its tag is not among the 10
+// newest) and its default branch with the state of its newest commit's checks.
 export type ProjectFacts = {
-  openIssues: number; release: { tag: string; published: string | null; url: string } | null; unreleased: number | null;
-  defaultBranch: string | null; checks: CheckState; latestMerged: { number: number; title: string; author: string | null; merged: string; url: string } | null;
+  release: { tag: string; published: string | null; url: string } | null; unreleased: number | null;
+  defaultBranch: string | null; checks: CheckState;
 };
 // What pageReads asks of a repository: its newest open issues with each of labels, first of them, the issues and pull requests items, the issues each of
 // pulls closes, the comments of each of comments, and with facts its ProjectFacts and the text of its cedarloom.json.

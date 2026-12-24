@@ -33,8 +33,8 @@ test('cli: after a poll of the watcher, what a page of the app loads asks GitHub
   const page = {
     nameWithOwner: 'o/r', l0: none, l1: { nodes: [issue] }, i7: { title: 'Seven', state: 'OPEN', blocking: none },
     p1: { closingIssuesReferences: none, comments: none }, p2: { closingIssuesReferences: { nodes: [{ number: 6, repository: { nameWithOwner: 'o/r' }, blocking }] }, comments: { nodes: [{ author: { __typename: 'User', login: 'me' }, body: 'CedarLoom follow-up 1 of 6 at head' }] } },
-    open: { totalCount: 3 }, latestRelease: { tagName: 'v1.0.0', publishedAt: at, url: 'https://github.com/o/r/releases/tag/v1.0.0' }, defaultBranchRef: branch, refs: { nodes: [{ name: 'v1.0.0', compare: { aheadBy: 4 } }] },
-    merged: { nodes: [{ number: 3, title: 'Three', url: 'https://github.com/o/r/pull/3', mergedAt: at, baseRefName: 'main', author: { login: 'me' } }] }, file: null,
+    latestRelease: { tagName: 'v1.0.0', publishedAt: at, url: 'https://github.com/o/r/releases/tag/v1.0.0' }, defaultBranchRef: branch, refs: { nodes: [{ name: 'v1.0.0', compare: { aheadBy: 4 } }] },
+    file: null,
   };
   const merged = [{ number: 3, title: 'Three', url: 'https://github.com/o/r/pull/3', headRefName: 'b3', headRefOid: oid, isCrossRepository: false, labels: [], createdAt: at, closedAt: new Date().toISOString() }];
   const asked = { viewer: { login: 'me' }, repository: { nameWithOwner: 'o/r', viewerPermission: 'ADMIN', issueOrPullRequest: {
@@ -94,7 +94,7 @@ else if (/^(pr|issue) list|--paginate/.test(args)) say('[]');
   assert.deepEqual(json('pr').pullRequests.map((p: { number: number }) => p.number), [1, 2]);
   assert.deepEqual(json('watch', 'list').repos.map((r: { repo: string; merge: boolean }) => [r.repo, r.merge]), [['o/r', false]]);
   const { projects, reads } = json('project');
-  assert.deepEqual(projects.map((p: { openIssues: number; unreleased: number; checks: string }) => [p.openIssues, p.unreleased, p.checks]), [[3, 4, 'SUCCESS']]);
+  assert.deepEqual(projects.map((p: { unreleased: number; checks: string }) => [p.unreleased, p.checks]), [[4, 'SUCCESS']]);
   assert.deepEqual(reads.map((r: { repo: string }) => r.repo), ['o/r']);
   json('status');
   // A command that decides reads GitHub, however young the poll is.

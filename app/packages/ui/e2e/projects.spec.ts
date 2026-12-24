@@ -1,63 +1,51 @@
-import { expect, test } from '@playwright/test';
+import { ProjectSettings, SettingsRead, settingFields } from '@cedarloom/core';
+import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { target, viewLink, viewWith, accessibleInBoth } from './fixtures.ts';
-import { projectRelease, projectAnswers } from './view-fixtures.ts';
+import { accessibleInBoth, type Answers, fits, target, viewLink, viewWith } from './fixtures.ts';
+import {
+  agentsRead,
+  extensionFixture,
+  featuresOf,
+  projectAnswers,
+  projectRelease,
+  settingsRead,
+} from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
   target.url = served();
 });
 
-test('projects: each watched repository under its organization shows what the watcher and GitHub say of it and links its views', async ({
+test('projects: each repository shows its work mode, its one state and its open pull requests, and opens its page', async ({
   page,
 }) => {
   await viewWith(page, projectAnswers, '/projects');
   await expect(viewLink(page, 'Projects')).toHaveAttribute('aria-current', 'page');
   const acme = page.getByRole('region', { name: 'acme' });
   await expect(acme.getByRole('row')).toHaveCount(3);
-  const app = acme.getByRole('row', { name: /^app/ });
-  // Repository and clone, workers, pull requests (open, for you, ready), issues (open, ready), latest merged pull request,
-  // checks, release with its unreleased commits, tokens, clone state, links.
-  await expect(app.getByRole('cell')).toHaveText([
-    /^app.*main.*\/home\/sam\/src\/app$/s,
+  await expect(acme.getByRole('row', { name: /^app/ }).getByRole('cell')).toHaveText([
+    'app',
+    /^Build/,
+    'Main branch fails',
     '1',
-    '1',
-    '0',
-    '0',
-    '9',
-    '2',
-    /^#41 fix: keep the queue order\s*ada · /,
-    /\w/,
-    /^v1\.4\.0.*6/s,
-    '1.5M',
-    /2.*1.*fix\/queue/s,
-    /\w/,
   ]);
-  await expect(app.getByRole('link', { name: /^#41 / })).toHaveAttribute('href', 'https://github.com/acme/app/pull/41');
-  // The columns still fit the 1280 px viewport without a scroll bar.
-  expect(
-    await acme.getByRole('table').evaluate((table) => {
-      for (let box = table.parentElement; box !== null; box = box.parentElement) {
-        if (box.scrollWidth > box.clientWidth) return false;
-      }
-      return true;
-    }),
-  ).toBe(true);
-  await expect(app.getByRole('link', { name: 'v1.4.0' })).toHaveAttribute('href', projectRelease.url);
-  const named = (view: string, repo: string) => page.getByRole('link', { name: `${view} of ${repo}` });
-  await expect(named('History', 'acme/app')).toHaveAttribute('href', /^\/history\?repo=acme(%2F|\/)app$/);
-  await expect(named('Board', 'acme/app')).toHaveAttribute('href', /^\/board\?repo=acme(%2F|\/)app$/);
-  await expect(named('Pull requests', 'acme/app')).toHaveAttribute('href', /^\/pulls\?repo=acme(%2F|\/)app$/);
-  await expect(named('Tasks', 'acme/app')).toHaveAttribute('href', /^\/tasks\?repo=acme(%2F|\/)app$/);
-  await expect(named('Settings', 'acme/app')).toHaveAttribute('href', /^\/settings\?clone=acme(%2F|\/)app$/);
-  await expect(named('History', 'acme/site')).toHaveAttribute('href', /^\/history\?repo=acme(%2F|\/)site$/);
-  await expect(named('Settings', 'acme/site')).toHaveAttribute('href', '/settings');
-  // GitHub's read names no beta/docs: its issues, merged pull request, checks, release and clone stay a dash.
-  const docs = page.getByRole('region', { name: 'beta' }).getByRole('row', { name: /^docs/ }).getByRole('cell');
-  await Promise.all([5, 6, 7, 8, 9, 11].map((column) => expect(docs.nth(column)).toContainText('–')));
-  await page.getByRole('button', { name: /^acme/ }).click();
-  await expect(acme.getByRole('table')).toHaveCount(0);
+  await expect(acme.getByRole('row', { name: /^site/ }).getByRole('cell')).toHaveText([
+    'site',
+    /^Build/,
+    'Needs you: 1 step',
+    '0',
+  ]);
+  await expect(page.getByRole('region', { name: 'beta' }).getByRole('row', { name: /^docs/ })).toContainText(
+    'Nothing to do',
+  );
+  await expect(acme.getByRole('link', { name: 'Settings for all acme projects' })).toHaveAttribute(
+    'href',
+    '/projects/acme',
+  );
   await accessibleInBoth(page);
+  await acme.getByRole('link', { name: 'app', exact: true }).press('Enter');
+  await expect(page).toHaveURL(new URL('/projects/acme/app', target.url).href);
+  await expect(page.getByRole('heading', { name: 'acme/app', level: 2 })).toBeVisible();
 });
 
 test('projects: the menu of a row sets the work mode of its repository', async ({ page }) => {
@@ -120,3 +108,186 @@ test('projects: the mode a failed reread still shows as checked is sent when pic
       { repo: 'acme/app', workMode: 'build' },
     ]);
 });
+
+// acme is watched as a whole, with a limit for all its projects and one of acme/app alone, unless `reset`.
+const configOf = (reset: boolean) => ({
+  ...settingsRead,
+  values: {
+    ...settingsRead.values,
+    user: {
+      merge: false,
+      watch: {
+        owners: {
+          acme: { session: 'terminal', maxOpenPullRequests: 8, repos: { 'acme/app': reset ? {} : { maxWorkers: 3 } } },
+        },
+      },
+    },
+  },
+});
+const ENTRY = ['watch', 'owners', 'acme', 'repos', 'acme/app'];
+const site = ProjectSettings.parse(extensionFixture('project.json'));
+const projectOf = (reset: boolean) => ({
+  repo: 'acme/app',
+  settings: {
+    ...Object.fromEntries(
+      Object.entries(site.settings).map(([name, setting]) => [name, { ...setting, key: [...ENTRY, name] }]),
+    ),
+    session: { value: 'terminal', layer: 'user', key: [...ENTRY, 'session'] },
+    maxWorkers: { value: reset ? 2 : 3, layer: reset ? 'default' : 'user', key: [...ENTRY, 'maxWorkers'] },
+    maxOpenPullRequests: { value: 2, layer: 'default', key: [...ENTRY, 'maxOpenPullRequests'] },
+  },
+});
+
+// The answers of acme's pages, with each change `sent`.
+const pageAnswers = (): { answers: Answers; sent: unknown[] } => {
+  const sent: unknown[] = [];
+  let reset = false;
+  return {
+    sent,
+    answers: {
+      ...projectAnswers,
+      'GET /api/projects/settings': () => [200, projectOf(reset)],
+      'POST /api/projects/setting': (request) => {
+        sent.push(request.postDataJSON());
+        reset = true;
+        return [200, { saved: true }];
+      },
+      'GET /api/settings': () => [200, configOf(reset)],
+      'POST /api/settings': (request) => {
+        sent.push(request.postDataJSON());
+        return [200, configOf(reset)];
+      },
+      'GET /api/features': () => [200, featuresOf(false, 'default')],
+      'GET /api/agents': () => [200, agentsRead],
+    },
+  };
+};
+
+test('project: the overview counts what is open, opens each list and leads to History and Cost of the project', async ({
+  page,
+}) => {
+  await viewWith(page, pageAnswers().answers, '/projects/acme/app');
+  await expect(page.getByRole('link', { name: 'All projects' })).toBeFocused();
+  const main = page.getByRole('main');
+  await expect(main.getByRole('button', { name: /Needs you$/ })).toHaveText(/^0/);
+  await expect(main.getByRole('button', { name: /Running now$/ })).toHaveText(/^1/);
+  await expect(main.getByRole('button', { name: /In the queue$/ })).toHaveText(/^1/);
+  await expect(main.getByText('6 unreleased commits')).toBeVisible();
+  await expect(main.getByRole('link', { name: 'v1.4.0' })).toHaveAttribute('href', projectRelease.url);
+  await expect(main.getByRole('link', { name: 'History' })).toHaveAttribute(
+    'href',
+    /^\/history\?repo=acme(%2F|\/)app$/,
+  );
+  await expect(main.getByRole('link', { name: 'Cost' })).toHaveAttribute('href', /^\/cost\?repo=acme(%2F|\/)app$/);
+  await main.getByRole('button', { name: /In the queue$/ }).press('Enter');
+  await expect(main.getByText('Name the files')).toBeVisible();
+  await main.getByRole('button', { name: /Open pull requests$/ }).press('Enter');
+  await expect(main.getByText('Add the export')).toBeVisible();
+  await expect(main.getByText('Name the files')).toHaveCount(0);
+  await accessibleInBoth(page);
+});
+
+// The keys the page offers a change of, with every group open.
+const offered = async (page: Page): Promise<string[]> => {
+  const change = page.getByRole('main').getByRole('button', { name: /^Change \S/ });
+  await expect(change.first()).toBeVisible();
+  return change.evaluateAll((all) => all.map((one) => (one.getAttribute('aria-label') ?? '').slice('Change '.length)));
+};
+// The keys of the schema the scope may set, but models, which have cards of their own.
+const allowed = (scope: 'local' | 'project' | 'owner'): string[] =>
+  settingFields(SettingsRead.parse(configOf(false)), scope)
+    .filter(({ path }) => path[0] !== 'models')
+    // The project's page names a limit by the setting of the watch entry it narrows.
+    .map(({ path }) => path.join('.').replace(/^limits\.(maxWorkers|maxOpenPullRequests)$/, '$1'));
+// The keys of the entry at `path` in the user config, but what it watches: the local copy's folder and the repositories.
+const entryKeys = (path: readonly string[]): string[] =>
+  settingFields(SettingsRead.parse(configOf(false)), 'user').flatMap((field) =>
+    field.path.length === path.length + 1 &&
+    path.every((key, at) => field.path[at] === key) &&
+    field.path.at(-1) !== 'path'
+      ? [field.path.at(-1) ?? '']
+      : [],
+  );
+const openGroups = async (page: Page): Promise<void> => {
+  await page.getByRole('button', { name: /^Flows and triggers/ }).click();
+  await page.getByRole('button', { name: /^Models/ }).click();
+  await page.getByRole('button', { name: /^Features/ }).click();
+  await page.getByRole('button', { name: /^Everything else/ }).click();
+  await expect(page.getByRole('main').getByRole('group', { name: 'Review', exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('switch', { name: 'guard' })).toBeVisible();
+};
+
+test('project: the settings offer every setting the project may hold, each with where its value comes from', async ({
+  page,
+}) => {
+  const { answers, sent } = pageAnswers();
+  await viewWith(page, answers, '/projects/acme/app?tab=settings');
+  const main = page.getByRole('main');
+  const workers = main.getByRole('group', { name: 'maxWorkers', exact: true });
+  await expect(workers).toContainText('Set here, on this machine');
+  await expect(main.getByRole('group', { name: 'session', exact: true })).toContainText('From acme');
+  await expect(main.getByRole('group', { name: 'workMode', exact: true })).toContainText('Default');
+  await openGroups(page);
+  const here = new Set(await offered(page));
+  expect([...allowed('local'), ...entryKeys(ENTRY)].filter((key) => !here.has(key))).toEqual([]);
+  await accessibleInBoth(page);
+
+  await workers.getByRole('button', { name: 'Use the default: maxWorkers' }).press('Enter');
+  expect(sent).toEqual([]);
+  await workers.getByRole('button', { name: 'Make the change' }).press('Enter');
+  await expect(workers).toContainText('Default');
+  await expect(workers.getByRole('button', { name: 'Use the default: maxWorkers' })).toHaveCount(0);
+
+  await main.getByRole('radio', { name: /^In the repository/ }).check();
+  const merge = main.getByRole('group', { name: 'merge', exact: true });
+  const back = merge.getByRole('button', { name: 'Use my own setting: merge' });
+  await back.hover();
+  await expect(page.getByRole('tooltip')).toHaveText('Then Off applies. No data is deleted.');
+  const project = new Set(await offered(page));
+  expect(allowed('project').filter((key) => !project.has(key))).toEqual([]);
+  await back.press('Enter');
+  await expect(merge).toContainText('merging');
+  expect(sent).toHaveLength(1);
+  await merge.getByRole('button', { name: 'Make the change' }).press('Enter');
+  await expect(merge.getByRole('status')).toBeVisible();
+  expect(sent).toEqual([
+    { repo: 'acme/app', setting: 'maxWorkers', value: null },
+    { path: ['merge'], scope: 'project', value: null },
+  ]);
+});
+
+test('organization: the settings hold for all its projects', async ({ page }) => {
+  const { answers, sent } = pageAnswers();
+  await viewWith(page, answers, '/projects/acme');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: 'acme', level: 2 })).toBeVisible();
+  const pulls = main.getByRole('group', { name: 'maxOpenPullRequests', exact: true });
+  await expect(pulls).toContainText('Set here');
+  await openGroups(page);
+  const here = new Set(await offered(page));
+  expect([...allowed('owner'), ...entryKeys(['watch', 'owners', 'acme'])].filter((key) => !here.has(key))).toEqual([]);
+  await accessibleInBoth(page);
+  await pulls.getByRole('button', { name: 'Use the default: maxOpenPullRequests' }).click();
+  await pulls.getByRole('button', { name: 'Make the change' }).click();
+  await expect(pulls.getByRole('status')).toBeVisible();
+  expect(sent).toEqual([{ path: ['watch', 'owners', 'acme', 'maxOpenPullRequests'], scope: 'user', value: null }]);
+});
+
+for (const locale of ['en-US', 'de-DE']) {
+  test.describe(`the pages in ${locale}`, () => {
+    test.use({ locale });
+    for (const path of ['/projects', '/projects/acme/app', '/projects/acme/app?tab=settings', '/projects/acme']) {
+      test(`${path} fits a phone, a laptop and a wide screen`, async ({ page }) => {
+        await viewWith(page, pageAnswers().answers, path);
+        await expect(page.getByRole('main').getByText('acme').first()).toBeVisible();
+        await expect(page.getByRole('status')).toHaveCount(0);
+        await page.setViewportSize({ width: 360, height: 900 });
+        await fits(page);
+        await page.setViewportSize({ width: 1000, height: 900 });
+        await fits(page);
+        await page.setViewportSize({ width: 1600, height: 900 });
+        await fits(page);
+      });
+    }
+  });
+}

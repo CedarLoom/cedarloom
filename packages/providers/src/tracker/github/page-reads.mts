@@ -19,13 +19,11 @@ const nodesOf = ({ labels, items, pulls, comments }: PageAsk) =>
   labels.reduce((n, l) => n + l.first * (1 + 100 + 50), 0) + items.length * 50 + pulls.length * (20 + 20 * 50) + comments.length * 100 + 40;
 type PullNode = { closingIssuesReferences: Nodes<Blocks & { number: number; repository: { nameWithOwner: string } }>; comments?: Nodes<{ author: Actor | null; body: string }> };
 // The newest tags compared with the default branch's head hold the commits since the latest release's tag.
-const FACTS = 'open: issues(states: OPEN) { totalCount } latestRelease { tagName publishedAt url } defaultBranchRef { name target { ... on Commit { statusCheckRollup { state } } } } '
-  + 'merged: pullRequests(states: MERGED, first: 30, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number title url mergedAt baseRefName author { login } } } '
+const FACTS = 'latestRelease { tagName publishedAt url } defaultBranchRef { name target { ... on Commit { statusCheckRollup { state } } } } '
   + 'refs(refPrefix: "refs/tags/", first: 10, orderBy: { field: TAG_COMMIT_DATE, direction: DESC }) { nodes { name compare(headRef: "HEAD") { aheadBy } } }';
 type FactsNode = {
-  open: { totalCount: number }; latestRelease: { tagName: string; publishedAt: string | null; url: string } | null;
+  latestRelease: { tagName: string; publishedAt: string | null; url: string } | null;
   defaultBranchRef: { name: string; target: { statusCheckRollup?: { state: string } | null } | null } | null;
-  merged: Nodes<{ number: number; title: string; url: string; mergedAt: string; baseRefName: string; author: { login: string } | null }>;
   refs: Nodes<{ name: string; compare: { aheadBy: number } | null }>;
 };
 const FILE = 'file: object(expression: "HEAD:cedarloom.json") { ... on Blob { text isTruncated } }';
@@ -33,14 +31,11 @@ type FileNode = { file?: { text?: string | null; isTruncated?: boolean } | null 
 
 function factsOf(r: FactsNode): ProjectFacts {
   const { latestRelease: release, defaultBranchRef: branch } = r;
-  const latest = r.merged.nodes.filter((p) => p.baseRefName === branch?.name).toSorted((a, b) => b.mergedAt.localeCompare(a.mergedAt))[0];
   const checks: CheckState = branch?.target?.statusCheckRollup?.state ?? null;
   return {
-    openIssues: r.open.totalCount,
     release: release && { tag: release.tagName, published: release.publishedAt, url: release.url },
     unreleased: r.refs.nodes.find((t) => t.name === release?.tagName)?.compare?.aheadBy ?? null,
     defaultBranch: branch?.name ?? null, checks,
-    latestMerged: latest ? { number: latest.number, title: latest.title, author: latest.author?.login ?? null, merged: latest.mergedAt, url: latest.url } : null,
   };
 }
 // The answer to fields of each repository, null for one GitHub does not find. gh exits 1 on an answer with errors, such as an issue

@@ -164,7 +164,7 @@ writeFileSync(triggerFile, JSON.stringify({ enabled: true, trigger: 'schedule', 
 // Once online (the pr rows), it also answers for pull request #10.
 const { host } = fakeHost(home, (capability, operation, repo, args, data) => {
   if (operation === 'defaultBranch') return { name: 'main', head: null, files: args[1].map(() => null) };
-  if (operation === 'projectFacts') return args[0].map((name) => ({ openIssues: 2, release: { tag: 'v1.0.0', published: '2026-12-01T10:00:00Z', url: `https://github.com/${name}/releases/tag/v1.0.0` }, unreleased: 3, defaultBranch: 'main', checks: 'SUCCESS', latestMerged: { number: 9, title: 'feat: a widget', author: 'me', merged: '2026-12-02T10:00:00Z', url: `https://github.com/${name}/pull/9` } }));
+  if (operation === 'projectFacts') return args[0].map((name) => ({ release: { tag: 'v1.0.0', published: '2026-12-01T10:00:00Z', url: `https://github.com/${name}/releases/tag/v1.0.0` }, unreleased: 3, defaultBranch: 'main', checks: 'SUCCESS' }));
   if (!data.online) return undefined;
   const pr = { number: 10, url: `https://github.com/${repo}/pull/10`, state: 'OPEN', title: 'feat: a widget', author: { login: 'me' }, headRefName: 'feat/1-widget', headRefOid: 'abc', baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: 'CLEAN', reviewDecision: '', createdAt: '2026-01-01T00:00:00Z', closedAt: null, mergedAt: null };
   if (operation === 'openPullRequests') return args[0].map(() => ({ count: 1, prs: [{ ...pr, checks: [] }], head: null }));

@@ -1,12 +1,4 @@
-import {
-  ConfigCompare,
-  extractCliVersion,
-  LogQuery,
-  Owner,
-  ProjectStates,
-  PullQuery,
-  WatchedRepos,
-} from '@cedarloom/core';
+import { extractCliVersion, LogQuery, Owner, ProjectStates, PullQuery, RepoName, WatchedRepos } from '@cedarloom/core';
 import {
   inventory,
   capTask,
@@ -14,8 +6,10 @@ import {
   cliCompatibility,
   cliUpdate,
   configCompare,
+  entrySet,
   logLines,
   needsOwner,
+  projectSettings,
   projectStates,
   pullList,
   pullView,
@@ -44,7 +38,7 @@ import { type Machine, watchLists } from './route-context.ts';
 import { BODIES, read } from './route-schema.ts';
 import { promoteRoutes, benchRoutes } from './bench-api.ts';
 import { flowRoutes } from './flows-api.ts';
-import { inClones, cloneRead, agentRoutes, featureRoutes, settingsRoutes } from './settings-api.ts';
+import { inClones, agentRoutes, featureRoutes, settingsRoutes } from './settings-api.ts';
 import { triggerRoutes } from './triggers-api.ts';
 import { extensionRoutes } from './extensions-api.ts';
 import {
@@ -176,11 +170,14 @@ const ofStore =
   (): string | null =>
     storeVersion(watcher);
 
-// GET /api/projects: GitHub's state of every watched repository, in one read kept like the overview's.
+// GET /api/projects: GitHub's state of every watched repository, in one read kept like the overview's. GET /api/projects/settings:
+// one repository's settings with their config layers. POST /api/projects/setting: sets or removes one of its own `watch` entry;
+// its work mode stands in the watch list too, which `stale` drops.
 const projectRoute = (
   app: FastifyInstance,
   machine: Machine,
   repos: Remembered<WatchedClones>,
+  stale: () => void,
 ): Remembered<ProjectStates> => {
   const { exec, execIn, stored, version } = machine;
   // The watch list's warning that it could not list an owner's repositories stays with the answer.
@@ -199,36 +196,31 @@ const projectRoute = (
     stored.of('projects', BODIES.projects),
     ofStore(machine),
   );
-  const { kept } = replies(version);
-  app
-    .withTypeProvider<ZodTypeProvider>()
-    .get('/api/projects', read(BODIES.projects), async (_req, reply) => kept(reply, await projects()));
+  const { answer, kept } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  routes.get('/api/projects', read(BODIES.projects), async (_req, reply) => kept(reply, await projects()));
+  const one = { querystring: z.strictObject({ repo: RepoName }), response: { 200: BODIES.projectSettings, ...ERRORS } };
+  routes.get('/api/projects/settings', { schema: one }, async ({ query }, reply) =>
+    answer(reply, await projectSettings(exec, query.repo)),
+  );
+  const entry = { body: BODIES.entry, response: { 200: BODIES.saved, ...ERRORS } };
+  routes.post('/api/projects/setting', { schema: entry }, async ({ body }, reply) => {
+    const done = await entrySet(exec, body);
+    if (done.ok && body.setting === 'workMode') stale();
+    return answer(reply, done.ok ? { ok: true, value: { saved: true } } : done);
+  });
   return projects;
 };
 
-// GET /api/config: each folder's comparison, of a picked clone or of the home folder, kept like the overview's, one per
-// watched clone; answers the function that resets them all.
-const configRoute = (
-  app: FastifyInstance,
-  machine: Machine,
-  clones: ReturnType<typeof inClones>,
-): ((log: (error: unknown) => void) => void) => {
-  const { answer, kept } = replies(machine.version);
-  const compares = new Map<string, Remembered<ConfigCompare>>();
-  app.withTypeProvider<ZodTypeProvider>().get('/api/config', cloneRead(BODIES.config), async ({ query }, reply) => {
-    const folder = await clones.folder(query.clone);
-    if (!folder.ok) return answer(reply, folder);
-    const { value: root } = folder;
-    const exec = root === null ? machine.exec : machine.execIn(root);
-    const compare =
-      compares.get(root ?? '') ??
-      lastAnswer(() => configCompare(exec), machine, machine.stored.of(`config ${root ?? ''}`, BODIES.config));
-    compares.set(root ?? '', compare);
-    return kept(reply, await compare());
-  });
-  return (log) => {
-    for (const compare of compares.values()) compare.reset(log);
-  };
+// GET /api/config, the comparison of the user config, kept; answers its reset.
+const configRoute = (app: FastifyInstance, machine: Machine): Remembered<unknown>['reset'] => {
+  const { exec, stored, version } = machine;
+  const { kept } = replies(version);
+  const compare = lastAnswer(() => configCompare(exec), machine, stored.of('config', BODIES.config));
+  app
+    .withTypeProvider<ZodTypeProvider>()
+    .get('/api/config', read(BODIES.config), async (_req, reply) => kept(reply, await compare()));
+  return compare.reset;
 };
 
 // GET /api/overview and GET /api/pulls, the owner's open pull requests, each kept, their /rows, what the files of this machine hold of them before the first answer, and GET /api/pulls/view, one of them; the resets of the kept.
@@ -275,7 +267,7 @@ const stepsRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown
 /**
  * The watcher routes and the bench routes:
  * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
- * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/pulls, /api/pulls/view, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost, /api/cost/jobs,
+ * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/pulls, /api/pulls/view, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
  * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/score/unscored, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs, /api/resources, /api/resources/past and
  * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/needs-human-never, /api/bench/suites and
  * /api/bench/candidate: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
@@ -285,7 +277,7 @@ const stepsRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown
  * /api/overview/rows, /api/pulls/rows and /api/todo/rows give their rows before that, from the files of this machine.
  * What decides a merge or starts work never comes from such an answer: a write reads the watch list anew, and each command it
  * runs reads the state it changes itself. The queue, the tasks, one pull request, gates, runs, health and models are read live.
- * POST /api/watcher/poll, /api/watcher/mode and /api/queue/move: the commands that change only the local
+ * POST /api/watcher/poll, /api/watcher/mode, /api/projects/setting and /api/queue/move: the commands that change only the local
  * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/bench/plan and
  * /api/bench/run: plan and start a bench run of picked tasks and configurations. POST /api/score: grades the due
  * jobs of one or more tasks with the rubric judge. POST /api/features/switch: turns a feature on or off in a config scope. POST /api/answer:
@@ -302,15 +294,16 @@ export const watcherRoutes = (
   const { refuse, answer, kept } = replies(machine.version);
   const lists = watchLists(machine, repos);
   const clones = inClones(machine, lists);
-  const resetCompares = configRoute(app, machine, clones);
+  const resetCompare = configRoute(app, machine);
   agentRoutes(app, machine, clones);
   triggerRoutes(app, machine, lists);
   extensionRoutes(app, machine);
   routes.get('/api/inventory', read(BODIES.inventory), async (_req, reply) => answer(reply, await inventory(exec)));
   const resetSteps = stepsRoutes(app, machine);
   answerRoute(app, machine, () => resetSteps(log));
+  const staleRepos = (): void => repos.reset(log);
   const resetPulls = pullRoutes(app, machine);
-  const projects = projectRoute(app, machine, repos);
+  const projects = projectRoute(app, machine, repos, staleRepos);
   routes.get('/api/queue', read(BODIES.queue), async (_req, reply) => answer(reply, await startQueue(exec)));
   const setup = lastAnswer(() => setupChecks(exec), machine, machine.stored.of('setup', BODIES.setup));
   routes.get('/api/setup', read(BODIES.setup), async (_req, reply) => kept(reply, await setup()));
@@ -318,7 +311,7 @@ export const watcherRoutes = (
   // Only a window and a level of the fixed lists reach the command line.
   const logs = { schema: { querystring: LogQuery, response: { 200: BODIES.logs, ...ERRORS } } };
   routes.get('/api/logs', logs, async ({ query }, reply) => answer(reply, await logLines(exec, query)));
-  const reset = [resetCompares, resetSteps, ...resetPulls, projects.reset, setup.reset, repos.reset];
+  const reset = [resetCompare, resetSteps, ...resetPulls, projects.reset, setup.reset, repos.reset];
   shortcutRoutes(app, machine, repos, { log, reset });
   cliRoutes(app, machine, { log, reset });
   measureRoutes(app, machine, reset);
@@ -331,7 +324,7 @@ export const watcherRoutes = (
   benchRoutes(app, machine, lists);
   promoteRoutes(app, machine, lists);
   featureRoutes(app, machine, clones);
-  settingsRoutes(app, machine, clones);
+  settingsRoutes(app, machine, { clones, repos, stale: staleRepos });
   usageRoutes(app, machine);
   choiceRoutes(app, machine);
   // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.

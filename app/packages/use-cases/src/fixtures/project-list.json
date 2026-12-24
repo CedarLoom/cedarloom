@@ -2,7 +2,6 @@
   "projects": [
     {
       "repo": "acme/docs",
-      "openIssues": 12,
       "release": {
         "tag": "v2.4.0",
         "published": "2026-12-10T09:30:00Z",
@@ -10,23 +9,14 @@
       },
       "unreleased": 3,
       "defaultBranch": "main",
-      "checks": "SUCCESS",
-      "latestMerged": {
-        "number": 88,
-        "title": "docs: explain the release steps",
-        "author": "ada",
-        "merged": "2026-12-11T14:00:00Z",
-        "url": "https://github.com/acme/docs/pull/88"
-      }
+      "checks": "SUCCESS"
     },
     {
       "repo": "acme/site",
-      "openIssues": 3,
       "release": null,
       "unreleased": null,
       "defaultBranch": "main",
-      "checks": "FAILURE",
-      "latestMerged": null
+      "checks": "FAILURE"
     }
   ],
   "reads": [

@@ -1,0 +1,127 @@
+import { type ProjectSettings, type SchemaNode, type SettingsRead } from '@cedarloom/core';
+import { expect, it } from 'vitest';
+import { ownerRows, projectRows, type SettingRow } from './setting-rows.ts';
+
+const count: SchemaNode = { type: 'integer' };
+const risk: SchemaNode = { enum: ['critical', 'elevated'] };
+const whole: SchemaNode = { type: 'object' };
+const entry: SchemaNode = {
+  properties: {
+    workMode: { enum: ['watch', 'build'] },
+    needsHuman: risk,
+    maxWorkers: count,
+    maxOpenPullRequests: count,
+    actions: whole,
+  },
+};
+const repos: SchemaNode = { patternProperties: { '.': entry } };
+const schema: SchemaNode = {
+  properties: {
+    needsHuman: { ...risk, 'x-scopes': ['user', 'project'] },
+    actions: { ...whole, 'x-scopes': ['user', 'project'], 'x-project': { properties: { merge: risk, release: risk } } },
+    merge: { type: 'boolean', 'x-scopes': ['user', 'owner', 'local', 'project'] },
+    daysKept: { ...count, 'x-scopes': ['user', 'owner', 'local'] },
+    limits: { properties: { maxWorkers: count }, 'x-scopes': ['project'] },
+    watch: {
+      properties: { repos, owners: { patternProperties: { '.': { properties: { ...entry.properties, repos } } } } },
+      'x-scopes': ['user'],
+    },
+  },
+};
+const read: SettingsRead = {
+  schema,
+  repo: 'acme/site',
+  sources: { merge: 'user', daysKept: 'owner' },
+  resolved: {},
+  inEffect: { merge: true, daysKept: 21 },
+  values: {
+    user: {
+      merge: true,
+      watch: { owners: { acme: { maxOpenPullRequests: 8, repos: { 'acme/site': { maxWorkers: 2 } } } } },
+    },
+    owner: { daysKept: 21 },
+    local: {},
+    project: {},
+  },
+  hidden: { user: [], owner: [], local: [], project: [] },
+};
+
+const by = (layer: 'default' | 'user', name: string) => ({
+  layer,
+  key: ['watch', 'owners', 'acme', 'repos', 'acme/site', name],
+});
+const project: ProjectSettings = {
+  repo: 'acme/site',
+  settings: {
+    workMode: { value: 'build', ...by('default', 'workMode') },
+    merge: { value: true, layer: 'user', key: ['merge'] },
+    priority: { value: 'normal', ...by('default', 'priority') },
+    needsHuman: { value: 'critical', ...by('default', 'needsHuman') },
+    session: { value: 'plain', ...by('default', 'session') },
+    maxWorkers: { value: 2, ...by('user', 'maxWorkers') },
+    maxOpenPullRequests: { value: 2, ...by('default', 'maxOpenPullRequests') },
+    areas: { value: {}, ...by('default', 'areas') },
+    'flow.default': { value: 'builtin/implement', layer: 'default', key: ['flow', 'default'] },
+    'flow.select': { value: [], layer: 'default', key: ['flow', 'select'] },
+  },
+};
+
+// The value in effect, its layer and what the place holds.
+const shown = (rows: SettingRow[], id: string): unknown => {
+  const row = rows.find((one) => one.id === id);
+  return row && [row.value, row.origin, row.field?.value];
+};
+
+it('a row names where its value comes from and what the place holds', () => {
+  const local = projectRows(read, project, 'local');
+  expect(shown(local, 'maxWorkers')).toEqual([2, 'local', 2]);
+  // The organization's limit counts all its projects together.
+  expect(shown(local, 'maxOpenPullRequests')).toEqual([2, 'default', undefined]);
+  expect(shown(local, 'workMode')).toEqual(['build', 'default', undefined]);
+  expect(shown(local, 'merge')).toEqual([true, 'user', undefined]);
+  expect(shown(local, 'daysKept')).toEqual([21, 'owner', undefined]);
+  expect(shown(ownerRows(read, 'Acme'), 'maxOpenPullRequests')).toEqual([8, 'owner', 8]);
+});
+
+const back = (rows: SettingRow[], id: string): unknown => rows.find((one) => one.id === id)?.back;
+
+it('what applies without the value of a place is the next one that sets it, else the default', () => {
+  const user = { ...read.values.user, daysKept: 30, actions: { merge: 'ask' } };
+  const values = { ...read.values, user, local: { daysKept: 5 }, project: { daysKept: 7 } };
+  const set = { ...read, values };
+  const local = projectRows(set, project, 'local');
+  expect(back(local, 'daysKept')).toEqual({ value: 7, origin: 'project' });
+  expect(back(projectRows(set, project, 'project'), 'daysKept')).toEqual({ value: 5, origin: 'local' });
+  expect(back(ownerRows(set, 'acme'), 'daysKept')).toEqual({ value: 30, origin: 'user' });
+  expect(back(local, 'maxWorkers')).toEqual({ value: undefined, origin: 'default' });
+  // The limit of the entry holds again without the one of cedarloom.json.
+  expect(back(projectRows(set, project, 'project'), 'maxWorkers')).toEqual({ value: 2, origin: 'local' });
+  expect(back(local, 'actions')).toEqual({ value: { merge: 'ask' }, origin: 'user' });
+});
+
+it('a limit in the repository is written to its key of cedarloom.json, and one of the local copy shows beside the value in effect', () => {
+  const copied = { ...read, values: { ...read.values, project: { limits: { maxWorkers: 1 } } } };
+  const rows = projectRows(copied, project, 'project');
+  expect(rows.find(({ id }) => id === 'maxWorkers')).toMatchObject({ value: 2, copy: 1, field: { value: 1 } });
+  expect(rows.find(({ id }) => id === 'maxWorkers')?.field?.path).toEqual(['limits', 'maxWorkers']);
+  expect(rows.find(({ id }) => id === 'daysKept')?.field).toBeNull();
+});
+
+it('needsHuman of the user config decides for every project, so no entry offers a change', () => {
+  const own = { ...read, values: { ...read.values, user: { ...read.values.user, needsHuman: 'elevated' } } };
+  expect(projectRows(own, project, 'local').find(({ id }) => id === 'needsHuman')?.field).toBeNull();
+  expect(projectRows(own, project, 'project').find(({ id }) => id === 'needsHuman')?.field).toBeNull();
+  expect(shown(ownerRows(own, 'acme'), 'needsHuman')).toEqual(['elevated', 'user', undefined]);
+});
+
+it('actions show what each layer sets, whole for this machine and by action in the repository', () => {
+  const actions = { merge: { critical: 'ask' }, release: 'ask' };
+  const watch = { owners: { acme: { actions: { merge: 'notify' }, repos: { 'acme/site': { actions } } } } };
+  const set = { ...read, values: { ...read.values, user: { watch } } };
+  const local = projectRows(set, project, 'local').filter(({ id }) => id.startsWith('actions'));
+  expect(local.map(({ id, value, origin }) => [id, value, origin])).toEqual([
+    ['actions', { merge: { routine: 'notify', elevated: 'notify', critical: 'ask' }, release: 'ask' }, 'local'],
+  ]);
+  const inRepository = projectRows(set, project, 'project').filter(({ id }) => id.startsWith('actions'));
+  expect(inRepository.map(({ id }) => id)).toEqual(['actions.merge', 'actions.release']);
+});
