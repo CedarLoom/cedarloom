@@ -2756,7 +2756,8 @@
           "cpu": ["Prozessor"],
           "load": ["Prozessorlast"],
           "disk": ["Plattenplatz"],
-          "other": ["Nutzungslimit"]
+          "account": ["Agent-Konto"],
+          "other": ["Agent-Nutzung"]
         }
       ]
     ],

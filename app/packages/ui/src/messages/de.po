@@ -3886,7 +3886,7 @@ msgstr "{ran, select, yes {Keinem offenen Ticket fehlte ein Risiko- oder Priorit
 
 #. js-lingui-explicit-id
 msgid "ui.room"
-msgstr "{working} arbeiten, Platz für {more} weitere. Grenze: {limitedBy, select, ceiling {Worker-Obergrenze} memory {Speicher} cpu {Prozessor} load {Prozessorlast} disk {Plattenplatz} account {Agent-Konto} usage-lines {Nutzungsgrenzen} other {Nutzungslimit}}"
+msgstr "{working} arbeiten, Platz für {more} weitere. Grenze: {limitedBy, select, ceiling {Worker-Obergrenze} memory {Speicher} cpu {Prozessor} load {Prozessorlast} disk {Plattenplatz} account {Agent-Konto} other {Agent-Nutzung}}"
 
 #. js-lingui-explicit-id
 msgid "ui.room.other"

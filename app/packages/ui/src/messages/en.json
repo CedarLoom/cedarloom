@@ -2585,7 +2585,8 @@
           "cpu": ["processor"],
           "load": ["processor load"],
           "disk": ["disk space"],
-          "other": ["usage"]
+          "account": ["agent account"],
+          "other": ["agent usage"]
         }
       ]
     ],

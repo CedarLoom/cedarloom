@@ -3886,7 +3886,7 @@ msgstr "{ran, select, yes {No open ticket lacked a risk or priority label.} no {
 
 #. js-lingui-explicit-id
 msgid "ui.room"
-msgstr "{working} working, room for {more} more. Limit: {limitedBy, select, ceiling {worker limit} memory {memory} cpu {processor} load {processor load} disk {disk space} account {agent account} usage-lines {usage lines} other {usage}}"
+msgstr "{working} working, room for {more} more. Limit: {limitedBy, select, ceiling {worker limit} memory {memory} cpu {processor} load {processor load} disk {disk space} account {agent account} other {agent usage}}"
 
 #. js-lingui-explicit-id
 msgid "ui.room.other"
