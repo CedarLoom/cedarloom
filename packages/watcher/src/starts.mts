@@ -19,6 +19,7 @@ import { heldBy, roomOf, routed, unpaused, type Usage } from '@cedarloom/config/
 import { busyServers, ensureServer, hostedCandidates, planRoutine, provisionRoutine, type AnyCandidate } from './model-servers.mts';
 import { bucketKeyOf, pickModel } from '@cedarloom/config/model-pick';
 import { capacity, measure, readings as hostReadings, reserved, type Measured, type Room } from './capacity.mts';
+import { isTaken } from './ends.mts';
 import { escaped } from '@cedarloom/shared/child';
 import { type Level } from '@cedarloom/shared/log';
 import { accountsMap, described, hookSettings, rowsOn, sandboxSessionWhy, type Grade } from '@cedarloom/config/config';
@@ -279,7 +280,9 @@ function local<C extends Candidate>(poll: Poll, measured: Measured, order: C[]) 
   for (const h of held.values()) byAgent[h] = (byAgent[h] ?? 0) + 1;
   // A reserve counts while its job may still run: not handled and not waiting after its usage limit.
   const jobs = poll.jobs.filter((j) => !j.handled && !j.limited).map((j) => j.job);
-  const decision = capacity({ folder: DIR, working: running.size, byAgent, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, { ...measured, config });
+  // A slot alone is no worker at work: a flow run between its steps, a worker waiting for its owner, a taken task.
+  const active = poll.jobs.filter((j) => !j.handled && !j.limited && running.has(live(j)) && !poll.waiting.has(live(j)) && !isTaken(j)).length + (poll.claimed ? 1 : 0);
+  const decision = capacity({ folder: DIR, working: running.size, active, byAgent, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, { ...measured, config });
   const { limit, limitedBy, reason, other } = decision;
   poll.machine.room = { limit, limitedBy, reason, other, at: Date.now() };
   return decision;
