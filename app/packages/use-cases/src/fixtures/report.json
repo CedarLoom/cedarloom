@@ -134,7 +134,42 @@
         "estimated": true
       }
     ],
-    "calls": []
+    "calls": [],
+    "groups": [
+      {
+        "name": "cedarloom",
+        "input_tokens": 300000,
+        "output_tokens": 120000,
+        "cache_creation_input_tokens": 80000,
+        "cache_read_input_tokens": 4200000,
+        "wall_ms": 5400000,
+        "cost_usd": 12.5,
+        "unpriced_tokens": 0,
+        "estimated": true
+      },
+      {
+        "name": null,
+        "input_tokens": 60000,
+        "output_tokens": 20000,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 900000,
+        "wall_ms": null,
+        "cost_usd": 2.25,
+        "unpriced_tokens": 30000,
+        "estimated": true
+      },
+      {
+        "name": "docs-tools",
+        "input_tokens": 30000,
+        "output_tokens": 5000,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "wall_ms": 42000,
+        "cost_usd": null,
+        "unpriced_tokens": 35000,
+        "estimated": true
+      }
+    ]
   },
   "mishaps": {
     "schema_version": 1,

@@ -1,0 +1,167 @@
+{
+  "id": "ponytail",
+  "version": "0.63.0",
+  "description": "Ponytail agent plugin, and a page of its board, its benchmark and the shortcut debt of each watched repository.",
+  "commands": [
+    {
+      "name": "boards",
+      "description": "Print the cards of the boards view: the local board, the public benchmark and each watched repository's shortcut debt.",
+      "argv": [
+        "bin/ponytail.mts",
+        "boards"
+      ],
+      "repos": true,
+      "output": {
+        "type": "object",
+        "required": [
+          "cards"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "cards": {
+            "type": "array",
+            "minItems": 3,
+            "items": {
+              "type": "object",
+              "required": [
+                "title"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "detail": {
+                  "type": "string"
+                },
+                "stats": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "label",
+                      "value"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "value": {
+                        "type": [
+                          "string",
+                          "number"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "items": {
+                  "type": "array",
+                  "maxItems": 5,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "label"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "detail": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string",
+                        "pattern": "^https://"
+                      }
+                    }
+                  }
+                },
+                "buttons": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "label"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "url": {
+                        "type": "string",
+                        "pattern": "^https://"
+                      },
+                      "copy": {
+                        "type": "string"
+                      },
+                      "action": {
+                        "const": "open-board"
+                      }
+                    },
+                    "minProperties": 2,
+                    "maxProperties": 2
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "views": [
+    {
+      "name": "boards",
+      "kind": "cards",
+      "command": "boards"
+    }
+  ],
+  "actions": [
+    {
+      "name": "open-board",
+      "description": "Open the local task board in your browser.",
+      "view": "boards",
+      "argv": [
+        "bin/ponytail.mts",
+        "open-board"
+      ],
+      "output": {
+        "type": "object",
+        "required": [
+          "opened"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "opened": {
+            "type": "string",
+            "pattern": "^file://"
+          }
+        }
+      }
+    }
+  ],
+  "settings": [
+    {
+      "name": "board-folder",
+      "description": "Folder the boards view reads board.html from, as an absolute path or ~/... Default ~/.config/ponytail/band. When the agent runs with XDG_CONFIG_HOME set, set it to $XDG_CONFIG_HOME/ponytail/band with the path written out.",
+      "schema": {
+        "type": "string",
+        "pattern": "^(/|~/)"
+      }
+    }
+  ],
+  "agentPlugins": [
+    {
+      "name": "ponytail",
+      "path": "plugin"
+    }
+  ]
+}

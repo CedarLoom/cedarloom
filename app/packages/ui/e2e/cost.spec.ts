@@ -222,6 +222,49 @@ test('Cost and Metrics ask the server for the chosen repositories and say what t
   await accessible(page);
 });
 
+// What a plugin or model took, as GET /api/cost/groups answers it.
+const group = (name: string | null, tokens: number, costUsd: number | null, set: object = {}) => ({
+  name,
+  tokens,
+  cacheReads: tokens * 9,
+  wallMs: 5_400_000,
+  costUsd,
+  unpricedTokens: 0,
+  estimated: true,
+  ...set,
+});
+
+test('Cost by group shows an estimated cost beside the tokens of each group, and asks for the group picked', async ({
+  page,
+}) => {
+  const byPlugin = [
+    group('cedarloom', 500_000, 12.5),
+    group(null, 80_000, 2.25, { unpricedTokens: 30_000, wallMs: null }),
+    group('docs-tools', 35_000, null, { unpricedTokens: 35_000 }),
+  ];
+  const byModel = [group('opus', 615_000, 14.75, { wallMs: null, estimated: false })];
+  await viewWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/cost/groups?by=plugin&since=7d': () => [200, { groups: byPlugin }],
+      'GET /api/cost/groups?by=model&since=7d': () => [200, { groups: byModel }],
+    },
+    '/cost?tab=groups',
+  );
+  const tiles = tilesOf(page.getByRole('main'));
+  await expect(tiles).toHaveText([/Tokens.*615K/, /Cost \(estimate\).*\$14\.75/, /Tokens without a price.*65K/]);
+  const row = (name: RegExp) => page.getByRole('row', { name });
+  await expect(row(/^cedarloom/)).toContainText('$12.50');
+  await expect(row(/^cedarloom/)).toContainText('Estimate, shared by tokens');
+  await expect(row(/^No plugin/)).toContainText('without 30K tokens that have no price');
+  await expect(row(/^docs-tools/)).toContainText('No price');
+  await inBothSchemes(page, 'cost-groups');
+  await page.getByLabel('Per').selectOption('model');
+  await expect(row(/^opus/)).toContainText('List price');
+});
+
 test('the Usage report view sums the window, and the filter narrows all but held starts and mishaps', async ({
   page,
 }) => {

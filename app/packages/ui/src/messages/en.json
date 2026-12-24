@@ -714,6 +714,9 @@
         "select",
         {
           "check": ["Check"],
+          "cost": ["Cost (estimate)"],
+          "cache_reads": ["Cache reads"],
+          "basis": ["Based on"],
           "status": ["Status"],
           "run": ["Run"],
           "action": ["Action"],
@@ -907,6 +910,46 @@
       ]
     ],
     "ui.copy": [["copied", "select", { "true": ["Copied"], "other": ["Copy"] }]],
+    "ui.cost-groups.basis": [
+      ["basis", "select", { "share": ["Estimate, shared by tokens"], "price": ["List price"], "other": ["No price"] }]
+    ],
+    "ui.cost-groups.by": [
+      [
+        "by",
+        "select",
+        {
+          "label": ["Per"],
+          "plugin": ["Plugin"],
+          "skill": ["Skill"],
+          "subagent": ["Subagent"],
+          "mcp": ["MCP server"],
+          "model": ["Model"],
+          "account": ["Account"],
+          "other": [["by"]]
+        }
+      ]
+    ],
+    "ui.cost-groups.intro": [
+      "From cedarloom report --by, over every repository: the filter does not narrow it. Each cost is an estimate from public list prices, not a bill. The first read of a window and group takes a minute or more."
+    ],
+    "ui.cost-groups.none": [
+      [
+        "by",
+        "select",
+        {
+          "plugin": ["No plugin"],
+          "skill": ["No skill"],
+          "subagent": ["No subagent"],
+          "mcp": ["No MCP server"],
+          "other": ["Unknown"]
+        }
+      ]
+    ],
+    "ui.cost-groups.tile": [
+      ["tile", "select", { "tokens": ["Tokens"], "cost": ["Cost (estimate)"], "other": ["Tokens without a price"] }]
+    ],
+    "ui.cost-groups.under-cent": ["under ", ["cent"]],
+    "ui.cost-groups.unpriced": [["basis"], ", without ", ["tokens"], " tokens that have no price"],
     "ui.cost.by": [["by", "select", { "day": ["Day"], "other": ["Week"] }]],
     "ui.cost.chart": [
       "Tokens per merged change per agent and ",
@@ -3345,6 +3388,20 @@
     "ui.triggers.field.every": ["Every (hours)"],
     "ui.triggers.field.filter": ["Filter"],
     "ui.triggers.field.flow": ["Flow"],
+    "ui.triggers.field.here": [
+      "In ",
+      [
+        "scope",
+        "select",
+        {
+          "user": ["the user config"],
+          "owner": ["the organization config"],
+          "local": ["the local config"],
+          "project": ["the project config"],
+          "other": [["scope"]]
+        }
+      ]
+    ],
     "ui.triggers.field.labels": ["Labels"],
     "ui.triggers.field.minutes": ["Window (minutes)"],
     "ui.triggers.field.models": ["Models"],
@@ -3367,6 +3424,7 @@
     "ui.triggers.field.reviewers": ["Reviewers"],
     "ui.triggers.field.runs": ["Max runs"],
     "ui.triggers.field.scope": ["Scope"],
+    "ui.triggers.field.state": ["State"],
     "ui.triggers.field.states": ["Review states"],
     "ui.triggers.field.statuses": ["Statuses"],
     "ui.triggers.field.step": ["Step"],
@@ -3379,12 +3437,33 @@
     "ui.triggers.field.window": ["Rate limit"],
     "ui.triggers.field.workflows": ["Workflows"],
     "ui.triggers.filtered": ["Filtered to flow ", ["flow"], "."],
+    "ui.triggers.flow-picked": ["No layer sets it; a flow.select rule comes first"],
+    "ui.triggers.inherit": ["Inherited"],
+    "ui.triggers.inherit-time": ["Inherit the time"],
+    "ui.triggers.inherits": ["Nothing, all inherited"],
     "ui.triggers.keep-time": ["Keep the trigger's time"],
+    "ui.triggers.layer": [
+      [
+        "layer",
+        "select",
+        {
+          "default": ["the default"],
+          "user": ["the user config"],
+          "owner": ["the organization config"],
+          "local": ["the local config"],
+          "project": ["the project config"],
+          "other": [["layer"]]
+        }
+      ]
+    ],
     "ui.triggers.limits": ["Limits"],
     "ui.triggers.limits-hint": ["Active hours and a run limit, none set by default."],
     "ui.triggers.modal.add": ["Add trigger"],
     "ui.triggers.modal.cancel": ["Cancel"],
     "ui.triggers.modal.edit": ["Edit trigger"],
+    "ui.triggers.modal.inherit-hint": [
+      "This scope sets only what you fill in; the rest comes from the layers before it."
+    ],
     "ui.triggers.modal.project-hint": [
       "Project scope only narrows or disables an existing trigger. Omitted fields keep their current project override."
     ],
@@ -3405,6 +3484,7 @@
     "ui.triggers.repeat.weekdays": ["Monday to Friday"],
     "ui.triggers.repeat.weekly": ["Every week"],
     "ui.triggers.run-started": ["Started run ", ["runId"], "."],
+    "ui.triggers.set-time": ["Set another time than ", ["at"]],
     "ui.triggers.state": [["state", "select", { "on": ["On"], "other": ["Off"] }]],
     "ui.triggers.test-blocked": ["Would not run: ", ["reasons"]],
     "ui.triggers.test-ok": ["Would run (", ["checks"], " ready checks)."],
@@ -3574,6 +3654,7 @@
           "health": ["Health"],
           "kaizen": ["Kaizen"],
           "usage": ["Usage report"],
+          "groups": ["Cost by group"],
           "plugins": ["Plugins"],
           "settings": ["Settings"],
           "other": [["view"]]

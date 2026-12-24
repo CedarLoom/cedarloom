@@ -101,7 +101,7 @@ msgstr "Try again"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, accounts {Accounts} history {History} projects {Projects} steps {Owner steps} board {Board} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flows {Flows} triggers {Triggers} metrics {Metrics} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} plugins {Plugins} settings {Settings} other {{view}}}"
+msgstr "{view, select, accounts {Accounts} history {History} projects {Projects} steps {Owner steps} board {Board} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flows {Flows} triggers {Triggers} metrics {Metrics} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} groups {Cost by group} plugins {Plugins} settings {Settings} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.status"
@@ -113,7 +113,7 @@ msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} owner_pulls {For you} ready_pulls {Ready to merge} open_issues {Open issues} ready_issues {Ready issues} main {Checks on main} release {Last release} tokens_7d {Tokens, 7 days} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Template} failure_rate {Failure rate} average {Average run time} latest_merged {Latest merged pull request} clone {Clone} created_by {Created by} other {{column}}}"
+msgstr "{column, select, check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} owner_pulls {For you} ready_pulls {Ready to merge} open_issues {Open issues} ready_issues {Ready issues} main {Checks on main} release {Last release} tokens_7d {Tokens, 7 days} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Template} failure_rate {Failure rate} average {Average run time} latest_merged {Latest merged pull request} clone {Clone} created_by {Created by} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -3887,6 +3887,70 @@ msgstr "{by, select, trigger {Triaged by its trigger} hand {Triaged by hand} oth
 #. js-lingui-explicit-id
 msgid "ui.triage.empty"
 msgstr "{ran, select, yes {No open ticket lacked a risk or priority label.} no {No triage ran yet. Switch on the trigger triage, or run cedarloom triage.} other {{ran}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.layer"
+msgstr "{layer, select, default {the default} user {the user config} owner {the organization config} local {the local config} project {the project config} other {{layer}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.inherits"
+msgstr "Nothing, all inherited"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.inherit"
+msgstr "Inherited"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.flow-picked"
+msgstr "No layer sets it; a flow.select rule comes first"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.state"
+msgstr "State"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.here"
+msgstr "In {scope, select, user {the user config} owner {the organization config} local {the local config} project {the project config} other {{scope}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.set-time"
+msgstr "Set another time than {at}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.inherit-time"
+msgstr "Inherit the time"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.modal.inherit-hint"
+msgstr "This scope sets only what you fill in; the rest comes from the layers before it."
+
+#. js-lingui-explicit-id
+msgid "ui.cost-groups.intro"
+msgstr "From cedarloom report --by, over every repository: the filter does not narrow it. Each cost is an estimate from public list prices, not a bill. The first read of a window and group takes a minute or more."
+
+#. js-lingui-explicit-id
+msgid "ui.cost-groups.by"
+msgstr "{by, select, label {Per} plugin {Plugin} skill {Skill} subagent {Subagent} mcp {MCP server} model {Model} account {Account} other {{by}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost-groups.none"
+msgstr "{by, select, plugin {No plugin} skill {No skill} subagent {No subagent} mcp {No MCP server} other {Unknown}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost-groups.tile"
+msgstr "{tile, select, tokens {Tokens} cost {Cost (estimate)} other {Tokens without a price}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost-groups.under-cent"
+msgstr "under {cent}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost-groups.basis"
+msgstr "{basis, select, share {Estimate, shared by tokens} price {List price} other {No price}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost-groups.unpriced"
+msgstr "{basis}, without {tokens} tokens that have no price"
 
 #. js-lingui-explicit-id
 msgid "ui.room"

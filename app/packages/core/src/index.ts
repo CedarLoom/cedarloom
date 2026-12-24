@@ -31,7 +31,10 @@ export {
   TriggerPreview,
   TriggerPreviewBody,
   TriggerList,
+  TRIGGER_KEYS,
   TriggerNameParam,
+  TriggerOverride,
+  triggerOverride,
   TriggerPutBody,
   TriggerRemoved,
   TriggerRunResult,
@@ -173,6 +176,8 @@ export {
   WatcherRunsResult,
 } from './watcher-control.ts';
 export {
+  CostGroups,
+  CostGroupsQuery,
   CostReport,
   CostWindow,
   Flow,
@@ -187,6 +192,7 @@ export {
   PeriodMeasures,
   Report,
   ReportData,
+  ReportGroups,
   TaskList,
   TaskRecords,
   TIME_CAUSES,

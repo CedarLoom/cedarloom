@@ -65,6 +65,10 @@ export const startedLine = (f: FollowUp, files: string[]) => `${'n' in f ? `foll
 export const conflicted = (reasons: string[]) => reasons.some((r) => r.startsWith('a merge conflict'));
 // The reason for a commit of the pull request without a verified signature on a base whose rules require signed commits; its worker re-signs.
 export const UNSIGNED = 'unsigned commits';
+// Where a commit without a signature may be, on a pull request with more commits than its host lists.
+export const UNLISTED = 'the commits the host does not list';
+// Before the names of the other branch rules its commits break, which its worker mends.
+export const RULES_BROKEN = 'broken branch rules:';
 // The comment with which the watcher hands a pull request to the owner when its safety stop ends the follow-ups.
 export const stop = (followUps: number) => `Its safety stop against endless fix loops: at most ${followUps} follow-ups and ${FLOW.conflictFollowUps} conflict follow-up workers per pull request, for a red check or a conflict alone counted from the last time the base moved under a green head, and none after one that changed nothing (it left the head, the same checks failed after two follow-ups in a row, review threads stay unresolved on the head it answered, or a conflict stays after the conflict follow-up at the same head of the default branch).`;
 export const stopComment = (why: string, followUps: number, needsHuman: string) => `CedarLoom stops its follow-ups here: ${why}. ${stop(followUps)} It starts no more follow-ups for those reasons: push a fix and remove \`${needsHuman}\`, and it merges by its usual rules once green; or merge or close it yourself.`;
@@ -82,6 +86,8 @@ export const defaultComment = (text: string, ask: NeedsHuman) => [
 export const questionComment = (question: Question | string) => `${QUESTION}\n\n${typeof question === 'string' ? quote(question) : formatQuestion(question)}`;
 // The heading of the comment that marks the needsHuman label as set for review threads still open after their follow-ups; the head follows it.
 export const THREADS_LEFT = 'CedarLoom leaves the unresolved review threads to you at';
+// The heading of the comment that leaves the branch rules only the owner can meet to them; the head follows it.
+export const RULES_LEFT = 'CedarLoom leaves these branch rules to you at';
 // The heading of the comment that gives the owner a pull request whose jobs got no runner, and the head after it.
 export const NO_RUNNER = 'CedarLoom waits for you at';
 // The headings, with the head after them, of the comment on a pull request the watcher took out of its base's merge queue for a finding

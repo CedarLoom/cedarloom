@@ -228,6 +228,7 @@ export function cycle(memory: Memory) {
   const pools = readServers(p, listedRepos);
   // Kept in memory before the poll copies it, else a map the poll makes ends with it.
   memory.enqueued ??= new Map();
+  memory.metRules ??= new Map();
   memory.stale ??= new Map();
   memory.left ??= new Map();
   memory.queueless ??= new Map();

@@ -1,5 +1,5 @@
 import './triggers.css';
-import type { ConfigScope } from '@cedarloom/core';
+import { type ConfigScope, triggerOverride } from '@cedarloom/core';
 import { Anchor, Box, Button, Code, Group, Paper, Stack, Switch, Text, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
@@ -7,9 +7,9 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { Choice } from './choice.tsx';
-import { cloneQuery } from './config-clone.ts';
+import { cloneQuery, configKey } from './config-clone.ts';
 import { ConfirmBox } from './confirm-box.tsx';
-import { dataOf, Load } from './load.tsx';
+import { dataOf, Failed, failureOf, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { ScopePick } from './scope-pick.tsx';
 import {
@@ -19,9 +19,11 @@ import {
   emptyDraft,
   fieldOf,
   filterByFlow,
+  flowMayDiffer,
   formatFilter,
   formatWindow,
   removeTrigger,
+  runsByHand,
   runTrigger,
   saveTrigger,
   switchDraftScope,
@@ -31,6 +33,8 @@ import {
   type TriggerList,
   type TriggerPutBody,
   type TriggerRow,
+  type TriggerSets,
+  type TriggerSource,
   triggersQueryKey,
 } from './trigger-draft.ts';
 import { type FieldError, TriggerModal, useEvents } from './trigger-modal.tsx';
@@ -70,7 +74,7 @@ const TriggerCloneChoice = ({
   );
 };
 
-const MetaField = ({ label, value }: { label: string; value: ReactNode }): ReactNode => (
+const MetaField = ({ label, value, note }: { label: string; value: ReactNode; note?: string }): ReactNode => (
   <div className="triggers-field">
     <Text size="xs" c="dimmed">
       {label}
@@ -78,6 +82,11 @@ const MetaField = ({ label, value }: { label: string; value: ReactNode }): React
     <Text size="sm" className="triggers-field-value">
       {value}
     </Text>
+    {note !== undefined && (
+      <Text size="xs" c="dimmed">
+        {note}
+      </Text>
+    )}
   </div>
 );
 
@@ -86,7 +95,9 @@ interface CardProps {
   clone: string | undefined;
   scope: ConfigScope;
   row: TriggerRow;
-  onEdit: (row: TriggerRow) => void;
+  // What each scope sets on the trigger, null until the settings are read.
+  sets: TriggerSets | null;
+  onEdit: (row: TriggerRow, sets: TriggerSets | null) => void;
   onDuplicate: (row: TriggerRow) => void;
   onChanged: () => void;
 }
@@ -166,20 +177,17 @@ const CardTitle = ({ id, row }: { id: string; row: TriggerRow }): ReactNode => (
         {text('ui.triggers.unsupported')}
       </StatusBadge>
     )}
-    <Text size="xs" c="dimmed">
-      {text('ui.agents.layer', { layer: row.layer })}
-    </Text>
   </Group>
 );
 
-// Test and Run now, which need the clone the trigger runs in; a label trigger runs only on its labeled issues.
+// Test and Run now, which need the clone the trigger runs in; Run now only where the CLI starts the trigger by hand.
 const DryRunButtons = ({
   hasClone,
-  labeled,
+  byHand,
   actions,
 }: {
   hasClone: boolean;
-  labeled: boolean;
+  byHand: boolean;
   actions: ReturnType<typeof useCardActions>;
 }): ReactNode => (
   <>
@@ -192,7 +200,7 @@ const DryRunButtons = ({
     >
       {text('ui.triggers.action.test')}
     </Button>
-    {!labeled && (
+    {byHand && (
       <Button
         size="compact-xs"
         variant="default"
@@ -208,18 +216,15 @@ const DryRunButtons = ({
 
 const CardControls = ({
   row,
+  sets,
   hasClone,
   scope,
   actions,
   onEdit,
   onDuplicate,
-}: {
-  row: TriggerRow;
+}: Pick<CardProps, 'row' | 'sets' | 'scope' | 'onEdit' | 'onDuplicate'> & {
   hasClone: boolean;
-  scope: ConfigScope;
   actions: ReturnType<typeof useCardActions>;
-  onEdit: (row: TriggerRow) => void;
-  onDuplicate: (row: TriggerRow) => void;
 }): ReactNode => {
   const { busy, runToggle } = actions;
   const canToggle = busy === null && !(scope === 'project' && !row.enabled) && (hasClone || scope === 'user');
@@ -231,8 +236,14 @@ const CardControls = ({
         disabled={!canToggle}
         onChange={(e) => void runToggle(e.currentTarget.checked)}
       />
-      <DryRunButtons hasClone={hasClone} labeled={row.builtin && row.trigger === 'issue.labeled'} actions={actions} />
-      <Button size="compact-xs" variant="default" disabled={busy !== null} onClick={() => onEdit(row)}>
+      <DryRunButtons hasClone={hasClone} byHand={runsByHand(row)} actions={actions} />
+      <Button
+        size="compact-xs"
+        variant="default"
+        // A default trigger's form starts from what the scope sets.
+        disabled={busy !== null || (row.builtin && sets === null)}
+        onClick={() => onEdit(row, sets)}
+      >
         {text('ui.triggers.action.edit')}
       </Button>
       {!row.builtin && (
@@ -266,26 +277,50 @@ const DeleteButton = ({
   </Button>
 );
 
-const CardGrid = ({ row, clone }: { row: TriggerRow; clone: string | undefined }): ReactNode => {
+const setBy = (layer: TriggerRow['layer']): string =>
+  text('ui.agents.layer', { layer: text('ui.triggers.layer', { layer }) });
+
+// What a scope sets on the trigger: its switch, its flow, and the names of its other keys.
+const setHere = ({ enabled, flow, ...others }: TriggerSets[ConfigScope]): string => {
+  const parts = [
+    ...(enabled === undefined ? [] : [text('ui.triggers.state', { state: enabled ? 'on' : 'off' })]),
+    ...(flow === undefined ? [] : [flow]),
+    ...Object.keys(others),
+  ];
+  return parts.length === 0 ? text('ui.triggers.inherits') : parts.join(', ');
+};
+
+// The flow's display name first, then its id; the id alone when the flow does not load.
+const FlowLink = ({ row, clone }: Pick<CardProps, 'row' | 'clone'>): ReactNode => (
+  <Anchor size="sm" renderRoot={(linkProps) => <Link to="/flows" search={{ id: row.flow, clone }} {...linkProps} />}>
+    {row.flowName === null ? (
+      <Code fz="inherit">{row.flow}</Code>
+    ) : (
+      <>
+        {row.flowName} <Code fz="inherit">{row.flow}</Code>
+      </>
+    )}
+  </Anchor>
+);
+
+const CardGrid = ({ row, clone, scope, sets }: Pick<CardProps, 'row' | 'clone' | 'scope' | 'sets'>): ReactNode => {
   const none = text('ui.settings.none');
   const eventText = row.at === null ? row.trigger : `${row.trigger} (${row.at})`;
-  // The flow's display name first, then its id; the id alone when the flow does not load.
-  const flowLink = (
-    <Anchor size="sm" renderRoot={(linkProps) => <Link to="/flows" search={{ id: row.flow, clone }} {...linkProps} />}>
-      {row.flowName === null ? (
-        <Code fz="inherit">{row.flow}</Code>
-      ) : (
-        <>
-          {row.flowName} <Code fz="inherit">{row.flow}</Code>
-        </>
-      )}
-    </Anchor>
-  );
   return (
     <div className="triggers-grid">
+      <MetaField
+        label={text('ui.triggers.field.state')}
+        value={text('ui.triggers.state', { state: row.enabled ? 'on' : 'off' })}
+        note={setBy(row.enabledLayer)}
+      />
+      <MetaField
+        label={text('ui.triggers.field.flow')}
+        value={<FlowLink row={row} clone={clone} />}
+        note={flowMayDiffer(row) ? text('ui.triggers.flow-picked') : setBy(row.flowLayer)}
+      />
+      <MetaField label={text('ui.triggers.field.here', { scope })} value={sets === null ? '…' : setHere(sets[scope])} />
       <MetaField label={text('ui.triggers.field.event')} value={<Code fz="inherit">{eventText}</Code>} />
-      <MetaField label={text('ui.triggers.field.flow')} value={flowLink} />
-      <MetaField label={text('ui.triggers.field.step')} value={row.step ?? none} />
+      {!row.builtin && <MetaField label={text('ui.triggers.field.step')} value={row.step ?? none} />}
       <MetaField label={text('ui.triggers.field.filter')} value={formatFilter(row.filter) ?? none} />
       <MetaField label={text('ui.triggers.field.active-hours')} value={row.activeHours ?? none} />
       <MetaField label={text('ui.triggers.field.window')} value={formatWindow(row.maxRunsPerWindow) ?? none} />
@@ -294,7 +329,7 @@ const CardGrid = ({ row, clone }: { row: TriggerRow; clone: string | undefined }
 };
 
 const TriggerCard = (props: CardProps): ReactNode => {
-  const { clone, scope, row, onEdit, onDuplicate } = props;
+  const { clone, scope, row, sets, onEdit, onDuplicate } = props;
   const actions = useCardActions(props);
   const { feedback, confirming, setConfirming, runDelete, busy } = actions;
   const id = `trigger-card-${row.name}`;
@@ -305,6 +340,7 @@ const TriggerCard = (props: CardProps): ReactNode => {
           <CardTitle id={id} row={row} />
           <CardControls
             row={row}
+            sets={sets}
             hasClone={clone !== undefined}
             scope={scope}
             actions={actions}
@@ -312,7 +348,7 @@ const TriggerCard = (props: CardProps): ReactNode => {
             onDuplicate={onDuplicate}
           />
         </Group>
-        <CardGrid row={row} clone={clone} />
+        <CardGrid row={row} clone={clone} scope={scope} sets={sets} />
         {confirming && (
           <ConfirmBox
             label={text('ui.triggers.delete-label', { name: row.name })}
@@ -361,7 +397,7 @@ export const hasCachedTrigger = (
 interface EditorState {
   clone: string | undefined;
   draft: TriggerDraft | null;
-  sourceRow: TriggerRow | null;
+  source: TriggerSource | null;
   byScope: Partial<Record<ConfigScope, TriggerDraft>>;
   busy: boolean;
   error: FieldError | null;
@@ -370,7 +406,7 @@ interface EditorState {
 const EMPTY_EDITOR: EditorState = {
   clone: undefined,
   draft: null,
-  sourceRow: null,
+  source: null,
   byScope: {},
   busy: false,
   error: null,
@@ -378,7 +414,7 @@ const EMPTY_EDITOR: EditorState = {
 
 const applyScope = (s: EditorState, next: ConfigScope): EditorState => {
   if (s.draft === null) return s;
-  const target = switchDraftScope(s.draft, s.sourceRow, next, s.byScope);
+  const target = switchDraftScope(s.draft, s.source, next, s.byScope);
   return { ...s, draft: target, byScope: { ...s.byScope, [next]: target } };
 };
 
@@ -407,7 +443,8 @@ const useTriggerEditor = (client: Api, clone: string | undefined) => {
     setState(EMPTY_EDITOR);
   };
   useEffect(reset, [clone]);
-  const refresh = () => void queries.invalidateQueries({ queryKey: ['triggers'] });
+  const refresh = () =>
+    ['triggers', 'settings'].forEach((read) => void queries.invalidateQueries({ queryKey: [read] }));
   const submit = async (): Promise<void> => {
     if (state.draft === null || state.busy) return;
     if (state.clone !== cloneRef.current) {
@@ -427,9 +464,9 @@ const useTriggerEditor = (client: Api, clone: string | undefined) => {
       setState((s) => (res.ok ? EMPTY_EDITOR : { ...s, busy: false, error: { field: 'form', message: res.error } }));
     if (res.ok) refresh();
   };
-  const openWith = (initial: TriggerDraft, sourceRow: TriggerRow | null) => {
+  const openWith = (initial: TriggerDraft, source: TriggerSource | null) => {
     tokenRef.current += 1;
-    setState({ clone, draft: initial, sourceRow, byScope: { [initial.scope]: initial }, busy: false, error: null });
+    setState({ clone, draft: initial, source, byScope: { [initial.scope]: initial }, busy: false, error: null });
   };
   return {
     ...state,
@@ -437,7 +474,8 @@ const useTriggerEditor = (client: Api, clone: string | undefined) => {
       setState((s) => ({ ...s, draft: next, byScope: { ...s.byScope, [next.scope]: next } })),
     switchScope: (next: ConfigScope) => setState((s) => applyScope(s, next)),
     openNew: (flow: string | undefined, scope: ConfigScope) => openWith(emptyDraft(flow, scope), null),
-    openEdit: (row: TriggerRow, scope: ConfigScope) => openWith(draftFromRow(row, scope), row),
+    openEdit: (source: TriggerSource, scope: ConfigScope) =>
+      openWith(draftFromRow(source.row, scope, source.sets), source),
     openDuplicate: (row: TriggerRow, scope: ConfigScope) => openWith(duplicateDraft(row, scope), null),
     close: reset,
     submit,
@@ -451,18 +489,14 @@ const TriggersListBody = ({
   clone,
   scope,
   client,
+  setsOf,
   onEdit,
   onDuplicate,
   onChanged,
-}: {
+}: Omit<CardProps, 'row' | 'sets'> & {
   data: TriggerList;
   flow: string | undefined;
-  clone: string | undefined;
-  scope: ConfigScope;
-  client: Api;
-  onEdit: (row: TriggerRow) => void;
-  onDuplicate: (row: TriggerRow) => void;
-  onChanged: () => void;
+  setsOf: (name: string) => TriggerSets | null;
 }): ReactNode => {
   const visible = filterByFlow(data.triggers, flow);
   // The flow filtered to by its display name, then its id, as a trigger card shows it.
@@ -487,6 +521,7 @@ const TriggersListBody = ({
           clone={clone}
           scope={scope}
           row={row}
+          sets={setsOf(row.name)}
           onEdit={onEdit}
           onDuplicate={onDuplicate}
           onChanged={onChanged}
@@ -499,20 +534,23 @@ const TriggersListBody = ({
 const TriggersToolbar = ({
   watched,
   search,
-  onPickClone,
   onAdd,
 }: {
   watched: WatchedRepos;
   search: TriggersSearch;
-  onPickClone: (clone: string | undefined) => void;
   onAdd: () => void;
 }): ReactNode => {
+  const navigate = useNavigate();
   const flowsBack = search.flow === undefined ? { clone: search.clone } : { id: search.flow, clone: search.clone };
   return (
     <>
       <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
         <Group align="flex-end" wrap="wrap" gap="sm">
-          <TriggerCloneChoice watched={watched} clone={search.clone} onPick={onPickClone} />
+          <TriggerCloneChoice
+            watched={watched}
+            clone={search.clone}
+            onPick={(clone) => void navigate({ to: '/triggers', search: { ...search, clone } })}
+          />
           <Anchor size="sm" pb={6} renderRoot={(linkProps) => <Link to="/flows" search={flowsBack} {...linkProps} />}>
             {text('ui.triggers.back-to-flows')}
           </Anchor>
@@ -528,24 +566,36 @@ const TriggersToolbar = ({
   );
 };
 
+/** Each trigger's entry in each scope, by its name, null while unread or unreadable, and why the read failed. */
+const useSets = (client: Api, clone: string | undefined) => {
+  const { answered } = useAnswer(configKey('settings', clone), () =>
+    client.GET('/api/settings', { params: { query: cloneQuery(clone) } }),
+  );
+  const values = dataOf(answered)?.values;
+  const setsOf = (name: string): TriggerSets | null => {
+    if (values === undefined) return null;
+    const user = triggerOverride(values.user, name);
+    const owner = triggerOverride(values.owner, name);
+    const local = triggerOverride(values.local, name);
+    const project = triggerOverride(values.project, name);
+    return user && owner && local && project ? { user, owner, local, project } : null;
+  };
+  return { setsOf, failed: failureOf(answered) };
+};
+
 /** Declarative flow triggers view (`/triggers`), supporting `?flow=<id>` filtering and CRUD/test/run actions. */
 export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode => {
-  const navigate = useNavigate();
   const [scope, setScope] = useState<ConfigScope>('user');
   const effectiveScope: ConfigScope = search.clone === undefined ? 'user' : scope;
   const editor = useTriggerEditor(client, search.clone);
   // Asked for before the form opens, so the form shows its fields at once.
   useEvents({ client, clone: search.clone });
-  const pickClone = (clone: string | undefined) => void navigate({ to: '/triggers', search: { ...search, clone } });
+  const { setsOf, failed } = useSets(client, search.clone);
   return (
     <Stack gap="md">
-      <TriggersToolbar
-        watched={watched}
-        search={search}
-        onPickClone={pickClone}
-        onAdd={() => editor.openNew(search.flow, effectiveScope)}
-      />
+      <TriggersToolbar watched={watched} search={search} onAdd={() => editor.openNew(search.flow, effectiveScope)} />
       <ScopePick repo={search.clone ?? null} scope={effectiveScope} pick={setScope} label={text('ui.agents.scopes')} />
+      {failed !== null && <Failed message={failed} focus={false} />}
       <Load
         queryKey={[...triggersQueryKey(search.clone)]}
         request={() => client.GET('/api/triggers', { params: { query: cloneQuery(search.clone) } })}
@@ -557,7 +607,8 @@ export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode 
             clone={search.clone}
             scope={effectiveScope}
             client={client}
-            onEdit={(row) => editor.openEdit(row, effectiveScope)}
+            setsOf={setsOf}
+            onEdit={(row, sets) => editor.openEdit({ row, sets }, effectiveScope)}
             onDuplicate={(row) => editor.openDuplicate(row, effectiveScope)}
             onChanged={editor.refresh}
           />
@@ -567,7 +618,7 @@ export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode 
         client={client}
         clone={search.clone}
         draft={editor.clone === search.clone ? editor.draft : null}
-        base={editor.sourceRow}
+        base={editor.source?.row ?? null}
         hasClone={search.clone !== undefined}
         busy={editor.busy}
         error={editor.error}
