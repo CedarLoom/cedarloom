@@ -12,6 +12,7 @@ import { fenced, TOOK } from '../merge/comments.mts';
 import { filedPlan } from '../runs.mts';
 import { labelRunOf, takenIn } from '../select/issue-reads.mts';
 import { redRunEnded } from '../select/red.mts';
+import { keptAt } from './end.mts';
 import { alertsOf, CANCELLED, issueHome, redOf, runDrafts } from './facts.mts';
 import { unreadyOf } from './scripts.mts';
 import { rewrittenNote } from './ticket.mts';
@@ -113,7 +114,7 @@ export function flowEnded(state: RunState, again = false) {
         // An outside tracker's comments come from its own account, which no repository login names: its comment is found by its heading alone.
         const atNever = askOf(repo, 'questions') === 'never' ? { self: state.tracker === null ? ownRepository().login() : null, since: state.startedAt ?? '' } : undefined;
         const said = !atNever && again && trackerOf(home).comments(home, n, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
-        toOwner(home, n, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why`, label, state.queued, said ? null : problems ? `Its body fails the ready check:\n\n${fenced(problems.join('\n'))}` : triageNote(state) ?? rewrittenNote(state), atNever);
+        toOwner(home, n, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why${keptAt(state)}`, label, state.queued, said ? null : problems ? `Its body fails the ready check:\n\n${fenced(problems.join('\n'))}` : triageNote(state) ?? rewrittenNote(state), atNever);
       }
     }
     if (again) unsettled(state.runId, true);
@@ -156,7 +157,7 @@ function triggerRunEnded(state: RunState, at: { home: string; issue: number } | 
       const { home, issue } = at;
       const why = `Flow run ${state.runId} of ${state.template}, which trigger ${state.trigger} started, ended ${state.outcome}`;
       const said = again && trackerOf(home).comments(home, issue, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
-      if (!said) trackerOf(home).comment(home, issue, agentPost(`${why}; \`cedarloom run show ${state.runId}\` says why.`));
+      if (!said) trackerOf(home).comment(home, issue, agentPost(`${why}; \`cedarloom run show ${state.runId}\` says why${keptAt(state)}.`));
     }
     // A run of no issue was recorded unsettled before its end (flowEnding).
     if (again || at === null) unsettled(state.runId, true);
@@ -220,7 +221,7 @@ function alertRunEnded(state: RunState, again: boolean) {
         writeJson(ALERTS, handled);
       });
     } else {
-      const reason = `Flow run ${state.runId} of ${state.template} ended ${state.outcome}; \`cedarloom run show ${state.runId}\` says why.`;
+      const reason = `Flow run ${state.runId} of ${state.template} ended ${state.outcome}; \`cedarloom run show ${state.runId}\` says why${keptAt(state)}.`;
       const issue = ownerIssue(repo, issueText(repo, alerts[0] ?? '', repositoryOf(repo), { run: state.runId, branch, alerts, reason, pushed }), true, retries ?? undefined);
       edited(ALERTS, () => {
         const handled = readJson<Handled>(ALERTS, {});
