@@ -15,6 +15,9 @@ import { gitStderr, recordsIn, type VerifiedExtension, verifyApprovedFolder, ver
 
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
 
+/** A path as a file system that ignores letter case and Unicode form, such as a Mac's, compares it. */
+export const foldedPath = (path: string): string => path.normalize('NFC').toUpperCase().toLowerCase().normalize('NFC');
+
 export function verifyPluginDir(
   id: string,
   { realFolder, commit: approvedCommit, localGit }: VerifiedExtension,
@@ -43,16 +46,23 @@ export function verifyPluginDir(
   if (!localGit) return realPlugin;
   let treeOut: string;
   try {
-    treeOut = localGit('ls-tree', '-r', '-z', approvedCommit, '--', relPath);
+    treeOut = localGit('ls-tree', '-r', '-z', approvedCommit);
   } catch (e) {
     throw new Error(`${id}: cannot inspect agentPlugin ${escaped(relPath)} in approved commit: ${gitStderr(e)}`);
   }
-  const prefix = `${relPath}/`;
+  const prefix = `${relPath}/`, foldedPrefix = foldedPath(prefix);
   let regularCount = 0;
   for (const entry of treeOut.split('\0')) {
     if (!entry) continue;
-    const match = /^(100644|100755) blob ([0-9a-f]{40}|[0-9a-f]{64})\t([\s\S]+)$/.exec(entry);
-    if (!match || !match[3]!.startsWith(prefix)) {
+    const path = entry.slice(entry.indexOf('\t') + 1), folded = `${foldedPath(path)}/`;
+    if (!path.startsWith(prefix)) {
+      // Another spelling of the folder, or of one above it, lands in the plugin on a file system that ignores letter case.
+      if (folded.startsWith(foldedPrefix) || foldedPrefix.startsWith(folded)) {
+        throw new Error(`${id}: ${escaped(path)} is part of agentPlugin ${escaped(relPath)} on some file systems and not on others`);
+      }
+      continue;
+    }
+    if (!/^100(?:644|755) blob (?:[0-9a-f]{40}|[0-9a-f]{64})\t/.test(entry)) {
       throw new Error(`${id}: agentPlugin ${escaped(relPath)} contains a symbolic link, gitlink or non-regular entry in approved commit ${approvedCommit}`);
     }
     regularCount += 1;

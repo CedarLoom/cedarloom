@@ -173,7 +173,7 @@ test('plugins page add from url: requires a typed id', async ({ page }) => {
   const initialList = extensionFixture('ext-list.json');
   const withNotes = [
     ...(Array.isArray(initialList) ? initialList : []),
-    { id: 'notes', version: '0.1.0', approved: true, views: [], actions: [], settings: [] },
+    { id: 'notes', version: '0.1.0', approved: false, views: [], actions: [], settings: [] },
   ];
   await viewWith(
     page,
@@ -186,7 +186,7 @@ test('plugins page add from url: requires a typed id', async ({ page }) => {
   const main = page.getByRole('main');
   await accessibleInBoth(page);
   await expect(main.getByRole('note')).toBeVisible();
-  const installBtn = main.getByRole('button', { name: 'Install and approve from URL' });
+  const installBtn = main.getByRole('button', { name: 'Install from URL' });
   await expect(installBtn).toBeDisabled();
   await main.getByRole('textbox', { name: 'Git repository URL' }).fill('https://github.com/acme/cedarloom-notes.git');
   await expect(installBtn).toBeDisabled();

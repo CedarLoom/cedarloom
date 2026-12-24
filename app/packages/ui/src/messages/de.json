@@ -2531,7 +2531,7 @@
       "Verwenden Sie 2 bis 64 Kleinbuchstaben, Ziffern und Bindestriche, beginnend mit einem Buchstaben."
     ],
     "ui.plugins.url.id.label": ["Erweiterungs-ID"],
-    "ui.plugins.url.install": ["Über URL installieren und freigeben"],
+    "ui.plugins.url.install": ["Über URL installieren"],
     "ui.plugins.url.preview.empty": [
       "Geben Sie eine Git-Repository-URL und Erweiterungs-ID ein, um den CLI-Befehl zu sehen."
     ],
@@ -2543,7 +2543,7 @@
     ],
     "ui.plugins.url.repo.label": ["Git-Repository-URL"],
     "ui.plugins.url.warning": [
-      "Erweiterungen über eine URL sind ungeprüfter externer Code. Die Installation gibt die Erweiterung sofort frei, sodass der Code der Erweiterung als Sie mit Ihren Dateien und Ihrem Netzwerk läuft. Installieren Sie nur Repositories, die Sie geprüft haben."
+      "Erweiterungen über eine URL sind ungeprüfter externer Code. Nichts davon läuft, bis Sie die Erweiterung unter „Installiert“ freigeben. Dort sehen Sie zuerst, was sie lädt und ausführt."
     ],
     "ui.plugins.url.warning.label": ["Warnung vor ungeprüftem externem Code"],
     "ui.plugins.waiting": ["Version ", ["version"], " wartet auf Freigabe"],

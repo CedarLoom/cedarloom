@@ -2377,7 +2377,7 @@
     "ui.plugins.url.id.hint": ["Type the id declared in cedarloom-extension.json before installing."],
     "ui.plugins.url.id.invalid": ["Use 2 to 64 lower-case letters, digits and hyphens, starting with a letter."],
     "ui.plugins.url.id.label": ["Extension id"],
-    "ui.plugins.url.install": ["Install and approve from URL"],
+    "ui.plugins.url.install": ["Install from URL"],
     "ui.plugins.url.preview.empty": ["Enter a git repository URL and extension id to preview the CLI command."],
     "ui.plugins.url.repo.hint": [
       "An https://, ssh://, file://, or user@host:path repository with cedarloom-extension.json at its root."
@@ -2385,7 +2385,7 @@
     "ui.plugins.url.repo.invalid": ["Enter a valid https://, ssh://, file://, or user@host:path git URL."],
     "ui.plugins.url.repo.label": ["Git repository URL"],
     "ui.plugins.url.warning": [
-      "Extensions installed from a URL are unreviewed outside code. Installing also approves the extension immediately, so its code runs as you with your files and network. Only install repositories you have reviewed."
+      "Extensions installed from a URL are unreviewed outside code. Nothing of it runs until you approve it under Installed, where you first see what it loads and runs."
     ],
     "ui.plugins.url.warning.label": ["Unreviewed outside code warning"],
     "ui.plugins.waiting": ["Version ", ["version"], " waits for approval"],

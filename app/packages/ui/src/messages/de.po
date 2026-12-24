@@ -981,7 +981,7 @@ msgstr "Warnung vor ungeprüftem externem Code"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.url.warning"
-msgstr "Erweiterungen über eine URL sind ungeprüfter externer Code. Die Installation gibt die Erweiterung sofort frei, sodass der Code der Erweiterung als Sie mit Ihren Dateien und Ihrem Netzwerk läuft. Installieren Sie nur Repositories, die Sie geprüft haben."
+msgstr "Erweiterungen über eine URL sind ungeprüfter externer Code. Nichts davon läuft, bis Sie die Erweiterung unter „Installiert“ freigeben. Dort sehen Sie zuerst, was sie lädt und ausführt."
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.url.repo.label"
@@ -1013,7 +1013,7 @@ msgstr "Geben Sie eine Git-Repository-URL und Erweiterungs-ID ein, um den CLI-Be
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.url.install"
-msgstr "Über URL installieren und freigeben"
+msgstr "Über URL installieren"
 
 #. js-lingui-explicit-id
 msgid "ui.skip"

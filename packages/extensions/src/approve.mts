@@ -15,6 +15,10 @@ import { changedFiles, fileFacts } from './facts.mts';
 import { dropGrants, type ExtensionRecord, fail, isApproved, LOCK_WAIT_MS, nextFolder, orFail, outsideOnly, own, readMap, readRecords, recordOf, storeDir, storeWith, swapFolder, usage, writeMap, writeRecords } from './store.mts';
 import { offReason } from './built-in.mts';
 import { storeLock, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
+
+// A review nobody can read to its end approves nothing.
+const MAX_REVIEW_BYTES = 1024 * 1024;
+
 function formatContributionLines(manifest: Record<string, unknown>): string[] {
   const lines: string[] = [];
   const formatArgv = (v: unknown) => (Array.isArray(v) ? v.map((item) => escaped(String(item))).join(' ') : '');
@@ -130,13 +134,18 @@ export async function approveExtension(args: string[], rt: Runtime): Promise<voi
   const version = String(own(manifest, 'version') ?? '');
   const description = String(own(manifest, 'description') ?? '');
 
-  rt.stdout(`${escaped(id)} ${escaped(version)}\n`);
-  rt.stdout(`Source: ${escaped(source)}\n`);
-  rt.stdout(`Commit: ${commit}\n`);
-  rt.stdout(`Description: ${escaped(description)}\n`);
   const contribLines = formatContributionLines(manifest);
-  rt.stdout(contribLines.length ? `Contributions:\n${contribLines.join('\n')}\n` : 'Contributions: none\n');
-  for (const line of facts) rt.stdout(`${escaped(line)}\n`);
+  const review = [
+    `${escaped(id)} ${escaped(version)}`,
+    `Source: ${escaped(source)}`,
+    `Commit: ${commit}`,
+    `Description: ${escaped(description)}`,
+    ...(contribLines.length ? ['Contributions:', ...contribLines] : ['Contributions: none']),
+    ...facts.map((line) => escaped(line)),
+    '',
+  ].join('\n');
+  if (Buffer.byteLength(review) > MAX_REVIEW_BYTES) fail(`${id} has more to review than 1 MB, so it cannot be approved`);
+  rt.stdout(review);
   if (dryRun) return;
 
   rt.stdout(`WARNING: ${escaped(id)} is outside code. Only approve code you have reviewed.\n`);

@@ -230,17 +230,14 @@ export const extensionSettingSet = async (
 
 /**
  * Installs an extension from a git URL through `cedarloom ext add <url> --id <id>`, which installs nothing when its manifest
- * declares another id, and approves the installed commit with `--confirm <id>`.
+ * declares another id. Nothing of it runs before its approval, which shows its review first.
  */
 export const extensionInstallUrl = async (
   exec: Exec,
   { url, id }: ExtensionInstallUrl,
 ): Promise<Opened<ExtensionList>> => {
   const added = await whole(exec, 'cedarloom', ['ext', 'add', url, '--id', id, '--json'], ExtensionAdded);
-  if (!added.ok) return added;
-  const args = ['ext', 'approve', id, '--commit', added.value.commit, '--confirm', id];
-  const approved = await printed(exec, 'cedarloom', args);
-  return approved.ok ? extensionList(exec) : approved;
+  return added.ok ? extensionList(exec) : added;
 };
 
 /**

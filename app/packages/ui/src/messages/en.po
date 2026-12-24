@@ -981,7 +981,7 @@ msgstr "Unreviewed outside code warning"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.url.warning"
-msgstr "Extensions installed from a URL are unreviewed outside code. Installing also approves the extension immediately, so its code runs as you with your files and network. Only install repositories you have reviewed."
+msgstr "Extensions installed from a URL are unreviewed outside code. Nothing of it runs until you approve it under Installed, where you first see what it loads and runs."
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.url.repo.label"
@@ -1013,7 +1013,7 @@ msgstr "Enter a git repository URL and extension id to preview the CLI command."
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.url.install"
-msgstr "Install and approve from URL"
+msgstr "Install from URL"
 
 #. js-lingui-explicit-id
 msgid "ui.skip"

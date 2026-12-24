@@ -1746,16 +1746,14 @@ describe('plugins page add from url use-cases', () => {
   const url = 'https://github.com/acme/cedarloom-notes.git';
 
   const add = `cedarloom ext add ${url} --id notes --json`;
-  const approve = 'cedarloom ext approve notes --commit 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b --confirm notes';
 
-  it('adds with the typed id, then approves the commit ext add installed with --confirm <id>', async () => {
+  it('adds with the typed id and approves nothing', async () => {
     const { exec, ran } = fake({
-      [EXT_LIST]: printed(JSON.stringify([extStub('notes', true, url)])),
+      [EXT_LIST]: printed(JSON.stringify([extStub('notes', false, url)])),
       [add]: printed('{"id":"notes","version":"0.1.0","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"}\n'),
-      [approve]: printed('Approved notes.\n'),
     });
     expect((await extensionInstallUrl(exec, { url, id: 'notes' })).ok).toBe(true);
-    expect(ran).toEqual([add, approve, EXT_LIST]);
+    expect(ran).toEqual([add, EXT_LIST]);
   });
 
   it('answers the refusal of another id and approves nothing', async () => {

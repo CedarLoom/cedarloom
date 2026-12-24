@@ -24,14 +24,14 @@ Prints each extension that ships with CedarLoom, marked `built in` with `on` or 
 
 Prints the installed extension's `source`, pinned `commit`, description, every contribution and what its files hold, then marks that commit approved in `extensions.json` (`approved: true`, `approvedAt`, `approvedCommit`). After an `ext update` of an approved extension it does so for the fetched version, which then takes the place of the approved one and drops its grants.
 
-- For each agent plugin it prints what Claude Code loads of it: skills, commands, agents, output styles, workflows, themes, programs in `bin/`, hooks, MCP servers, language servers, monitors and settings, each configuration whole, as JSON. An entry marked `runs` starts a command on this machine; a command that a skill runs as it loads, the hooks and tools of a skill's front matter, other manifest keys and the plugin's other files are listed too. What cannot be read or shown is named.
-- It names each character a reader does not see, such as a zero-width or a bidirectional one, by file, code point and line, in every text of the extension, and the files it did not search.
+- For each agent plugin it prints what Claude Code loads of it: skills, commands, agents, output styles, workflows, themes, programs in `bin/`, hooks, MCP servers, language servers, monitors and settings, each configuration whole, as JSON, with the front matter of each skill and command as it is written, other manifest keys and the plugin's other files. What starts a command on this machine comes last, under `runs on this machine`: hooks, servers and monitors with a command, programs in `bin/`, front matter that can add hooks or allow tools, and each command a skill runs as it loads. What cannot be read or shown is named there too.
+- It names each character a reader does not see, such as a zero-width or a bidirectional one, by file, code point and line, in every text and file name of the extension, and the files it did not search.
 - For a fetched update it lists the files added, changed and removed since the approved commit.
 - These are facts of the files, not a verdict: what a program or a text does is yours to judge.
 - With `--dry-run`, prints the same and approves nothing. The app shows this text before it asks for the id.
-- Refuses an extension whose folder in the store does not hold its commit, which `ext update` fetches again, and one with an agent plugin that holds two paths some file systems take for one, as `hooks/` and `Hooks/`.
+- Refuses an extension whose folder in the store does not hold its commit, which `ext update` fetches again, and one whose review would be longer than 1 MB or read more than 200 MB. An agent plugin with a path that some file systems take for another one, as `Hooks/` for `hooks/`, or with more than 100 paths under one key of its manifest, is refused too.
 - Prints a warning that CedarLoom did not review the code, and requires typing `<id>` back on a TTY or passing `--confirm <id>`.
-- With `--commit <sha>`, a full 40- or 64-character hex commit id, approves only that commit, such as the one `ext add` printed; where another one waits it exits 1 and approves nothing. The app passes the commit it installed or showed.
+- With `--commit <sha>`, a full 40- or 64-character hex commit id, approves only that commit, such as the one `ext add` printed; where another one waits it exits 1 and approves nothing. The app passes the commit it showed.
 - Refused by the guard in agent sessions so only the owner approves outside code.
 
 ## `cedarloom ext update <id> [--commit <sha>]`
