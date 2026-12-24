@@ -229,7 +229,13 @@ const entryInEffect = (
 
 // The keys of a `watch` entry that the user config also sets for every repository.
 const forAll = (read: SettingsRead, name: EntrySetting): JsonValue | undefined =>
-  name === 'needsHuman' || name === 'actions' || name === 'session' ? read.values.user[name] : undefined;
+  name === 'needsHuman' || name === 'actions' || name === 'session' || name === 'maxOpenPullRequests'
+    ? read.values.user[name]
+    : undefined;
+
+// The default of a setting of a `watch` entry: the open pull requests of the whole machine hold where an entry sets none.
+const defaultOf = (read: SettingsRead, name: EntrySetting, node: SettingField['node']): JsonValue | undefined =>
+  name === 'maxOpenPullRequests' ? read.schema.properties?.[name]?.default : node.default;
 
 // What applies of a setting of a repository's `entry` once `place` no longer sets it: the entry's own under one of cedarloom.json, then
 // the organization's, the user config's and the default.
@@ -243,7 +249,7 @@ const entryBack = (
     ['owner', ofOwner(read, entry, name)],
     ['user', forAll(read, name)],
   ];
-  const [origin, value] = under.find(([, held]) => held !== undefined) ?? ['default', node.default];
+  const [origin, value] = under.find(([, held]) => held !== undefined) ?? ['default', defaultOf(read, name, node)];
   return { value, origin };
 };
 
@@ -296,15 +302,16 @@ export const ownerRows = (read: SettingsRead, owner: string): SettingRow[] => {
     const user = forAll(read, name);
     const own = forEvery(read, name) ? undefined : field.value;
     const origin = user === undefined ? 'default' : 'user';
+    const under = user ?? defaultOf(read, name, field.node);
     return {
       id: name,
       group: groupOf(name),
       field: forEvery(read, name) ? null : field,
       description: field.node.description,
       entry: name,
-      value: name === 'actions' ? actionsOf(read, [own]) : (own ?? user),
+      value: name === 'actions' ? actionsOf(read, [own]) : (own ?? under),
       origin: own === undefined ? origin : 'owner',
-      back: { value: user ?? field.node.default, origin },
+      back: { value: under, origin },
     };
   });
   const only = { places: ['owner'], layers: ['owner'], place: 'owner' } as const;

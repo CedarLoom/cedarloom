@@ -19,7 +19,6 @@
       ],
       " made for you in the last day."
     ],
-    "attention.clear": ["All clear"],
     "attention.health": ["The health check ", ["check"], " reads ", ["value"], ", against ", ["threshold"], "."],
     "attention.job-capped": ["The job ", ["job"], " on ", ["at"], " stopped at its usage cap."],
     "attention.job-set-aside": [
@@ -62,17 +61,6 @@
       ["line"],
       "% ",
       ["shows", "select", { "left": ["left"], "other": ["used"] }],
-      "."
-    ],
-    "attention.verdict": [
-      ["problems", "plural", { "0": ["No problems"], "one": ["#", " problem"], "other": ["#", " problems"] }],
-      ", ",
-      [
-        "waiting",
-        "plural",
-        { "0": ["nothing waits for you"], "one": ["#", " item waits for you"], "other": ["#", " items wait for you"] }
-      ],
-      ["complete", "select", { "true": [], "other": [" in the reads that answered; the others did not answer"] }],
       "."
     ],
     "attention.watcher-restarted": [
