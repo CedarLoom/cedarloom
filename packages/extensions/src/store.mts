@@ -1,8 +1,10 @@
 // The files of the extension store ($XDG_STATE_HOME/cedarloom/extensions/): extensions.json, settings.json and grants.json, and the errors an
 // ext command ends with.
-import { readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { isBuiltIn } from '@cedarloom/contracts/built-in';
+import { FULL_SHA } from '@cedarloom/contracts/manifest';
 import { isObject } from '@cedarloom/contracts/schema';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { escaped } from '@cedarloom/shared/child';
@@ -22,6 +24,8 @@ export type ExtensionRecord = {
   added: string;
   updated?: string;
   manifest: Record<string, unknown>;
+  // The version ext update fetched, in nextFolder, while the approved one stays in use.
+  next?: { commit: string; manifest: Record<string, unknown> };
 };
 
 export class CliError extends Error {
@@ -37,6 +41,12 @@ export function fail(message: string): never { throw new CliError(message, 1); }
 
 /** Ends a command that only an extension from outside takes, such as an install, for one that ships with CedarLoom. */
 export function outsideOnly(id: string): void { if (isBuiltIn(id)) fail(shipped(id)); }
+
+/** Whether a record is approved, at the commit it holds. */
+export function isApproved(record: Record<string, unknown>): boolean {
+  const commit = own(record, 'commit');
+  return own(record, 'approved') === true && typeof commit === 'string' && FULL_SHA.test(commit) && own(record, 'approvedCommit') === commit;
+}
 
 export const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
 export const storeDir = (env: NodeJS.ProcessEnv) => join(stateFolder(env), 'extensions');
@@ -59,6 +69,29 @@ export function readRecords(store: string): Record<string, ExtensionRecord> {
 export function writeRecords(store: string, records: Record<string, ExtensionRecord>): void {
   const file = recordsPath(store);
   writeFileAtomic(file, `${JSON.stringify(records, null, 2)}\n`);
+}
+
+/** The folder of the version of extension id that waits for its approval; no id starts with a dot. */
+export const nextFolder = (id: string) => `.next-${id}`;
+
+/** The name of extension id's folder in the store, in whatever case the file system gives it. */
+export const folderOf = (store: string, id: string) => readdirSync(store).find((e) => e.toLowerCase() === id);
+
+/** Puts the folder from in the place of extension id's and writes the records; where either fails, both folders are back. */
+export function swapFolder(store: string, id: string, from: string, records: Record<string, ExtensionRecord>): void {
+  const dest = join(store, id), backup = join(store, `.old-${randomUUID()}`), existing = folderOf(store, id);
+  if (existing) renameSync(join(store, existing), backup);
+  let swapped = false;
+  try {
+    renameSync(from, dest);
+    swapped = true;
+    writeRecords(store, records);
+  } catch (e) {
+    if (swapped) renameSync(dest, from);
+    if (existing) renameSync(backup, join(store, existing));
+    throw e;
+  }
+  rmSync(backup, { recursive: true, force: true });
 }
 
 export const orFail = <T,>(read: () => T): T => { try { return read(); } catch (e) { return fail(e instanceof Error ? e.message : escaped(String(e))); } };
@@ -104,4 +137,12 @@ export function writeMap(realStore: string, name: StoreMap, map: Record<string, 
   }
   const file = join(realStore, name);
   writeFileAtomic(file, payload);
+}
+
+/** Drops the grants of extension id, which hold for one commit. */
+export function dropGrants(realStore: string, id: string): void {
+  const grants = readMap(realStore, 'grants.json');
+  if (!Object.hasOwn(grants, id)) return;
+  delete grants[id];
+  writeMap(realStore, 'grants.json', grants);
 }

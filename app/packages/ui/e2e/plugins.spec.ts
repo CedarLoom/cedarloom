@@ -67,6 +67,10 @@ test('plugins page installed: marks unapproved extensions and supports update, t
     {
       ...extensions,
       'POST /api/extensions/standup/update': () => [200, initialList],
+      'GET /api/extensions/standup/review/9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b': () => [
+        200,
+        { output: 'hook Stop runs: "node stop.mjs"' },
+      ],
       'POST /api/extensions/standup/approve': () => [200, initialList],
       'POST /api/extensions/standup/remove': () => [200, Array.isArray(initialList) ? initialList.slice(0, 1) : []],
     },
@@ -87,6 +91,7 @@ test('plugins page installed: marks unapproved extensions and supports update, t
   await standup.getByRole('button', { name: 'Approve' }).click();
   const approveBox = standup.getByRole('group', { name: 'Confirm approving standup' });
   await expect(approveBox.getByRole('button', { name: 'Approve' })).toBeDisabled();
+  await expect(approveBox.getByText('node stop.mjs')).toBeVisible();
   await approveBox.getByRole('textbox', { name: 'Type standup to confirm' }).fill('standup');
   await approveBox.getByRole('button', { name: 'Approve' }).click();
   await expect(standup.getByRole('status')).toBeVisible();
@@ -102,6 +107,42 @@ test('plugins page installed: marks unapproved extensions and supports update, t
     ['/api/extensions/standup/approve', { confirm: 'standup', commit: '9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b' }],
     ['/api/extensions/standup/remove', { confirm: true }],
   ]);
+});
+
+test('plugins page installed: an approved extension with a fetched update shows it and approves its commit', async ({
+  page,
+}) => {
+  const sent = postsOf(page);
+  const next = 'b'.repeat(40);
+  const notes = {
+    id: 'notes',
+    version: '1.0.0',
+    commit: 'a'.repeat(40),
+    approved: true,
+    views: [],
+    actions: [],
+    settings: [],
+  };
+  await viewWith(
+    page,
+    {
+      ...extensions,
+      'GET /api/extensions': () => [200, [{ ...notes, update: { version: '2.0.0', commit: next } }]],
+      [`GET /api/extensions/notes/review/${next}`]: () => [200, { output: 'changed: bin/notes.mjs' }],
+      'POST /api/extensions/notes/approve': () => [200, [{ ...notes, version: '2.0.0', commit: next }]],
+    },
+    '/plugins',
+  );
+  const row = page.getByRole('main').getByRole('group', { name: 'notes', exact: true });
+  await expect(row.getByText('Version 2.0.0 waits for approval')).toBeVisible();
+  await row.getByRole('button', { name: 'Approve' }).click();
+  const box = row.getByRole('group', { name: 'Confirm approving notes' });
+  await expect(box.getByText('changed: bin/notes.mjs')).toBeVisible();
+  await accessibleInBoth(page);
+  await box.getByRole('textbox', { name: 'Type notes to confirm' }).fill('notes');
+  await box.getByRole('button', { name: 'Approve' }).click();
+  await expect(row.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  expect(sent).toEqual([['/api/extensions/notes/approve', { confirm: 'notes', commit: next }]]);
 });
 
 test('plugins page installed: lists each action the app runs without asking, and Revoke has it ask again', async ({
@@ -132,7 +173,7 @@ test('plugins page add from url: requires a typed id', async ({ page }) => {
   const initialList = extensionFixture('ext-list.json');
   const withNotes = [
     ...(Array.isArray(initialList) ? initialList : []),
-    { id: 'notes', version: '0.1.0', approved: true, views: [], actions: [], settings: [] },
+    { id: 'notes', version: '0.1.0', approved: false, views: [], actions: [], settings: [] },
   ];
   await viewWith(
     page,
@@ -145,7 +186,7 @@ test('plugins page add from url: requires a typed id', async ({ page }) => {
   const main = page.getByRole('main');
   await accessibleInBoth(page);
   await expect(main.getByRole('note')).toBeVisible();
-  const installBtn = main.getByRole('button', { name: 'Install and approve from URL' });
+  const installBtn = main.getByRole('button', { name: 'Install from URL' });
   await expect(installBtn).toBeDisabled();
   await main.getByRole('textbox', { name: 'Git repository URL' }).fill('https://github.com/acme/cedarloom-notes.git');
   await expect(installBtn).toBeDisabled();

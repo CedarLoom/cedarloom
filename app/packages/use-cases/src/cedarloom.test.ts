@@ -1746,16 +1746,14 @@ describe('plugins page add from url use-cases', () => {
   const url = 'https://github.com/acme/cedarloom-notes.git';
 
   const add = `cedarloom ext add ${url} --id notes --json`;
-  const approve = 'cedarloom ext approve notes --commit 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b --confirm notes';
 
-  it('adds with the typed id, then approves the commit ext add installed with --confirm <id>', async () => {
+  it('adds with the typed id and approves nothing', async () => {
     const { exec, ran } = fake({
-      [EXT_LIST]: printed(JSON.stringify([extStub('notes', true, url)])),
+      [EXT_LIST]: printed(JSON.stringify([extStub('notes', false, url)])),
       [add]: printed('{"id":"notes","version":"0.1.0","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"}\n'),
-      [approve]: printed('Approved notes.\n'),
     });
     expect((await extensionInstallUrl(exec, { url, id: 'notes' })).ok).toBe(true);
-    expect(ran).toEqual([add, approve, EXT_LIST]);
+    expect(ran).toEqual([add, EXT_LIST]);
   });
 
   it('answers the refusal of another id and approves nothing', async () => {
@@ -1790,6 +1788,31 @@ describe('error documents', () => {
     const params = { command: 'cedarloom run show r1 --json', exitCode: 1, message: 'said' };
     const text = { ok: false, refusal: { code: 'command.failed', params } };
     expect(await Promise.all(['failed', 'toString', 'api.not-found'].map(failingShow))).toEqual([text, text, text]);
+  });
+});
+
+describe('plugins page fetched update', () => {
+  const used = 'a'.repeat(40);
+  it('approves the fetched update of an approved extension, never the commit in use', async () => {
+    const next = 'b'.repeat(40);
+    const row = {
+      id: 'notes',
+      version: '1.0.0',
+      commit: used,
+      approved: true,
+      views: [],
+      actions: [],
+      settings: [],
+    };
+    const { exec } = fake({
+      [EXT_LIST]: printed(JSON.stringify([{ ...row, update: { version: '2.0.0', commit: next } }])),
+      [`cedarloom ext approve notes --commit ${next} --confirm notes`]: printed('Approved notes.\n'),
+    });
+    expect((await extensionApprove(exec, { id: 'notes' }, { confirm: 'notes', commit: next })).ok).toBe(true);
+    expect(await extensionApprove(exec, { id: 'notes' }, { confirm: 'notes', commit: used })).toEqual({
+      ok: false,
+      refusal: { code: 'extension.commit-changed', params: { id: 'notes' } },
+    });
   });
 });
 

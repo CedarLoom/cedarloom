@@ -19,7 +19,7 @@ function ext(args: string[]): Ext {
   };
   if (sub === 'add') return form('ext add <git url> [--id <id>] [--commit <sha>] [--json]', { id: plain, commit: plain, json: {} }, 1);
   if (sub === 'list') return form('ext list [--json]', { json: {} }, 0);
-  if (sub === 'approve') return form('ext approve <id> [--commit <sha>] [--confirm <id>]', { commit: plain, confirm: plain }, 1);
+  if (sub === 'approve') return form('ext approve <id> [--commit <sha>] [--confirm <id> | --dry-run]', { commit: plain, confirm: plain, 'dry-run': {} }, 1);
   if (sub === 'update') return form('ext update <id> [--commit <sha>]', { commit: plain }, 1);
   if (sub === 'set') {
     if (rest.length !== 3 || !rest[0] || rest[0].startsWith('-') || !rest[1] || rest[1].startsWith('-') || !rest[2]) {
@@ -41,7 +41,7 @@ function ext(args: string[]): Ext {
     if (rest.length !== 1 || !rest[0] || rest[0].startsWith('-')) throw new Usage('ext remove <id>');
     return { name: 'ext', args };
   }
-  throw new Usage('ext add <git url> [--id <id>] [--commit <sha>] [--json], ext list [--json], ext approve <id> [--commit <sha>] [--confirm <id>], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext grant <id> <action> [--commit <sha>], ext revoke <id> <action>, ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json], ext view <id> <view> [--json] or ext remove <id>');
+  throw new Usage('ext add <git url> [--id <id>] [--commit <sha>] [--json], ext list [--json], ext approve <id> [--commit <sha>] [--confirm <id> | --dry-run], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext grant <id> <action> [--commit <sha>], ext revoke <id> <action>, ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json], ext view <id> <view> [--json] or ext remove <id>');
 }
 
 // The first argument after the subcommand that is no flag and no flag's value, else the first that is no flag.
@@ -56,10 +56,12 @@ export default command({
                                    manifest declares another id is refused and nothing is installed
   ext list [--json]                each extension's id, version, commit, approval, source and contributions; one that ships with
                                    CedarLoom is marked built in, on or off
-  ext approve <id> [--commit <sha>] [--confirm <id>]
-                                   show an installed extension's source, commit and contributions, then approve it once its id is typed or
-                                   given with --confirm, with --commit only while it is installed at that commit
-  ext update <id> [--commit <sha>] fetch a new commit for an installed extension, check its manifest and reset approval when changed
+  ext approve <id> [--commit <sha>] [--confirm <id> | --dry-run]
+                                   show what an installed extension or its fetched update holds: source, commit, contributions, what its agent
+                                   plugins load and run, hidden characters and the files that changed; then approve it once its id is typed or
+                                   given with --confirm, with --commit only at that commit. With --dry-run, approve nothing
+  ext update <id> [--commit <sha>] fetch a new commit for an installed extension and check its manifest; an approved version stays in use
+                                   until ext approve names the new one
   ext set <id> <key> <value>       validate a JSON setting value against an installed extension's settings schema and store it in the user-scope store
   ext grant <id> <action> [--commit <sha>]
                                    let the app run an action of an approved extension without asking, until the extension changes
@@ -73,5 +75,5 @@ export default command({
   parse: ext,
   // A signal that stops this command stops ext.mts too, which then kills the process group of the extension code it runs.
   run: (c) => forward(pluginScript('packages/extensions/src/ext.mts'), c.args, ['SIGHUP', 'SIGINT', 'SIGTERM']),
-  action: (c) => (WRITES.includes(c.args[0] ?? '') ? { command: `ext ${c.args[0]}`, target: subject(c.args) } : undefined),
+  action: (c) => (WRITES.includes(c.args[0] ?? '') && !c.args.includes('--dry-run') ? { command: `ext ${c.args[0]}`, target: subject(c.args) } : undefined),
 });

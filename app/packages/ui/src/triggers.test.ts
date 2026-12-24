@@ -271,6 +271,7 @@ it('flows trigger link: each /flows template header links to /triggers?flow=<id>
         layer: 'builtin',
         file: '/d.json',
         planHash: hash,
+        steps: [],
       },
     ],
   };
@@ -279,6 +280,7 @@ it('flows trigger link: each /flows template header links to /triggers?flow=<id>
     layer: 'builtin',
     file: '/d.json',
     planHash: hash,
+    usedBy: { chains: [], triggers: [], defaults: [], unread: [] },
     extensionChecks: [],
     resolvedSteps: [],
     resolvedInstructions: [],
