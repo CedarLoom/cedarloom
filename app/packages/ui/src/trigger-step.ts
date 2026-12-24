@@ -75,7 +75,7 @@ export const stepTemplate = (id: string, { run, skill, text: said, writes }: One
 const sorted = (value: unknown): string =>
   JSON.stringify(value, (_, v: unknown) =>
     typeof v === 'object' && v !== null && !Array.isArray(v)
-      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+      ? Object.fromEntries(Object.entries(v).toSorted(([a], [b]) => (a < b ? -1 : 1)))
       : v,
   );
 
@@ -120,15 +120,14 @@ export const readStep = async (
   return { ok: true, data: step === null ? null : { id, planHash, step } };
 };
 
-/** Saves `one` as the flow `id`, over `before` where given; the error of a refused save, else null. */
+/** Saves `one` as the flow `id`, over the one read at `planHash`, 'none' for a new one; the error of a refused save, else null. */
 export const saveStep = async (
   client: Api,
   clone: string | undefined,
-  id: string,
   one: OneStep,
-  before: ReadStep | null,
+  { id, planHash }: Pick<ReadStep, 'id' | 'planHash'>,
 ): Promise<string | null> => {
-  const draft = { scope: 'user' as const, readOnly: false, dirty: true, expect: before?.planHash ?? 'none' };
+  const draft = { scope: 'user' as const, readOnly: false, dirty: true, expect: planHash };
   const saved = await saveFlow(client, clone, { ...draft, template: stepTemplate(id, one) });
   return saved.ok ? null : saved.error;
 };

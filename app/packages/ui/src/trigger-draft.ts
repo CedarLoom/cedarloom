@@ -348,6 +348,13 @@ export const buildPutBody = (
 const textsOf = (draft: TriggerDraft): Partial<Record<(typeof TEXT_FIELDS)[number], string>> =>
   Object.fromEntries(TEXT_FIELDS.flatMap((key) => (draft[key].trim() === '' ? [] : [[key, draft[key].trim()]])));
 
+// What a definition runs that the draft leaves blank.
+const missingOf = ({ run, skill, text, flow }: TriggerDraft): DraftErrorKey | null => {
+  if (run === 'skill' && skill === '') return 'ui.triggers.err.skill';
+  if (run === 'instruction' && text.trim() === '') return 'ui.triggers.err.text';
+  return flow.trim() === '' ? 'ui.triggers.err.flow' : null;
+};
+
 const definitionBody = (
   draft: TriggerDraft,
 ): { ok: true; body: TriggerPutBody } | { ok: false; errorKey: DraftErrorKey } => {
@@ -361,10 +368,8 @@ const definitionBody = (
   if (!count.ok) return count;
   const filter = parseFilter(draft);
   if (draft.scope === 'project') return buildProjectBody(draft, filter, win.value, count.value);
-  const flow = draft.flow.trim();
-  if (draft.run === 'skill' && draft.skill === '') return { ok: false, errorKey: 'ui.triggers.err.skill' };
-  if (draft.run === 'instruction' && draft.text.trim() === '') return { ok: false, errorKey: 'ui.triggers.err.text' };
-  if (flow === '') return { ok: false, errorKey: 'ui.triggers.err.flow' };
+  const missing = missingOf(draft);
+  if (missing !== null) return { ok: false, errorKey: missing };
   const models = modelsOf(draft);
   return {
     ok: true,
@@ -372,7 +377,7 @@ const definitionBody = (
       scope: draft.scope,
       enabled: draft.enabled !== false,
       trigger: draft.trigger,
-      flow,
+      flow: draft.flow.trim(),
       ...textsOf(draft),
       ...(count.value !== undefined ? { count: count.value } : {}),
       ...(filter !== undefined ? { filter } : {}),

@@ -190,6 +190,8 @@ const EventField = ({
 type Flow = { id: string; name: string };
 type Flows = { flows: readonly Flow[]; chains: readonly Flow[] };
 
+const optionsOf = (list: readonly Flow[]) => list.map((f) => ({ value: f.id, label: f.name }));
+
 /** The flow picker, by name with the id beneath, flows then chains; a default trigger's scope may leave it to the layers before it. */
 const FlowField = ({
   draft,
@@ -200,11 +202,10 @@ const FlowField = ({
   error,
 }: FieldProps & Flows & { error: string | undefined }): ReactNode => {
   const known = [...flows, ...chains].some((f) => f.id === draft.flow) || draft.flow === '';
-  const options = (list: readonly Flow[]) => list.map((f) => ({ value: f.id, label: f.name }));
   const data = [
-    ...options(flows),
+    ...optionsOf(flows),
     ...(known ? [] : [{ value: draft.flow, label: draft.flow }]),
-    ...(chains.length === 0 ? [] : [{ group: text('ui.flows.chains-label'), items: options(chains) }]),
+    ...(chains.length === 0 ? [] : [{ group: text('ui.flows.chains-label'), items: optionsOf(chains) }]),
   ];
   const chain = chains.some((f) => f.id === draft.flow);
   return (
@@ -396,6 +397,30 @@ const useFlows = ({ client, clone }: Data): Flows => {
 
 type Chosen = ReturnType<typeof chosen>;
 
+const WHENS = ['schedule', 'event'] as const;
+
+const WhenChoice = ({
+  clock,
+  disabled,
+  onChoose,
+}: {
+  clock: boolean;
+  disabled: boolean;
+  onChoose: (when: (typeof WHENS)[number]) => void;
+}): ReactNode => (
+  <Input.Wrapper label={text('ui.triggers.field.when')} labelElement="div">
+    <div>
+      <SegmentedControl
+        aria-label={text('ui.triggers.field.when')}
+        value={clock ? 'schedule' : 'event'}
+        data={WHENS.map((when) => ({ value: when, label: text('ui.triggers.when', { when }) }))}
+        disabled={disabled}
+        onChange={onChoose}
+      />
+    </div>
+  </Input.Wrapper>
+);
+
 /** When a definition fires: at a time, or on an event with the filter fields it declares. */
 const WhenFields = ({
   fields,
@@ -414,26 +439,17 @@ const WhenFields = ({
   const pick = (next: TriggerEvent | undefined) => next !== undefined && onChange(withEvent(draft, next));
   return (
     <>
-      <Input.Wrapper label={text('ui.triggers.field.when')} labelElement="div">
-        <div>
-          <SegmentedControl
-            aria-label={text('ui.triggers.field.when')}
-            value={clock ? 'schedule' : 'event'}
-            data={(['schedule', 'event'] as const).map((when) => ({
-              value: when,
-              label: text('ui.triggers.when', { when }),
-            }))}
-            disabled={busy || event === undefined}
-            onChange={(when) =>
-              pick(
-                (when === 'schedule' ? events : happenings).find(
-                  (e) => e.supported && (when === 'event' || e.capability === 'clock'),
-                ),
-              )
-            }
-          />
-        </div>
-      </Input.Wrapper>
+      <WhenChoice
+        clock={clock}
+        disabled={busy || event === undefined}
+        onChoose={(when) =>
+          pick(
+            (when === 'schedule' ? events : happenings).find(
+              (e) => e.supported && (when === 'event' || e.capability === 'clock'),
+            ),
+          )
+        }
+      />
       {clock ? (
         <>
           <ScheduleFields {...fields} />

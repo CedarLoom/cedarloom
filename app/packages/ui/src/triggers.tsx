@@ -462,6 +462,20 @@ const EMPTY_EDITOR: EditorState = {
   error: null,
 };
 
+const openedEditor = (
+  clone: string | undefined,
+  draft: TriggerDraft,
+  source: TriggerSource | null,
+  failed: string | null,
+): EditorState => ({
+  ...EMPTY_EDITOR,
+  clone,
+  draft,
+  source,
+  byScope: { [draft.scope]: draft },
+  error: failed === null ? null : { field: 'form', message: failed },
+});
+
 const applyScope = (s: EditorState, next: ConfigScope): EditorState => {
   if (s.draft === null) return s;
   const target = switchDraftScope(s.draft, s.source, next, s.byScope);
@@ -497,11 +511,11 @@ const writeTrigger = async (
   if (before !== null) {
     const res = await saveTrigger(client, clone, name, { ...body, flow: before.id });
     if (!res.ok) return res;
-    const refused = await saveStep(client, clone, before.id, draft, before);
+    const refused = await saveStep(client, clone, draft, before);
     return refused === null ? res : { ok: false, error: text('ui.triggers.step-unsaved', { error: refused }) };
   }
   const flow = newStepFlowId(name);
-  const refused = await saveStep(client, clone, flow, draft, null);
+  const refused = await saveStep(client, clone, draft, { id: flow, planHash: 'none' });
   if (refused !== null) return { ok: false, error: refused };
   const res = await saveTrigger(client, clone, name, { ...body, flow });
   if (res.ok) return res;
@@ -509,8 +523,11 @@ const writeTrigger = async (
   return { ok: false, error: left === null ? res.error : `${res.error} ${left}` };
 };
 
-const useTriggerEditor = (client: Api, clone: string | undefined, onNotice: (notice: Feedback) => void) => {
-  const queries = useQueryClient();
+const refreshReads = (queries: ReturnType<typeof useQueryClient>): void =>
+  ['triggers', 'settings', 'flows'].forEach((read) => void queries.invalidateQueries({ queryKey: [read] }));
+
+// The form's state, which a change of repository or reset clears; an answer to an older token no longer counts.
+const useEditorState = (clone: string | undefined, onNotice: (notice: Feedback) => void) => {
   const [state, setState] = useState<EditorState>(EMPTY_EDITOR);
   const tokenRef = useRef(0);
   const cloneRef = useRef(clone);
@@ -521,8 +538,13 @@ const useTriggerEditor = (client: Api, clone: string | undefined, onNotice: (not
     setState(EMPTY_EDITOR);
   };
   useEffect(reset, [clone]);
-  const refresh = () =>
-    ['triggers', 'settings', 'flows'].forEach((read) => void queries.invalidateQueries({ queryKey: [read] }));
+  return { state, setState, tokenRef, cloneRef, reset };
+};
+
+const useTriggerEditor = (client: Api, clone: string | undefined, onNotice: (notice: Feedback) => void) => {
+  const queries = useQueryClient();
+  const { state, setState, tokenRef, cloneRef, reset } = useEditorState(clone, onNotice);
+  const refresh = () => refreshReads(queries);
   // Saves the draft, then with `run` starts the saved trigger once.
   const submit = async (run: boolean): Promise<void> => {
     if (state.draft === null || state.busy) return;
@@ -550,8 +572,7 @@ const useTriggerEditor = (client: Api, clone: string | undefined, onNotice: (not
   };
   const openWith = (initial: TriggerDraft, source: TriggerSource | null, failed: string | null = null) => {
     reset();
-    const error = failed === null ? null : { field: 'form' as const, message: failed };
-    setState({ clone, draft: initial, source, byScope: { [initial.scope]: initial }, busy: false, error });
+    setState(openedEditor(clone, initial, source, failed));
   };
   // Opens the form of `row` once its one-step flow, if it runs one, is read; one that is not read shows as the flow it is, with why.
   const openRow = async (row: TriggerRow, open: (own: ReadStep | null, failed: string | null) => void) => {

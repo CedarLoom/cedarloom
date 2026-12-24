@@ -94,6 +94,17 @@ const ChainRow = ({
   </div>
 );
 
+const OfTriggers = ({ children }: { children: ReactNode }): ReactNode => (
+  <>
+    <Text size="xs" c="dimmed">
+      {text('ui.flows.of-triggers')}
+    </Text>
+    <div className="flows-list" role="list" aria-label={text('ui.flows.of-triggers')}>
+      {children}
+    </div>
+  </>
+);
+
 /** Sidebar list of builtin, user, project, and invalid flow templates, then the flow chains, an invalid one too, as its page repairs it,
  * then the one-step flows that triggers' forms wrote. */
 export const TemplateList = ({
@@ -139,16 +150,7 @@ export const TemplateList = ({
           ))}
         </div>
       )}
-      {ofTriggers.length > 0 && (
-        <>
-          <Text size="xs" c="dimmed">
-            {text('ui.flows.of-triggers')}
-          </Text>
-          <div className="flows-list" role="list" aria-label={text('ui.flows.of-triggers')}>
-            {ofTriggers.map(row)}
-          </div>
-        </>
-      )}
+      {ofTriggers.length > 0 && <OfTriggers>{ofTriggers.map(row)}</OfTriggers>}
     </Stack>
   );
 };
