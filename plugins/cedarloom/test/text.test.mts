@@ -216,6 +216,22 @@ test('a pull request takes the issues and Done when items of the largest batch',
   assert.deepEqual(problems('pr', { ...closingPr, closes: refs(21), done: rows(161) }), ['closes: 21 items, not 1 to 20', 'done: 161 items, not 1 to 160']);
 });
 
+test('a closing word before an issue reference is refused in a pull request, but for the lines that close its issues', () => {
+  const refused = (found: string) => `"${found}" closes that issue on the merge, whatever the words around it say: put another word there`;
+  assert.deepEqual(problems('pr', { ...closingPr, risk: 'It does not fix acme/app#9.' }), [refused('fix acme/app#9')]);
+  // A done row joins its item and its evidence.
+  assert.deepEqual(problems('pr', { ...closingPr, done: [{ status: 'met', item: 'The theme is Fixed:', evidence: 'acme/app#9 shows it.' }] }), [refused('Fixed: acme/app#9')]);
+  assert.deepEqual(problems('pr', { ...closingPr, related: ['acme/app#9'], risk: 'The fix of acme/app#9 stays, and `fixes acme/app#9` is code.' }), []);
+  // A template's closing line passes in any section, as an item too.
+  const template = '## Summary\n\n## Linked issue\n\nCloses #\n';
+  assert.deepEqual(check('## Summary\n\nIt resolves acme/app#9 in part.\n\n## Linked issue\n\nCloses acme/app#7\n', template), [refused('resolves acme/app#9')]);
+  assert.deepEqual(check('Fixes acme/app#7\n\n## Linked issue\n\n- Closes: acme/app#7\nCloses acme/app#7\n', template), []);
+  // Without a closing line in the template, a pull request is still one; any other text is none.
+  const files = { '.github/pull_request_template.md': '## Summary\n', 'fields.json': JSON.stringify({ Summary: 'This never closes acme/app#9.', 'Merge risk': MERGE.join('\n') }) };
+  assert.deepEqual(run(['pr', 'fields.json', 'out.md'], files), { status: 1, stderr: `${refused('closes acme/app#9')}\n` });
+  assert.deepEqual(check('The release fixed acme/app#9.', '## Goal\n'), []);
+});
+
 test('check refuses a template closing line left empty', () => {
   const template = '## Linked issue\n\n<!-- The issue this closes. -->\n\nCloses #\n';
   assert.deepEqual(check('## Linked issue\n\nCloses #\n', template), ["closing line: write Closes owner/repo#number for the task's issue, or None when it has none"]);

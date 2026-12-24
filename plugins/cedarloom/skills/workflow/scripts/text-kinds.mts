@@ -34,6 +34,8 @@ type Kind = { fields: Record<string, Field>; words?: number; render: (v: Values,
 const text = (v: Values, name: string) => (v[name] as string | undefined) ?? '';
 const list = (v: Values, name: string) => (v[name] as string[] | undefined) ?? [];
 const rows = (v: Values, name: string) => (v[name] as Record<string, string>[] | undefined) ?? [];
+// The lines of a pull request that close its issues.
+export const closingLines = (v: Values, closingLine: ClosingLine) => list(v, 'closes').filter((ref) => ref !== 'none').map((ref) => { const [repo = '', n = ''] = ref.split('#'); return closingLine(repo, Number(n)); });
 // A list item: its marker, then its text with every further line indented under the text, so a line break stays in the item.
 const entry = (marker: string, item: string) => `${marker}${item.replace(/\n(?=.)/g, `\n${' '.repeat(marker.length)}`)}`;
 const bullets = (items: string[]) => items.map((item) => entry('- ', item)).join('\n');
@@ -170,7 +172,7 @@ export const KINDS: Record<string, Kind> = {
     },
     render: (v, closingLine) => blocks(
       `## Summary\n\n${text(v, 'summary')}\n\n${text(v, 'ui') === 'yes' ? `${rows(v, 'changes').length ? `${beforeAfter(rows(v, 'changes'))}\n\n` : ''}UI change: add before and after screenshots here.` : beforeAfter(rows(v, 'changes'))}`,
-      `## Linked issue\n\n${[...list(v, 'closes').filter((ref) => ref !== 'none').map((ref) => { const [repo = '', n = ''] = ref.split('#'); return closingLine(repo, Number(n)); }), ...list(v, 'related').map((ref) => `Related: ${ref}`)].join('\n') || 'None'}`,
+      `## Linked issue\n\n${[...closingLines(v, closingLine), ...list(v, 'related').map((ref) => `Related: ${ref}`)].join('\n') || 'None'}`,
       `## Done when\n\n${bullets(rows(v, 'done').map((row) => `**${row['status'] === 'met' ? 'Met' : row['status'] === 'not met' ? 'Not met' : 'Not checked'}:** ${row['item']} ${row['evidence']}`)) || 'None'}`,
       `## Risk\n\n${text(v, 'risk')}`,
       `## ${MERGE_RISK}\n\n${bullets(list(v, 'merge'))}`,
