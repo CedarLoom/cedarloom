@@ -228,7 +228,7 @@ const configRoute = (
   };
 };
 
-// GET /api/overview and GET /api/pulls, the owner's open pull requests, each kept, and GET /api/pulls/view, one of them; the resets of the kept.
+// GET /api/overview and GET /api/pulls, the owner's open pull requests, each kept, their /rows, what the files of this machine hold of them before the first answer, and GET /api/pulls/view, one of them; the resets of the kept.
 const pullRoutes = (app: FastifyInstance, { exec, now, stored, version }: Machine): Remembered<unknown>['reset'][] => {
   const { answer, kept } = replies(version);
   const overview = lastAnswer(() => watcherOverview(exec), now, stored.of('overview', BODIES.overview));
@@ -238,9 +238,28 @@ const pullRoutes = (app: FastifyInstance, { exec, now, stored, version }: Machin
   app
     .withTypeProvider<ZodTypeProvider>()
     .get('/api/overview', read(BODIES.overview), async (_req, reply) => kept(reply, await overview()))
+    .get('/api/overview/rows', read(BODIES.overview), async (_req, reply) =>
+      kept(reply, await overview.orRows(() => watcherOverview(exec, true))),
+    )
     .get('/api/pulls', read(BODIES.pulls), async (_req, reply) => kept(reply, await pulls()))
+    .get('/api/pulls/rows', read(BODIES.pulls), async (_req, reply) =>
+      kept(reply, await pulls.orRows(() => pullList(exec, true))),
+    )
     .get('/api/pulls/view', view, async ({ query }, reply) => answer(reply, await pullView(exec, query.ref)));
   return [overview.reset, pulls.reset];
+};
+
+// GET /api/todo, the owner's steps, kept, and GET /api/todo/rows, those the files of this machine give before the first answer.
+const stepsRoutes = (app: FastifyInstance, { exec, now, stored, version }: Machine): Remembered<unknown>['reset'] => {
+  const { kept } = replies(version);
+  const todo = lastAnswer(() => ownerSteps(exec), now, stored.of('todo', BODIES.steps));
+  app
+    .withTypeProvider<ZodTypeProvider>()
+    .get('/api/todo', read(BODIES.steps), async (_req, reply) => kept(reply, await todo()))
+    .get('/api/todo/rows', read(BODIES.steps), async (_req, reply) =>
+      kept(reply, await todo.orRows(() => ownerSteps(exec, true))),
+    );
+  return todo.reset;
 };
 
 /**
@@ -252,6 +271,7 @@ const pullRoutes = (app: FastifyInstance, { exec, now, stored, version }: Machin
  * /api/bench/candidate: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
  * The config, todo, status, repos, overview, pulls, projects, setup, cost and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer, after a start with the one stored before it, and start a fresh read at most once a minute.
+ * /api/overview/rows, /api/pulls/rows and /api/todo/rows give their rows before that, from the files of this machine.
  * What decides a merge or starts work never comes from such an answer: a write reads the watch list anew, and each command it
  * runs reads the state it changes itself. The queue, the tasks, one pull request, gates, runs, health and models are read live.
  * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
@@ -276,9 +296,8 @@ export const watcherRoutes = (
   triggerRoutes(app, machine, lists);
   extensionRoutes(app, machine);
   routes.get('/api/inventory', read(BODIES.inventory), async (_req, reply) => answer(reply, await inventory(exec)));
-  const todo = lastAnswer(() => ownerSteps(exec), machine.now, machine.stored.of('todo', BODIES.steps));
-  routes.get('/api/todo', read(BODIES.steps), async (_req, reply) => kept(reply, await todo()));
-  answerRoute(app, machine, () => todo.reset(log));
+  const resetSteps = stepsRoutes(app, machine);
+  answerRoute(app, machine, () => resetSteps(log));
   const resetPulls = pullRoutes(app, machine);
   const projects = projectRoute(app, machine, repos);
   routes.get('/api/queue', read(BODIES.queue), async (_req, reply) => answer(reply, await startQueue(exec)));
@@ -288,7 +307,7 @@ export const watcherRoutes = (
   // Only a window and a level of the fixed lists reach the command line.
   const logs = { schema: { querystring: LogQuery, response: { 200: BODIES.logs, ...ERRORS } } };
   routes.get('/api/logs', logs, async ({ query }, reply) => answer(reply, await logLines(exec, query)));
-  const reset = [resetCompares, todo.reset, ...resetPulls, projects.reset, setup.reset, repos.reset];
+  const reset = [resetCompares, resetSteps, ...resetPulls, projects.reset, setup.reset, repos.reset];
   shortcutRoutes(app, machine, repos, { log, reset });
   cliRoutes(app, machine, { log, reset });
   measureRoutes(app, machine, reset);

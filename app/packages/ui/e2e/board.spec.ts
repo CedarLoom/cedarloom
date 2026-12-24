@@ -17,6 +17,7 @@ import {
   homeTasks,
   said,
   boxOf,
+  placesOf,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -146,6 +147,79 @@ test('the work board shows its matrix before the owner steps arrive', async ({ p
   todo.resolve();
   await expect(panel.getByRole('link', { name: '2 owner steps' })).toBeVisible();
   await expect(table.getByRole('columnheader')).toHaveCount(6);
+});
+
+test('the work board shows the rows of local files first, and none moves when GitHub answers', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  const github = Promise.withResolvers<void>();
+  const local = {
+    ...overview,
+    merged: [],
+    ready: overview.ready.map((group) => ({
+      ...group,
+      issues: group.issues.map((issue) => ({ ...issue, blocks: null, blocking: null })),
+    })),
+    findings: [],
+  };
+  await viewWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/overview': async () => github.promise.then(() => [200, overview]),
+      'GET /api/overview/rows': () => [200, local],
+    },
+    '/board',
+  );
+  const main = page.getByRole('main');
+  const app = main.getByRole('row').filter({ has: page.getByRole('link', { name: 'app', exact: true }) });
+  const total = main.getByRole('row').last().getByRole('cell').last();
+  await expect(main.getByText('Reading pull requests from GitHub')).toBeVisible();
+  await expect(total).toHaveText('–');
+  await app.getByRole('button', { name: /Ready/ }).click();
+  const items = main.getByRole('complementary').getByRole('listitem');
+  const before = [await placesOf(app), await placesOf(items)];
+  github.resolve();
+  await expect(total).toHaveText('1');
+  await expect(items.first()).toContainText('Unblocks 2 issues');
+  expect([await placesOf(app), await placesOf(items)]).toEqual(before);
+});
+
+// An owner's step on a pull request of acme/docs.
+const pullStep = (kind: string, number: number, reason: string) => ({
+  kind,
+  target: `acme/docs#${number}`,
+  reason,
+  page: `https://github.com/acme/docs/pull/${number}`,
+});
+
+test('the owner steps of local files show first and keep their places when their questions arrive', async ({
+  page,
+}) => {
+  const github = Promise.withResolvers<void>();
+  const merge = pullStep('merge', 7, 'green and clean');
+  const conflict = pullStep('needs-human', 8, 'a merge conflict');
+  const question = { id: 'IC_kwDOA1b2', options: [{ letter: 'A', label: 'Rebase it' }] };
+  const all = [pullStep('owner-issue', 9, 'Pick a name'), { ...conflict, question }, merge];
+  await viewWith(
+    page,
+    {
+      ...machine,
+      'GET /api/todo': async () => github.promise.then(() => [200, { steps: all, findings: [] }]),
+      'GET /api/todo/rows': () => [200, { steps: [merge, conflict], findings: [] }],
+    },
+    '/board?tab=steps',
+  );
+  const main = page.getByRole('main');
+  const rows = main.locator('tbody').getByRole('row');
+  await expect(rows).toHaveCount(2);
+  await expect(main.getByText('Reading the owner steps from GitHub')).toBeVisible();
+  const before = await placesOf(rows);
+  github.resolve();
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(1).getByRole('button', { name: 'A: Rebase it' })).toBeVisible();
+  await expect(rows.nth(2)).toContainText('Pick a name');
+  expect((await placesOf(rows)).slice(0, 2)).toEqual(before);
 });
 
 test('the work board keeps its matrix when the owner steps fail to load', async ({ page }) => {

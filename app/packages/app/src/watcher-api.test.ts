@@ -245,6 +245,22 @@ describe('the reads that crawl GitHub', () => {
   });
 });
 
+describe('the rows of a slow read', () => {
+  it('gives the rows of the local files before the first answer, and the kept answer without a command after it', async () => {
+    const row = { kind: 'merge', target: 'acme/app#12', reason: 'green', command: ['cedarloom', 'merge'] };
+    const { send, ran } = await served({
+      'cedarloom todo --json --local': JSON.stringify({ steps: [row] }),
+      'cedarloom todo --json': JSON.stringify({ steps: [{ ...row, reason: 'green and clean' }] }),
+    });
+    expect(await send('GET', '/api/todo/rows')).toEqual([200, { steps: [row], findings: [] }]);
+    const all = [200, { steps: [{ ...row, reason: 'green and clean' }], findings: [] }];
+    expect(await send('GET', '/api/todo')).toEqual(all);
+    const before = ran.length;
+    expect(await send('GET', '/api/todo/rows')).toEqual(all);
+    expect(ran.length).toBe(before);
+  });
+});
+
 // The answers stored before a start by name, each an hour old, and `kept`, what the apps on them store and drop.
 const storeOf = (kept: Map<string, unknown>): Machine['stored'] => ({
   of: (name, schema) => ({

@@ -108,6 +108,28 @@ export const useAnswer = <T,>(
   };
 };
 
+/** A list's answer: until all of it arrives, `partial`, its rows with details still to come; `first`, those rows, for a list that keeps their order. */
+export type RowsFirst<T> = Renewed<T> & { partial: boolean; first: T | null };
+
+interface RowsReads<T> {
+  request: () => Promise<Answer<T>>;
+  rows: () => Promise<Answer<T>>;
+  some: (data: T) => boolean;
+  every?: number;
+}
+
+/**
+ * The answer of `request`, as `useAnswer` gives it, and until it arrives that of `rows`, which reads only local files. Rows
+ * that fail to load, or hold none by `some`, show as not there yet: `request` reads the same and says why it fails.
+ */
+export const useRowsFirst = <T,>(queryKey: QueryKey, { request, rows, some, every }: RowsReads<T>): RowsFirst<T> => {
+  const all = useAnswer(queryKey, request, every);
+  const local = useAnswer(['rows', ...queryKey], all.answered === null ? rows : null);
+  const first = dataOf(local.answered);
+  const partial = all.answered === null && first !== null && some(first);
+  return { ...all, answered: partial ? local.answered : all.answered, partial, first };
+};
+
 /** The data of an answer that arrived without a refusal, else null. */
 export const dataOf = <T,>(answered: Answered<T>): T | null =>
   answered === null || answered === 'unreachable' || !answered.answer.response.ok
@@ -167,7 +189,7 @@ interface Placed {
  * An answer: `pending`, by default a loader that names what it `reads` when slow, until it arrives, then its data or
  * its refusal, or an alert with Try again when the server cannot be reached or answers with neither, placed by `failed`;
  * with `focus`, the alert takes the focus. Data from the server's memory shows its age, in an amber note when the read
- * after it failed.
+ * after it failed; `partial` data says in the same place what it still reads.
  */
 export const Shown = <T,>({
   answered,
@@ -175,10 +197,12 @@ export const Shown = <T,>({
   children,
   focus = false,
   reads,
+  partial,
   pending = <Pending reads={reads} />,
   failed = (alert) => alert,
 }: Placed &
   Asked<T> & {
+    partial?: boolean;
     children: (data: T) => ReactNode;
   }): ReactNode => {
   if (answered === null) return inPlace(pending);
@@ -193,7 +217,7 @@ export const Shown = <T,>({
   // The same tree with and without the age, so the data's views keep their state when it shows.
   return (
     <>
-      {kept !== null && <Age kept={kept} />}
+      <Note kept={kept} partial={partial} reads={reads} />
       {children(shown.data)}
     </>
   );
@@ -216,6 +240,24 @@ export const Load = <T,>({
     {children}
   </Shown>
 );
+
+// The line above data: what `partial` rows still wait for or, in its place and as high, the age of an answer from memory.
+const Note = ({
+  kept,
+  partial = false,
+  reads,
+}: {
+  kept: Kept | null;
+  partial: boolean | undefined;
+  reads: Reads | undefined;
+}): ReactNode => {
+  if (!partial) return kept !== null && <Age kept={kept} />;
+  return (
+    <Text size="sm" c="dimmed" mb="md" role="status">
+      {reads === undefined ? text('ui.loading') : text('ui.reading', { reads })}
+    </Text>
+  );
+};
 
 // How old an answer from memory is; amber when the read after it failed.
 const Age = ({ kept }: { kept: Kept }): ReactNode => {
