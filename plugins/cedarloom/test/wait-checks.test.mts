@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -10,14 +10,14 @@ import { succeeded } from '../skills/workflow/scripts/wait-checks.mts';
 
 const script = fileURLToPath(new URL('../skills/workflow/scripts/wait-checks.mts', import.meta.url));
 
-// Runs wait-checks.mts 7 -R o/r with a fake gh on PATH that prints checks as gh pr checks --json does and its arguments to a file, and else
-// answers for a base branch main without rules.
-function wait(checks: ReturnType<typeof check>[]) {
+// Runs wait-checks.mts 7 with args in cwd, with a fake gh on PATH that prints checks as gh pr checks --json does and its arguments to a file,
+// says the base branch is main and answers the reads of its rules as rules, a shell command, does.
+function wait(checks: ReturnType<typeof check>[], rules = ':', args = ['-R', 'o/r'], cwd = process.cwd()) {
   const bin = mkdtempSync(join(tmpdir(), 'wait-checks-bin-'));
   writeFileSync(join(bin, 'checks.json'), JSON.stringify(checks));
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in\n"pr checks"*) echo "$*" > "${bin}/args"; cat "${bin}/checks.json";;\n"pr view"*) echo '{"baseRefName":"main","labels":[]}';;\nesac\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in\n"pr checks"*) echo "$*" > "${bin}/args"; cat "${bin}/checks.json";;\n"pr view"*) echo '{"baseRefName":"main","labels":[]}';;\n*) ${rules};;\nesac\n`, { mode: 0o755 });
   // A wait that never ends stops at the timeout with status null.
-  const r = spawnSync(process.execPath, [script, '7', '-R', 'o/r'], { encoding: 'utf8', timeout: 20_000, env: { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}` } });
+  const r = spawnSync(process.execPath, [script, '7', ...args], { cwd, encoding: 'utf8', timeout: 20_000, env: { ...process.env, GH_REPO: '', PATH: `${bin}${delimiter}${process.env['PATH']}` } });
   return { ...r, args: readFileSync(join(bin, 'args'), 'utf8') };
 }
 
@@ -62,4 +62,20 @@ test('wait checks: a head whose required checks are not there or only skipped is
   assert.equal(succeeded(at(lint, ['check', 'FAILURE']), ['check']), false);
   assert.equal(succeeded(at(skipped, ['check', 'SUCCESS']), ['check']), true);
   assert.equal(succeeded(at(skipped, lint), []), true);
+});
+
+test('wait checks: without -R the checks are read of the folder\'s origin, whatever repository a check links to', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wait-checks-repo-'));
+  execFileSync('git', ['init', '-q', dir]);
+  execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', 'https://github.com/o/r.git']);
+  const { status, stderr, args } = wait([check('deploy', 'pass', 'https://github.com/org/infra/actions/runs/55/job/1')], 'case "$*" in *org/infra*) exit 1;; esac', [], dir);
+  assert.equal(status, 0, stderr);
+  assert.match(args, /^pr checks 7 -R o\/r /);
+});
+
+test('wait checks: a plan without branch rules requires none, and any other refused read of them is no success', () => {
+  const green = [check('cli', 'pass', 'https://github.com/o/r/actions/runs/4917/job/1513')];
+  const refused = (why: string) => wait(green, `echo "gh: ${why} (HTTP 403)" >&2; exit 1`).status;
+  assert.equal(refused('Upgrade to GitHub Pro or make this repository public to enable this feature.'), 0);
+  assert.equal(refused('Resource not accessible by integration'), 2);
 });

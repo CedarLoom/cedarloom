@@ -1134,8 +1134,13 @@ test('batch stale work: a ticket done elsewhere leaves its batch, and the others
     assert.deepEqual([outcome, pr], ['stopped', null], id);
     const sent = readFileSync(join(root, 'gh.log'), 'utf8'), ready = (n: number) => sent.includes(`api -X POST repos/o/r/issues/${n}/labels -f labels[]=cl:ready-for-agent`);
     assert.deepEqual([ready(1), ready(2)], [true, false], sent);
-    console.log(sent);
   }
+  // A branch on origin, as after a push whose pull request was not opened, holds the work of both: a next run would go on from it.
+  const pushed = loose('checks', { taskKeys: ['o/r#1', 'o/r#2'], batch: { issues: [{ number: 2, title: 'Second', body }], hardFiles: 100 } });
+  inTree(pushed.tree, 'push', '-q', join(root, `origin-${n}`), `HEAD:refs/heads/${stateOf(pushed.runId).branch}`);
+  pushed.forge({ answers: [ticket] });
+  assert.equal((await advanceFlowRun(pushed.runId, { ended: flowEnded })).outcome, 'stopped');
+  assert.doesNotMatch(readFileSync(join(root, 'gh.log'), 'utf8'), /labels\[\]=cl:ready-for-agent/);
 });
 
 // An Implement run of a routine issue whose build, on model, ended with a changed CODEOWNERS file, which is critical.
