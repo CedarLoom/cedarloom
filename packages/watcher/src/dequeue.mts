@@ -4,7 +4,7 @@ import type { ClosingPullRequest } from '@cedarloom/contracts/tracker';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { Event, Task } from '@cedarloom/shared/task-record';
 import { HOUR, homeOf, key, labelsOf, message, note, type Poll, QUEUE, readJson, record, repositoryOf, sameLabel, TASKS, trackerOf } from './common.mts';
-import { takenIn } from './select/issue-reads.mts';
+import { labelledIssues, takenIn } from './select/issue-reads.mts';
 import { fold, read as readTasks } from './tasks.mts';
 
 // The most issues one read of a repository's ready issues reads for their end, so many old records take several reads.
@@ -51,7 +51,7 @@ export function pollDequeued(repo: string, poll: Poll) {
   const tasks = fold(events).filter(waits);
   if (!tasks.length) return;
   const queue = readJson<string[]>(QUEUE, []);
-  const ready = tasks.some((t) => t.outcome === null) ? trackerOf(repo).list(repo, { state: 'open', label: labelsOf(repo).ready, limit: 100 }).map((i) => i.number) : [];
+  const ready = tasks.some((t) => t.outcome === null) ? labelledIssues(repo, labelsOf(repo).ready).map((i) => i.number) : [];
   const skip = new Set([...ready, ...taken(repo, poll)]);
   const readAt = (t: Waiting) => lastRead.get(key(repo, t.issue)) ?? 0;
   const due = tasks.filter((t) => !skip.has(t.issue) && (t.outcome === null || Date.now() - readAt(t) >= REREAD_HOURS * HOUR));

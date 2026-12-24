@@ -113,18 +113,7 @@ const sample = {
     project: null,
     offWins: false,
     effects: [],
-    parts: [
-      {
-        key: 'bench.auto',
-        on: false,
-        default: false,
-        layer: 'user',
-        model: true,
-        scopes: [...USER],
-        project: null,
-        offWins: false,
-      },
-    ],
+    parts: [],
   },
   kaizen: {
     key: 'features.kaizen',
@@ -269,7 +258,7 @@ const grouped = [
         model: true,
         effects: [],
         confirmOff: false,
-        parts: [{ key: 'bench.auto', on: false, source: 'user', model: true }],
+        parts: [],
       },
       {
         feature: 'kaizen',
