@@ -614,6 +614,7 @@ test('flow chain: Duplicate to edit, then add, move and remove flows by keyboard
   await expect(save).toBeDisabled();
   await page.getByLabel('Next flow').selectOption('builtin/shape');
   await page.getByRole('button', { name: 'Add', exact: true }).press('Enter');
+  await expect(save).toBeEnabled();
   await save.press('Enter');
   await expect(page).toHaveURL(/id=full-copy/);
   expect(sent).toEqual([
@@ -654,9 +655,11 @@ test('flow chain: Delete of a flow names the chain saved since the flow was show
   await page.getByRole('list', { name: 'Flow chains' }).getByRole('button', { name: /^Full/ }).click();
   await chainPanel(page).getByRole('button', { name: 'Duplicate to edit' }).press('Enter');
   await expect(chainPanel(page)).toBeFocused();
-  await page.getByRole('button', { name: 'Save', exact: true }).press('Enter');
+  const button = page.getByRole('button', { name: 'Save', exact: true });
+  await expect(button).toBeEnabled();
+  await button.press('Enter');
   await expect(page).toHaveURL(/id=full-copy/);
-  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeFocused();
+  await expect(button).toBeFocused();
   await quick.click();
   await page.getByRole('button', { name: 'Delete' }).click();
   await expect(dialog).toContainText('full-copy');

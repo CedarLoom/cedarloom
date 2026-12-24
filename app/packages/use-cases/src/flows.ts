@@ -14,7 +14,7 @@ import {
   FlowValidateResult,
   MAX_FLOW_BYTES,
 } from '@cedarloom/core';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { document, failed, whole } from './command-output.ts';
 import type { Exec } from './command-runner.ts';
 import type { Opened } from './opened.ts';
@@ -84,19 +84,29 @@ const instructionFiles = (steps: readonly Record<string, unknown>[], prefix = ''
     return [...own, ...branches];
   });
 
+// `cedarloom flow show` answers either kind, and each has its own read, which knows no flow of the other kind.
+const shownFlow = (exec: Exec, id: string): Promise<Opened<FlowShow | FlowChainShow>> =>
+  whole(exec, 'cedarloom', ['flow', 'show', id, '--json'], z.union([FlowShow, FlowChainShow]));
+const unknownFlow = (id: string) => ({
+  ok: false as const,
+  refusal: { code: 'flow.unknown' as const, params: { id } },
+});
+
 /** Reads a flow template and its resolved agent skills; a failed or mismatched resolve keeps the template editable. */
 export const flowShow = async (exec: Exec, id: string): Promise<Opened<FlowShowResult>> => {
-  const shown = await whole(exec, 'cedarloom', ['flow', 'show', id, '--json'], FlowShow);
-  if (!shown.ok) return shown;
+  const read = await shownFlow(exec, id);
+  if (!read.ok) return read;
+  if ('chain' in read.value) return unknownFlow(id);
+  const shown = read.value;
   const resolved = await whole(exec, 'cedarloom', ['flow', 'resolve', id, '--json'], FlowResolve);
   if (!resolved.ok)
     return {
       ok: true,
-      value: { ...shown.value, resolvedSteps: null, resolvedInstructions: null, resolveError: resolved.refusal },
+      value: { ...shown, resolvedSteps: null, resolvedInstructions: null, resolveError: resolved.refusal },
     };
-  const matches = matchesResolved(shown.value, resolved.value);
+  const matches = matchesResolved(shown, resolved.value);
   const value = {
-    ...shown.value,
+    ...shown,
     resolvedSteps: matches ? resolved.value.steps : null,
     resolvedInstructions: matches ? resolved.value.instructions : null,
   };
@@ -104,8 +114,11 @@ export const flowShow = async (exec: Exec, id: string): Promise<Opened<FlowShowR
 };
 
 /** Reads a flow chain, one that cannot run included, from `cedarloom flow show <id> --json`. */
-export const flowChain = (exec: Exec, id: string): Promise<Opened<FlowChainShow>> =>
-  whole(exec, 'cedarloom', ['flow', 'show', id, '--json'], FlowChainShow);
+export const flowChain = async (exec: Exec, id: string): Promise<Opened<FlowChainShow>> => {
+  const read = await shownFlow(exec, id);
+  if (!read.ok) return read;
+  return 'chain' in read.value ? { ok: true, value: read.value } : unknownFlow(id);
+};
 
 /** Validates a draft flow template or chain through `cedarloom flow validate --json`. */
 export const flowValidate = (exec: Exec, body: FlowDraftBody): Promise<Opened<FlowValidateResult>> =>

@@ -134,6 +134,7 @@ export const FlowDeleteModal = ({ target, usedBy, error, busy, onClose, onDelete
     opened={target !== null}
     onClose={onClose}
     withCloseButton={!busy}
+    closeButtonProps={{ 'aria-label': text('ui.proposals.close-dialog') }}
     closeOnClickOutside={!busy}
     closeOnEscape={!busy}
     title={text(target?.kind === 'chain' ? 'ui.flows.chain.delete-title' : 'ui.flows.edit.delete-title')}
@@ -157,7 +158,7 @@ export const FlowDeleteModal = ({ target, usedBy, error, busy, onClose, onDelete
           <Button variant="default" onClick={onClose} disabled={busy}>
             {text('ui.feature.cancel')}
           </Button>
-          <Button color="red" onClick={onDelete} loading={busy} disabled={usedBy === null}>
+          <Button color="red.9" onClick={onDelete} loading={busy} disabled={usedBy === null}>
             {text('ui.flows.edit.delete')}
           </Button>
         </Group>

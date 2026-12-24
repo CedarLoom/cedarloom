@@ -160,7 +160,7 @@ const AddLink = ({
   const [picked, setPicked] = useState('');
   const id = free.some((flow) => flow.id === picked) ? picked : (free[0]?.id ?? '');
   return (
-    <Group gap="xs" align="flex-end">
+    <Group gap="xs" align="flex-end" className="flows-chain-add">
       <Select
         label={text('ui.flows.chain.add-label')}
         value={id}
