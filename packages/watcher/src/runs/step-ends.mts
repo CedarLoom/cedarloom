@@ -291,7 +291,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   } else judged = transitionOf(state, step, s);
   const { broken } = judged;
   // The worker's verdicts that hold for its head, recorded before its step's end, so the run's next review judges them too.
-  for (const v of judged.verdicts ?? []) appendEvent(runId, { event: 'verdict.recorded', step: job.flow.step, reviewer: v.reviewer, verdict: v.verdict, ...(v.reason ? { reason: v.reason } : {}), treeSha: v.treeSha, baseSha: v.baseSha, headSha: v.headSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), ...(v.raised ? { raised: v.raised } : {}) });
+  for (const v of judged.verdicts ?? []) appendEvent(runId, { event: 'verdict.recorded', step: job.flow.step, reviewer: v.reviewer, verdict: v.verdict, ...(v.reason ? { reason: v.reason } : {}), treeSha: v.treeSha, baseSha: v.baseSha, headSha: v.headSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), ...(v.raised ? { raised: v.raised } : {}), ...(v.items ? { items: v.items } : {}), ...(v.cut ? { cut: v.cut } : {}) });
   let { transition, reason } = judged, selectedIndex: number | undefined;
   // A pick names a target its start fetched; a workspace pick then moves the worktree's head to that target's commit, a fast-forward
   // that must end at that commit, so a commit the merge's worker made fails it. Done again where its end was not recorded, it finds the

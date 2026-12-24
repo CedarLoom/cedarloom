@@ -1,7 +1,7 @@
 // The checks of a journal event, on every write and every read.
 import { TEMPLATE_ID, TRANSITION_OUTCOMES } from '@cedarloom/config/flow';
 import { OVERRIDE_SOURCES, OVERRIDE_STEPS } from '@cedarloom/config/model-override';
-import { REVIEWER, VERDICT_VALUES as VERDICTS } from '@cedarloom/config/verdict';
+import { isFindingList, REVIEWER, VERDICT_VALUES as VERDICTS } from '@cedarloom/config/verdict';
 import { REPO_NAME, TRACKER_KEY } from '@cedarloom/contracts/names';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { checkFiled, isPosInt, TRIGGER_NAME } from '@cedarloom/shared/run-files';
@@ -384,6 +384,8 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
           throw new Error(`verdict.recorded.${key} must hold non-negative integer blocking, important, minor`);
         }
       }
+      if (raw['items'] !== undefined && !isFindingList(raw['items'])) throw new Error('verdict.recorded.items is no list of findings');
+      if (raw['cut'] !== undefined && !isNonNegInt(raw['cut'])) throw new Error('verdict.recorded.cut must be a non-negative integer');
       return raw as JournalEvent;
     }
     case 'gate.opened': {

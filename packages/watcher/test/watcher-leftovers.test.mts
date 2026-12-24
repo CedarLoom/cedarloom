@@ -117,44 +117,44 @@ test('watcher leftovers: a job folder in an unused folder loses its worktree wit
   assert.equal(readFileSync(join(given.worktree, 'notes.txt'), 'utf8'), 'only here\n');
 });
 
-test('watcher leftovers: a cleanup records what it kept and its size, a run that keeps it for the same reason logs no line of it, and one for low disk measures nothing', (t) => {
+test('watcher leftovers: a cleanup records what it kept and its size, a run that keeps it for the same reason logs no line of it, and one for low disk measures nothing', async (t) => {
   assert.equal(homedir(), base);
   const old = join(DIR, '..', 'old');
   fill(old);
-  const run = (due: 'daily' | 'low disk' | 'asked', days = 0) => {
+  const run = async (due: 'daily' | 'low disk' | 'asked', days = 0) => {
     const lines: string[] = [], now = Date.now() + days * DAY;
     const printed = t.mock.method(console, 'log', (line: string) => { lines.push(line); }), clock = t.mock.method(Date, 'now', () => now);
-    cleanup([], 7, false, null, due);
+    await cleanup([], 7, false, null, due);
     printed.mock.restore();
     clock.mock.restore();
     return { named: lines.filter((line) => line.includes(old)).length, use: JSON.parse(readFileSync(DISK, 'utf8')) };
   };
-  const first = run('daily');
+  const first = await run('daily');
   assert.equal(first.named, 1);
   assert.deepEqual(first.use.kept.map((k: { kind: string; what: string; person: boolean }) => [k.kind, k.what, k.person]), [['unused folders', old, false]]);
   assert.ok(first.use.kept[0].bytes > 0 && first.use.sizes['unused folders'] === first.use.kept[0].bytes);
   assert.equal(first.use.sizes['images and volumes'], 0);
   writeFileSync(join(old, 'more'), 'x'.repeat(100_000));
-  const low = run('low disk');
+  const low = await run('low disk');
   assert.deepEqual([low.named, low.use.at, low.use.kept, low.use.sizes], [0, first.use.at, first.use.kept, first.use.sizes]);
   // Changed a moment ago, it stays even when cedarloom clean asks.
-  const asked = run('asked');
+  const asked = await run('asked');
   assert.equal(asked.named, 0);
   assert.ok(asked.use.kept[0].bytes > first.use.kept[0].bytes);
   assert.ok(existsSync(join(old, 'more')));
   // Once quiet it waits for cedarloom clean, which a damaged record does not stop.
   writeFileSync(DISK, '{');
-  assert.deepEqual(run('daily', 8).use.kept.map((k: { person: boolean }) => k.person), [true]);
+  assert.deepEqual((await run('daily', 8)).use.kept.map((k: { person: boolean }) => k.person), [true]);
   assert.ok(existsSync(join(old, 'more')));
   // Nothing tells whether a job that cannot be read uses the worktree of one in the folder.
   const { id, worktree } = plainJob(join(base, 'state'), clonedRepo(join(base, 'code')));
   renameSync(join(DIR, '..', 'session', 'plain', id), join(old, id));
   const unread = join(DIR, '..', 'session', 'terminal', id);
   fill(unread, 'job.json');
-  assert.ok(run('asked', 8).use.kept.some((k: { what: string; person: boolean }) => k.what === old && !k.person));
+  assert.ok((await run('asked', 8)).use.kept.some((k: { what: string; person: boolean }) => k.what === old && !k.person));
   assert.ok(existsSync(worktree));
   rmSync(unread, { recursive: true });
-  assert.deepEqual(run('asked', 8).use.kept, []);
+  assert.deepEqual((await run('asked', 8)).use.kept, []);
   assert.equal(existsSync(worktree), false);
   assert.ok(existsSync(join(DIR, '..', 'salvage', 'unused-old', 'more')));
 });

@@ -89,6 +89,35 @@
           "important": 1,
           "minor": 2
         },
+        "items": [
+          {
+            "key": "3f9a1c2b4d5e6f70",
+            "id": "claude-1",
+            "severity": "Minor",
+            "file": "src/stations.ts",
+            "line": 42,
+            "text": "The retired check repeats the lookup of the station.",
+            "taken": true
+          },
+          {
+            "key": "8b1d4e6f2a3c5d79",
+            "id": "claude-2",
+            "severity": "Important",
+            "file": "src/readings.ts",
+            "line": 7,
+            "text": "A retired station answers 200 with an empty page.",
+            "taken": false
+          },
+          {
+            "key": "c4e7a9b1d3f50268",
+            "id": "claude-3",
+            "severity": "Minor",
+            "file": "README.md",
+            "line": null,
+            "text": "The status code is not documented.",
+            "taken": false
+          }
+        ],
         "current": true
       },
       {
@@ -104,6 +133,17 @@
           "important": 0,
           "minor": 0
         },
+        "items": [
+          {
+            "key": "5a2c8e0b4d6f1937",
+            "id": "neon-1",
+            "severity": "Blocking",
+            "file": "src/stations.ts",
+            "line": 40,
+            "text": "A missing station still throws.",
+            "taken": true
+          }
+        ],
         "current": false
       }
     ],

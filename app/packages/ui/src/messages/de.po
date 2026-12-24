@@ -569,7 +569,7 @@ msgstr "{name} herunterladen"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.section"
-msgstr "{section, select, models {Modelle ihrer Läufe} trends {Verlauf je Woche} phases {Zeit je Phase} owner {Ihre Zeit, getrennt von der Zeit der Agenten} steps {Schritte ihrer Läufe} verdicts {Urteile der Reviews} artifacts {Dateien ihrer Läufe} templates {Läufe je Vorlage} other {{section}}}"
+msgstr "{section, select, models {Modelle ihrer Läufe} trends {Verlauf je Woche} phases {Zeit je Phase} owner {Ihre Zeit, getrennt von der Zeit der Agenten} steps {Schritte ihrer Läufe} verdicts {Urteile der Reviews} findings {Review-Befunde} artifacts {Dateien ihrer Läufe} templates {Läufe je Vorlage} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.trend"
@@ -622,6 +622,10 @@ msgstr "Aktualisieren"
 #. js-lingui-explicit-id
 msgid "ui.refresh.every"
 msgstr "{every, select, off {Aus} 10s {Alle 10 s} 30s {Alle 30 s} other {{every}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.taken"
+msgstr "{taken, select, true {Übernommen} other {Verworfen}}"
 
 #. js-lingui-explicit-id
 msgid "ui.runs.verdict"

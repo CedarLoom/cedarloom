@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { text } from 'node:stream/consumers';
 import { test } from 'node:test';
 import { hookFreeGit } from '../src/git.mts';
 import { initRepo } from './git-repo.mts';
@@ -59,8 +61,12 @@ test('a git call with group that ends at its time limit leaves no ssh behind, an
   const s = setup();
   const ssh = join(s.dir, 'ssh'), pid = join(s.dir, 'pid');
   writeFileSync(ssh, `#!/bin/sh\necho $$ > '${pid}'\nexec sleep 60\n`, { mode: 0o755 });
-  const git = hookFreeGit(s.project, undefined, 3000, { GIT_SSH_COMMAND: `'${ssh}'`, GIT_SSH_VARIANT: 'simple' }, true);
-  assert.throws(() => git('ls-remote', 'ssh://example.com/repo.git'), (e: Error) => /git ended at its time limit of 3 s$/.test(e.message));
+  const git = hookFreeGit(s.project, undefined, 3000, { GIT_SSH_COMMAND: `'${ssh}'`, GIT_SSH_VARIANT: 'simple' });
+  // detached: a session of its own, so no terminal the test runs from counts.
+  const code = `const { hookFreeGit } = await import(${JSON.stringify(import.meta.resolve('../src/git.mts'))});
+    try { hookFreeGit(${JSON.stringify(s.project)}, undefined, 3000, { GIT_SSH_COMMAND: ${JSON.stringify(`'${ssh}'`)}, GIT_SSH_VARIANT: 'simple' })('ls-remote', 'ssh://example.com/repo.git'); } catch (e) { console.log(e.message); }`;
+  const call = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['ignore', 'pipe', 'inherit'], detached: true });
+  assert.match(await text(call.stdout), /git ended at its time limit of 3 s$/m);
   const left = Number(readFileSync(pid, 'utf8'));
   t.after(() => { try { process.kill(left, 'SIGKILL'); } catch { /* gone */ } });
   assert.equal(await gone(left), true);

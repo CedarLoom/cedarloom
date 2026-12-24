@@ -569,7 +569,7 @@ msgstr "Download {name}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.section"
-msgstr "{section, select, models {Models of its runs} trends {Trends per week} phases {Time per phase} owner {Owner time, apart from agent time} steps {Steps of its runs} verdicts {Review verdicts} artifacts {Files its runs recorded} templates {Runs per template} other {{section}}}"
+msgstr "{section, select, models {Models of its runs} trends {Trends per week} phases {Time per phase} owner {Owner time, apart from agent time} steps {Steps of its runs} verdicts {Review verdicts} findings {Review findings} artifacts {Files its runs recorded} templates {Runs per template} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.trend"
@@ -622,6 +622,10 @@ msgstr "Refresh"
 #. js-lingui-explicit-id
 msgid "ui.refresh.every"
 msgstr "{every, select, off {Off} 10s {Every 10 s} 30s {Every 30 s} other {{every}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.taken"
+msgstr "{taken, select, true {Taken} other {Rejected}}"
 
 #. js-lingui-explicit-id
 msgid "ui.runs.verdict"
