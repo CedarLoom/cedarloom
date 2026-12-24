@@ -466,6 +466,12 @@ const useFullScreen = (flowRef: RefObject<Canvas | null>, page: Viewport, avail:
   return { full, setFull };
 };
 
+// In braces: a new browser's scrollTo returns a promise, which React would call as the effect's cleanup.
+const useScrolledTo = (box: RefObject<HTMLElement | null>, left: number): void =>
+  useLayoutEffect(() => {
+    box.current?.scrollTo({ left });
+  }, [box, left]);
+
 // A step selected before the canvas opened, in the overview or by the address, is scrolled into view once.
 const useOpenedAt = (box: RefObject<HTMLElement | null>, stepId: string | undefined): void => {
   const first = useRef(stepId);
@@ -553,7 +559,7 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
   const view = { focus: ev.hovered ?? selectedStep, selectedEdge: ev.selectedEdge, taken };
   const edges = toEdges(layout.edges, view, !p.readOnly);
   const page = pageViewOf(layout, avail);
-  useLayoutEffect(() => scrollRef.current?.scrollTo({ left: page.start }), [page.start]);
+  useScrolledTo(scrollRef, page.start);
   const opening = () => openingView(layout, selectedStep, ev.wrapRef.current);
   useOpenedAt(ev.wrapRef, selectedStep);
   const { full, setFull } = useFullScreen(ev.flowRef, page.view, avail, opening);
