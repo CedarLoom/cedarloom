@@ -586,7 +586,7 @@ describe('a union no shape of which fits', () => {
     const read = await flowList(exec);
     expect(!read.ok && read.refusal.params).toMatchObject({
       field: '$.templates.0',
-      expected: 'name string or layer builtin | user | project',
+      expected: 'name string or layer builtin | extension | user | project',
       received: 'object',
     });
   });

@@ -6,14 +6,14 @@ import { Refusal } from './finding.ts';
 export const MAX_FLOW_BYTES = 256 * 1024;
 
 /** The layer a flow template lives in. */
-const FlowLayer = z.enum(['builtin', 'user', 'project']);
+const FlowLayer = z.enum(['builtin', 'extension', 'user', 'project']);
 
 /** A writable flow template scope. */
 const FlowScope = z.enum(['user', 'project']);
 export type FlowScope = z.infer<typeof FlowScope>;
 
 /** The layer a skill resolves from. */
-const SkillLayer = z.enum(['project', 'user', 'external', 'core']);
+const SkillLayer = z.enum(['project', 'user', 'external', 'extension', 'core']);
 
 /** A SHA-256 plan hash of a canonical flow template. */
 const PlanHash = z.string().regex(/^[0-9a-f]{64}$/);
@@ -21,13 +21,14 @@ const PlanHash = z.string().regex(/^[0-9a-f]{64}$/);
 /** The expected plan hash for an atomic flow save, or `'none'` when creating a new template. */
 const FlowExpect = z.string().regex(/^(?:none|[0-9a-f]{64})$/);
 
-/** Any flow template identifier, including read-only `builtin/` templates. */
-export const FlowId = z.string().regex(/^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
+/** Any flow template identifier: `builtin/<name>` and an extension's `<extension id>/<name>` are read-only. */
+export const FlowId = z.string().regex(/^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
 
 /** A writable (user or project) flow template identifier. */
 const EditableFlowId = z.string().regex(/^[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
 
-const SkillName = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+/** A skill, or `<extension id>/<skill>` of one an extension ships. */
+const SkillName = z.string().regex(/^(?:(?!builtin\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\/)?[a-z0-9]+(?:-[a-z0-9]+)*$/);
 const WriteAccess = z.enum(['read-only', 'workspace']);
 
 /** A valid entry of `cedarloom flow list --json`. */

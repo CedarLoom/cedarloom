@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildFor, candidatesAt, type resolveConfig } from '@cedarloom/config/config';
-import { isAgentStep, type MergeFlowStep } from '@cedarloom/config/flow';
+import { extensionOf, isAgentStep, type MergeFlowStep } from '@cedarloom/config/flow';
 import { classModels, overrideBelow, overrideStep, REVIEWS } from '@cedarloom/config/model-override';
 import { VERDICTS } from '@cedarloom/config/verdict';
 import { decisionBriefLines, decisionHeaderLines, decisionPath, listDecisionFilesAt } from '@cedarloom/flow/decisions';
@@ -103,6 +103,8 @@ export function criticalModels(p: AgentStep, cfg: Resolved): string[] {
 export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: string | null, facts: string, questions: boolean, hand: string | null = null, outputs: string | null = null, canRead = true): string {
   // An instruction step follows its text alone; any other worker step its skill, else the default skill, and its text.
   const skill = step.kind === 'instruction' ? null : stepSkill(step.skill, runStart(state));
+  // Read after the plan: an extension approved anew in between ends the run here, before its text reaches a worker.
+  if (skill?.layer === 'extension') runPlan(state);
   const where = step.kind === 'fanOut' ? `as target ${place.target} of ${step.targets.length}, each in a worktree of its own at the run's head` : place.branchPath.length ? `in parallel branch ${place.branchPath.at(-1)}, beside the step's other branches` : hand ? `in a worktree of its own on branch \`${hand}\`, which holds the run's head` : "in the run's worktree";
   // A step outside parallel branches and fanOut targets on an issue decides by needsHuman, asks its owner, and reports
   // its issue done while its run built nothing: a reply continues it where questions holds, else its question ends the run. Any other
@@ -176,9 +178,10 @@ export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thr
 // The skill name of a step, resolved with the repository's own layer as the run's base commit, in the clone it started from, holds it:
 // a regular file `.cedarloom/skills/<name>/SKILL.md` there, copied into a folder of its own for the resolver. Never the clone's working
 // tree, which a watch entry's path makes the owner's checkout, or a ref, which a worker sharing the clone's git folder can move. A run that
-// recorded no base commit or clone has no repository layer.
+// recorded no base commit or clone has no repository layer. An extension's skill comes from the extension alone.
 function stepSkill(name: string | undefined, { clone, base }: { clone: string | null; base: string | null }) {
   const skill = validateSkillName(name ?? DEFAULT_STEP_SKILL);
+  if (extensionOf(skill) !== null) return resolveStepSkill(skill);
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-skill-'));
   try {
     if (clone !== null && base !== null) {

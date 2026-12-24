@@ -1,7 +1,8 @@
 // Where flow templates live (docs/decisions/0013-flow-templates-and-run-journal.md), and `cedarloom flow` on them through packages/config/src/flow.mts.
-// Builtin templates: the workflow skill's assets/flows/<name>.flow.json, id builtin/<name>. User templates: <user folder>/flows/<id>.flow.json
+// Builtin templates: the workflow skill's assets/flows/<name>.flow.json, id builtin/<name>. Extension templates: flows/<name>.flow.json of an
+// approved extension, or a switched-on one that ships with CedarLoom, id <extension id>/<name> (packages/extensions/src/flows.mts). User templates: <user folder>/flows/<id>.flow.json
 // ($XDG_CONFIG_HOME/cedarloom/flows). Project templates: <repository top>/.cedarloom/flows/<id>.flow.json. An id in both the project and
-// the user folder is the user's. A template may only tighten flow.gates: a user template the user config's, a project template the
+// the user folder is the user's. A template may only tighten flow.gates: a user or extension template the user config's, a project template the
 // user, local and project config's, and a project template is checked tighten-only in the rest too.
 // Usage: cedarloom flow list [--json]
 //        cedarloom flow catalog [--json]
@@ -16,16 +17,18 @@
 // merge step and the instruction file of each instruction step. validate and save read each instruction file a step names, as a run
 // reads it. validate, preview and save read the template from <file> (or stdin for `-`) and check it for the scope (project by default); preview and save compare it
 // with the template of its id in that scope's folder, and save writes it there only while that template's planHash is --expect (none:
-// no template yet). delete removes the template of <id> from that scope's folder only while its planHash is --expect; a builtin
-// template is read-only. Run in the repository: the project folder is the top of the current folder's git repository. Exit 0 ok, 1 an invalid
+// no template yet). delete removes the template of <id> from that scope's folder only while its planHash is --expect; a builtin or
+// extension template is read-only. Run in the repository: the project folder is the top of the current folder's git repository. Exit 0 ok, 1 an invalid
 // template, an unknown id, a stale --expect or a failed read, write or delete, 2 bad input.
+import { createHash } from 'node:crypto';
 import { closeSync, constants, type Dirent, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { modelFloors, projectFolder, resolveConfig } from '@cedarloom/config/config';
+import { modelFloors, projectFolder, Refused, resolveConfig } from '@cedarloom/config/config';
 import { extensionChecks } from './point-step.mts';
-import { type AgentFlowStep, type MergeFlowStep, type FlowChain, type FlowFloor, type FlowLayer, type ModelFloor, type FlowTemplate, validateChain, deleteFlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, FlowPlanHashMismatchError, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder, RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf } from '@cedarloom/config/flow';
+import { type AgentFlowStep, type MergeFlowStep, type FlowChain, type FlowFloor, type FlowLayer, type ModelFloor, type FlowTemplate, validateChain, deleteFlowTemplate, extensionOf, loadFlowTemplate, stepSkillsOf, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, FlowPlanHashMismatchError, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder, RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf } from '@cedarloom/config/flow';
+import { approvedCommits, approvedFlows, approvedTemplate } from '@cedarloom/extensions/flows';
 import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
 import { help } from '@cedarloom/shared/help';
 import { resolvableSkills, resolveStepSkill } from './skill-resolve.mts';
@@ -80,6 +83,7 @@ function filesOf(w: Where, suffix: string): Found[] {
   });
 }
 const templateFiles = (w: Where) => filesOf(w, SUFFIX);
+const extensionFiles = (w: Where): Found[] => approvedFlows(w.env).map((flow) => ({ ...flow, layer: 'extension' }));
 // The chain files of the builtin and user layers: a repository's flows folder holds no chain, as no run follows a project's.
 const chainFiles = (w: Where) => filesOf(w, CHAIN_SUFFIX).filter((f) => f.layer !== 'project');
 
@@ -97,10 +101,21 @@ const checks = (layer: FlowLayer, w: Where) => {
 // A template file loaded and checked for its layer; its id must be the one its file name gives. A builtin one is the plugin's install,
 // trusted as the plugin is: its folder may belong to another account (a system-wide install), which the folder checks would refuse.
 function load(f: Found, w: Where): { template: FlowTemplate; planHash: string } {
+  if (f.layer === 'extension') {
+    const template = ofExtension(() => approvedTemplate(f.id, w.env));
+    if (template === null) throw new FlowNotFoundError(`flow template ${f.id}: not found`);
+    return { template, planHash: planHashOf(template) };
+  }
   const loaded = f.layer === 'builtin' ? validateFlowTemplate(readTemplateFile(f.file, true), { layer: 'builtin' }) : null;
   const { template, planHash } = loaded === null ? loadFlowTemplate(f.file, { ...checks(f.layer, w), rootDir: rootOf(f, w) }) : { template: loaded, planHash: planHashOf(loaded) };
   if (template.id !== f.id) throw new Error(`${f.file}: its id ${template.id} is not ${f.id}, the id its file name gives`);
   return { template, planHash };
+}
+
+// What read gives of an extension. One that is not approved, off, changed or removed refuses the flow, which ends its runs; a refused user
+// config is no fault of the extension's.
+function ofExtension<T>(read: () => T): T {
+  try { return read(); } catch (e) { throw e instanceof Refused ? e : new FlowValidationError((e as Error).message); }
 }
 
 // Where a template of layer in folder reads its instruction files: below the repository top for a project one, below its own folder for
@@ -126,24 +141,32 @@ function instructionNames(folder: string, under = ''): string[] {
 // No template of the id in any layer it was looked for in.
 export class FlowNotFoundError extends Error {}
 
-// The template of id: a builtin/ id from the builtin folder, any other the user's, else the project's, which so never replaces a template
-// of the owner's; owner: never the project's, whose folder is then not read.
+// The template of id: a builtin/ id from the builtin folder, an extension's from that extension alone, any other the user's, else the project's,
+// which so never replaces a template of the owner's; owner: never the project's, whose folder is then not read.
 function findFlow(id: string, w: Where, owner = false): Found {
+  if (extensionOf(id) !== null) {
+    const shipped = extensionFiles(w).find((f) => f.id === id);
+    if (!shipped) throw new FlowNotFoundError(`flow template ${id}: no approved extension ships it`);
+    return shipped;
+  }
   const found = templateFiles({ ...w, project: null }).find((f) => f.id === id) ?? (owner || w.project === null ? undefined : templateFiles(w).find((f) => f.id === id));
   if (!found) throw new FlowNotFoundError(`flow template ${id}: not found`);
   return found;
 }
 
-// The template of id as a run takes it: a builtin/ id from the builtin folder, any other the user's, else the project's, checked for its
+// The template of id as a run takes it: found as findFlow finds it, checked for its
 // layer as load checks it (a project one with its folder refusing links, held to the watcher's points and the config's model roles).
 // project: the repository top, null outside one. owner: the builtin and user templates alone, for a pick of the owner's config.
 // instructions: also read the instruction files its steps name, as a run's start records them; a later read of the template reads none,
-// so a file changed or removed since changes no run.
+// so a file changed or removed since changes no run. Its planHash also covers the commit of each extension the template or a skill of its steps
+// comes from, so the run ends once one is changed, removed or no longer approved.
 export function loadFlowById(id: string, opts: { project: string | null; env?: NodeJS.ProcessEnv | undefined; owner?: boolean; instructions?: boolean }): { template: FlowTemplate; planHash: string; layer: FlowLayer; instructions: InstructionFile[] } {
   const w = { project: opts.project, env: opts.env ?? process.env };
   const found = findFlow(id, w, opts.owner);
   const loaded = load(found, w);
-  return { ...loaded, layer: found.layer, instructions: opts.instructions ? readInstructionFiles(loaded.template, instructionFolder(found.layer, found.folder, w)) : [] };
+  const commits = ofExtension(() => approvedCommits([id, ...stepSkillsOf(loaded.template.steps)], w.env));
+  const planHash = commits.length ? createHash('sha256').update([loaded.planHash, ...commits].join('\n')).digest('hex') : loaded.planHash;
+  return { ...loaded, planHash, layer: found.layer, instructions: opts.instructions ? readInstructionFiles(loaded.template, instructionFolder(found.layer, found.folder, w)) : [] };
 }
 
 // The template of id a run is picked for, as loadFlowById finds it, but the project's file from the repository's commit at.ref and not its
@@ -151,7 +174,7 @@ export function loadFlowById(id: string, opts: { project: string | null; env?: N
 // of at most MAX_FLOW_BYTES (a link, or a folder in its place, is refused), held to at.flow, the config's gates, at.modelFloor and the
 // watcher's points, so it may only add or tighten steps. Its instruction files are checked where the run starts, from the worktree.
 export function loadFlowAtRef(id: string, at: { git: (...args: string[]) => string; ref: string; flow: FlowFloor; modelFloor: ModelFloor; fetch?: () => void }, env: NodeJS.ProcessEnv = process.env): { template: FlowTemplate; planHash: string } {
-  try { return loadFlowById(id, { project: null, env, owner: true }); } catch (e) { if (!(e instanceof FlowNotFoundError) || id.startsWith('builtin/') || !TEMPLATE_ID.test(id)) throw e; }
+  try { return loadFlowById(id, { project: null, env, owner: true }); } catch (e) { if (!(e instanceof FlowNotFoundError) || id.includes('/') || !TEMPLATE_ID.test(id)) throw e; }
   // The id of the owner's chain is no repository template's: a run of that id starts the chain, not the file checked here.
   if (chainFiles({ project: null, env }).some((c) => c.id === id)) throw new FlowValidationError(`flow template ${id}: a flow chain has this id`);
   const path = `.cedarloom/flows/${id}${SUFFIX}`;
@@ -197,7 +220,7 @@ export function loadChainById(id: string, opts: { project: string | null; env?: 
 function target(id: string, scope: 'user' | 'project', w: Where): Found {
   if (scope === 'project' && w.project === null) throw new BadInput('--scope project: the current folder is in no git repository');
   const folder = scope === 'project' ? projectFolder(w.project as string, 'flows') : join(userFolder(w.env), 'flows');
-  if (id.startsWith('builtin/')) throw new Error(`flow template ${id}: builtin templates are read-only`);
+  if (id.includes('/')) throw new Error(`flow template ${id}: the templates CedarLoom and extensions ship are read-only`);
   return { id, layer: scope, file: join(folder, `${id}${SUFFIX}`), folder };
 }
 
@@ -285,7 +308,7 @@ function main(argv: string[], out: (text: string) => void): number {
   const print = (json: unknown, lines: string[]) => out(values.json ? printableJson(json) : lines.map((l) => escaped(l)).join('\n'));
   switch (sub) {
     case 'list': {
-      const listed = templateFiles(w).map((f) => {
+      const listed = [...templateFiles(w), ...extensionFiles(w)].map((f) => {
         try { const { template, planHash } = load(f, w); return { id: f.id, name: template.name, layer: f.layer, file: f.file, planHash }; } catch (e) { return { id: f.id, layer: f.layer, file: f.file, error: (e as Error).message }; }
       });
       const chains = chainFiles(w).map((f) => {
@@ -295,7 +318,9 @@ function main(argv: string[], out: (text: string) => void): number {
       return [...listed, ...chains].some((t) => 'error' in t) ? 1 : 0;
     }
     case 'catalog': {
-      const skills = resolvableSkills({ ...(w.project === null ? {} : { projectRoot: w.project }), env: w.env });
+      // Of an extension, the skills its flows name; those of one that does not load are left out.
+      const shipped = extensionFiles(w).flatMap((f) => { try { return stepSkillsOf(load(f, w).template.steps); } catch (e) { if (e instanceof FlowValidationError) return []; throw e; } });
+      const skills = [...resolvableSkills({ ...(w.project === null ? {} : { projectRoot: w.project }), env: w.env }), ...[...new Set(shipped)].sort().map((name) => ({ name, layer: 'extension' as const }))];
       const scripts = STATIC_SCRIPT_IDS.map((id) => ({ id, writeAccess: STATIC_SCRIPTS[id].requiredWriteAccess, watcherSafe: STATIC_SCRIPTS[id].watcherSafe }));
       // An instruction file that cannot be read as a step would read it is left out.
       const instructions = flowFolders(w).flatMap(({ layer, folder }) => instructionNames(folder).flatMap((file) => {

@@ -3,6 +3,7 @@ import { TRIGGER_NAME } from '@cedarloom/shared/run-files';
 import { SCHEDULE_AT } from '@cedarloom/shared/schedule-time';
 import { z } from 'zod';
 import { ConfigScope } from './config.ts';
+import { FlowId } from './flows.ts';
 
 const TriggerName = z.string().regex(TRIGGER_NAME);
 
@@ -12,7 +13,6 @@ const TriggerKind = z.string().regex(/^[a-z]+(?:\.[a-z]+(?:-[a-z]+)*)?$/);
 // Config layers that may define or narrow a trigger.
 const TriggerLayer = z.enum(['user', 'owner', 'local', 'project']);
 
-const FlowId = z.string().regex(/^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
 const StepId = z.string().regex(/^[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
 const TriggerAt = z.string().regex(SCHEDULE_AT);
 // An IANA time zone name for `at` and `activeHours`; `cedarloom config set` checks that the runtime knows it.

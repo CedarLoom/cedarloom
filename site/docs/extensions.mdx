@@ -6,7 +6,7 @@ description: The cedarloom-extension.json manifest, the pinned store, approval a
 
 # Extensions
 
-An extension is a package that adds to CedarLoom: CLI commands, app views and actions (on its own tab or in built-in page slots), settings, agent plugins, providers and checks at flow points. Its code runs only as child processes that print JSON. Two ship with CedarLoom, [off until you turn them on](#extensions-that-ship-with-cedarloom); any other runs once you approve it. Why it works this way, and what it replaces, are [decision 0011](../../docs/decisions/0011-extensions.md) and [decision 0015](../../docs/decisions/0015-app-extension-slots.md). This page is the contract the `cedarloom ext` commands and the app build to. `cedarloom ext add`, `ext list`, `ext approve`, `ext update`, `ext set`, `ext grant`, `ext revoke`, `ext run`, `ext view` and `ext remove` ship now.
+An extension is a package that adds to CedarLoom: CLI commands, app views and actions (on its own tab or in built-in page slots), settings, agent plugins, providers, checks at flow points and flows. Its code runs only as child processes that print JSON. Two ship with CedarLoom, [off until you turn them on](#extensions-that-ship-with-cedarloom); any other runs once you approve it. Why it works this way, and what it replaces, are [decision 0011](../../docs/decisions/0011-extensions.md) and [decision 0015](../../docs/decisions/0015-app-extension-slots.md). This page is the contract the `cedarloom ext` commands and the app build to. `cedarloom ext add`, `ext list`, `ext approve`, `ext update`, `ext set`, `ext grant`, `ext revoke`, `ext run`, `ext view` and `ext remove` ship now.
 
 ## Extensions that ship with CedarLoom
 
@@ -39,10 +39,23 @@ An extension is a package that adds to CedarLoom: CLI commands, app views and ac
 | `providers` | `name`, `capability`, `argv` | A provider of a capability, `session`, `notify`, `accounts`, `batch` or `model`, that keeps its capability's contract ([0009](../../docs/decisions/0009-providers-by-capability.md)). CedarLoom holds each capability's schemas, so an entry has no `output`: what each subcommand takes and prints is in `cli/contract/providers/<capability>.schema.json`, served at `https://cedarloom.github.io/cedarloom/schema/cli/providers/`. |
 | `agentPlugins` | `name`, `path` | An agent plugin folder (relative to the extension folder), with its skills and hooks, that workers load. |
 | `checks` | `name`, `points`, `argv`, `output` | A check at the unique [flow points](../../docs/decisions/0010-flow-as-code.md) it names (`ready.before`, `gate.before`, `review.before`, `review.findings`, `pr.before`, `followUp.redCi`, `followUp.conflict`, `merge.before`). |
+| `flows` | `name` | A flow template, `flows/<name>.flow.json`, with the skills its steps name ([Flows](#flows)). |
 
 - Each entry that runs code names an `argv`: a non-empty list of strings without NUL whose program `argv[0]` is a relative path inside the extension folder (no leading `/`, no Windows drive letter, no `\`, no trailing `/`, no empty, `.` or `..` segments), run without a shell. It names a JSON Schema object for its `output`, too. `agentPlugins[].path` follows the same relative-path rule.
 - Every JSON Schema (an `output`, `input`, `reply` and a setting's `schema`) is JSON Schema 2020-12, checked and applied by the bundled `ajv` package in strict mode. Its keywords are `type`, `const`, `enum`, the number, string, array and object limits, `required`, `properties`, `patternProperties`, `additionalProperties`, `prefixItems`, `items`, `allOf`, `anyOf`, `oneOf` and `not`, with `title`, `description`, `default`, `examples`, `$comment` and `writeOnly` to describe; `//` keys, `$id` and `$schema` are ignored. Any other keyword, such as `$ref` or `format`, is refused, also on a branch no value takes. A schema nests at most 32 levels, holds at most 1000 subschemas and 64 KiB; a value nests at most 128 levels. `uniqueItems` needs items of a scalar type or `maxItems` of at most 256, and does not go with `prefixItems`. `multipleOf` is exact on the decimals as written. A `title` or `description` is a string, `required` names a key once, and a `pattern` is a regular expression in Unicode mode, or the schema is refused.
 - A view names the command whose output it draws; the app runs no extension HTML or JavaScript.
+
+### Flows
+
+Each entry of `flows`, `{ "name": "<name>" }`, names the [flow template](../../docs/cli/flow.md) `flows/<name>.flow.json` of the extension. A skill its steps name lies in `skills/<skill>/SKILL.md`, beside the files its text names.
+
+- The template's `id` is `<extension id>/<name>`, and a step names a skill as `<extension id>/<skill>`: the extension's own alone. A `fanOut` or `merge` step that names none follows the `workflow` skill.
+- It holds no instruction file (`file`) and no command (`run`): a step gives its text in the template, where the approval shows it. Its gates are no looser than the user config's `flow.gates`.
+- `flows` and each skill folder hold regular files alone, no links.
+- `cedarloom ext add` and `ext update` refuse a broken one. `ext approve` lists each flow with its write access, its skills, whether it skips reviews and its steps.
+- `cedarloom flow list` and the app's Flows page show the flows of an approved extension, or a switched-on one that ships with CedarLoom, read-only. **Duplicate to edit** saves a copy as your user flow, which still uses the extension's skills.
+- Nothing runs a flow until you pick it: in `flow.select`, or as the `flow` of a trigger, in the user, owner or local config. A project config that names one is refused.
+- A run is bound to the approved commit. Once the extension is changed, removed, switched off or approved at another commit, its runs, and those of your copies, end `failed` before their next step.
 
 ### Cards
 
@@ -178,7 +191,7 @@ A view with `refresh` shows recent data without running its command when it is o
 
 ## Approval
 
-- `cedarloom ext approve <id> [--commit <sha>] [--confirm <id> | --dry-run]` prints the extension's source, commit, description, every contribution, what its agent plugins load and run, characters a reader does not see and, for an update, the files that changed, then marks that commit approved. With `--commit`, it approves no other commit; with `--dry-run`, none.
+- `cedarloom ext approve <id> [--commit <sha>] [--confirm <id> | --dry-run]` prints the extension's source, commit, description, every contribution, its flows, what its agent plugins load and run, characters a reader does not see and, for an update, the files that changed, then marks that commit approved. With `--commit`, it approves no other commit; with `--dry-run`, none.
 - It shows a warning that the extension is not reviewed, and approves only once you type its `id` back (or pass `--confirm <id>`), a typed confirm no script answers by accident.
 - The guard refuses `cedarloom ext approve` in agent sessions so an agent cannot approve outside code for itself.
 

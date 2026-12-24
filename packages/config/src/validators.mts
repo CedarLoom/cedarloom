@@ -54,8 +54,8 @@ export const validators: Record<string, Validator | undefined> = {
   "limits": { form: '1f6a8a565f0020628308c94c1a46e9a09b621dc009d0c1030beb5ac475229c59', check: validate197 },
   "watch.owners": { form: '9f7536d14edb81b27f022a9165ab1802b7c56d929c04b986bd37634f125581fa', check: validate200 },
   "watch.repos": { form: '8720ba15623cb02a7753b520017e033256e4be1fa5c65343d64e7aeeece1a90d', check: validate206 },
-  "flow.select": { form: '2907e04423faa0c3c1ba120fad22faf365575ec9cf1465283251007e32c90c4d', check: validate210 },
-  "flow.triggers": { form: '5ba94c95f9c4ef71bff123e1bd490be569c973b12ceb7d22fd37b0db1399eb42', check: validate215 },
+  "flow.select": { form: 'c24ed30419ea0bd6ebb69c1f69f350cf28802825383d0244e1d1352a92b90292', check: validate210 },
+  "flow.triggers": { form: '88e95e6b743519ab0762bbec5b65b34a5b2eea15b5fc2227ef88f98c48048942', check: validate215 },
 };
 function joined(all, more) {
   if (all === null) return more;
@@ -3585,7 +3585,7 @@ return errors === 0;
 
 const pattern65 = new RegExp("^(?!\\/)[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,200}$", "u");
 const pattern66 = new RegExp("^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,100}$", "u");
-const pattern67 = new RegExp("^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$", "u");
+const pattern67 = new RegExp("^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$", "u");
 
 function validate211(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;

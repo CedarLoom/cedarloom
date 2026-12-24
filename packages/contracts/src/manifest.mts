@@ -108,6 +108,7 @@ const POINTS = {
   providers: ['capability', 'argv'],
   agentPlugins: ['path'],
   checks: ['points', 'argv', 'output'],
+  flows: [],
 } as const;
 
 // The interval a view's refresh may set, in minutes: the watcher polls every 3 minutes, and refreshes a view at most once a day.
@@ -231,6 +232,7 @@ export function manifestErrors(manifest: unknown): string[] {
   const errors = unknown(manifest, ['id', 'version', 'description', ...Object.keys(POINTS)], '');
   const id = own(manifest, 'id');
   if (typeof id !== 'string' || !ID.test(id)) errors.push('id: must be 2 to 64 lower-case letters, digits and hyphens, starting with a letter, not ending with a hyphen, and no device name such as con');
+  else if (id === 'builtin') errors.push('id: builtin names the flow templates that ship with CedarLoom');
   const version = own(manifest, 'version');
   if (typeof version !== 'string' || !VERSION.test(version)) errors.push('version: must be 1 to 64 non-whitespace printable ASCII characters');
   if (!descriptionRule(own(manifest, 'description'))) errors.push('description: must be one non-blank line of 1 to 300 characters with no control or format characters');

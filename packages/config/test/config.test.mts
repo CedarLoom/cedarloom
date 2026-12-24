@@ -1454,6 +1454,10 @@ void test('config: flow.select takes the rules of every layer, the later layer\'
   assert.deepEqual(resolveConfig(setup({ project: { flow: { select: branch } } })).flow.select, [{ when: {}, template: 'other', layer: 'project' }]);
   // A repository never picks the step a run starts at.
   assert.throws(() => resolveConfig(setup({ project: { flow: { select: [{ when: {}, template: 'mine', step: 'write' }] } } })), /flow\.select\[0\]\.step: only the user's or local config/);
+  // Nor an extension's flow, which the owner's own configs may pick.
+  const outside = { flow: { select: [{ when: {}, template: 'acme/clean' }] } };
+  assert.throws(() => resolveConfig(setup({ project: outside })), /flow\.select\[0\]\.template: only the user's, owner's or local config/);
+  assert.equal(resolveConfig(setup({ user: outside })).flow.select[0]?.template, 'acme/clean');
 });
 
 void test('config: recheckShare tighten only: a project config may lower flow.recheckShare, never raise it', () => {

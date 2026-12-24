@@ -34,7 +34,7 @@ const FLOW_STEPS = [
   { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
   { id: 'not-ready', kind: 'end', writeAccess: 'read-only', outcome: 'not-ready' },
 ];
-const flowShown = (id: string, name: string, layer: 'builtin' | 'user') => ({
+const flowShown = (id: string, name: string, layer: 'builtin' | 'extension' | 'user') => ({
   id,
   layer,
   file: `/flows/${name}.flow.json`,
@@ -271,6 +271,35 @@ test('flows panel: a built-in shows the selected step to read, and Duplicate to 
   await page.keyboard.press('Escape');
   await expect(page).not.toHaveURL(/step=/);
   await expect(panel.getByRole('textbox', { name: 'Name' })).toBeEditable();
+  await accessible(page);
+});
+
+test("flows panel: an extension's flow is read-only, and Duplicate to edit opens a copy under an id of its own", async ({
+  page,
+}) => {
+  await page.setViewportSize(FLOW_VIEWPORT);
+  const shipped = {
+    id: 'acme/clean',
+    name: 'Clean',
+    layer: 'extension',
+    file: '/flows/Clean.flow.json',
+    planHash: HASH,
+  };
+  await viewWith(
+    page,
+    {
+      ...flowAnswers,
+      'GET /api/flows': () => [200, { templates: [...FLOW_TEMPLATES, shipped] }],
+      'GET /api/flows/show?id=acme/clean': () => [200, flowShown('acme/clean', 'Clean', 'extension')],
+    },
+    '/flows?id=acme/clean',
+  );
+  await expect(page.getByRole('button', { name: /^Clean/ })).toContainText('Extension');
+  const panel = flowPanel(page);
+  await expect(panel.locator('input, select, textarea')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Duplicate to edit' }).click();
+  await expect(panel.locator('input').first()).toHaveValue('clean-copy');
   await accessible(page);
 });
 

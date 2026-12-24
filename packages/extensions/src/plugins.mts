@@ -18,12 +18,14 @@ const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn
 /** A path as a file system that ignores letter case, Unicode form and characters that show as nothing, such as a Mac's, compares it. */
 export const foldedPath = (path: string): string => path.replace(/\p{Default_Ignorable_Code_Point}/gu, '').normalize('NFC').toLowerCase().toUpperCase().toLowerCase().normalize('NFC');
 
+// The real path of relPath, a folder of a verified extension with nothing but the regular files of its commit below it. what names it in an error.
 export function verifyPluginDir(
   id: string,
   { realFolder, commit: approvedCommit, localGit }: VerifiedExtension,
   relPath: string,
+  what = 'agentPlugin',
 ): string {
-  if (!inFolder(relPath)) throw new Error(`${id}: invalid agentPlugin path ${escaped(relPath)}`);
+  if (!inFolder(relPath)) throw new Error(`${id}: invalid ${what} path ${escaped(relPath)}`);
   const parts = relPath.split('/');
   let cur = realFolder;
   for (const part of parts) {
@@ -32,15 +34,15 @@ export function verifyPluginDir(
     try {
       st = lstatSync(cur);
     } catch {
-      throw new Error(`${id}: agentPlugin path ${escaped(relPath)} does not exist`);
+      throw new Error(`${id}: ${what} path ${escaped(relPath)} does not exist`);
     }
     if (st.isSymbolicLink() || !st.isDirectory()) {
-      throw new Error(`${id}: agentPlugin path ${escaped(relPath)} must be a real directory with no symbolic links`);
+      throw new Error(`${id}: ${what} path ${escaped(relPath)} must be a real directory with no symbolic links`);
     }
   }
   const realPlugin = realpathSync(resolve(realFolder, relPath));
   if (!realPlugin.startsWith(`${realFolder}${sep}`)) {
-    throw new Error(`${id}: agentPlugin path ${escaped(relPath)} resolves outside the extension folder`);
+    throw new Error(`${id}: ${what} path ${escaped(relPath)} resolves outside the extension folder`);
   }
 
   if (!localGit) return realPlugin;
@@ -48,7 +50,7 @@ export function verifyPluginDir(
   try {
     treeOut = localGit('ls-tree', '-r', '-z', approvedCommit);
   } catch (e) {
-    throw new Error(`${id}: cannot inspect agentPlugin ${escaped(relPath)} in approved commit: ${gitStderr(e)}`);
+    throw new Error(`${id}: cannot inspect ${what} ${escaped(relPath)} in approved commit: ${gitStderr(e)}`);
   }
   const prefix = `${relPath}/`, foldedPrefix = foldedPath(prefix);
   let regularCount = 0;
@@ -56,19 +58,19 @@ export function verifyPluginDir(
     if (!entry) continue;
     const path = entry.slice(entry.indexOf('\t') + 1), folded = `${foldedPath(path)}/`;
     if (!path.startsWith(prefix)) {
-      // Another spelling of the folder, or of one above it, lands in the plugin on a file system that ignores letter case.
+      // Another spelling of the folder, or of one above it, lands in it on a file system that ignores letter case.
       if (folded.startsWith(foldedPrefix) || foldedPrefix.startsWith(folded)) {
-        throw new Error(`${id}: ${escaped(path)} is part of agentPlugin ${escaped(relPath)} on some file systems and not on others`);
+        throw new Error(`${id}: ${escaped(path)} is part of ${what} ${escaped(relPath)} on some file systems and not on others`);
       }
       continue;
     }
     if (!/^100(?:644|755) blob (?:[0-9a-f]{40}|[0-9a-f]{64})\t/.test(entry)) {
-      throw new Error(`${id}: agentPlugin ${escaped(relPath)} contains a symbolic link, gitlink or non-regular entry in approved commit ${approvedCommit}`);
+      throw new Error(`${id}: ${what} ${escaped(relPath)} contains a symbolic link, gitlink or non-regular entry in approved commit ${approvedCommit}`);
     }
     regularCount += 1;
   }
   if (regularCount === 0) {
-    throw new Error(`${id}: agentPlugin ${escaped(relPath)} has no tracked files in approved commit ${approvedCommit}`);
+    throw new Error(`${id}: ${what} ${escaped(relPath)} has no tracked files in approved commit ${approvedCommit}`);
   }
   return realPlugin;
 }

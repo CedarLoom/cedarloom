@@ -12,7 +12,7 @@ Fetches one commit of an extension repository into the user-scope store (`$XDG_S
 - Follows your git config's `url.<base>.insteadOf` rewrites: an https or ssh URL may be fetched over either, a `file://` URL over file alone, and a rewrite to any other transport is refused. `extensions.json` records the URL as typed.
 - With `--id`, installs only an extension whose manifest declares that `id`; another one is refused before anything is installed.
 - `--json` prints `{"id", "version", "commit", "source", "approved": false}`; a refusal prints an [error document](../../cli/README.md#errors), `extension.id-mismatch` or `extension.installed` where one of them is the reason.
-- Refuses an extension id already in the store or shipped with CedarLoom, a symbolic-link or oversized manifest, or any manifest contract error, leaving nothing behind.
+- Refuses an extension id already in the store or shipped with CedarLoom, a symbolic-link or oversized manifest, any manifest contract error, or a [flow](../../site/docs/extensions.mdx#flows) that is broken or names a skill the extension does not hold, leaving nothing behind.
 
 ## `cedarloom ext list [--json]`
 
@@ -24,6 +24,7 @@ Prints each extension that ships with CedarLoom, marked `built in` with `on` or 
 
 Prints the installed extension's `source`, pinned `commit`, description, every contribution and what its files hold, then marks that commit approved in `extensions.json` (`approved: true`, `approvedAt`, `approvedCommit`). After an `ext update` of an approved extension it does so for the fetched version, which then takes the place of the approved one and drops its grants.
 
+- For each flow it prints its name and description, the steps that write the workspace, the skills its steps name, whether it skips reviews, its gates, and each step as it is written, its text for the worker included.
 - For each agent plugin it prints what Claude Code loads of it: skills, commands, agents, output styles, workflows, themes, programs in `bin/`, hooks, MCP servers, language servers, monitors and settings, each configuration whole, as JSON, with the front matter of each skill and command as it is written, other manifest keys and the plugin's other files. What starts a command on this machine comes last, under `runs on this machine`: hooks, servers and monitors with a command, programs in `bin/`, front matter that can add hooks or allow tools, and each command a skill runs as it loads. What cannot be read or shown is named there too.
 - It names each character a reader does not see, such as a zero-width or a bidirectional one, by file, code point and line, in every text and file name of the extension, and the files it did not search.
 - For a fetched update it lists the files added, changed and removed since the approved commit.

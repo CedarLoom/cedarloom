@@ -1564,7 +1564,7 @@
     "ui.flows.edit.preview": ["Preview & save"],
     "ui.flows.edit.preview-title": ["Preview flow changes"],
     "ui.flows.edit.program": ["Program"],
-    "ui.flows.edit.readonly": ["Built-in templates are read-only."],
+    "ui.flows.edit.readonly": ["Built-in templates and those of extensions are read-only."],
     "ui.flows.edit.reload": ["Reload"],
     "ui.flows.edit.remove-argument": ["Remove argument ", ["n"]],
     "ui.flows.edit.remove-branch": ["Remove branch ", ["n"]],
@@ -1615,7 +1615,17 @@
     "ui.flows.kind.script": ["Script"],
     "ui.flows.kind.skill": ["Skill"],
     "ui.flows.layer": [
-      ["layer", "select", { "builtin": ["Built-in"], "user": ["User"], "project": ["Project"], "other": [["layer"]] }]
+      [
+        "layer",
+        "select",
+        {
+          "builtin": ["Built-in"],
+          "extension": ["Extension"],
+          "user": ["User"],
+          "project": ["Project"],
+          "other": [["layer"]]
+        }
+      ]
     ],
     "ui.flows.list-label": ["Flow templates"],
     "ui.flows.local": ["local"],

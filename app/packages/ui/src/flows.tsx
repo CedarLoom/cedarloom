@@ -15,6 +15,7 @@ import {
   type FlowDraft,
   type FlowPreview,
   type FlowShowResult,
+  isShipped,
   type KnownModels,
   newDraft,
   previewFlow,
@@ -236,9 +237,9 @@ const useDeleteModal = (client: Api, clone: string | undefined, onDeleted: () =>
   };
   return {
     state,
-    // The delete action for the shown template: none for a builtin one or a new draft.
+    // The delete action for the shown template: none for a shipped one or a new draft.
     actionFor: (shown: FlowShowResult | null, draft: FlowDraft | null): (() => void) | undefined => {
-      if (shown === null || shown.layer === 'builtin' || draft?.expect === 'none') return undefined;
+      if (shown === null || isShipped(shown.layer) || draft?.expect === 'none') return undefined;
       const { id, layer, planHash } = shown;
       return () => setState({ target: { id, layer, planHash, clone }, error: null, busy: false });
     },

@@ -1,6 +1,6 @@
 // Fetches one pinned commit of an extension with hooks, submodules and filters off, and checks its cedarloom-extension.json from git's
 // object database.
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { join } from 'node:path';
 import { FULL_SHA, manifestErrors } from '@cedarloom/contracts/manifest';
@@ -8,7 +8,8 @@ import type { Scheme } from '@cedarloom/contracts/names';
 import { escaped, sh } from '@cedarloom/shared/child';
 import { Failure } from '@cedarloom/shared/failure';
 import { hookFreeGit } from '@cedarloom/shared/git';
-import { fail } from './store.mts';
+import { templatesOf } from './flows.mts';
+import { fail, orFail } from './store.mts';
 const UNADVERTISED = /unadvertised object|not our ref|Server does not allow request|couldn't find remote ref|no such remote ref/i;
 const MANIFEST_FILE = 'cedarloom-extension.json';
 const MAX_MANIFEST_BYTES = 64 * 1024;
@@ -87,10 +88,11 @@ function onSourceRef(store: string, git: string, url: string, scheme: Scheme, co
 }
 
 // Fetches one commit into a temporary staging folder inside store, validates cedarloom-extension.json from git objects,
-// and checks it out detached with hooks, submodules and filters disabled. Always removes staging on error.
+// checks it out detached with hooks, submodules and filters disabled, and checks the flows it ships. Always removes staging on error.
 export function fetchAndValidate(
   store: string,
   git: string,
+  env: NodeJS.ProcessEnv,
   url: string,
   scheme: Scheme,
   givenCommit: string | undefined,
@@ -185,6 +187,9 @@ export function fetchAndValidate(
     } catch (e) {
       fail(`git checkout failed: ${gitStderr(e)}`);
     }
+
+    // A broken flow, or one that names a skill the extension lacks, installs nothing.
+    orFail(() => templatesOf({ realFolder: realpathSync(staging), commit, manifest, localGit }, env));
 
     return { staging, commit, manifest, id, version };
   } catch (e) {

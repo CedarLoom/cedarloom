@@ -48,7 +48,7 @@ function filesOf(verified: Verified): Files {
 const BLANK = /[\p{Default_Ignorable_Code_Point}\u2800]|(?! )\p{Zs}/gu;
 const codeOf = (char: string) => char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0');
 // As JSON: it escapes what a terminal would act on or not show, and a string's quotes keep a name apart from the text around it.
-const shown = (value: unknown) => printableJson(value).replace(BLANK, (char) => `\\u{${codeOf(char)}}`);
+export const shown = (value: unknown) => printableJson(value).replace(BLANK, (char) => `\\u{${codeOf(char)}}`);
 const names = (list: readonly string[]) => list.map(shown).join(', ');
 
 /** The files added, changed and removed between two verified commits, one line each. */

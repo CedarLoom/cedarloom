@@ -12,7 +12,12 @@ type ListEntry = components['schemas']['FlowList']['templates'][number];
 type ChainEntry = NonNullable<components['schemas']['FlowList']['chains']>[number];
 type RunList = components['schemas']['RunList'];
 
-const LAYER_TONE: Record<ListEntry['layer'], string> = { project: 'ok', user: 'accent', builtin: 'neutral' };
+const LAYER_TONE: Record<ListEntry['layer'], string> = {
+  project: 'ok',
+  user: 'accent',
+  extension: 'neutral',
+  builtin: 'neutral',
+};
 
 const TemplateRow = ({
   entry,

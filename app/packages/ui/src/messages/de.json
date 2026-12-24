@@ -1663,7 +1663,7 @@
     "ui.flows.edit.preview": ["Vorschau & speichern"],
     "ui.flows.edit.preview-title": ["Flow-Änderungen prüfen"],
     "ui.flows.edit.program": ["Programm"],
-    "ui.flows.edit.readonly": ["Standardvorlagen sind schreibgeschützt."],
+    "ui.flows.edit.readonly": ["Standardvorlagen und die von Erweiterungen sind schreibgeschützt."],
     "ui.flows.edit.reload": ["Neu laden"],
     "ui.flows.edit.remove-argument": ["Argument ", ["n"], " entfernen"],
     "ui.flows.edit.remove-branch": ["Zweig ", ["n"], " entfernen"],
@@ -1717,7 +1717,13 @@
       [
         "layer",
         "select",
-        { "builtin": ["Standard"], "user": ["Benutzer"], "project": ["Projekt"], "other": [["layer"]] }
+        {
+          "builtin": ["Standard"],
+          "extension": ["Erweiterung"],
+          "user": ["Benutzer"],
+          "project": ["Projekt"],
+          "other": [["layer"]]
+        }
       ]
     ],
     "ui.flows.list-label": ["Flow-Vorlagen"],
