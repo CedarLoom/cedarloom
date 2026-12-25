@@ -2231,13 +2231,13 @@ describe('config routes', () => {
   });
 });
 
-describe('the limits of this computer', () => {
-  // What config show prints with `host` over its part of host.json.
-  const shownHost = (host: object): string => {
-    const shown = JSON.parse(shownFiles({}));
-    return JSON.stringify({ ...shown, host: { ...shown.host, ...host } });
-  };
+// What config show prints with `host` over its part of host.json.
+const shownHost = (host: object): string => {
+  const shown = JSON.parse(shownFiles({}));
+  return JSON.stringify({ ...shown, host: { ...shown.host, ...host } });
+};
 
+describe('the limits of this computer', () => {
   it('reads what host.json sets, and writes a limit of this computer in the scope host, without a clone', async () => {
     const line = 'cedarloom config set --scope host cpu.holdPct 90';
     const after = shownHost({ settings: { 'cpu.holdPct': { value: 90, layer: 'host' } } });
