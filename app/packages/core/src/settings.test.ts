@@ -32,7 +32,7 @@ const read: SettingsRead = {
   values: { user: shownUser, owner: {}, local: { daysKept: 14 }, project: { merge: true } },
   hidden: { user: hidden, owner: [], local: [], project: [] },
   sources: { merge: 'user', daysKept: 'local' },
-  resolved: { actions: { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
+  resolved: { 'autonomy.actions': { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
   inEffect: {},
   repo: 'acme/app',
 };
@@ -171,23 +171,30 @@ describe('a write into a map', () => {
   it('takes a new entry whose key fits its map, and refuses one that does not', () => {
     expect(writes(['modelServers', 'home'], 'ollama/local')).toBeNull();
     expect(writes(['modelServers', 'My Server'], 'ollama/local')).toEqual(unknown('modelServers.My Server'));
-    expect(writes(['levels', '__proto__', 'merge'], 'ask')).toEqual(unknown('levels.__proto__.merge'));
+    expect(writes(['autonomy', 'levels', '__proto__', 'merge'], 'ask')).toEqual(
+      unknown('autonomy.levels.__proto__.merge'),
+    );
     expect(writes(['modelServers', 'home'], null)).toEqual(unknown('modelServers.home'));
   });
 
   it('takes one cell of the actions, and refuses an unknown action or risk', () => {
-    expect(writes(['actions', 'merge', 'high'], 'ask')).toBeNull();
-    expect(writes(['levels', 'mine', 'merge', 'high'], 'ask')).toBeNull();
-    expect(writes(['actions', 'nonsense', 'high'], 'ask')).toEqual(unknown('actions.nonsense.high'));
-    expect(writes(['actions', 'merge', 'nonsense'], 'ask')).toEqual(unknown('actions.merge.nonsense'));
+    expect(writes(['autonomy', 'actions', 'merge', 'high'], 'ask')).toBeNull();
+    expect(writes(['autonomy', 'levels', 'mine', 'merge', 'high'], 'ask')).toBeNull();
+    expect(writes(['autonomy', 'actions', 'nonsense', 'high'], 'ask')).toEqual(
+      unknown('autonomy.actions.nonsense.high'),
+    );
+    expect(writes(['autonomy', 'actions', 'merge', 'nonsense'], 'ask')).toEqual(
+      unknown('autonomy.actions.merge.nonsense'),
+    );
   });
 
   it('takes a new entry of fixed keys only whole, and no key that config set would split into another one', () => {
     expect(writes(['watch', 'repos', 'acme/new.io'], { path: '/work/new' })).toBeNull();
     expect(writes(['watch', 'repos', 'acme/new', 'path'], '/work/new')).toEqual(unknown('watch.repos.acme/new.path'));
     expect(writes(['watch', 'repos', 'acme/new.areas'], {})).toEqual(unknown('watch.repos.acme/new.areas'));
-    expect(writes(['watch', 'repos', 'acme/app', 'actions', 'merge'], 'ask')).toEqual(
-      unknown('watch.repos.acme/app.actions.merge'),
+    expect(writes(['watch', 'repos', 'acme/app', 'autonomy', 'level'], 'low')).toBeNull();
+    expect(writes(['watch', 'repos', 'acme/app', 'areas', 'web'], {})).toEqual(
+      unknown('watch.repos.acme/app.areas.web'),
     );
     expect(writes(['watch', 'repos', 'my.org/new'], { path: '/work/new' })).toEqual(unknown('watch.repos.my.org/new'));
     const issues = { issues: 'jira', repo: 'acme/app' };
@@ -195,7 +202,9 @@ describe('a write into a map', () => {
     expect(writes(['providers', 'issueMap', 'acme/site.io'], issues)).toEqual(
       unknown('providers.issueMap.acme/site.io'),
     );
-    expect(writes(['levels', 'my.level', 'merge'], 'ask')).toEqual(unknown('levels.my.level.merge'));
+    expect(writes(['autonomy', 'levels', 'my.level', 'merge'], 'ask')).toEqual(
+      unknown('autonomy.levels.my.level.merge'),
+    );
     expect(writes(['providers', 'issueMap'], { 'acme/site.io': issues })).toBeNull();
   });
 

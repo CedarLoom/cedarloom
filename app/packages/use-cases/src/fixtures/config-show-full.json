@@ -38,7 +38,6 @@
     "runtime": "default",
     "terminalCommand": "default",
     "worktreesBesideClone": "default",
-    "levels": "default",
     "sessionHours": "default",
     "app": "default",
     "watch": "user",
@@ -49,7 +48,7 @@
     "monitor.mishaps": "user",
     "limits.maxWorkers": "user",
     "limits.maxOpenPullRequests": "user",
-    "needsHuman": "user"
+    "autonomy.level": "user"
   },
   "ignored": [],
   "agents": ["claude"],
@@ -554,7 +553,7 @@
   "resumeOnReply": true,
   "stacks": true,
   "priority": null,
-  "needsHuman": "never",
+  "autonomy": { "level": "full" },
   "answers": {
     "questions": { "low": "notify", "medium": "notify", "high": "notify", "critical": "notify" },
     "merge": { "low": "notify", "medium": "notify", "high": "notify", "critical": "notify" },
@@ -587,7 +586,7 @@
     "owners": {
       "acme": {
         "maxOpenPullRequests": 8,
-        "needsHuman": "critical",
+        "autonomy": { "level": "high" },
         "repos": {
           "acme/repo1": {
             "path": "/home/owner/dev/acme/repo1",
@@ -631,7 +630,7 @@
       },
       "owner2": {
         "enabled": false,
-        "needsHuman": "critical",
+        "autonomy": { "level": "high" },
         "repos": {
           "owner2/repo1": {
             "path": "/home/owner/dev/owner2/repo1",
@@ -664,7 +663,7 @@
       },
       "owner3": {
         "enabled": false,
-        "needsHuman": "critical",
+        "autonomy": { "level": "high" },
         "repos": {
           "owner3/repo1": {
             "path": "/home/owner/dev/owner3/repo1",
@@ -683,7 +682,7 @@
       },
       "owner4": {
         "enabled": false,
-        "needsHuman": "critical",
+        "autonomy": { "level": "high" },
         "repos": {
           "owner4/repo1": {
             "path": "/home/owner/dev/owner4/repo1",
@@ -696,7 +695,7 @@
       },
       "owner5": {
         "enabled": false,
-        "needsHuman": "critical",
+        "autonomy": { "level": "high" },
         "repos": {
           "owner5/repo1": {
             "enabled": false

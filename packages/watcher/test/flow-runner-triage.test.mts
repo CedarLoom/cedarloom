@@ -138,10 +138,10 @@ test('triage step: a priority its owner set stands, and a large ticket with it b
   drop(runId);
 });
 
-test('triage step: at needsHuman never a thin ticket is refined without a question', async () => {
+test('triage step: at autonomy full a thin ticket is refined without a question', async () => {
   setTicket(['cl:session'], { triage: [thin] });
   const user = join(root, 'config', 'cedarloom', 'cedarloom.json'), kept = readFileSync(user, 'utf8');
-  writeFileSync(user, JSON.stringify({ ...JSON.parse(kept), needsHuman: 'never' }));
+  writeFileSync(user, JSON.stringify({ ...JSON.parse(kept), autonomy: { level: 'full' } }));
   try {
     const runId = ready();
     await advanceFlowRun(runId, hooks);

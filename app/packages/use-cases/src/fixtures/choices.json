@@ -3,8 +3,8 @@
     "at": "2026-12-14T14:52:07.311Z",
     "task": "acme/app#45",
     "reason": "review threads of a bot that the follow-up answered",
-    "ask": "elevated",
-    "asks": "always",
+    "ask": "medium",
+    "asks": "none",
     "choice": "resolve the review bot threads a follow-up answered",
     "url": "https://github.com/acme/app/pull/46#issuecomment-3301",
     "risk": "medium"
@@ -13,8 +13,8 @@
     "at": "2026-12-14T11:20:43.090Z",
     "task": "acme/site#7",
     "reason": "checks passed and the change touches cedarloom.json",
-    "ask": "never",
-    "asks": "critical",
+    "ask": "full",
+    "asks": "high",
     "choice": "merge",
     "url": "https://github.com/acme/site/pull/9#issuecomment-3288",
     "risk": "critical"
@@ -23,8 +23,8 @@
     "at": "2026-12-14T09:03:55.402Z",
     "task": "acme/app#89",
     "reason": "the worker ran out of time with the tests red",
-    "ask": "critical",
-    "asks": "elevated",
+    "ask": "high",
+    "asks": "medium",
     "choice": "go on by the usual rules without needs-owner",
     "url": null,
     "risk": "high"
@@ -33,8 +33,8 @@
     "at": "2026-12-12T17:41:12.775Z",
     "task": "beta/api#12",
     "reason": "the default branch is red and the fix passed its checks",
-    "ask": "never",
-    "asks": "critical",
+    "ask": "full",
+    "asks": "high",
     "choice": "merge the fix of the red default branch",
     "url": "https://github.com/beta/api/pull/13#issuecomment-3170",
     "risk": "critical"

@@ -68,7 +68,7 @@ async function status(json: boolean, refresh: boolean) {
   console.log(`log: ${String(s['log'])}`);
   const marks = attentionCounts();
   if (marks) console.log(`attention: ${marks.seen} seen, ${marks.resolved} resolved`);
-  if (s['needsHuman'] === 'never') console.log('needsHuman: never');
+  if (s['autonomy'] === 'full') console.log('autonomy: full');
   if (r) {
     console.log(`${totalLine(r)}; ${resourceMachineLine(r)}`);
     console.log(r.components.map((c) => `${c.id} ${size(c.rssBytes)}${c.id === 'workers' ? ` in ${c.children.length} jobs` : ''}${c.id === 'sandbox' && sandboxNote(c) ? ` (${sandboxNote(c)})` : ''}`).join(', '));

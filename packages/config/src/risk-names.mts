@@ -27,7 +27,7 @@ function inSection(section: unknown, prefix: string): string[] {
     ...oldIn(at(section, 'flow', 'gates'), `${prefix}flow.gates`),
     ...oldIn(at(section, 'flow', 'batch', 'flow'), `${prefix}flow.batch.flow`),
     ...(Array.isArray(rules) ? rules.flatMap((rule, i) => oldIn(at(rule, 'when', 'risk'), `${prefix}flow.select[${i}].when.risk`)) : []),
-    ...inRows(at(section, 'actions'), `${prefix}actions`),
+    ...inRows(at(section, 'autonomy', 'actions'), `${prefix}autonomy.actions`),
   ];
 }
 
@@ -60,7 +60,7 @@ export function oldRiskErrors(doc: Record<string, unknown>, prefixes: string[]):
   const section = (entry: unknown, path: string) => inSection(entry, `${path}.`);
   const found = [
     ...inSection(doc, ''),
-    ...each(doc['levels'], 'levels', inRows),
+    ...each(at(doc, 'autonomy', 'levels'), 'autonomy.levels', inRows),
     ...each(doc['owners'], 'owners', section),
     ...each(doc['repos'], 'repos', section),
     ...each(at(doc, 'watch', 'repos'), 'watch.repos', section),

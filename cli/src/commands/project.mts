@@ -22,7 +22,7 @@ const USAGE = 'project [<owner/repo> [--branch-rules]] [--json]';
 type Setting = { value: unknown; layer: string; key: string[] };
 
 // The config of repo as the watcher reads it, with the cedarloom.json of its default branch. key: where the user config sets the value for
-// repo: its watch entry, or its section of repos; needsHuman at the top level, where set, overrides every entry's.
+// repo: its watch entry, or its section of repos.
 function settingsOf(repo: string, cfg: Resolved): Record<string, Setting> {
   const { watch, sources, limits } = cfg;
   const doc = userDoc(), login = Object.keys(watch.owners).find((o) => same(o, repo.split('/')[0] ?? ''));
@@ -33,13 +33,13 @@ function settingsOf(repo: string, cfg: Resolved): Record<string, Setting> {
   const set = entryValue(watch, repo, 'priority'), priority = priorityOf(watch, repo, cfg.priority);
   const areas = areasOf(watch, repo);
   // An entry that sets the default's value sets it all the same.
-  const layerOf = (name: 'needsHuman' | 'session') => (sources[name] ?? 'default') === 'default' && entryValue(watch, repo, name) !== undefined ? 'user' : sources[name];
+  const session = (sources['session'] ?? 'default') === 'default' && entryValue(watch, repo, 'session') !== undefined ? 'user' : sources['session'];
   return {
     workMode: at(cfg.workMode, sources['workMode'], [...entry, 'workMode']),
     merge: at(cfg.merge, sources['merge'], [...section, 'merge']),
     priority: at(priority, priority !== (set ?? 'normal') ? 'project' : set === undefined ? 'default' : 'user', [...entry, 'priority']),
-    needsHuman: at(cfg.needsHuman, layerOf('needsHuman'), doc['needsHuman'] === undefined ? [...entry, 'needsHuman'] : ['needsHuman']),
-    session: at(cfg.session, layerOf('session'), [...entry, 'session']),
+    'autonomy.level': at(cfg.autonomy.level, sources['autonomy.level'], [...entry, 'autonomy', 'level']),
+    session: at(cfg.session, session, [...entry, 'session']),
     maxWorkers: at(limits?.maxWorkers, sources['limits.maxWorkers'], [...entry, 'maxWorkers']),
     maxOpenPullRequests: at(limits?.maxOpenPullRequests, sources['limits.maxOpenPullRequests'], [...entry, 'maxOpenPullRequests']),
     areas: at(Object.fromEntries(areas.map((a) => [a.name, { paths: a.paths, ...a.limits }])), areas.length ? 'user' : 'default', [...entry, 'areas']),
