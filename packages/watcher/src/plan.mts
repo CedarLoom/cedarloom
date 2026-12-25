@@ -14,13 +14,14 @@ import { resolveConfig, type Labels, type LabelRole } from '@cedarloom/config/co
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { hosted, standalone } from '@cedarloom/providers/registry';
 import { ready } from '@cedarloom/shared/issue-text';
+import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { message } from './common.mts';
 import { appBotOf, type IssueTrust, issueTrust, NO_LABELER } from './issue-trust.mts';
 import { PLAN_TITLE } from './watch.mts';
 
 const PREFIX = PLAN_TITLE;
 // The label roles of a plan's source: an automated backlog run's (skills/backlog/references/apply.md, Propose), a builtin/maintain
-// flow run's, which the watcher files (schedules.mts fileRunPlan), and the kaizen skill's improvement step's. A plan also carries needsHuman.
+// flow run's or another flow run's that ends with proposals only, which the watcher files (schedules.mts fileRunPlan), and the kaizen skill's improvement step's. A plan also carries needsHuman.
 export type Source = Extract<LabelRole, 'fromBacklog' | 'fromMaintain' | 'fromImprove'>;
 const SOURCES: Source[] = ['fromBacklog', 'fromMaintain', 'fromImprove'];
 // GitHub takes an issue body of at most 65,536 characters; an item that would pass this waits for a later plan.
@@ -55,8 +56,9 @@ export function publicProblem(text: string, hidden: string[]): string | null {
   return named ? `names ${named}` : null;
 }
 
-// key: what marks the proposal as the same in a later run (filePlan).
-export type Item = { key: string; title: string; why: string; impact: string; evidence: string; removal: boolean; body: string };
+// key: what marks the proposal as the same in a later run (filePlan). risk: the class its issue is labelled with, so an accepted one needs
+// no triage and builds in one batch with the plan's others.
+export type Item = { key: string; title: string; why: string; impact: string; evidence: string; removal: boolean; risk?: Risk; body: string };
 // n: its number in the plan; at: when a run added it; issue: the issue it became.
 type Stored = Item & { n: number; at: string; issue?: number };
 type Listed = { number: number; state: string; title: string; body: string; url: string; labels: { name: string }[] };
@@ -72,8 +74,9 @@ export function checkItem(item: Item, at: string): Item {
     if (typeof item[field] !== 'string' || !line(item[field]) || line(item[field]).length > (field === 'title' ? MAX_TITLE : MAX_FIELD)) throw new Error(`${at}: ${field} must be one line of 1 to ${field === 'title' ? MAX_TITLE : MAX_FIELD} characters`);
   }
   if (typeof item.removal !== 'boolean') throw new Error(`${at}: removal must be true or false`);
+  if (item.risk !== undefined && !RISKS.includes(item.risk)) throw new Error(`${at}: risk must be ${RISKS.join(', ')} or left out`);
   if (typeof item.body !== 'string' || !item.body.trim() || item.body.length > MAX_ITEM_BODY) throw new Error(`${at}: body must be the issue body, 1 to ${MAX_ITEM_BODY} characters`);
-  return { key: line(item.key), title: line(item.title), why: line(item.why), impact: line(item.impact), evidence: line(item.evidence), removal: item.removal, body: lf(item.body).trim() };
+  return { key: line(item.key), title: line(item.title), why: line(item.why), impact: line(item.impact), evidence: line(item.evidence), removal: item.removal, ...(item.risk === undefined ? {} : { risk: item.risk }), body: lf(item.body).trim() };
 }
 
 // The items a plan body holds, in order, each with whether it is ticked, and why the body does not hold them all: a data line that
@@ -110,13 +113,14 @@ export function planBody(list: (Stored & { ticked?: boolean })[], labels: Labels
     '',
     `To accept: tick the items you accept, or comment \`accept 1,3\` or \`accept all\`; then add the label \`${labels.planAccepted}\`. The watcher then files each accepted item as its own issue and closes this plan as completed; the other items are dropped and not proposed again. To drop them all, close this issue.`,
     '',
-    `An item marked removal closes issues or drops Done when items: its issue still needs your \`${labels.removalOk}\` on each issue it removes.`,
+    `An item marked removal deletes a feature, closes issues or drops Done when items: its issue still needs your \`${labels.removalOk}\` on each issue it removes.`,
   ];
   const shown = list.map((i) => [
     `- [${i.ticked ? 'x' : ' '}] ${i.n}. **${i.title}**${i.removal ? ' (removal)' : ''}${i.issue ? ` (filed as #${i.issue})` : ''}`,
     `  - Why: ${i.why}`,
     `  - Impact: ${i.impact}`,
     `  - Evidence: ${i.evidence}`,
+    ...(i.risk === undefined ? [] : [`  - Risk: ${i.risk}`]),
     '',
     '  <details><summary>The issue it becomes</summary>',
     '',
@@ -124,7 +128,7 @@ export function planBody(list: (Stored & { ticked?: boolean })[], labels: Labels
     '',
     '  </details>',
     '',
-    data({ key: i.key, title: i.title, why: i.why, impact: i.impact, evidence: i.evidence, removal: i.removal, body: i.body, n: i.n, at: i.at, ...(i.issue ? { issue: i.issue } : {}) }),
+    data({ key: i.key, title: i.title, why: i.why, impact: i.impact, evidence: i.evidence, removal: i.removal, ...(i.risk === undefined ? {} : { risk: i.risk }), body: i.body, n: i.n, at: i.at, ...(i.issue ? { issue: i.issue } : {}) }),
   ].join('\n'));
   return agentPost([...head, '', ...shown].join('\n'));
 }
@@ -142,7 +146,7 @@ const isOpen = (p: Listed) => p.state.toLowerCase() === 'open';
 const hasAccepted = (p: Pick<Listed, 'labels'>, labels: Labels) => p.labels.some((l) => l.name.toLowerCase() === labels.planAccepted.toLowerCase());
 
 // Files the run's items as one plan issue of source in repo, labelled source and needsHuman, titled `Plan: <kind> <date>`; or, while a
-// plan of source is open and not yet accepted, adds them to it, says so in a comment and labels it needsHuman again. An item is
+// plan of source and kind is open and not yet accepted, adds them to it, says so in a comment and labels it needsHuman again. An item is
 // skipped while an open plan of source holds its key, once a closed plan dropped it, so a dropped item stays dropped, and while the
 // issue an accepted one became is open. No new item files nothing. With apply false, a dry run of gh reads.
 export function filePlan({ repo, kind, source, list, gh, now, apply }: { repo: string; kind: string; source: Source; list: Item[]; gh: Run; now: Date; apply: boolean }) {
@@ -173,7 +177,7 @@ export function filePlan({ repo, kind, source, list, gh, now, apply }: { repo: s
     known.add(i.key);
     return true;
   });
-  const open = found.find((p) => isOpen(p) && !hasAccepted(p, labels));
+  const open = found.find((p) => isOpen(p) && !hasAccepted(p, labels) && p.title.startsWith(`${PREFIX}${kind} `));
   const kept = open ? whole(repo, open.number, open.body) : [];
   // shortcut: an item's time is this machine's clock, which an accept answer's GitHub time is compared with; NTP keeps them seconds
   // apart. Take the time of the run's comment on GitHub once a skewed clock drops or takes an item.
@@ -274,7 +278,7 @@ const filedLine = (repo: string, n: number, i: Stored) => `From item ${i.n} of t
 // Files each of the accepted items of plan n as an ordinary issue, labelled ready where readyOn holds and the item's body passes the
 // ready check, else plan, and closes the plan as completed with a comment naming what was filed and what was dropped, after lead. An
 // issue an earlier run filed and did not record (it stopped between the two) is found by its marker line among the newest issues, of a
-// trusted account, and recorded instead of filed again. Where own, the plan is read again before each record: items another run added
+// trusted account, and recorded instead of filed again. batch: the ready issues of items with a risk class, which build together. Where own, the plan is read again before each record: items another run added
 // since are kept, and the plan stays open for them (the run stops, and the next poll files them).
 function fileItems({ repo, n, hosts, names, list, accepted, readyOn, trust, own = false, lead = '' }: { repo: string; n: number; hosts: ReturnType<typeof hostsOf>; names: Labels; list: (Stored & { ticked?: boolean })[]; accepted: Stored[]; readyOn: boolean; trust: IssueTrust; own?: boolean; lead?: string }) {
   const { repository, issues: tracker } = hosts;
@@ -304,19 +308,21 @@ function fileItems({ repo, n, hosts, names, list, accepted, readyOn, trust, own 
     }
     tracker.edit(repo, n, { body: planBody(list, names) });
   };
+  // A comment in agent text is hidden from the owner who accepts it, so the item is never ready.
+  const isReady = (body: string) => readyOn && !body.includes('<!--') && !ready(body).length;
   for (const i of accepted) {
     if (i.issue) continue;
     const found = earlier(i);
     if (found !== undefined) i.issue = found;
     else {
       const body = issueBody(repo, n, i, names.removalOk, own);
-      // A comment in agent text is hidden from the owner who accepts it, so the item is never ready.
-      const label = readyOn && !body.includes('<!--') && !ready(body).length ? names.ready : names.plan;
-      const url = tracker.create(repo, i.title, [label], ownImages(body).text);
+      const url = tracker.create(repo, i.title, [isReady(body) ? names.ready : names.plan], ownImages(body).text);
       const created = repository.parseWebUrl(url);
       if (created?.kind !== 'issue') throw new Error(`gh issue create printed no issue: ${escaped(url)}`);
       i.issue = created.number;
     }
+    // After the create, which refuses a label the repository lacks; without it the issue is triaged first.
+    if (i.risk) tracker.addLabel(repo, i.issue, `${names.risk}:${i.risk}`);
     record();
   }
   // Items a concurrent run added to the plan since it was read are no one's to drop: the plan stays open, and the next poll takes them.
@@ -332,7 +338,8 @@ function fileItems({ repo, n, hosts, names, list, accepted, readyOn, trust, own 
     ...(dropped.length ? [`Dropped: items ${dropped.map((i) => i.n).join(', ')}.`] : []),
   ].join(' ');
   tracker.close(repo, n, { reason: 'completed', comment: agentPost(said) });
-  return { plan: n, filed: accepted.map((i) => ({ n: i.n, issue: i.issue! })), dropped: dropped.map((i) => i.n) };
+  const batch = accepted.filter((i) => i.risk && isReady(issueBody(repo, n, i, names.removalOk, own))).map((i) => i.issue!);
+  return { plan: n, filed: accepted.map((i) => ({ n: i.n, issue: i.issue! })), dropped: dropped.map((i) => i.n), ...(batch.length > 1 ? { batch } : {}) };
 }
 
 // The kind each plan source names in the block list of actions.plans; the kaizen plan (fromImprove) is always the owner's.
@@ -379,8 +386,8 @@ export const acceptedPlans = (repo: string, gh: Run) => {
 // One poll's work on the plans of repo. The plans an owner's planAccepted label runs, then, where own (actions.plans does not ask at
 // high), the plans of the kinds inScope that no owner is needed for, each accepted by acceptOwn and named to chose once: a plan the
 // owner's label just ran or refused is not taken again in the same poll, and a plan that fails is logged and leaves the rest. ready: the
-// implement trigger is on; appBot: the App bot's login, null without one, undefined while unread.
-export function pollPlans({ repo, gh, ready: readyOn, trustedAuthors, appBot, own, inScope, log, chose }: { repo: string; gh: Run; ready: boolean; trustedAuthors: string[]; appBot: string | null | undefined; own: boolean; inScope: (kind: string) => boolean; log: (line: string, level?: 'warn' | 'error') => void; chose: (n: number, kind: string) => void }) {
+// implement trigger is on; group: builds issues as one batch (batch-command.mts), and throws where it cannot; appBot: the App bot's login, null without one, undefined while unread.
+export function pollPlans({ repo, gh, ready: readyOn, trustedAuthors, appBot, own, inScope, log, chose, group }: { repo: string; gh: Run; ready: boolean; trustedAuthors: string[]; appBot: string | null | undefined; own: boolean; inScope: (kind: string) => boolean; log: (line: string, level?: 'warn' | 'error') => void; chose: (n: number, kind: string) => void; group: (issues: number[]) => void }) {
   const handled = new Set<number>();
   for (const n of acceptedPlans(repo, gh)) {
     handled.add(n);
@@ -388,6 +395,7 @@ export function pollPlans({ repo, gh, ready: readyOn, trustedAuthors, appBot, ow
       const r = acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors, appBot });
       if ('refused' in r) { log(`${repo}#${n}: plan not run, told on the plan: ${r.refused}`, 'warn'); continue; }
       log(`${repo}#${n}: plan accepted: ${r.filed.length ? `filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}` : 'no item accepted'}${r.dropped.length ? `; dropped ${r.dropped.join(', ')}` : ''}`);
+      if ('batch' in r && r.batch) try { group(r.batch); } catch (e) { log(`${repo}#${n}: its issues build one by one, not as one batch: ${message(e)}`, 'warn'); }
     } catch (e) { log(`${repo}#${n}: plan not run: ${message(e)}`, 'error'); }
   }
   if (!own) return;
