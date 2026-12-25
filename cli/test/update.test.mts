@@ -107,7 +107,7 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
   // The new version: a loader that refuses the config.
   const folder = join(home, 'new-version');
   mkdirSync(join(folder, 'hooks'), { recursive: true });
-  writeFileSync(join(folder, 'hooks', 'config.mts'), 'console.error("cedarloom.json: needsHuman: takes only \\"never\\"");\nprocess.exit(1);\n');
+  writeFileSync(join(folder, 'hooks', 'config.mts'), 'console.error("cedarloom.json: merge: must be true or false");\nprocess.exit(1);\n');
   const { bin } = updatingClaude(home, folder);
   const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
   const state = join(home, 'state', 'cedarloom', 'watcher');
@@ -117,14 +117,14 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
   const installed = readFileSync(list);
   const idle = run('update');
   assert.equal(idle.status, 1);
-  assert.ok(idle.stderr.includes('cedarloom.json: needsHuman: takes only "never"'), idle.stderr);
+  assert.ok(idle.stderr.includes('cedarloom.json: merge: must be true or false'), idle.stderr);
   writeFileSync(list, installed);
   const started = run('start');
   assert.equal(started.status, 0, started.stderr);
   const before = pid();
   const updated = run('update');
   assert.equal(updated.status, 1);
-  assert.ok(updated.stderr.includes('cedarloom.json: needsHuman: takes only "never"'), updated.stderr);
+  assert.ok(updated.stderr.includes('cedarloom.json: merge: must be true or false'), updated.stderr);
   assert.match(updated.stderr, /the watcher of the version before still runs: [^]*then run cedarloom start, which replaces it/);
   assert.equal(pid(), before);
   assert.doesNotThrow(() => process.kill(before, 0), 'the old supervisor still runs');

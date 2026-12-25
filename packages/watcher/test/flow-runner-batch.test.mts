@@ -413,7 +413,7 @@ test('decision record group: issues linked by blocked-by or one cl:plan issue sh
   drop(firstRun, secondRun, planFirstRun, planSecondRun);
 });
 
-test('decision record change asks once: a later run that changes a group decision asks the owner once at the needsHuman level, recorded in its run journal', async () => {
+test('decision record change asks once: a later run that changes a group decision asks the owner once at the level of autonomy, recorded in its run journal', async () => {
   const git = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   const recordPath = 'docs/decisions/0001-queue-format.md';
   const groupAnswers = [
@@ -429,7 +429,7 @@ test('decision record change asks once: a later run that changes a group decisio
   };
   const cfgWithQuestions = (questions: Resolved['answers']['questions']) => configWith({ decisions: { target: 'repo' }, answers: { ...configWith().answers, questions } });
 
-  // At needsHuman elevated, a high run that changes the group decision asks the owner once, recorded in its run journal.
+  // At autonomy medium, a high run that changes the group decision asks the owner once, recorded in its run journal.
   const { dir: dir1, origin: origin1 } = makeGroupRepo();
   const askCfg = cfgWithQuestions({ low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' });
   const askStart = start('checks', { clone: dir1, issue: 32, taskKeys: ['o/r#32'], branch: 'cedarloom/32-change', risk: 'high', config: askCfg });
@@ -455,7 +455,7 @@ test('decision record change asks once: a later run that changes a group decisio
   assert.equal(resumed.pr, 7);
   assert.equal(readJournal(askRun).events.filter((e) => e.event === 'question.asked').length, 1);
 
-  // At needsHuman critical (medium does not ask), a medium run that changes the group decision asks nothing.
+  // At autonomy high (medium does not ask), a medium run that changes the group decision asks nothing.
   const { dir: dir2, origin: origin2 } = makeGroupRepo();
   const noAskCfg = cfgWithQuestions({ low: 'notify', medium: 'notify', high: 'notify', critical: 'ask' });
   const noAskStart = start('checks', { clone: dir2, issue: 32, taskKeys: ['o/r#32'], branch: 'cedarloom/32-medium', risk: 'medium', config: noAskCfg });

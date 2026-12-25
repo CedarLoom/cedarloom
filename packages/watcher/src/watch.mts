@@ -179,7 +179,7 @@ export function sessionEnd(texts: Text[], self: string, labelled: string | null,
   return released ? previous : unlabelled;
 }
 
-// Why the watcher leaves the pull request alone this poll, or null. release: what it is to actions.release.
+// Why the watcher leaves the pull request alone this poll, or null. release: what it is to autonomy.actions.release.
 export function skipReason(pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository'>, running: boolean, labels: Labels, release: Release = null): string | null {
   if (hasLabel(pr, labels.session)) return `a session holds it (${labels.session})`;
   if (hasLabel(pr, labels.needsHuman)) return `it waits for the owner (${labels.needsHuman})`;
@@ -315,7 +315,7 @@ export function redTask({ repo, base, oid, checks }: { repo: string; base: strin
 // while it holds), said once per head.
 export function decide(pr: Pr, c: Context): Decision {
   const d = decided(pr, c);
-  // A release pull request that actions.release passes only merges, once green, and its lost jobs run again: no follow-up, review or comment of its own.
+  // A release pull request that autonomy.actions.release passes only merges, once green, and its lost jobs run again: no follow-up, review or comment of its own.
   return c.release?.passes && !['merge', 'rerun', 'skip'].includes(d.action) && !('runner' in d) ? { action: 'skip', reason: `a ${c.release.provider.name} pull request: merges only once green (${'reason' in d ? d.reason : d.action})` } : d;
 }
 // checks without those a review bot of bots wrote (by, else the authored read, made only where a read does not say), and their names:

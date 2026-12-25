@@ -1,4 +1,4 @@
-// The built-in owner-only paths: the files whose change the watcher never merges unless the row of their kind (actions.<kind>) passes it,
+// The built-in owner-only paths: the files whose change the watcher never merges unless the row of their kind (autonomy.actions.<kind>) passes it,
 // in six kinds. Each kind is one action row and one entry of the ownerPaths setting, whose allow list takes built-in entries out of the
 // kind and whose block list adds entries to it. This table is the one owner of the list: the watcher's policy, the config schema, the
 // docs (docs/watcher/follow-ups.md#sensitive-paths) and the tests read it. A path entry holds the path and what is under it; a name holds
