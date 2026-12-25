@@ -12,6 +12,7 @@ import {
   tasksView,
   recordedRead,
   accessibleInBoth,
+  fitsPhone,
 } from './fixtures.ts';
 import { featuresOf, settingsRead } from './view-fixtures.ts';
 
@@ -77,6 +78,7 @@ test('the bench view lists every run, and one opens its page: what to use, how c
   await expect(rows.last()).toContainText('Stopped');
   await expect(rows.last()).toContainText('6 of 8');
   await accessibleInBoth(page);
+  await fitsPhone(page);
   await rows.first().getByRole('link').click();
   await expect(page).toHaveURL(new RegExp(`${RUN}$`));
   await expect(panel.getByRole('region', { name: 'Recommendation' })).toContainText('Use claude sonnet (medium)');

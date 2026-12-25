@@ -354,6 +354,54 @@ export const fits = async (page: Page): Promise<void> => {
   expect(wide).toEqual([]);
 };
 
+// The page fits a phone, and has its own width again afterwards.
+export const fitsPhone = async (page: Page): Promise<void> => {
+  const before = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fits(page);
+  if (before !== null) await page.setViewportSize(before);
+};
+
+// Nothing on the page moves while `act` runs, after a click too. Only Chromium records layout shifts.
+export const unmoved = async (page: Page, act: () => Promise<void>): Promise<void> => {
+  if (page.context().browser()?.browserType().name() !== 'chromium') {
+    await act();
+    return;
+  }
+  const recording = await page.evaluateHandle(() => {
+    const entries: PerformanceEntry[] = [];
+    const observer = new PerformanceObserver((list) => entries.push(...list.getEntries()));
+    observer.observe({ type: 'layout-shift' });
+    return { observer, entries };
+  });
+  await act();
+  const shifts = await recording.evaluate(async ({ observer, entries }) => {
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const all = [...entries, ...observer.takeRecords()];
+    observer.disconnect();
+    return all.flatMap((entry) => {
+      // TypeScript's DOM types hold no LayoutShift.
+      const sources: { node: Node | null; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly }[] = Reflect.get(
+        entry,
+        'sources',
+      );
+      // A switch's thumb sliding is the control answering, not the page moving.
+      const thumbsOnly =
+        sources.length > 0 &&
+        sources.every(({ node }) => node instanceof Element && node.matches('.mantine-Switch-thumb'));
+      if (thumbsOnly) return [];
+      // The places name a box whose node the page no longer holds.
+      const moved = sources.map(({ node, previousRect, currentRect }) => ({
+        element: node instanceof Element ? node.outerHTML.slice(0, 120) : node?.textContent,
+        from: previousRect.toJSON() as unknown,
+        to: currentRect.toJSON() as unknown,
+      }));
+      return [{ value: Reflect.get(entry, 'value') as unknown, moved }];
+    });
+  });
+  expect(shifts).toEqual([]);
+};
+
 // The page in a color scheme passes axe.
 export const accessibleIn = async (page: Page, colorScheme: 'light' | 'dark'): Promise<void> => {
   await page.emulateMedia({ colorScheme });

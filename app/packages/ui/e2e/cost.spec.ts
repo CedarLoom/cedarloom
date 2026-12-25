@@ -15,6 +15,7 @@ import {
   tilesOf,
   flow,
   kaizenAnswers,
+  fitsPhone,
 } from './fixtures.ts';
 import { usageAnswer } from './view-fixtures.ts';
 
@@ -47,6 +48,7 @@ test('Cost shows the median per merged pull request and week, by size and in dol
   );
   await accessibleIn(page, 'light');
   await accessibleIn(page, 'dark');
+  await fitsPhone(page);
   await bars.press('Escape');
   await expect(tip).toHaveCount(0);
   await expect(bars).toContainText('0.63.0');

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { target, type Answers, viewWith, machine, dashboards, accessibleInBoth } from './fixtures.ts';
+import { target, type Answers, viewWith, machine, dashboards, accessibleInBoth, fitsPhone } from './fixtures.ts';
 import { stats } from './view-fixtures.ts';
 
 const served = appServer();
@@ -180,6 +180,7 @@ test('accounts: a row per account with its name, state, whole-number meters and 
   await expect(antigravity.getByRole('row').nth(1)).toContainText('94%');
   await expect(antigravity.getByRole('columnheader')).toHaveCount(3);
   await expect(main.getByText('Not read: opencode not on PATH')).toBeVisible();
+  await fitsPhone(page);
   // use matches cswap's rows, off on the active account and on one that is off; login, with no role, goes to the openai
   // vendor's menu.
   await expect(main.getByRole('button', { name: /^use for / })).toHaveText(['use', 'use']);

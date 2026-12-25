@@ -10,6 +10,7 @@ import {
   accessibleIn,
   accessibleInBoth,
   inBothSchemes,
+  fitsPhone,
 } from './fixtures.ts';
 import { agentsRead, featuresOf, settingsRead } from './view-fixtures.ts';
 
@@ -194,6 +195,7 @@ test('the features tab of Settings groups compact rows with toggles, shows confi
   await judge.getByRole('switch', { name: 'judge' }).click();
   await expect(judge.getByRole('switch', { name: 'judge' })).not.toBeChecked();
   expect(sent).toEqual([{ feature: 'judge', scope: 'user', on: false }]);
+  await fitsPhone(page);
 });
 
 const withPartOn = (
@@ -291,6 +293,7 @@ test('settings: All settings shows the settings of the user config, with its sec
     'href',
     '/settings?tab=agents',
   );
+  await fitsPhone(page);
   await expect(page.getByRole('group', { name: 'notify.ntfy' })).toContainText(
     'Set here, and hidden because it is a secret.',
   );

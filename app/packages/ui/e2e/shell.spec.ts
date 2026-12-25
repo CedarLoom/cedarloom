@@ -18,6 +18,7 @@ import {
   tasksView,
   usageAccount,
   usageAgent,
+  fitsPhone,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -155,6 +156,7 @@ test('the token in the fragment opens the session, leaves the address and each v
   await viewLink(page, 'Tasks').click();
   await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Tasks' })).toBeVisible();
   await accessible(page);
+  await fitsPhone(page);
   await opened(page, '/bench', 'Bench');
   await accessible(page);
   await opened(page, '/history', 'Tasks');

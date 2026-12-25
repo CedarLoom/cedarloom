@@ -9,6 +9,7 @@ import {
   inBothSchemes,
   tasksView,
   postsOf,
+  fitsPhone,
 } from './fixtures.ts';
 import { extensionFixture, extensions, stats } from './view-fixtures.ts';
 
@@ -244,6 +245,7 @@ test('slot: approved extensions mount their slot parts on Home, the Board toolba
   const nav = page.getByRole('navigation', { name: 'Views' });
   await expect(nav.getByRole('group', { name: 'Extensions' }).getByRole('link')).toHaveText(['own pulse']);
   await accessibleInBoth(page);
+  await fitsPhone(page);
 
   await viewWith(page, slotAnswers, '/board');
   const toolbar = main.getByRole('group', { name: 'Extension controls' });
