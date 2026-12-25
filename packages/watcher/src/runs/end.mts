@@ -1,5 +1,5 @@
 // A flow run's end: its worktrees go and its hooks run.
-import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { BRANCH_SUCCESS_OUTCOMES } from '@cedarloom/config/flow';
 import { fingerprintOf } from '@cedarloom/flow/fingerprint';
@@ -9,7 +9,7 @@ import { log, type Memory, message, missingJob, note, readJobs } from '../common
 import { provider } from '../starts.mts';
 import { CANCELLED, type FlowHooks, flowWorktree, isFlowRun, lastPush, outputsRoot, recordEnd, runSandbox, runStart, sideRoot } from './facts.mts';
 import { ownGit } from './places.mts';
-import { dropHandOff, handOffBranch } from './push.mts';
+import { dropHandOff, handOffBranch, holdHandOff, UNLANDED } from './push.mts';
 
 export function removeWorktree(tree: string) {
   try {
@@ -37,6 +37,8 @@ function stopWorkers(runId: string, stopped: Set<string>) {
 // The file beside the run's worktree that says its commits are kept and its removal began: one broken off halfway leaves a worktree git
 // cannot read.
 const removing = (runId: string) => `${flowWorktree(runId)}.kept`;
+// Whether the worktree of the ended run runId is left with commits its end may not have kept yet.
+export const unkept = (runId: string) => existsSync(flowWorktree(runId)) && !existsSync(removing(runId));
 // Stops the ended run's workers but those in stopped (stopWorkers), keeps its commits (keepCommits), deletes its hand-off branch, which a
 // start may have pushed without recording its job, then removes its worktrees: one a worker made unremovable throws, after the others are
 // removed. Where a stop or the keep fails, it throws and all of it stays for a later poll (clearEndedRuns).
@@ -72,9 +74,37 @@ export function clearEndedRuns(memory: Memory) {
 
 // The branch of the watcher's clone that holds the commits of the ended run runId, which its worktree's removal would lose.
 const keptBranch = (runId: string) => `cedarloom/kept/${runId}`;
-// Fetches the head of the run's worktree there where the run, ended with outcome, committed since its start and pushed it nowhere; a run
-// that ended well keeps none. Throws where the commits are not kept: the worktree then has the only copy. No fetch is forced, as the owner
-// may work on the branch an earlier keep of this run made: commits it does not take go on a branch of their own beside it.
+// The branches there that hold commits of the run runId, among them those beside keptBranch.
+const keptBranches = (git: Git, runId: string, ...contains: string[]) => git('for-each-ref', '--format=%(refname:lstrip=2)', ...contains, `refs/heads/${keptBranch(runId)}`, `refs/heads/${keptBranch(runId)}-*`).split('\n').filter(Boolean);
+type Git = ReturnType<typeof hookFreeGit>;
+// The commit a rebase under way in tree, by git, started from, as its folder dir says; null for none, or where dir names none git has.
+function rebasedFrom(git: Git, dir: string): string | null {
+  const path = git('rev-parse', '--path-format=absolute', '--git-path', `${dir}/orig-head`).trim();
+  let tip: string;
+  try {
+    // Not blocking: a worker may have put a FIFO there, whose read would never end.
+    const file = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    try { tip = readFileSync(file, 'utf8').trim(); } finally { closeSync(file); }
+  } catch (e) { if (['ENOENT', 'ENOTDIR', 'EISDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) return null; throw e; }
+  if (!/^[0-9a-f]{40,64}$/.test(tip)) return null;
+  try { return git('rev-parse', '--verify', `${tip}^{commit}`).trim(); } catch (e) { if ((e as { status?: unknown }).status === 128) return null; throw e; }
+}
+// The commits only tree, the worktree of state's run, may lead to, the fullest first: the tip a rebase under way there started from, the
+// head, but not one of origin's that rebase applied nothing on yet, and what the hand-off branch holds that no step landed (holdHandOff),
+// which is read last, so a failed read of origin leaves the others kept.
+function* tipsOf(state: RunState, tree: string) {
+  const git = hookFreeGit(tree), head = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
+  const beside = (tip: string | null): tip is string => { if (!tip) return false; try { git('merge-base', '--is-ancestor', tip, head); return false; } catch { return true; } };
+  const rebased = ['rebase-merge', 'rebase-apply'].map((dir) => rebasedFrom(git, dir)).filter(beside);
+  yield* rebased;
+  if (!rebased.length || !git('for-each-ref', '--contains', head, 'refs/remotes').trim()) yield head;
+  if (readJobs().jobs.some((j) => j.flow?.run === state.runId && j.flow.handOff)) holdHandOff(state, tree);
+  const unlanded = git('for-each-ref', '--format=%(objectname)', UNLANDED).trim();
+  if (beside(unlanded)) yield unlanded;
+}
+// Fetches there what the run, ended with outcome, committed since its start and pushed nowhere (tipsOf); a run that ended well keeps none.
+// Throws where the commits are not kept: the worktree then has the only copy. No fetch is forced, as the owner may work on the branch an
+// earlier keep of this run made: commits it does not take go on a branch of their own beside it.
 function keepCommits(state: RunState, outcome: string | null) {
   const { runId } = state, tree = flowWorktree(runId), kept = keptBranch(runId), { clone, base, continued } = runStart(state);
   if ((BRANCH_SUCCESS_OUTCOMES as ReadonlySet<string | null>).has(outcome) || !existsSync(tree)) return;
@@ -82,26 +112,33 @@ function keepCommits(state: RunState, outcome: string | null) {
   if (clone === null && !state.steps.length) return;
   try {
     if (runSandbox(state) !== 'none') ownGit(join(tree, '.git'), "the run's worktree");
-    const head = hookFreeGit(tree)('rev-parse', '--verify', 'HEAD^{commit}').trim();
-    if (head === (continued ?? base) || head === lastPush(runId)?.headSha) return;
-    if (clone === null) throw new Error('its start names no clone');
-    const git = hookFreeGit(clone), holds = (branch: string) => git('merge-base', '--is-ancestor', head, `refs/heads/${branch}`);
-    const keep = (branch: string) => {
-      git('fetch', '--quiet', '--no-tags', '--no-write-fetch-head', tree, `HEAD:refs/heads/${branch}`);
-      // git leaves out the commits of a shallow worktree with a warning and exit 0.
-      holds(branch);
-      log(`${state.repo} flow run ${runId}: its commits are on the branch ${branch} of the watcher's clone`);
-    };
-    if (!git('for-each-ref', `refs/heads/${kept}`).trim()) return keep(kept);
-    try { holds(kept); return; } catch { /* committed since that keep */ }
-    try { keep(kept); } catch { keep(`${kept}-${head.slice(0, 12)}`); }
+    const known = [continued ?? base, lastPush(runId)?.headSha];
+    for (const tip of tipsOf(state, tree)) {
+      if (known.includes(tip)) continue;
+      if (clone === null) throw new Error('its start names no clone');
+      const git = hookFreeGit(clone);
+      const keep = (branch: string) => {
+        // Protocol 2 gives a commit that no ref of the worktree names.
+        git('-c', 'protocol.version=2', 'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', tree, `${tip}:refs/heads/${branch}`);
+        // git leaves out the commits of a shallow worktree with a warning and exit 0.
+        git('merge-base', '--is-ancestor', tip, `refs/heads/${branch}`);
+        log(`${state.repo} flow run ${runId}: its commits are on the branch ${branch} of the watcher's clone`);
+      };
+      const made = keptBranches(git, runId);
+      if (made.length) try { if (keptBranches(git, runId, '--contains', tip).length) continue; } catch { /* the clone does not have it */ }
+      try { keep(kept); } catch (e) {
+        if (!made.length) throw e;
+        keep(`${kept}-${tip.slice(0, 12)}`);
+      }
+    }
   } catch (e) { throw new Error(`its commits not kept on ${kept}, its worktree ${tree} stays until they are: ${message(e)}`); }
 }
 // Where the commits of a run that ended without success are, as a clause for the comment on its issue; empty where it made none.
 export function keptAt(state: RunState): string {
-  const { clone } = runStart(state), kept = keptBranch(state.runId);
+  const { clone } = runStart(state), others = state.prHead === null ? 'its commits are' : `its commits are on the branch \`${state.branch}\`, and others, which it did not push or no step took, are`;
   try {
-    if (clone !== null && hookFreeGit(clone)('for-each-ref', `refs/heads/${kept}`).trim()) return `, and its commits are on the branch \`${kept}\` of the watcher's clone: check them, and once you push them as \`${state.branch}\`, a retry goes on from there`;
+    const kept = clone === null ? [] : keptBranches(hookFreeGit(clone), state.runId).map((branch) => `\`${branch}\``);
+    if (kept.length) return `, and ${others} on the ${kept.length > 1 ? 'branches' : 'branch'} ${kept.join(' and ')} of the watcher's clone: check them, and once you push ${kept.length > 1 ? 'those to go on from' : 'them'} as \`${state.branch}\`, a retry goes on from there`;
   } catch (e) { log(`${state.repo} flow run ${state.runId}: its kept branch not read: ${message(e)}`, 'warn'); }
   return state.prHead === null ? '' : `, and its commits are on the branch \`${state.branch}\``;
 }

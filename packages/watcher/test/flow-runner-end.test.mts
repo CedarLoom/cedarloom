@@ -46,6 +46,25 @@ test('an ended flow run whose commits cannot be kept keeps its worktree, and a l
   assert.deepEqual([inTree(clone, 'rev-parse', ref), existsSync(tree)], [head, false]);
 });
 
+test('a run that ends in the middle of a rebase keeps the tip from before it and the commits it applied, and names both branches', () => {
+  const { runId, tree, clone } = loose('checks');
+  const commit = (text: string) => { writeFileSync(join(tree, 'a.md'), text); inTree(tree, 'commit', '-q', '-a', '-m', text); return inTree(tree, 'rev-parse', 'HEAD'); };
+  const onto = commit('theirs');
+  inTree(tree, 'checkout', '-q', '--detach', 'HEAD~1');
+  writeFileSync(join(tree, 'b.md'), 'b');
+  inTree(tree, 'add', 'b.md');
+  inTree(tree, 'commit', '-q', '-m', 'first');
+  const tip = commit('ours');
+  assert.throws(() => inTree(tree, 'rebase', onto), /could not apply/);
+  const head = inTree(tree, 'rev-parse', 'HEAD');
+  let said = '';
+  stopFlowRun(runId, { ended: (state) => { said = keptAt(state); } });
+  const kept = `cedarloom/kept/${runId}`, beside = `${kept}-${head.slice(0, 12)}`;
+  assert.deepEqual([kept, beside].map((branch) => inTree(clone, 'rev-parse', `refs/heads/${branch}`)), [tip, head]);
+  assert.ok(said.includes(`the branches \`${kept}\` and \`${beside}\``));
+  assert.equal(existsSync(tree), false);
+});
+
 test('a commit a worker makes before its stop is kept, at the end of its run and where a later poll stops it', async () => {
   // A session provider whose stop fails while the file held exists, else the worker amends its commit before it stops.
   const held = join(root, 'held'), at = join(root, 'commits-in');
