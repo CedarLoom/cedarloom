@@ -905,13 +905,13 @@ test('watch: a follow-up brief rechecks its own range and runs no review of the 
   assert.ok(!text.includes('the review step of the workflow skill'));
 });
 
-test('follow-up brief no recheck: on an elevated or critical pull request of the watcher, fix and conflict workers leave the recheck to the review follow-up', () => {
+test('follow-up brief no recheck: on a high or critical pull request of the watcher, fix and conflict workers leave the recheck to the review follow-up', () => {
   const fix = toFix(pr(red), ctx());
   const conflict = toFix(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } }));
   const merge = { commit: 'b'.repeat(40), conflicts: [] };
   const briefed: [ReturnType<typeof toFix>, { merge?: typeof merge }][] = [[fix, {}], [conflict, { merge }]];
   for (const [d, over] of briefed) {
-    for (const reviewAfter of ['elevated', 'critical'] as const) {
+    for (const reviewAfter of ['high', 'critical'] as const) {
       const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...d, ...over, reviewAfter });
       assert.ok(!text.includes(RECHECK) && !text.includes('`cedarloom:recheck`'), `${d.action} ${reviewAfter}`);
     }
@@ -922,13 +922,13 @@ test('follow-up brief no recheck: on an elevated or critical pull request of the
   }
   // Trusted text keeps the recheck, the review follow-up's own findings do not: it rechecks those.
   const texts = [say('me', 'MEMBER', 'Rename foo to bar.', '2026-12-01T10:00:00Z')];
-  assert.ok(brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, texts, reviewAfter: 'elevated' }).includes(RECHECK));
-  assert.ok(!brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, review: true, texts, reviewAfter: 'elevated' }).includes(RECHECK));
+  assert.ok(brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, texts, reviewAfter: 'high' }).includes(RECHECK));
+  assert.ok(!brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, review: true, texts, reviewAfter: 'high' }).includes(RECHECK));
 });
 
 test('review after merge off: with merge off no review follow-up runs, so no worker skips its review', () => {
-  const gates = { routine: { review: 1 }, elevated: { review: 1 }, critical: { review: 1 } };
-  assert.deepEqual((['routine', 'elevated', 'critical'] as const).map((r) => reviewAfterOf(r, { merge: true, flow: { gates } })), [null, 'elevated', 'critical']);
+  const gates = { low: { review: 1 }, medium: { review: 1 }, high: { review: 1 }, critical: { review: 1 } };
+  assert.deepEqual((['low', 'medium', 'high', 'critical'] as const).map((r) => reviewAfterOf(r, { merge: true, flow: { gates } })), [null, null, 'high', 'critical']);
   assert.equal(reviewAfterOf('critical', { merge: false, flow: { gates } }), null);
   assert.equal(reviewAfterOf('critical', { merge: true, flow: { gates: { ...gates, critical: { review: 0 } } } }), null);
 });
@@ -1307,7 +1307,7 @@ ${providerBody}
   mkdirSync(bin);
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
   const listed = issues.map((n: number) => ({ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready-for-agent' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }));
-  const full = (n: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:elevated' }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
+  const full = (n: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:high' }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
@@ -1439,7 +1439,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.i
   mkdirSync(bin);
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
   const listed = (n: number) => [{ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready-for-agent' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }];
-  const full = (repo: string, n: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:elevated' }], repo, pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/${repo}/issues/${n}` });
+  const full = (repo: string, n: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:high' }], repo, pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/${repo}/issues/${n}` });
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
@@ -1917,7 +1917,7 @@ test('watcher: taking recovered: a take that stopped between taking and taken is
   assert.match(log, /o\/r#7: worker a stopped for its take, taken/);
 });
 
-// The review gate of an elevated or critical pull request of the watcher (decide's review).
+// The review gate of a high or critical pull request of the watcher (decide's review).
 const gate = (standing: Standing, fixRounds = 2) => () => ({ standing, fixRounds });
 const reviewed = { trust: { ...trust, writes: (login: string | undefined) => login === 'me' || login === 'collab' } };
 
@@ -1935,7 +1935,7 @@ test('review follow-up starts on a green head without valid verdicts, its brief 
   assert.deepEqual([recheck.action, recheck.recheck], ['review', { since, files: ['src/a.ts'] }]);
   const text = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'critical', facts, head: HEAD, recheck: null, findings: [] });
   assert.match(text, /\n# Workflow\n[^]*run step 3 of the workflow skill above, no other step, for risk class critical on `origin\/main\.\.\.HEAD`/);
-  const delta = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'elevated', facts, head: HEAD, recheck: recheck.recheck!, findings: [] });
+  const delta = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'high', facts, head: HEAD, recheck: recheck.recheck!, findings: [] });
   assert.match(delta, new RegExp(`git diff ${since} HEAD -- <file>\`, in these files: \`src/a\\.ts\``));
   assert.doesNotMatch(delta, /run step 3/);
   // Valid verdicts: the gate holds nothing.
@@ -1967,7 +1967,7 @@ test('review follow-up head moved: the running review follow-up of a moved head 
 });
 
 test('review brief head check: the review follow-up reads the remote head before each reviewer', () => {
-  const text = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'elevated', facts, head: HEAD, recheck: null, findings: [] });
+  const text = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'high', facts, head: HEAD, recheck: null, findings: [] });
   assert.match(text, new RegExp(`before each reviewer starts[^\\n]*\`git ls-remote origin refs/heads/feat/x\`[^\\n]*${HEAD}`));
 });
 

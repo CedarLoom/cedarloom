@@ -45,7 +45,7 @@ test("run journal: a job's start and end are its run on builtin/implement-review
   startRun(a, 'build');
   const [run] = readJournal('a').events;
   assert.ok(is('run.started')(run));
-  assert.deepEqual([run.event, run.template, run.risk, run.taskKeys, run.jobId, run.at], ['run.started', 'builtin/implement-review', 'routine', ['o/r#5'], 'a', started]);
+  assert.deepEqual([run.event, run.template, run.risk, run.taskKeys, run.jobId, run.at], ['run.started', 'builtin/implement-review', 'medium', ['o/r#5'], 'a', started]);
   assert.ok(quiet(() => runEnded(a, ended('a'), false)));
   assert.deepEqual(kinds('a'), ['run.started', 'step.started', 'step.ended', 'artifact.recorded', 'run.ended']);
   const { events } = readJournal('a');
@@ -78,15 +78,15 @@ test('run journal: the cleanup removes ended runs and released takes after daysK
   acquireClaim('e.take', { holder: 'owner', taskKeys: ['o/r#6'], repo: 'o/r' }, { at: started });
   releaseClaim('e.take', { holder: 'owner' }, { at: started });
   // An open flow run, which waits on its gate however long.
-  appendEvent('flow-f', { event: 'run.started', repo: 'o/r', template: 't', risk: 'routine', taskKeys: ['o/r#7'] }, { at: started });
+  appendEvent('flow-f', { event: 'run.started', repo: 'o/r', template: 't', risk: 'medium', taskKeys: ['o/r#7'] }, { at: started });
   // An ended flow run whose pull request #8 is open, and one whose #9 is closed.
   for (const [runId, pr] of [['flow-g', 8], ['flow-h', 9]] as const) {
-    appendEvent(runId, { event: 'run.started', repo: 'o/r', template: 't', risk: 'routine', taskKeys: ['o/r#7'] }, { at: started });
+    appendEvent(runId, { event: 'run.started', repo: 'o/r', template: 't', risk: 'medium', taskKeys: ['o/r#7'] }, { at: started });
     appendEvent(runId, { event: 'pr.pushed', pr, headSha: 'a'.repeat(40) }, { at: started });
     appendEvent(runId, { event: 'run.ended', outcome: 'failed' }, { at: started });
   }
   // One that recorded no pull request, though its branch has an open one.
-  appendEvent('flow-i', { event: 'run.started', repo: 'o/r', template: 't', risk: 'routine', branch: 'cedarloom/9-x', taskKeys: ['o/r#9'] }, { at: started });
+  appendEvent('flow-i', { event: 'run.started', repo: 'o/r', template: 't', risk: 'medium', branch: 'cedarloom/9-x', taskKeys: ['o/r#9'] }, { at: started });
   appendEvent('flow-i', { event: 'run.ended', outcome: 'failed' }, { at: started });
   const open = (r: RunState) => r.pr === 8 || r.branch === 'cedarloom/9-x';
   // a's end is written at the real time, so now counts from it.
@@ -140,12 +140,12 @@ test("run journal: the verdicts a job's reviews wrote are recorded at its end, e
   git('commit', '-qam', 'change');
   const review = fileURLToPath(new URL('../../../plugins/cedarloom/skills/workflow/scripts/review.mts', import.meta.url));
   const home = mkdtempSync(join(root, 'home-'));
-  const verdict = (...args: string[]) => spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'elevated', ...args], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home } });
+  const verdict = (...args: string[]) => spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'high', ...args], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home } });
   const first = verdict('--reviewer', 'opus', '--findings', findingsFile(home, 1, 0, 2));
   assert.equal(first.status, 0, first.stderr);
   const line = JSON.parse(first.stdout);
-  // The rule of the default elevated gates (packages/config/src/flow.mts), so a change to the hash's input shows.
-  assert.deepEqual([line.verdict, line.headSha, line.treeSha, line.baseSha, line.round, line.ruleHash], ['fail', git('rev-parse', 'HEAD').trim(), git('rev-parse', 'HEAD^{tree}').trim(), git('rev-parse', 'main').trim(), 0, 'ebba54344264baf655b6aae76d4dcfc3b3a7b5cff81403e85536fbebff947c6b']);
+  // The rule of the default high gates (packages/config/src/flow.mts), so a change to the hash's input shows.
+  assert.deepEqual([line.verdict, line.headSha, line.treeSha, line.baseSha, line.round, line.ruleHash], ['fail', git('rev-parse', 'HEAD').trim(), git('rev-parse', 'HEAD^{tree}').trim(), git('rev-parse', 'main').trim(), 0, '105f5d297fa82cc8200079889383332a7dfbcd48e6646542bd5483570c20b4bf']);
   assert.equal(verdict('--reviewer', 'neon', '--round', '1', '--void').status, 0);
   // The file stays out of the worker's commits; a usage error writes nothing.
   assert.equal(git('status', '--porcelain').trim(), '');
@@ -197,7 +197,7 @@ test("run journal: a verdict's finding texts stay in the run journal: the task r
   const review = fileURLToPath(new URL('../../../plugins/cedarloom/skills/workflow/scripts/review.mts', import.meta.url));
   const home = mkdtempSync(join(root, 'home-'));
   const file = findingsFile(home, 0, 1, 2, 'SENTINEL-TEXT');
-  const verdict = spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'elevated', '--reviewer', 'opus', '--findings', file], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home } });
+  const verdict = spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'high', '--reviewer', 'opus', '--findings', file], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home } });
   assert.equal(verdict.status, 0, verdict.stderr);
   const r = job('raised', { worktree });
   startRun(r, 'build');
@@ -217,14 +217,14 @@ test("run journal: a verdict's finding texts stay in the run journal: the task r
 test("run journal: a flow run's step job names its flow, step and verdicts, and a fix step the findings since the fix before it, else the step that sent it back", () => {
   const verdict = (step: string, reviewer: string, important: number) => appendEvent('fixes', { event: 'verdict.recorded', step, reviewer, verdict: important ? 'fail' : 'pass', treeSha: 'a'.repeat(40), baseSha: 'b'.repeat(40), ruleHash: 'c'.repeat(64), findings: { blocking: 0, important, minor: 0 }, raised: { blocking: 0, important: important + 1, minor: 0 } });
   const step = (name: string, transition: 'ok' | 'findings', inside = () => {}) => { appendEvent('fixes', { event: 'step.started', step: name, kind: 'skill' }); inside(); appendEvent('fixes', { event: 'step.ended', step: name, outcome: 'ok', transition }); };
-  appendEvent('fixes', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'elevated', taskKeys: ['o/r#8'] });
+  appendEvent('fixes', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'high', taskKeys: ['o/r#8'] });
   step('build', 'ok');
   step('review', 'findings', () => { verdict('review', 'opus', 2); verdict('review', 'neon', 0); });
   step('fix', 'ok');
   step('gate', 'findings');
   step('fix', 'ok');
   const part = (name: string, occurrence: number, kind: NonNullable<Job['flow']>['kind']) => flowPart({ run: 'fixes', step: name, occurrence, kind });
-  const flow = { flow: 'builtin/implement-review', risk: 'elevated' };
+  const flow = { flow: 'builtin/implement-review', risk: 'high' };
   assert.deepEqual(part('build', 1, 'build'), { ...flow, step: 'build' });
   assert.deepEqual(part('review', 1, 'review'), { ...flow, step: 'review', reviews: [{ reviewer: 'opus', raised: 3, taken: 2 }, { reviewer: 'neon', raised: 1, taken: 0 }] });
   assert.deepEqual(part('fix', 1, 'follow-up'), { ...flow, step: 'fix', causes: [{ kind: 'review', names: ['opus'] }] });

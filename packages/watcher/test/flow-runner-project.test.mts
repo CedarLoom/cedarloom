@@ -23,7 +23,7 @@ function withProjectFlow(id: string, gates?: object, link = false) {
 test('project flow: a run follows the template the repository\'s main holds, and the pick reads it from there', async () => {
   const dir = withProjectFlow('project-only');
   const flow: Flow = { ...resolveConfig({ project: null, skipProject: true }).flow, select: [{ when: {}, template: 'project-only', layer: 'user' }] };
-  assert.equal(pickTemplate(flow, { risk: 'routine', repo: 'o/r', paths: [], labels: [] }, pickAt(dir, 'main', 'o/r')).template, 'project-only');
+  assert.equal(pickTemplate(flow, { risk: 'medium', repo: 'o/r', paths: [], labels: [] }, pickAt(dir, 'main', 'o/r')).template, 'project-only');
   const runId = startFlowRun(start('project-only', { clone: dir }));
   const state = await advanceFlowRun(runId);
   assert.equal(state.template, 'project-only');
@@ -34,13 +34,13 @@ test('project flow: a template that loosens the gates is refused at the start an
   const dir = withProjectFlow('loose', { critical: { review: 0 } });
   assert.throws(() => startFlowRun(start('loose', { clone: dir })), /gates\.critical\.review: 0 is looser/);
   const flow: Flow = { ...resolveConfig({ project: null, skipProject: true }).flow, select: [{ when: {}, template: 'loose', layer: 'user' }] };
-  assert.throws(() => pickTemplate(flow, { risk: 'routine', repo: 'o/r', paths: [], labels: [] }, pickAt(dir, 'main', 'o/r')), /gates\.critical\.review: 0 is looser/);
+  assert.throws(() => pickTemplate(flow, { risk: 'medium', repo: 'o/r', paths: [], labels: [] }, pickAt(dir, 'main', 'o/r')), /gates\.critical\.review: 0 is looser/);
 });
 
 test('project flow: a project template never replaces a user template of its id, and a link in its place is no template', async () => {
   const user = withProjectFlow('check-approve');
   const flow = (id: string): Flow => ({ ...resolveConfig({ project: null, skipProject: true }).flow, select: [{ when: {}, template: id, layer: 'user' }] });
-  const input: Parameters<typeof pickTemplate>[1] = { risk: 'routine', repo: 'o/r', paths: [], labels: [] };
+  const input: Parameters<typeof pickTemplate>[1] = { risk: 'medium', repo: 'o/r', paths: [], labels: [] };
   const runId = startFlowRun(start('check-approve', { clone: user }));
   assert.deepEqual((await advanceFlowRun(runId)).steps.map((s) => s.step), ['ready', 'approve']);
   const linked = withProjectFlow('linked', undefined, true);

@@ -27,7 +27,7 @@ function sources() {
   const tokens = { agent: NAME, model: `${NAME}-model`, account: MAIL, subagent: false, subagent_type: NAME, reviewer: false, input_tokens: 700, output_tokens: 200, cache_creation_input_tokens: 100, cache_read_input_tokens: 5000 };
   const ended = (more: Doc) => ({
     event: 'ended', at: ago(5), repo: REPO, issue: NUMBER, pr: NUMBER, job: `${NAME}-1`, kind: 'build', start: ago(6), exitAt: ago(5), active: 30, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: null,
-    sessionProvider: `${NAME}/session`, agent: 'claude', model: `${NAME}-model`, effort: NAME, tokens: [tokens], sessions: [NAME], calls: null, version: '0.61.0', inventory: 'a'.repeat(12), flow: 'builtin/implement-review', step: 'review', risk: 'routine',
+    sessionProvider: `${NAME}/session`, agent: 'claude', model: `${NAME}-model`, effort: NAME, tokens: [tokens], sessions: [NAME], calls: null, version: '0.61.0', inventory: 'a'.repeat(12), flow: 'builtin/implement-review', step: 'review', risk: 'medium',
     causes: [], reviews: [{ reviewer: NAME, raised: 1, taken: 1 }], tracker: LINK, note: said, ...more,
   });
   lines('watcher/tasks.jsonl', [

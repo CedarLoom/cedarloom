@@ -365,7 +365,7 @@ if (args[0] === 'start') {
     assert.equal(git(tree, 'rev-parse', 'HEAD'), built);
     poll();
     const review = step('review'), looked = work(review);
-    const at = { headSha: built, treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: git(tree, 'merge-base', 'HEAD', 'refs/remotes/origin/main'), ruleHash: ruleHashOf('routine', resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.routine) };
+    const at = { headSha: built, treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: git(tree, 'merge-base', 'HEAD', 'refs/remotes/origin/main'), ruleHash: ruleHashOf('medium', resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.medium) };
     // A provider's start in the run's worktree keeps the verdicts file out of its changes, as worker-files.mts EXCLUDED does.
     if (looked === tree) appendFileSync(git(tree, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude'), `/${VERDICTS}\n`);
     mkdirSync(join(looked, '.cedarloom'), { recursive: true });
@@ -420,7 +420,7 @@ if (args[0] === 'start') {
   // Build candidates all of a model server's: the build step takes the server, which answers, in the run's worktree.
   const gpu = installSessionProvider(`console.log(JSON.stringify(process.argv[2] === 'status' ? { state: 'up', model: 'Qwen/Qwen3.8-27B-FP8' } : { stopped: true }));`, { id: 'gpu-ext', provider: 'vllm', capability: 'model' });
   try {
-    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), modelServers: { gpu }, models: { build: { routine: [{ agent: 'opencode', model: 'gpu/Qwen/Qwen3.8-27B-FP8' }] } } }));
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), modelServers: { gpu }, models: { build: { medium: [{ agent: 'opencode', model: 'gpu/Qwen/Qwen3.8-27B-FP8' }] } } }));
     const s = start('handed', { body }), origin = join(root, `origin-${n}`);
     gh({ origin, branch: s.branch, checks: [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }] });
     const runId = startFlowRun(s);
@@ -436,9 +436,9 @@ if (args[0] === 'start') {
 test('a build list with a skipped candidate starts its worker on the next one, and a list of skipped ones alone starts none', async () => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   const skipped = { agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' };
-  // The models of the build workers a run starts on routine.
-  const built = async (routine: object[]) => {
-    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models: { build: { routine } } }));
+  // The models of the build workers a run starts on medium.
+  const built = async (medium: object[]) => {
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models: { build: { medium } } }));
     const runId = startFlowRun(start('handed'));
     await advanceFlowRun(runId);
     poll();

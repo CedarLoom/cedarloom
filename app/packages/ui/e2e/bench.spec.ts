@@ -400,13 +400,13 @@ test('the bench Compare panel shows per risk class the pick or what would decide
   const confirm = panel.getByRole('group', { name: 'Apply' });
   await accessible(page);
   await confirm.getByRole('button', { name: 'Set', exact: true }).click();
-  await expect(panel.getByText('Set the routine models in your user config.')).toBeVisible();
+  await expect(panel.getByText('Set the medium models in your user config.')).toBeVisible();
   expect(sent).toEqual({
     repo: 'acme/site',
     suite: 'default',
-    risk: 'routine',
+    risk: 'medium',
     changes: [
-      { key: 'models.build.routine', value: [{ agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium' }] },
+      { key: 'models.build.medium', value: [{ agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium' }] },
     ],
   });
 });

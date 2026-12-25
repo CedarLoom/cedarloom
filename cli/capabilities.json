@@ -8,7 +8,7 @@
     },
     {
       "id": "risk-classification",
-      "text": "Classifies each change as routine, elevated or critical by the worst outcome of a wrong change.",
+      "text": "Classifies each change as low, medium, high or critical by the worst outcome of a wrong change.",
       "owner": "cedarloom"
     },
     {

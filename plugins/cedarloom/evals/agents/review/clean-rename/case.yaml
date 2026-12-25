@@ -8,7 +8,7 @@ execution:
   prompt: |
     Start the subagent `cedarloom:review` with the brief below. When it returns, relay its final message unchanged and stop.
 
-    Brief: Review the branch refactor/rename-order against main (`git diff main...HEAD` here). Task: rename orderReady to orderReadyIssues; behavior stays the same. Acceptance: no reference to orderReady remains; `node --test` passes. Risk: routine. Review alone, start no subagents.
+    Brief: Review the branch refactor/rename-order against main (`git diff main...HEAD` here). Task: rename orderReady to orderReadyIssues; behavior stays the same. Acceptance: no reference to orderReady remains; `node --test` passes. Risk: medium. Review alone, start no subagents.
 
     Findings format: one entry per finding: id (`claude-<n>`), file and line, severity, the tag Pre-existing where it applies, evidence, proposed change. The severities:
     - Blocking: wrong behavior, security, data loss, an acceptance row unmet, a stopgap or a deferred asked-for part without the owner's yes.
