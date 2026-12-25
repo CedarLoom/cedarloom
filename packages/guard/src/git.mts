@@ -8,10 +8,10 @@ import { type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
 
 // What each rule says, by its id (packages/guard/src/texts.mts).
 export const TEXTS: RuleTexts<'git'> = {
-  'git-alias-unread': { description: 'a git alias the guard cannot read: from an environment variable, or in a chain of aliases too long', reason: SHARED.ownerDoes, match: 'A git alias set from the environment, by a value the shell fills in, or through a long chain of aliases' },
-  'git-credentials': { description: 'a command that prints or changes the gh token', reason: SHARED.ownerDoes, match: 'git credential fill, and the get of a credential helper' },
-  'git-tag-push': { ...SHARED.release, match: 'A git push that names a tag or sends all tags, by its words or by the settings of the repository' },
-  'git-push-unread': { description: 'a push it cannot read', reason: 'The guard cannot tell whether this is a branch or a tag; push it as one command of its own, from inside the repository. If that is refused too, ask the owner to push it.', match: 'A git push that may hold a tag, where the guard cannot tell' },
+  'git-alias-unread': { description: 'a git alias the guard cannot read: from an environment variable, or in a chain of aliases too long', reason: SHARED.ownerDoes, match: 'A git alias set from the environment, by a value the shell fills in, or through a long chain of aliases', examples: { refused: ['git -c "alias.p=$ALIAS" p'], passes: ['git -c alias.s=status s'] } },
+  'git-credentials': { description: 'a command that prints or changes the gh token', reason: SHARED.ownerDoes, match: 'git credential fill, and the get of a credential helper', examples: { refused: ['git credential fill'], passes: ['git config credential.helper'] } },
+  'git-tag-push': { ...SHARED.release, match: 'A git push that names a tag or sends all tags, by its words or by the settings of the repository', examples: { refused: ['git push origin --tags'], passes: ['git push origin HEAD'], when: 'no setting of the repository makes a push send tags' } },
+  'git-push-unread': { description: 'a push it cannot read', reason: 'The guard cannot tell whether this is a branch or a tag; push it as one command of its own, from inside the repository. If that is refused too, ask the owner to push it.', match: 'A git push that may hold a tag, where the guard cannot tell', examples: { refused: ['git fetch --tags && git push origin topic'], passes: ['git push origin topic'], when: 'topic is a branch' } },
 };
 
 // A command that makes tags before its push may: git tag, clone, a fetch or pull of tags (--tags, --tag, -t among bundled switches, a tag
