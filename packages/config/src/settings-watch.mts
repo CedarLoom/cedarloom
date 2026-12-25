@@ -231,7 +231,7 @@ export function watchForms(d: WatchSettings): Record<string, Schema> {
     app: named('Home page warnings', fields({
       stalePollMinutes: named('Minutes until watcher red', ruled(POSITIVE, whole(RANGE.positive, 'The minutes without a sign of life from the watcher after which Home marks it red.', d.app.stalePollMinutes))),
       failedTaskHours: named('Hours failures stay red', ruled(POSITIVE, whole(RANGE.positive, 'The hours within which Home marks a task that gave up red.', d.app.failedTaskHours))),
-      usageNearPoints: named('Account warning margin', ruled(POSITIVE, whole(RANGE.positive, 'The points below its usage line within which Home marks an account amber.', d.app.usageNearPoints))),
+      usageNearPoints: named('Warn this close to a limit', ruled(POSITIVE, whole(RANGE.positive, 'The points below its usage line within which Home marks an account amber.', d.app.usageNearPoints))),
     }, 'The thresholds of the app\'s Home.')),
     priority: named('Start priority', { enum: [...PRIORITY] }),
     limits: named('Watcher limits', LIMITS),
