@@ -66,10 +66,14 @@ const feedbackOf = ({ sending, error, data }: ReturnType<typeof useRuleWrite>): 
   return data === undefined ? null : { tone: 'ok', message: text('ui.guards.saved', { on: String(data.on) }) };
 };
 
-// Scrolls the pane of the open rule, and never the page, until `node` is at its top.
+// Scrolls the pane of the open rule, and not the page, until `node` is at its top; on a narrow window, where the pane does not
+// scroll by itself, the page as far as `node` needs.
 const toTopOfPane = (node: HTMLElement | null): void => {
   const pane = node?.closest('.guards-rule');
-  if (node && pane) pane.scrollBy({ top: node.getBoundingClientRect().top - pane.getBoundingClientRect().top });
+  if (!node || !pane) return;
+  if (getComputedStyle(pane).overflowY === 'auto')
+    pane.scrollBy({ top: node.getBoundingClientRect().top - pane.getBoundingClientRect().top });
+  else node.scrollIntoView({ block: 'nearest' });
 };
 
 // What passes once the rule is off, with the calls it refuses now as `examples`.

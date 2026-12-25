@@ -4713,7 +4713,7 @@ msgstr "{agent}: {state, select, locked {locked.} outdated {locked, with other g
 
 #. js-lingui-explicit-id
 msgid "ui.guards.left-out"
-msgstr "The guard could not read all of your config, so until it is fixed, every action asks and every rule is on."
+msgstr "The guard could not read all of your config, so until it is fixed, every action asks and every rule is on, except one an administrator's lock switches off."
 
 #. js-lingui-explicit-id
 msgid "ui.guards.lock-how"

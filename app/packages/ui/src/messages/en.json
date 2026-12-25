@@ -2259,7 +2259,7 @@
       ]
     ],
     "ui.guards.left-out": [
-      "The guard could not read all of your config, so until it is fixed, every action asks and every rule is on."
+      "The guard could not read all of your config, so until it is fixed, every action asks and every rule is on, except one an administrator's lock switches off."
     ],
     "ui.guards.lock": [
       ["agent"],

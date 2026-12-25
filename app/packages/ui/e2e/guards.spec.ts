@@ -165,6 +165,13 @@ test('Guards: a rule goes off only after the question, and on and back to built-
     { path: ['guard', 'rules', 'shell-unread', 'enabled'], scope: 'user', value: true },
     { path: ['guard', 'rules', 'shell-unread'], scope: 'user', value: null },
   ]);
+
+  // On a narrow window the page scrolls, not the pane: a switch at the lower edge still brings its question into view.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await control.evaluate((node) => node.scrollIntoView({ block: 'end' }));
+  await control.click();
+  await expect(question.getByRole('alert')).toBeInViewport({ ratio: 1 });
+  await expect(question.getByRole('button', { name: 'Switch the rule off' })).toBeInViewport({ ratio: 1 });
 });
 
 test('Guards: a refused switch says why in place and leaves the rule on', async ({ page }) => {

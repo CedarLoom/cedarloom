@@ -2386,7 +2386,7 @@
       ]
     ],
     "ui.guards.left-out": [
-      "Der Guard konnte Ihre Konfiguration nicht ganz lesen. Bis das behoben ist, fragt jede Aktion, und jede Regel ist an."
+      "Der Guard konnte Ihre Konfiguration nicht ganz lesen. Bis das behoben ist, fragt jede Aktion, und jede Regel ist an, außer einer, die die Sperre eines Administrators ausschaltet."
     ],
     "ui.guards.lock": [
       ["agent"],
