@@ -4,18 +4,20 @@ import { dataOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 import { chipState, type WatcherLight, watcherLightOf } from './watcher-light.ts';
-import { useNow } from './when.tsx';
 
 /** The failed setup checks that stop work, of a view's read, without a request of its own. */
 export const useStopping = (): SetupChecks['checks'][number][] =>
   stopping(dataOf(useAnswer<SetupChecks>(['setup'], null).answered)?.checks ?? []);
 
-/** The watcher's light from the reads views left, without requests of its own; null before its runs' first read. */
-export const useWatcherLight = (watched: WatchedRepos): WatcherLight | null => {
+/**
+ * The watcher's light from the reads views left, without requests of its own; null before its runs' first read. `now` comes from
+ * the caller, as the shell asks outside its own Clock.
+ */
+export const useWatcherLight = (watched: WatchedRepos, now: number): WatcherLight | null => {
   const { answered } = useAnswer<WatcherRuns>(['runs'], null);
   const staleMinutes = dataOf(useAnswer<AttentionThresholds>(['thresholds'], null).answered)?.stalePollMinutes ?? null;
   const repos = dataOf(watched.answered)?.repos ?? [];
-  return watcherLightOf(answered, { repos, failing: useStopping().length, staleMinutes, now: useNow() });
+  return watcherLightOf(answered, { repos, failing: useStopping().length, staleMinutes, now });
 };
 
 /** The host's workers and room after the watcher's last poll. */

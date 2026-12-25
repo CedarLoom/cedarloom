@@ -93,7 +93,7 @@ const WatcherHint = ({ client, watched }: { client: Api; watched: WatchedRepos }
   const runs = dataOf(answered);
   const fixes = useStopping();
   const now = useNow();
-  const read = useWatcherLight(watched);
+  const read = useWatcherLight(watched, now);
   const { sending, failed, start } = useStart(client);
   const light = sending ? 'starting' : read;
   const said = light === null ? '' : watcherWord(light, runs);

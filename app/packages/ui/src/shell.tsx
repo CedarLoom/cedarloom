@@ -496,7 +496,7 @@ const useFooterLinks = (watched: WatchedRepos): { version: string | null; notesU
   return {
     version: compat?.app ?? null,
     notesUrl: releaseNotesUrl(compat?.app),
-    bugUrl: issueUrl(bugReportInfo(compat, useWatcherLight(watched) ?? 'unknown')),
+    bugUrl: issueUrl(bugReportInfo(compat, useWatcherLight(watched, Date.now()) ?? 'unknown')),
   };
 };
 

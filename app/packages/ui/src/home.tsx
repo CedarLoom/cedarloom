@@ -206,7 +206,7 @@ const Checks = ({ checks, client }: { checks: SetupChecks['checks']; client: Api
 
 // The watcher in the word and tone of its chip, from the same reads; a dash before the first.
 const State = ({ watched, runs }: { watched: WatchedRepos; runs: WatcherRuns | null }): ReactNode => {
-  const light = useWatcherLight(watched);
+  const light = useWatcherLight(watched, useNow());
   if (light === null) return '–';
   return (
     <StatusBadge kind="light" status={light}>
