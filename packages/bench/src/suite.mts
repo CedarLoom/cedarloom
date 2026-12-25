@@ -108,7 +108,7 @@ function settingOf(given: string): Doc {
   const at = given.indexOf('='), path = given.slice(0, at).split('.');
   let value: unknown;
   try { value = JSON.parse(given.slice(at + 1)); } catch { value = undefined; }
-  if (at < 1 || path.includes('') || value === undefined) throw new Error(`--set takes <key>=<JSON>, as flow.gates.elevated.fixRounds=1, not ${escaped(given)}`);
+  if (at < 1 || path.includes('') || value === undefined) throw new Error(`--set takes <key>=<JSON>, as flow.gates.high.fixRounds=1, not ${escaped(given)}`);
   return path.reduceRight<unknown>((inner, key) => ({ [key]: inner }), value) as Doc;
 }
 
@@ -224,10 +224,10 @@ function issuesOf(repo: string, numbers: number[]): { name: string; found: Map<n
 }
 
 // The configurations of a new suite, in the full harness: on each agent the bench reads that runs a worker in workerPermissionMode, the build role's
-// first candidate there without a size (models.build.routine), in the role's order.
+// first candidate there without a size (models.build.medium), in the role's order.
 function buildConfigurations(env: Env): Configuration[] {
   const config = resolveConfig({ env });
-  const candidates = config.models.levels.build.routine.candidates.filter((m) => BENCH_HOSTS[m.agent].unread === undefined && runs(m.agent, config.workerPermissionMode));
+  const candidates = config.models.levels.build.medium.candidates.filter((m) => BENCH_HOSTS[m.agent].unread === undefined && runs(m.agent, config.workerPermissionMode));
   if (!candidates.length) throw new Error(`the build role names no candidate whose tokens the bench reads and whose agent runs a worker in workerPermissionMode ${config.workerPermissionMode}: write the suite file by hand, with a model of another agent`);
   return candidates.filter((m, i) => candidates.findIndex((o) => o.agent === m.agent) === i).map((m) => ({ agent: m.agent, model: m.model, ...(m.effort === undefined ? {} : { effort: m.effort }), variant: 'full' }));
 }

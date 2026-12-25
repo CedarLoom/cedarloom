@@ -18,8 +18,9 @@
           "risk": {
             "type": "string",
             "enum": [
-              "routine",
-              "elevated",
+              "low",
+              "medium",
+              "high",
               "critical",
               "unknown"
             ]
@@ -169,11 +170,13 @@
                 "key": {
                   "type": "string",
                   "enum": [
-                    "models.build.routine",
-                    "models.build.elevated",
+                    "models.build.low",
+                    "models.build.medium",
+                    "models.build.high",
                     "models.build.critical",
-                    "models.review.routine",
-                    "models.review.elevated",
+                    "models.review.low",
+                    "models.review.medium",
+                    "models.review.high",
                     "models.review.critical"
                   ]
                 },
@@ -264,11 +267,13 @@
                 "key": {
                   "type": "string",
                   "enum": [
-                    "models.build.routine",
-                    "models.build.elevated",
+                    "models.build.low",
+                    "models.build.medium",
+                    "models.build.high",
                     "models.build.critical",
-                    "models.review.routine",
-                    "models.review.elevated",
+                    "models.review.low",
+                    "models.review.medium",
+                    "models.review.high",
                     "models.review.critical"
                   ]
                 },

@@ -18,7 +18,7 @@ import { type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact,
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { doneItems, size } from '@cedarloom/shared/issue-text';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
-import { type Answer, type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { type Answer, type Risk, RISKS, storedByRisk } from '@cedarloom/shared/ranks';
 import { sizeOfAll } from '../batch.mts';
 import { type Config, DIR, edited, HOUR, log, message, readJson, repositoryOf, writeJson } from '../common.mts';
 import { refOf } from '../queue.mts';
@@ -49,7 +49,7 @@ const GATE_TYPES: Record<keyof Gate, string> = { review: 'number', fixRounds: 'n
 function reviewOf(review: unknown): ReviewConfig | null {
   const r = review as Partial<Record<keyof ReviewConfig, unknown>> | null;
   if (typeof r !== 'object' || r === null || typeof r.recheckShare !== 'number' || !Array.isArray(r.sensitivePaths) || !r.sensitivePaths.every((p) => typeof p === 'string')) return null;
-  const gates = r.gates as Record<string, Record<string, unknown> | null> | null;
+  const gates = storedByRisk(r.gates) as Record<string, Record<string, unknown> | null> | null;
   if (typeof gates !== 'object' || gates === null || !RISKS.every((k) => typeof gates[k] === 'object' && gates[k] !== null && GATE_FIELDS.every((f) => typeof gates[k]?.[f] === GATE_TYPES[f]))) return null;
   return { gates: gates as unknown as Record<Risk, Gate>, recheckShare: r.recheckShare, sensitivePaths: r.sensitivePaths };
 }
@@ -76,7 +76,7 @@ const decisionGroupField = (v: unknown): DecisionGroup | null => {
 const decisionStartField = (v: unknown): DecisionStart | null => {
   const d = v as { target?: unknown; group?: unknown; existing?: unknown; ask?: unknown } | null;
   if (typeof d !== 'object' || d === null || (d.target !== 'off' && d.target !== 'repo')) return null;
-  const a = d.ask as Partial<Record<Risk, unknown>> | null;
+  const a = storedByRisk(d.ask) as Partial<Record<Risk, unknown>> | null;
   if (typeof a !== 'object' || a === null || !RISKS.every((r) => isAnswer(a[r]))) return null;
   return {
     target: d.target,

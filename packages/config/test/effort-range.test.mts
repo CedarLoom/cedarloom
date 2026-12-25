@@ -21,7 +21,7 @@ void test('effort range: a role names a grade with an effort or a range, resolve
   const { models } = resolveConfig(lookup({
     build: { grade: 'frontier', effort: 'xhigh' },
     review: [{ grade: 'frontier', effort: ['medium', 'high'] }, 'standard'],
-    verify: { routine: { grade: 'standard', effort: ['medium', 'high'] }, critical: 'frontier' },
+    verify: { medium: { grade: 'standard', effort: ['medium', 'high'] }, critical: 'frontier' },
   }));
   assert.deepEqual(models.build.candidates, [{ agent: 'claude', model: 'opus', effort: 'xhigh' }]);
   assert.deepEqual(models.build.effort, { low: 'xhigh', high: 'xhigh' });
@@ -30,7 +30,7 @@ void test('effort range: a role names a grade with an effort or a range, resolve
   assert.deepEqual(ranged.candidates.map((c) => c.effort), ['medium']);
   assert.deepEqual(ranged.effort, { low: 'medium', high: 'high' });
   assert.equal(plain.effort, undefined);
-  assert.deepEqual(models.levels.verify.routine.candidates, [{ agent: 'claude', model: 'sonnet', effort: 'medium' }]);
+  assert.deepEqual(models.levels.verify.medium.candidates, [{ agent: 'claude', model: 'sonnet', effort: 'medium' }]);
 });
 
 void test('effort range: an unknown effort, an inverted range and a malformed range are refused', () => {
@@ -74,7 +74,7 @@ void test('effort range: a step of an issue of size M or L starts one effort up,
   const file = join(mkdtempSync(join(tmpdir(), 'effort-size-')), 'issue.md');
   const raised = (runId: string, body: string) => {
     writeFileSync(file, body);
-    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement', risk: 'routine', issue: 7, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#7'] });
+    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement', risk: 'medium', issue: 7, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#7'] });
     recordArtifact(runId, { sourcePath: file, name: 'issue.md', kind: 'issue-body' });
     return raisedWhy({ state: reduceRun(runId, readJournal(runId).events), ...at }, () => plan);
   };

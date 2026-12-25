@@ -145,15 +145,15 @@ void test('flow: flow-template.schema.json targets real plugin scripts and valid
   }
 
   // Observable range boundaries: review 0..1, fixRounds 0..5, followUps 0..10.
-  assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { review: 0 } } }), { layer: 'user', baseFloor: floorWith({ routine: { review: 0 } }) }).gates?.routine?.review, 0);
-  assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { review: 1 } } }), { layer: 'user' }).gates?.routine?.review, 1);
-  assert.throws(() => validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { review: -1 } } }), { layer: 'user' }), FlowValidationError);
-  assert.throws(() => validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { review: 2 } } }), { layer: 'user' }), FlowValidationError);
+  assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ gates: { medium: { review: 0 } } }), { layer: 'user', baseFloor: floorWith({ medium: { review: 0 } }) }).gates?.medium?.review, 0);
+  assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ gates: { medium: { review: 1 } } }), { layer: 'user' }).gates?.medium?.review, 1);
+  assert.throws(() => validateFlowTemplate(readOnlyTriageTemplate({ gates: { medium: { review: -1 } } }), { layer: 'user' }), FlowValidationError);
+  assert.throws(() => validateFlowTemplate(readOnlyTriageTemplate({ gates: { medium: { review: 2 } } }), { layer: 'user' }), FlowValidationError);
 
-  assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { fixRounds: 0 } } }), { layer: 'user', baseFloor: floorWith({ routine: { fixRounds: 0 } }) }).gates?.routine?.fixRounds, 0);
-  assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { fixRounds: 5 } } }), { layer: 'user', baseFloor: floorWith({ routine: { fixRounds: 5 } }) }).gates?.routine?.fixRounds, 5);
-  assert.throws(() => validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { fixRounds: -1 } } }), { layer: 'user' }), FlowValidationError);
-  assert.throws(() => validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { fixRounds: 6 } } }), { layer: 'user' }), FlowValidationError);
+  assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ gates: { medium: { fixRounds: 0 } } }), { layer: 'user', baseFloor: floorWith({ medium: { fixRounds: 0 } }) }).gates?.medium?.fixRounds, 0);
+  assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ gates: { medium: { fixRounds: 5 } } }), { layer: 'user', baseFloor: floorWith({ medium: { fixRounds: 5 } }) }).gates?.medium?.fixRounds, 5);
+  assert.throws(() => validateFlowTemplate(readOnlyTriageTemplate({ gates: { medium: { fixRounds: -1 } } }), { layer: 'user' }), FlowValidationError);
+  assert.throws(() => validateFlowTemplate(readOnlyTriageTemplate({ gates: { medium: { fixRounds: 6 } } }), { layer: 'user' }), FlowValidationError);
 
   assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ followUps: 0 }), { layer: 'user' }).followUps, 0);
   assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ followUps: 10 }), { layer: 'user' }).followUps, 10);
@@ -386,12 +386,12 @@ void test('flow: 0010 post-write dominance rejects review, securityReview, reche
   skipRecheck.steps = skipRecheck.steps.filter((s) => s.id !== 'recheck');
   assert.throws(() => validateFlowTemplate(skipRecheck, { layer: 'user' }), FlowValidationError);
 
-  // 6. Missing securityReview fails at critical but passes at routine with default FLOW.
-  const routineOnly = {
+  // 6. Missing securityReview fails at critical but passes at medium with default FLOW.
+  const mediumOnly = {
     schemaVersion: 1,
-    id: 'routine-flow',
-    name: 'Routine flow',
-    description: 'Routine review and gate only.',
+    id: 'medium-flow',
+    name: 'Medium flow',
+    description: 'Medium review and gate only.',
     entry: 'build',
     steps: [
       { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'review' } },
@@ -400,40 +400,41 @@ void test('flow: 0010 post-write dominance rejects review, securityReview, reche
       { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
     ],
   };
-  assert.throws(() => validateFlowTemplate(routineOnly, { risk: 'critical' }), FlowValidationError);
-  const validRoutine = validateFlowTemplate(routineOnly, { risk: 'routine' });
-  assert.equal(validRoutine.id, 'routine-flow');
+  assert.throws(() => validateFlowTemplate(mediumOnly, { risk: 'critical' }), FlowValidationError);
+  const validMedium = validateFlowTemplate(mediumOnly, { risk: 'medium' });
+  assert.equal(validMedium.id, 'medium-flow');
 
   // 7. Every layer holds a template's gates to the config passed in, else the defaults: a user template may set the user's own fix rounds
   // and more follow-ups, a project template neither.
   const userCustom = canonicalBuildTemplate({
     id: 'user-custom',
     followUps: 3,
-    gates: { routine: { fixRounds: 2 } },
+    gates: { medium: { fixRounds: 2 } },
   });
-  assert.equal(validateFlowTemplate(userCustom, { layer: 'user', baseFloor: floorWith({ routine: { fixRounds: 2 } }) }).followUps, 3);
-  assert.throws(() => validateFlowTemplate(userCustom, { layer: 'user' }), /gates\.routine\.fixRounds: 2 differs from 1 .* the user's to set/);
-  assert.throws(() => validateFlowTemplate(userCustom, { layer: 'user', baseFloor: FLOW }), /gates\.routine\.fixRounds: 2 differs from 1/);
-  assert.throws(() => validateFlowTemplate(userCustom, { layer: 'project', baseFloor: floorWith({ routine: { fixRounds: 2 } }) }), /followUps 3 exceeds floor 2/);
+  assert.equal(validateFlowTemplate(userCustom, { layer: 'user', baseFloor: floorWith({ medium: { fixRounds: 2 } }) }).followUps, 3);
+  assert.throws(() => validateFlowTemplate(userCustom, { layer: 'user' }), /gates\.medium\.fixRounds: 2 differs from 1 .* the user's to set/);
+  assert.throws(() => validateFlowTemplate(userCustom, { layer: 'user', baseFloor: FLOW }), /gates\.medium\.fixRounds: 2 differs from 1/);
+  assert.throws(() => validateFlowTemplate(userCustom, { layer: 'project', baseFloor: floorWith({ medium: { fixRounds: 2 } }) }), /followUps 3 exceeds floor 2/);
   // Checked for one risk class, a template is still held to the config in every class.
-  assert.throws(() => validateFlowTemplate(canonicalBuildTemplate({ id: 'mine', gates: { critical: { securityReview: false } } }), { layer: 'user', risk: 'routine' }), /gates\.critical\.securityReview: false is looser than true/);
+  assert.throws(() => validateFlowTemplate(canonicalBuildTemplate({ id: 'mine', gates: { critical: { securityReview: false } } }), { layer: 'user', risk: 'medium' }), /gates\.critical\.securityReview: false is looser than true/);
 
-  // 8. Tighter baseFloor enforces routine.securityReview=true even if template explicitly sets gates.routine.securityReview=false.
+  // 8. Tighter baseFloor enforces medium.securityReview=true even if template explicitly sets gates.medium.securityReview=false.
   const tighterFloor: FlowFloor = {
     followUps: 2,
     gates: {
-      routine: { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: true },
-      elevated: { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: false },
+      low: { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: true },
+      medium: { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: true },
+      high: { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: false },
       critical: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true },
     },
   };
-  const routineWeakeningSelf = validateFlowTemplate(
-    { ...routineOnly, gates: { routine: { securityReview: false } } },
-    { risk: 'routine', layer: 'user' },
+  const mediumWeakeningSelf = validateFlowTemplate(
+    { ...mediumOnly, gates: { medium: { securityReview: false } } },
+    { risk: 'medium', layer: 'user' },
   );
-  assert.throws(() => verifyWriteDominance(validRoutine, { risk: 'routine', baseFloor: tighterFloor }), FlowValidationError);
-  assert.throws(() => verifyWriteDominance(routineWeakeningSelf, { risk: 'routine', baseFloor: tighterFloor }), FlowValidationError);
-  assert.throws(() => validateFlowTemplate(routineOnly, { risk: 'routine', layer: 'project', baseFloor: tighterFloor }), FlowValidationError);
+  assert.throws(() => verifyWriteDominance(validMedium, { risk: 'medium', baseFloor: tighterFloor }), FlowValidationError);
+  assert.throws(() => verifyWriteDominance(mediumWeakeningSelf, { risk: 'medium', baseFloor: tighterFloor }), FlowValidationError);
+  assert.throws(() => validateFlowTemplate(mediumOnly, { risk: 'medium', layer: 'project', baseFloor: tighterFloor }), FlowValidationError);
 
   // Direct verifyWriteDominance call with an unvalidated prototype script id fails closed via resolveStaticScript.
   assert.throws(
@@ -483,19 +484,19 @@ void test('flow: 0010 post-write dominance rejects review, securityReview, reche
   assert.throws(() => validateFlowTemplate(argsAtWatcher, { layer: 'project', watcherContext: true }), FlowValidationError);
 });
 
-void test('flow: effectiveGateFor holds every template to the config\'s gates: it may only tighten them and keeps routine and elevated fix rounds', () => {
+void test('flow: effectiveGateFor holds every template to the config\'s gates: it may only tighten them and keeps low, medium and high fix rounds', () => {
   const mine = (gates: Gates | undefined) => ({ id: 'mine', gates } as FlowTemplate);
   assert.deepEqual(effectiveGateFor(mine(undefined), 'critical', FLOW), { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true });
   // A gate the config leaves open, a template may close.
-  assert.deepEqual(effectiveGateFor(mine({ routine: { review: 1 } }), 'routine', floorWith({ routine: { review: 0, recheck: 'never' } })), { review: 1, fixRounds: 1, recheck: 'never', spec: false, securityReview: false });
-  assert.deepEqual(effectiveGateFor(mine({ routine: { recheck: 'always', spec: true, securityReview: true, fixRounds: 1 } }), 'routine', FLOW), { review: 1, fixRounds: 1, recheck: 'always', spec: true, securityReview: true });
+  assert.deepEqual(effectiveGateFor(mine({ medium: { review: 1 } }), 'medium', floorWith({ medium: { review: 0, recheck: 'never' } })), { review: 1, fixRounds: 1, recheck: 'never', spec: false, securityReview: false });
+  assert.deepEqual(effectiveGateFor(mine({ medium: { recheck: 'always', spec: true, securityReview: true, fixRounds: 1 } }), 'medium', FLOW), { review: 1, fixRounds: 1, recheck: 'always', spec: true, securityReview: true });
   assert.equal(effectiveGateFor(mine({ critical: { fixRounds: 3 } }), 'critical', FLOW).fixRounds, 3);
-  const refused: [Risk, NonNullable<Gates['routine']>, RegExp][] = [
-    ['routine', { fixRounds: 0 }, /gates\.routine\.fixRounds: 0 differs from 1 .* the user's to set/],
-    ['routine', { fixRounds: 2 }, /gates\.routine\.fixRounds: 2 differs from 1/],
-    ['elevated', { fixRounds: 0 }, /gates\.elevated\.fixRounds: 0 differs from 1/],
-    ['routine', { recheck: 'never' }, /gates\.routine\.recheck: never is looser than blocking .* a flow template may only tighten it/],
-    ['elevated', { review: 0 }, /gates\.elevated\.review: 0 is looser than 1/],
+  const refused: [Risk, NonNullable<Gates['medium']>, RegExp][] = [
+    ['medium', { fixRounds: 0 }, /gates\.medium\.fixRounds: 0 differs from 1 .* the user's to set/],
+    ['medium', { fixRounds: 2 }, /gates\.medium\.fixRounds: 2 differs from 1/],
+    ['high', { fixRounds: 0 }, /gates\.high\.fixRounds: 0 differs from 1/],
+    ['medium', { recheck: 'never' }, /gates\.medium\.recheck: never is looser than blocking .* a flow template may only tighten it/],
+    ['high', { review: 0 }, /gates\.high\.review: 0 is looser than 1/],
     ['critical', { fixRounds: 1 }, /gates\.critical\.fixRounds: 1 is looser than 2 .* a flow template may only raise it/],
     ['critical', { securityReview: false }, /gates\.critical\.securityReview: false is looser than true/],
     ['critical', { recheck: 'blocking' }, /gates\.critical\.recheck: blocking is looser than always/],
@@ -503,14 +504,14 @@ void test('flow: effectiveGateFor holds every template to the config\'s gates: i
   ];
   for (const [risk, gate, message] of refused) assert.throws(() => effectiveGateFor(mine({ [risk]: gate }), risk, FLOW), message, `${risk} ${JSON.stringify(gate)}`);
   // The config passed in is the floor, not the defaults.
-  const floor: FlowFloor = { ...FLOW, gates: { ...FLOW.gates, routine: { ...FLOW.gates.routine, fixRounds: 3, recheck: 'always' } } };
-  assert.throws(() => effectiveGateFor(mine({ routine: { fixRounds: 1 } }), 'routine', floor), /fixRounds: 1 differs from 3/);
-  assert.throws(() => effectiveGateFor(mine({ routine: { recheck: 'blocking' } }), 'routine', floor), /recheck: blocking is looser than always/);
+  const floor: FlowFloor = { ...FLOW, gates: { ...FLOW.gates, medium: { ...FLOW.gates.medium, fixRounds: 3, recheck: 'always' } } };
+  assert.throws(() => effectiveGateFor(mine({ medium: { fixRounds: 1 } }), 'medium', floor), /fixRounds: 1 differs from 3/);
+  assert.throws(() => effectiveGateFor(mine({ medium: { recheck: 'blocking' } }), 'medium', floor), /recheck: blocking is looser than always/);
   // Without a config, dominance and validation hold a template to the defaults: gates it sets for itself open nothing.
-  const selfLoosened = canonicalBuildTemplate({ id: 'loose', gates: { routine: { review: 0, recheck: 'never', fixRounds: 0 } } });
-  assert.throws(() => verifyWriteDominance(selfLoosened as unknown as FlowTemplate, { risk: 'routine' }), /gates\.routine\.review: 0 is looser than 1/);
-  assert.throws(() => validateFlowTemplate(selfLoosened), /gates\.routine\.review: 0 is looser than 1/);
-  assert.throws(() => validateFlowTemplate(selfLoosened, { layer: 'builtin' }), /gates\.routine\.review: 0 is looser than 1/);
+  const selfLoosened = canonicalBuildTemplate({ id: 'loose', gates: { medium: { review: 0, recheck: 'never', fixRounds: 0 } } });
+  assert.throws(() => verifyWriteDominance(selfLoosened as unknown as FlowTemplate, { risk: 'medium' }), /gates\.medium\.review: 0 is looser than 1/);
+  assert.throws(() => validateFlowTemplate(selfLoosened), /gates\.medium\.review: 0 is looser than 1/);
+  assert.throws(() => validateFlowTemplate(selfLoosened, { layer: 'builtin' }), /gates\.medium\.review: 0 is looser than 1/);
 });
 
 void test('flow: a user or project template with its own per-step models validates; an unknown role or model, or another agent in a project template, fails', () => {
@@ -1615,7 +1616,7 @@ void test('flow: refuses cycles, merge without fanOut, writing branches skipping
       name: 'Parallel fix fail skips recheck',
       description: 'Routes failed fix branch to gate without recheck when review=0, recheck=always.',
       entry: 'par',
-      gates: { routine: { review: 0, recheck: 'always', securityReview: false } },
+      gates: { medium: { review: 0, recheck: 'always', securityReview: false } },
       steps: [
         {
           id: 'par',
@@ -1628,7 +1629,7 @@ void test('flow: refuses cycles, merge without fanOut, writing branches skipping
         { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
         { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
       ],
-    }, { risk: 'routine', layer: 'user' }),
+    }, { risk: 'medium', layer: 'user' }),
     FlowValidationError,
   );
 
