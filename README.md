@@ -35,12 +35,12 @@ It is one free plugin. You install it inside Claude Code; there is no separate a
 
 ## What happens next
 
-A chat gets a flow only when you type `/workflow` with the task. Claude then classifies the change before it edits anything, and writes one line you can check, such as `Risk: elevated (dependency major)`. The risk class picks how much checking the change gets:
+A chat gets a flow only when you type `/workflow` with the task. Claude then classifies the change before it edits anything, and writes one line you can check, such as `Risk: high (dependency major)`. The risk class picks how much checking the change gets:
 
 | Risk class | Used for | What Claude does |
 |---|---|---|
-| routine | effects stay local and are easy to undo | the default flow: builds the change, has a fresh reviewer check it once, fixes in one round, rechecked when it fixed a Blocking finding or rejected one, opens the pull request and ends there, leaving red CI and review threads to the watcher's follow-ups; a change of plain text files that nothing follows, runs or reads skips the review, comments and renames in code keep it |
-| elevated | a mistake can break the build, a release or another component, or the change adds a dependency | the default flow |
+| medium | effects stay local and are easy to undo | the default flow: builds the change, has a fresh reviewer check it once, fixes in one round, rechecked when it fixed a Blocking finding or rejected one, opens the pull request and ends there, leaving red CI and review threads to the watcher's follow-ups; a change of plain text files that nothing follows, runs or reads skips the review, comments and renames in code keep it |
+| high | a mistake can break the build, a release or another component, or the change adds a dependency | the default flow |
 | critical | a mistake can weaken security, lose data or money, or cannot be undone | the critical flow: a spec with an acceptance table, one completion check against it, up to 2 review rounds and a security pass |
 
 These are the defaults: the `flow` key of the config sets the review depth per class, and a repository's `cedarloom.json` may only tighten it.

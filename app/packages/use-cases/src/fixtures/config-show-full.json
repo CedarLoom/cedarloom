@@ -220,14 +220,21 @@
     ],
     "levels": {
       "build": {
-        "routine": {
+        "low": {
           "grade": "standard",
           "effort": { "low": "medium", "high": "high" },
           "candidates": [{ "agent": "claude", "model": "sonnet", "effort": "medium" }],
           "layer": "default",
           "byRisk": true
         },
-        "elevated": {
+        "medium": {
+          "grade": "standard",
+          "effort": { "low": "medium", "high": "high" },
+          "candidates": [{ "agent": "claude", "model": "sonnet", "effort": "medium" }],
+          "layer": "default",
+          "byRisk": true
+        },
+        "high": {
           "grade": "standard",
           "effort": { "low": "medium", "high": "high" },
           "candidates": [{ "agent": "claude", "model": "sonnet", "effort": "medium" }],
@@ -243,14 +250,21 @@
         }
       },
       "review": {
-        "routine": [
+        "low": [
           {
             "grade": "frontier",
             "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }],
             "layer": "default"
           }
         ],
-        "elevated": [
+        "medium": [
+          {
+            "grade": "frontier",
+            "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }],
+            "layer": "default"
+          }
+        ],
+        "high": [
           {
             "grade": "frontier",
             "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }],
@@ -266,8 +280,9 @@
         ]
       },
       "verify": {
-        "routine": { "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }], "layer": "default" },
-        "elevated": { "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }], "layer": "default" },
+        "low": { "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }], "layer": "default" },
+        "medium": { "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }], "layer": "default" },
+        "high": { "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }], "layer": "default" },
         "critical": { "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }], "layer": "default" }
       }
     },
@@ -557,24 +572,24 @@
   "priority": null,
   "needsHuman": "never",
   "answers": {
-    "questions": { "routine": "notify", "elevated": "notify", "critical": "notify" },
-    "merge": { "routine": "notify", "elevated": "notify", "critical": "notify" },
-    "sensitivePaths": { "routine": "notify", "elevated": "notify", "critical": "notify" },
-    "ciPaths": { "routine": "notify", "elevated": "notify", "critical": "notify" },
-    "hookPaths": { "routine": "allow", "elevated": "allow", "critical": "allow" },
-    "gatePaths": { "routine": "ask", "elevated": "ask", "critical": "ask" },
-    "trustPaths": { "routine": "allow", "elevated": "allow", "critical": "allow" },
-    "providerPaths": { "routine": "ask", "elevated": "ask", "critical": "ask" },
-    "supplyChainPaths": { "routine": "notify", "elevated": "notify", "critical": "notify" },
-    "closes": { "routine": "notify", "elevated": "notify", "critical": "notify" },
-    "removals": { "routine": "notify", "elevated": "notify", "critical": "notify" },
-    "cappedStop": { "routine": "notify", "elevated": "notify", "critical": "notify" },
-    "release": { "routine": "ask", "elevated": "ask", "critical": "ask" },
-    "dispatch": { "routine": "notify", "elevated": "notify", "critical": "notify" },
-    "dependencies": { "routine": "notify", "elevated": "notify", "critical": "notify" },
-    "configEdits": { "routine": "notify", "elevated": "notify", "critical": "notify" },
-    "ready": { "routine": "notify", "elevated": "notify", "critical": "notify" },
-    "plans": { "routine": "ask", "elevated": "ask", "critical": "ask" }
+    "questions": { "low": "notify", "medium": "notify", "high": "notify", "critical": "notify" },
+    "merge": { "low": "notify", "medium": "notify", "high": "notify", "critical": "notify" },
+    "sensitivePaths": { "low": "notify", "medium": "notify", "high": "notify", "critical": "notify" },
+    "ciPaths": { "low": "notify", "medium": "notify", "high": "notify", "critical": "notify" },
+    "hookPaths": { "low": "allow", "medium": "allow", "high": "allow", "critical": "allow" },
+    "gatePaths": { "low": "ask", "medium": "ask", "high": "ask", "critical": "ask" },
+    "trustPaths": { "low": "allow", "medium": "allow", "high": "allow", "critical": "allow" },
+    "providerPaths": { "low": "ask", "medium": "ask", "high": "ask", "critical": "ask" },
+    "supplyChainPaths": { "low": "notify", "medium": "notify", "high": "notify", "critical": "notify" },
+    "closes": { "low": "notify", "medium": "notify", "high": "notify", "critical": "notify" },
+    "removals": { "low": "notify", "medium": "notify", "high": "notify", "critical": "notify" },
+    "cappedStop": { "low": "notify", "medium": "notify", "high": "notify", "critical": "notify" },
+    "release": { "low": "ask", "medium": "ask", "high": "ask", "critical": "ask" },
+    "dispatch": { "low": "notify", "medium": "notify", "high": "notify", "critical": "notify" },
+    "dependencies": { "low": "notify", "medium": "notify", "high": "notify", "critical": "notify" },
+    "configEdits": { "low": "notify", "medium": "notify", "high": "notify", "critical": "notify" },
+    "ready": { "low": "notify", "medium": "notify", "high": "notify", "critical": "notify" },
+    "plans": { "low": "ask", "medium": "ask", "high": "ask", "critical": "ask" }
   },
   "scoring": {
     "sample": 20,

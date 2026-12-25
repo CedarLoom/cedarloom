@@ -101,8 +101,8 @@ export function resolveClass(sources: Source[], cfg: Pick<Config, 'models' | 'ag
   const { bases, floors } = classModels(cfg.models, risk);
   return resolveRunModels(sources, bases, risk, { agents: cfg.agents, grades: cfg.grades }, floors, steps);
 }
-// The class of an issue or pull request of home by its risk labels (labelRisk), elevated without one.
-export const taskRisk = (home: string, labels: string[]): Risk => labelRisk(labels, [labelsOf(home).risk]) ?? 'elevated';
+// The class of an issue or pull request of home by its risk labels (labelRisk), high without one.
+export const taskRisk = (home: string, labels: string[]): Risk => labelRisk(labels, [labelsOf(home).risk]) ?? 'high';
 export const labelerOf = (repo: string, label: string, poll: Poll) => (n: number, updatedAt: string) => {
   const at = `${key(repo, n)} ${label.toLowerCase()}`;
   const known = poll.labelers.get(at);

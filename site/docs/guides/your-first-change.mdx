@@ -173,15 +173,15 @@ Type this at its prompt:
 Before the first edit, Claude writes one line. The words in brackets differ each time:
 
 ```text
-Risk: routine (one line of output, easy to undo)
+Risk: medium (one line of output, easy to undo)
 ```
 
 The line answers one question: how bad could a mistake be? The answer sets how much checking the change gets.
 
 | Class | Meaning | Checking |
 |---|---|---|
-| `routine` | stays local, easy to undo | one review |
-| `elevated` | could break the build, a release or another part | one review |
+| `medium` | stays local, easy to undo | one review |
+| `high` | could break the build, a release or another part | one review |
 | `critical` | could harm security, data or money, or cannot be undone | a written spec, a deeper review and a security review |
 
 If the class looks too low to you, say so, for example `Treat this as critical.` Claude may raise a class by itself, but it is told never to lower one you gave.

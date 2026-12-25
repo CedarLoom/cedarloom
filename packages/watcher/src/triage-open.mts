@@ -43,7 +43,7 @@ function lacking(home: string): ListedIssue[] {
 
 // One round for repo and the outside trackers whose issues build there: the triage of up to MAX_CALL_TICKETS tickets of one tracker, in one call, or
 // two where the text of some does not count: those are judged apart, so their text cannot sway the triage of a trusted
-// ticket, and get at least elevated and at most cl:p2. Gives the tickets, none where nothing is left. A round of a run is in LAST
+// ticket, and get at least high and at most cl:p2. Gives the tickets, none where nothing is left. A round of a run is in LAST
 // before the next begins; one by hand gives the tickets of its earlier rounds (done). dryRun: sets and records nothing. appBot: the App bot's login; while it is
 // unread, a run waits with a ticket a bot wrote or edited, and one by hand counts it as untrusted.
 export async function triageOpen(repo: string, cfg: Pick<Config, 'trustedAuthors' | 'providers'>, { run = null, done = [], dryRun = false, appBot }: { run?: string | null; done?: Triaged[]; dryRun?: boolean; appBot?: string | null | undefined }): Promise<Triaged[]> {
@@ -67,7 +67,7 @@ export async function triageOpen(repo: string, cfg: Pick<Config, 'trustedAuthors
         if ('problem' in one) { out.push({ ...base, problem: one.problem }); continue; }
         const said = { ...base, reason: one.reason, value: one.value, missing: one.missing };
         if (!one.enough) { out.push(said); continue; }
-        const capped = trusted ? one : { risk: one.risk === 'routine' ? 'elevated' as const : one.risk, priority: Math.max(one.priority, 2) };
+        const capped = trusted ? one : { risk: one.risk === 'medium' ? 'high' as const : one.risk, priority: Math.max(one.priority, 2) };
         out.push({ ...said, labels: dryRun ? missingLabels(home, item.labels, capped) : setMissing(home, i.number, capped) });
       }
     }

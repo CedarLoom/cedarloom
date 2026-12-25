@@ -2,7 +2,7 @@
 // Each is defined here once. An owner-only path of this repository (cedarloom.json), so no pull request loosens an order by itself.
 
 // The risk classes, the mildest first.
-export const RISKS = ['routine', 'elevated', 'critical'] as const;
+export const RISKS = ['low', 'medium', 'high', 'critical'] as const;
 export type Risk = (typeof RISKS)[number];
 // When a fix round is reviewed again, the loosest first.
 export const RECHECKS = ['never', 'blocking', 'always'] as const;
@@ -16,7 +16,7 @@ export const EFFORT_ORDER = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export const SIZES = ['S', 'M', 'L'] as const;
 // The grades of a merge, the safest first (packages/config/src/grade.mts).
 export const MERGE_GRADES = ['low', 'medium', 'high'] as const;
-// How much the watcher asks the owner, the strictest first (docs/watcher/config.md#needs-human): always for every stop; elevated and
+// How much the watcher asks the owner, the strictest first (docs/watcher/config.md#needs-human): always for every stop; high and
 // critical take a recorded default for a capped worker's pull request without a red check and a failed build run (one retry); never,
 // which only the user config's top-level needsHuman sets for every repository, a default in place of every stop on an owner ask.
 // The built-in level at index i asks from the risk class at index i of RISKS up.

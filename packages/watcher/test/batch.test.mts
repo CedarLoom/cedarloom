@@ -4,7 +4,7 @@ import { FLOW } from '@cedarloom/config/flow';
 import { type BatchIssue, groupBatches, sizeOfAll } from '../src/batch.mts';
 
 const batch = { ...FLOW.batch, enabled: true };
-const issue = (number: number, files: string[], extra: Partial<BatchIssue> = {}): BatchIssue => ({ number, labels: [], milestone: null, files, risk: 'routine', blockers: [], ...extra });
+const issue = (number: number, files: string[], extra: Partial<BatchIssue> = {}): BatchIssue => ({ number, labels: [], milestone: null, files, risk: 'medium', blockers: [], ...extra });
 const plan = (issues: BatchIssue[], over: Partial<typeof batch> = {}, solo: number[] = []) => groupBatches(issues, { ...batch, ...over }, new Set(solo)).map((b) => b.issues);
 
 test('batch group: a batch label groups first, then a milestone, then the area the named files share', () => {
@@ -21,10 +21,10 @@ test('batch group: a batch label groups first, then a milestone, then the area t
 });
 
 test('batch group: critical issues and solo issues keep their own run; the batch runs at its highest class', () => {
-  const issues = [issue(1, ['a/b.ts']), issue(2, ['a/c.ts'], { risk: 'critical' }), issue(3, ['a/d.ts'], { risk: 'elevated' }), issue(4, ['a/e.ts'])];
+  const issues = [issue(1, ['a/b.ts']), issue(2, ['a/c.ts'], { risk: 'critical' }), issue(3, ['a/d.ts'], { risk: 'high' }), issue(4, ['a/e.ts'])];
   assert.deepEqual(plan(issues, {}, [4]), [[1, 3]]);
-  const [planned] = groupBatches(issues, { ...batch, flow: { routine: 'builtin/shape', elevated: 'builtin/implement-review' } }, new Set([4]));
-  assert.deepEqual([planned!.risk, planned!.flow], ['elevated', 'builtin/implement-review']);
+  const [planned] = groupBatches(issues, { ...batch, flow: { medium: 'builtin/shape', high: 'builtin/implement-review' } }, new Set([4]));
+  assert.deepEqual([planned!.risk, planned!.flow], ['high', 'builtin/implement-review']);
 });
 
 test('batch group: a batch stops at the most issues and at the soft file limit', () => {

@@ -34,9 +34,9 @@ Install steps for [Codex](/reference#codex), [Antigravity](/reference#antigravit
 
 ## Review workflow and watcher
 
-You type `/workflow` with a task, or label an issue for the watcher; a chat gets no flow by itself. Before the first edit, the `workflow` skill classifies the task and writes a risk line, such as `Risk: elevated (dependency major)`:
+You type `/workflow` with a task, or label an issue for the watcher; a chat gets no flow by itself. Before the first edit, the `workflow` skill classifies the task and writes a risk line, such as `Risk: high (dependency major)`:
 
-- **routine** and **elevated**: build, one fresh review, one fix round (re-reviewed when a Blocking finding was fixed), then open the pull request. A routine change of plain docs text that nothing reads skips review; comments and renames keep it.
+- **medium** and **high**: build, one fresh review, one fix round (re-reviewed when a Blocking finding was fixed), then open the pull request. A medium change of plain docs text that nothing reads skips review; comments and renames keep it.
 - **critical**: a spec with an acceptance table, one completion check against it, up to two re-reviewed fix rounds and a security pass.
 
 Every session loads working rules (`features.rules`) and a guard (`features.guard`) that refuses `gh` merges, releases, settings changes and token commands. Releases stay yours on GitHub.

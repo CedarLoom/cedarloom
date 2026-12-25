@@ -275,7 +275,7 @@ A setting nobody has set is missing from the object, also when its `schema` has 
 
 A slot is a named place on a page of the app. Put `slot` on a view, an action or a setting to show it there. Not every slot takes everything: the [table of slots](/extensions/reference#slots) says what fits where. Where no extension adds something, the page looks as always.
 
-With `when`, an action shows only for some things, such as one repository. All its keys must match. A list means any of the values: `{ "risk": ["elevated", "critical"] }`.
+With `when`, an action shows only for some things, such as one repository. All its keys must match. A list means any of the values: `{ "risk": ["high", "critical"] }`.
 
 ### Home
 
@@ -371,7 +371,7 @@ With `"when": { "repo": "acme/web" }`, the button shows only while the Board is 
       "name": "second-review",
       "description": "Ask the team for a second review.",
       "slot": "task.detail",
-      "when": { "risk": ["elevated", "critical"] },
+      "when": { "risk": ["high", "critical"] },
       "argv": ["bin/checklist.mjs", "second-review"],
       "output": { "type": "object" }
     }

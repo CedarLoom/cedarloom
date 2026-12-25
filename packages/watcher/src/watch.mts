@@ -308,7 +308,7 @@ export function redTask({ repo, base, oid, checks }: { repo: string; base: strin
 // so nothing starts or merges and a pull request that would waits; defaultHead: the default branch's newest commit, whose red rollup
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix flow runs of the repository), an adopted fix (adoptedRed, by self or a code owner) or one whose head holds the red commit (contains) and whose checks pass every check that fails there (defaultHead.failed); threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
-// commits and a commit of the pull request has no verified signature. followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. needsHuman: the repository's level, always where not given. review: reads the review gate of an elevated or critical pull request of the watcher (merge/review-gate.mts reviewGate), null where none holds it; read only once nothing else holds its merge; the watcher's own fix of a red default branch has its flow run's class, elevated until a sensitive file raises it. approved: whether the owner approved the owner gate of a head (`cedarloom gate approve`), which decides a pull request with the needsHuman label at that head as one without it, except that a hold handing it to the owner waits without a word. The watcher never resolves a
+// commits and a commit of the pull request has no verified signature. followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. needsHuman: the repository's level, always where not given. review: reads the review gate of a high or critical pull request of the watcher (merge/review-gate.mts reviewGate), null where none holds it; read only once nothing else holds its merge; the watcher's own fix of a red default branch has its flow run's class, high until a sensitive file raises it. approved: whether the owner approved the owner gate of a head (`cedarloom gate approve`), which decides a pull request with the needsHuman label at that head as one without it, except that a hold handing it to the owner waits without a word. The watcher never resolves a
 // review thread itself. At never a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
@@ -656,7 +656,7 @@ function decided(pr: Pr, c: Context): Decision {
   }
   if (owner) return { action: 'skip', reason: waits };
   if (lost?.stop) return atNever ? open(lost.why) : { action: 'needs-human', reason: lost.why, comment: `${NO_RUNNER} ${pr.headRefOid}: ${lost.why}. No worker starts for that. Start the failed jobs again once it is settled, or push, and remove \`${needsHuman}\`.` };
-  // At elevated, a default taken waits DEFAULT_HOLD for the owner to overrule it.
+  // At high, a default taken waits DEFAULT_HOLD for the owner to overrule it.
   const until = ask === 'elevated' ? Date.parse(taken?.at ?? '') + DEFAULT_HOLD : NaN;
   if (until > (c.now ?? Date.now())) return { action: 'wait', reason: `a default was taken, it merges after ${new Date(until).toISOString()} unless you overrule it` };
   if (!c.merge) return { action: 'wait', reason: 'merge is off' };
@@ -688,7 +688,7 @@ function decided(pr: Pr, c: Context): Decision {
   const gated = c.rules('gate', true).violations, theirs = gated.filter(owners);
   if (theirs.length) return toOwner(theirs);
   if (gated.length) return { action: 'wait', reason: `the rules of ${pr.baseRefName} are not met: ${listedRules(gated)}` };
-  // An elevated or critical pull request of the watcher needs valid verdicts for its head (review), read once nothing else holds its
+  // A high or critical pull request of the watcher needs valid verdicts for its head (review), read once nothing else holds its
   // merge, a fix of a red default branch too. A review follow-up gives them, and its findings start a fix follow-up,
   // at most fixRounds of them. Only the watcher's own comments count: the findings it posted for its review worker at this head, and its count
   // comments, less those of workers that ended quickly (noTries).

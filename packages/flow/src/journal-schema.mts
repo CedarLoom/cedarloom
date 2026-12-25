@@ -284,7 +284,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
     case 'run.started': {
       if (typeof raw['repo'] !== 'string' || !REPO_NAME.test(raw['repo'])) throw new Error('run.started.repo must be owner/repo');
       if (!isNonEmptyString(raw['template'])) throw new Error('run.started.template must be non-empty');
-      if (raw['risk'] !== null && !isRisk(raw['risk'])) throw new Error('run.started.risk must be routine, elevated, critical or null');
+      if (raw['risk'] !== null && !isRisk(raw['risk'])) throw new Error('run.started.risk must be low, medium, high, critical or null');
       if (raw['issue'] !== undefined && raw['issue'] !== null && !isPosInt(raw['issue'])) throw new Error('run.started.issue must be a positive integer or null');
       if (raw['pr'] !== undefined && raw['pr'] !== null && !isPosInt(raw['pr'])) throw new Error('run.started.pr must be a positive integer or null');
       const taskKeys = raw['taskKeys'] !== undefined ? normalizeTaskKeys(raw['taskKeys'], 'run.started.taskKeys') : undefined;
@@ -494,7 +494,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       return raw as JournalEvent;
     }
     case 'run.classified': {
-      if (!isRisk(raw['risk'])) throw new Error('run.classified.risk must be routine, elevated, or critical');
+      if (!isRisk(raw['risk'])) throw new Error('run.classified.risk must be low, medium, high, or critical');
       return raw as JournalEvent;
     }
     case 'run.returned': {

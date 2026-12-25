@@ -92,7 +92,7 @@ describe('a model choice in another form', () => {
 
   it('starts each class with the one value, and one value with the critical class one', () => {
     const classes = switchedChoice('build', single, 'classes', start);
-    expect(classes).toEqual({ form: 'classes', classes: { routine: single, elevated: single, critical: single } });
+    expect(classes).toEqual({ form: 'classes', classes: { low: single, medium: single, high: single, critical: single } });
     expect(switchedChoice('build', classes, 'models', start)).toEqual(single);
     expect(switchedChoice('build', classes, 'grade', start)).toEqual({
       form: 'grade',
@@ -106,7 +106,7 @@ describe('a model choice in another form', () => {
 
   it('is not saved while it sets nothing or names no model', () => {
     const unset = { form: 'unset' as const };
-    expect(choiceValid({ form: 'classes', classes: { routine: unset, elevated: unset, critical: unset } })).toBe(false);
+    expect(choiceValid({ form: 'classes', classes: { low: unset, medium: unset, high: unset, critical: unset } })).toBe(false);
     expect(choiceValid({ form: 'models', candidates: [{ ...opus, model: ' ' }] })).toBe(false);
     expect(choiceValid({ form: 'reviewers', reviewers: [{ kept: 'codex review' }] })).toBe(true);
   });

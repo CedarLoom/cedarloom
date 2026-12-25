@@ -151,9 +151,9 @@ function parallelHasFixWriter(step: ParallelFlowStep): boolean {
   return false;
 }
 
-// Whether a run of risk under gate may skip its review on the behavior-free script's verdict: a routine run that has a review and no
+// Whether a run of risk under gate may skip its review on the behavior-free script's verdict: a medium run that has a review and no
 // security review, as skills/workflow/SKILL.md step 3 does.
-export const skipsReview = (risk: Risk, gate: Gate): boolean => risk === 'routine' && gate.review > 0 && !gate.securityReview;
+export const skipsReview = (risk: Risk, gate: Gate): boolean => risk === 'medium' && gate.review > 0 && !gate.securityReview;
 
 const isBehaviorFree = (step: FlowStep): boolean => step.kind === 'script' && step.script === 'behavior-free';
 
@@ -177,8 +177,8 @@ export function templateAt(template: FlowTemplate, risk: Risk | undefined, floor
   return { ...template, steps: at(template.steps) };
 }
 
-// The gate of risk a run of template gets under floor, the config's flow.gates. A template may only tighten it: a looser value, or routine
-// and elevated fix rounds other than the config's, is refused.
+// The gate of risk a run of template gets under floor, the config's flow.gates. A template may only tighten it: a looser value, or medium
+// and high fix rounds other than the config's, is refused.
 export function effectiveGateFor(template: FlowTemplate, risk: Risk, floor: FlowFloor): Gate {
   const base = floor.gates[risk];
   const over = template.gates?.[risk] ?? {};

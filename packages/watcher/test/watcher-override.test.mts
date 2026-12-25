@@ -96,7 +96,7 @@ const stopAll = () => { for (const r of openFlowRuns()) stopFlowRun(r.runId); };
 const modelsOf = (n: number) => openFlowRuns().find((r) => r.issue === n)?.models ?? null;
 const opus = [{ agent: 'claude', model: 'opus', effort: 'high' }];
 
-test('model override: a writer\'s cl:model:frontier runs every step of the elevated issue on frontier; a non-writer\'s label is ignored and recorded with the login', () => withOrigin(() => {
+test('model override: a writer\'s cl:model:frontier runs every step of the high issue on frontier; a non-writer\'s label is ignored and recorded with the login', () => withOrigin(() => {
   configure({ host: { maxWorkers: 3 }, repo: {} });
   writeFileSync(join(dir, 'limits.json'), '{}');
   run();
@@ -132,12 +132,12 @@ test('model override: the owner\'s stored override replaces the issue\'s labels,
   } finally { rmSync(join(dir, 'overrides.json'), { force: true }); stopAll(); }
 }));
 
-test('model set: refuses a review below the elevated issue\'s floor and keeps none; takes a build override and clear drops it; choices offer no review below it', () => {
+test('model set: refuses a review below the high issue\'s floor and keeps none; takes a build override and clear drops it; choices offer no review below it', () => {
   configure({ host: { maxWorkers: 3 }, repo: {} });
   const model = (...args: string[]) => spawnSync(process.execPath, [join(import.meta.dirname, '../src/cedarloom.mts'), 'model', ...args], { env: process.env, encoding: 'utf8' });
   const low = model('set', 'o/a#2', 'cli', 'model:review:fast');
   assert.equal(low.status, 2, low.stderr);
-  assert.match(low.stderr, /o\/a#2 \(elevated\): review: model:review:fast: .*the floor of review at elevated/);
+  assert.match(low.stderr, /o\/a#2 \(high\): review: model:review:fast: .*the floor of review at high/);
   assert.deepEqual(JSON.parse(model('list').stdout), { overrides: {}, grades: {} });
   const set = model('set', 'o/a#2', 'app', 'model:build:fast');
   assert.equal(set.status, 0, set.stderr);
@@ -146,7 +146,7 @@ test('model set: refuses a review below the elevated issue\'s floor and keeps no
   assert.deepEqual(JSON.parse(set.stdout).grades['o/a#2'].claude.fast, ['haiku']);
   assert.deepEqual(JSON.parse(model('clear', 'o/a#2').stdout), { overrides: {}, grades: {} });
   const { risk, choices } = JSON.parse(model('choices', 'o/a#2').stdout);
-  assert.equal(risk, 'elevated');
+  assert.equal(risk, 'high');
   assert.ok(choices.includes('model:build:fast') && choices.includes('model:review:frontier'), choices.join(' '));
   assert.ok(!choices.includes('model:review:fast') && !choices.includes('model:fast'), choices.join(' '));
 });
@@ -164,7 +164,7 @@ test('model set: a vendor is one of the agents, set beside a model and an effort
   assert.deepEqual(Object.values(overrides).map((o) => o.texts), [['vendor:build:codex', 'model:build:fast', 'effort:build:high']]);
   const wrong = model('set', 'o/a#2', 'cli', 'vendor:build:codex', 'model:build:opus');
   assert.equal(wrong.status, 2, wrong.stderr);
-  assert.match(wrong.stderr, /o\/a#2 \(elevated\): build: model:build:opus, vendor:build:codex: codex does not serve opus/);
+  assert.match(wrong.stderr, /o\/a#2 \(high\): build: model:build:opus, vendor:build:codex: codex does not serve opus/);
   assert.match(model('set', 'o/a#2', 'cli', 'vendor:build:gemini').stderr, /gemini is no vendor/);
   model('clear', 'o/a#2');
 });

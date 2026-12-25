@@ -80,7 +80,7 @@ export const stop = (followUps: number) => `Its safety stop against endless fix 
 export const stopComment = (why: string, followUps: number, needsHuman: string) => `CedarLoom stops its follow-ups here: ${why}. ${stop(followUps)} It starts no more follow-ups for those reasons: push a fix and remove \`${needsHuman}\`, and it merges by its usual rules once green; or merge or close it yourself.`;
 // The heading of the comment that posts the default a worker took in place of a question (its result's default, needsHuman looser than always).
 export const DEFAULT = 'CedarLoom default taken:';
-// At elevated, how long a pull request waits after a default taken on it before it merges, so the owner can overrule it.
+// At high, how long a pull request waits after a default taken on it before it merges, so the owner can overrule it.
 export const DEFAULT_HOLD = 2 * 60 * 60_000;
 export const defaultComment = (text: string, ask: NeedsHuman) => [
   DEFAULT,

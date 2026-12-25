@@ -127,7 +127,7 @@ const benchRun = () => {
   const runs = tasks.length * configurations.length * k;
   return JSON.stringify({ suite: args[2], tasks, configurations, k, runs, estimate: { tokens: runs * 1000, unestimated: [] } });
 };
-// bench promote <suite> --json: one decided class whose pick changes models.build.routine, one undecided class.
+// bench promote <suite> --json: one decided class whose pick changes models.build.medium, one undecided class.
 const benchPromote = () => {
   const row = (configuration, solved, rate, verdict, tokens, k = null) => ({
     configuration, tasks: 10, runs: 30, solved, rate, low: rate - 0.12, high: Math.min(1, rate + 0.1),
@@ -140,13 +140,13 @@ const benchPromote = () => {
     margin: 0.05,
     classes: [
       {
-        risk: 'routine',
+        risk: 'medium',
         configurations: [row('claude:opus:high', 27, 0.9, 'best', 52000), row('claude:sonnet:medium', 26, 0.87, 'as good', 21000)],
         pick: 'claude:sonnet:medium', decided: true, undecided: null, k: null, held: [],
-        changes: [{ scope: 'user', key: 'models.build.routine', current: [opus], value: [sonnet] }],
+        changes: [{ scope: 'user', key: 'models.build.medium', current: [opus], value: [sonnet] }],
       },
       {
-        risk: 'elevated',
+        risk: 'high',
         configurations: [row('claude:opus:high', 24, 0.8, 'best', 61000), row('claude:sonnet:medium', 21, 0.7, 'undecided', 25000, 8)],
         pick: 'claude:opus:high', decided: false, undecided: 'cheaper', k: 8, changes: [], held: [],
       },

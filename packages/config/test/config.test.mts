@@ -87,12 +87,12 @@ void test('config: a repo layer may raise a role but not lower it below the firs
 void test('config: a flat build value only critical work refuses applies to the other classes, and critical keeps its stricter value with an error naming it', () => {
   const at = setup({ project: { models: { build: 'standard' } } });
   const { models, errors } = resolveConfig(at);
-  assert.deepEqual(models.levels.build.routine, { grade: 'standard', candidates: [candidate('claude', 'sonnet', 'medium')], layer: 'project' });
-  assert.deepEqual(models.levels.build.elevated.candidates, [candidate('claude', 'sonnet', 'medium')]);
+  assert.deepEqual(models.levels.build.medium, { grade: 'standard', candidates: [candidate('claude', 'sonnet', 'medium')], layer: 'project' });
+  assert.deepEqual(models.levels.build.high.candidates, [candidate('claude', 'sonnet', 'medium')]);
   assert.deepEqual(models.levels.build.critical.candidates, [candidate('claude', 'opus', 'medium')]);
   assert.deepEqual(errors, [`${join(at.project, 'cedarloom.json')}: models.build is standard (sonnet medium), below frontier (opus medium) from the default layer: critical work keeps the stricter model`]);
   // Refused by another class too, or named for the critical class itself, the same value is an attempt to lower it.
-  assert.throws(() => resolveConfig(setup({ user: { models: { build: { elevated: 'frontier' } } }, project: { models: { build: 'standard' } } })), /cannot lower a role/);
+  assert.throws(() => resolveConfig(setup({ user: { models: { build: { high: 'frontier' } } }, project: { models: { build: 'standard' } } })), /cannot lower a role/);
   assert.throws(() => resolveConfig(setup({ project: { models: { build: { critical: 'standard' } } } })), /models\.build\.critical is standard \(sonnet medium\), below frontier.*cannot lower a role/);
 });
 
@@ -130,7 +130,7 @@ void test('config: the monitor roles take a grade or a candidate list from the u
 void test('config: a grade names its row on each agent of the user config\'s agents in their order, the user config replacing rows, and the verifier reads it', () => {
   const at = setup({ user: { agents: ['codex', 'claude'], grades: { codex: { frontier: { model: 'gpt-y', effort: 'xhigh' } }, claude: { frontier: { model: 'fable', effort: 'high' } } } } });
   const { models, verifier } = resolveConfig(at);
-  assert.deepEqual(models.levels.build.routine, { grade: 'standard', effort: { low: 'medium', high: 'high' }, candidates: [candidate('codex', 'gpt-6.1-terra', 'medium'), candidate('claude', 'sonnet', 'medium')], layer: 'default', byRisk: true });
+  assert.deepEqual(models.levels.build.medium, { grade: 'standard', effort: { low: 'medium', high: 'high' }, candidates: [candidate('codex', 'gpt-6.1-terra', 'medium'), candidate('claude', 'sonnet', 'medium')], layer: 'default', byRisk: true });
   assert.deepEqual(models.build, { grade: 'frontier', effort: { low: 'medium', high: 'high' }, candidates: [candidate('codex', 'gpt-y', 'medium'), candidate('claude', 'fable', 'medium')], layer: 'default', byRisk: true });
   assert.deepEqual(models.improve, { grade: 'frontier', candidates: [candidate('codex', 'gpt-y', 'xhigh'), candidate('claude', 'fable', 'high')], layer: 'default' });
   assert.deepEqual(reviewerAt(models.review, 0).candidates[0]?.run, ['codex', 'exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-y', '-c', 'model_reasoning_effort="xhigh"', '-']);
@@ -625,7 +625,7 @@ void test('config: trigger flow: each default trigger takes flow from the user, 
   // A layer that sets only the switch sets no flow; a batch follows implement's flow where flow.batch.flow names none.
   const both = resolved({ flow: { triggers: { implement: { flow: 'one' } } }, repos: { 'owner/repo': { flow: { triggers: { implement: { enabled: false } } } } } });
   assert.deepEqual(['flow', 'enabled'].map((key) => both.sources[`flow.triggers.implement.${key}`]), ['user', 'local']);
-  assert.deepEqual(both.flow.batch.flow, { routine: 'one', elevated: 'one' });
+  assert.deepEqual(both.flow.batch.flow, { medium: 'one', high: 'one' });
 });
 
 void test('config: the events branch.red, alert.opened and pr.needs-care are refused on a trigger of your own in every layer, with the reason', () => {
@@ -662,7 +662,7 @@ void test('config: reviewBots.logins is coderabbitai[bot] while no layer sets it
   assert.deepEqual(bots(set('a[bot]'), set('b[bot]')), [['a[bot]', 'b[bot]'], 'project']);
   assert.deepEqual(bots(set()), [[], 'user']);
   assert.deepEqual(bots(set('a[bot]'), set()), [['a[bot]'], 'user']);
-  assert.throws(() => bots({ reviewBots: { fix: { routine: false } } }), /reviewBots\.fix/);
+  assert.throws(() => bots({ reviewBots: { fix: { medium: false } } }), /reviewBots\.fix/);
 });
 
 void test('config: owner layer: an owners section reaches each repository of its owner, ignoring case, between the user and the local config', () => {
@@ -769,9 +769,9 @@ void test('config: needsHuman only tightens: the watch entry sets it, else its o
   const owner = (o: object, r: object) => ({ watch: { owners: { owner: { ...o, repos: { 'owner/repo': r } } } } });
   assert.equal(ask(undefined, undefined), 'always');
   assert.equal(ask(undefined, { needsHuman: 'critical' }), 'always');
-  assert.equal(ask(owner({ needsHuman: 'elevated' }, {}), undefined), 'elevated');
-  assert.equal(ask(owner({ needsHuman: 'always' }, { needsHuman: 'critical' }), { needsHuman: 'elevated' }), 'elevated');
-  assert.equal(ask(owner({}, { needsHuman: 'elevated' }), { needsHuman: 'critical' }), 'elevated');
+  assert.equal(ask(owner({ needsHuman: 'elevated' }, {}), undefined), 'high');
+  assert.equal(ask(owner({ needsHuman: 'always' }, { needsHuman: 'critical' }), { needsHuman: 'elevated' }), 'high');
+  assert.equal(ask(owner({}, { needsHuman: 'elevated' }), { needsHuman: 'critical' }), 'high');
   assert.equal(ask(owner({}, { needsHuman: 'elevated' }), { needsHuman: 'always' }), 'always');
   assert.equal(resolveConfig(setup({ project: { needsHuman: 'always' } })).needsHuman, null);
   assert.throws(() => ask(undefined, { needsHuman: 'loose' }), /cedarloom\.json: needsHuman: must be one of always, elevated, critical/);
@@ -806,7 +806,7 @@ void test('config: the command prints each role with its layer, and exits 1 on a
   const printed = run(at.project);
   assert.equal(printed.status, 0);
   assert.match(printed.stdout, /^light: claude haiku medium \(user\)$/m);
-  assert.match(printed.stdout, /^build\.routine: standard medium to high: claude sonnet medium \(default\)$/m);
+  assert.match(printed.stdout, /^build\.medium: standard medium to high: claude sonnet medium \(default\)$/m);
   assert.match(printed.stdout, /^build\.critical: frontier medium to high: claude opus medium \(default\)$/m);
   const refused = setup({ project: { models: { light: pair('sonnet', 'low') } } });
   const failed = run(refused.project);
@@ -975,13 +975,13 @@ void test('config: the project config from stdin at a commit, so a working-tree 
 
 void test('config: answers: a built-in level asks from its class up and notifies below, levels name tables, actions override rows by layer, and a project config only tightens', () => {
   const answers = (user?: object, project?: object, repo = 'owner/repo') => resolveConfig({ ...setup({ user, project }), repo }).answers;
-  const row = (routine: string, elevated: string, critical: string) => ({ routine, elevated, critical });
+  const row = (low: string, medium: string, high: string, critical: string) => ({ low, medium, high, critical });
   assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { needsHuman: 'elevated' } } } }).merge, row('notify', 'ask', 'ask'));
   assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { needsHuman: 'critical' } } } }).removals, row('notify', 'notify', 'ask'));
   assert.deepEqual(answers({ needsHuman: 'never' }).closes, row('notify', 'notify', 'notify'));
   assert.deepEqual(answers(undefined).questions, row('ask', 'ask', 'ask'));
   // A level of levels: its cells, the missing ones always's; a watch entry names it as well as the top level.
-  const levels = { careful: { merge: { routine: 'allow' }, removals: 'notify' } };
+  const levels = { careful: { merge: { medium: 'allow' }, removals: 'notify' } };
   const named = answers({ levels, watch: { repos: { 'owner/repo': { needsHuman: 'careful' } } } });
   assert.deepEqual([named.merge, named.removals, named.closes], [row('allow', 'ask', 'ask'), row('notify', 'notify', 'notify'), row('ask', 'ask', 'ask')]);
   assert.equal(resolveConfig({ ...setup({ user: { levels, needsHuman: 'careful' } }), repo: 'owner/repo' }).needsHuman, 'careful');
@@ -992,7 +992,7 @@ void test('config: answers: a built-in level asks from its class up and notifies
   const tightened = answers({ watch: { repos: { 'owner/repo': { needsHuman: 'critical', actions: { merge: 'allow' } } } } }, { needsHuman: 'elevated', actions: { merge: { critical: 'ask' }, closes: 'allow' } });
   assert.deepEqual([tightened.merge, tightened.closes], [row('notify', 'ask', 'ask'), row('notify', 'ask', 'ask')]);
   assert.deepEqual(answers({ needsHuman: 'never' }, { needsHuman: 'always' }).merge, row('notify', 'notify', 'notify'));
-  assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { actions: { merge: 'allow' } } } } }, { actions: { merge: { routine: 'notify' } } }).merge, row('notify', 'notify', 'notify'));
+  assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { actions: { merge: 'allow' } } } } }, { actions: { merge: { medium: 'notify' } } }).merge, row('notify', 'notify', 'notify'));
   // Each kind of the built-in owner-only list asks at every built-in level, never included, until actions sets its row; the project config only tightens it.
   const KINDS = ['ciPaths', 'hookPaths', 'gatePaths', 'trustPaths', 'providerPaths', 'supplyChainPaths'] as const;
   assert.deepEqual(KINDS.map((k) => [answers({ needsHuman: 'never' })[k], answers(undefined)[k]]), KINDS.map(() => [row('ask', 'ask', 'ask'), row('ask', 'ask', 'ask')]));
@@ -1005,7 +1005,7 @@ void test('config: answers: a built-in level asks from its class up and notifies
   // plans asks at every built-in level, never included, until actions sets its row; its block list names the kinds the owner keeps.
   assert.deepEqual([answers({ needsHuman: 'never' }).plans, answers(undefined).plans, answers({ watch: { repos: { 'owner/repo': { needsHuman: 'critical' } } } }).plans], [0, 1, 2].map(() => row('ask', 'ask', 'ask')));
   assert.deepEqual(answers({ needsHuman: 'never', actions: { plans: 'notify' } }).plans, row('notify', 'notify', 'notify'));
-  assert.deepEqual(answers({ needsHuman: 'never', actions: { plans: { routine: 'allow', elevated: 'allow', critical: 'allow', block: [{ kind: 'maintain' }] } } }).plans, row('allow', 'allow', 'allow'));
+  assert.deepEqual(answers({ needsHuman: 'never', actions: { plans: { low: 'allow', medium: 'allow', high: 'allow', critical: 'allow', block: [{ kind: 'maintain' }] } } }).plans, row('allow', 'allow', 'allow'));
   const kinds = resolveConfig({ ...setup({ user: { actions: { plans: { block: [{ kind: 'maintain' }] } } }, project: { actions: { plans: { block: [{ kind: 'backlog' }] } } } }), repo: 'owner/repo' }).scopes.plans;
   assert.deepEqual(['backlog', 'maintain', 'improve'].map((kind) => inScope(kinds, kind)), [false, false, true]);
   assert.throws(() => resolveConfig({ ...setup({ user: { actions: { plans: { block: [{ package: 'x' }] } } } }), repo: 'owner/repo' }), /actions\.plans\.block: must be a list of objects \{ "kind": "<glob>" \}/);
@@ -1058,7 +1058,7 @@ void test('config: answers: a built-in level asks from its class up and notifies
   assert.throws(() => resolveConfig({ ...setup({ user: { actions: { ready: { allow: [{}] } } } }), repo: 'owner/repo' }), /actions\.ready\.allow: must be a list of objects/);
   // The guard's answer for the ready label is the strictest of every context at the issue's class.
   const readyAt = (user: object) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' }).readyAt;
-  assert.deepEqual(readyAt({ needsHuman: 'never', watch: { repos: { 'o/x': { actions: { ready: { elevated: 'ask', critical: 'ask' } } } } } }), { routine: 'notify', elevated: 'ask', critical: 'ask' });
+  assert.deepEqual(readyAt({ needsHuman: 'never', watch: { repos: { 'o/x': { actions: { ready: { high: 'ask', critical: 'ask' } } } } } }), { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' });
   // The brief says removals are on only where the guard passes them: no watch entry asks, whatever this repository answers.
   const brief = (user: object) => configFacts(resolveConfig({ ...setup({ user }), repo: 'owner/repo' }), 'claude', { state: 'off', why: 'not read in this test' }).split('\n').find((l) => l.startsWith('- actions.removals: '));
   assert.match(brief({ needsHuman: 'never', watch: { repos: { 'owner/repo': {} } } }) ?? '', /^- actions\.removals: on: /);
@@ -1066,10 +1066,10 @@ void test('config: answers: a built-in level asks from its class up and notifies
   for (const [files, message] of [
     [{ user: { actions: { merge: 'maybe' } } }, /actions\.merge: must be one of allow, notify, ask/],
     [{ user: { actions: { deploy: 'ask' } } }, /actions\.deploy: unknown key/],
-    [{ user: { actions: { merge: { routine: 'ask', critical: 'allow' } } } }, /actions\.merge: a higher risk class may not answer looser than a lower one/],
-    [{ user: { actions: { merge: { critical: 'notify' } } } }, /actions\.merge: resolves to routine ask, elevated ask, critical notify, a higher risk class looser than a lower one; set the lower classes too/],
-    [{ user: { needsHuman: 'mine', levels: { mine: { merge: { critical: 'allow' } } } } }, /levels\.mine\.merge: resolves to routine ask, elevated ask, critical allow, a higher risk class looser than a lower one; set the lower classes too/],
-    [{ user: { needsHuman: 'never', watch: { repos: { 'owner/repo': { actions: { removals: { routine: 'ask' } } } } } } }, /watch\.repos\["owner\/repo"\]\.actions\.removals: resolves to routine ask, elevated notify, critical notify/],
+    [{ user: { actions: { merge: { medium: 'ask', critical: 'allow' } } } }, /actions\.merge: a higher risk class may not answer looser than a lower one/],
+    [{ user: { actions: { merge: { critical: 'notify' } } } }, /actions\.merge: resolves to medium ask, high ask, critical notify, a higher risk class looser than a lower one; set the lower classes too/],
+    [{ user: { needsHuman: 'mine', levels: { mine: { merge: { critical: 'allow' } } } } }, /levels\.mine\.merge: resolves to medium ask, high ask, critical allow, a higher risk class looser than a lower one; set the lower classes too/],
+    [{ user: { needsHuman: 'never', watch: { repos: { 'owner/repo': { actions: { removals: { medium: 'ask' } } } } } } }, /watch\.repos\["owner\/repo"\]\.actions\.removals: resolves to medium ask, high notify, critical notify/],
     [{ user: { levels: { never: { merge: 'ask' } } } }, /levels\["never"\]: must be a name/],
     [{ user: { needsHuman: 'careful' } }, /needsHuman: the user config takes only "never" or a level of levels here/],
     [{ user: { watch: { repos: { 'owner/repo': { needsHuman: 'careful' } } } } }, /watch\.repos\["owner\/repo"\]\.needsHuman: must be one of always, elevated, critical/],
@@ -1120,33 +1120,33 @@ void test('config: notify.ntfy and notify.heartbeat are https URLs and container
 void test('config: a colab/ candidate no extension serves is skipped in every model list, the next one takes its place, and one notice names each', () => {
   const COLAB = candidate('opencode', 'colab/Qwen/Qwen3.8-27B-FP8'), SONNET = candidate('claude', 'sonnet', 'medium'), OPUS = candidate('claude', 'opus', 'high');
   const user = {
-    models: { judge: [COLAB, SONNET], build: { routine: [COLAB, SONNET], critical: [OPUS] }, review: [[COLAB, OPUS]], fableFallback: COLAB },
+    models: { judge: [COLAB, SONNET], build: { medium: [COLAB, SONNET], critical: [OPUS] }, review: [[COLAB, OPUS]], fableFallback: COLAB },
     flow: { triggers: { maintain: { enabled: true, models: [COLAB, SONNET] } } },
     repos: { 'owner/repo': { models: { light: [COLAB, SONNET] } }, 'owner/other': { models: { judge: [COLAB, SONNET] } } },
   };
   const read = (doc: object) => { const at = setup({ user: doc }); return { result: resolveConfig({ ...at, repo: 'owner/repo' }), file: join(at.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json') }; };
   const { result: { models, flow, errors, skipped }, file } = read(user);
-  assert.deepEqual([models.judge.candidates, models.levels.build.routine.candidates, models.light.candidates, flow.triggers['maintain']?.models], [[SONNET], [SONNET], [SONNET], [SONNET]]);
+  assert.deepEqual([models.judge.candidates, models.levels.build.medium.candidates, models.light.candidates, flow.triggers['maintain']?.models], [[SONNET], [SONNET], [SONNET], [SONNET]]);
   assert.deepEqual([reviewerAt(models.review).candidates.map((c) => c.model), models.fableFallback, flow.triggers['maintain']?.enabled, errors], [['opus'], 'wait', true, []]);
   const [notice = ''] = skipped;
   assert.equal(skipped.length, 1);
-  assert.ok(notice.startsWith(`${file}: models.judge[0], models.build.routine[0], models.review[0][0], models.fableFallback, flow.triggers.maintain.models[0], `), notice);
+  assert.ok(notice.startsWith(`${file}: models.judge[0], models.build.medium[0], models.review[0][0], models.fableFallback, flow.triggers.maintain.models[0], `), notice);
   for (const key of ['repos["owner/repo"].models.light[0]', 'repos["owner/other"].models.judge[0]']) assert.ok(notice.includes(key), key);
   // An extension's model server under the id keeps them, and so does an extension's batch provider, whose model has four parts.
   const served = read({ ...user, modelServers: { colab: 'colab-ext/vllm' } }).result;
-  assert.deepEqual([served.models.levels.build.routine.candidates, served.skipped], [[COLAB, SONNET], []]);
+  assert.deepEqual([served.models.levels.build.medium.candidates, served.skipped], [[COLAB, SONNET], []]);
   const batch = candidate('opencode', 'colab/run/Qwen/Qwen3.8-27B-FP8');
   assert.deepEqual(read({ models: { judge: [batch] } }).result.models.judge.candidates, [batch]);
 });
 
 void test('config: a model list of skipped candidates alone is an error of its own work, on no default model, and the rest of the config holds', () => {
   const COLAB = candidate('opencode', 'colab/Qwen/Qwen3.8-27B-FP8');
-  const at = setup({ user: { maxNeedsOwner: 3, models: { judge: [COLAB], build: { routine: [COLAB] } }, flow: { triggers: { maintain: { enabled: true, models: [COLAB] } } } } });
+  const at = setup({ user: { maxNeedsOwner: 3, models: { judge: [COLAB], build: { medium: [COLAB] } }, flow: { triggers: { maintain: { enabled: true, models: [COLAB] } } } } });
   const file = join(at.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
   const { models, flow, errors, maxNeedsOwner } = resolveConfig({ ...at, repo: 'owner/repo' });
-  assert.deepEqual([models.judge.candidates, models.levels.build.routine.candidates, flow.triggers['maintain']?.enabled], [[], [], false]);
-  assert.deepEqual([models.levels.build.elevated.candidates.length > 0, maxNeedsOwner], [true, 3]);
-  assert.deepEqual(errors.map((e) => e.slice(0, e.indexOf(': every candidate is skipped'))), [`${file}: models.build.routine`, `${file}: models.judge`, `${file}: flow.triggers.maintain.models`]);
+  assert.deepEqual([models.judge.candidates, models.levels.build.medium.candidates, flow.triggers['maintain']?.enabled], [[], [], false]);
+  assert.deepEqual([models.levels.build.high.candidates.length > 0, maxNeedsOwner], [true, 3]);
+  assert.deepEqual(errors.map((e) => e.slice(0, e.indexOf(': every candidate is skipped'))), [`${file}: models.build.medium`, `${file}: models.judge`, `${file}: flow.triggers.maintain.models`]);
 });
 
 void test('config: a reviewer of skipped candidates alone leaves the reviewers, and a trigger\'s error names the section that set its models', () => {
@@ -1160,11 +1160,11 @@ void test('config: a reviewer of skipped candidates alone leaves the reviewers, 
 
 void test('config: a project config is not left as the only reviewer, and its deeply nested unknown key loads as an ignored one', () => {
   const COLAB = candidate('opencode', 'colab/Qwen/Qwen3.8-27B-FP8');
-  const at = setup({ user: { models: { review: { routine: [[COLAB]] } } } });
+  const at = setup({ user: { models: { review: { medium: [[COLAB]] } } } });
   // As text: JSON.stringify runs out of stack on this depth on Node.js 22.
   writeFileSync(join(at.project, 'cedarloom.json'), `{ "models": { "review": [[{ "agent": "claude", "model": "haiku", "effort": "medium" }]], "x": ${'['.repeat(5000)}${']'.repeat(5000)} } }`);
   const { models, ignored } = resolveConfig({ ...at, repo: 'owner/repo' });
-  assert.deepEqual([models.levels.review.routine, models.levels.review.critical.length > 0], [[], true]);
+  assert.deepEqual([models.levels.review.medium, models.levels.review.critical.length > 0], [[], true]);
   assert.deepEqual(ignored, ['models.x']);
 });
 
@@ -1382,15 +1382,15 @@ void test('config: project session refused, and watch entry session resolves mos
 });
 
 void test('config: flow gates from the user layer and the local section, field by field over the defaults, each named with its layer', () => {
-  const at = setup({ user: { flow: { gates: { routine: { fixRounds: 3 } }, followUps: 4 }, repos: { 'owner/repo': { flow: { gates: { routine: { recheck: 'never' } } } } } }, origin: 'git@github.com:owner/repo.git' });
+  const at = setup({ user: { flow: { gates: { medium: { fixRounds: 3 } }, followUps: 4 }, repos: { 'owner/repo': { flow: { gates: { medium: { recheck: 'never' } } } } } }, origin: 'git@github.com:owner/repo.git' });
   const { flow, sources } = resolveConfig(at);
-  assert.deepEqual(flow.gates.routine, { review: 1, fixRounds: 3, recheck: 'never', spec: false, securityReview: false });
+  assert.deepEqual(flow.gates.medium, { review: 1, fixRounds: 3, recheck: 'never', spec: false, securityReview: false });
   assert.deepEqual(flow.gates.critical, { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true });
   assert.equal(flow.followUps, 4);
-  assert.deepEqual([sources['flow.gates.routine.fixRounds'], sources['flow.gates.routine.recheck'], sources['flow.followUps'], sources['flow.gates.routine.review']], ['user', 'local', 'user', 'default']);
+  assert.deepEqual([sources['flow.gates.medium.fixRounds'], sources['flow.gates.medium.recheck'], sources['flow.followUps'], sources['flow.gates.medium.review']], ['user', 'local', 'user', 'default']);
   assert.equal(sources['flow'], undefined);
-  assert.throws(() => resolveConfig(setup({ user: { flow: { gates: { routine: { fixRounds: 6 } } } } })), /flow\.gates\.routine\.fixRounds: must be a whole number from 0 to 5/);
-  assert.throws(() => resolveConfig(setup({ user: { flow: { gates: { routine: { recheck: 'often' } } } } })), /flow\.gates\.routine\.recheck: must be one of never, blocking, always/);
+  assert.throws(() => resolveConfig(setup({ user: { flow: { gates: { medium: { fixRounds: 6 } } } } })), /flow\.gates\.medium\.fixRounds: must be a whole number from 0 to 5/);
+  assert.throws(() => resolveConfig(setup({ user: { flow: { gates: { medium: { recheck: 'often' } } } } })), /flow\.gates\.medium\.recheck: must be one of never, blocking, always/);
 });
 
 void test('config: flow.default is builtin/implement unless the user or local config names another shipped template; a project config cannot', () => {
@@ -1406,10 +1406,10 @@ void test('config: flow batch config: off by default, set by the user, owner or 
   assert.equal(off.flow.batch.enabled, false);
   assert.equal(off.sources['flow.batch.enabled'], 'default');
   // A batch follows the flow.default of the layers, each class until a layer names its flow.
-  const shaped = resolveConfig(setup({ user: { flow: { default: 'builtin/shape', batch: { flow: { elevated: 'builtin/implement-review' } } } } }));
-  assert.deepEqual(shaped.flow.batch.flow, { routine: 'builtin/shape', elevated: 'builtin/implement-review' });
-  const mine = resolveConfig(setup({ user: { flow: { batch: { enabled: true, flow: 'builtin/shape', issues: 8, softFiles: 40 } }, repos: { 'owner/repo': { flow: { batch: { flow: { elevated: 'builtin/implement-review' }, hardFiles: 30 } } } } }, origin: 'git@github.com:owner/repo.git' }));
-  assert.deepEqual(mine.flow.batch, { enabled: true, flow: { routine: 'builtin/shape', elevated: 'builtin/implement-review' }, issues: 8, softFiles: 30, hardFiles: 30 });
+  const shaped = resolveConfig(setup({ user: { flow: { default: 'builtin/shape', batch: { flow: { high: 'builtin/implement-review' } } } } }));
+  assert.deepEqual(shaped.flow.batch.flow, { medium: 'builtin/shape', high: 'builtin/implement-review' });
+  const mine = resolveConfig(setup({ user: { flow: { batch: { enabled: true, flow: 'builtin/shape', issues: 8, softFiles: 40 } }, repos: { 'owner/repo': { flow: { batch: { flow: { high: 'builtin/implement-review' }, hardFiles: 30 } } } } }, origin: 'git@github.com:owner/repo.git' }));
+  assert.deepEqual(mine.flow.batch, { enabled: true, flow: { medium: 'builtin/shape', high: 'builtin/implement-review' }, issues: 8, softFiles: 30, hardFiles: 30 });
   assert.deepEqual([mine.sources['flow.batch.enabled'], mine.sources['flow.batch.flow'], mine.sources['flow.batch.hardFiles'], mine.sources['flow.batch.softFiles']], ['user', 'local', 'local', 'user']);
   assert.throws(() => resolveConfig(setup({ user: { flow: { batch: { issues: 1 } } } })), /flow\.batch\.issues: must be a whole number from 2 to 20/);
   assert.throws(() => resolveConfig(setup({ user: { flow: { batch: { softFiles: 90, hardFiles: 50 } } } })), /flow\.batch\.softFiles: must not be more than hardFiles/);
@@ -1477,8 +1477,8 @@ void test('config: recheckShare tighten only: a project config may lower flow.re
 });
 
 void test('config: project flow only tightens: against the layers before it, a looser gate or a higher follow-up cap refuses the file', () => {
-  const tighter = resolveConfig(setup({ project: { flow: { gates: { routine: { recheck: 'always', spec: true, securityReview: true }, critical: { fixRounds: 3 } }, followUps: 1 } } }));
-  assert.deepEqual([tighter.flow.gates.routine, tighter.flow.gates.critical.fixRounds, tighter.flow.followUps], [{ review: 1, fixRounds: 1, recheck: 'always', spec: true, securityReview: true }, 3, 1]);
+  const tighter = resolveConfig(setup({ project: { flow: { gates: { medium: { recheck: 'always', spec: true, securityReview: true }, critical: { fixRounds: 3 } }, followUps: 1 } } }));
+  assert.deepEqual([tighter.flow.gates.medium, tighter.flow.gates.critical.fixRounds, tighter.flow.followUps], [{ review: 1, fixRounds: 1, recheck: 'always', spec: true, securityReview: true }, 3, 1]);
   assert.equal(tighter.sources['flow.followUps'], 'project');
   // An equal value is no loosening.
   assert.equal(resolveConfig(setup({ user: { flow: { followUps: 1 } }, project: { flow: { followUps: 1 } } })).flow.followUps, 1);
@@ -1486,13 +1486,13 @@ void test('config: project flow only tightens: against the layers before it, a l
     [{ project: { flow: { followUps: 3 } } }, /cedarloom\.json: flow\.followUps: 3 is looser than 2 from the layers before it; a project config may only lower it/],
     [{ project: { flow: { gates: { critical: { recheck: 'blocking' } } } } }, /flow\.gates\.critical\.recheck: blocking is looser than always/],
     [{ project: { flow: { gates: { critical: { spec: false } } } } }, /flow\.gates\.critical\.spec: false is looser than true/],
-    [{ project: { flow: { gates: { routine: { review: 0 } } } } }, /flow\.gates\.routine\.review: 0 is looser than 1/],
+    [{ project: { flow: { gates: { medium: { review: 0 } } } } }, /flow\.gates\.medium\.review: 0 is looser than 1/],
     [{ project: { flow: { gates: { critical: { fixRounds: 1 } } } } }, /flow\.gates\.critical\.fixRounds: 1 is looser than 2 from the layers before it; a project config may only raise it/],
-    [{ project: { flow: { gates: { routine: { fixRounds: 2 } } } } }, /flow\.gates\.routine\.fixRounds: 2 differs from 1 from the layers before it: the fix rounds of routine and elevated work are the user's to set/],
-    [{ project: { flow: { gates: { routine: { fixRounds: 0 } } } } }, /flow\.gates\.routine\.fixRounds: 0 differs from 1/],
+    [{ project: { flow: { gates: { medium: { fixRounds: 2 } } } } }, /flow\.gates\.medium\.fixRounds: 2 differs from 1 from the layers before it: the fix rounds of low, medium and high work are the user's to set/],
+    [{ project: { flow: { gates: { medium: { fixRounds: 0 } } } } }, /flow\.gates\.medium\.fixRounds: 0 differs from 1/],
     // Against a user value stricter than the default.
     [{ user: { flow: { followUps: 1 } }, project: { flow: { followUps: 2 } } }, /flow\.followUps: 2 is looser than 1 from the layers before it/],
-    [{ user: { flow: { gates: { routine: { recheck: 'always' } } } }, project: { flow: { gates: { routine: { recheck: 'blocking' } } } } }, /flow\.gates\.routine\.recheck: blocking is looser than always/],
+    [{ user: { flow: { gates: { medium: { recheck: 'always' } } } }, project: { flow: { gates: { medium: { recheck: 'blocking' } } } } }, /flow\.gates\.medium\.recheck: blocking is looser than always/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), (e) => refusal(e).file === 'project' && message.test(refusal(e).message), JSON.stringify(files));
 });
 
@@ -1672,12 +1672,12 @@ void test('config: bench.retainTrials user only: the user config sets it, a proj
 });
 
 void test('levelAt: a check below critical asks where its action asks at the task\'s class, else keeps its level', () => {
-  assert.equal(levelAt('elevated', 'routine'), 'elevated');
-  assert.equal(levelAt('elevated', 'elevated'), 'always');
-  assert.equal(levelAt('critical', 'elevated'), 'critical');
+  assert.equal(levelAt('elevated', 'medium'), 'high');
+  assert.equal(levelAt('elevated', 'high'), 'always');
+  assert.equal(levelAt('critical', 'high'), 'critical');
   assert.equal(levelAt('critical', 'critical'), 'always');
   assert.equal(levelAt('never', 'critical'), 'never');
-  assert.equal(levelAt('always', 'routine'), 'always');
+  assert.equal(levelAt('always', 'medium'), 'always');
 });
 
 void test('resolveProviders warns on a refused user config and applies the default providers, and a refused project config still throws', () => {
