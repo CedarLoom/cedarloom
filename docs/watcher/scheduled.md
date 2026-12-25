@@ -1,6 +1,6 @@
 # Watcher: scheduled work
 
-This page states the work the [watcher](index.md) does on a clock rather than per pull request: the scheduled audits, the triage run (the [weekly analysis](../monitor.md#weekly-analysis) has its own section), the leftover runs, the security alert reads, the daily cleanup and the machine checks before each poll. The other watcher pages: [the overview](index.md), [start order and limits](start-order.md), [follow-ups and merges](follow-ups.md), [config](config.md).
+This page states the work the [watcher](index.md) does on a clock rather than per pull request: the scheduled audits, the triage run, the leftover runs, the security alert reads, the daily cleanup and the machine checks before each poll. The other watcher pages: [the overview](index.md), [start order and limits](start-order.md), [follow-ups and merges](follow-ups.md), [config](config.md).
 
 ## Maintain and backlog runs
 

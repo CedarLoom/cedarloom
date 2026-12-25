@@ -1,0 +1,483 @@
+{
+  "tasks": "same",
+  "judges": ["other"],
+  "files": [
+    {
+      "name": "20261202000000000",
+      "tasks": 3,
+      "setups": 2,
+      "tries": 6,
+      "planned": 6
+    },
+    {
+      "name": "file 1 of stdin",
+      "tasks": 3,
+      "setups": 2,
+      "tries": 6,
+      "planned": 6
+    }
+  ],
+  "setups": [
+    {
+      "setup": "file 1, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+      "file": 1,
+      "name": "claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345"
+    },
+    {
+      "setup": "file 1, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+      "file": 1,
+      "name": "claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345"
+    },
+    {
+      "setup": "file 2, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+      "file": 2,
+      "name": "claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345"
+    },
+    {
+      "setup": "file 2, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+      "file": 2,
+      "name": "claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345"
+    }
+  ],
+  "parts": [
+    {
+      "by": "all",
+      "name": "all",
+      "setups": [
+        {
+          "setup": "file 1, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+          "tasks": 3,
+          "tries": 3,
+          "solved": 3,
+          "uncounted": 0
+        },
+        {
+          "setup": "file 1, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+          "tasks": 3,
+          "tries": 3,
+          "solved": 2,
+          "uncounted": 0
+        },
+        {
+          "setup": "file 2, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+          "tasks": 3,
+          "tries": 3,
+          "solved": 3,
+          "uncounted": 0
+        },
+        {
+          "setup": "file 2, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+          "tasks": 3,
+          "tries": 3,
+          "solved": 2,
+          "uncounted": 0
+        }
+      ],
+      "groups": [
+        {
+          "group": "quality",
+          "key": "score"
+        },
+        {
+          "group": "reliability",
+          "key": "solvedEveryTry"
+        },
+        {
+          "group": "time",
+          "key": "time"
+        },
+        {
+          "group": "cost",
+          "key": "usdPerSolved"
+        }
+      ],
+      "measures": [
+        {
+          "key": "solved",
+          "group": "quality",
+          "unit": "share",
+          "better": "high",
+          "setups": [
+            {
+              "setup": "file 1, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 1,
+              "low": 1,
+              "high": 1
+            },
+            {
+              "setup": "file 1, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0.6666666666666666,
+              "low": 0,
+              "high": 1
+            },
+            {
+              "setup": "file 2, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 1,
+              "low": 1,
+              "high": 1
+            },
+            {
+              "setup": "file 2, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0.6666666666666666,
+              "low": 0,
+              "high": 1
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "score",
+          "group": "quality",
+          "unit": "score",
+          "better": "high",
+          "setups": [
+            {
+              "setup": "file 1, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0.6999999999999998,
+              "low": 0.6999999999999995,
+              "high": 0.7000000000000002
+            },
+            {
+              "setup": "file 1, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0.4666666666666666,
+              "low": 0,
+              "high": 1
+            },
+            {
+              "setup": "file 2, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0.6999999999999998,
+              "low": 0.6999999999999995,
+              "high": 0.7000000000000002
+            },
+            {
+              "setup": "file 2, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0.4666666666666666,
+              "low": 0,
+              "high": 1
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "solvedEveryTry",
+          "group": "reliability",
+          "unit": "share",
+          "better": "high",
+          "setups": [
+            {
+              "setup": "file 1, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 1,
+              "low": 1,
+              "high": 1
+            },
+            {
+              "setup": "file 1, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0.6666666666666666,
+              "low": 0,
+              "high": 1
+            },
+            {
+              "setup": "file 2, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 1,
+              "low": 1,
+              "high": 1
+            },
+            {
+              "setup": "file 2, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0.6666666666666666,
+              "low": 0,
+              "high": 1
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "crashed",
+          "group": "reliability",
+          "unit": "share",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "file 1, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "file 1, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "file 2, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "file 2, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "timedOut",
+          "group": "reliability",
+          "unit": "share",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "file 1, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "file 1, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "file 2, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "file 2, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "capped",
+          "group": "reliability",
+          "unit": "share",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "file 1, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "file 1, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "file 2, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "file 2, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "time",
+          "group": "time",
+          "unit": "ms",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "file 1, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 120000,
+              "low": 0,
+              "high": 269060.2924993776
+            },
+            {
+              "setup": "file 1, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 100000,
+              "low": 0,
+              "high": 224216.91041614796
+            },
+            {
+              "setup": "file 2, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 120000,
+              "low": 0,
+              "high": 269060.2924993776
+            },
+            {
+              "setup": "file 2, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 100000,
+              "low": 0,
+              "high": 224216.91041614796
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "medianTime",
+          "group": "time",
+          "unit": "ms",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "file 1, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 120000,
+              "low": null,
+              "high": null
+            },
+            {
+              "setup": "file 1, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 100000,
+              "low": null,
+              "high": null
+            },
+            {
+              "setup": "file 2, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 120000,
+              "low": null,
+              "high": null
+            },
+            {
+              "setup": "file 2, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 100000,
+              "low": null,
+              "high": null
+            }
+          ],
+          "best": null,
+          "verdict": null,
+          "more": null
+        },
+        {
+          "key": "slowestTenth",
+          "group": "time",
+          "unit": "ms",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "file 1, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 180000,
+              "low": null,
+              "high": null
+            },
+            {
+              "setup": "file 1, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 150000,
+              "low": null,
+              "high": null
+            },
+            {
+              "setup": "file 2, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 180000,
+              "low": null,
+              "high": null
+            },
+            {
+              "setup": "file 2, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 150000,
+              "low": null,
+              "high": null
+            }
+          ],
+          "best": null,
+          "verdict": null,
+          "more": null
+        },
+        {
+          "key": "tokensPerSolved",
+          "group": "cost",
+          "unit": "tokens",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "file 1, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 1000,
+              "low": 1000,
+              "high": 1000
+            },
+            {
+              "setup": "file 1, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 1500,
+              "low": 0,
+              "high": 4727.25
+            },
+            {
+              "setup": "file 2, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 1000,
+              "low": 1000,
+              "high": 1000
+            },
+            {
+              "setup": "file 2, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 1500,
+              "low": 0,
+              "high": 4727.25
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "usdPerSolved",
+          "group": "cost",
+          "unit": "usd",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "file 1, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0.4000000000000001,
+              "low": 0,
+              "high": 0.8968676416645922
+            },
+            {
+              "setup": "file 1, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0.6000000000000001,
+              "low": 0,
+              "high": 2.5718823215394986
+            },
+            {
+              "setup": "file 2, setup 1, claude/opus/high/full [claude-opus-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0.4000000000000001,
+              "low": 0,
+              "high": 0.8968676416645922
+            },
+            {
+              "setup": "file 2, setup 2, claude/sonnet/high/full [claude-sonnet-5-6], CedarLoom 1.4.0, agent 2.1.345",
+              "value": 0.6000000000000001,
+              "low": 0,
+              "high": 2.5718823215394986
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        }
+      ]
+    }
+  ]
+}
