@@ -186,6 +186,7 @@ export const namesOwnerFile = (text: string, calls: string[][], redirects: strin
 function names(text: string, calls: string[][], redirects: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys, owned: Owned): boolean {
   const { files, folders } = owned;
   const owner = identity(files, folders, keys);
+  const touches = (path: string) => owner.is(path) || owner.holds(path);
   const start = resolve(home(env), expand(cwd, env));
   if (owner.is(start) || spells(text, calls, start, env, owned)) return true;
   return readings(text, calls, redirects, start, env, () => above([...files, ...folders])).some((reading) => {
@@ -193,10 +194,65 @@ function names(text: string, calls: string[][], redirects: string[], cwd: string
     const named = (word: string, call: string[]) => !reading.lost || /[./]/.test(word) || CHANGES.has(program(call[0] ?? '')) || (program(call[0] ?? '') === 'find' && call.some((w) => /^-(?:delete|exec|ok)/.test(w)));
     const words = new Set([...reading.calls, reading.targets].flatMap((call) => call.flatMap((w) => { const word = shown(w); return [word, word.slice(word.indexOf('=') + 1), ...attached(word)].filter((one) => named(one, call)); })));
     return [...words].some((word) => { const path = expand(word, env); return path !== '' && reading.folders.some((folder) => owner.is(from(folder, path))); })
-      || reading.calls.some((call) => { const { gone, made } = places(call, reading.folders, env); return [...gone, ...made].some((path) => owner.is(path) || owner.holds(path)); });
+      || reading.calls.some((call) => { const { gone, made } = places(call, reading.folders, env); return [...gone, ...made].some(touches); })
+      || swept(text, reading, env, [...files, ...folders]).some(touches);
   });
 }
 const CHANGES = new Set(['chmod', 'chown', 'chgrp']);
+// The folders a cd to a path leads to from each of at.
+const led = (to: string | null, at: string[]) => (to === null ? [] : [...new Set(at.flatMap((folder) => [resolve(folder, to), from(folder, to)]).filter(isFolder).map(whole))]);
+// Where each call of a reading stands: in the folder the last cd before it leads to, or in any of the reading's folders where the text holds
+// more than plain commands or a cd that may not run (a || cd b, a && cd b; c). calls holds the commands once for each shell they are read as.
+function standing(text: string, { calls, folders, starts }: Reading, env: NodeJS.ProcessEnv): string[][] {
+  const rest = text.replace(/\\.|'[^']*'|"[^"$`]*"|\{\}|\|\|\s*(?:exit|return)\b/gs, ' ');
+  const moves = calls.filter((call) => cdTarget(call, env) !== null).length, seen = rest.match(/(?:^|[;\n]|&&)\s*cd(?=\s)/g)?.length ?? 0;
+  const size = calls.length * seen / moves;
+  if (!size || !Number.isInteger(size) || BACK.test(rest) || /[()`{}]|<<|(?<![&>])&(?![&>])|\b(?:then|else|do|case)\b|\bcd\b[^;\n&]*\||\|\s*\n\s*cd\b|&&\s*cd\b[^;\n]*[;\n]/.test(rest)
+    || calls.some((call, i) => call.join('\n') !== calls[i % size]!.join('\n'))) return calls.map(() => folders);
+  let at = starts;
+  const stands = calls.slice(0, size).map((call) => {
+    const to = led(cdTarget(call, env), at);
+    return to.length ? at = to : at;
+  });
+  return calls.map((_, i) => stands[i % size]!);
+}
+// The folders the find calls of a reading remove files below, by -delete or an -exec of a program that does more than read, whatever else
+// they ask of a file. One is left out where each path of owned below it fits a `! -path '...*'` of a -delete without -o or brackets; an
+// -exec may remove a folder whole, and -prune has no effect on -delete. Where the guard cannot tell the folder, a . counts only after a cd.
+// SWEEPS: the most folders the finds of a command may start in, each counted once for each shell the command is read as.
+const SWEEPS = 1000;
+function swept(text: string, reading: Reading, env: NodeJS.ProcessEnv, owned: string[]): string[] {
+  const finds = reading.calls.flatMap(([name = '', ...args], call) => {
+    if (program(name) !== 'find') return [];
+    const words = args.map((w) => expand(shown(w), env));
+    const runs = words.some((w, i) => /^-(?:exec|ok)(?:dir)?$/.test(w) && !reads(words.slice(i + 1))), acts = words.indexOf('-delete');
+    if (!runs && acts < 0) return [];
+    if (words.includes('-files0-from')) throw new Error('its find reads the folders it removes files below from a file');
+    // Its options stand before the folders, on macOS a folder also as the value of -f.
+    const test = words.findIndex((w) => /^(?:-(?!-$|[EHLPXdsx]*f(?:$|[./])|[EHLPXdsx]+$|D$|O\d?$)|[(!])/.test(w));
+    const before = words.slice(0, test < 0 ? undefined : test), joined = words.some((w) => /^(?:-o|-or|,|[()])$/.test(w)), not = (w = '') => /^(?:!|-not)$/.test(w);
+    // With -L, -type l finds only links that lead nowhere.
+    if ((words.includes('-follow') || before.some((w) => /^-[EHPXdsx]*L/.test(w))) && (joined || words.some((w) => not(w)) || !words.some((w, i) => w === '-type' && words[i + 1] === 'l'))) throw new Error('its find follows links to the files it removes');
+    const starts = before.flatMap((w) => (w.startsWith('-') ? /^-[EHLPXdsx]*f([./].*)$/.exec(w)?.[1] ?? [] : w));
+    // The pattern as written: a ~ or $NAME still in it was quoted, and find reads it as those characters.
+    const left = runs || joined ? [] : words.slice(0, acts).flatMap((w, i) => (w === '-path' && not(words[i - 1]) && !not(words[i - 2]) && /^[^[\\?$`~]*\*$/.test(shown(args[i + 1] ?? '')) ? [shown(args[i + 1]!).split(/\*+/)] : []));
+    return (starts.length ? starts : ['.']).map((start) => ({ call, start, left }));
+  });
+  if (!finds.length) return [];
+  if (finds.length > SWEEPS) throw new Error('its find calls remove files below too many folders');
+  const moved = reading.lost ? new Set([...new Set(reading.calls.map((call) => cdTarget(call, env)))].flatMap((to) => led(to, reading.folders))) : null;
+  const stands = standing(text, reading, env), paths = [...new Set(owned.flatMap((path) => [path, whole(path)]))];
+  return finds.flatMap(({ call, start, left }) => stands[call]!.filter((folder) => !moved || moved.has(folder) || !/^(?:\.\/*)+$/.test(start)).map((folder) => from(folder, start)).filter((path) => {
+    const real = left.length ? whole(path) : '', inside = real && paths.flatMap((one) => below(one, real) ?? []);
+    return !inside || !inside.length ||!inside.every((rel) => left.some((parts) => fits(`${start.replace(/\/+$/, '')}/${rel}`, parts)));
+  }));
+}
+// Whether a path fits a pattern that ends in *, given as the parts between its *, each of which stands for any characters, a / too.
+function fits(path: string, [first = '', ...parts]: string[]): boolean {
+  let at = path.startsWith(first) ? first.length : -1;
+  for (const part of parts) if (at >= 0) at = path.indexOf(part, at) < 0 ? -1 : path.indexOf(part, at) + part.length;
+  return at >= 0;
+}
 
 // The folder a cd or pushd call or an option names, or null for another program's call.
 export const cdTarget = ([name = '', ...args]: string[], env: NodeJS.ProcessEnv): string | null => {
@@ -230,12 +286,13 @@ export const above = (paths: string[]) => [...new Set(paths.flatMap((path) => [p
 const down = (word: string) => word.replace(/^((?:-{0,2}[\w-]+=)?)(?:~[-+]\d*|~\d+|\$(?:OLD)?PWD|\$\{(?:OLD)?PWD[^}]*\}|\$\(\s*pwd\b[^()]*\)|`\s*pwd\b[^`]*`)(?=\/|$)/, '$1.').replace(/^((?:-{0,2}[\w-]+=)?|-\w{1,16})((?:[^=]*\/)?\.\.(?:\/[^]*)?)$/, (all, head: string, path: string) => (/^[/~$]/.test(path) ? all : head + (normalize(path).replace(/^(?:\.\.(?:\/|$))+/, '') || '.')));
 /** How to read a command's relative words: from the session's folder and, where the guard cannot tell the folder the command starts in
  * (lost), from each of others, the folders above what it guards. As it may start beside or below one of them too, a word counts there
- * without the ../ it starts with. */
-export function readings(command: string, calls: string[][], targets: string[], start: string, env: NodeJS.ProcessEnv, others: () => string[]) {
-  const near = { calls, targets, folders: commandFolders(calls, start, env), lost: false };
+ * without the ../ it starts with. starts: the folders the command may start in. */
+type Reading = { calls: string[][]; targets: string[]; folders: string[]; starts: string[]; lost: boolean };
+export function readings(command: string, calls: string[][], targets: string[], start: string, env: NodeJS.ProcessEnv, others: () => string[]): Reading[] {
+  const near = { calls, targets, folders: commandFolders(calls, start, env), starts: [start], lost: false };
   if (!lostFolder(command, env)) return [near];
-  const lower = calls.map((call) => call.map((word) => down(shown(word))));
-  return [near, { calls: lower, targets: targets.map((word) => down(shown(word))), folders: commandFolders(lower, start, env, others()), lost: true }];
+  const lower = calls.map((call) => call.map((word) => down(shown(word)))), starts = others();
+  return [near, { calls: lower, targets: targets.map((word) => down(shown(word))), folders: commandFolders(lower, start, env, starts), starts, lost: true }];
 }
 // The folder a command starts in, or the others it may start in, and each folder its cd calls and options lead to from there.
 export function commandFolders(calls: string[][], start: string, env: NodeJS.ProcessEnv, others?: string[]): string[] {
