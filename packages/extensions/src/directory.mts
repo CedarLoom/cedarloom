@@ -1,7 +1,7 @@
 // The CedarLoom Directory's published ratings.
 import { isObject } from '@cedarloom/contracts/schema';
 
-export const GITHUB_REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+const GITHUB_REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // The CedarLoom Directory's published data: its index, and one record per item the caller matches, kept in memory for the
 // one command. Only these public files are requested: nothing local leaves the machine.
 const DIRECTORY = 'https://cedarloom.github.io/directory/data/v1/';

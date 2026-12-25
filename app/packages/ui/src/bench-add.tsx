@@ -110,6 +110,37 @@ const AddForm = ({ client, issue, listed, add, busy }: Form): ReactNode => {
   );
 };
 
+// The suites of the user and of the clone of the issue's repository, whose suite folder the project scope is, and the request
+// that adds the task. Both reads are anew each time the form opens, so a suite the add made shows.
+const useAdd = (client: Api, issue: string, open: boolean) => {
+  const adding = useRequest(
+    async (body: { suite: string; scope: BenchScope }) =>
+      accepted(await client.POST('/api/bench/add', { body: { issue, ...body } })).output,
+  );
+  const repo = issue.slice(0, issue.indexOf('#'));
+  const suites = useAnswer(
+    ['bench-suites', repo],
+    open ? () => client.GET('/api/bench/suites', { params: { query: { repo } } }) : null,
+  );
+  return { adding, suites };
+};
+
+type Adding = ReturnType<typeof useAdd> & { client: Api; issue: string; done: () => void };
+
+const SuiteForm = ({ client, issue, adding, suites, done }: Adding): ReactNode => (
+  <Shown {...suites}>
+    {(listed) => (
+      <AddForm
+        client={client}
+        issue={issue}
+        listed={listed}
+        add={(suite, scope) => void adding.send({ suite, scope }).then((added) => added && done())}
+        busy={adding.sending}
+      />
+    )}
+  </Shown>
+);
+
 /**
  * Add to bench opens a form: a suite of `cedarloom bench list --json` or a new one, `default` first, its scope, and why the
  * task is a candidate there, from `cedarloom bench add --dry-run --json`. Add runs `cedarloom bench add` with that suite and
@@ -117,39 +148,26 @@ const AddForm = ({ client, issue, listed, add, busy }: Form): ReactNode => {
  */
 export const AddToBench = ({ client, issue }: { client: Api; issue: string }): ReactNode => {
   const [open, setOpen] = useState(false);
-  const adding = useRequest(
-    async (body: { suite: string; scope: BenchScope }) =>
-      accepted(await client.POST('/api/bench/add', { body: { issue, ...body } })).output,
-  );
-  // The suites of the user and of the clone of the issue's repository, whose suite folder the project scope is.
-  const repo = issue.slice(0, issue.indexOf('#'));
-  const suites = useAnswer(
-    ['bench-suites', repo],
-    open ? () => client.GET('/api/bench/suites', { params: { query: { repo } } }) : null,
-  );
-  // The suites and the candidate are read anew each time the form opens, so a suite the add made shows.
-  const add = async (suite: string, scope: BenchScope): Promise<void> => {
-    if (await adding.send({ suite, scope })) setOpen(false);
-  };
+  const add = useAdd(client, issue, open);
   return (
     <Stack gap="xs" align="flex-start">
       <Button variant="default" aria-expanded={open} onClick={() => setOpen(!open)}>
         {text('ui.bench.add')}
       </Button>
-      {open && (
-        <Shown {...suites}>
-          {(listed) => (
-            <AddForm
-              client={client}
-              issue={issue}
-              listed={listed}
-              add={(suite, scope) => void add(suite, scope)}
-              busy={adding.sending}
-            />
-          )}
-        </Shown>
-      )}
-      <SentAnswer shown={adding.data} failed={adding.error} focus={!open} />
+      {open && <SuiteForm client={client} issue={issue} {...add} done={() => setOpen(false)} />}
+      <SentAnswer shown={add.adding.data} failed={add.adding.error} focus={!open} />
+    </Stack>
+  );
+};
+
+/** The form of Add to bench as a dialog holds it, open at once and gone once the task is added. */
+export const AddToBenchForm = ({ client, issue }: { client: Api; issue: string }): ReactNode => {
+  const add = useAdd(client, issue, true);
+  const added = add.adding.data !== undefined;
+  return (
+    <Stack gap="xs">
+      {!added && <SuiteForm client={client} issue={issue} {...add} done={() => undefined} />}
+      <SentAnswer shown={add.adding.data} failed={add.adding.error} focus={added} />
     </Stack>
   );
 };

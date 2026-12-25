@@ -101,7 +101,7 @@ test('terminal provider: start launches the script through the prefix, claude ge
   const start = ['start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]', '--plugins', JSON.stringify([extPlugin])];
   const unloaded = spawnSync(process.execPath, [SCRIPT, ...start], { env: { ...provider.env, FAKE_CHECKED: unmet('cedarloom@cedarloom') }, encoding: 'utf8' });
   assert.equal(unloaded.status, 3);
-  assert.match(unloaded.stderr, /refused start: Claude Code would run the worker without CedarLoom: Dependency "cedarloom-skills@cedarloom-skills" is disabled/);
+  assert.match(unloaded.stderr, /refused start: Claude Code would run the worker without CedarLoom: Dependency "cedarloom-skills@cedarloom" is disabled/);
   assert.deepEqual([worktrees(), existsSync(join(root, 'args'))], [1, false]);
 
   const { job, worktree } = provider(...start).out;
@@ -118,7 +118,7 @@ test('terminal provider: start launches the script through the prefix, claude ge
   const { hooks, permissions, enabledPlugins } = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'));
   // The plain worker's deny rules and plugin allowlist come with the hooks.
   assert.ok(permissions.deny.includes('Bash(git stash:*)'));
-  assert.deepEqual(enabledPlugins, { 'other@x': false, 'cedarloom@cedarloom': true, 'cedarloom-skills@cedarloom-skills': true });
+  assert.deepEqual(enabledPlugins, { 'other@x': false, 'cedarloom@cedarloom': true, 'cedarloom-skills@cedarloom': true });
   const hook = (event: string, input: string) => assert.equal(spawnSync('/bin/sh', ['-c', hooks[event][0].hooks[0].command], { input, encoding: 'utf8' }).status, 0);
   hook('Notification', JSON.stringify({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' }));
   // The notification's text is the worker's: the watcher posts the reason, so it never carries that text.

@@ -456,6 +456,19 @@
         }
       ]
     ],
+    "ui.bench.changed": ["Seit dem letzten Lauf geändert: ", ["list"], "."],
+    "ui.bench.changed.part": [
+      [
+        "part",
+        "select",
+        {
+          "model": ["neues Modell ", ["model"]],
+          "models": ["Ihre Modelle"],
+          "flow": ["Ihr Flow"],
+          "other": ["Ihre Regeln"]
+        }
+      ]
+    ],
     "ui.bench.chart": [["y"], " gegen ", ["x"], " je Setup, mit wahrscheinlichen Bereichen"],
     "ui.bench.check": [
       [
@@ -529,7 +542,9 @@
       ["folder"],
       "."
     ],
-    "ui.bench.empty": ["Noch keine Bench-Läufe. Dieser Befehl startet eine Suite:"],
+    "ui.bench.empty": [
+      "Noch keine Bench-Läufe. Ein Lauf zeigt, welches Setup Ihre Aufgaben am besten, günstigsten und schnellsten löst."
+    ],
     "ui.bench.extra": [
       [
         "part",
@@ -562,6 +577,7 @@
           "checks": ["Bestandene Prüfungen"],
           "time": ["Zeit"],
           "tokens": ["Tokens"],
+          "runs": ["Versuche"],
           "other": ["Geänderte Dateien"]
         }
       ]
@@ -665,6 +681,14 @@
     "ui.bench.name-rule": [
       "Ein Suite-Name beginnt mit einem Buchstaben oder einer Ziffer und enthält nur Buchstaben, Ziffern, - und _, höchstens 64."
     ],
+    "ui.bench.named": [
+      [
+        "as",
+        "select",
+        { "best": ["Bestes"], "cheapest": ["Günstigstes, das so gut ist"], "other": ["Schnellstes, das so gut ist"] }
+      ]
+    ],
+    "ui.bench.named.by": [["measure"], ": ", ["value"], ["clear", "select", { "true": [], "other": [", zu knapp"] }]],
     "ui.bench.new-name": ["Name der neuen Suite"],
     "ui.bench.new-suite": ["Neue Suite"],
     "ui.bench.no-findings": [
@@ -680,120 +704,6 @@
     "ui.bench.open-cell": [["task"], " mit ", ["setup"], ": ", ["score"], ", ", ["solved"]],
     "ui.bench.path": ["Wo Sie sind"],
     "ui.bench.picked": ["Nur die Versuche von ", ["task"], " mit ", ["setup"], "."],
-    "ui.bench.promote.about": [
-      "Je Risikoklasse der zurückgehaltenen Läufe der Suite: die Lösungsrate jeder Konfiguration mit ihrem 95-%-Intervall sowie Tokens und Minuten je gelöster Aufgabe. Gewählt wird die günstigste Konfiguration, die so gut ist wie die beste: bei mindestens 6 gemeinsamen Aufgaben reichen das 95-%-Intervall ihrer Differenz und ihr Mittelwert abzüglich 3 durch die Aufgabenzahl jeweils höchstens ",
-      ["margin"],
-      " unter 0."
-    ],
-    "ui.bench.promote.applied": ["Die Modelle für ", ["risk"], " in Ihrer Benutzerkonfiguration gesetzt."],
-    "ui.bench.promote.apply": [
-      [
-        "part",
-        "select",
-        { "label": ["Übernehmen"], "prompt": ["In Ihrer Benutzerkonfiguration setzen?"], "other": ["Setzen"] }
-      ]
-    ],
-    "ui.bench.promote.change": [["key"], ": ", ["current"], " wird zu ", ["suggested"]],
-    "ui.bench.promote.column": [
-      [
-        "column",
-        "select",
-        {
-          "configuration": ["Konfiguration"],
-          "solved": ["Gelöst"],
-          "rate": ["Lösungsrate"],
-          "tokens": ["Tokens je gelöster Aufgabe"],
-          "minutes": ["Minuten je gelöster Aufgabe"],
-          "rounds": ["Korrekturrunden je Lauf"],
-          "other": ["Urteil"]
-        }
-      ]
-    ],
-    "ui.bench.promote.empty": ["Diese Suite hat noch keine zurückgehaltenen Läufe zum Vergleichen."],
-    "ui.bench.promote.held": [
-      "Keine Änderung an ",
-      ["key"],
-      ": ",
-      [
-        "reason",
-        "select",
-        {
-          "variant": [
-            "die Wahl ist keine volle Konfiguration des installierten Plugins mit Ihren Einstellungen, ihre Modelle allein wurden also nicht gemessen."
-          ],
-          "flow": ["die Wahl lief als Flow, ihre Modelle wurden also nur in diesem Flow gemessen."],
-          "layer": [
-            "eine Owner-, lokale oder Projektkonfiguration setzt es, was eine Änderung der Benutzerkonfiguration nicht überschreibt."
-          ],
-          "flat": [
-            "Ihre Benutzerkonfiguration setzt es als eine Liste für jede Risikoklasse. Setzen Sie es je Klasse, um diese Änderung zu übernehmen."
-          ],
-          "effort": [
-            "die Wahl lief ohne Aufwandsstufe, die ein Claude- oder Codex-Kandidat braucht. Lassen Sie sie mit einer laufen."
-          ],
-          "sized": [
-            "der Build hat Kandidaten für Tickets einer Größe, die eine Änderung verwerfen oder mit dem Prüfer ungemessen paaren würde. Setzen Sie ihn von Hand."
-          ],
-          "other": ["Build-Modell und Reviewer wurden zusammen gemessen, und der andere von beiden ist gesperrt."]
-        }
-      ]
-    ],
-    "ui.bench.promote.pick": [
-      [
-        "part",
-        "select",
-        {
-          "none": ["Keine Konfiguration hat eine Aufgabe gelöst."],
-          "decided": ["Wahl: ", ["pick"]],
-          "alone": [
-            "Offen: ",
-            ["pick"],
-            " ist die einzige gelaufene Konfiguration. Lassen Sie eine weitere laufen, um zu vergleichen."
-          ],
-          "tasks": ["Offen: ", ["pick"], " lief auf weniger als 6 Aufgaben. Mehr Aufgaben entscheiden das."],
-          "more": [
-            "Offen: eine günstigere Konfiguration kann so gut sein wie ",
-            ["pick"],
-            ". Nur mehr Aufgaben entscheiden das."
-          ],
-          "other": [
-            "Offen: eine günstigere Konfiguration kann so gut sein wie ",
-            ["pick"],
-            ". Mindestens k = ",
-            ["k"],
-            " Läufe je Aufgabe entscheiden das."
-          ]
-        }
-      ]
-    ],
-    "ui.bench.promote.rate": [["rate"], " (", ["low"], " bis ", ["high"], ")"],
-    "ui.bench.promote.risk": [
-      [
-        "risk",
-        "select",
-        {
-          "low": ["Niedrig"],
-          "medium": ["Mittel"],
-          "high": ["Hoch"],
-          "critical": ["Kritisch"],
-          "other": ["Ohne Risikoklasse"]
-        }
-      ]
-    ],
-    "ui.bench.promote.solved": [
-      ["solved"],
-      " von ",
-      ["runs"],
-      " Läufen auf ",
-      ["tasks", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }]
-    ],
-    "ui.bench.promote.verdict": [
-      [
-        "verdict",
-        "select",
-        { "best": ["Beste"], "worse": ["Schlechter"], "undecided": ["Offen"], "other": ["Gleich gut"] }
-      ]
-    ],
     "ui.bench.range": [["low"], " bis ", ["high"]],
     "ui.bench.reason": ["Warum sie in Frage kommt: ", ["reason"], "."],
     "ui.bench.result": [
@@ -811,101 +721,21 @@
         }
       ]
     ],
-    "ui.bench.run-in": ["Repository: ", ["repo"], ". Lauf ", ["run"], "."],
-    "ui.bench.run-name": [["bench"], ", ", ["started"]],
-    "ui.bench.run.about": ["Führt cedarloom bench run im Klon des Repositorys aus."],
-    "ui.bench.run.all-tasks": ["Jede Aufgabe des Dev-Splits"],
-    "ui.bench.run.configs": ["Auszuführende Konfigurationen"],
-    "ui.bench.run.configs-hint": ["agent:model oder agent:model:effort, jeweils mit Enter"],
-    "ui.bench.run.configs-rule": ["Geben Sie mindestens eine an, jede als agent:model oder agent:model:effort."],
-    "ui.bench.run.effort": ["Aufwand"],
-    "ui.bench.run.effort-kept": [
-      "Jeder angehakte Aufwand läuft auf jedem Agenten, der ihn nimmt; ohne Haken behält jede Konfiguration ihren eigenen."
-    ],
-    "ui.bench.run.estimate": [
-      "Etwa ",
-      ["tokens"],
-      " Tokens nach früheren Läufen",
+    "ui.bench.risk": [
       [
-        "unestimated",
-        "plural",
-        {
-          "0": [],
-          "one": [", ", "#", " Konfiguration ohne einen"],
-          "other": [", ", "#", " Konfigurationen ohne einen"]
-        }
-      ],
-      "."
-    ],
-    "ui.bench.run.flow": ["Flow"],
-    "ui.bench.run.grade": ["Stufe"],
-    "ui.bench.run.grade-option": [
-      ["grade", "select", { "fast": ["Schnell"], "standard": ["Standard"], "other": ["Spitze"] }]
-    ],
-    "ui.bench.run.k": ["Läufe je Aufgabe und Konfiguration (k)"],
-    "ui.bench.run.k-default": ["Wie bench.k ihn setzt"],
-    "ui.bench.run.mode": ["Modus"],
-    "ui.bench.run.mode-about": [
-      [
-        "mode",
+        "risk",
         "select",
         {
-          "suite": ["Eine Konfiguration, die einen Flow nennt, läuft als Flow-Lauf; die übrigen als Wiederholung."],
-          "replay": ["Jede Konfiguration bearbeitet die Aufgabe in einer Worker-Sitzung."],
-          "other": [
-            "Jede Konfiguration durchläuft die Schritte des Flows (Bau, Review, Korrekturrunden) in ihrem eigenen Klon der Basis der Aufgabe."
-          ]
+          "low": ["Niedrig"],
+          "medium": ["Mittel"],
+          "high": ["Hoch"],
+          "critical": ["Kritisch"],
+          "other": ["Keine Risikoklasse"]
         }
       ]
     ],
-    "ui.bench.run.mode-option": [
-      ["mode", "select", { "suite": ["Wie die Suite ihn setzt"], "replay": ["Wiederholung"], "other": ["Flow-Lauf"] }]
-    ],
-    "ui.bench.run.no-clone": [
-      "Kein beobachtetes Repository hat hier einen Klon. Ein Bench-Lauf startet jede Aufgabe in einem neuen Klon davon."
-    ],
-    "ui.bench.run.no-estimate": ["Noch keine Token-Schätzung: keine Konfiguration lief diese Suite zuvor."],
-    "ui.bench.run.no-suite": [
-      "Noch keine Suite. Fügen Sie eine Aufgabe auf der Seite einer Aufgabe hinzu, oder führen Sie cedarloom bench init im Klon aus."
-    ],
-    "ui.bench.run.plan": [
-      ["runs", "plural", { "one": ["#", " Lauf"], "other": ["#", " Läufe"] }],
-      ": ",
-      ["tasks", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }],
-      " × ",
-      ["configurations", "plural", { "one": ["#", " Konfiguration"], "other": ["#", " Konfigurationen"] }],
-      " × ",
-      ["k"],
-      ". Jeder Lauf verbraucht Nutzung."
-    ],
-    "ui.bench.run.planning": ["Die Läufe werden geplant…"],
-    "ui.bench.run.repo": ["Repository"],
-    "ui.bench.run.review": ["Reviewer"],
-    "ui.bench.run.review-hint": ["agent:model oder agent:model:effort; leer behält jede Konfiguration ihren eigenen"],
-    "ui.bench.run.review-rule": ["Schreiben Sie ihn als agent:model oder agent:model:effort."],
-    "ui.bench.run.running": [
-      "Die Suite ",
-      ["suite"],
-      " läuft seit ",
-      ["started"],
-      ". Starten ist wieder möglich, sobald sie endet."
-    ],
-    "ui.bench.run.source": ["Konfigurationen"],
-    "ui.bench.run.source-option": [
-      ["source", "select", { "suite": ["Die der Suite"], "grade": ["Eine Stufe je Agent"], "other": ["Hier gewählt"] }]
-    ],
-    "ui.bench.run.start": ["Lauf starten"],
-    "ui.bench.run.started": ["Der Bench-Lauf ist gestartet. Er erscheint in der Liste oben."],
-    "ui.bench.run.stopped": [
-      "Der letzte Lauf der Suite ",
-      ["suite"],
-      ", gestartet ",
-      ["started"],
-      ", endete vorzeitig: ",
-      ["error"]
-    ],
-    "ui.bench.run.suite-configs": ["Konfigurationen der Suite"],
-    "ui.bench.run.tasks": ["Aufgaben"],
+    "ui.bench.run-in": ["Repository: ", ["repo"], ". Lauf ", ["run"], "."],
+    "ui.bench.run-name": [["bench"], ", ", ["started"]],
     "ui.bench.save": ["Als Datei speichern"],
     "ui.bench.save.about": [
       [
@@ -942,16 +772,109 @@
           "compare": ["Läufe und Dateien vergleichen"],
           "setups": ["Die Setups im Vergleich"],
           "chart": ["Punktzahl gegen Kosten, Tokens oder Zeit"],
-          "spend": ["Kosten je Modell"],
-          "run": ["Bench-Lauf starten"],
-          "other": ["Günstigste Konfiguration, so gut wie die beste"]
+          "other": ["Kosten je Modell"]
         }
       ]
     ],
+    "ui.bench.setup.add": ["Setup hinzufügen"],
+    "ui.bench.setup.add-today": ["Heutiges Setup hinzufügen"],
+    "ui.bench.setup.cap": ["Token-Limit je Versuch"],
+    "ui.bench.setup.checker": ["Ein anderes Modell prüft die Korrekturen"],
+    "ui.bench.setup.flow": ["Flow"],
+    "ui.bench.setup.no-flow": ["Eine Sitzung, ohne Flow"],
+    "ui.bench.setup.number": ["Setup ", ["number"]],
+    "ui.bench.setup.other": ["Weitere Einstellungen"],
+    "ui.bench.setup.other-about": ["Was leer oder aus bleibt, gilt wie in Ihren Einstellungen."],
+    "ui.bench.setup.reviewer": ["Anderer Reviewer"],
+    "ui.bench.setup.rounds": ["Korrekturrunden nach einem Review (0 bis 5)"],
+    "ui.bench.setup.rules": ["Datei mit Ihren Regeltexten"],
+    "ui.bench.setup.rules-hint": ["Der volle Pfad einer Textdatei auf diesem Rechner."],
+    "ui.bench.setup.save": ["Speichern"],
+    "ui.bench.setup.today": ["Heutiges Setup"],
     "ui.bench.severity": [
       ["severity", "select", { "blocking": ["Blockierend"], "important": ["Wichtig"], "other": ["Klein"] }]
     ],
+    "ui.bench.start": ["Lauf starten"],
+    "ui.bench.start.class": [["risk"], " (", ["picked"], " von ", ["tasks"], ")"],
+    "ui.bench.start.estimate": [
+      [
+        "all",
+        "select",
+        {
+          "true": ["Keines dieser Setups lief bisher, daher sind Tokens, Kosten und Zeit nicht bekannt."],
+          "other": [
+            "Geschätzt aus früheren Läufen. Die Zeit zählt die Versuche nacheinander.",
+            [
+              "unestimated",
+              "plural",
+              {
+                "0": [],
+                "one": [" Nicht enthalten: ", "#", " Setup, das noch nicht lief."],
+                "other": [" Nicht enthalten: ", "#", " Setups, die noch nicht liefen."]
+              }
+            ]
+          ]
+        }
+      ]
+    ],
+    "ui.bench.start.missing": [
+      [
+        "part",
+        "select",
+        {
+          "setup": ["Fügen Sie ein Setup hinzu."],
+          "model": ["Einem Setup fehlt noch das Modell."],
+          "twice": ["Zwei Setups sind gleich. Ändern oder entfernen Sie eines."],
+          "task": ["Wählen Sie mindestens eine Aufgabe."],
+          "other": ["Geben Sie die Versuche je Aufgabe an, 1 bis 99."]
+        }
+      ]
+    ],
+    "ui.bench.start.no-clone": [
+      "Kein beobachtetes Repository hat hier einen Klon. Ein Bench-Lauf startet jede Aufgabe in einem neuen Klon davon."
+    ],
+    "ui.bench.start.no-suite": [
+      "Noch keine Aufgaben. Fügen Sie unten vorgeschlagene hinzu, oder eine fertige Aufgabe auf der Seite Aufgaben."
+    ],
+    "ui.bench.start.open": ["Diesen Lauf öffnen"],
+    "ui.bench.start.part": [
+      [
+        "part",
+        "select",
+        {
+          "setups": ["Setups im Vergleich"],
+          "tasks": ["Aufgaben"],
+          "plan": ["Was dieser Lauf braucht"],
+          "other": ["Vorgeschlagene Aufgaben"]
+        }
+      ]
+    ],
+    "ui.bench.start.planning": ["Der Lauf wird geplant…"],
+    "ui.bench.start.repo": ["Repository"],
+    "ui.bench.start.running": [
+      "Die Suite ",
+      ["suite"],
+      " läuft seit ",
+      ["started"],
+      ". Starten ist wieder möglich, sobald sie endet."
+    ],
+    "ui.bench.start.start": ["Starten"],
+    "ui.bench.start.started": ["Der Bench-Lauf wurde gestartet."],
+    "ui.bench.start.tries": ["Versuche je Aufgabe"],
+    "ui.bench.start.unknown": ["unbekannt"],
     "ui.bench.state": [["state", "select", { "running": ["Läuft"], "done": ["Fertig"], "other": ["Gestoppt"] }]],
+    "ui.bench.suggested.about": [
+      "Fertige Aufgaben, gemischt nach Größe und Risikoklasse. Sie kommen in die Suite ",
+      ["suite"],
+      "."
+    ],
+    "ui.bench.suggested.added": [
+      ["count", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }],
+      " zur Suite ",
+      ["suite"],
+      " hinzugefügt."
+    ],
+    "ui.bench.suggested.none": ["Keine fertige Aufgabe zum Vorschlagen."],
     "ui.bench.suite": ["Suite"],
     "ui.bench.tab": [["tab", "select", { "tasks": ["Aufgaben"], "tries": ["Versuche"], "other": ["Setups"] }]],
     "ui.bench.table-note": [
@@ -982,6 +905,65 @@
     "ui.bench.uncounted": ["Nicht gezählt"],
     "ui.bench.unranked": [
       "Das Aufgabenprotokoll des Watchers enthält keinen Merge dieser Aufgabe, daher hat sie weder Versuche noch Bewertung."
+    ],
+    "ui.bench.use": ["Für Builds verwenden"],
+    "ui.bench.use.about": [
+      "Das beste Setup je Risikoklasse und was es in Ihrer Benutzerkonfiguration ändert. Nichts ändert sich, bis Sie bestätigen."
+    ],
+    "ui.bench.use.change": [["before"], " → ", ["after"]],
+    "ui.bench.use.class": [
+      ["risk"],
+      " (",
+      ["tasks", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }],
+      ")"
+    ],
+    "ui.bench.use.confirm": ["Übernehmen"],
+    "ui.bench.use.done": ["In Ihrer Benutzerkonfiguration gesetzt. Neue Builds verwenden es."],
+    "ui.bench.use.held": [
+      ["key"],
+      " bleibt: ",
+      [
+        "reason",
+        "select",
+        {
+          "variant": [
+            "dieses Setup weicht in mehr als Modellen und Flow von Ihren Einstellungen ab, diese allein wurden also nicht gemessen."
+          ],
+          "layer": [
+            "eine Konfiguration des Besitzers, dieses Rechners oder des Projekts legt es fest, die Ihre Benutzerkonfiguration nicht überschreibt."
+          ],
+          "flat": [
+            "Ihre Benutzerkonfiguration legt es einmal für jede Risikoklasse fest. Legen Sie es zuerst je Klasse fest."
+          ],
+          "effort": [
+            "dieses Setup lief ohne Aufwandsstufe, die sein Agent in Ihren Einstellungen braucht. Lassen Sie es mit einer laufen."
+          ],
+          "trigger": ["der Implement-Trigger nennt einen Flow für jedes Issue. Ändern Sie ihn dort."],
+          "other": ["es wurde zusammen mit einer anderen Einstellung gemessen, die bleiben muss."]
+        }
+      ]
+    ],
+    "ui.bench.use.key": [["key", "select", { "build": ["Build-Modell"], "review": ["Reviewer"], "other": ["Flow"] }]],
+    "ui.bench.use.no-class": ["Kein zählender Versuch dieses Laufs hat eine Risikoklasse."],
+    "ui.bench.use.no-pick": ["Kein Setup löste eine Aufgabe, ohne oft zu scheitern."],
+    "ui.bench.use.same": ["Das verwenden Sie schon."],
+    "ui.bench.use.sized": [["model"], " für Größe ", ["size"]],
+    "ui.bench.use.thin": [
+      "Zu wenig Daten, um sicher zu sein: ",
+      [
+        "why",
+        "select",
+        {
+          "alone": ["kein anderes Setup lief zum Vergleich."],
+          "tasks": ["weniger als 6 Aufgaben liefen. Mehr Aufgaben entscheiden das."],
+          "more": ["ein günstigeres Setup kann so gut sein. Nur mehr Aufgaben entscheiden das."],
+          "other": [
+            "ein günstigeres Setup kann so gut sein. Mindestens ",
+            ["tries"],
+            " Versuche je Aufgabe entscheiden das."
+          ]
+        }
+      ]
     ],
     "ui.bench.verdict": [
       ["verdict", "select", { "clear": ["Klar"], "close": ["Zu knapp"], "other": ["Kein Vergleich"] }]
@@ -4179,6 +4161,16 @@
     "ui.settings.list-add": ["Hinzufügen"],
     "ui.settings.list-item": ["Neuer Eintrag für ", ["key"]],
     "ui.settings.map-key": ["Neuer Schlüssel für ", ["key"]],
+    "ui.settings.map-refused": [
+      [
+        "taken",
+        "select",
+        {
+          "true": [["entry"], " steht schon in ", ["key"], "."],
+          "other": [["entry"], " passt nicht in ", ["key"], ": Die Beschreibung sagt, was hierher gehört."]
+        }
+      ]
+    ],
     "ui.settings.map-remove": [["entry"], " aus ", ["key"], " entfernen"],
     "ui.settings.map-value": ["Wert von ", ["entry"], " in ", ["key"]],
     "ui.settings.model": ["Ruft ein Modell auf"],
@@ -4229,6 +4221,11 @@
       ]
     ],
     "ui.settings.remove": ["Entfernen"],
+    "ui.settings.row": ["Zeile ", ["n"], " von ", ["key"]],
+    "ui.settings.row-add": ["Zeile zu ", ["key"], " hinzufügen"],
+    "ui.settings.row-kind": ["Art"],
+    "ui.settings.row-kinds": [["kind", "select", { "run": ["Befehl"], "ext": ["Erweiterung"], "other": [["kind"]] }]],
+    "ui.settings.row-remove": ["Zeile ", ["n"], " aus ", ["key"], " entfernen"],
     "ui.settings.save": ["Speichern"],
     "ui.settings.saved": [
       [
@@ -4264,6 +4261,7 @@
     ],
     "ui.settings.undo": [["key", "select", { "none": ["Rückgängig"], "other": ["Rückgängig: ", ["key"]] }]],
     "ui.settings.undone": [["key"], " ist wieder wie zuvor."],
+    "ui.settings.unfinished": ["Noch nicht gespeichert: Fülle jede Zeile aus, mindestens die Felder mit *."],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
     "ui.sidebar.link": [
       [
@@ -4396,6 +4394,7 @@
     "ui.tasks.group": [["group", "select", { "team": ["Team"], "outside": ["Extern"], "other": ["Bot"] }]],
     "ui.tasks.idle": [["time"], " untätig"],
     "ui.tasks.link": [["kind", "select", { "issue": ["Issue ", ["item"]], "other": ["Pull Request ", ["item"]] }]],
+    "ui.tasks.menu": ["Mehr für ", ["task"]],
     "ui.tasks.more": [["count", "plural", { "0": ["Weitere Filter"], "other": ["Weitere Filter (", "#", ")"] }]],
     "ui.tasks.no-author": ["Kein Konto genannt"],
     "ui.tasks.none": ["keine"],

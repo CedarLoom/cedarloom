@@ -1141,7 +1141,7 @@ msgstr "Waagrechte Achse"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.section"
-msgstr "{section, select, runs {Läufe} compare {Läufe und Dateien vergleichen} setups {Die Setups im Vergleich} chart {Punktzahl gegen Kosten, Tokens oder Zeit} spend {Kosten je Modell} run {Bench-Lauf starten} other {Günstigste Konfiguration, so gut wie die beste}}"
+msgstr "{section, select, runs {Läufe} compare {Läufe und Dateien vergleichen} setups {Die Setups im Vergleich} chart {Punktzahl gegen Kosten, Tokens oder Zeit} other {Kosten je Modell}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.chart"
@@ -1157,7 +1157,7 @@ msgstr "{result, select, solved {Gelöst} unsolved {Nicht gelöst} capped {Token
 
 #. js-lingui-explicit-id
 msgid "ui.bench.empty"
-msgstr "Noch keine Bench-Läufe. Dieser Befehl startet eine Suite:"
+msgstr "Noch keine Bench-Läufe. Ein Lauf zeigt, welches Setup Ihre Aufgaben am besten, günstigsten und schnellsten löst."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.add"
@@ -1214,186 +1214,6 @@ msgstr "Hinzufügen"
 #. js-lingui-explicit-id
 msgid "ui.bench.legend"
 msgstr "Setups"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.tasks"
-msgstr "Aufgaben"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.all-tasks"
-msgstr "Jede Aufgabe des Dev-Splits"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.source"
-msgstr "Konfigurationen"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.suite-configs"
-msgstr "Konfigurationen der Suite"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.source-option"
-msgstr "{source, select, suite {Die der Suite} grade {Eine Stufe je Agent} other {Hier gewählt}}"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.mode"
-msgstr "Modus"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.mode-option"
-msgstr "{mode, select, suite {Wie die Suite ihn setzt} replay {Wiederholung} other {Flow-Lauf}}"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.flow"
-msgstr "Flow"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.mode-about"
-msgstr "{mode, select, suite {Eine Konfiguration, die einen Flow nennt, läuft als Flow-Lauf; die übrigen als Wiederholung.} replay {Jede Konfiguration bearbeitet die Aufgabe in einer Worker-Sitzung.} other {Jede Konfiguration durchläuft die Schritte des Flows (Bau, Review, Korrekturrunden) in ihrem eigenen Klon der Basis der Aufgabe.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.review"
-msgstr "Reviewer"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.review-hint"
-msgstr "agent:model oder agent:model:effort; leer behält jede Konfiguration ihren eigenen"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.review-rule"
-msgstr "Schreiben Sie ihn als agent:model oder agent:model:effort."
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.grade"
-msgstr "Stufe"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.grade-option"
-msgstr "{grade, select, fast {Schnell} standard {Standard} other {Spitze}}"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.configs"
-msgstr "Auszuführende Konfigurationen"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.configs-hint"
-msgstr "agent:model oder agent:model:effort, jeweils mit Enter"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.configs-rule"
-msgstr "Geben Sie mindestens eine an, jede als agent:model oder agent:model:effort."
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.effort"
-msgstr "Aufwand"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.effort-kept"
-msgstr "Jeder angehakte Aufwand läuft auf jedem Agenten, der ihn nimmt; ohne Haken behält jede Konfiguration ihren eigenen."
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.k"
-msgstr "Läufe je Aufgabe und Konfiguration (k)"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.k-default"
-msgstr "Wie bench.k ihn setzt"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.planning"
-msgstr "Die Läufe werden geplant…"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.estimate"
-msgstr "Etwa {tokens} Tokens nach früheren Läufen{unestimated, plural, =0 {} one {, # Konfiguration ohne einen} other {, # Konfigurationen ohne einen}}."
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.no-estimate"
-msgstr "Noch keine Token-Schätzung: keine Konfiguration lief diese Suite zuvor."
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.plan"
-msgstr "{runs, plural, one {# Lauf} other {# Läufe}}: {tasks, plural, one {# Aufgabe} other {# Aufgaben}} × {configurations, plural, one {# Konfiguration} other {# Konfigurationen}} × {k}. Jeder Lauf verbraucht Nutzung."
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.start"
-msgstr "Lauf starten"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.started"
-msgstr "Der Bench-Lauf ist gestartet. Er erscheint in der Liste oben."
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.running"
-msgstr "Die Suite {suite} läuft seit {started}. Starten ist wieder möglich, sobald sie endet."
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.stopped"
-msgstr "Der letzte Lauf der Suite {suite}, gestartet {started}, endete vorzeitig: {error}"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.about"
-msgstr "Führt cedarloom bench run im Klon des Repositorys aus."
-
-#. js-lingui-explicit-id
-msgid "ui.bench.promote.about"
-msgstr "Je Risikoklasse der zurückgehaltenen Läufe der Suite: die Lösungsrate jeder Konfiguration mit ihrem 95-%-Intervall sowie Tokens und Minuten je gelöster Aufgabe. Gewählt wird die günstigste Konfiguration, die so gut ist wie die beste: bei mindestens 6 gemeinsamen Aufgaben reichen das 95-%-Intervall ihrer Differenz und ihr Mittelwert abzüglich 3 durch die Aufgabenzahl jeweils höchstens {margin} unter 0."
-
-#. js-lingui-explicit-id
-msgid "ui.bench.promote.empty"
-msgstr "Diese Suite hat noch keine zurückgehaltenen Läufe zum Vergleichen."
-
-#. js-lingui-explicit-id
-msgid "ui.bench.promote.risk"
-msgstr "{risk, select, low {Niedrig} medium {Mittel} high {Hoch} critical {Kritisch} other {Ohne Risikoklasse}}"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.promote.column"
-msgstr "{column, select, configuration {Konfiguration} solved {Gelöst} rate {Lösungsrate} tokens {Tokens je gelöster Aufgabe} minutes {Minuten je gelöster Aufgabe} rounds {Korrekturrunden je Lauf} other {Urteil}}"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.promote.solved"
-msgstr "{solved} von {runs} Läufen auf {tasks, plural, one {# Aufgabe} other {# Aufgaben}}"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.promote.rate"
-msgstr "{rate} ({low} bis {high})"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.promote.verdict"
-msgstr "{verdict, select, best {Beste} worse {Schlechter} undecided {Offen} other {Gleich gut}}"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.promote.pick"
-msgstr "{part, select, none {Keine Konfiguration hat eine Aufgabe gelöst.} decided {Wahl: {pick}} alone {Offen: {pick} ist die einzige gelaufene Konfiguration. Lassen Sie eine weitere laufen, um zu vergleichen.} tasks {Offen: {pick} lief auf weniger als 6 Aufgaben. Mehr Aufgaben entscheiden das.} more {Offen: eine günstigere Konfiguration kann so gut sein wie {pick}. Nur mehr Aufgaben entscheiden das.} other {Offen: eine günstigere Konfiguration kann so gut sein wie {pick}. Mindestens k = {k} Läufe je Aufgabe entscheiden das.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.promote.held"
-msgstr "Keine Änderung an {key}: {reason, select, variant {die Wahl ist keine volle Konfiguration des installierten Plugins mit Ihren Einstellungen, ihre Modelle allein wurden also nicht gemessen.} flow {die Wahl lief als Flow, ihre Modelle wurden also nur in diesem Flow gemessen.} layer {eine Owner-, lokale oder Projektkonfiguration setzt es, was eine Änderung der Benutzerkonfiguration nicht überschreibt.} flat {Ihre Benutzerkonfiguration setzt es als eine Liste für jede Risikoklasse. Setzen Sie es je Klasse, um diese Änderung zu übernehmen.} effort {die Wahl lief ohne Aufwandsstufe, die ein Claude- oder Codex-Kandidat braucht. Lassen Sie sie mit einer laufen.} sized {der Build hat Kandidaten für Tickets einer Größe, die eine Änderung verwerfen oder mit dem Prüfer ungemessen paaren würde. Setzen Sie ihn von Hand.} other {Build-Modell und Reviewer wurden zusammen gemessen, und der andere von beiden ist gesperrt.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.promote.change"
-msgstr "{key}: {current} wird zu {suggested}"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.promote.apply"
-msgstr "{part, select, label {Übernehmen} prompt {In Ihrer Benutzerkonfiguration setzen?} other {Setzen}}"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.promote.applied"
-msgstr "Die Modelle für {risk} in Ihrer Benutzerkonfiguration gesetzt."
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.repo"
-msgstr "Repository"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.no-clone"
-msgstr "Kein beobachtetes Repository hat hier einen Klon. Ein Bench-Lauf startet jede Aufgabe in einem neuen Klon davon."
-
-#. js-lingui-explicit-id
-msgid "ui.bench.run.no-suite"
-msgstr "Noch keine Suite. Fügen Sie eine Aufgabe auf der Seite einer Aufgabe hinzu, oder führen Sie cedarloom bench init im Klon aus."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.absent"
@@ -1509,7 +1329,215 @@ msgstr "{bench}, {started}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.fact"
-msgstr "{fact, select, start {Start} end {Ende} duration {Dauer} cost {Kosten (geschätzt)} tasks {Aufgaben} tries {Versuche} score {Punktzahl} checks {Bestandene Prüfungen} time {Zeit} tokens {Tokens} other {Geänderte Dateien}}"
+msgstr "{fact, select, start {Start} end {Ende} duration {Dauer} cost {Kosten (geschätzt)} tasks {Aufgaben} tries {Versuche} score {Punktzahl} checks {Bestandene Prüfungen} time {Zeit} tokens {Tokens} runs {Versuche} other {Geänderte Dateien}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start"
+msgstr "Lauf starten"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.changed"
+msgstr "Seit dem letzten Lauf geändert: {list}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.changed.part"
+msgstr "{part, select, model {neues Modell {model}} models {Ihre Modelle} flow {Ihr Flow} other {Ihre Regeln}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.risk"
+msgstr "{risk, select, low {Niedrig} medium {Mittel} high {Hoch} critical {Kritisch} other {Keine Risikoklasse}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.part"
+msgstr "{part, select, setups {Setups im Vergleich} tasks {Aufgaben} plan {Was dieser Lauf braucht} other {Vorgeschlagene Aufgaben}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.repo"
+msgstr "Repository"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.class"
+msgstr "{risk} ({picked} von {tasks})"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.tries"
+msgstr "Versuche je Aufgabe"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.start"
+msgstr "Starten"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.started"
+msgstr "Der Bench-Lauf wurde gestartet."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.running"
+msgstr "Die Suite {suite} läuft seit {started}. Starten ist wieder möglich, sobald sie endet."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.open"
+msgstr "Diesen Lauf öffnen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.planning"
+msgstr "Der Lauf wird geplant…"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.unknown"
+msgstr "unbekannt"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.estimate"
+msgstr "{all, select, true {Keines dieser Setups lief bisher, daher sind Tokens, Kosten und Zeit nicht bekannt.} other {Geschätzt aus früheren Läufen. Die Zeit zählt die Versuche nacheinander.{unestimated, plural, =0 {} one { Nicht enthalten: # Setup, das noch nicht lief.} other { Nicht enthalten: # Setups, die noch nicht liefen.}}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.missing"
+msgstr "{part, select, setup {Fügen Sie ein Setup hinzu.} model {Einem Setup fehlt noch das Modell.} twice {Zwei Setups sind gleich. Ändern oder entfernen Sie eines.} task {Wählen Sie mindestens eine Aufgabe.} other {Geben Sie die Versuche je Aufgabe an, 1 bis 99.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.no-clone"
+msgstr "Kein beobachtetes Repository hat hier einen Klon. Ein Bench-Lauf startet jede Aufgabe in einem neuen Klon davon."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.no-suite"
+msgstr "Noch keine Aufgaben. Fügen Sie unten vorgeschlagene hinzu, oder eine fertige Aufgabe auf der Seite Aufgaben."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.today"
+msgstr "Heutiges Setup"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.number"
+msgstr "Setup {number}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.add"
+msgstr "Setup hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.add-today"
+msgstr "Heutiges Setup hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.flow"
+msgstr "Flow"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.no-flow"
+msgstr "Eine Sitzung, ohne Flow"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.other"
+msgstr "Weitere Einstellungen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.other-about"
+msgstr "Was leer oder aus bleibt, gilt wie in Ihren Einstellungen."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.reviewer"
+msgstr "Anderer Reviewer"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.checker"
+msgstr "Ein anderes Modell prüft die Korrekturen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.rounds"
+msgstr "Korrekturrunden nach einem Review (0 bis 5)"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.rules"
+msgstr "Datei mit Ihren Regeltexten"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.rules-hint"
+msgstr "Der volle Pfad einer Textdatei auf diesem Rechner."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.cap"
+msgstr "Token-Limit je Versuch"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.save"
+msgstr "Speichern"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.suggested.about"
+msgstr "Fertige Aufgaben, gemischt nach Größe und Risikoklasse. Sie kommen in die Suite {suite}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.suggested.none"
+msgstr "Keine fertige Aufgabe zum Vorschlagen."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.suggested.added"
+msgstr "{count, plural, one {# Aufgabe} other {# Aufgaben}} zur Suite {suite} hinzugefügt."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.named"
+msgstr "{as, select, best {Bestes} cheapest {Günstigstes, das so gut ist} other {Schnellstes, das so gut ist}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.named.by"
+msgstr "{measure}: {value}{clear, select, true {} other {, zu knapp}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.use"
+msgstr "Für Builds verwenden"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.use.about"
+msgstr "Das beste Setup je Risikoklasse und was es in Ihrer Benutzerkonfiguration ändert. Nichts ändert sich, bis Sie bestätigen."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.use.class"
+msgstr "{risk} ({tasks, plural, one {# Aufgabe} other {# Aufgaben}})"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.use.no-pick"
+msgstr "Kein Setup löste eine Aufgabe, ohne oft zu scheitern."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.use.no-class"
+msgstr "Kein zählender Versuch dieses Laufs hat eine Risikoklasse."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.use.key"
+msgstr "{key, select, build {Build-Modell} review {Reviewer} other {Flow}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.use.sized"
+msgstr "{model} für Größe {size}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.use.change"
+msgstr "{before} → {after}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.use.thin"
+msgstr "Zu wenig Daten, um sicher zu sein: {why, select, alone {kein anderes Setup lief zum Vergleich.} tasks {weniger als 6 Aufgaben liefen. Mehr Aufgaben entscheiden das.} more {ein günstigeres Setup kann so gut sein. Nur mehr Aufgaben entscheiden das.} other {ein günstigeres Setup kann so gut sein. Mindestens {tries} Versuche je Aufgabe entscheiden das.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.use.held"
+msgstr "{key} bleibt: {reason, select, variant {dieses Setup weicht in mehr als Modellen und Flow von Ihren Einstellungen ab, diese allein wurden also nicht gemessen.} layer {eine Konfiguration des Besitzers, dieses Rechners oder des Projekts legt es fest, die Ihre Benutzerkonfiguration nicht überschreibt.} flat {Ihre Benutzerkonfiguration legt es einmal für jede Risikoklasse fest. Legen Sie es zuerst je Klasse fest.} effort {dieses Setup lief ohne Aufwandsstufe, die sein Agent in Ihren Einstellungen braucht. Lassen Sie es mit einer laufen.} trigger {der Implement-Trigger nennt einen Flow für jedes Issue. Ändern Sie ihn dort.} other {es wurde zusammen mit einer anderen Einstellung gemessen, die bleiben muss.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.use.same"
+msgstr "Das verwenden Sie schon."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.use.confirm"
+msgstr "Übernehmen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.use.done"
+msgstr "In Ihrer Benutzerkonfiguration gesetzt. Neue Builds verwenden es."
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.menu"
+msgstr "Mehr für {task}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.tab"
@@ -1994,6 +2022,34 @@ msgstr "Wert von {entry} in {key}"
 #. js-lingui-explicit-id
 msgid "ui.settings.map-remove"
 msgstr "{entry} aus {key} entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.map-refused"
+msgstr "{taken, select, true {{entry} steht schon in {key}.} other {{entry} passt nicht in {key}: Die Beschreibung sagt, was hierher gehört.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.row"
+msgstr "Zeile {n} von {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.row-add"
+msgstr "Zeile zu {key} hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.row-remove"
+msgstr "Zeile {n} aus {key} entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.row-kind"
+msgstr "Art"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.row-kinds"
+msgstr "{kind, select, run {Befehl} ext {Erweiterung} other {{kind}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.unfinished"
+msgstr "Noch nicht gespeichert: Fülle jede Zeile aus, mindestens die Felder mit *."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.remove"

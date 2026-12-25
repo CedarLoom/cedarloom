@@ -144,7 +144,8 @@ const Plotted = ({ point, xOf, yOf, top }: Parameters<typeof Ranges>[0]): ReactN
     <Ranges point={point} xOf={xOf} yOf={yOf} top={top} />
     <Mark x={xOf(point.x.value)} y={yOf(point.y.value)} r={6} look={point.look} />
     {point.mark !== '' && (
-      <text x={xOf(point.x.value) + 10} y={yOf(point.y.value) - 8}>
+      // Above the range's line, yet inside the chart for a point on its top edge.
+      <text x={xOf(point.x.value) + 10} y={Math.max(yOf(point.y.value) - 8, 12)}>
         {point.mark}
       </text>
     )}

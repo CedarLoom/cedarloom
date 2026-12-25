@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { stagedSkills } from '../../shared/test/bundled.mts';
+import { SKILLS } from '../../shared/test/bundled.mts';
 
 // The mishap log's list is the pinned skills' own script.
-process.env['CEDARLOOM_SKILLS_DIR'] = stagedSkills();
+process.env['CEDARLOOM_SKILLS_DIR'] = SKILLS;
 
 const SCRIPT = fileURLToPath(new URL('../src/report.mts', import.meta.url));
 const FIXTURES = fileURLToPath(new URL('fixtures', import.meta.url));

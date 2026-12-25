@@ -87,6 +87,10 @@ export const valueAt = (from: JsonValue | undefined, path: readonly string[]): J
 /** Whether one of two dotted keys is the other or holds it. */
 export const covers = (a: string, b: string): boolean => a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
 
+/** Whether the Triggers page edits the setting: each of a trigger's but waitHours, which its form does not hold. */
+export const onTriggersPage = ({ path }: SettingField): boolean =>
+  path[0] === 'flow' && path[1] === 'triggers' && path.at(-1) !== 'waitHours';
+
 const idOf = ({ path }: SettingField): string => path.join('.');
 
 // The user config with an empty entry at `path` where it has none, so its settings are listed as those of one that has.
@@ -153,7 +157,7 @@ export const backFrom = (
   fallback: JsonValue | undefined,
 ): Back => heldBy(read, BELOW[scope], path) ?? { value: fallback, origin: 'default' };
 
-// Every setting but models, which have their own cards, that one of the `places` may hold, in schema order.
+// Every setting but models, which have their own cards, and what the Triggers page edits, that one of the `places` may hold, in schema order.
 const scopeRows = (
   read: SettingsRead,
   { places, layers, place }: { places: readonly Place[]; layers: readonly Place[]; place: Place },
@@ -166,7 +170,7 @@ const scopeRows = (
   const order = Object.keys(read.schema.properties ?? {});
   const rank = ({ path }: SettingField): number => order.indexOf(path[0] ?? '');
   return [...all]
-    .filter(([id, { path }]) => path[0] !== 'models' && !taken.has(id))
+    .filter(([id, field]) => field.path[0] !== 'models' && !onTriggersPage(field) && !taken.has(id))
     .toSorted(([, a], [, b]) => rank(a) - rank(b))
     .map(([id, any]) => {
       const { value, origin } = inEffect(read, layers, any);

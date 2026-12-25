@@ -71,13 +71,6 @@
       "."
     ],
     "attention.watcher-stopped": ["The watcher is not running. Start it with cedarloom start."],
-    "bench.no-suggestion": [
-      "The bench no longer suggests the change you confirmed for ",
-      ["risk"],
-      " work in the suite ",
-      ["suite"],
-      ". Check its comparison again."
-    ],
     "bench.not-running": ["This bench run is not running any more."],
     "bench.running": [
       "The suite ",
@@ -86,6 +79,7 @@
       ["started"],
       ". Start another bench run once it ends."
     ],
+    "bench.use-changed": ["The settings this run gives are no longer the ones you confirmed. Check them again."],
     "cli.bad-value": [["value"], " is not a valid value for ", ["flag"], "."],
     "cli.flag-conflict": ["These options cannot be used together: ", ["flags"], "."],
     "cli.internal": ["CedarLoom stopped on an unexpected error. Please report it with the output above: ", ["url"]],

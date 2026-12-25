@@ -133,19 +133,23 @@ export const choicesSearch = (search: Record<string, unknown>): ChoicesSearch =>
 export const BENCH_AXES = ['usdPerSolved', 'tokensPerSolved', 'time'] as const;
 export type BenchAxis = (typeof BENCH_AXES)[number];
 
-/** A bench run's tab but the first, the axis of its chart, the task and setup whose tries it lists, and the run it is compared with. */
+/** A bench run's tab but the first, the axis of its chart, and the task and setup whose tries it lists. */
 export type BenchRunSearch = {
   tab?: 'tries' | 'setup' | undefined;
   x?: BenchAxis | undefined;
   task?: string | undefined;
   setup?: string | undefined;
-  with?: string | undefined;
 };
 export const benchRunSearch = (search: Record<string, unknown>): BenchRunSearch => ({
   tab: oneOf(['tries', 'setup'] as const, search['tab']),
   x: oneOf(BENCH_AXES, search['x']),
   task: named(search['task']),
   setup: named(search['setup']),
+});
+
+/** The run that the comparison on the Bench page starts with. */
+export type BenchSearch = { with?: string | undefined };
+export const benchSearch = (search: Record<string, unknown>): BenchSearch => ({
   // The router writes a run's id in quotes, as its digits are more than a number holds; a typed one without them does not read.
   with: typeof search['with'] === 'string' && /^\d{17}$/.test(search['with']) ? search['with'] : undefined,
 });

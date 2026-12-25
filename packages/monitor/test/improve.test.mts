@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { stagedSkills } from '../../shared/test/bundled.mts';
+import { SKILLS } from '../../shared/test/bundled.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 
 const IMPROVE = fileURLToPath(new URL('../src/improve.mts', import.meta.url));
@@ -266,7 +266,7 @@ test('improve groups known causes without a model, and sends the rest to it', ()
   assert.throws(() => m.rows(), /ENOENT/);
 
   // Three failed ends in a row that the mishap log holds; the fourth, a day later, is in no recorded row.
-  const s = setup({ models: { improve: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }, { extraEnv: { CEDARLOOM_SKILLS_DIR: stagedSkills() } });
+  const s = setup({ models: { improve: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }, { extraEnv: { CEDARLOOM_SKILLS_DIR: SKILLS } });
   writeFileSync(join(s.bin, 'gh'), `#!${process.execPath}
 console.log(process.argv[2] === 'api' ? 'owner' : '[]');
 `, { mode: 0o755 });
@@ -281,7 +281,7 @@ console.log(process.argv[2] === 'api' ? 'owner' : '[]');
   };
   const slugs = () => read().failures.map((f) => [f.job, f.mishap]);
   assert.deepEqual(slugs(), [['j-1', undefined], ['j-2', undefined], ['j-3', undefined], ['j-4', undefined]]);
-  const added = spawnSync(process.execPath, [join(stagedSkills(), 'skills', 'kaizen', 'scripts', 'mishap.mts'), 'add', '--slug=worker-ends-failed', '--kind=failure', '--cost=3 ends', '--who=claude sonnet', '--text=Three ends failed.', '--date=2026-11-05', '--once'], { cwd: s.home, env: { ...process.env, XDG_CONFIG_HOME: join(s.home, 'config'), XDG_STATE_HOME: join(s.home, 'state') }, encoding: 'utf8' });
+  const added = spawnSync(process.execPath, [join(SKILLS, 'skills', 'kaizen', 'scripts', 'mishap.mts'), 'add', '--slug=worker-ends-failed', '--kind=failure', '--cost=3 ends', '--who=claude sonnet', '--text=Three ends failed.', '--date=2026-11-05', '--once'], { cwd: s.home, env: { ...process.env, XDG_CONFIG_HOME: join(s.home, 'config'), XDG_STATE_HOME: join(s.home, 'state') }, encoding: 'utf8' });
   assert.equal(added.status, 0, added.stderr);
   assert.deepEqual(slugs(), [['j-1', 'worker-ends-failed'], ['j-2', 'worker-ends-failed'], ['j-3', 'worker-ends-failed'], ['j-4', undefined]]);
   const doc = read();

@@ -9,25 +9,27 @@
 // would take and no suite holds, ranked, or picks a representative set, and writes nothing. add refuses a task whose prompt does not
 // state what its reference tests check, and screen lists such tasks of a suite. report gives each measure of each configuration, its solve
 // rate with its 95% interval, and paired differences, per risk class from bench.jsonl. runs lists the bench runs, show gives one of them or one of
-// its tries in full, export writes one as a file that may be shared, compare shows such files side by side, and stop ends the running one and keeps its finished tries. --ccusage names the script that prices the runs.
+// its tries in full, use names the settings that make a run's winners the ones tasks are built in, today the configuration a suite's tasks run in now, export writes one as a file that may be shared, compare shows such files side by side, and stop ends the running one and keeps its finished tries. --ccusage names the script that prices the runs.
 // Usage: node bench.mts init
-//        node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier]
+//        node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>] | <JSON>]... [--grade fast|standard|frontier]
 //          [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <id>] [--review <agent>:<model>[:<effort>]] [--set <key>=<JSON>]...
 //          [--k <n>] [--split dev|heldout|all] [--risk low|medium|high|critical] [--compare <version>] [--ccusage <file>] [--dry-run --json]
 //        node bench.mts run --again <run> [--dry-run --json]
 //        node bench.mts add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]
 //        node bench.mts remove <owner/repo#n> [--suite <name>] [--scope user|project]
 //        node bench.mts list [--json]
-//        node bench.mts suggest [--repo <owner/repo>] [--pick <n>]
+//        node bench.mts suggest [--repo <owner/repo>] [--pick <n>] [--json]
 //        node bench.mts screen [<suite name or file>]
 //        node bench.mts promote [<suite name or file>] [--json]
+//        node bench.mts today [<suite name or file>] [--json]
 //        node bench.mts runs [--json]
 //        node bench.mts show <run> [<try>] [--json]
+//        node bench.mts use <run> [--json]
 //        node bench.mts export <run> [--with-titles] [--dry-run]
 //        node bench.mts compare <file or run>... [--json]   (- : a JSON list of files on stdin)
 //        node bench.mts stop [<run>]
 //        node bench.mts report [<suite>] [--since <n>m|h|d | <date>] [--latest]
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -36,10 +38,9 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import { escaped } from '@cedarloom/shared/child';
 import { ENTRY } from '@cedarloom/watcher/queue';
 import { since as sinceOf } from '@cedarloom/watcher/tasks';
-import { originRepo, Refused, resolveConfig, SUITE_NAME } from '@cedarloom/config/config';
+import { originRepo, resolveConfig, SUITE_NAME } from '@cedarloom/config/config';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { withLockAsync } from '@cedarloom/shared/lock';
-import { entryOf } from '@cedarloom/shared/order';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { ownerTryScore } from '@cedarloom/monitor/owner-scores';
 import { stateFolder } from '@cedarloom/shared/state';
@@ -47,32 +48,24 @@ import { benchLines, changes, counts, currentModel, labelOf, MARGIN, type Run, t
 import { ofSplit, type Split, SPLITS, suiteDoc, suiteOf } from '@cedarloom/watcher/bench-suite';
 import { compareLines, comparisonOf, exportOf, readBenchFile, readStdinFiles } from './export.mts';
 import { clean, gapLines, rescore } from './grade.mts';
-import { planned, runsLines, runsOf, showLines, showRun, showTry, stop, type Today, tryLines } from './records.mts';
-import { type Current, details, estimateOf, heldRuns, keptLines, matrix, promote, promoteLines, reportLines, type Role, stepReport } from './report.mts';
+import { planned, recordedRun, runsLines, runsOf, showLines, showRun, showTry, stop, tryLines } from './records.mts';
+import { type Current, details, estimateOf, heldRuns, keptLines, matrix, promote, promoteLines, reportLines, type Role, shown, stepReport } from './report.mts';
 import { readied, runSuite, userDoc } from './run.mts';
-import { addTask, BENCH_OFF, clone, compared, init, listSuites, namedSuite, ofRisk, plan, removeTask, type Scope, SCOPES, suggest, suggestLines, suites, withPicks } from './suite.mts';
+import { configOf, todayFor, todayOf, useLines, useOf } from './today.mts';
+import { addTask, BENCH_OFF, clone, compared, init, listSuites, namedSuite, ofRisk, plan, removeTask, type Scope, SCOPES, suggest, suggestions, suggestLines, suites, withPicks } from './suite.mts';
 
-const USAGE = 'usage: node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier] [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <id>] [--review <agent>:<model>[:<effort>]] [--set <key>=<JSON>]... [--k <n>] [--split dev|heldout|all] [--risk low|medium|high|critical] [--compare <version>] [--ccusage <file>] [--dry-run --json], run --again <run> [--dry-run --json], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>], rescore [<suite> | --run <run>] [--missing] [--scorer checks|findings|judge], screen [<suite name or file>], promote [<suite name or file>] [--json], runs [--json], show <run> [<try>] [--json], export <run> [--with-titles] [--dry-run], compare <file or run>... [--json], stop [<run>], clean or report [<suite>] [--since <time>] [--latest]';
+const USAGE = 'usage: node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>] | <JSON>]... [--grade fast|standard|frontier] [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <id>] [--review <agent>:<model>[:<effort>]] [--set <key>=<JSON>]... [--k <n>] [--split dev|heldout|all] [--risk low|medium|high|critical] [--compare <version>] [--ccusage <file>] [--dry-run --json], run --again <run> [--dry-run --json], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>] [--json], rescore [<suite> | --run <run>] [--missing] [--scorer checks|findings|judge], screen [<suite name or file>], promote [<suite name or file>] [--json], today [<suite name or file>] [--json], runs [--json], show <run> [<try>] [--json], use <run> [--json], export <run> [--with-titles] [--dry-run], compare <file or run>... [--json], stop [<run>], clean or report [<suite>] [--since <time>] [--latest]';
 // The options each command takes.
-const TAKES: Record<string, string[]> = { run: ['again', 'k', 'split', 'compare', 'risk', 'task', 'config', 'grade', 'effort', 'mode', 'flow', 'review', 'set', 'ccusage', 'dry-run', 'json'], runs: ['json'], show: ['json'], export: ['with-titles', 'dry-run'], compare: ['json'], stop: [], rescore: ['missing', 'scorer', 'run'], clean: [], screen: [], promote: ['json'], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since', 'latest'] };
+const TAKES: Record<string, string[]> = { run: ['again', 'k', 'split', 'compare', 'risk', 'task', 'config', 'grade', 'effort', 'mode', 'flow', 'review', 'set', 'ccusage', 'dry-run', 'json'], runs: ['json'], show: ['json'], export: ['with-titles', 'dry-run'], compare: ['json'], stop: [], rescore: ['missing', 'scorer', 'run'], clean: [], screen: [], promote: ['json'], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick', 'json'], today: ['json'], use: ['json'], report: ['since', 'latest'] };
 
 const owner = ownerTryScore();
 const RUN_ID = /^\d{17}$/;
 
-// The first build candidate of each risk class in the config of repo's clone: the current one, else the path of its watch entry. Without
-// that clone, or with a refused config, today's setup is unknown, so its runs still show.
-function todayOf(repo: string | null): Today {
-  try {
-    if (repo === null) return () => undefined;
-    const project = sameRepo(originRepo(process.cwd()), repo) ? git(process.cwd(), 'rev-parse', '--show-toplevel') : entryOf(resolveConfig({ project: null, repo }).watch, repo)?.path;
-    if (project === undefined || !existsSync(project)) return () => undefined;
-    const { build } = resolveConfig({ project }).models.levels;
-    return (risk) => build[risk].candidates[0];
-  } catch (e) {
-    if (!(e instanceof Refused)) throw e;
-    console.error(`warning: the config is refused, so today's configuration is not marked: ${escaped((e.message.split('\n')[0] ?? '').trim())}`);
-    return () => undefined;
-  }
+// The suite a command names, of the suite folders or a file, else the first of bench.suites.
+function suiteAt(given: string | undefined, config: ReturnType<typeof resolveConfig>) {
+  const named = given === undefined || SUITE_NAME.test(given);
+  const file = named ? namedSuite(given ?? config.bench.suites[0]!) : resolve(given);
+  return { file, suite: suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file) };
 }
 
 async function main() {
@@ -99,9 +92,24 @@ async function main() {
   if (command === 'show') {
     const n = more[0];
     if (given === undefined || (n !== undefined && !/^[1-9]\d{0,5}$/.test(n))) throw new Error(USAGE);
-    if (n === undefined) { const run = showRun(process.env, given, owner, todayOf(runsOf(process.env).runs.find((r) => r.run === given)?.repo ?? null)); console.log(values.json ? JSON.stringify(run, null, 2) : showLines(run).join('\n')); return; }
+    if (n === undefined) { const run = showRun(process.env, given, owner, todayOf(configOf(recordedRun(process.env, given).summary.repo))); console.log(values.json ? JSON.stringify(run, null, 2) : showLines(run).join('\n')); return; }
     const one = showTry(process.env, given, Number(n), owner);
     console.log(values.json ? JSON.stringify(one, null, 2) : tryLines(one).join('\n'));
+    return;
+  }
+  if (command === 'use') {
+    if (given === undefined) throw new Error(USAGE);
+    const { summary, lines } = recordedRun(process.env, given), repo = git(process.cwd(), 'rev-parse', '--show-toplevel');
+    if (summary.repo !== null && !sameRepo(summary.repo, originRepo(repo))) throw new Error(`the bench run ${given} is one of ${escaped(summary.repo)}: run this in its clone`);
+    if (summary.state === 'running') throw new Error(`the bench run ${given} still runs: use its result once it ended`);
+    const use = useOf(given, lines, resolveConfig({ project: repo }));
+    console.log(values.json ? JSON.stringify(use, null, 2) : useLines(use).join('\n'));
+    return;
+  }
+  if (command === 'today') {
+    const config = resolveConfig({ project: git(process.cwd(), 'rev-parse', '--show-toplevel') });
+    const now = todayFor(config, suiteAt(given, config).suite);
+    console.log(values.json ? JSON.stringify(now, null, 2) : `${escaped(now.suite)}: ${now.today === null ? 'the build role names no candidate' : labelOf(now.today)}`);
     return;
   }
   if (command === 'export') {
@@ -134,9 +142,7 @@ async function main() {
     if (!config.features.bench) throw new Error(BENCH_OFF);
     if (values.run !== undefined && given !== undefined) throw new Error('--run names the bench run, and it its suite: give no suite with it');
     const of = values.run === undefined ? undefined : planned(process.env, values.run, originRepo(repo)), name = of?.suite ?? given;
-    const named = name === undefined || SUITE_NAME.test(name);
-    const file = named ? namedSuite(name ?? config.bench.suites[0]!) : resolve(name);
-    const suite = suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file);
+    const { suite } = suiteAt(name, config);
     const folder = stateFolder(process.env);
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     // Two at once would grade the same tries twice, and the second would write over the grades of the first.
@@ -145,9 +151,7 @@ async function main() {
   }
   if (command === 'screen') {
     const config = resolveConfig({ project: git(process.cwd(), 'rev-parse', '--show-toplevel') });
-    const named = given === undefined || SUITE_NAME.test(given);
-    const file = named ? namedSuite(given ?? config.bench.suites[0]!) : resolve(given);
-    const suite = suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file);
+    const { suite } = suiteAt(given, config);
     const lines = gapLines(suite, process.env);
     console.log(lines.length ? lines.join('\n') : `${suite.name}: each prompt states what its reference tests check`);
     if (lines.length) process.exitCode = 1;
@@ -156,9 +160,7 @@ async function main() {
   if (command === 'promote') {
     const top = git(process.cwd(), 'rev-parse', '--show-toplevel');
     const config = resolveConfig({ project: top });
-    const named = given === undefined || SUITE_NAME.test(given);
-    const file = named ? namedSuite(given ?? config.bench.suites[0]!) : resolve(given);
-    const suite = suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file);
+    const { suite } = suiteAt(given, config);
     const later = ['owner', 'local', 'project'];
     // A role's current candidates: build's, and the first candidate of each reviewer that has candidates; held as Current says.
     const current = (risk: Exclude<Risk, 'unknown'>, role: Role): Current => {
@@ -203,7 +205,8 @@ async function main() {
     if (values.repo !== undefined && !REPO_NAME.test(values.repo)) throw new Error(`--repo takes owner/repo, not ${escaped(values.repo)}`);
     if (values.pick !== undefined && !/^[1-9]\d{0,2}$/.test(values.pick)) throw new Error(`--pick takes 1 to 999, not ${escaped(values.pick)}`);
     const repo = values.repo ?? clone().repo;
-    console.log(suggestLines(suggest(repo, values.pick === undefined ? undefined : Number(values.pick)), repo).join('\n'));
+    const rows = suggest(repo, values.pick === undefined ? undefined : Number(values.pick));
+    console.log(values.json ? JSON.stringify(suggestions(rows), null, 2) : suggestLines(rows, repo).join('\n'));
     return;
   }
   if (command === 'init') {
@@ -237,12 +240,10 @@ async function main() {
   const k = again?.k ?? (values.k === undefined ? config.bench.k : Number(values.k));
   // A suite name names a suite of the suite folders, the first of bench.suites without one; anything else is a file's path from the
   // current folder.
-  const name = again?.suite ?? given, named = name === undefined || SUITE_NAME.test(name);
-  const file = named ? namedSuite(name ?? config.bench.suites[0]!) : resolve(name);
+  const { file, suite: whole } = suiteAt(again?.suite ?? given, config);
   const risk = values.risk as Risk | undefined;
   if (risk !== undefined && !RISKS.includes(risk)) throw new Error(`--risk takes ${RISKS.join(', ')}, not ${escaped(risk)}`);
   const picks = { tasks: again?.cells.map((c) => c.task) ?? values.task, configs: values.config, grade: values.grade, efforts: values.effort?.split(','), mode: values.mode, flow: values.flow, review: values.review, set: values.set };
-  const whole = suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file);
   const all = withPicks(again === undefined ? whole : { ...whole, configurations: again.cells.map((c) => c.configuration) }, picks, config.grades);
   const read = risk === undefined ? ofSplit(all, split) : ofRisk(ofSplit(all, split), risk);
   if (!read.tasks.length) throw new Error(`${file}: no task of the ${split} split${risk === undefined ? '' : ` and the ${risk} risk class`}; bench run --split all runs every task, and a task takes its class from its risk: tag, else its suite's risk`);
@@ -252,7 +253,7 @@ async function main() {
     const estimate = estimateOf(suite, k, benchLines(process.env), originRepo(repo) ?? null);
     const would = { suite: suite.name, tasks: suite.tasks.map((t) => t.title), configurations: suite.configurations.map(labelOf), k, runs: suite.tasks.length * suite.configurations.length * k, estimate };
     const none = estimate.unestimated.length;
-    const guess = none === suite.configurations.length ? 'no token estimate: no configuration ran this suite here before' : `about ${estimate.tokens} tokens${none ? `, ${none} configuration${none === 1 ? '' : 's'} with no earlier run left out` : ''}`;
+    const guess = none === suite.configurations.length ? 'no token estimate: no configuration ran this suite here before' : `about ${estimate.tokens} tokens, ${shown(estimate.usd, 'usd')} and ${shown(estimate.ms, 'ms')}${none ? `, ${none} configuration${none === 1 ? '' : 's'} with no earlier run left out` : ''}`;
     console.log(values.json ? JSON.stringify(would, null, 2) : `${plan(suite, k, config.bench.maxTokens)}; ${guess}`);
     return;
   }

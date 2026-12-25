@@ -8,7 +8,7 @@ Prints what starts next from every source, in the watcher's [start order](../wat
 
 ## `cedarloom queue add <entry> [<position>]`
 
-Adds an issue to the queue, as `owner/repo#n` or as `<KEY>-<n>` of an outside tracker `providers.issueMap` maps ([Outside trackers](../watcher/start-order.md#outside-trackers-experimental), Experimental), at the position (1 is the top) or last, and wakes the watcher.
+Adds an issue to the queue, as `owner/repo#n` or as `<KEY>-<n>` of an outside tracker `providers.issueMap` maps ([Outside trackers](../watcher/start-order.md#outside-trackers-experimental), Experimental), at the position (1 is the top) or last, and wakes the watcher. The [guard](../plugins/github.md#the-ready-label) lets a session queue an issue only where `actions.ready` passes it, as for the ready label.
 
 ## `cedarloom queue move <entry> <position>`
 
