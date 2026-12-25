@@ -291,6 +291,21 @@ export { shellLine } from './shell-line.ts';
 export { failureReason } from './task-reason.ts';
 export { endedInQueue } from '@cedarloom/shared/task-record';
 export {
+  ACTION_GROUPS,
+  type ActionChange,
+  actionChange,
+  type ActionRow,
+  actionRows,
+  autonomyLevel,
+  autonomyLevels,
+  cellAnswers,
+  isBuiltInLevel,
+  levelDisorder,
+  withAutonomy,
+  withCell,
+  withoutCells,
+} from './autonomy.ts';
+export {
   ConfigFiles,
   featureEffects,
   SchemaNode,

@@ -1,0 +1,186 @@
+import './autonomy.css';
+import {
+  actionChange,
+  actionRows,
+  autonomyLevel,
+  autonomyLevels,
+  isBuiltInLevel,
+  levelDisorder,
+  type SettingField,
+  settingFields,
+  type SettingsRead,
+  type SettingValues,
+  withAutonomy,
+  withCell,
+  withoutCells,
+} from '@cedarloom/core';
+import { Anchor, Radio, Stack, Text, Title } from '@mantine/core';
+import type { ReactNode } from 'react';
+import type { Api } from './api.ts';
+import { type AskedChange, ChangeBar, type Said, useAskedChange } from './asked-change.tsx';
+import { ActionsTable } from './autonomy-table.tsx';
+import { APP_REPO_URL } from './github-page.ts';
+import { text } from './message.ts';
+import { Overridden } from './overridden.tsx';
+
+// The steps no level takes from the owner.
+const YOURS_URL = `${APP_REPO_URL}/blob/main/docs/watcher/config.md#autonomy`;
+
+const levelText = (level: string): string => text('ui.autonomy.level', { level });
+
+const Levels = ({
+  levels,
+  picked,
+  disabled,
+  pick,
+}: {
+  levels: readonly string[];
+  picked: string;
+  disabled: boolean;
+  pick: (level: string) => void;
+}): ReactNode => (
+  <Radio.Group label={text('ui.autonomy.level.label')} value={picked} onChange={pick}>
+    <Stack gap="xs" mt="xs">
+      {levels.map((level) => (
+        <Radio
+          key={level}
+          value={level}
+          disabled={disabled}
+          label={levelText(level)}
+          description={text('ui.autonomy.level.about', { level: isBuiltInLevel(level) ? level : 'own' })}
+        />
+      ))}
+    </Stack>
+  </Radio.Group>
+);
+
+// Why the user config cannot take the level it holds, null where it can.
+const levelProblem = (user: SettingValues): string | null => {
+  const found = levelDisorder(user);
+  return found === null
+    ? null
+    : text('ui.autonomy.level.blocked', {
+        action: found.title,
+        lower: text('ui.agents.risk', { risk: found.lower }),
+        higher: text('ui.agents.risk', { risk: found.higher }),
+        at: found.of === null ? 'all' : 'entry',
+        of: found.of ?? '',
+      });
+};
+
+const levelWords = ({ value, undo, isAsked }: Said): string =>
+  text('ui.autonomy.level.said', {
+    said: isAsked ? 'asked' : 'saved',
+    undo: String(undo),
+    level: levelText(typeof value === 'string' ? value : autonomyLevel({})),
+  });
+
+// A change of the table in words: the cell and its answer, or that the action follows its level again.
+const actionWords = ({ before, value, undo, isAsked }: Said): string => {
+  const change = actionChange(before, value);
+  if (change === null) return '';
+  const { title, risk, answer, followsLevel } = change;
+  const what = risk === null ? 'row' : 'cell';
+  return text('ui.autonomy.cell.said', {
+    said: isAsked ? 'asked' : 'saved',
+    undo: String(undo),
+    action: title,
+    to: `${what}${followsLevel ? 'Level' : ''}`,
+    risk: text('ui.agents.risk', { risk: risk ?? '' }),
+    answer: text('ui.autonomy.answer', { answer: answer ?? '' }),
+  });
+};
+
+// The level with the place that asks before it is saved; `shown` is the user config with the picked level.
+const LevelForm = ({
+  user,
+  shown,
+  change,
+  disabled,
+}: {
+  user: SettingValues;
+  shown: SettingValues;
+  change: AskedChange;
+  disabled: boolean;
+}): ReactNode => (
+  <div className="autonomy-level">
+    <Stack gap="xs">
+      <Levels
+        levels={autonomyLevels(user)}
+        picked={autonomyLevel(shown)}
+        disabled={disabled || change.saving.sending}
+        pick={(next) => (next === autonomyLevel(user) ? change.cancel() : change.start(next))}
+      />
+      <Anchor size="sm" href={YOURS_URL}>
+        {text('ui.autonomy.yours')}
+      </Anchor>
+      <div className="autonomy-bar">
+        <ChangeBar
+          change={change}
+          name="autonomy.level"
+          words={levelWords}
+          blocked={levelProblem(shown)}
+          hint={text('ui.autonomy.level.hint')}
+          isQuiet
+        />
+      </div>
+    </Stack>
+    {/* The place of "What would have happened?", kept so that it moves nothing once it shows. */}
+    <div />
+  </div>
+);
+
+interface FormProps {
+  client: Api;
+  read: SettingsRead;
+  level: SettingField;
+  actions: SettingField;
+}
+
+const Form = ({ client, read, level, actions }: FormProps): ReactNode => {
+  const user = read.values.user;
+  const levelChange = useAskedChange(client, level, (_over, value) => ({ path: level.path, value }));
+  const table = useAskedChange(client, actions, actionChange);
+  const picked = typeof levelChange.value === 'string' ? levelChange.value : autonomyLevel({});
+  const shown = withAutonomy(user, { level: picked, actions: table.value ?? {} });
+  return (
+    <>
+      <LevelForm user={user} shown={shown} change={levelChange} disabled={table.busy} />
+      <Stack gap="xs">
+        <Title order={3} size="h5" id="autonomy-actions">
+          {text('ui.autonomy.actions')}
+        </Title>
+        <Text size="sm">{text('ui.autonomy.answers.about')}</Text>
+        <ActionsTable
+          user={shown}
+          rows={actionRows(shown)}
+          notes={autonomyLevels(user).map((one) => actionRows(withAutonomy(shown, { level: one })))}
+          disabled={levelChange.busy || table.busy}
+          pick={(cell) => table.start(withCell(actions.value, cell))}
+          reset={(action) => table.start(withoutCells(actions.value, action))}
+        />
+        <div className="autonomy-bar" data-sticky>
+          <ChangeBar
+            change={table}
+            name="autonomy.actions"
+            words={actionWords}
+            hint={text('ui.autonomy.cell.hint', { preview: String(levelChange.busy) })}
+          />
+        </div>
+      </Stack>
+      <Overridden settingKey="autonomy" />
+    </>
+  );
+};
+
+/**
+ * The autonomy group of the user config: the level, with what each decides alone and asks, and what each action does at each risk, of
+ * the picked level before it is saved. A cell saves alone; both ask first, as every setting of security and merging does.
+ */
+export const AutonomyBlock = ({ client, read }: { client: Api; read: SettingsRead }): ReactNode => {
+  const fields = new Map(settingFields(read, 'user').map((field) => [field.path.join('.'), field]));
+  const [level, actions] = [fields.get('autonomy.level'), fields.get('autonomy.actions')];
+  return level === undefined || actions === undefined ? null : (
+    <Form client={client} read={read} level={level} actions={actions} />
+  );
+};

@@ -319,6 +319,145 @@
     "ui.attention.restore": ["Wiederherstellen"],
     "ui.attention.restore-picked": ["Auswahl wiederherstellen (", ["count"], ")"],
     "ui.attention.show-resolved": ["Erledigte zeigen (", ["count"], ")"],
+    "ui.autonomy.action": ["Aktion"],
+    "ui.autonomy.actions": ["Was jede Aktion tut"],
+    "ui.autonomy.answer": [["answer", "select", { "ask": ["Fragen"], "notify": ["Melden"], "other": ["Tun"] }]],
+    "ui.autonomy.answers.about": [
+      "Fragen wartet auf Sie. Melden tut es und führt es für Sie auf. Tun tut es und protokolliert es nur. ● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt. Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen."
+    ],
+    "ui.autonomy.back": [["action", "select", { "none": ["Wie Stufe"], "other": ["Wie Stufe: ", ["action"]] }]],
+    "ui.autonomy.cell": [
+      ["action"],
+      ", ",
+      ["risk"],
+      ["own", "select", { "true": [", Ihre eigene Antwort"], "other": [] }]
+    ],
+    "ui.autonomy.cell.hint": [
+      [
+        "preview",
+        "select",
+        {
+          "true": ["Speichern oder verwerfen Sie zuerst die Stufe oben."],
+          "other": ["Eine Wahl fragt zuerst und speichert dann nur dieses Feld."]
+        }
+      ]
+    ],
+    "ui.autonomy.cell.said": [
+      [
+        "said",
+        "select",
+        {
+          "asked": [["undo", "select", { "true": ["Zurücknehmen: "], "other": [] }]],
+          "other": [["undo", "select", { "true": ["Zurückgenommen. "], "other": ["Gespeichert. "] }]]
+        }
+      ],
+      [
+        "to",
+        "select",
+        {
+          "cell": [["action"], " bei ", ["risk"], ": ", ["answer"], "."],
+          "cellLevel": [["action"], " bei ", ["risk"], " folgt der Stufe."],
+          "row": [["action"], " hat eigene Antworten."],
+          "other": [["action"], " folgt der Stufe."]
+        }
+      ],
+      ["said", "select", { "asked": [" Es ändert, was ohne Sie läuft und gemergt wird."], "other": [] }]
+    ],
+    "ui.autonomy.first": [
+      ["answer"],
+      " (zuerst ",
+      ["risk"],
+      " ändern",
+      ["at", "select", { "entry": [" in ", ["of"]], "other": [] }],
+      ")"
+    ],
+    "ui.autonomy.group": [
+      [
+        "group",
+        "select",
+        { "merges": ["Merges"], "work": ["Arbeit an Issues"], "other": ["Issues, Releases und Einstellungen"] }
+      ]
+    ],
+    "ui.autonomy.level": [
+      [
+        "level",
+        "select",
+        {
+          "none": ["Keine"],
+          "low": ["Niedrig"],
+          "medium": ["Mittel"],
+          "high": ["Hoch"],
+          "full": ["Voll"],
+          "other": [["level"]]
+        }
+      ]
+    ],
+    "ui.autonomy.level.about": [
+      [
+        "level",
+        "select",
+        {
+          "none": ["Fragt Sie bei allem."],
+          "low": ["Entscheidet bei niedrigem Risiko, fragt ab mittlerem."],
+          "medium": ["Entscheidet bis zu mittlerem Risiko, fragt bei hohem und kritischem."],
+          "high": ["Entscheidet bis zu hohem Risiko, fragt nur bei kritischem."],
+          "full": ["Entscheidet alles und meldet es Ihnen danach. Einige Schritte bleiben immer Ihre."],
+          "other": ["Ihre eigene Stufe. Die Tabelle unten zeigt, was sie entscheidet und was sie fragt."]
+        }
+      ]
+    ],
+    "ui.autonomy.level.blocked": [
+      "Nicht mit Ihren eigenen Antworten: ",
+      ["action"],
+      " wäre bei ",
+      ["lower"],
+      " strenger als bei ",
+      ["higher"],
+      ["at", "select", { "entry": [" in ", ["of"]], "other": [] }],
+      ". Ändern Sie zuerst diese Zeile."
+    ],
+    "ui.autonomy.level.hint": ["Wählen Sie eine Stufe, um ihre Antworten unten zu sehen, bevor Sie sie speichern."],
+    "ui.autonomy.level.label": ["Was CedarLoom ohne Sie entscheidet"],
+    "ui.autonomy.level.said": [
+      [
+        "said",
+        "select",
+        {
+          "asked": [
+            [
+              "undo",
+              "select",
+              {
+                "true": ["Zurück zu ", ["level"], "?"],
+                "other": ["Die Tabelle zeigt ", ["level"], ", noch nicht gespeichert."]
+              }
+            ],
+            " Es ändert, was ohne Sie läuft und gemergt wird."
+          ],
+          "other": [
+            [
+              "undo",
+              "select",
+              {
+                "true": ["Die Stufe ist wieder ", ["level"], "."],
+                "other": ["Gespeichert. Die Stufe ist ", ["level"], "."]
+              }
+            ]
+          ]
+        }
+      ]
+    ],
+    "ui.autonomy.moved": ["Kein Rückgängig: Das wurde seitdem anderswo geändert."],
+    "ui.autonomy.narrowed": [
+      "Fragt in jedem Repository mehr, weil ein Projekt oder eine Organisation es so einstellt."
+    ],
+    "ui.autonomy.read-at": ["Zählt immer als ", ["risk"]],
+    "ui.autonomy.scope": [
+      ["only", "select", { "all": [], "other": ["Nur ", ["allow"], ". "] }],
+      ["never", "select", { "none": [], "other": ["Fragt immer bei ", ["block"], "."] }]
+    ],
+    "ui.autonomy.stale": ["Das wurde inzwischen anderswo geändert. Brechen Sie ab und wählen Sie neu."],
+    "ui.autonomy.yours": ["Was immer Ihre Sache bleibt"],
     "ui.bench.absent": ["Nicht im Diagramm, weil ein Wert fehlt: ", ["setups"]],
     "ui.bench.action": [
       ["kind", "select", { "stop": ["Stoppen"], "again": ["Erneut starten"], "other": ["Neu bewerten"] }]

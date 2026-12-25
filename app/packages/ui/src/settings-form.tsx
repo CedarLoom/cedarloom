@@ -374,8 +374,8 @@ const isOff = (field: SettingField): boolean => {
   return held.kind === 'offOr' && !held.on;
 };
 
-// Gives the focus back to the control a change came from, which was disabled meanwhile, unless the focus moved on.
-const useFocusBack = (busy: boolean) => {
+/** Gives the focus back to the control a change came from, which was disabled meanwhile, unless the focus moved on. */
+export const useFocusBack = (busy: boolean) => {
   const from = useRef<Element | null>(null);
   useEffect(() => {
     if (busy) return;
@@ -476,8 +476,8 @@ const useEditing = (
 const changedUnder = (field: SettingField, typed: Typed | null, value: JsonValue | undefined): boolean =>
   typed !== null && !field.hidden && !sameSaved(typed.over, field.value) && !sameSaved(value, field.value);
 
-// The setting as a change that is asked about or sent leaves it, so its control shows that change meanwhile.
-const changedBy = (
+/** The setting as a change that is asked about or sent leaves it, so its control shows that change meanwhile. */
+export const changedBy = (
   shown: SettingField,
   { saving, asked }: Pick<ReturnType<typeof useSettingChange>, 'saving' | 'asked'>,
 ): SettingField => {
@@ -628,6 +628,8 @@ interface SectionProps {
   name: string;
   fields: SettingField[];
   forceOpen: boolean;
+  /** What edits the group in place of a control per setting. */
+  block?: ReactNode;
 }
 
 // The Agents tab is the one editor of models.
@@ -654,7 +656,7 @@ const countOf = (rows: readonly SettingField[]): string => {
 };
 
 // Collapsible section for one top-level key, with its count, effects, description and fields.
-const Section = ({ client, read, name, fields, forceOpen }: SectionProps): ReactNode => {
+const Section = ({ client, read, name, fields, forceOpen, block }: SectionProps): ReactNode => {
   const id = `settings-${name}`;
   const top = settingSection(read.schema, name, 'user');
   const rows = fields.filter((field) => !onTriggersPage(field));
@@ -673,11 +675,10 @@ const Section = ({ client, read, name, fields, forceOpen }: SectionProps): React
       forceOpen={forceOpen}
     >
       {top?.description !== undefined && fields.length > 1 && <Text size="sm">{top.description}</Text>}
-      {name === 'models' ? (
-        <ModelsLink />
-      ) : (
-        rows.map((field) => <Setting key={field.path.join('.')} client={client} read={read} field={field} />)
-      )}
+      {name === 'models' ? <ModelsLink /> : block}
+      {name !== 'models' &&
+        block === undefined &&
+        rows.map((field) => <Setting key={field.path.join('.')} client={client} read={read} field={field} />)}
       {name === 'flow' && <TriggersLink />}
     </FoldSection>
   );
@@ -688,6 +689,8 @@ interface SettingsFormProps {
   read: SettingsRead;
   /** The key the search starts filtered to. */
   field?: string | undefined;
+  /** What edits a whole group, by its top-level key. */
+  blocks?: Partial<Record<string, ReactNode>>;
 }
 
 /**
@@ -695,7 +698,7 @@ interface SettingsFormProps {
  * searchable and collapsible sections and a set-only filter, saving at once with Undo through `cedarloom config set`, with
  * security/merge confirmations. A setting some project or organization sets itself names them.
  */
-export const SettingsForm = ({ client, read, field }: SettingsFormProps): ReactNode => {
+export const SettingsForm = ({ client, read, field, blocks = {} }: SettingsFormProps): ReactNode => {
   const [query, setQuery] = useState(field ?? '');
   const [setOnly, setSetOnly] = useState(false);
   const lastKey = useLastKey();
@@ -722,7 +725,15 @@ export const SettingsForm = ({ client, read, field }: SettingsFormProps): ReactN
         <Text c="dimmed">{text('ui.settings.no-matches')}</Text>
       ) : (
         sections.map(({ name, fields }) => (
-          <Section key={name} client={client} read={read} name={name} fields={fields} forceOpen={query.trim() !== ''} />
+          <Section
+            key={name}
+            client={client}
+            read={read}
+            name={name}
+            fields={fields}
+            forceOpen={query.trim() !== ''}
+            block={blocks[name]}
+          />
         ))
       )}
     </Stack>

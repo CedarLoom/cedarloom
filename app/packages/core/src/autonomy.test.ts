@@ -1,0 +1,88 @@
+import { expect, it } from 'vitest';
+import {
+  actionChange,
+  actionRows,
+  cellAnswers,
+  levelDisorder,
+  withAutonomy,
+  withCell,
+  withoutCells,
+} from './autonomy.ts';
+import type { SettingValues } from './settings.ts';
+
+const user = (autonomy: SettingValues, app?: SettingValues): SettingValues => ({
+  autonomy,
+  ...(app !== undefined && { watch: { repos: { 'acme/app': { autonomy: app } } } }),
+});
+const rowOf = (config: SettingValues, action: string) => actionRows(config).find((row) => row.action === action);
+const answersOf = (config: SettingValues, action: string) => rowOf(config, action)?.cells.map(({ answer }) => answer);
+const pick = (actions: SettingValues | undefined, risk: 'low' | 'high') =>
+  actionChange(actions, withCell(actions, { action: 'merge', risk, answer: 'notify' }));
+const first = (config: SettingValues, risk: 'low' | 'high' | 'critical') =>
+  cellAnswers(config, { action: 'merge', risk }).map(({ answer, first: before }) => [answer, before]);
+
+it('a row answers as its level does, an own cell over it, and the steps no level takes ask at full', () => {
+  const config = user({ level: 'medium', actions: { merge: { high: 'notify' } } });
+  expect(answersOf(config, 'merge')).toEqual(['notify', 'notify', 'notify', 'ask']);
+  expect(rowOf(config, 'merge')?.cells.map(({ isOwn }) => isOwn)).toEqual([false, false, true, false]);
+  expect(answersOf(config, 'questions')).toEqual(['notify', 'notify', 'ask', 'ask']);
+  expect(answersOf(user({ level: 'full' }), 'release')).toEqual(['ask', 'ask', 'ask', 'ask']);
+  const careful = { level: 'careful', levels: { careful: { merge: { low: 'allow' }, removals: 'notify' } } };
+  expect(answersOf(user(careful), 'merge')).toEqual(['allow', 'ask', 'ask', 'ask']);
+  expect(answersOf(user(careful), 'removals')).toEqual(['notify', 'notify', 'notify', 'notify']);
+});
+
+it('a stricter repository narrows what the guard decides everywhere, and no other action', () => {
+  const config = user({ level: 'full' }, { level: 'low' });
+  expect(rowOf(config, 'removals')?.narrowed).toBe(true);
+  expect(rowOf(config, 'merge')?.narrowed).toBe(false);
+  expect(rowOf(user({ level: 'low' }, { level: 'full' }), 'removals')?.narrowed).toBe(false);
+  const listed = user({ level: 'low' }, { actions: { dispatch: { block: [{ workflow: 'deploy.yml' }] } } });
+  expect(rowOf(listed, 'dispatch')?.narrowed).toBe(true);
+});
+
+it('a picked cell is written alone, and a row of one answer whole', () => {
+  expect(pick(undefined, 'low')).toMatchObject({ path: ['autonomy', 'actions', 'merge', 'low'], value: 'notify' });
+  expect(pick({ merge: { low: 'notify' }, closes: 'ask' }, 'high')).toMatchObject({
+    path: ['autonomy', 'actions', 'merge', 'high'],
+    value: 'notify',
+  });
+  expect(pick({ merge: 'ask' }, 'low')).toMatchObject({
+    risk: 'low',
+    path: ['autonomy', 'actions', 'merge'],
+    value: { low: 'notify', medium: 'ask', high: 'ask', critical: 'ask' },
+  });
+});
+
+it('the way back takes the answers out and keeps the lists, and Undo brings the row back', () => {
+  const block = [{ workflow: 'deploy.yml' }];
+  const actions = { merge: { low: 'notify' }, dispatch: { low: 'notify', medium: 'notify', block } };
+  const change = actionChange(actions, withoutCells(actions, 'dispatch'));
+  expect(change).toMatchObject({ path: ['autonomy', 'actions', 'dispatch'], value: { block }, followsLevel: true });
+  expect(actionChange(actions, withoutCells(actions, 'merge'))).toMatchObject({
+    path: ['autonomy', 'actions', 'merge'],
+    value: null,
+  });
+  expect(actionChange({ ...actions, dispatch: { block } }, actions)).toMatchObject({
+    path: ['autonomy', 'actions', 'dispatch'],
+    value: actions.dispatch,
+    followsLevel: false,
+  });
+});
+
+it('an answer that would leave a higher risk looser names the risk to change first, also of a repository', () => {
+  const medium = user({ level: 'medium' });
+  expect(first(medium, 'critical')).toEqual([
+    ['ask', null],
+    ['notify', { risk: 'high', of: null }],
+    ['allow', { risk: 'low', of: null }],
+  ]);
+  expect(first(medium, 'low')[0]).toEqual(['ask', { risk: 'medium', of: null }]);
+  expect(first(user({ level: 'medium' }, { level: 'low' }), 'high')[1]).toEqual([
+    'notify',
+    { risk: 'medium', of: 'acme/app' },
+  ]);
+  const own = withAutonomy(user({ actions: { merge: { high: 'ask' } } }), { level: 'full' });
+  expect(levelDisorder(own)).toMatchObject({ action: 'merge', lower: 'high', higher: 'critical', of: null });
+  expect(levelDisorder(withAutonomy(own, { level: 'high' }))).toBeNull();
+});
