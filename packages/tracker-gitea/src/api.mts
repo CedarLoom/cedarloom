@@ -47,6 +47,8 @@ export type GtWorkflow = { id: number; state?: string };
 export type GtTeam = { id: number; name: string };
 export type GtTimeline = { id?: number; type?: string; body?: string; review_id?: number; removed_assignee?: boolean; created_at?: string; updated_at?: string; old_title?: string; new_title?: string; assignee?: GtUser | null; assignee_team?: { name?: string } | null; ref_action?: string; ref_issue?: { number?: number; pull_request?: unknown; repository?: { full_name?: string } | null } | null };
 
+// A title that marks a pull request a draft: Gitea's default work-in-progress prefixes, WIP: and [WIP].
+export const DRAFT_TITLE = /^(?:\s*(?:\[wip\]|wip:))+\s*/i;
 const POSITIVE_INT = /^[1-9]\d*$/;
 export const COMMIT_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
 

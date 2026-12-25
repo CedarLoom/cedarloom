@@ -7,7 +7,11 @@ import { FieldHeading } from './setting-simple-control.tsx';
 /** A setting of several fixed fields: an input for each. */
 export const FieldsControl = ({ field, draft, disabled, onChange }: RowsProps<FieldsDraft>): ReactNode => (
   <Stack gap="xs">
-    <FieldHeading keyName={field.path.join('.')} description={field.node.description} />
+    <FieldHeading
+      keyName={field.path.join('.')}
+      description={field.node.description}
+      headed={field.headedBy !== undefined}
+    />
     <RowInputs shape={draft.shape} row={draft.row} disabled={disabled} edit={(row) => onChange({ ...draft, row })} />
   </Stack>
 );

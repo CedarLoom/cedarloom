@@ -243,6 +243,8 @@ test('watcher: time cap stop: a worker past its active minutes stops as capped w
   const { path, head } = worktree('c1');
   const { jobs, calls } = poll([{ ...under, job: 'c1', started: minutesAgo(91) }]);
   assert.deepEqual([jobs[0]!.capped, jobs[0]!.handled, calls.filter((c) => !c.startsWith('status'))], [{ metric: 'minutes', cap: 90 }, true, ['stop c1']]);
+  // It did not finish, so a draft for an objection stays one (merge/objection.mts).
+  assert.ok(jobs[0]!.cut);
   const [event] = endedOf('c1');
   assert.deepEqual([event.outcome, event.reason], ['capped', { class: 'cap', text: 'stopped after its usage cap of 90 active minutes' }]);
   // Nothing removed its worktree: the commit and the uncommitted edit are there.

@@ -2,12 +2,12 @@
 import { giteaBase, isGiteaName } from '@cedarloom/contracts/origins';
 import { asOneComment, type RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { fileForm, httpError, uploadBelow, uploadImages } from '@cedarloom/providers/tracker/http';
-import { COMMIT_SHA, type GiteaApi, type GtLabel, type GtPr, type GtReviewComment, isUnsupportedStatus, positiveId, repoPath } from './api.mts';
+import { COMMIT_SHA, DRAFT_TITLE, type GiteaApi, type GtLabel, type GtPr, type GtReviewComment, isUnsupportedStatus, positiveId, repoPath } from './api.mts';
 import { linksOf, originFromCwd } from './links.mts';
 
 const THREAD_ID = /^(gitea|forgejo):([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)#([1-9]\d*)$/;
 
-export const giteaWrites = ({ flavor, http, get, send, all }: GiteaApi) => ({
+export const giteaWrites = ({ flavor, http, get, send, all, getPr }: GiteaApi) => ({
   createPullRequest: (repo, head, base, title, body) => send<GtPr>('POST', `/repos/${repoPath(repo)}/pulls`, { head, base, title, body }).data.html_url,
   // issueCreateIssueAttachment of the API: a pull request is an issue there.
   uploadPullRequestImages: (repo, n, bodyFile, files) => uploadImages(bodyFile, files,
@@ -45,6 +45,16 @@ export const giteaWrites = ({ flavor, http, get, send, all }: GiteaApi) => ({
     send('DELETE', `/repos/${rp}/issues/${id}/labels/${label.id}`);
   },
   commentPullRequest: (repo, n, body) => send<{ html_url: string }>('POST', `/repos/${repoPath(repo)}/issues/${positiveId(n, 'pull request number')}/comments`, { body }).data.html_url,
+
+  // Gitea and Forgejo read a draft from the title's prefix, which a server can set.
+  setPullRequestDraft: (repo, n, draft) => {
+    const { title, draft: is } = getPr(repo, n);
+    if (Boolean(is) === draft) return;
+    const retitle = (to: string) => send<GtPr>('PATCH', `/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}`, { title: to }).data;
+    if (Boolean(retitle(draft ? `WIP: ${title}` : title.replace(DRAFT_TITLE, '')).draft) === draft) return;
+    retitle(title);
+    throw new Error(`this ${flavor} server reads no draft from the title prefix WIP:`);
+  },
 
   requestReviewers: (repo, n, { users, teams }) => {
     send('POST', `/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/requested_reviewers`, { reviewers: users, team_reviewers: teams });

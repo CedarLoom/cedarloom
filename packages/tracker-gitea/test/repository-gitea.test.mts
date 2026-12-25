@@ -270,6 +270,12 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
   callOp('reviewPullRequest', 'acme/app', 12, 'a'.repeat(40), 'Two findings', [{ path: 'src/a.ts', line: 3, body: 'broken' }]);
   assert.deepEqual(calls.at(-1)!.body, { body: 'Two findings\n\n`src/a.ts:3`\n\nbroken' });
 
+  // The stand-in keeps the pull request no draft, as a server whose prefixes lack WIP: does: the title goes back.
+  assert.throws(() => callOp('setPullRequestDraft', 'acme/app', 12, true), /reads no draft from the title prefix WIP:/);
+  const [prefixed, back] = calls.slice(-2).map((c) => (c.body as { title: string }).title);
+  assert.equal(prefixed, `WIP: ${back}`);
+  assert.equal(callOp('pullRequestDraftedAt', 'acme/app', 12), null);
+
   // Every single RepositoryProvider operation must be exercised.
   assert.deepEqual(Object.keys(on).filter((k) => !exercised.has(k)), []);
   // Auth token goes in headers, never URL.

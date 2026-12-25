@@ -283,7 +283,7 @@ function noteHead(job: Job, s: Status) {
       const head = hookFreeGit(job.worktree)('rev-parse', 'HEAD').trim();
       if (COMMIT.test(head)) job.left = [head];
     } catch (e) { log(`${job.repo}: worker ${job.job} head not read: ${message(e)}`, 'warn'); }
-  }
+  } else if (job.followUp && !job.review && job.left === undefined && s.status !== 'needs-you') job.cut ??= new Date().toISOString();
 }
 // Ends a job whose worker ended, by what it worked on.
 function endJob(p: JobsPoll, job: Job, read: Status, now: number) {

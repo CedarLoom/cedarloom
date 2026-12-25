@@ -1,5 +1,4 @@
 import type { SettingField } from '@cedarloom/core';
-import { Code } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { type OffOr, valueField } from './off-or-value.ts';
 import { OffOrValue } from './off-or-value.tsx';
@@ -11,7 +10,7 @@ import { RiskControl } from './setting-risk-control.tsx';
 import type { FieldsDraft, RowChange, TableDraft } from './setting-cells.ts';
 import { FieldsControl } from './setting-fields-control.tsx';
 import { TableControl } from './setting-table-control.tsx';
-import { type Ending, SimpleControl } from './setting-simple-control.tsx';
+import { type Ending, type Entered, naming, SimpleControl } from './setting-simple-control.tsx';
 import type { TokenDraft, TokenForms } from './token-source.ts';
 import { TokenControl } from './token-source.tsx';
 
@@ -38,7 +37,7 @@ export type FieldDraft =
   | { kind: 'token'; forms: TokenForms; source: TokenDraft; touched: boolean };
 
 interface SettingControlProps {
-  field: SettingField;
+  field: SettingField & Pick<Entered, 'headedBy'>;
   draft: FieldDraft;
   disabled: boolean;
   onChange: (next: FieldDraft, change?: RowChange) => void;
@@ -72,7 +71,7 @@ export const SettingControl = ({ draft, ...control }: SettingControlProps): Reac
   if (draft.kind === 'token')
     return (
       <TokenControl
-        label={<Code fz="inherit">{field.path.join('.')}</Code>}
+        naming={naming(field)}
         description={field.node.description}
         forms={draft.forms}
         draft={draft.source}

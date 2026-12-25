@@ -97,6 +97,10 @@ export const azureWrites = (api: AzureApi) => {
       return `${t.repoWeb}/pullrequest/${id}?_a=overview&discussionId=${thread.id}`;
     },
 
+    setPullRequestDraft: (repo, n, draft) => {
+      reqJson('PATCH', `${targetOf(repo).gitApi}/pullrequests/${validateId(n, 'pull request')}?api-version=${API_VERSION}`, { body: { isDraft: draft } });
+    },
+
     enqueuePullRequest: () => { throw new Error('Azure DevOps has no merge queue (unsupported)'); },
 
     dequeuePullRequest: () => { throw new Error('Azure DevOps has no merge queue (unsupported)'); },

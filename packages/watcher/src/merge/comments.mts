@@ -101,6 +101,8 @@ export const NO_RUNNER = 'CedarLoom waits for you at';
 // at that head, and of the one it could not take out.
 export const QUEUE_LEFT = 'CedarLoom took this pull request out of the merge queue at';
 export const QUEUE_KEPT = 'CedarLoom could not take this pull request out of the merge queue at';
+// The heading, with the head after it, of the comment on a pull request the watcher made a draft (objection.mts).
+export const DRAFTED = 'CedarLoom made this pull request a draft at';
 // The heading of the comment that leaves texts asking for changes that an account whose text does not count edited, which it lists, to the owner.
 export const EDITED_LEFT = 'CedarLoom leaves these edited texts to you at';
 // The heading of the comment that names the Done when rows of a head's pull request that are not met or not checked, once per head.

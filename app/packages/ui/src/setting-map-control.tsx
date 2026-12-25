@@ -154,7 +154,7 @@ export const MapControl = ({ field, draft, disabled, onChange }: RowsProps<MapDr
   const edit = (next: MapEntry[], change?: RowChange) => onChange({ ...draft, entries: next }, change);
   return (
     <Stack gap={6}>
-      <FieldHeading keyName={keyName} description={field.node.description} />
+      <FieldHeading keyName={keyName} description={field.node.description} headed={field.headedBy !== undefined} />
       <AddKey
         keyName={keyName}
         map={map}

@@ -509,6 +509,12 @@ export const gitlab = (run: Run): RepositoryProvider => {
       send('PUT', mrAt(repo, n), { remove_labels: label });
     },
     commentPullRequest: (repo, n, body) => `${mergeRequest(repo, n).web_url}#note_${send<Note>('POST', `${mrAt(repo, n)}/notes`, { body: inert(body) }).id}`,
+    // GitLab reads a draft from the title's prefix.
+    setPullRequestDraft: (repo, n, draft) => {
+      const { title, draft: is } = mergeRequest(repo, n);
+      if (is !== draft) send('PUT', mrAt(repo, n), { title: draft ? `Draft: ${title}` : title.replace(/^(?:\s*(?:\[draft\]|\(draft\)|draft:))+\s*/i, '') });
+    },
+    pullRequestDraftedAt: (repo, n) => all<Note>(`${mrAt(repo, n)}/notes?sort=desc&order_by=created_at`, 100).find((x) => x.system && x.body.startsWith('marked this merge request as **draft**'))?.created_at ?? null,
     pullRequestChecks: (n, repo) => {
       const mr = mergeRequest(repo ?? null, n);
       const own = repo ?? gitlabLinks.parseWebUrl(mr.web_url)?.repo;
