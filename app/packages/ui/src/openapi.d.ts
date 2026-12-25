@@ -7054,7 +7054,11 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'text/event-stream': string;
+            'text/event-stream': {
+              /** @enum {string} */
+              event: 'run.changed' | 'proposals.changed' | 'store.changed' | 'settings.changed' | 'answers.changed';
+              data: string;
+            };
           };
         };
         /** @description Default Response */
@@ -7109,7 +7113,11 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'text/event-stream': string;
+            'text/event-stream': {
+              /** @enum {string} */
+              event: 'log' | 'end';
+              data: string;
+            };
           };
         };
         /** @description Default Response */
