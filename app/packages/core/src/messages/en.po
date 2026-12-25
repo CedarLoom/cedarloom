@@ -224,20 +224,12 @@ msgid "setting.file"
 msgstr "The config file {path} cannot be read: {reason, select, name {it is no absolute path to a cedarloom.json} kind {it is no regular file} link {the project config is a link, which cedarloom does not read} size {it is larger than 1,000,000 bytes} json {it holds no JSON object} access {cedarloom may not read it} other {{reason}}}"
 
 #. js-lingui-explicit-id
-msgid "bench.truncated"
-msgstr "Line {line} of {path} holds a cut-off bench run, which was skipped."
-
-#. js-lingui-explicit-id
-msgid "bench.unreadable"
-msgstr "Line {line} of {path} is no bench run this app can read. Update cedarloom-app, then load this page again."
-
-#. js-lingui-explicit-id
-msgid "bench.state-unreadable"
-msgstr "{path} holds no bench run state this app can read, so the latest suite run's progress is not shown."
-
-#. js-lingui-explicit-id
 msgid "bench.no-suggestion"
 msgstr "The bench no longer suggests the change you confirmed for {risk} work in the suite {suite}. Check its comparison again."
+
+#. js-lingui-explicit-id
+msgid "bench.not-running"
+msgstr "This bench run is not running any more."
 
 #. js-lingui-explicit-id
 msgid "kaizen.running"
