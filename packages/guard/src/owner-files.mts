@@ -5,7 +5,8 @@ import { accessSync, constants, lstatSync, readlinkSync, realpathSync, statSync 
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve } from 'node:path';
 import { ownerFiles, ownerFolders, stateFolder, userFolder } from '@cedarloom/shared/state';
-import { diskFold } from '@cedarloom/shared/fold';
+import { diskFold, fold } from '@cedarloom/shared/fold';
+import { globMatcher } from '@cedarloom/shared/glob';
 import { LOCK_FOLDER } from '@cedarloom/hosts/host';
 import { HOSTS } from '@cedarloom/hosts/registry';
 import { OVER, program, shown } from '@cedarloom/config/guard-names';
@@ -193,10 +194,38 @@ function names(text: string, calls: string[][], redirects: string[], cwd: string
     const named = (word: string, call: string[]) => !reading.lost || /[./]/.test(word) || CHANGES.has(program(call[0] ?? '')) || (program(call[0] ?? '') === 'find' && call.some((w) => /^-(?:delete|exec|ok)/.test(w)));
     const words = new Set([...reading.calls, reading.targets].flatMap((call) => call.flatMap((w) => { const word = shown(w); return [word, word.slice(word.indexOf('=') + 1), ...attached(word)].filter((one) => named(one, call)); })));
     return [...words].some((word) => { const path = expand(word, env); return path !== '' && reading.folders.some((folder) => owner.is(from(folder, path))); })
-      || reading.calls.some((call) => { const { gone, made } = places(call, reading.folders, env); return [...gone, ...made].some((path) => owner.is(path) || owner.holds(path)); });
+      || reading.calls.some((call) => { const { gone, made } = places(call, reading.folders, env); return [...gone, ...made, ...swept(call, reading.folders, env, [...files, ...folders])].some((path) => owner.is(path) || owner.holds(path)); });
   });
 }
 const CHANGES = new Set(['chmod', 'chown', 'chgrp']);
+// The folders a find call removes files below (-delete, or a program that removes among the words of an -exec): none where a -name or -iname
+// before that, with nothing beside it that widens it, fits no name on the way to one of owned. A name with a set, an escape or a shell
+// variable may fit any.
+function swept([name = '', ...args]: string[], folders: string[], env: NodeJS.ProcessEnv, owned: string[]): string[] {
+  if (program(name) !== 'find') return [];
+  const words = args.map((w) => expand(shown(w), env));
+  const acts = words.findIndex((w) => /^-(?:delete|(?:exec|ok)(?:dir)?)$/.test(w));
+  // The words of each -exec, a shell's text split into its own; one that only reads removes nothing, whatever it looks for.
+  const runs = words.flatMap((w, i) => {
+    if (!/^-(?:exec|ok)(?:dir)?$/.test(w)) return [];
+    const end = words.findIndex((one, k) => k > i && (one === ';' || one === '+'));
+    return [words.slice(i + 1, end < 0 ? undefined : end)];
+  });
+  if (acts < 0 || !(words.includes('-delete') || runs.some((run) => !reads(run) && run.some((w) => w.split(/[\s;&|()"']+/).some((one) => REMOVES.has(program(one))))))) return [];
+  const tests = words.slice(0, acts), parts = owned.flatMap((path) => [path, whole(path)]).flatMap((path) => path.split('/'));
+  const fits = tests.flatMap((w, i) => {
+    const glob = tests[i + 1] ?? '', as = w === '-iname' ? fold : diskFold;
+    if (!/^-i?name$/.test(w)) return [];
+    const fit = globMatcher(as(glob));
+    return [/[[\\$`]/.test(glob) ? () => true : (part: string) => fit(as(part))];
+  });
+  const widens = words.some((w) => /^(?:-o|-or|,)$/.test(w)) || tests.some((w, i) => (/^(?:!|-not)$/.test(w) && !/^-i?path$/.test(tests[i + 1] ?? '')));
+  if (fits.length && !widens && !parts.some((part) => fits.every((fit) => fit(part)))) return [];
+  // Its options stand before the folders, on macOS a folder also as the value of -f.
+  const test = words.findIndex((w) => /^(?:-(?!-$|[EHLPXdsx]*f(?:$|[./])|[EHLPXdsx]+$|D$|O\d?$)|[(!])/.test(w));
+  const starts = words.slice(0, test).flatMap((w) => (w.startsWith('-') ? /^-[EHLPXdsx]*f([./].*)$/.exec(w)?.[1] ?? [] : w));
+  return folders.flatMap((folder) => (starts.length ? starts : ['.']).map((path) => from(folder, path)));
+}
 
 // The folder a cd or pushd call or an option names, or null for another program's call.
 export const cdTarget = ([name = '', ...args]: string[], env: NodeJS.ProcessEnv): string | null => {

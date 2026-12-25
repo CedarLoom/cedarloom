@@ -43,6 +43,12 @@ test('guard: a look-alike letter in an owner file\'s name or folder names the fi
   }
 });
 
+test('guard: a find that removes is refused from an owner\'s folder or one above it, and passes where its name fits none of the owner\'s files', async (t) => {
+  const { shell } = owner(t, true), own = '~/.config/cedarloom';
+  for (const command of [`find ${own} -delete`, `find -- ${own} -type f -delete`, 'cd ~/.config && find . -delete', `find ${own} -name '*.json' -delete`, `find ~/.config -iname CEDARLOOM -exec rm -rf {} +`, `find ${own} -exec sudo rm {} +`, 'find ~ -delete -name x', "find ~ -name x -delete -o -name '*.json' -delete", 'cd ~/.config && find -follow -delete', 'find ~ ! -name x -delete', 'find ~ -name "[c]*" -delete']) assert.match(await shell(command) ?? '', REFUSED, command);
+  for (const command of ['find ~ -name .DS_Store -delete', "find ~ -name .DS_Store -not -path '*/Library/*' -delete", `find ${own} -name '*.json'`, `find ${own} -type f -exec cat {} +`, `find ${own} -exec grep -l 'rm -rf' {} +`, 'find ~/Downloads -mtime +30 -delete']) assert.equal(await shell(command), null, command);
+});
+
 test('guard: an owner file is refused by whichever path reaches it: a hard link, a linked folder, a link to a file not there yet', async (t) => {
   const { home, config, files, write, shell } = owner(t, true);
   for (const [i, file] of files.slice(0, 2).entries()) {
