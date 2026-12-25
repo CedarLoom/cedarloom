@@ -35,7 +35,7 @@ jobs:
   release-pr:
     if: github.event_name != 'push' && (github.event.action != 'edited' || github.event.changes.base)
     permissions: { contents: read }
-    uses: LandinHaus/workflows/.github/workflows/release-pr.yml@5451cd779cb51580a4562ffdd9d8843a836294cf # v0.18.0
+    uses: LandinHaus/workflows/.github/workflows/release-pr.yml@6604d42abf66d8107e44ad61c8f578a2cfae1720 # v0.20.0
     with:
       # The release job writes the derived CLI contract version onto the release branch as a second commit; the job `contract` checks it.
       derived: cli/contract/contract.json
@@ -43,7 +43,7 @@ jobs:
   gates:
     if: github.event_name != 'push' && (github.event.action != 'edited' || github.event.changes.base)
     permissions: { contents: read, pull-requests: read }
-    uses: LandinHaus/workflows/.github/workflows/gates.yml@5451cd779cb51580a4562ffdd9d8843a836294cf # v0.18.0
+    uses: LandinHaus/workflows/.github/workflows/gates.yml@6604d42abf66d8107e44ad61c8f578a2cfae1720 # v0.20.0
     with:
       pr-title-subject-pattern: ^[^\u2014\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\uD83C-\uD83E]+$
       # The license policy of .github/dependency-review-config.json, which the app's licenses check reads too: change both places together.
@@ -57,7 +57,7 @@ jobs:
     # The ruleset's code scanning rule does not gate a merge group, and the push to main scans the merged tree.
     if: ${{ github.event_name != 'merge_group' && !github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base) }}
     permissions: { security-events: write, contents: read, actions: read }
-    uses: LandinHaus/workflows/.github/workflows/codeql.yml@8d7f3b524381dfdea9e6a680b726e51ff7764534 # unreleased, LandinHaus/workflows#148
+    uses: LandinHaus/workflows/.github/workflows/codeql.yml@6604d42abf66d8107e44ad61c8f578a2cfae1720 # v0.20.0
     with:
       languages: '["actions", "javascript-typescript"]'
       single-job: true # another job takes longer than all languages one after the other
@@ -643,6 +643,6 @@ jobs:
     needs: [required, codeql]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     permissions: { issues: write }
-    uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@5451cd779cb51580a4562ffdd9d8843a836294cf # v0.18.0
+    uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@6604d42abf66d8107e44ad61c8f578a2cfae1720 # v0.20.0
     with:
       failed: ${{ contains(needs.*.result, 'failure') }}
