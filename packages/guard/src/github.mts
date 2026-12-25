@@ -173,7 +173,7 @@ export function operandsOf(args: string[], values: string[], bools: string[]): s
   return out;
 }
 
-// A tag a call names as actions.release's tag lists read it, or undefined where the call names no one tag the guard can read: none, one the
+// A tag a call names as autonomy.actions.release's tag lists read it, or undefined where the call names no one tag the guard can read: none, one the
 // shell fills in, a pattern or several.
 export const plainTag = (name: string | undefined) => (name && !name.includes(FILLED) && !/[$`*?[\\]/.test(name) ? name : undefined);
 // The one value of the field key among key=value fields, undefined where there is none or several.
@@ -206,7 +206,7 @@ function tagWrite(parts: string[], raw: string[], fields: string[], input: boole
 
 // The rule of a request to GitHub's API, or null. graphql is judged on the mutations of command, the whole tool command, so a
 // query in a here-document counts too, and on the request's own text. An unread query is refused unless the command shows a merge or
-// admin mutation. Unless allow (actions.removals) holds, a removal mutation and a write of an issue's state_reason other than completed
+// admin mutation. Unless allow (autonomy.actions.removals) holds, a removal mutation and a write of an issue's state_reason other than completed
 // or reopened, of its body or from input are refused too; and a write of labels that names an owner's label (ownerLabel) or sends
 // them from input.
 export function apiCategory(request: ApiRequest, command: string, allow: boolean) {
@@ -331,7 +331,7 @@ const addedLabels = (sub: string | undefined, rest: string[]) => (sub === 'edit'
 // Whether a gh issue call adds labels the guard cannot read.
 export const addsUnread = (sub: string | undefined, rest: string[]) => addedLabels(sub, rest).some(filledLabel) || (sub === 'create' && recovers(rest));
 
-// The rule of a gh issue call, or null: an owner's label added (ownerLabel); unless allow (actions.removals) holds, also a close with
+// The rule of a gh issue call, or null: an owner's label added (ownerLabel); unless allow (autonomy.actions.removals) holds, also a close with
 // a reason other than completed or as a duplicate, a delete and a body edit that stays refused; then the ready label added (readyLabel).
 function issueCategory(sub: string | undefined, rest: string[], allow: boolean) {
   if (addsOwnerLabel(sub, rest) && held('github-owner-label')) return 'github-owner-label';
@@ -385,7 +385,7 @@ export const firstRefused = <T extends RuleId>(found: (T | null)[]) => found.fin
 
 // The one dispatch that passes, as a whole tool command: nothing before gh, no other option and no character a shell expands, so the
 // shell changes no word of it and gh runs it in the hook's folder.
-// A workflow file name gh workflow run may name, matched against actions.dispatch's lists; a name, an id or one with capitals is not
+// A workflow file name gh workflow run may name, matched against autonomy.actions.dispatch's lists; a name, an id or one with capitals is not
 // read, so it passes only where no list is set.
 const WORKFLOW_NAME = /^[a-z0-9._-]+\.ya?ml$/;
 const LISTED_RUN = /^gh +workflow +run +([A-Za-z0-9_][A-Za-z0-9._-]*) +--ref(?: +|=)([A-Za-z0-9_][A-Za-z0-9._/-]*)$/;

@@ -44,15 +44,15 @@ Recommendation: data folder (Recommended), since the cache holds machine paths; 
 
 On a public repository a question issue is public.
 
-### What needsHuman leaves in the queue
+### What autonomy leaves in the queue
 
-`needsHuman` sets how much the watcher and its workers ask ([Needs human](watcher/config.md#needs-human)); sessions you start ask by the list above at every level.
+`autonomy.level` sets how much the watcher and its workers ask ([Autonomy](watcher/config.md#autonomy)); sessions you start ask by the list above at every level.
 
 | Level | Queued from the watcher |
 |---|---|
-| `always` | every worker question and every stop, with `cl:needs-human` |
-| `elevated`, `critical` | the same, less the defaults the level takes, which `cedarloom choices` lists |
-| `never` | only work you alone can do (secrets, settings, removals while `actions.removals` asks, files the guard keeps from a worker) and the stops that stay yours; every other choice is a default in `cedarloom choices` |
+| `none` | every worker question and every stop, with `cl:needs-human` |
+| `low`, `medium`, `high` | the same, less the defaults the level takes, which `cedarloom choices` lists |
+| `full` | only work you alone can do (secrets, settings, removals while `autonomy.actions.removals` asks, files the guard keeps from a worker) and the stops that stay yours; every other choice is a default in `cedarloom choices` |
 
 ## Here and away
 

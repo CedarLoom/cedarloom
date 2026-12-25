@@ -207,13 +207,13 @@ export function filePlan({ repo, kind, source, list, gh, now, apply }: { repo: s
 }
 
 // The issue an accepted item becomes: its body, the plan it came from and, for a removal, the consent it still needs. The owner's
-// acceptance makes it the owner's text, without an agent line; the watcher's (actions.plans) makes it agent text, as no one read it.
+// acceptance makes it the owner's text, without an agent line; the watcher's (autonomy.actions.plans) makes it agent text, as no one read it.
 const issueBody = (repo: string, plan: number, i: Stored, removalOk: string, own: boolean) => {
   const text = [
     i.body,
     '',
     ...(i.removal ? [`Removal: each issue this closes, or whose Done when items it drops, needs the owner's \`${removalOk}\` first.`, ''] : []),
-    `From item ${i.n} of the plan ${repo}#${plan}, which ${own ? 'CedarLoom accepted under actions.plans' : 'the owner accepted'}.`,
+    `From item ${i.n} of the plan ${repo}#${plan}, which ${own ? 'CedarLoom accepted under autonomy.actions.plans' : 'the owner accepted'}.`,
   ].join('\n');
   return own ? agentPost(text) : text;
 };
@@ -342,7 +342,7 @@ function fileItems({ repo, n, hosts, names, list, accepted, readyOn, trust, own 
   return { plan: n, filed: accepted.map((i) => ({ n: i.n, issue: i.issue! })), dropped: dropped.map((i) => i.n), ...(batch.length > 1 ? { batch } : {}) };
 }
 
-// The kind each plan source names in the block list of actions.plans; the kaizen plan (fromImprove) is always the owner's.
+// The kind each plan source names in the block list of autonomy.actions.plans; the kaizen plan (fromImprove) is always the owner's.
 const KINDS: Partial<Record<Source, string>> = { fromBacklog: 'backlog', fromMaintain: 'maintain' };
 // The kind of a plan by its labels: its one source label's, else null (the kaizen plan, no source or several).
 const kindOf = (labels: { name: string }[], names: Labels) => {
@@ -357,7 +357,7 @@ export const ownPlans = (repo: string, gh: Run, inScope: (kind: string) => boole
     return kind && inScope(kind) ? [{ n: p.number, kind }] : [];
   }));
 };
-// Accepts plan n of repo for the owner (actions.plans notify or allow): every item of an open plan the owner has not accepted is filed
+// Accepts plan n of repo for the owner (autonomy.actions.plans notify or allow): every item of an open plan the owner has not accepted is filed
 // as an issue of agent text that is never ready, and the plan closes as completed. Null for a plan it leaves the owner's: closed meanwhile,
 // already accepted, of the kaizen source or none, filed or edited by an account that is neither trusted nor a writer, with a body it
 // cannot read whole, or with no item. An item that fails checkItem throws before anything is filed.
@@ -372,7 +372,7 @@ export function acceptOwn({ repo, n, gh, trustedAuthors = [], appBot }: { repo: 
   const { list, problem } = parse(plan.body);
   if (problem || !list.length) return null;
   list.forEach((i) => checkItem(i, `${repo}#${n} item ${i.n}`));
-  return fileItems({ repo, n, hosts, names, list, accepted: [...list], readyOn: false, trust, own: true, lead: 'CedarLoom accepted this plan itself (actions.plans).' });
+  return fileItems({ repo, n, hosts, names, list, accepted: [...list], readyOn: false, trust, own: true, lead: 'CedarLoom accepted this plan itself (autonomy.actions.plans).' });
 }
 
 // The open plans of repo that carry planAccepted.
@@ -383,7 +383,7 @@ export const acceptedPlans = (repo: string, gh: Run) => {
 };
 
 
-// One poll's work on the plans of repo. The plans an owner's planAccepted label runs, then, where own (actions.plans does not ask at
+// One poll's work on the plans of repo. The plans an owner's planAccepted label runs, then, where own (autonomy.actions.plans does not ask at
 // high), the plans of the kinds inScope that no owner is needed for, each accepted by acceptOwn and named to chose once: a plan the
 // owner's label just ran or refused is not taken again in the same poll, and a plan that fails is logged and leaves the rest. ready: the
 // implement trigger is on; group: builds issues as one batch (batch-command.mts), and throws where it cannot; appBot: the App bot's login, null without one, undefined while unread.
@@ -404,7 +404,7 @@ export function pollPlans({ repo, gh, ready: readyOn, trustedAuthors, appBot, ow
     try {
       const r = acceptOwn({ repo, n, gh, trustedAuthors, appBot });
       if (!r) continue;
-      log(`${repo}#${n}: plan accepted by actions.plans: filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}${'pending' in r ? `; items ${r.pending.join(', ')} were added meanwhile and wait for the next poll` : ''}`);
+      log(`${repo}#${n}: plan accepted by autonomy.actions.plans: filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}${'pending' in r ? `; items ${r.pending.join(', ')} were added meanwhile and wait for the next poll` : ''}`);
       // Named by a run that leaves the plan open too, so a plan the owner takes over before the next poll still lists what was filed.
       chose(n, kind);
     } catch (e) { log(`${repo}#${n}: plan not accepted: ${message(e)}`, 'error'); }

@@ -330,7 +330,7 @@ function target(url: string): { host: string; path: string; query: string } | nu
 
 const parsedCall = (program: string, args: string[]): Parsed => CLIENTS[program]?.(args) ?? { requests: [], config: false };
 // The rule of an HTTP client call (its program and words after it), or null: the first refused request's, each judged by GitHub's
-// API alone where it claims the URL, else by each API whose endpoint the URL is. command: the whole tool command; allow: whether actions.removals passes the call.
+// API alone where it claims the URL, else by each API whose endpoint the URL is. command: the whole tool command; allow: whether autonomy.actions.removals passes the call.
 // A call that reads a config file the command names (-K, --config) or points to (CURL_HOME, WGETRC) is unread.
 export function httpCategory(program: string, args: string[], command: string, allow: boolean) {
   const parsed = parsedCall(program, args);

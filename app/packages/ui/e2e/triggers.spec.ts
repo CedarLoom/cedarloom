@@ -87,7 +87,7 @@ const answers: Answers = {
       values,
       hidden: { user: [], owner: [], local: [], project: [] },
       sources: {},
-      resolved: { actions: {} },
+      resolved: { 'autonomy.actions': {} },
       repo: 'acme/app',
     },
   ],
