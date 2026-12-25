@@ -44,7 +44,7 @@ export function heldFiles(files: string[], sensitivePaths: string[], owned: Owne
 // merge-checks.mts addedDependencies), each where its row (rows.answers) does not ask at critical, and a dependency only in its lists'
 // scope (rows.dependencyScope; one no plain registry name gives is not); took, the actions of those it merges past. Paths no command
 // could quote go to the owner at every level.
-// release: a release pull request that actions.release passes, which merges past its provider's version files,
+// release: a release pull request that autonomy.actions.release passes, which merges past its provider's version files,
 // owner-only otherwise.
 export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], manifests: string[], sensitivePaths: string[], rows: { answers: Answers; owned: OwnerLists; dependencyScope?: ActionScope }, added: { path: string; names: string[]; plain: string[] }[] = [], release: Release = null): { owner: string | null; by: Action | null; taken: string | null; took: Action[] } {
   if (typeof files === 'string') return { owner: files, by: null, taken: null, took: [] };

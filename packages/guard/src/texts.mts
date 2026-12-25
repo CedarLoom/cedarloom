@@ -35,8 +35,11 @@ export function patternsOf(id: RuleId): Pattern[] {
   return tables[id] ?? [];
 }
 
-export type Refused = { rule: RuleId; text: string };
-/** The refusal of a rule, for the words of a call where one is named. said: what it says where it differs from the rule's own text. */
-export function refuse(rule: RuleId, words?: string, said: Pick<RuleText, 'description' | 'reason'> = textOf(rule)): Refused {
-  return { rule, text: `CedarLoom guard refused ${said.description}${words === undefined ? '' : `: \`${shown(words).slice(0, 120)}\``}. ${said.reason}` };
+// what: what the call is, as the refusal and a question name it; none where the guard could not check the call. calls: those it names, the one in what first.
+export type Refused = { rule: RuleId; text: string; what?: string; calls?: string[][] };
+/** The refusal of a rule, for the call (its words) or the command (a text) where one is named. said: what it says where it differs from the rule's own text. more: the other calls it holds for. */
+export function refuse(rule: RuleId, named?: string | string[], said: Pick<RuleText, 'description' | 'reason'> = textOf(rule), more: string[][] = []): Refused {
+  const calls = Array.isArray(named) ? { calls: [named, ...more] } : {}, call = Array.isArray(named) ? named.join(' ') : named;
+  const what = `${said.description}${call === undefined ? '' : `: \`${shown(call).slice(0, 120)}\``}`;
+  return { rule, what, text: `CedarLoom guard refused ${what}. ${said.reason}`, ...calls };
 }

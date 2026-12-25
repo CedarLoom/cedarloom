@@ -222,7 +222,7 @@ test('plan own acceptance: items a run added while it filed keep the plan open, 
   assert.equal(Object.keys(crashing.issues).length, 2);
   crashing.issues[101]!.editors = [];
   // An account that is no writer files an issue with the same title and marker line: the run does not take it for its own.
-  crashing.issues[150] = { state: 'OPEN', title: 'Title 1', body: 'From item 1 of the plan acme/app#7, which CedarLoom accepted under actions.plans.', labels: [], comments: [], author: 'stranger', association: 'NONE' };
+  crashing.issues[150] = { state: 'OPEN', title: 'Title 1', body: 'From item 1 of the plan acme/app#7, which CedarLoom accepted under autonomy.actions.plans.', labels: [], comments: [], author: 'stranger', association: 'NONE' };
   assert.deepEqual(acceptOwn({ repo: 'acme/app', n: 7, gh: crash })!.filed, [{ n: 1, issue: 101 }]);
   assert.equal(Object.keys(crashing.issues).length, 3);
 });
@@ -259,7 +259,7 @@ test('plan: a run that finds the open plan changed since it read it adds nothing
   assert.deepEqual(items(issues[101]!.body).map((i) => [i.n, i.ticked]), [[1, true], [2, false]]);
 });
 
-test('plan poll: the owner\'s accepted plans run first, then the plans of the kinds in scope when actions.plans does not ask, each once and named', () => {
+test('plan poll: the owner\'s accepted plans run first, then the plans of the kinds in scope when autonomy.actions.plans does not ask, each once and named', () => {
   const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S';
   const body = planBody([stored(1, undefined, { body: spec })], LABELS);
   const plan = (labels: string[], more: Partial<Issue> = {}): Issue => ({ state: 'OPEN', title: 'Plan: backlog 2026-12-14', body, labels, comments: [], ...more });

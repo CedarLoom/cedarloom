@@ -83,13 +83,13 @@ const key = (words: string[]) => JSON.stringify(words.map((w) => w.replaceAll(SP
 const dictations = (command: string) => new Set(command.includes(DICTATED)
   ? readCalls(command.replaceAll(DICTATED, MARK)).calls.filter(([name]) => name === MARK).map((words) => key([unwrap(words.slice(1))].flat())) : []);
 
-// The first of command's calls that posts an agent's comment without the line, or undefined. watches: whether the watcher reads a
+// The calls of command that post an agent's comment without the line. watches: whether the watcher reads a
 // repository; of undefined, whether it reads any, as a call that may reach another repository than origin counts as one it reads. In a
 // worker CedarLoom started (CEDARLOOM_WORKER) nobody dictates.
-export function unmarked(command: string, calls: string[][], folder: string, watches: (repo?: string) => boolean, origin: () => string | undefined, env: NodeJS.ProcessEnv): string[] | undefined {
+export function unmarked(command: string, calls: string[][], folder: string, watches: (repo?: string) => boolean, origin: () => string | undefined, env: NodeJS.ProcessEnv): string[][] {
   // The shell's readings give a call more than once.
   const posting = [...new Map(calls.filter(posts).map((words) => [JSON.stringify(words), words])).values()];
-  if (!posting.length) return undefined;
+  if (!posting.length) return [];
   const elsewhere = /\bGH_REPO=/.test(command) || calls.some((words) => /^(?:cd|pushd)$/.test(program(words[0] ?? '')));
   // A GraphQL call names no repository, only an id.
   const target = (words: string[]) => repoOf(words) ?? (elsewhere || (isRequest(words) && words.some((w) => MUTATIONS.test(w))) ? undefined : named(env['GH_REPO']) ?? origin());
@@ -99,7 +99,7 @@ export function unmarked(command: string, calls: string[][], folder: string, wat
   let marks = lines(command, request) - posting.flat().reduce((n, w) => n + lines(w, request), 0);
   const dictated = env['CEDARLOOM_WORKER'] ? new Set() : dictations(command);
   const covered = new Set<string>();
-  return posting.find((words) => {
+  return posting.filter((words) => {
     const read = files(words);
     if (words.some((w) => carries(w.replace(/^-d|^(?:--?)?[\w-]+=/, '')) || (isRequest(words) && MUTATIONS.test(w) && lines(w, true) > 0)) || read.some((f) => carries(fileText(f, folder)))) return false;
     if (!watches(target(words)) || dictated.has(key(words))) return false;

@@ -71,7 +71,7 @@ export const isIssueStep = (job: FlowJob): job is IssueStep => job.issue !== und
 // A flow run's step outside parallel branches and fanOut targets, on an issue, ends by its result file: its
 // question, where its brief offered one (flow.asks), goes to the issue with needs-human, and the step's worker, stopped, holds its
 // run until a reply continues it (queueFlowSteps) or the wait limit sets it aside; a default its level takes is posted once; while
-// the step runs and its run built nothing (mayEndDone), a done commit closes the issue at never, else goes to the owner, and ends
+// the step runs and its run built nothing (mayEndDone), a done commit closes the issue at full, else goes to the owner, and ends
 // the run. An asked worker whose step or run ended meanwhile ends with it, and one whose continue failed (stuck) ends its step.
 // Its status as the step's end takes it, or null when the job stays or ended here.
 export function issueStep(p: JobsPoll, job: IssueStep, read: Status, now: number): Status | null {

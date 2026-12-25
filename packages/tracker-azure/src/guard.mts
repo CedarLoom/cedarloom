@@ -1,6 +1,6 @@
 // The guard's judge of Azure DevOps (guard.mts): of az with its azure-devops extension (az repos, pipelines, boards, artifacts and
 // devops) and the Azure login commands, and of requests to the REST API below _apis from az devops invoke or an HTTP client (http.mts,
-// which reads az rest too). Azure DevOps has no consent label, so a work item removal or description edit needs actions.removals to pass it.
+// which reads az rest too). Azure DevOps has no consent label, so a work item removal or description edit needs autonomy.actions.removals to pass it.
 import { type ApiRequest, decode, ownerLabel, positionals, riskLabelIn } from '@cedarloom/config/guard-calls';
 import { FILLED, held } from '@cedarloom/config/guard-names';
 import { commandIn, commands, pathOf, type Patterns, routeIn, routes } from '@cedarloom/config/guard-patterns';
@@ -13,8 +13,8 @@ export const TEXTS: RuleTexts<'azure'> = {
   'azure-dispatch': { ...SHARED.dispatch, match: 'az pipelines run and build queue, and the routes that start a run', examples: { refused: ['az pipelines run --name ci'], passes: ['az pipelines runs list'] } },
   'azure-admin': { description: 'an Azure DevOps admin operation', reason: SHARED.ownerDoes, match: 'Changes of projects, repositories, policies, permissions, service connections, variables and other settings', examples: { refused: ['az repos delete --id r'], passes: ['az repos list'] } },
   'azure-token': { description: 'a command that prints or changes an Azure or Azure DevOps token or sign-in', reason: SHARED.ownerDoes, match: 'az login, logout, account get-access-token, set and clear, devops login and logout, and the token routes', examples: { refused: ['az account get-access-token'], passes: ['az account show'] } },
-  'azure-removal': { description: "a removal of an Azure DevOps work item without the owner's consent (a delete or the state Removed)", reason: 'Ask the owner: they do it on Azure DevOps, or the owner sets actions.removals to notify or allow in the user config.', match: 'A delete of a work item, and the state Removed', examples: { refused: ['az boards work-item delete --id 3'], passes: ['az boards work-item update --id 3 --state Closed'] } },
-  'azure-body': { description: 'an Azure DevOps work item description edit that may drop Done when items', reason: 'Ask the owner: they edit it on Azure DevOps, or the owner sets actions.removals to notify or allow in the user config.', match: "A write of a work item's description", examples: { refused: ['az boards work-item update --id 3 --description "New text"'], passes: ['az boards work-item update --id 3 --title "New title"'] } },
+  'azure-removal': { description: "a removal of an Azure DevOps work item without the owner's consent (a delete or the state Removed)", reason: 'Ask the owner: they do it on Azure DevOps, or the owner sets autonomy.actions.removals to notify or allow in the user config.', match: 'A delete of a work item, and the state Removed', examples: { refused: ['az boards work-item delete --id 3'], passes: ['az boards work-item update --id 3 --state Closed'] } },
+  'azure-body': { description: 'an Azure DevOps work item description edit that may drop Done when items', reason: 'Ask the owner: they edit it on Azure DevOps, or the owner sets autonomy.actions.removals to notify or allow in the user config.', match: "A write of a work item's description", examples: { refused: ['az boards work-item update --id 3 --description "New text"'], passes: ['az boards work-item update --id 3 --title "New title"'] } },
   'azure-owner-label': { ...SHARED.ownerLabel, match: "A tag or label change that names an owner's label, may name one, or may take a risk label away", examples: { refused: ['az boards work-item create --type Bug --title x --fields "System.Tags=cl:uncapped"'], passes: ['az boards work-item create --type Bug --title x --fields "System.Tags=bug"'] } },
   'azure-unread': { description: 'an Azure DevOps value or request body the guard cannot read (a file, stdin or a word the shell fills in)', reason: 'Give the values literally, without @file, $ or a backtick.', match: 'A value or a request body of a work item the guard cannot read', examples: { refused: ['az boards work-item update --id 3 --state "$STATE"'], passes: ['az boards work-item update --id 3 --state Active'] } },
 };
@@ -126,7 +126,7 @@ const OPEN_STATUSES = new Set(['active', 'abandoned', 'notset', '0', '1', '2']);
 
 // The rule of a request to Azure DevOps' REST API, or null. endpoint: the path from _apis on with its query string. fields: a
 // JSON body's members, key=value; own: the body's raw text, read for JSON patches. A work item delete, a state set to Removed and a
-// description edit on an existing work item pass with allow (actions.removals).
+// description edit on an existing work item pass with allow (autonomy.actions.removals).
 export function azureApiCategory({ method, endpoint, fields, input, own }: ApiRequest, _command: string, allow: boolean) {
   const path = endpoint.replaceAll(FILLED, '').split(/[?#]/)[0] ?? '';
   // Split before decoding, so an encoded name stays one part.

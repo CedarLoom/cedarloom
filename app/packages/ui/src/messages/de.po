@@ -117,7 +117,7 @@ msgstr "CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} work_mode {Arbeitsmodus} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} round {Runde} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} version {CedarLoom-Version} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} main {Prüfungen auf main} release {Letztes Release} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} judge {Bewertungsmodell} shared_tasks {Von beiden bewertete Aufgaben} agreement {Stimmt mit Ihnen überein} bench {Bench} setup {Setup} setups {Setups} solved {Gelöst} try {Versuch} tries {Versuche} switch {An} rule {Regel} other {{column}}}"
+msgstr "{column, select, check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} work_mode {Arbeitsmodus} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} round {Runde} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} version {CedarLoom-Version} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} main {Prüfungen auf main} release {Letztes Release} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} judge {Bewertungsmodell} shared_tasks {Von beiden bewertete Aufgaben} agreement {Stimmt mit Ihnen überein} bench {Bench} setup {Setup} setups {Setups} solved {Gelöst} try {Versuch} tries {Versuche} switch {An} rule {Regel} refused_7 {Abgelehnt, 7 Tage} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -1966,6 +1966,94 @@ msgstr "{held, select, value {Hier {value, select, true {an} false {aus} other {
 #. js-lingui-explicit-id
 msgid "ui.settings.default"
 msgstr "Standard: {value, select, true {an} false {aus} other {{value}}}."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level.label"
+msgstr "Was CedarLoom ohne Sie entscheidet"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level"
+msgstr "{level, select, none {Keine} low {Niedrig} medium {Mittel} high {Hoch} full {Voll} other {{level}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level.about"
+msgstr "{level, select, none {Fragt Sie bei allem.} low {Entscheidet bei niedrigem Risiko, fragt ab mittlerem.} medium {Entscheidet bis zu mittlerem Risiko, fragt bei hohem und kritischem.} high {Entscheidet bis zu hohem Risiko, fragt nur bei kritischem.} full {Entscheidet alles und meldet es Ihnen danach. Einige Schritte bleiben immer Ihre.} other {Ihre eigene Stufe. Die Tabelle unten zeigt, was sie entscheidet und was sie fragt.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level.hint"
+msgstr "Wählen Sie eine Stufe, um ihre Antworten unten zu sehen, bevor Sie sie speichern."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level.said"
+msgstr "{said, select, asked {{undo, select, true {Zurück zu {level}?} other {Die Tabelle zeigt {level}, noch nicht gespeichert.}} Es ändert, was ohne Sie läuft und gemergt wird.} other {{undo, select, true {Die Stufe ist wieder {level}.} other {Gespeichert. Die Stufe ist {level}.}}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level.blocked"
+msgstr "Nicht mit Ihren eigenen Antworten: {action} wäre bei {lower} strenger als bei {higher}{at, select, entry { in {of}. Ändern Sie zuerst diese Zeile oder die Antworten von {of}.} other {. Ändern Sie zuerst diese Zeile.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.yours"
+msgstr "Was immer Ihre Sache bleibt"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.stale"
+msgstr "Das wurde inzwischen anderswo geändert, daher wurde nichts gespeichert. Wählen Sie neu."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.moved"
+msgstr "Kein Rückgängig: Das wurde seitdem anderswo geändert."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.actions"
+msgstr "Was jede Aktion tut"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.answers.about"
+msgstr "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. ● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt. Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen. CedarLoom merged nur, wo merge eingeschaltet ist."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.answer"
+msgstr "{answer, select, ask {Fragen} notify {Melden} other {Tun}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.first"
+msgstr "{answer} (zuerst {risk} ändern{at, select, entry { in {of}} other {}})"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.action"
+msgstr "Aktion"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.group"
+msgstr "{group, select, merges {Merges} work {Arbeit an Issues} other {Issues, Releases und Einstellungen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.cell"
+msgstr "{action}, {risk}{own, select, true {, Ihre eigene Antwort} other {}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.cell.hint"
+msgstr "{preview, select, true {Speichern oder verwerfen Sie zuerst die Stufe oben.} other {Eine Wahl fragt zuerst und speichert dann nur dieses Feld.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.cell.said"
+msgstr "{said, select, asked {{undo, select, true {Zurücknehmen: } other {}}} other {{undo, select, true {Zurückgenommen. } other {Gespeichert. }}}}{to, select, cell {{action} bei {risk}: {answer}.} cellLevel {{action} bei {risk} folgt der Stufe.} row {{action} hat eigene Antworten.} other {{action} folgt der Stufe.}}{said, select, asked { Es ändert, was ohne Sie läuft und gemergt wird.} other {}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.back"
+msgstr "{action, select, none {Wie Stufe} other {Wie Stufe: {action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.read-at"
+msgstr "Zählt immer als {risk}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.scope"
+msgstr "{only, select, all {} other {Nur {allow}. }}{never, select, none {} other {Fragt immer bei {block}.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.narrowed"
+msgstr "In jedem Repository strenger, weil ein Projekt oder eine Organisation es so einstellt."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.ask.label"
@@ -4766,6 +4854,14 @@ msgstr "Regeln"
 #. js-lingui-explicit-id
 msgid "ui.guards.none"
 msgstr "Keine Regel passt zur Suche und zu den Filtern."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.uncounted"
+msgstr "Wie oft eine Regel etwas abgelehnt hat, ist nicht bekannt: {problem}."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.refusals"
+msgstr "{count, plural, =0 {In den letzten sieben Tagen nichts abgelehnt} one {In den letzten sieben Tagen einmal abgelehnt} other {In den letzten sieben Tagen #-mal abgelehnt}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.shown"

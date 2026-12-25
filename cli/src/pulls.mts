@@ -13,7 +13,7 @@ import { readAt, storedAnswer } from './stored.mts';
 import { HOUR, isObject, printable, warn } from './values.mts';
 
 // The head branch of a release pull request of release-please or changesets (RELEASE_PROVIDERS in the plugin's packages/watcher/src/merge/release.mts): the
-// watcher leaves it to the owner unless actions.release passes it, whatever repository config the provider has.
+// watcher leaves it to the owner unless autonomy.actions.release passes it, whatever repository config the provider has.
 const RELEASE_BRANCH = /^(?:release-please--|changeset-release\/)/;
 // A pull request that may be a needs-human step, or a merge step whatever merge says (ownersMerge): no session label on it, and the
 // needs-human label, or no draft (as mergeable needs) from a fork or a release pull request (RELEASE_BRANCH).

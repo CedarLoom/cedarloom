@@ -241,7 +241,6 @@ const machineOf = (io: AppIo, restart: Machine['restart']): Machine => {
       folder: join(io.stateDir, 'app-answers'),
       env: io.env,
       home: io.home,
-      version: io.version,
       clock: io.clock,
       fail: (error) => io.stderr(`${printableStack(error)}\n`),
     }),

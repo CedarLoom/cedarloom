@@ -1,4 +1,4 @@
-// The window files of the plugin's hook ask.mts. The machine-wide one that the away command writes, in CedarLoom's state folder, read by
+// The window files of the plugin's hook ask.mts, which the guard reads before it asks. The machine-wide one that the away command writes, in CedarLoom's state folder, read by
 // every session on this machine: {"awayUntil": <ISO time or SESSION>, "since": <ISO time the away began>,
 // "process": "<id>", "by": "<folder>, process <id>"}. This process's, on a host that names it (packages/hosts process): {"awayUntil": SESSION}
 // while the mode setting started it away, {"here": true} while it started here or once the away command's off ended that away.
@@ -6,7 +6,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Host } from '@cedarloom/hosts/host';
 import { stateFolder } from '@cedarloom/shared/state';
-import { SESSION } from './window.mts';
+
+// Away without a span lasts until off: an end of Infinity, kept as SESSION in the window file.
+export const SESSION = 'session';
 
 // One file per process of the host, in the plugin's data folder there: clearing the context and compaction keep the state.
 export const windowDir = ({ process }: Host, env: NodeJS.ProcessEnv) => { const data = process && env[process.data]; return data ? join(data, 'ask') : null; };

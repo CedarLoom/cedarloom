@@ -8,6 +8,7 @@ import { GuardSwitch } from './guard-switch.tsx';
 import { Empty } from './listing.tsx';
 import { text } from './message.ts';
 import type { GuardsSearch } from './view-search.ts';
+import { When } from './when.tsx';
 
 export type Rule = GuardList['rules'][number];
 type Example = Rule['examples']['refused'][number];
@@ -50,6 +51,22 @@ const Examples = ({ title, examples }: { title: string; examples: readonly Examp
     </Part>
   );
 
+// What the rule refused in the last seven days: how often, and the newest calls as the action log holds them.
+const Refusals = ({ refusals: { count, examples } }: { refusals: NonNullable<Rule['refusals']> }): ReactNode => (
+  <Part title={text('ui.guards.refusals', { count })}>
+    {examples.map(({ at, commands }) => (
+      <div key={at}>
+        <Text size="xs" c="dimmed">
+          <When time={at} />
+        </Text>
+        <Code block className="guards-code">
+          {commands.join('\n')}
+        </Code>
+      </div>
+    ))}
+  </Part>
+);
+
 // The row of autonomy.actions that decides the rule while it is on, with the line that sets it to the other answer.
 const Row = ({ row, action }: { row: string; action: Rule['action'] }): ReactNode => {
   const key = `autonomy.actions.${row}`;
@@ -63,7 +80,7 @@ const Row = ({ row, action }: { row: string; action: Rule['action'] }): ReactNod
 };
 
 const Details = ({ rule }: { rule: Rule }): ReactNode => {
-  const { reason, match, logs, row, action, state, examples } = rule;
+  const { reason, match, logs, row, action, state, examples, refusals } = rule;
   // The first entry says all of it in words.
   const patterns = match
     .map((fields) => Object.entries(fields).filter(([field]) => field !== 'check'))
@@ -88,6 +105,7 @@ const Details = ({ rule }: { rule: Rule }): ReactNode => {
           </List>
         )}
       </Part>
+      {refusals !== null && <Refusals refusals={refusals} />}
       <Examples title={text('ui.guards.part', { part: 'refused' })} examples={examples.refused} />
       <Examples title={text('ui.guards.part', { part: 'passes' })} examples={examples.passes} />
       {examples.when !== null && <Text size="sm">{text('ui.guards.when', { when: examples.when })}</Text>}
