@@ -174,17 +174,29 @@ export function fetched(state: RunState, tree: string, branch: string): string {
 // The worktree a hand-off step's worker ran in, as its provider named it, where its files are read; null where it named none.
 export const handedFiles = (job: Pick<Job, 'worktree'>) => (typeof job.worktree === 'string' && isAbsolute(job.worktree) ? job.worktree : null);
 
-// Deletes the run's hand-off branch on origin where it is there, from the run's worktree while the run is open, else from the run's
-// clone, to the origin the run recorded at its start where it did, as the run's end removes its worktree, maybe partly: when the provider
-// cleaned up a hand-off step's worker, whose processes then push no more (retireFlowJobs), when a start that pushed it failed, and when
-// the run ends. Gives whether the branch is gone; a failed delete is logged.
+// The ref of the run's worktree that holds the commits of its hand-off branch no step landed, which the run's end keeps (keepCommits).
+export const UNLANDED = 'refs/worktree/cedarloom-hand-off';
+// Fetches the hand-off branch of state's run there where it holds commits the head of tree, the run's worktree, lacks. Gives whether
+// origin has the branch.
+export function holdHandOff(state: RunState, tree: string): boolean {
+  const git = runGit(state, tree), branch = handOffBranch(state.runId);
+  if (!git('ls-remote', 'origin', `refs/heads/${branch}`).trim()) return false;
+  const got = fetched(state, tree, branch);
+  try { git('merge-base', '--is-ancestor', got, 'HEAD'); } catch { git('update-ref', UNLANDED, got); }
+  return true;
+}
+
+// Deletes the run's hand-off branch on origin where it is there, from the run's worktree while the run is open, which holds what no step
+// landed of it first (holdHandOff), else from the run's clone, to the origin the run recorded at its start where it did, as the run's end
+// keeps that and removes its worktree, maybe partly: when the provider cleaned up a hand-off step's worker, whose processes then push no
+// more (retireFlowJobs), when a start that pushed it failed, and when the run ends. Gives whether the branch is gone; a failed delete is logged.
 export function dropHandOff(state: RunState, branch: string): boolean {
   try {
     const tree = flowWorktree(state.runId), { clone, origin } = runStart(state), open = state.status !== 'ended';
     if (!open && clone === null) throw new Error("the run ended and its start names no clone");
     const git = open ? runGit(state, tree) : hookFreeGit(clone!, undefined, undefined, runSandbox(state) !== 'none' ? { GIT_ALLOW_PROTOCOL: 'https' } : {});
     const remote = open ? 'origin' : origin ?? 'origin';
-    if (git('ls-remote', remote, `refs/heads/${branch}`).trim()) git('push', '--quiet', remote, `:refs/heads/${branch}`);
+    if (open ? holdHandOff(state, tree) : git('ls-remote', remote, `refs/heads/${branch}`).trim()) git('push', '--quiet', remote, `:refs/heads/${branch}`);
     return true;
   } catch (e) {
     log(`${state.repo} flow run ${state.runId}: hand-off branch ${branch} not deleted: ${message(e)}`, 'warn');
