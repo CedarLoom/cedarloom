@@ -1,17 +1,20 @@
-// The defaults taken in place of an owner ask (docs/monitor.md#choices): the watcher appends one line per default to choices.jsonl
-// in its state folder, as it writes tasks.jsonl, and this script lists them newest first.
+// The decisions an answer of actions made (docs/monitor.md#choices): the watcher appends one line per default taken and per stop for the
+// owner to choices.jsonl in its state folder, as it writes tasks.jsonl, and this script lists the defaults the owner is told of, newest first.
 // Usage: node choices.mts [--json] [--since <n>m|h|d | <date>]
 import { realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { Action } from '@cedarloom/config/config';
-import { ASKS_FROM, NEEDS_HUMAN, rankOf, REPO_LEVELS, RISKS, type Level, type NeedsHuman, type Risk } from '@cedarloom/shared/ranks';
+import { type Answer, ASKS_FROM, NEEDS_HUMAN, rankOf, REPO_LEVELS, RISKS, type Level, type NeedsHuman, type Risk } from '@cedarloom/shared/ranks';
 import { rows, since, tasksFile } from './tasks.mts';
 
 // at: when it was taken (UTC); task: owner/repo#n; ask: the level that took it; asks: the loosest level that still asks the owner;
 // url: the link of the comment that says it, null where none was read.
 export type Choice = { at: string; task: string; reason: string; ask: Exclude<NeedsHuman, 'always'>; asks: Level; choice: string; url: string | null; risk: Risk };
+// What each line holds of its decision: the number where the task is a pull request, else null, and the row it was judged by: the action, the
+// class it was read at and the answer. A stop for the owner (ask) holds this, at, task and reason alone.
+export type Decided = { pull: number | null; row: { action: Action; risk: Risk; answer: Answer } };
 
 // Each default the watcher takes, by kind: the loosest level that still asks, its risk class and the choice taken. The defaults of
 // elevated (usage cap, retry) are medium; a safety stop at never high; outside text, sensitive paths, weakened tests
@@ -73,7 +76,8 @@ export const rowOfTaken = (c: Pick<Taken, 'kind' | 'ask' | 'risk' | 'action'>): 
   const action = c.action ?? row;
   return [action, RISKS[Math.max(rankOf(own, RISKS), rankOf(c.risk ?? 'medium', RISKS))]!];
 };
-export type Taken = { repo: string; n: number; kind: Kind; ask: Choice['ask']; reason: string; choice?: string; risk?: Risk; action?: Action };
+// issue: n is an issue, not a pull request.
+export type Taken = { repo: string; n: number; issue?: true; kind: Kind; ask: Choice['ask']; reason: string; choice?: string; risk?: Risk; action?: Action };
 
 // The line of a default taken: choice, a worker's default text, in place of its kind's.
 export function choiceOf(c: Taken, url: string | null, at = new Date().toISOString()): Choice {
@@ -84,10 +88,11 @@ export function choiceOf(c: Taken, url: string | null, at = new Date().toISOStri
 
 export const choicesFile = () => join(dirname(tasksFile()), 'choices.jsonl');
 
-// The choices of file; a line that is no choice (a write a crash cut off, or a level or risk this version does not name) is skipped.
+// The choices of file the owner is told of; a line that is none (a write a crash cut off, a level or risk this version does not name, a stop
+// for the owner or a default an allow answer took) is skipped.
 // A line written before the level every was named always reads as always.
 export const readChoices = (file: string): Choice[] =>
-  rows<Choice>(file).map((c) => ((c.asks as string) === 'every' ? { ...c, asks: 'always' as const } : c)).filter((c): c is Choice => typeof c.at === 'string' && !Number.isNaN(Date.parse(c.at)) && typeof c.task === 'string' && typeof c.choice === 'string'
+  rows<Choice & Decided>(file).filter((c) => c.row?.answer !== 'allow').map(({ pull: _pull, row: _row, ...c }) => ((c.asks as string) === 'every' ? { ...c, asks: 'always' as const } : c)).filter((c): c is Choice => typeof c.at === 'string' && !Number.isNaN(Date.parse(c.at)) && typeof c.task === 'string' && typeof c.choice === 'string'
     && Object.hasOwn(WORKER, c.ask ?? '') && (REPO_LEVELS as readonly string[]).includes(c.asks ?? '') && (RISKS as readonly string[]).includes(c.risk ?? ''));
 
 // The choices taken at or after --since, newest first.

@@ -13,7 +13,7 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import { applied, capOf } from '../caps.mts';
 import { CARE_TRIGGER, careHeldOf } from '../care.mts';
 import { branchKey, comment, dropLabel, headChecks, isTaken, type Job, key, labelsOf, log, message, namesOf, note, notes, noTried, ownerLift, ownerStep, type Poll, repositoryOf, sameLabel, trackerOf, writeJobs } from '../common.mts';
-import { defaulted } from '../ends.mts';
+import { defaulted, recordAsk } from '../ends.mts';
 import { prRisk } from '../merge/grade.mts';
 import { NextPoll } from '../merge/land.mts';
 import { mergePull } from '../merge/merge-pull.mts';
@@ -199,7 +199,7 @@ function pullHold(p: PullPoll): PullHold {
 // Acts on the decision: the line it logs, or null where the start order logs it (startAll).
 function actOn(a: PullAct, decided: Decision, wait: ReturnType<typeof greenWait>): string | null {
   const { r, pr, stage, newest, fence } = a;
-  const { repo, poll, names } = r;
+  const { repo, poll, cfg, names } = r;
   let d = decided;
   // Handed back at merge, a conflict that merges cleanly needs nobody; any other goes to the owner.
   if (stage === 'merge' && d.action === 'follow-up') {
@@ -223,6 +223,8 @@ function actOn(a: PullAct, decided: Decision, wait: ReturnType<typeof greenWait>
     if (d.comment) comment(repo, pr.number, d.comment);
     fence();
     ownerTakes(a, `${d.action}: ${d.reason}`);
+    // Any other it leaves open where the questions row does not ask at critical.
+    if (!d.always) recordAsk({ repo, n: pr.number, reason: d.reason, action: 'questions', risk: 'critical' }, cfg.answers);
     if (stage === 'merge' && newest) {
       delete newest.stage;
       writeJobs(poll.jobs);
