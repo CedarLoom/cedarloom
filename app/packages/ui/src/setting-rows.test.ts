@@ -1,5 +1,6 @@
 import { type ProjectSettings, type SchemaNode, type SettingsRead } from '@cedarloom/core';
 import { expect, it } from 'vitest';
+import { guardRulesText } from './back-link.tsx';
 import { ownerRows, projectRows, type SettingRow } from './setting-rows.ts';
 
 const count: SchemaNode = { type: 'integer' };
@@ -91,6 +92,31 @@ it('a row names where its value comes from and what the place holds', () => {
   expect(shown(local, 'daysKept')).toEqual([21, 'owner', undefined]);
   expect(shown(ownerRows(read, 'Acme'), 'maxOpenPullRequests')).toEqual([8, 'owner', 8]);
   expect(shown(ownerRows(read, 'Acme'), 'maxWorkers')).toEqual(['auto', 'default', undefined]);
+});
+
+it('a project counts the guard rules of every config that holds, and lists no part of an own one', () => {
+  const rule: SchemaNode = { properties: { enabled: { type: 'boolean' }, action: { enum: ['refuse', 'ask'] } } };
+  const guard: SchemaNode = {
+    properties: { rules: { patternProperties: { '^(?!custom-)': rule, '^custom-': rule } } },
+    'x-scopes': ['user', 'owner', 'local', 'project'],
+  };
+  const own = { match: [{ command: 'psql' }] };
+  const values: SettingsRead['values'] = {
+    user: { guard: { rules: { '//': 'mine', 'github-merge': { action: 'ask' }, 'custom-a': own, 'custom-b': own } } },
+    owner: { guard: { rules: { 'custom-a': { action: 'refuse' }, 'github-merge': { action: 'refuse' } } } },
+    local: {},
+    project: { guard: { rules: { 'custom-b': own, 'git-tag-push': { action: 'refuse' } } } },
+  };
+  const rows = projectRows(
+    { ...read, values, schema: { properties: { ...schema.properties, guard } } },
+    project,
+    'local',
+  );
+  const row = rows.find(({ id }) => id === 'guard.rules');
+  expect(guardRulesText(row?.value)).toBe('2 rules changed, 3 own rules');
+  expect(row?.origin).toBe('project');
+  expect(guardRulesText(row?.back.value)).toBe('2 rules changed, 3 own rules');
+  expect(rows.filter(({ id }) => id.includes('custom-'))).toEqual([]);
 });
 
 const back = (rows: SettingRow[], id: string): unknown => rows.find((one) => one.id === id)?.back;

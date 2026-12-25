@@ -3,6 +3,7 @@ import {
   type ConfigLayer,
   type ConfigScope,
   EntrySetting,
+  isComment,
   type JsonValue,
   type ProjectSettings,
   type SettingField,
@@ -114,7 +115,23 @@ const entryFields = (read: SettingsRead, path: readonly string[]): Map<EntrySett
   );
 };
 
-// The first of `layers` that holds a value at `path`, and the value.
+// The guard rules that hold of those `held`, the most specific last: an entry changes the rule of its id before it, but a rule of one's own given
+// whole stands beside another of its id.
+const rulesOf = (held: readonly JsonValue[]): Record<string, JsonValue> => {
+  const all: Record<string, JsonValue> = {};
+  for (const [at, rules] of held.filter(isObject).entries())
+    for (const [id, entry] of Object.entries(rules).filter(([one]) => !isComment(one))) {
+      const under = all[id];
+      const whole = valueAt(under, ['match']) !== undefined && valueAt(entry, ['match']) !== undefined;
+      all[whole ? `${id} ${at}` : id] = {
+        ...(whole || !isObject(under) ? {} : under),
+        ...(isObject(entry) ? entry : {}),
+      };
+    }
+  return all;
+};
+
+// The first of `layers` that holds a value at `path`, and the value; of the guard rules, which add up, those of all of them.
 const heldBy = (
   read: SettingsRead,
   layers: readonly ConfigScope[],
@@ -122,7 +139,10 @@ const heldBy = (
 ): { value: JsonValue; origin: ConfigLayer } | undefined => {
   for (const origin of layers) {
     const value = valueAt(read.values[origin], path);
-    if (value !== undefined) return { value, origin };
+    if (value === undefined) continue;
+    if (path.join('.') !== 'guard.rules') return { value, origin };
+    const held = layers.flatMap((layer) => valueAt(read.values[layer], path) ?? []);
+    return { value: rulesOf(held.toReversed()), origin };
   }
   return undefined;
 };
@@ -158,7 +178,10 @@ export const backFrom = (
   fallback: JsonValue | undefined,
 ): Back => heldBy(read, BELOW[scope], path) ?? { value: fallback, origin: 'default' };
 
-// Every setting but models, which have their own cards, and what the Triggers page edits, that one of the `places` may hold, in schema order.
+// Whether the setting is a part of a guard rule of one's own, which a page only counts.
+const isOwnRule = ({ path }: SettingField): boolean => path.join('.').startsWith('guard.rules.custom-');
+
+// Every setting but models, which have their own cards, the parts of own guard rules and what the Triggers page edits, that one of the `places` may hold, in schema order.
 const scopeRows = (
   read: SettingsRead,
   { places, layers, place }: { places: readonly Place[]; layers: readonly Place[]; place: Place },
@@ -171,7 +194,9 @@ const scopeRows = (
   const order = Object.keys(read.schema.properties ?? {});
   const rank = ({ path }: SettingField): number => order.indexOf(path[0] ?? '');
   return [...all]
-    .filter(([id, field]) => field.path[0] !== 'models' && !onTriggersPage(field) && !taken.has(id))
+    .filter(
+      ([id, field]) => field.path[0] !== 'models' && !onTriggersPage(field) && !isOwnRule(field) && !taken.has(id),
+    )
     .toSorted(([, a], [, b]) => rank(a) - rank(b))
     .map(([id, any]) => {
       const { value, origin } = inEffect(read, layers, any);
