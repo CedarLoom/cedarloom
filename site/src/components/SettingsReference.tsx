@@ -63,6 +63,8 @@ export default function SettingsReference(): ReactNode {
             {settings.map((s) => (
               <tr key={s.id}>
                 <td>
+                  {s.title}
+                  <br />
                   <a href={`#${s.id}`}>
                     <code>{s.path}</code>
                   </a>
@@ -77,7 +79,7 @@ export default function SettingsReference(): ReactNode {
       {settings.map((s) => (
         <section key={s.id}>
           <Heading as="h3" id={s.id}>
-            <code>{s.path}</code>
+            {s.title} <code>{s.path}</code>
           </Heading>
           <Facts field={s} />
           <p>{s.description}</p>
@@ -88,7 +90,7 @@ export default function SettingsReference(): ReactNode {
               {s.fields.map((f) => (
                 <div key={f.id}>
                   <dt id={f.id}>
-                    <code>{f.path}</code>
+                    {f.title} <code>{f.path}</code>
                   </dt>
                   <dd>
                     <Facts field={f} />

@@ -4,21 +4,21 @@ import { join } from 'node:path';
 import { stateFolder } from '@cedarloom/shared/state';
 import { readFile } from './files.mts';
 import { MAX_WORKERS } from './settings-watch.mts';
-import { codeOf, type Env, isObject, type Schema, shown } from './values.mts';
+import { codeOf, type Env, isObject, named, type Schema, shown } from './values.mts';
 
-type Field = readonly [min: number, max: number, fallback: number, description: string];
+type Field = readonly [min: number, max: number, fallback: number, title: string, description: string];
 // Each number by its key. The ones of load take a part of one too.
 const NUMBERS = {
-  'memory.reservePct': [0, 90, 10, 'The percent of the machine\'s memory kept free.'],
-  'memory.compressorPct': [1, 90, 25, 'On macOS, the percent of total memory in the VM compressor at or above which no worker starts.'],
-  'memory.hardCompressorPct': [1, 95, 35, 'On macOS, the percent of total memory in the VM compressor at or above which running follow-ups pause; at least memory.compressorPct.'],
-  'memory.minFreeMiB': [0, 65536, 64, 'The free memory in MiB at or below which no worker starts.'],
-  'memory.hardMinFreeMiB': [0, 65536, 16, 'The free memory in MiB at or below which running follow-ups pause; at most memory.minFreeMiB.'],
-  'cpu.holdPct': [10, 100, 85, 'The percent of CPU use above which no worker starts, but one where none runs.'],
-  'cpu.hardPct': [10, 100, 98, 'The percent of CPU use above which running follow-ups pause and no worker starts; at least cpu.holdPct.'],
-  'load.holdPerCore': [0.1, 20, 1, 'The 1-minute load average per core at or above which no worker starts, but one where none runs; read only where the CPU use cannot be.'],
-  'load.hardPerCore': [0.1, 20, 2, 'The 1-minute load average per core at or above which running follow-ups pause and no worker starts; at least load.holdPerCore.'],
-  'containers.idleMinutes': [1, 10080, 60, 'The minutes a job waits or is set aside after which the containers in its worktree stop.'],
+  'memory.reservePct': [0, 90, 10, 'Memory kept free', 'The percent of the machine\'s memory kept free.'],
+  'memory.compressorPct': [1, 90, 25, 'Compression that stops starts', 'On macOS, the percent of total memory in the VM compressor at or above which no worker starts.'],
+  'memory.hardCompressorPct': [1, 95, 35, 'Compression that pauses follow-ups', 'On macOS, the percent of total memory in the VM compressor at or above which running follow-ups pause; at least memory.compressorPct.'],
+  'memory.minFreeMiB': [0, 65536, 64, 'Free memory that stops starts', 'The free memory in MiB at or below which no worker starts.'],
+  'memory.hardMinFreeMiB': [0, 65536, 16, 'Free memory that pauses follow-ups', 'The free memory in MiB at or below which running follow-ups pause; at most memory.minFreeMiB.'],
+  'cpu.holdPct': [10, 100, 85, 'CPU use that stops starts', 'The percent of CPU use above which no worker starts, but one where none runs.'],
+  'cpu.hardPct': [10, 100, 98, 'CPU use that pauses follow-ups', 'The percent of CPU use above which running follow-ups pause and no worker starts; at least cpu.holdPct.'],
+  'load.holdPerCore': [0.1, 20, 1, 'Load that stops starts', 'The 1-minute load average per core at or above which no worker starts, but one where none runs; read only where the CPU use cannot be.'],
+  'load.hardPerCore': [0.1, 20, 2, 'Load that pauses follow-ups', 'The 1-minute load average per core at or above which running follow-ups pause and no worker starts; at least load.holdPerCore.'],
+  'containers.idleMinutes': [1, 10080, 60, 'Minutes until containers stop', 'The minutes a job waits or is set aside after which the containers in its worktree stop.'],
 } as const satisfies Record<string, Field>;
 type NumberKey = keyof typeof NUMBERS;
 const NUMBER_KEYS = Object.keys(NUMBERS) as NumberKey[];
@@ -96,16 +96,16 @@ export function hostShown(env: Env): HostShown {
 export function hostForm(): Schema {
   const scoped = (form: Schema): Schema => ({ ...form, 'x-scopes': ['host'] });
   const object = (properties: Record<string, Schema>, description: string): Schema => ({ type: 'object', additionalProperties: false, properties, description });
-  const section = (name: string, description: string) => scoped(object(Object.fromEntries(NUMBER_KEYS.filter((key) => key.startsWith(`${name}.`)).map((key) => {
-    const [minimum, maximum, value, text] = NUMBERS[key];
-    return [key.slice(name.length + 1), { type: inParts(key) ? 'number' : 'integer', minimum, maximum, default: value, description: text }];
-  })), description));
+  const section = (name: string, heading: string, description: string) => scoped(named(heading, object(Object.fromEntries(NUMBER_KEYS.filter((key) => key.startsWith(`${name}.`)).map((key) => {
+    const [minimum, maximum, value, title, text] = NUMBERS[key];
+    return [key.slice(name.length + 1), named(title, { type: inParts(key) ? 'number' : 'integer', minimum, maximum, default: value, description: text })];
+  })), description)));
   return object({
-    maxWorkers: scoped({ anyOf: [{ const: 'auto' }, { type: 'integer', minimum: 1, maximum: MAX_WORKERS }], default: 'auto', description: 'The most workers at once on this machine; auto: one per core. A number in the user config\'s maxWorkers wins over this one.' }),
-    memory: section('memory', 'The memory kept free beside the workers.'),
-    cpu: section('cpu', 'The CPU use above which starts hold and follow-ups pause.'),
-    load: section('load', 'The load average that decides where the CPU use cannot be read.'),
-    containers: section('containers', 'When the containers of a worker that waits stop.'),
-    usage: scoped(object({ enabled: { enum: ['auto', false], default: 'auto', description: 'auto: the watcher reads each agent\'s account usage and holds starts near its usage lines. false: it does not.' } }, 'The account usage check.')),
+    maxWorkers: scoped(named('Most workers on this computer', { anyOf: [{ const: 'auto' }, { type: 'integer', minimum: 1, maximum: MAX_WORKERS }], default: 'auto', description: 'The most workers at once on this machine; auto: one per core. A number in the user config\'s maxWorkers wins over this one.' })),
+    memory: section('memory', 'Memory limits', 'The memory kept free beside the workers.'),
+    cpu: section('cpu', 'CPU limits', 'The CPU use above which starts hold and follow-ups pause.'),
+    load: section('load', 'Load limits', 'The load average that decides where the CPU use cannot be read.'),
+    containers: section('containers', 'Containers of waiting workers', 'When the containers of a worker that waits stop.'),
+    usage: scoped(named('Account usage check', object({ enabled: named('Check account usage', { enum: ['auto', false], default: 'auto', description: 'auto: the watcher reads each agent\'s account usage and holds starts near its usage lines. false: it does not.' }) }, 'The account usage check.'))),
   }, 'The limits of this machine, in host.json in the watcher\'s state folder.');
 }

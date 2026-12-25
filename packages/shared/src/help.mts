@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 // nothing. Only the first argument counts, so --help as an option's value or a command's argument after `--` runs as before.
 export function help(url: string, args: readonly string[], more = ''): boolean {
   if (args[0] !== '--help') return false;
-  const lines = readFileSync(fileURLToPath(url), 'utf8').split('\n');
+  const lines = readFileSync(fileURLToPath(url), 'utf8').split(/\r?\n/);
   const head = lines.slice(lines[0]?.startsWith('#!') ? 1 : 0);
   const end = head.findIndex((line) => !line.startsWith('//'));
   const comment = head.slice(0, end < 0 ? head.length : end).map((line) => line.replace(/^\/\/ ?/, ''));

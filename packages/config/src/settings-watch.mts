@@ -9,7 +9,7 @@ import { formErrors } from './check.mts';
 import { HOURS } from './grade.mts';
 import { actionsErrors, actionsForm, askErrors } from './settings-actions.mts';
 import { sandboxSessionWhy, SESSION_FORM } from './settings-session.mts';
-import { ABSOLUTE, bool, type Effect, entries, fields, GLOB, inCode, isObject, isStrings, keyed, type Layer, type Layers, pattern, REPOSITORY, ruled, type Schema, shown, type Sources, unknownKeys, whole } from './values.mts';
+import { ABSOLUTE, bool, type Effect, entries, fields, GLOB, inCode, isObject, isStrings, keyed, type Layer, type Layers, named, pattern, REPOSITORY, ruled, type Schema, shown, type Sources, unknownKeys, whole } from './values.mts';
 
 const CLEANUP_TIME = '03:00';
 const LOG_DAYS = 90;
@@ -191,53 +191,54 @@ export function resolveWatch({ user, repo, repoFile }: Layers): { settings: Watc
 }
 
 const workersForm = (description: string) => ruled(`must be "auto" or a whole number from 1 to ${MAX_WORKERS}`, { anyOf: [{ const: 'auto' }, whole([1, MAX_WORKERS], 'Workers')], default: 'auto', description });
-const LIMIT_FORMS = { maxWorkers: workersForm('The most workers the watcher runs at once there. auto: no limit of its own, this machine\'s decides.'), maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests there at which the watcher still starts a build; without it, this machine\'s maxOpenPullRequests holds.') };
+const LIMIT_FORMS = { maxWorkers: named('Most workers at once', workersForm('The most workers the watcher runs at once there. auto: no limit of its own, this machine\'s decides.')), maxOpenPullRequests: named('Most open pull requests', whole([1, MAX_OPEN], 'The most open pull requests there at which the watcher still starts a build; without it, this machine\'s maxOpenPullRequests holds.')) };
 const AREA_LIMITS = fields(LIMIT_FORMS, 'The watcher\'s limits of an area.');
 // The project config's: numbers alone, as it only lowers a limit.
-const LIMITS = fields({ ...LIMIT_FORMS, maxWorkers: whole([1, MAX_WORKERS], 'The most workers the watcher runs at once there.') }, 'The watcher\'s limits of a repository.');
+const LIMITS = fields({ ...LIMIT_FORMS, maxWorkers: named('Most workers at once', whole([1, MAX_WORKERS], 'The most workers the watcher runs at once there.')) }, 'The watcher\'s limits of a repository.');
 const ENTRY: Record<string, Schema> = {
-  workMode: { enum: [...MODES], description: 'What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository\'s own beats its owner\'s; fix where neither sets one.' },
-  priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' },
-  needsHuman: inCode('it may name a level of the config\'s own levels', { anyOf: [{ enum: [...REPO_LEVELS] }, { type: 'string', description: 'A name of levels.' }], description: `How much the watcher asks the owner there: ${REPO_LEVELS.join(', ')} or a level of levels.` }),
-  actions: inCode('settings-actions.mts checks the rows of every layer', actionsForm('Rows over its level\'s, per action; the repository\'s entry\'s over its owner\'s.')),
-  session: SESSION_FORM, ...LIMIT_FORMS,
+  workMode: named('What the watcher does', { enum: [...MODES], description: 'What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository\'s own beats its owner\'s; fix where neither sets one.' }),
+  priority: named('Start priority', { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }),
+  needsHuman: named('When you are asked', inCode('it may name a level of the config\'s own levels', { anyOf: [{ enum: [...REPO_LEVELS] }, { type: 'string', description: 'A name of levels.' }], description: `How much the watcher asks the owner there: ${REPO_LEVELS.join(', ')} or a level of levels.` })),
+  actions: named('What runs without asking', inCode('settings-actions.mts checks the rows of every layer', actionsForm('Rows over its level\'s, per action; the repository\'s entry\'s over its owner\'s.'))),
+  session: named('Where sessions run', SESSION_FORM), ...LIMIT_FORMS,
 };
 const WATCH_REPO = fields({
-  path: inCode('the platform says what an absolute path is', pattern(ABSOLUTE, 'The absolute path of the repository\'s clone.')), ...ENTRY,
-  areas: inCode('an area is a list or an object, and its text names which', { type: 'object', description: 'Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.' }),
+  path: named('Local clone folder', inCode('the platform says what an absolute path is', pattern(ABSOLUTE, 'The absolute path of the repository\'s clone.'))), ...ENTRY,
+  areas: named('Code areas', inCode('an area is a list or an object, and its text names which', { type: 'object', description: 'Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.' })),
 }, 'A watched repository.');
-const WATCH_OWNER = fields({ ...ENTRY, repos: inCode('each repository once, ignoring case, and its owner\'s', keyed(REPOSITORY, WATCH_REPO, 'Its repositories with settings of their own.')) }, 'A watched owner.');
+const WATCH_OWNER = fields({ ...ENTRY, repos: named('Repository overrides', inCode('each repository once, ignoring case, and its owner\'s', keyed(REPOSITORY, WATCH_REPO, 'Its repositories with settings of their own.'))) }, 'A watched owner.');
 // The forms of the parts watchErrors checks one by one.
 export const WATCH_PARTS = { 'watch.owners': WATCH_OWNER, 'watch.repos': WATCH_REPO, 'watch.areas': AREA_LIMITS };
 const POSITIVE = 'must be a whole number of 1 or more';
 
 // priority and limits: the project config's, whose published forms are in the schema parts.
+const CAP_TITLES: Record<Metric, string> = { tokens: 'Stop at token cap', outputTokens: 'Stop at output cap', minutes: 'Stop at time cap' };
 export function watchForms(d: WatchSettings): Record<string, Schema> {
   return {
-    caps: fields({
-      ...Object.fromEntries(METRICS.map((m) => [m, bool(`true stops a job at its ${m} cap.`, d.caps[m])])),
-      waits: ruled(`must be false or a whole number of hours from ${RANGE.hours[0]} to ${RANGE.hours[1]}`, { anyOf: [{ const: false }, whole(RANGE.hours, 'Hours')], default: d.caps.waits, description: 'The hours of waits after which the watcher sets a job aside; false: never.' }),
-      progress: bool('true stops a worker that makes no progress.', d.caps.progress),
-    }, 'The usage caps that stop a job.'),
-    maxWorkers: workersForm('The most workers the watcher runs at once on this machine.'),
-    maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests on this machine at which the watcher still starts a build.', d.maxOpenPullRequests),
-    maxNeedsOwner: whole([1, MAX_OPEN], 'The open pull requests of the watcher\'s workers with the needs-human label at which no ready issue starts.', d.maxNeedsOwner),
-    mergeHours: ruled(WINDOW, { anyOf: [{ const: false }, pattern(HOURS, 'The window, HH:MM-HH:MM.')], default: d.mergeHours, description: 'The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight. false: at any hour.' }),
-    scheduleHours: whole(RANGE.hours, 'The hours a scheduled run runs before the watcher stops it.', d.scheduleHours),
-    sessionHours: whole(RANGE.hours, 'The hours a pull request with cl:session and no worker, or an issue claim without a heartbeat, keeps the label.', d.sessionHours),
-    watch: fields({
-      owners: inCode('each owner once, ignoring case', keyed(LOGIN, WATCH_OWNER, 'The owners whose repositories the watcher polls, by login.')),
-      repos: inCode('each repository once, ignoring case, and not of an owner in owners', keyed(REPOSITORY, WATCH_REPO, 'The repositories the watcher polls, by owner/repo.')),
-      cleanupTime: ruled('must be a time of day as HH:MM, 00:00 to 23:59', { ...pattern(TIME_OF_DAY, 'The daily cleanup\'s time, HH:MM.'), default: d.watch.cleanupTime }),
-      logLevel: { enum: [...LEVELS], default: d.watch.logLevel, description: 'The watcher\'s log level.' },
-      logDays: whole(RANGE.logDays, 'The days the watcher keeps its log and task records.', d.watch.logDays),
-    }, 'What the watcher polls and how it logs.'),
-    app: fields({
-      stalePollMinutes: ruled(POSITIVE, whole(RANGE.positive, 'The minutes without a sign of life from the watcher after which Home marks it red.', d.app.stalePollMinutes)),
-      failedTaskHours: ruled(POSITIVE, whole(RANGE.positive, 'The hours within which Home marks a task that gave up red.', d.app.failedTaskHours)),
-      usageNearPoints: ruled(POSITIVE, whole(RANGE.positive, 'The points below its usage line within which Home marks an account amber.', d.app.usageNearPoints)),
-    }, 'The thresholds of the app\'s Home.'),
-    priority: { enum: [...PRIORITY] },
-    limits: LIMITS,
+    caps: named('Usage caps per job', fields({
+      ...Object.fromEntries(METRICS.map((m) => [m, named(CAP_TITLES[m], bool(`true stops a job at its ${m} cap.`, d.caps[m]))])),
+      waits: named('Longest wait per job', ruled(`must be false or a whole number of hours from ${RANGE.hours[0]} to ${RANGE.hours[1]}`, { anyOf: [{ const: false }, whole(RANGE.hours, 'Hours')], default: d.caps.waits, description: 'The hours of waits after which the watcher sets a job aside; false: never.' })),
+      progress: named('Stop stalled workers', bool('true stops a worker that makes no progress.', d.caps.progress)),
+    }, 'The usage caps that stop a job.')),
+    maxWorkers: named('Most workers at once', workersForm('The most workers the watcher runs at once on this machine.')),
+    maxOpenPullRequests: named('Most open pull requests', whole([1, MAX_OPEN], 'The most open pull requests on this machine at which the watcher still starts a build.', d.maxOpenPullRequests)),
+    maxNeedsOwner: named('Most waiting on you', whole([1, MAX_OPEN], 'The open pull requests of the watcher\'s workers with the needs-human label at which no ready issue starts.', d.maxNeedsOwner)),
+    mergeHours: named('Hours for merging', ruled(WINDOW, { anyOf: [{ const: false }, pattern(HOURS, 'The window, HH:MM-HH:MM.')], default: d.mergeHours, description: 'The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight. false: at any hour.' })),
+    scheduleHours: named('Longest scheduled run', whole(RANGE.hours, 'The hours a scheduled run runs before the watcher stops it.', d.scheduleHours)),
+    sessionHours: named('Hours before releasing claims', whole(RANGE.hours, 'The hours a pull request with cl:session and no worker, or an issue claim without a heartbeat, keeps the label.', d.sessionHours)),
+    watch: named('Watcher and its logs', fields({
+      owners: named('Watched owners', inCode('each owner once, ignoring case', keyed(LOGIN, WATCH_OWNER, 'The owners whose repositories the watcher polls, by login.'))),
+      repos: named('Watched repositories', inCode('each repository once, ignoring case, and not of an owner in owners', keyed(REPOSITORY, WATCH_REPO, 'The repositories the watcher polls, by owner/repo.'))),
+      cleanupTime: named('Daily cleanup time', ruled('must be a time of day as HH:MM, 00:00 to 23:59', { ...pattern(TIME_OF_DAY, 'The daily cleanup\'s time, HH:MM.'), default: d.watch.cleanupTime })),
+      logLevel: named('Log detail', { enum: [...LEVELS], default: d.watch.logLevel, description: 'The watcher\'s log level.' }),
+      logDays: named('Days to keep logs', whole(RANGE.logDays, 'The days the watcher keeps its log and task records.', d.watch.logDays)),
+    }, 'What the watcher polls and how it logs.')),
+    app: named('Home page warnings', fields({
+      stalePollMinutes: named('Minutes until watcher red', ruled(POSITIVE, whole(RANGE.positive, 'The minutes without a sign of life from the watcher after which Home marks it red.', d.app.stalePollMinutes))),
+      failedTaskHours: named('Hours failures stay red', ruled(POSITIVE, whole(RANGE.positive, 'The hours within which Home marks a task that gave up red.', d.app.failedTaskHours))),
+      usageNearPoints: named('Account warning margin', ruled(POSITIVE, whole(RANGE.positive, 'The points below its usage line within which Home marks an account amber.', d.app.usageNearPoints))),
+    }, 'The thresholds of the app\'s Home.')),
+    priority: named('Start priority', { enum: [...PRIORITY] }),
+    limits: named('Watcher limits', LIMITS),
   };
 }

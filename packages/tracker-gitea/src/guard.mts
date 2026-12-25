@@ -8,14 +8,14 @@ import { type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
 
 // What each rule says, by its id (packages/guard/src/texts.mts).
 export const TEXTS: RuleTexts<'gitea'> = {
-  'gitea-merge': { ...SHARED.merge, match: 'The merge commands of gt, fj and tea, the merge route, and the dismissal of a review' },
-  'gitea-release': { ...SHARED.release, match: 'The release and tag commands that write, their routes, and the approval of a workflow run' },
-  'gitea-dispatch': { ...SHARED.dispatch, match: 'The commands and the route that start a workflow run' },
-  'gitea-admin': { description: 'a Gitea or Forgejo admin operation', reason: SHARED.ownerDoes, match: 'Changes of repositories, organizations, accounts, keys, protection, secrets, variables and webhooks, and any call with sudo' },
-  'gitea-token': { description: 'a command that prints or changes a Gitea or Forgejo token or a runner registration token', reason: SHARED.ownerDoes, match: 'The sign-in commands, and the routes of tokens and runner registration' },
-  'gitea-removal': { description: "a removal of a Gitea or Forgejo issue without the owner's consent (a delete)", reason: 'Ask the owner: they do it on Gitea or Forgejo, or the owner sets actions.removals to notify or allow in the user config.', match: 'A delete of an issue' },
-  'gitea-body': { description: 'a Gitea or Forgejo issue body edit outside `cedarloom issue edit`', reason: 'Edit it with `cedarloom issue edit <owner/repo#n> --body-file <file>`, which reads the old text and logs what changes.', match: "A write of an issue's text by another program than cedarloom" },
-  'gitea-owner-label': { ...SHARED.ownerLabel, match: "A label change that names an owner's label, may name one, or may take a risk label away" },
+  'gitea-merge': { ...SHARED.merge, match: 'The merge commands of gt, fj and tea, the merge route, and the dismissal of a review', examples: { refused: ['tea pulls merge 5'], passes: ['tea pulls list'] } },
+  'gitea-release': { ...SHARED.release, match: 'The release and tag commands that write, their routes, and the approval of a workflow run', examples: { refused: ['tea releases create --tag v1'], passes: ['tea releases list'] } },
+  'gitea-dispatch': { ...SHARED.dispatch, match: 'The commands and the route that start a workflow run', examples: { refused: ['gt workflow run ci.yml'], passes: ['gt run rerun 5'] } },
+  'gitea-admin': { description: 'a Gitea or Forgejo admin operation', reason: SHARED.ownerDoes, match: 'Changes of repositories, organizations, accounts, keys, protection, secrets, variables and webhooks, and any call with sudo', examples: { refused: ['tea repos edit --private true'], passes: ['tea repos list'] } },
+  'gitea-token': { description: 'a command that prints or changes a Gitea or Forgejo token or a runner registration token', reason: SHARED.ownerDoes, match: 'The sign-in commands, and the routes of tokens and runner registration', examples: { refused: ['tea logins add --token x'], passes: ['tea logins list'] } },
+  'gitea-removal': { description: "a removal of a Gitea or Forgejo issue without the owner's consent (a delete)", reason: 'Ask the owner: they do it on Gitea or Forgejo, or the owner sets actions.removals to notify or allow in the user config.', match: 'A delete of an issue', examples: { refused: ['gt issue delete 3'], passes: ['gt issue close 3'] } },
+  'gitea-body': { description: 'a Gitea or Forgejo issue body edit outside `cedarloom issue edit`', reason: 'Edit it with `cedarloom issue edit <owner/repo#n> --body-file <file>`, which reads the old text and logs what changes.', match: "A write of an issue's text by another program than cedarloom", examples: { refused: ['tea issues edit 3 --description "New text"'], passes: ['tea issues edit 3 --title "New title"'] } },
+  'gitea-owner-label': { ...SHARED.ownerLabel, match: "A label change that names an owner's label, may name one, or may take a risk label away", examples: { refused: ['gt issue edit 3 --add-label cl:uncapped'], passes: ['gt issue edit 3 --add-label bug'] } },
 };
 
 // The patterns of each rule: commands without their aliases (GT_SUBS, TEA_GROUPS, TEA_SUBS), and routes below /api/v1. Every call one matches

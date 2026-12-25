@@ -1,6 +1,6 @@
 // Alerts: the repository's security alerts (alerts) and where the watcher sends notifications (notify).
 import { EXTENSION_PROVIDER } from '@cedarloom/contracts/names';
-import { ABSOLUTE, bool, type Effect, fields, inCode, isObject, isStrings, type Layer, type Layers, pattern, ruled, type Schema, strings, valuesIn } from './values.mts';
+import { ABSOLUTE, bool, type Effect, fields, inCode, isObject, isStrings, type Layer, type Layers, named, pattern, ruled, type Schema, strings, valuesIn } from './values.mts';
 
 // Whether v is notify.command: a program by its absolute path and its arguments, run with no shell. The error for it never shows v,
 // which may hold a webhook's secret.
@@ -39,13 +39,13 @@ export function resolveAlerts({ found }: Layers): AlertSettings {
 }
 
 export const alertForms = (d: AlertSettings): Record<string, Schema> => ({
-  alerts: fields({
-    enabled: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts.enabled),
-  }, 'The watcher\'s security alerts; flow.triggers.alerts starts their fixes.'),
-  notify: fields({
-    ntfy: inCode('the URL parser decides, and the error keeps the secret path out', pattern(/^https:\/\//, 'The https URL of an ntfy topic.')),
-    heartbeat: inCode('as ntfy', pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.')),
-    command: ruled('must be a list of non-empty strings, the absolute path of the program first', { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin.' }),
-    providers: ruled('must be a list of <extension id>/<provider>, each once', { type: 'array', uniqueItems: true, items: pattern(EXTENSION_PROVIDER, 'A notify provider of an approved extension, as <extension id>/<provider>.'), description: 'Notify providers of approved extensions, each of which gets every notification.' }),
-  }, 'Where the watcher sends notifications.'),
+  alerts: named('Security alerts', fields({
+    enabled: named('Read security alerts', bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts.enabled)),
+  }, 'The watcher\'s security alerts; flow.triggers.alerts starts their fixes.')),
+  notify: named('Where notifications go', fields({
+    ntfy: named('Notify through ntfy', inCode('the URL parser decides, and the error keeps the secret path out', pattern(/^https:\/\//, 'The https URL of an ntfy topic.'))),
+    heartbeat: named('Heartbeat check address', inCode('as ntfy', pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.'))),
+    command: named('Program to notify with', ruled('must be a list of non-empty strings, the absolute path of the program first', { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin.' })),
+    providers: named('Extensions to notify with', ruled('must be a list of <extension id>/<provider>, each once', { type: 'array', uniqueItems: true, items: pattern(EXTENSION_PROVIDER, 'A notify provider of an approved extension, as <extension id>/<provider>.'), description: 'Notify providers of approved extensions, each of which gets every notification.' })),
+  }, 'Where the watcher sends notifications.')),
 });

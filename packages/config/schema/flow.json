@@ -12,6 +12,7 @@
       ],
       "properties": {
         "container": {
+          "title": "Command in a container",
           "type": "string",
           "minLength": 1,
           "maxLength": 500,
@@ -645,6 +646,7 @@
               },
               "properties": {
                 "conflict": {
+                  "title": "Regenerate on conflict",
                   "type": "object",
                   "additionalProperties": false,
                   "patternProperties": {
@@ -656,6 +658,7 @@
                   ],
                   "properties": {
                     "steps": {
+                      "title": "Commands that regenerate",
                       "type": "array",
                       "minItems": 1,
                       "maxItems": 5,
@@ -665,6 +668,7 @@
                       "description": "Container steps, run in order inside the repository's dev container, that rewrite the conflicting generated files from the merged sources. They may change only those files."
                     },
                     "gate": {
+                      "title": "Check after regenerating",
                       "$ref": "#/$defs/containerStep",
                       "description": "The container step, run the same way after the steps, that must pass before the merge is pushed. It may change no tracked file."
                     }
