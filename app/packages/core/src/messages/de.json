@@ -431,7 +431,7 @@
       " ist belegt. Wählen Sie mit --port einen anderen, oder lassen Sie die Option weg, um einen freien Port zu verwenden."
     ],
     "session.agent": [
-      "Eine Agentensitzung hat diese App gestartet, daher liest sie nur. Um etwas zu ändern, starten Sie cedarloom-app in einem eigenen Terminal."
+      "Diese App wurde aus einer Agentensitzung gestartet oder aus einem Terminal, das eine geöffnet hat, daher liest sie nur. Um etwas zu ändern, starten Sie cedarloom-app in einem neuen eigenen Terminal."
     ],
     "session.cookie": ["Keine gültige Sitzung. Öffnen Sie den Link, den cedarloom-app ausgegeben hat."],
     "session.csrf": ["Die Sitzungsprüfung der Anfrage passte nicht. Versuchen Sie es erneut."],

@@ -124,7 +124,7 @@ describe('start in an agent session', () => {
   it('refuses every write where an agent session started it, and still answers what only reads', async () => {
     const refused = [403, 'session.agent'];
     const answered = expect.not.arrayContaining(['session.agent']);
-    expect(await replies({ CLAUDECODE: '1' })).toEqual([refused, refused, answered]);
+    expect(await replies({ CLAUDE_CODE_CHILD_SESSION: '1' })).toEqual([refused, refused, answered]);
     expect(await replies({})).toEqual([answered, answered, answered]);
   });
 });

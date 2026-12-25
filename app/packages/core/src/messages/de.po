@@ -33,7 +33,7 @@ msgstr "Die Sitzungsprüfung der Anfrage passte nicht. Versuchen Sie es erneut."
 
 #. js-lingui-explicit-id
 msgid "session.agent"
-msgstr "Eine Agentensitzung hat diese App gestartet, daher liest sie nur. Um etwas zu ändern, starten Sie cedarloom-app in einem eigenen Terminal."
+msgstr "Diese App wurde aus einer Agentensitzung gestartet oder aus einem Terminal, das eine geöffnet hat, daher liest sie nur. Um etwas zu ändern, starten Sie cedarloom-app in einem neuen eigenen Terminal."
 
 #. js-lingui-explicit-id
 msgid "server.port-in-use"

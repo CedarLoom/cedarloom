@@ -11,7 +11,8 @@ export const TAKES_EFFORT = { claude: true, codex: true, antigravity: false, ope
 // codex-rs/protocol/src/shell_environment.rs, CODEX_SANDBOX and CODEX_CI beside it. Copilot: its changelog. The others: as GitHub CLI tells them
 // (cli/cli internal/agents/detect.go).
 const MARKS = {
-  claude: ['CLAUDECODE'],
+  // Not CLAUDECODE, which the terminals of an editor with its extension carry too.
+  claude: ['CLAUDE_CODE_CHILD_SESSION'],
   codex: ['CODEX_THREAD_ID', 'CODEX_SANDBOX', 'CODEX_CI'],
   antigravity: ['ANTIGRAVITY_AGENT'],
   opencode: ['OPENCODE'],

@@ -73,7 +73,7 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   if (owned && (writes || (calls.some((words) => !reads(words)) && !onlyReads(command, raw)))) return stop(owned, command);
   const switched = switchedByShell(command, calls, written, cwd, env, keys);
   if (switched) return stop(switched, command);
-  if (aroundApp(command, raw)) return stop('cedarloom-app', command);
+  if (aroundApp(command, raw, calls)) return stop('cedarloom-app', command);
   for (const [n, words] of calls.entries()) {
     const judge = judgeOf(marked[n]!);
     const sent: BodyEdit[] = [];
