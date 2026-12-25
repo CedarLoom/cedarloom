@@ -10,10 +10,10 @@ import {
 import { Anchor, Button, Code, Group, Paper, Stack, Switch, Text, Title } from '@mantine/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, use, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { BackLink, valueText } from './back-link.tsx';
-import { cloneQuery, configKey } from './config-clone.ts';
+import { CloneContext, cloneQuery, configKey } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
 import { FoldSection } from './fold-section.tsx';
 import { inTurn } from './in-turn.ts';
@@ -22,41 +22,36 @@ import { text } from './message.ts';
 import { SettingSearch } from './setting-search.tsx';
 import { Refused, useRequest } from './request.ts';
 import { Overridden } from './overridden.tsx';
-import { type Ending, type FieldDraft, SettingControl } from './setting-control.tsx';
-import {
-  booleanDraftOf,
-  draftKind,
-  draftOf,
-  draftValue,
-  filterSettingFields,
-  listDraftOf,
-  mapDraftOf,
-  mapDraftValue,
-  mapOf,
-  settingActions,
-  settingSections,
-  stringDraftValue,
-} from './setting-draft.ts';
+import { type FieldDraft, SettingControl } from './setting-control.tsx';
+import { type RowChange, tableDraftOf, tableValue } from './setting-cells.ts';
+import { filterSettingFields, settingActions, settingSections, simpleDraft, simpleValue } from './setting-draft.ts';
+import { holdsEntries, mapDraftOf, mapDraftValue, mapOf, settingWrite } from './setting-map.ts';
+import { riskDraftOf, riskValue } from './setting-risk.ts';
+import { onTriggersPage } from './setting-rows.ts';
+import type { Ending } from './setting-simple-control.tsx';
 import { SavedLine, useLastChange, useLastKey } from './undo.tsx';
 
 /** A setting's control state from the value its scope holds. */
 export const initialDraft = (field: SettingField): FieldDraft => {
   const map = mapOf(field.node);
   if (map !== null) return { kind: 'map', map, entries: mapDraftOf(map, field.value) };
-  const kind = draftKind(field.node);
-  if (kind === 'boolean') return { kind, value: booleanDraftOf(field.value) };
-  if (kind === 'list') return { kind, items: listDraftOf(field.value) };
-  if (kind === 'string') return { kind, text: field.value === undefined ? undefined : draftOf(kind, field.value) };
-  return { kind, text: draftOf(kind, field.value) };
+  return (
+    tableDraftOf(field.node, field.value) ??
+    riskDraftOf(field.node, field.value ?? field.resolved ?? field.node.default) ??
+    simpleDraft(field.node, field.value)
+  );
 };
+
+// Whether the last row of a table went that takes no empty list.
+const isEmptied = ({ node }: SettingField, draft: FieldDraft): boolean =>
+  draft.kind === 'table' && draft.rows?.length === 0 && (node.minItems ?? 0) > 0;
 
 /** The value a setting's control holds, undefined while it holds none of its kind. */
 export const currentDraftValue = (field: SettingField, draft: FieldDraft): JsonValue | undefined => {
-  if (draft.kind === 'boolean') return draft.value;
-  if (draft.kind === 'list') return draft.items;
   if (draft.kind === 'map') return mapDraftValue(draft.map, draft.entries);
-  if (draft.kind === 'string') return stringDraftValue(field.node, draft.text);
-  return draftValue(draft.kind, draft.text);
+  if (draft.kind === 'table') return isEmptied(field, draft) ? undefined : tableValue(draft);
+  if (draft.kind === 'risk') return riskValue(draft);
+  return simpleValue(field.node, draft);
 };
 
 /** What a change of a setting affects, as badges. */
@@ -84,7 +79,8 @@ const defaultOf = ({ value, node, resolved }: SettingField): JsonValue | undefin
 const Held = ({ field }: { field: SettingField }): ReactNode => {
   const fallback = defaultOf(field);
   return (
-    <Text size="sm" c="dimmed">
+    // A default of several parts has no space to break at.
+    <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
       {text('ui.settings.held', { held: heldAs(field), value: worded(field.value ?? null) })}
       {fallback !== undefined && ` ${text('ui.settings.default', { value: worded(fallback) })}`}
     </Text>
@@ -107,7 +103,7 @@ export const Ask = ({
 }): ReactNode => (
   <Paper withBorder p="sm" role="group" aria-label={text('ui.settings.ask.label')}>
     <Stack gap="xs" align="flex-start">
-      <Text tabIndex={-1} ref={focused}>
+      <Text tabIndex={-1} ref={focused} style={{ overflowWrap: 'anywhere' }}>
         {text('ui.settings.ask', {
           key: field.path.join('.'),
           value: JSON.stringify(value),
@@ -124,6 +120,15 @@ export const Ask = ({
       </Group>
     </Stack>
   </Paper>
+);
+
+/** The confirmation of a change of `field` by the write that makes it, which of a map names the one entry that changes. */
+export const AskWrite = ({
+  field,
+  write: { path, value },
+  ...ask
+}: Omit<Parameters<typeof Ask>[0], 'value'> & { write: ReturnType<typeof settingWrite> }): ReactNode => (
+  <Ask field={{ path, effects: field.effects }} value={value} {...ask} />
 );
 
 /**
@@ -266,7 +271,9 @@ const SAVES = {
   string: 'left',
   integer: 'left',
   number: 'left',
+  risk: 'now',
   map: 'button',
+  table: 'button',
   json: 'button',
 } as const satisfies Record<FieldDraft['kind'], 'now' | 'left' | 'button'>;
 
@@ -295,6 +302,14 @@ const pickedValue = (field: SettingField, next: FieldDraft): JsonValue | undefin
   return showSave ? picked : undefined;
 };
 
+// What rows send once one was added or removed: null where that takes the setting out, undefined while another row is not complete.
+const rowsValue = (field: SettingField, next: FieldDraft): JsonValue | undefined =>
+  isEmptied(field, next) ? null : currentDraftValue(field, next);
+
+// Whether rows are as the scope holds them, none where it holds no value.
+const areHeld = ({ value: held }: SettingField, rows: JsonValue): boolean =>
+  held === undefined ? Object.keys(rows ?? {}).length === 0 : JSON.stringify(rows) === JSON.stringify(held);
+
 // Whether what is typed changes nothing: it is blank where that is no value or nothing is held, or what the scope holds.
 const isNoChange = (field: SettingField, draft: FieldDraft, value: JsonValue | undefined): boolean =>
   value === undefined || (value === '' && field.value === undefined)
@@ -316,9 +331,23 @@ const useEditing = (
     keepFocus,
   }: { draft: FieldDraft; value: JsonValue | undefined } & { keepFocus: ReturnType<typeof useFocusBack> },
   [typed, setTyped]: [Typed | null, (next: Typed | null) => void],
-  start: (value: JsonValue) => void,
+  start: (value: JsonValue, byButton?: boolean) => void,
 ) => {
-  const onChange = (next: FieldDraft): void => {
+  // Sends rows of which one was added or removed; what else is typed in them stays until that is made.
+  const sendRows = (next: FieldDraft, change: RowChange): void => {
+    const rows = rowsValue(field, next);
+    const held = rows !== undefined && areHeld(field, rows);
+    if (held) setTyped(null);
+    else if (typed !== null || rows === undefined) setTyped({ draft: next, tried: false });
+    if (held || rows === undefined) return;
+    keepFocus(document.activeElement);
+    start(rows, change === 'removed');
+  };
+  const onChange = (next: FieldDraft, change?: RowChange): void => {
+    if (change !== undefined) {
+      sendRows(next, change);
+      return;
+    }
     if (savesAs(field, next.kind) !== 'now') {
       setTyped({ draft: next, tried: false });
       return;
@@ -352,10 +381,23 @@ const changedBy = (
   return pending === undefined ? shown : { ...shown, value: pending.value ?? undefined };
 };
 
+// What is typed and not saved: whether it was left as no value of its kind, is rows of which one is not complete, or waits for Save.
+const typedState = (field: SettingField, typed: Typed | null, value: JsonValue | undefined) => {
+  if (typed === null) return { invalid: false, unfinished: false, waits: false };
+  const { kind } = typed.draft;
+  const rows = kind === 'map' || kind === 'table';
+  return {
+    invalid: typed.tried && value === undefined,
+    unfinished: rows && value === undefined,
+    waits: savesAs(field, kind) === 'button' && !isNoChange(field, typed.draft, value),
+  };
+};
+
 /**
  * A setting's control that saves by itself, and the change it makes: a switch, a choice and a list save at once, a text or
- * number as its field is left, a map, JSON or a secret list by its Save button. `shown` is the setting with the value the control starts
- * from. What was typed stays after a refusal; a switch or choice shows what the scope holds.
+ * number as its field is left, rows, JSON or a secret list by its Save button, and a row that is removed or only a key at once.
+ * `shown` is the setting with the value the control starts from. What was typed stays after a refusal; a switch or choice shows
+ * what the scope holds.
  */
 export const useSettingEdit = (
   field: SettingField,
@@ -380,13 +422,12 @@ export const useSettingEdit = (
     keepFocus(document.activeElement);
     change.start(next, goes);
   };
-  const byButton = savesAs(field, draft.kind) === 'button';
-  const sends = byButton && !isNoChange(field, draft, value);
+  const { waits, ...problems } = typedState(field, typed, value);
   return {
     ...change,
     start,
     cancel: () => {
-      if (!byButton) drop();
+      if (savesAs(field, draft.kind) !== 'button') drop();
       change.cancel();
     },
     drop,
@@ -396,8 +437,8 @@ export const useSettingEdit = (
       disabled: busy,
       onChange,
       ending: { leave, drop },
-      invalid: typed?.tried === true && value === undefined,
-      save: sends && value !== undefined ? () => start(value, true) : null,
+      ...problems,
+      save: waits && value !== undefined ? () => start(value, true) : null,
     },
   };
 };
@@ -405,6 +446,7 @@ export const useSettingEdit = (
 /** The control of a setting that saves by itself, with Save for one that has a button, and why what was typed is not sent. */
 export const SavingControl = ({
   invalid,
+  unfinished,
   save,
   ...control
 }: ReturnType<typeof useSettingEdit>['control']): ReactNode => (
@@ -415,6 +457,11 @@ export const SavingControl = ({
         focus={false}
         message={text('ui.settings.not-number', { key: control.field.path.join('.'), kind: control.draft.kind })}
       />
+    )}
+    {unfinished && (
+      <Text size="sm" c="dimmed" role="status">
+        {text('ui.settings.unfinished')}
+      </Text>
     )}
     {save !== null && (
       <Group>
@@ -428,14 +475,16 @@ export const SavingControl = ({
 
 interface SettingProps {
   client: Api;
+  read: SettingsRead;
   field: SettingField;
 }
 
 // A setting of the user config: its typed control, what the config holds, who sets it for themselves and the link back to the default; security/merging asks first.
-const Setting = ({ client, field }: SettingProps): ReactNode => {
+const Setting = ({ client, read, field }: SettingProps): ReactNode => {
   const queries = useQueryClient();
+  const write = (value: JsonValue) => settingWrite(read, 'user', field, value);
   const { control, ...change } = useSettingEdit(field, field, (value) =>
-    saveSetting(client, queries, { path: field.path, scope: 'user', value }),
+    saveSetting(client, queries, { ...write(value), scope: 'user' }),
   );
   const { asked, saving, start, confirm, cancel } = change;
   return (
@@ -443,8 +492,10 @@ const Setting = ({ client, field }: SettingProps): ReactNode => {
       <SavingControl {...control} />
       <Held field={field} />
       <Overridden settingKey={field.path.join('.')} />
-      {asked !== null && <Ask field={field} scope="user" value={asked.value} send={confirm} cancel={cancel} />}
-      {settingActions(field, undefined).showRemove && (
+      {asked !== null && (
+        <AskWrite field={field} write={write(asked.value)} scope="user" send={confirm} cancel={cancel} />
+      )}
+      {settingActions(field, undefined).showRemove && !holdsEntries(field) && (
         <Group>
           <BackLink
             name={field.path.join('.')}
@@ -474,16 +525,15 @@ const ModelsLink = (): ReactNode => (
   </Anchor>
 );
 
-// The Triggers page edits triggers.
-const TriggersLink = (): ReactNode => (
-  <Anchor size="sm" renderRoot={(props) => <Link to="/triggers" {...props} />}>
-    {text('ui.settings.triggers-link')}
-  </Anchor>
-);
-
-// Whether the Triggers page edits the setting: each of a trigger's but waitHours, which its form does not hold.
-const onTriggersPage = ({ path }: SettingField): boolean =>
-  path[0] === 'flow' && path[1] === 'triggers' && path.at(-1) !== 'waitHours';
+/** The link to the Triggers page, which edits the triggers, of the picked clone. */
+export const TriggersLink = (): ReactNode => {
+  const search = cloneQuery(use(CloneContext));
+  return (
+    <Anchor size="sm" renderRoot={(props) => <Link to="/triggers" search={search} {...props} />}>
+      {text('ui.settings.triggers-link')}
+    </Anchor>
+  );
+};
 
 // How many of a section's rows are set, blank for one that shows only its link.
 const countOf = (rows: readonly SettingField[]): string => {
@@ -514,7 +564,7 @@ const Section = ({ client, read, name, fields, forceOpen }: SectionProps): React
       {name === 'models' ? (
         <ModelsLink />
       ) : (
-        rows.map((field) => <Setting key={field.path.join('.')} client={client} field={field} />)
+        rows.map((field) => <Setting key={field.path.join('.')} client={client} read={read} field={field} />)
       )}
       {name === 'flow' && <TriggersLink />}
     </FoldSection>

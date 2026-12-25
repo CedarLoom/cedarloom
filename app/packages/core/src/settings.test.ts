@@ -46,13 +46,11 @@ describe('settings from schema', () => {
     expect(shown).toContain('watch.owners.acme.priority');
     expect(shown).toContain('watch.owners.acme.repos.acme/site.github.io.priority');
     expect(shown).toContain('watch.repos.acme/app.areas');
-    expect(shown).not.toContain('watch.repos');
-    expect(shown).not.toContain('watch.owners.acme.repos');
     expect(shown.filter((key) => /^(features|repos)(\.|$)/.test(key))).toEqual([]);
     expect(shown.filter((key) => key.includes('//'))).toEqual([]);
   });
 
-  it('lists a map the scope holds no entry of as one empty field', () => {
+  it('lists a map as one field, empty where the scope holds no entry of it', () => {
     const maps = settingFields(read, 'user').filter(({ path }) =>
       ['modelServers', 'providers'].includes(path[0] ?? ''),
     );
@@ -190,7 +188,9 @@ describe('a write into a map', () => {
     expect(writes(['providers', 'issueMap'], { 'acme/site.io': issues })).toBeNull();
   });
 
-  it('refuses to remove a map that holds entries', () => {
+  it('removes an entry the scope holds, also one with entries of its own, and refuses to remove a map that holds entries', () => {
+    expect(writes(['watch', 'owners', 'acme'], null)).toBeNull();
+    expect(writes(['watch', 'owners', 'other'], null)).toEqual(unknown('watch.owners.other'));
     expect(writes(['watch', 'repos'], null)).toEqual(unknown('watch.repos'));
     expect(writes(['watch', 'owners'], null)).toEqual(unknown('watch.owners'));
   });

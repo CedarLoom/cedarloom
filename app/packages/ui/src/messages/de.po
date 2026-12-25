@@ -2024,6 +2024,34 @@ msgid "ui.settings.map-remove"
 msgstr "{entry} aus {key} entfernen"
 
 #. js-lingui-explicit-id
+msgid "ui.settings.map-refused"
+msgstr "{taken, select, true {{entry} steht schon in {key}.} other {{entry} passt nicht in {key}: Die Beschreibung sagt, was hierher gehört.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.row"
+msgstr "Zeile {n} von {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.row-add"
+msgstr "Zeile zu {key} hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.row-remove"
+msgstr "Zeile {n} aus {key} entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.row-kind"
+msgstr "Art"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.row-kinds"
+msgstr "{kind, select, run {Befehl} ext {Erweiterung} other {{kind}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.unfinished"
+msgstr "Noch nicht gespeichert: Fülle jede Zeile aus, mindestens die Felder mit *."
+
+#. js-lingui-explicit-id
 msgid "ui.settings.remove"
 msgstr "Entfernen"
 
