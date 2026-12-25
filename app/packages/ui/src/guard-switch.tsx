@@ -120,6 +120,11 @@ const AskOff = ({
 
 type SwitchProps = { client: Api; rule: Rule; examples: ReactNode; children: ReactNode };
 
+// Focuses `node` where the switch that had the focus is gone, and takes it from no other field.
+const focusedIfLost = (node: HTMLElement | null): void => {
+  if (document.activeElement === document.body) focusedInPlace(node);
+};
+
 type RuleSwitchProps = Omit<SwitchProps, 'client'> & {
   setting: ReturnType<typeof useRuleSetting>;
   write: ReturnType<typeof useRuleWrite>;
@@ -190,7 +195,7 @@ export const GuardSwitch = ({ client, guard, ...shown }: SwitchProps & { guard: 
       <Text size="sm">{text('ui.guards.fixed', { by })}</Text>
       {/* What the last write came to, where the read after it took the switch and its focus away. */}
       {feedback !== null && (
-        <section ref={focusedInPlace} className="guards-said" tabIndex={0} aria-label={text('ui.guards.said')}>
+        <section ref={focusedIfLost} className="guards-said" tabIndex={0} aria-label={text('ui.guards.said')}>
           <FeedbackLine feedback={feedback} />
         </section>
       )}
