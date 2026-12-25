@@ -27,10 +27,10 @@ test('every argument reaches a CLI that npm installed as it was given', async (t
   const dir = folder(t);
   fakeCli(dir, 'echo-args', 'process.stdout.write(JSON.stringify(process.argv.slice(2)));');
   const cli = executable('echo-args', dir);
-  const sync = crossSpawn().spawnSync(cli, ARGUMENTS, OPTIONS);
+  const sync = crossSpawn.spawnSync(cli, ARGUMENTS, OPTIONS);
   assert.deepEqual([sync.error, sync.status, sync.stderr], [undefined, 0, '']);
   assert.deepEqual(JSON.parse(sync.stdout), ARGUMENTS);
-  const child = crossSpawn().spawn(cli, ARGUMENTS, { windowsHide: true, timeout: 30_000, killSignal: 'SIGKILL' });
+  const child = crossSpawn.spawn(cli, ARGUMENTS, { windowsHide: true, timeout: 30_000, killSignal: 'SIGKILL' });
   const [out, [code]] = await Promise.all([text(child.stdout), once(child, 'close')]);
   assert.equal(code, 0);
   assert.deepEqual(JSON.parse(out), ARGUMENTS);
@@ -39,7 +39,7 @@ test('every argument reaches a CLI that npm installed as it was given', async (t
 test('an argument with a line break arrives whole or is refused, never cut', (t) => {
   const dir = folder(t);
   const cli = fakeCli(dir, 'echo-args', 'process.stdout.write(JSON.stringify(process.argv.slice(2)));');
-  const start = () => crossSpawn().spawnSync(cli, ['one\ntwo'], OPTIONS);
+  const start = () => crossSpawn.spawnSync(cli, ['one\ntwo'], OPTIONS);
   // cmd.exe ends a command at a line break.
   if (process.platform === 'win32') assert.throws(start, { code: 'ERR_INVALID_ARG_VALUE' });
   else assert.deepEqual(JSON.parse(start().stdout), ['one\ntwo']);
@@ -55,7 +55,7 @@ test('a batch file finds the programs it names in PATH, never in the current fol
   const env = { ...process.env, PATH: join(dir, 'bin') };
   const without = spawnSync(process.env.comspec, ['/d', '/c', 'outer'], { ...OPTIONS, cwd: join(dir, 'project'), env });
   assert.equal(without.stdout.trim(), 'planted', 'the danger this test is about');
-  const r = crossSpawn().spawnSync(join(dir, 'bin/outer.cmd'), [], { ...OPTIONS, cwd: join(dir, 'project'), env });
+  const r = crossSpawn.spawnSync(join(dir, 'bin/outer.cmd'), [], { ...OPTIONS, cwd: join(dir, 'project'), env });
   assert.equal(r.stdout.trim(), 'installed', r.stderr);
 });
 

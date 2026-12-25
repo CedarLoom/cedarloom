@@ -92,8 +92,8 @@ test('cli: doctor and status name why Claude Code refuses to load the plugin', (
   const { home, cli } = setup('{}');
   const bin = join(home, 'bin');
   mkdirSync(bin);
-  const reason = 'Requires "cedarloom-skills@cedarloom-skills" ~0.5.0, installed 0.9.0';
-  const list = [{ id: 'cedarloom-skills@cedarloom-skills', errors: [] }, { id: 'cedarloom@cedarloom', errors: [reason] }];
+  const reason = 'Dependency "cedarloom-skills@cedarloom" is not installed';
+  const list = [{ id: 'cedarloom-skills@cedarloom', errors: [] }, { id: 'cedarloom@cedarloom', errors: [reason] }];
   writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1 $2" = "plugin list" ]; then echo '${JSON.stringify(list)}'; else echo "2.1.346 (Claude Code)"; fi\n`, { mode: 0o755 });
   const plugin = JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'plugin');
   assert.equal(plugin.status, 'fail');

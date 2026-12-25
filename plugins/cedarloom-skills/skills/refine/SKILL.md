@@ -9,7 +9,7 @@ metadata:
 
 # Refine
 
-Refines a single ticket into an implementation-ready spec and edits nothing in the repository. A ticket is as large as one coherent pull request allows: size M by default, size L where its parts touch the same files or cannot ship alone. `refine` never splits one on its own: splitting is its own optional mode, `split` (`/refine split <ticket>`), which the user or a flow step calls; read [references/split.md](references/split.md) then. `refine` below is `node <skill folder>/scripts/refine.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). Under `node_modules` Node runs no `.mts`: run the `.mjs` beside each script.
+Refines a single ticket into an implementation-ready spec and edits nothing in the repository. A ticket is as large as one coherent pull request allows: size M by default, size L where its parts touch the same files or cannot ship alone. `refine` never splits one on its own: splitting is its own optional mode, `split` (`/refine split <ticket>`), which the user or a flow step calls; read [references/split.md](references/split.md) then. `refine` below is `node <skill folder>/scripts/refine.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`).
 
 No ticket given: ask for a URL, reference (`owner/repo#n`, `group/project#n`, `AB#n`, `KEY-n`), or pasted ticket text; in a non-interactive session, stop and state it is missing.
 

@@ -309,7 +309,7 @@ esac
   // The plugin folders of an account's worker must load too.
   const unloaded = spawnSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/acc-3', '--base', 'main', '--brief-file', brief2, '--agent', 'claude', '--permission-mode', 'auto', '--account', '2', '--accounts-provider', 'pool/acc', '--sandbox', 'none'], { env: { ...env, FAKE_CHECKED: unmet('cedarloom@inline') }, encoding: 'utf8' });
   assert.equal(unloaded.status, 3);
-  assert.match(unloaded.stderr, /refused start: Claude Code would run the worker without CedarLoom: Dependency "cedarloom-skills@cedarloom-skills" is disabled/);
+  assert.match(unloaded.stderr, /refused start: Claude Code would run the worker without CedarLoom: Dependency "cedarloom-skills@cedarloom" is disabled/);
 
   // An account whose program fails refuses the start without the program's stderr, which may hold an address.
   const activeFail = spawnSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/acc-1', '--base', 'main', '--brief-file', brief2, '--agent', 'claude', '--permission-mode', 'auto', '--account', '1', '--accounts-provider', 'pool/acc', '--sandbox', 'none'], { env, encoding: 'utf8' });

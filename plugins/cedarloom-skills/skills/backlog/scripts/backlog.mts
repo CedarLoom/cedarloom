@@ -272,7 +272,7 @@ function realRunner(program: string, args: readonly string[], input?: string): s
       rmSync(dir, { recursive: true, force: true });
     }
   }
-  const r = crossSpawn().spawnSync(bin, [...args], {
+  const r = crossSpawn.spawnSync(bin, [...args], {
     encoding: 'utf8',
     ...(input !== undefined ? { input } : {}),
     maxBuffer: 1 << 28,

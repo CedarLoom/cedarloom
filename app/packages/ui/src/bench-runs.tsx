@@ -1,10 +1,9 @@
 import type { BenchRunSummary } from '@cedarloom/core';
-import { Anchor, Stack, Text } from '@mantine/core';
+import { Anchor, Button, Stack, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { StatusBadge } from './badge.tsx';
 import { ofText, setupNames } from './bench-format.ts';
-import { CopyLine } from './copy-line.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
@@ -44,11 +43,17 @@ const rowOf = (run: BenchRunSummary): [string, ...ReactNode[]] => {
   ];
 };
 
-/** Every bench run, the newest first, each with a link to its page. */
+const StartLink = (): ReactNode => (
+  <Button size="xs" renderRoot={(props) => <Link to="/bench/start" {...props} />}>
+    {text('ui.bench.start')}
+  </Button>
+);
+
+/** Every bench run, the newest first, each with a link to its page, and the way to start one. */
 export const RunsList = ({ runs }: { runs: readonly BenchRunSummary[] }): ReactNode => (
-  <Section title={text('ui.bench.section', { section: 'runs' })}>
+  <Section title={text('ui.bench.section', { section: 'runs' })} aside={runs.length > 0 && <StartLink />}>
     {runs.length === 0 ? (
-      <Empty below={<CopyLine line="cedarloom bench run" />}>{text('ui.bench.empty')}</Empty>
+      <Empty below={<StartLink />}>{text('ui.bench.empty')}</Empty>
     ) : (
       <ShowAll items={runs} count={15}>
         {(shown) => (

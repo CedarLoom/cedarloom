@@ -92,18 +92,17 @@ export default {
         added.add(name);
       }
       if (!skills || !external) return;
-      const pin = skills.skillsVersion();
       if ('error' in external) {
         warn(`cedarloom: portable skills were not registered: ${external.error}`);
         return;
       }
       if (!external.root) {
-        warn(`cedarloom: ${pin.package}@${pin.version} is not installed; portable skills were not registered.`);
+        warn(`cedarloom: no cedarloom-skills folder beside the plugin's; portable skills were not registered.`);
         return;
       }
       for (const skill of external.skills) {
         if (added.has(skill.name)) continue;
-        const id = `${pin.bundle}-${skill.name}`;
+        const id = `${skills.SKILLS}-${skill.name}`;
         editor.add({ id, name: skill.name, description: skill.description, path: skill.path, content: skill.content });
         if (!skill.autoinvoke) editor.update(id, (entry) => { entry.autoinvoke = false; });
         added.add(skill.name);

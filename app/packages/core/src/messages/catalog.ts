@@ -26,9 +26,9 @@ export const MESSAGE_IDS = [
   'attention.usage-near',
   'attention.watcher-restarted',
   'attention.watcher-stopped',
-  'bench.no-suggestion',
   'bench.not-running',
   'bench.running',
+  'bench.use-changed',
   'cli.bad-value',
   'cli.flag-conflict',
   'cli.internal',
@@ -118,9 +118,9 @@ export interface MessagePlaceholders {
   'attention.usage-near': 'account' | 'agent' | 'line' | 'over' | 'pct' | 'shows' | 'window';
   'attention.watcher-restarted': 'cause' | 'count';
   'attention.watcher-stopped': never;
-  'bench.no-suggestion': 'risk' | 'suite';
   'bench.not-running': never;
   'bench.running': 'started' | 'suite';
+  'bench.use-changed': never;
   'cli.bad-value': 'flag' | 'value';
   'cli.flag-conflict': 'flags';
   'cli.internal': 'url';

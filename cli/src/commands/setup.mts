@@ -14,7 +14,7 @@ import { type Edit, type SetKey } from '../config-edit.mts';
 import { write } from '../config-write.mts';
 import { extensionFindings } from '../extensions.mts';
 import { HANDED_HOSTS, HANDED_ON } from '../handed-on.mts';
-import { configuredHosts, host, installOf, loaderPath, PLUGIN_AGENTS, type PluginAgent, pluginFolder, pluginScript, readSkillsPin, type Resolved, userFile, VERSION } from '../plugin.mts';
+import { configuredHosts, host, installOf, loaderPath, PLUGIN_AGENTS, type PluginAgent, pluginFolder, pluginScript, type Resolved, userFile, VERSION } from '../plugin.mts';
 import { onPath, run } from '../process.mts';
 import { ownerRepositories } from '../repositories.mts';
 import { SKILLS } from '../skills-bundle.mts';
@@ -111,13 +111,11 @@ async function setupCommand(command: Setup) {
   if (items.length) console.log([`user config ${userFile()}:`, ...items.map((i) => `  ${itemText(i)}`)].join('\n'));
   if (labels.length) console.log([`labels to create in ${repo}:`, ...labels.map((l) => `  ${l}`)].join('\n'));
   // The selected hosts the agents name, once this plan's agents are set, with no install of this version: a worker loads its host's own
-  // install, which applying brings with the skills bundle, as cedarloom update at this version does.
+  // install, which applying brings with the skills plugin, as cedarloom update at this version does.
   const agentsSet = items.find((i): i is SetKey => i.name === 'config set' && i.key.join('.') === 'agents')?.value;
   const named = Array.isArray(agentsSet) ? (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((h) => agentsSet.includes(h)) : configuredHosts();
   const hosts = named.filter((h) => agents.includes(h) && installOf(h)?.version !== VERSION);
-  const brings = (h: PluginAgent) => hosts.includes(h) && (SKILLS[h].updateAdds || installOf(h) === undefined);
-  const skillsPin = readSkillsPin(pluginFolder());
-  for (const [host, skills] of Object.entries(SKILLS) as [PluginAgent, (typeof SKILLS)[PluginAgent]][]) if (agents.includes(host) && !brings(host) && !skills.installed(skillsPin)) steps.push(`skills plugin (${PLUGIN_AGENTS[host].name}): ${skills.install(skillsPin)}`);
+  for (const [host, skills] of Object.entries(SKILLS) as [PluginAgent, (typeof SKILLS)[PluginAgent]][]) if (agents.includes(host) && !hosts.includes(host) && !skills.installed()) steps.push(`skills plugin (${PLUGIN_AGENTS[host].name}): ${skills.install()}`);
   if (hosts.length) console.log(`plugin to install at ${VERSION} in: ${hosts.map((h) => PLUGIN_AGENTS[h].name).join(', ')}`);
   if (steps.length) console.log(['your steps:', ...steps.map((s) => `  ${s}`)].join('\n'));
   const plan = { path: c.path, agents: c.agents ?? null, items, labels, hosts };

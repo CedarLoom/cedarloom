@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import {
   claudeDependencyPluginDirs,
   externalSkillRoots,
   resolveSkillFile,
   skillScript,
-  skillsVersion,
 } from '../src/skills.mts';
 import { loadExternalSkills } from '../src/external-skills.mts';
 
@@ -20,78 +19,62 @@ function writeSkill(pluginRoot: string, skillName: string) {
   return file;
 }
 
-function emptyEnv(root: string) {
-  return {
+// The homes of the hosts below root and a cedarloom plugin folder without the skills beside it.
+function machine(t: TestContext) {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-skills-test-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const env = {
     HOME: join(root, 'home'),
     CLAUDE_CONFIG_DIR: join(root, 'claude'),
     CODEX_HOME: join(root, 'codex'),
     ANTIGRAVITY_HOME: join(root, 'agy'),
     COPILOT_HOME: join(root, 'copilot'),
   };
+  return { root, env, plugin: join(root, 'plugins', 'cedarloom') };
 }
 
-test('skills: resolves single cedarloom-skills root plugin across hosts and ignores legacy per-skill plugins', (t) => {
-  const pin = skillsVersion();
-  assert.equal(pin.bundle, 'cedarloom-skills');
-  assert.equal(pin.marketplace, 'cedarloom-skills');
+function claudeInstalls(env: { CLAUDE_CONFIG_DIR: string }, plugins: Record<string, unknown[]>) {
+  mkdirSync(join(env.CLAUDE_CONFIG_DIR, 'plugins'), { recursive: true });
+  writeFileSync(join(env.CLAUDE_CONFIG_DIR, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins }));
+}
 
-  const root = mkdtempSync(join(tmpdir(), 'cedarloom-skills-test-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const env = emptyEnv(root);
-  const startDir = join(root, 'empty-start');
-  mkdirSync(startDir, { recursive: true });
+test('skills: the folder beside the plugin comes first, then the install of each host from the cedarloom marketplace', (t) => {
+  const { root, env, plugin } = machine(t);
+  const old = join(root, 'old'), claude = join(root, 'claude-skills');
+  writeSkill(old, 'shape');
+  claudeInstalls(env, { 'cedarloom-skills@cedarloom-skills': [{ installPath: old }] });
+  assert.equal(resolveSkillFile('shape', { env, plugin }), null);
+  assert.deepEqual(claudeDependencyPluginDirs({ env, plugin }), []);
 
-  // Claude Code: cedarloom-skills@cedarloom-skills resolves; cedarloom-shape@cedarloom-skills does not.
-  const claudeLegacy = join(root, 'claude-legacy');
-  writeSkill(claudeLegacy, 'shape');
-  const claudePlugins = join(env.CLAUDE_CONFIG_DIR, 'plugins');
-  mkdirSync(claudePlugins, { recursive: true });
-  writeFileSync(join(claudePlugins, 'installed_plugins.json'), JSON.stringify({
-    plugins: {
-      'cedarloom-shape@cedarloom-skills': [{ installPath: claudeLegacy }],
-    },
-  }));
-  assert.equal(resolveSkillFile('shape', { env, startDir }), null);
-  assert.deepEqual(claudeDependencyPluginDirs({ env }), []);
+  // Codex: the newest version, a pre-release below its release and a local one above all.
+  const codex = (version: string) => writeSkill(join(env.CODEX_HOME, 'plugins', 'cache', 'cedarloom', 'cedarloom-skills', version), 'shape');
+  codex('0.5.0');
+  const ten = codex('0.10.0');
+  codex('0.10.0-beta.2');
+  assert.equal(resolveSkillFile('shape', { env, plugin }), ten);
+  const local = codex('local');
+  assert.equal(resolveSkillFile('shape', { env, plugin }), local);
 
-  const claudeSkills = join(root, 'claude-cedarloom-skills');
-  const claudeShape = writeSkill(claudeSkills, 'shape');
-  writeFileSync(join(claudePlugins, 'installed_plugins.json'), JSON.stringify({
-    plugins: {
-      'cedarloom-skills@cedarloom-skills': [null, { installPath: claudeSkills }],
-      'cedarloom-shape@cedarloom-skills': [{ installPath: claudeLegacy }],
-    },
-  }));
-  assert.equal(resolveSkillFile('shape', { env, startDir }), claudeShape);
-  assert.deepEqual(claudeDependencyPluginDirs({ env }), [claudeSkills]);
-  assert.deepEqual(externalSkillRoots({ env, startDir }), [realpathSync(claudeSkills)]);
+  const inClaude = writeSkill(claude, 'shape');
+  claudeInstalls(env, { 'cedarloom-skills@cedarloom': [null, { installPath: claude }] });
+  assert.equal(resolveSkillFile('shape', { env, plugin }), inClaude);
+  assert.deepEqual(claudeDependencyPluginDirs({ env, plugin }), [claude]);
 
-  // Codex: newest version under cache/cedarloom-skills/cedarloom-skills resolves; legacy cedarloom-shape is ignored.
-  const codexEnv = emptyEnv(join(root, 'codex-case'));
-  const codexLegacy = join(codexEnv.CODEX_HOME, 'plugins', 'cache', 'cedarloom-skills', 'cedarloom-shape', '0.2.0');
-  writeSkill(codexLegacy, 'shape');
-  assert.equal(resolveSkillFile('shape', { env: codexEnv, startDir }), null);
+  const sibling = join(root, 'plugins', 'cedarloom-skills');
+  const beside = writeSkill(sibling, 'shape');
+  writeFileSync(join(sibling, 'package.json'), '{}');
+  assert.equal(resolveSkillFile('shape', { env, plugin }), beside);
+  assert.deepEqual(claudeDependencyPluginDirs({ env, plugin }), [sibling]);
+  assert.deepEqual(externalSkillRoots({ env, plugin }).slice(0, 2), [realpathSync(sibling), realpathSync(claude)]);
+  assert.equal(loadExternalSkills({ env, plugin }).root, sibling);
+});
 
-  const codexOld = join(codexEnv.CODEX_HOME, 'plugins', 'cache', 'cedarloom-skills', 'cedarloom-skills', '0.5.0');
-  const codexNew = join(codexEnv.CODEX_HOME, 'plugins', 'cache', 'cedarloom-skills', 'cedarloom-skills', '0.5.1');
-  writeSkill(codexOld, 'shape');
-  const codexShape = writeSkill(codexNew, 'shape');
-  assert.equal(resolveSkillFile('shape', { env: codexEnv, startDir }), codexShape);
-
-  const beside = (version: string) => writeSkill(join(codexEnv.CODEX_HOME, 'plugins', 'cache', 'cedarloom-skills', 'cedarloom-skills', version), 'shape');
-  const codexTen = beside('0.10.0');
-  beside('0.10.0-beta.2');
-  assert.equal(resolveSkillFile('shape', { env: codexEnv, startDir }), codexTen);
-  const codexLocal = beside('local');
-  assert.equal(resolveSkillFile('shape', { env: codexEnv, startDir }), codexLocal);
-
-  // Antigravity: plugins/cedarloom-skills resolves; legacy plugins/cedarloom-shape is ignored.
-  const agyEnv = emptyEnv(join(root, 'agy-case'));
-  writeSkill(join(agyEnv.ANTIGRAVITY_HOME, 'plugins', 'cedarloom-shape'), 'shape');
-  assert.equal(resolveSkillFile('shape', { env: agyEnv, startDir }), null);
-
-  const agyShape = writeSkill(join(agyEnv.ANTIGRAVITY_HOME, 'plugins', 'cedarloom-skills'), 'shape');
-  assert.equal(resolveSkillFile('shape', { env: agyEnv, startDir }), agyShape);
+test('skills: Antigravity\'s and Copilot\'s installs are found', (t) => {
+  const { env, plugin } = machine(t);
+  const inCopilot = writeSkill(join(env.COPILOT_HOME, 'installed-plugins', 'cedarloom', 'cedarloom-skills'), 'shape');
+  assert.equal(resolveSkillFile('shape', { env, plugin }), inCopilot);
+  const inAntigravity = writeSkill(join(env.ANTIGRAVITY_HOME, 'plugins', 'cedarloom-skills'), 'shape');
+  assert.equal(resolveSkillFile('shape', { env, plugin }), inAntigravity);
 });
 
 test('loadExternalSkills reads a quoted description with a colon and the flag that closes the model out', () => {
@@ -124,50 +107,17 @@ test('loadExternalSkills keeps the body of a skill with empty front matter up to
   }
 });
 
-// A skills package with the kaizen skill and its script, as the repository (.mts) or the published package (.mts and the built .mjs) has it.
-function writePackage(root: string, built = false) {
-  writeSkill(root, 'kaizen');
-  const scripts = join(root, 'skills', 'kaizen', 'scripts');
-  mkdirSync(scripts, { recursive: true });
-  writeFileSync(join(scripts, 'mishap.mts'), 'export {};\n');
-  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: '@cedarloom/skills', version: '9.9.9' }));
-  if (built) writeFileSync(join(scripts, 'mishap.mjs'), 'export {};\n');
-  return scripts;
-}
-
-test('skillScript: the built .mjs comes first, a .mts runs only outside node_modules, and a script in neither form is missing', (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'cedarloom-skill-script-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const env = emptyEnv(root);
-  const startDir = join(root, 'empty-start');
-  mkdirSync(startDir, { recursive: true });
-  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), null);
-
-  // OpenCode with pnpm: node_modules/@cedarloom/skills links into node_modules/.pnpm, where Node runs no .mts.
-  const store = join(startDir, 'node_modules', '.pnpm', '@cedarloom+skills@9.9.9', 'node_modules', '@cedarloom', 'skills');
-  const scripts = writePackage(store);
-  mkdirSync(join(startDir, 'node_modules', '@cedarloom'), { recursive: true });
-  symlinkSync(store, join(startDir, 'node_modules', '@cedarloom', 'skills'));
-  const linked = join(startDir, 'node_modules', '@cedarloom', 'skills', 'skills', 'kaizen', 'scripts');
-  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), null);
-  writeFileSync(join(scripts, 'mishap.mjs'), 'export {};\n');
-  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), join(linked, 'mishap.mjs'));
-  assert.equal(skillScript('kaizen', 'absent.mts', { env, startDir }), null);
-
-  // A folder outside node_modules linked into the store has its real path there: the .mjs too.
-  const outside = join(root, 'outside');
-  symlinkSync(store, outside);
-  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir, skillsDir: outside }), join(outside, 'skills', 'kaizen', 'scripts', 'mishap.mjs'));
-
-  // A Claude Code host plugin install comes before node_modules: its .mts under either name, its .mjs once it ships one.
-  const claude = join(root, 'claude-cedarloom-skills');
-  writePackage(claude);
-  mkdirSync(join(env.CLAUDE_CONFIG_DIR, 'plugins'), { recursive: true });
-  writeFileSync(join(env.CLAUDE_CONFIG_DIR, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'cedarloom-skills@cedarloom-skills': [{ installPath: claude }] } }));
-  const hosted = join(claude, 'skills', 'kaizen', 'scripts');
-  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), join(hosted, 'mishap.mts'));
-  assert.equal(skillScript('kaizen', 'mishap.mjs', { env, startDir }), join(hosted, 'mishap.mts'));
-  assert.equal(skillScript('kaizen', 'absent.mjs', { env, startDir }), null);
-  writeFileSync(join(hosted, 'mishap.mjs'), 'export {};\n');
-  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), join(hosted, 'mishap.mjs'));
+test('skillScript: a checkout\'s .mts and a release\'s .mjs run under either name, and a script in neither form is missing', (t) => {
+  const { root, env, plugin } = machine(t);
+  const skillsDir = join(root, 'skills-plugin');
+  writeSkill(skillsDir, 'kaizen');
+  writeFileSync(join(skillsDir, 'package.json'), '{}');
+  const scripts = join(skillsDir, 'skills', 'kaizen', 'scripts');
+  mkdirSync(scripts);
+  assert.equal(skillScript('kaizen', 'mishap.mts', { env, plugin, skillsDir }), null);
+  writeFileSync(join(scripts, 'mishap.mts'), '');
+  assert.equal(skillScript('kaizen', 'mishap.mjs', { env, plugin, skillsDir }), join(scripts, 'mishap.mts'));
+  rmSync(join(scripts, 'mishap.mts'));
+  writeFileSync(join(scripts, 'mishap.mjs'), '');
+  assert.equal(skillScript('kaizen', 'mishap.mts', { env, plugin, skillsDir }), join(scripts, 'mishap.mjs'));
 });

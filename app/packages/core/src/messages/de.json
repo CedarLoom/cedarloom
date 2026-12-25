@@ -105,13 +105,6 @@
       "."
     ],
     "attention.watcher-stopped": ["Der Watcher läuft nicht. Starten Sie ihn mit cedarloom start."],
-    "bench.no-suggestion": [
-      "Der Bench schlägt die bestätigte Änderung für ",
-      ["risk"],
-      "-Arbeit in der Suite ",
-      ["suite"],
-      " nicht mehr vor. Prüfen Sie seinen Vergleich erneut."
-    ],
     "bench.not-running": ["Dieser Bench-Lauf läuft nicht mehr."],
     "bench.running": [
       "Die Suite ",
@@ -120,6 +113,7 @@
       ["started"],
       ". Starten Sie einen weiteren Bench-Lauf, wenn sie endet."
     ],
+    "bench.use-changed": ["Die Einstellungen aus diesem Lauf sind nicht mehr die bestätigten. Prüfen Sie sie erneut."],
     "cli.bad-value": [["value"], " ist kein gültiger Wert für ", ["flag"], "."],
     "cli.flag-conflict": ["Diese Optionen können nicht zusammen verwendet werden: ", ["flags"], "."],
     "cli.internal": [

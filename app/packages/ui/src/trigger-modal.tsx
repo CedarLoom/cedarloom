@@ -43,7 +43,8 @@ import {
   TimezoneField,
 } from './trigger-fields.tsx';
 import { TriggerPreviewPanel } from './trigger-preview.tsx';
-import { isStepFlow, type Run, RUNS } from './trigger-step.ts';
+import { type Run, RUNS } from './trigger-step.ts';
+import { type Flow, type Flows, useFlows } from './use-flows.ts';
 
 /** A check of the draft that failed, on the field it belongs to. */
 export type FieldError = { field: DraftField; message: string };
@@ -186,9 +187,6 @@ const EventField = ({
     />
   );
 };
-
-type Flow = { id: string; name: string };
-type Flows = { flows: readonly Flow[]; chains: readonly Flow[] };
 
 const optionsOf = (list: readonly Flow[]) => list.map((f) => ({ value: f.id, label: f.name }));
 
@@ -382,21 +380,6 @@ export const useEvents = ({ client, clone }: Data) =>
   useAnswer(['triggers', 'events', clone ?? null], () =>
     client.GET('/api/triggers/events', { params: { query: cloneQuery(clone) } }),
   ).answered;
-
-// The valid flows and chains a trigger runs: none of the project's, and one that a trigger's form wrote is that trigger's alone.
-const useFlows = ({ client, clone }: Data): Flows => {
-  const list = dataOf(
-    useAnswer(['flows', 'list', clone ?? null], () =>
-      client.GET('/api/flows', { params: { query: cloneQuery(clone) } }),
-    ).answered,
-  );
-  return {
-    flows: (list?.templates ?? []).flatMap((f) =>
-      'error' in f || f.layer === 'project' || isStepFlow(f.id) ? [] : [f],
-    ),
-    chains: (list?.chains ?? []).flatMap((f) => ('error' in f ? [] : [f])),
-  };
-};
 
 type Chosen = ReturnType<typeof chosen>;
 

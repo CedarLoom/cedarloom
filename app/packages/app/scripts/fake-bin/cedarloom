@@ -123,36 +123,33 @@ const benchRun = () => {
   const picked = (flag) => args.flatMap((arg, i) => (args[i - 1] === flag ? [arg] : []));
   const tasks = picked('--task');
   const configurations = picked('--config');
-  const k = Number(picked('--k')[0] ?? 5);
+  const k = Number(picked('--k')[0]);
   const runs = tasks.length * configurations.length * k;
-  return JSON.stringify({ suite: args[2], tasks, configurations, k, runs, estimate: { tokens: runs * 1000, unestimated: [] } });
+  const estimate = { tokens: runs * 180_000, usd: runs * 0.4, ms: runs * 480_000, unestimated: [] };
+  return JSON.stringify({ suite: args[2], tasks, configurations, k, runs, estimate });
 };
-// bench promote <suite> --json: one decided class whose pick changes models.build.medium, one undecided class.
-const benchPromote = () => {
-  const row = (configuration, solved, rate, verdict, tokens, k = null) => ({
-    configuration, tasks: 10, runs: 30, solved, rate, low: rate - 0.12, high: Math.min(1, rate + 0.1),
-    tokensPerSolved: tokens, minutesPerSolved: 6, roundsPerRun: null, verdict, k,
-  });
-  const opus = { agent: 'claude', model: 'opus', effort: 'high' };
-  const sonnet = { agent: 'claude', model: 'sonnet', effort: 'medium' };
-  return JSON.stringify({
-    suite: args[2],
-    margin: 0.05,
+const OPUS = { agent: 'claude', model: 'opus', effort: 'high' };
+const SONNET = { agent: 'claude', model: 'sonnet', effort: 'medium' };
+// bench today <suite> --json: Opus today, with Sonnet to pick beside it.
+const benchToday = () => JSON.stringify({ suite: args[2], today: { ...OPUS, variant: 'full' }, models: [OPUS, SONNET], k: 2 });
+// bench suggest --pick <n> --json: two finished tasks of two sizes and risk classes.
+const benchSuggest = () =>
+  JSON.stringify([
+    { task: 'acme/site#31', title: 'feat(nav): Keep the menu open', kind: 'feat', size: 'M', risk: 'high', reason: 'several tries, score 62, merged 2026-12-04' },
+    { task: 'acme/site#28', title: 'fix(footer): Correct the year', kind: 'fix', size: 'S', risk: 'medium', reason: 'first try, score 96, merged 2026-12-02' },
+  ]);
+// bench use <run> --json: Sonnet for medium work, on too few tasks to be sure.
+const benchUse = () =>
+  JSON.stringify({
+    run: args[2],
     classes: [
       {
-        risk: 'medium',
-        configurations: [row('claude:opus:high', 27, 0.9, 'best', 52000), row('claude:sonnet:medium', 26, 0.87, 'as good', 21000)],
-        pick: 'claude:sonnet:medium', decided: true, undecided: null, k: null, held: [],
-        changes: [{ scope: 'user', key: 'models.build.medium', current: [opus], value: [sonnet] }],
-      },
-      {
-        risk: 'high',
-        configurations: [row('claude:opus:high', 24, 0.8, 'best', 61000), row('claude:sonnet:medium', 21, 0.7, 'undecided', 25000, 8)],
-        pick: 'claude:opus:high', decided: false, undecided: 'cheaper', k: 8, changes: [], held: [],
+        risk: 'medium', tasks: 3, pick: 'claude/sonnet/medium/full', configuration: { ...SONNET, variant: 'full' }, undecided: 'tasks', k: null,
+        changes: [{ key: 'build', current: [OPUS], value: [SONNET] }], held: [],
       },
     ],
+    set: [{ key: 'models.build.medium', value: [SONNET] }],
   });
-};
 // bench run <suite> ... or --again <run> without --dry-run, or bench rescore --run <run>: a started one, which prints its table when it ends.
 const benchStarted = () => '';
 // bench show <run> --json: the recorded run of that id; with a try's number the recorded try, whatever its number.
@@ -285,7 +282,7 @@ const answer =
   (args[0] === 'logs' && args[1] === '--json' ? logs : undefined) ??
   (args[0] === 'bench' && args[1] === 'add' ? benchAdd : undefined) ??
   (args[0] === 'bench' && args[1] === 'run' && args.includes('--dry-run') && args.at(-1) === '--json' ? benchRun : undefined) ??
-  (args[0] === 'bench' && args[1] === 'promote' && args.at(-1) === '--json' ? benchPromote : undefined) ??
+  ({ today: benchToday, suggest: benchSuggest, use: benchUse }[args[0] === 'bench' && args.at(-1) === '--json' ? args[1] : '']) ??
   (args[0] === 'bench' && args[1] === 'show' && args.at(-1) === '--json' ? benchShow : undefined) ??
   (args[0] === 'bench' && args[1] === 'export' && args.at(-1) === '--dry-run' ? () => recorded('bench-export.json') : undefined) ??
   (args[0] === 'bench' && args[1] === 'compare' && args.at(-1) === '--json' ? () => recorded('bench-compare.json') : undefined) ??

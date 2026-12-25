@@ -27,7 +27,7 @@ export function workspacePackages(root) {
 }
 
 /** The package a path under a node_modules folder belongs to: its name and folder, null for a path outside any. */
-function packageOf(path) {
+export function packageOf(path) {
   const at = path.lastIndexOf('node_modules/');
   if (at < 0) return null;
   const parts = path.slice(at + 'node_modules/'.length).split('/');
@@ -35,7 +35,8 @@ function packageOf(path) {
   return name === undefined ? null : { name, folder: path.slice(0, at + 'node_modules/'.length) + name };
 }
 
-function licenseFiles(folder) {
+/** The files of the package in folder that hold its license texts. */
+export function licenseFiles(folder) {
   const found = readdirSync(folder, { withFileTypes: true })
     .flatMap((e) => (e.isFile() && LICENSE_FILE.test(e.name) && readFileSync(join(folder, e.name), 'utf8').trim() !== '' ? [e.name] : []))
     .sort();

@@ -11,7 +11,7 @@ metadata:
 
 One model misses what another sees. This skill puts one question to several, then checks who is right. Your own model gives one of the opinions and writes the comparison.
 
-The question is in $ARGUMENTS (Codex: the text after the skill name). None given: ask for it, or where nobody answers stop and say it is missing. `ask` below is `node <skill folder>/scripts/ask.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`), run in the project's folder. Under `node_modules` Node runs no `.mts`: run the `.mjs` beside each script.
+The question is in $ARGUMENTS (Codex: the text after the skill name). None given: ask for it, or where nobody answers stop and say it is missing. `ask` below is `node <skill folder>/scripts/ask.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`), run in the project's folder.
 
 When the session reports `CedarLoom: active` (or `CEDARLOOM_ACTIVE=1`, a CedarLoom SessionStart line, or `cedarloom` on `PATH`), first read [references/cedarloom.md](references/cedarloom.md): it says which vendors may be asked.
 

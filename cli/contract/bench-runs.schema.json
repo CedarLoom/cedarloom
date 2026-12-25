@@ -229,10 +229,44 @@
           "usd"
         ]
       }
+    },
+    "changed": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "parts": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "models",
+                  "flow",
+                  "rules"
+                ]
+              }
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "parts",
+            "models"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [
-    "runs"
+    "runs",
+    "changed"
   ],
   "$defs": {
     "JsonValue": {

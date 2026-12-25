@@ -639,25 +639,25 @@ describe('the cap command', () => {
   });
 });
 
-// The suites of bench-list.json and a renamed suite file, by file name, each with its task titles and configurations.
+// The suites of bench-list.json and a renamed suite file, by file name, each with its tasks and configurations.
 const LISTED_SUITES = [
   { name: 'nightly', scope: 'user', tasks: [], configurations: [] },
   {
     name: 'default',
     scope: 'user',
-    tasks: ['acme/site#3'],
+    tasks: [{ title: 'acme/site#3', heading: null, risk: null, size: 'S' }],
     configurations: [{ agent: 'claude', model: 'opus', effort: 'high', variant: 'full' }],
   },
   {
     name: 'smoke',
     scope: 'user',
-    tasks: ['acme/site#5'],
+    tasks: [{ title: 'acme/site#5', heading: null, risk: null, size: null }],
     configurations: [{ agent: 'claude', model: 'sonnet', variant: 'full' }],
   },
   {
     name: 'ui',
     scope: 'project',
-    tasks: ['acme/site#4'],
+    tasks: [{ title: 'acme/site#4', heading: null, risk: null, size: null }],
     configurations: [{ agent: 'claude', model: 'opus', variant: 'no-review' }],
   },
 ];
