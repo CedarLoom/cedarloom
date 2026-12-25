@@ -1,10 +1,12 @@
 // The locked settings of the guard (docs/plugins/guard.md#lock-the-guard): guard.json in the folder only an administrator writes. It holds
 // features.guard and guard.rules in the form of the user config, and is checked as that one is.
-import { accessSync, constants, existsSync, realpathSync, statSync } from 'node:fs';
+import { accessSync, constants, existsSync, lstatSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { LOCK_FOLDER } from '@cedarloom/hosts/host';
 import { readJson } from './files.mts';
+import type { GuardRules } from './guard-rules.mts';
 import { settingErrors } from './layers.mts';
+import { rulesOf } from './settings-guard.mts';
 import { entries, isObject, shown, unknownKeys } from './values.mts';
 
 /** This machine's locked settings file, undefined where no administrator set up a lock. The folder alone counts, so a lock with a fault loosens nothing. */
@@ -26,14 +28,23 @@ function changeable(path: string): boolean {
   try { accessSync(path, constants.W_OK); return true; } catch { return false; }
 }
 /** The locked settings in file, and what is wrong with them. A file with a problem holds nothing: the guard is on, with every rule. In folder, the
- *  administrator's, a file this user can change is such a problem. */
+ *  administrator's, a file this user can change is such a problem, and so is a link, as this user may change a folder on its way. */
 export function lockedSettings(file: string, folder: string = LOCK_FOLDER): { settings: { features?: { guard?: boolean }; guard?: unknown }; problem: string | null } {
   try {
     const doc = readJson(file);
     if (doc === undefined) return { settings: {}, problem: `${file}: cannot be read: ENOENT` };
-    const loose = dirname(file) === folder ? [folder, file, dirname(realpathSync(file))].find(changeable) : undefined;
+    const places = dirname(file) === folder ? [folder, file] : [];
+    const link = places.find((path) => lstatSync(path).isSymbolicLink()), loose = places.find(changeable);
+    if (link !== undefined) return { settings: {}, problem: `${link}: is a link, so it loosens nothing` };
     if (loose !== undefined) return { settings: {}, problem: `${loose}: this user can change it, so it loosens nothing` };
     const [first] = lockErrors(doc);
     return first === undefined ? { settings: doc as object, problem: null } : { settings: {}, problem: `${file}: ${first}` };
   } catch (error) { return { settings: {}, problem: (error as Error).message }; }
+}
+/** Whether the guard is on: features.guard of the config (set) switches it off, beside a lock only where the locked settings in file do too. */
+export const guardOn = (set: boolean, file: string | undefined): boolean => set || (file !== undefined && lockedSettings(file).settings.features?.guard !== false);
+/** What this machine's locked settings set of the guard's rules, for a reader whose config is refused. */
+export function lockedRules(): GuardRules {
+  const file = lockFile();
+  return file === undefined ? {} : rulesOf([{ layer: 'lock', settings: lockedSettings(file).settings }]);
 }

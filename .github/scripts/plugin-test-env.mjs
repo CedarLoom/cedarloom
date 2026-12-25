@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LOCK_FOLDER } from '../../packages/hosts/src/host.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 
 // Started from a git hook or `git rebase --exec`, these name the caller's repository: a test's `git -C <fixture>` would then init, configure and commit there.
@@ -25,6 +26,13 @@ if (process.versions.node.startsWith('22.')) {
     await import(hook);
     process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, option].filter(Boolean).join(' ');
   }
+}
+
+// The lock of a developer's machine would decide the guard's rules in place of a test's config (hide-lock.mjs).
+if (existsSync(LOCK_FOLDER)) {
+  const hide = fileURLToPath(new URL('hide-lock.mjs', import.meta.url));
+  await import(hide);
+  process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, `--import=${JSON.stringify(hide)}`].filter(Boolean).join(' ');
 }
 
 // Tests leave their mkdtemp folders behind: each test process (and its children) gets its own temp folder in the run folder, removed on exit.
