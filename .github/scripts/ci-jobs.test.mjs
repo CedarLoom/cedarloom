@@ -113,7 +113,7 @@ test('base-change.yml: a changed base runs ci.yml in place of a run on the old b
   const change = parse(readFileSync(new URL('../workflows/base-change.yml', import.meta.url), 'utf8'));
   assert.equal(change.jobs.ci.uses, './.github/workflows/ci.yml');
   const edit = (changes, draft) => {
-    const scope = { github: { run_id: 7, head_ref: 'topic', event: { changes, pull_request: { draft } } }, always: () => true, format: (f, x) => f.replace('{0}', x) };
+    const scope = { github: { run_id: 7, head_ref: 'topic', event: { changes, pull_request: { draft } } }, cancelled: () => false, format: (f, x) => f.replace('{0}', x) };
     const { ci, required } = change.jobs;
     return [ci.if, ci.concurrency.group, required.if, required.name].map((x, i) => (i % 2 ? value(x, scope) : Boolean(value(x, scope))));
   };

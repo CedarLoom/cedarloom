@@ -627,10 +627,11 @@ jobs:
   # A draft's run skips jobs a merge needs, so it skips this one too, which then takes no machine. A skipped job never
   # reports as `check`: a skipped `check` would count as passed and replace a failed one. GitHub shows a
   # skipped job under its unevaluated name or its key, so the key is not `check`, and the name is `check` for a run that judges alone.
+  # Nor does a cancelled run report it: a changed base starts another run on the same commit, whose `check` would stand beside a red one.
   # Its draft branch guards the day GitHub evaluates the name of a skipped job.
   required:
     name: ${{ github.event.pull_request.draft && 'draft (mark ready to start the full run)' || 'check' }}
-    if: ${{ always() && github.event_name != 'push' && !github.event.pull_request.draft }}
+    if: ${{ !cancelled() && github.event_name != 'push' && !github.event.pull_request.draft }}
     needs: [release-pr, gates, static, pictures, plugin-tests, plugin-tests-macos, cli, cli-windows, srt-linux, changes, devcontainer, site, app, app-e2e, app-e2e-firefox, app-e2e-report, app-platforms]
     runs-on: ubuntu-latest
     timeout-minutes: 5
