@@ -366,6 +366,10 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     call('reviewPullRequest', repo, 22, 'a'.repeat(40), 'Two findings', [{ path: 'src/a.ts', line: 3, body: 'broken' }]);
     assert.ok(JSON.stringify(calls.at(-1)!.body).includes(JSON.stringify('Two findings\n\n`src/a.ts:3`\n\nbroken').slice(1, -1)));
 
+    call('setPullRequestDraft', repo, 22, true);
+    assert.deepEqual([calls.at(-1)!.method, calls.at(-1)!.body], ['PATCH', { isDraft: true }]);
+    assert.equal(call('pullRequestDraftedAt', repo, 22), null);
+
     // Assert every single RepositoryProvider operation was exercised.
     const missing = Object.keys(on).filter((k) => !exercised.has(k));
     assert.deepEqual(missing, []);
@@ -590,7 +594,7 @@ test('azure repository: merge-gate fail-closed checks, pagination, PR triggerInf
     assert.equal(azureRepository(draftRun).pullRequest('acme/web/app', 22).mergeStateStatus, 'DRAFT');
 
     const rejectedRun = makeFakeRun(() => respond(fixture('repo-pr.json'), {
-      body: { ...fixture('repo-pr.json').body, reviewers: [{ id: 'u2', uniqueName: 'bob@example.com', vote: -10, isContainer: false }] },
+      body: { ...fixture('repo-pr.json').body, reviewers: [{ id: 'd6245f20-2af8-44f4-9451-8107cb2767db', uniqueName: 'bob@example.com', vote: -10, isContainer: false }] },
     })).run;
     assert.equal(azureRepository(rejectedRun).pullRequest('acme/web/app', 22).mergeStateStatus, 'BLOCKED');
 
@@ -789,5 +793,18 @@ test('azure repository: a picture becomes an attachment of the pull request unde
     const bad = upload('https://dev.azure.com/other');
     assert.throws(bad.send, /not below/);
     assert.deepEqual(bad.calls.at(-1)!.body, { description: '![After](a.png)' });
+  });
+});
+
+test('azure reviews: a change request is dated by its reviewer\'s newest vote against the change, not by the pull request\'s creation', () => {
+  const vote = (id: number, by: string, value: number, at: string) => ({ id, properties: { CodeReviewThreadType: { $value: 'VoteUpdate' }, CodeReviewVotedByTfId: { $value: by }, CodeReviewVoteResult: { $value: String(value) } }, comments: [{ id: 1, content: `voted ${value}`, commentType: 'system', publishedDate: at, author: { id: '41113706-4320-4083-9150-925feb93fc22', displayName: '[DefaultCollection]\\Project Collection Service Accounts' } }] });
+  const drafted = { id: 5, comments: [{ id: 1, content: 'Bob marked the pull request as a draft', commentType: 'system', publishedDate: '2026-12-10T12:00:00Z', author: { uniqueName: 'bob@example.com' } }] };
+  const { run } = makeFakeRun((req) => (req.url.includes('/threads')
+    ? JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ value: [vote(1, 'd6245f20-2af8-44f4-9451-8107cb2767db', -10, '2026-12-10T10:00:00Z'), vote(2, 'd6245f202af844f494518107cb2767db', -5, '2026-12-10T11:00:00Z'), vote(3, '2428198325304a9caeb788d60d57acfd', -10, '2026-12-10T13:00:00Z'), drafted] }) })
+    : respond(fixture('repo-pr.json'), { body: { ...fixture('repo-pr.json').body, reviewers: [{ id: 'd6245f20-2af8-44f4-9451-8107cb2767db', uniqueName: 'bob@example.com', vote: -10, isContainer: false }] } })));
+  withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'secret-pat' }, () => {
+    const on = azureRepository(run);
+    assert.deepEqual(on.reviews('acme/web/app', 22, false).map((r) => [r.author, r.state, r.at]), [['bob@example.com', 'CHANGES_REQUESTED', '2026-12-10T11:00:00Z']]);
+    assert.equal(on.pullRequestDraftedAt('acme/web/app', 22), '2026-12-10T12:00:00Z');
   });
 });

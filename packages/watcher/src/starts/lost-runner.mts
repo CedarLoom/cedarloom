@@ -11,6 +11,8 @@ import { failedStep } from './failed-runs.mts';
 const AFTER = [15, 30, 60].map((minutes) => minutes * 60_000);
 // Whether the host turned a call down for its rate limit.
 export const limited = (e: unknown) => /\bHTTP(?:\/[\d.]+)? 429\b|rate limit/i.test(message(e));
+// Whether another try may bring a failed call through: after a server error, a lost connection or a rate limit, not what the host refused.
+export const passing = (e: unknown) => limited(e) || /\bHTTP(?:\/[\d.]+)? 5\d\d\b|calls paused|ran past|time(?:d |-)?out|ETIMEDOUT|ECONN|EAI_AGAIN|ENOTFOUND|connect|network|socket|fetch failed|no answer|no such host|\bEOF\b/i.test(message(e));
 // Whether the host itself refused a call, which another try would not change: no server error, lost connection or rate limit. gh words
 // a 403 on a rerun without its number.
 export const refusal = (e: unknown) => /\bHTTP(?:\/[\d.]+)? 4\d\d\b|cannot be rerun/.test(message(e)) && !limited(e);
