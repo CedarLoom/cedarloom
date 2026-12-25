@@ -2,7 +2,7 @@
 // host is judged by that provider's API judge, as its CLI judge judges its own API calls; a request to any other host passes. A
 // body the guard cannot read as fields (a file, stdin, form or URL encoding, a word the shell fills in) counts as unread input.
 import { type ApiRequest, positionals } from '@cedarloom/config/guard-calls';
-import { FILLED, filledWrite, methodOverride, withOverride } from '@cedarloom/config/guard-names';
+import { FILLED, filledWrite, held, methodOverride, withOverride } from '@cedarloom/config/guard-names';
 import { type RuleId, RULES } from '@cedarloom/config/guard-rules';
 import { type Forge, forge } from './forges.mts';
 import { apiCategory, githubEndpoint } from './github.mts';
@@ -334,7 +334,7 @@ const parsedCall = (program: string, args: string[]): Parsed => CLIENTS[program]
 // A call that reads a config file the command names (-K, --config) or points to (CURL_HOME, WGETRC) is unread.
 export function httpCategory(program: string, args: string[], command: string, allow: boolean) {
   const parsed = parsedCall(program, args);
-  if (parsed.config || CONFIG_VARIABLES[program]?.test(command)) return 'shell-unread';
+  if ((parsed.config || CONFIG_VARIABLES[program]?.test(command)) && held('shell-unread')) return 'shell-unread';
   return judged(parsed.requests, command, allow);
 }
 
@@ -352,7 +352,7 @@ function judged(requests: Request[], command: string, allow: boolean): RuleId | 
     // A host the shell fills in may be any API's: a write there is unread.
     const origin = /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/)?[^/?#]*/.exec(request.url)?.[0] ?? '';
     if (/[$`]/.test(origin) || origin.includes(FILLED)) {
-      if (filledWrite(request.method, request.url)) return 'api-path-unread';
+      if (filledWrite(request.method, request.url) && held('api-path-unread')) return 'api-path-unread';
       continue;
     }
     const at = target(request.url);
@@ -366,14 +366,14 @@ function judged(requests: Request[], command: string, allow: boolean): RuleId | 
     });
     for (const { endpoint, category } of claims) {
       // A method the shell fills in, or a header file's, may be any.
-      if (/[$`]/.test(request.method) || request.method.includes(FILLED)) return 'api-path-unread';
+      if ((/[$`]/.test(request.method) || request.method.includes(FILLED)) && held('api-path-unread')) return 'api-path-unread';
       // A URL whose query= the shell fills in carries the mark FILLED, which the URL parser encodes away.
       const unread = request.input || request.url.includes(FILLED) || (request.raw.length > 0 && request.query === null);
       const found = category({ method: request.method, endpoint, fields: request.fields, input: request.input, unread, own: [request.query ?? '', ...request.raw].join(' '), query: request.query }, command, allow);
       if (found && RULES[found].action === 'ready') ready = found;
       else if (found) return found;
       // A write whose path or method the shell fills in, on every API the guard judges.
-      if (filledWrite(request.method, request.url)) return 'api-path-unread';
+      if (filledWrite(request.method, request.url) && held('api-path-unread')) return 'api-path-unread';
     }
   }
   return ready;

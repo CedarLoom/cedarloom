@@ -5,11 +5,21 @@ import type { RuleId } from './guard-rules.mts';
 
 // What a reading of a command throws past its limit of length or nesting: the guard refuses the command.
 export const OVER = new Error('over budget');
-// The rules with an actions row the judging under way lets through: packages/guard/src/refusal.mts refusal sets it around one judge call (passingFor). A
-// judge names such a rule only where held, and else goes on judging the rest of the call, so a passed release or run hides nothing else.
+// The rules that hold, every one unless holding is told otherwise.
+let holds: (id: RuleId) => boolean = () => true;
+export const holding = (which: typeof holds) => { holds = which; };
+// The rules with an actions row the judging under way lets through: packages/guard/src/refusal.mts refusal sets it around one judge call (passingFor).
 // thing: the workflow a run starts or the key a config edit sets, where the judge can name it, for the action's allow and block lists.
 let passing: (id: RuleId, thing?: string) => boolean = () => false;
-export const held = (id: RuleId, thing?: string) => !passing(id, thing);
+// Whether a rule may refuse the call. Every place that finds a rule asks this before it names the rule, and else goes on with the rest of the
+// call and of the command: a rule that does not hold hides no other. So no check may lean on an earlier rule having refused what it cannot read.
+export const held = (id: RuleId, thing?: string) => holds(id) && !passing(id, thing);
+// Judges as if every rule held, for the action log, which names what a call does whether or not a rule may refuse it.
+export function everyHeld<T>(judge: () => T): T {
+  const was = holds;
+  holds = () => true;
+  try { return judge(); } finally { holds = was; }
+}
 export function passingFor<T>(pass: (id: RuleId, thing?: string) => boolean, judge: () => T): T {
   const was = passing;
   passing = pass;
