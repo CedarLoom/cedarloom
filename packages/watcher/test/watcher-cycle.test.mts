@@ -195,7 +195,7 @@ esac
   } finally { writeFileSync(join(bin, 'gh'), gh); process.env['HOME'] = home; }
   return { jobs: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), starts: readFileSync(starts, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)), calls: readFileSync(calls, 'utf8') };
 };
-const readyIssue = (n: number, author = 'me', association = 'OWNER') => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:elevated' }], repo: 'o/r', pullRequest: false, author, association, body: `Body of issue ${n}`, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
+const readyIssue = (n: number, author = 'me', association = 'OWNER') => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:high' }], repo: 'o/r', pullRequest: false, author, association, body: `Body of issue ${n}`, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
 
 test('watcher: two picked ready issues start one flow run per issue, whose build step\'s brief holds its own issue alone', async () => {
   const { jobs, starts } = await readyPoll([readyIssue(1), readyIssue(2)]);

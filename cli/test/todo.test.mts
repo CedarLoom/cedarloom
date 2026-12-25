@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fakeHost, type HostData, hostAnswer, openPr, parses, ranCheck, setup } from './fixtures.mts';
@@ -57,10 +57,16 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
   const pause = new Int32Array(new SharedArrayBuffer(4));
   for (const end = Date.now() + 60_000; Date.now() < end && !readFileSync(counts, 'utf8');) Atomics.wait(pause, 0, 0, 200);
   assert.equal(todo('statusline').stdout, line);
-  // Counts older than 5 minutes are read again; a step not read leaves the earlier counts.
-  writeFileSync(counts, JSON.stringify({ ...JSON.parse(readFileSync(counts, 'utf8')), at: new Date(Date.now() - 10 * 60_000).toISOString() }));
+  // Counts older than 5 minutes are read again, also with the watcher stopped; a step not read leaves the earlier counts.
+  const ago = new Date(Date.now() - 10 * 60_000), read = () => JSON.parse(readFileSync(counts, 'utf8'));
+  const age = () => { writeFileSync(counts, JSON.stringify({ ...read(), at: ago.toISOString() })); utimesSync(counts, ago, ago); };
+  age();
+  assert.equal(todo('statusline').stdout, line);
+  for (const end = Date.now() + 30_000; Date.now() < end && read().at === ago.toISOString();) Atomics.wait(pause, 0, 0, 200);
+  assert.notEqual(read().at, ago.toISOString());
+  age();
   host.host({ ...data, offline: true });
-  assert.equal(todo('status').status, 1);
+  assert.equal(todo('status', '--refresh').status, 1);
   assert.equal(todo('statusline').stdout, line);
 
   // Logged out when the script is written: the login is a step by hand, with its page; no to the watcher's start. The script merges
@@ -218,6 +224,24 @@ test('cli: todo names a hold that comes back after the label\'s removal, with th
     ['needs-human', 'o/r#2', 'labelled cl:needs-human: a merge conflict; comes back after removal: changes .devcontainer/devcontainer.json; merge or close it yourself', ['.devcontainer/devcontainer.json']],
     ['needs-human', 'o/r#3', 'labelled cl:needs-human: a merge conflict', undefined],
     ['needs-human', 'o/r#4', 'labelled cl:needs-human: a merge conflict', undefined],
+  ]);
+});
+
+test('cli: todo says that the changed files of a polled pull request are not read, not that it changes none', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const state = join(home, 'state', 'cedarloom', 'watcher'), polled = new Date().toISOString();
+  mkdirSync(state, { recursive: true });
+  // The rows of a provider whose list of open pull requests gives no files, and one that changes none.
+  const { paths: _, ...row } = openPr('o/r', 1, 'DIRTY');
+  writeFileSync(join(state, 'pulls.json'), JSON.stringify({
+    repos: { 'o/r': { polled, merge: true, sensitivePaths: [], ownerPaths: OWNED } },
+    pulls: { 'o/r#1': row, 'o/r#2': { ...row, number: 2, files: [], changedFiles: 0 } },
+  }));
+  fakeHost<HostData>(home, hostAnswer, { heads: { 1: 'o/r' } });
+  const { steps } = JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json').stdout);
+  assert.deepEqual(steps.filter((s: { target: string }) => s.target).map((s: { target: string; reason: string }) => [s.target, s.reason]), [
+    ['o/r#2', 'labelled cl:needs-human: a merge conflict'],
+    ['o/r#1', 'labelled cl:needs-human: a merge conflict; its changed files are not read: the label may come back after removal'],
   ]);
 });
 

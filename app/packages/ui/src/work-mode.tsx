@@ -22,6 +22,8 @@ const Modes = ({ mode, pick }: { mode: WorkMode; pick: (next: WorkMode) => void 
           key={option}
           value={option}
           closeMenuOnClick
+          // The menu opens on the current mode: on its first option, a quick Enter would switch the repository off.
+          data-autofocus={option === mode || undefined}
           // Not the group's onChange, which skips the checked mode: after a failed reread that can be an outdated one.
           onClick={() => pick(option)}
           rightSection={<Icon size={16} aria-hidden />}
@@ -63,7 +65,7 @@ export const WorkModeControl = ({
   const Current = ICONS[mode];
   return (
     <Stack gap={4} align="flex-start">
-      {/* Mantine's focus placeholder is a focusable child a menu may not hold; the first item takes the focus without it. */}
+      {/* Mantine's focus placeholder is a focusable child a menu may not hold; the current mode takes the focus. */}
       <Menu position="bottom-start" withinPortal withInitialFocusPlaceholder={false}>
         <Menu.Target>
           <Button

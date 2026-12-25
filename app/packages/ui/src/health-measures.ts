@@ -31,10 +31,10 @@ export const checkList = <C extends { status: string }>(checks: readonly C[]): C
   };
 };
 
-/** A count against its cap: a number, `auto` or another word the watcher prints for a cap it sets itself, or none. */
+/** A count against its cap: a number, `auto` or another word the watcher prints for a cap it sets itself. */
 export interface Gauge {
   used: number;
-  cap: number | string | null;
+  cap: number | string;
 }
 
 /** A scope's workers and its open pull requests, each against its cap. */
@@ -51,7 +51,7 @@ export interface ScopeLimits {
 export const scopeLimits = ({ health, limits }: Pick<Watched, 'health' | 'limits'>): ScopeLimits[] =>
   limits.map(({ name, workers, maxWorkers, open, starting, maxOpenPullRequests }) => ({
     scope: name,
-    workers: { used: workers, cap: maxWorkers ?? (name === 'host' ? health.maxWorkers : null) },
+    workers: { used: workers, cap: maxWorkers ?? (name === 'host' ? health.maxWorkers : 'auto') },
     pulls: { used: open + starting, cap: maxOpenPullRequests },
   }));
 

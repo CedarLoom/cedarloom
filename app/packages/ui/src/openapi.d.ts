@@ -2464,165 +2464,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/watcher': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['CommandOutput'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/watcher/logs': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['CommandOutput'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/watcher/list': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['CommandOutput'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/watcher/repos': {
     parameters: {
       query?: never;
@@ -2646,61 +2487,6 @@ export interface paths {
           };
           content: {
             'application/json': components['schemas']['WatchedRepos'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/needs-owner': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query: {
-          owner: string | string[];
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['NeedsOwner'];
           };
         };
         /** @description Default Response */
@@ -3808,6 +3594,285 @@ export interface paths {
           };
           content: {
             'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/causes/plan': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          since: '7d' | '30d' | '90d';
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CausesPlan'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/kaizen-runs/score': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ScoreTasksInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['KaizenRunState'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/kaizen-runs/causes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['CausesFindInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['KaizenRunState'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/kaizen-runs/{kind}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          kind: 'score' | 'causes';
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['KaizenRunState'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/kaizen-runs/{kind}/stop': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          kind: 'score' | 'causes';
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['KaizenRunState'];
           };
         };
         /** @description Default Response */
@@ -5046,59 +5111,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/bench': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['BenchRuns'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/bench/plan': {
     parameters: {
       query?: never;
@@ -5354,6 +5366,343 @@ export interface paths {
           };
           content: {
             'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/bench/runs': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['BenchRunList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/bench/runs/{run}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          run: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['BenchShow'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/bench/runs/{run}/tries/{try}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          run: string;
+          try: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['BenchShowTry'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/bench/runs/{run}/stop': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          run: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/bench/runs/{run}/again': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          run: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['BenchCloneInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['BenchStarted'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/bench/runs/{run}/rescore': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          run: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['BenchCloneInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['BenchStarted'];
           };
         };
         /** @description Default Response */
@@ -6584,7 +6933,6 @@ export interface components {
         | 'attention.check-warned'
         | 'attention.choices-critical'
         | 'attention.choices-made'
-        | 'attention.clear'
         | 'attention.health'
         | 'attention.job-capped'
         | 'attention.job-set-aside'
@@ -6594,14 +6942,11 @@ export interface components {
         | 'attention.round-long'
         | 'attention.task-gave-up'
         | 'attention.usage-near'
-        | 'attention.verdict'
         | 'attention.watcher-restarted'
         | 'attention.watcher-stopped'
         | 'bench.no-suggestion'
+        | 'bench.not-running'
         | 'bench.running'
-        | 'bench.state-unreadable'
-        | 'bench.truncated'
-        | 'bench.unreadable'
         | 'cli.bad-value'
         | 'cli.flag-conflict'
         | 'cli.internal'
@@ -6646,6 +6991,7 @@ export interface components {
         | 'history.not-found'
         | 'history.not-revertable'
         | 'journal.unreadable'
+        | 'kaizen.running'
         | 'node.version-unsupported'
         | 'project.clone-unknown'
         | 'run.streams-busy'
@@ -6705,7 +7051,7 @@ export interface components {
       inEffect: {
         /** @enum {string} */
         role: 'build' | 'review' | 'verify' | 'light' | 'judge' | 'improve' | 'analyze' | 'triage';
-        risk: ('routine' | 'elevated' | 'critical') | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
         models: {
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
@@ -6801,7 +7147,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -6811,14 +7156,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -6863,6 +7205,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -6886,15 +7229,6 @@ export interface components {
         };
       }[];
     };
-    NeedsOwnerInput: {
-      pullRequests: {
-        repo: string;
-        number: number;
-        title: string;
-        /** Format: uri */
-        url: string;
-      }[];
-    };
     WatchedReposInput: {
       repos: {
         repo: string;
@@ -6914,7 +7248,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -6924,14 +7257,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -6976,6 +7306,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -7035,7 +7366,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -7045,14 +7375,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -7097,6 +7424,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -7178,7 +7506,7 @@ export interface components {
           key: string[];
         };
         maxWorkers: {
-          value: number;
+          value: number | 'auto';
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           key: string[];
@@ -7361,7 +7689,7 @@ export interface components {
           labels: string[] | null;
           assignees: string[] | null;
           hold: boolean | null;
-          risk: ('routine' | 'elevated' | 'critical') | null;
+          risk: ('low' | 'medium' | 'high' | 'critical') | null;
           goal: string | null;
           done: string[] | null;
           blockers: string[] | null;
@@ -7391,7 +7719,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -7401,14 +7728,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -7453,6 +7777,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -7521,6 +7846,13 @@ export interface components {
         createdAt: string | null;
         botChecks: string[];
       }[];
+      needsHuman: {
+        repo: string;
+        number: number;
+        title: string;
+        /** Format: uri */
+        url: string;
+      }[];
       reads: {
         repo: string;
         /** Format: date-time */
@@ -7538,7 +7870,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -7548,14 +7879,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -7600,6 +7928,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -7721,6 +8050,9 @@ export interface components {
       }[];
       jobs: {
         kind: string;
+        step: string;
+        /** Format: date-time */
+        start: string;
         agent: string | null;
         outcome: string | null;
         tokens:
@@ -7751,7 +8083,6 @@ export interface components {
         cost_usd: number | null;
         inventory: string | null;
         flow: string | null;
-        step: string;
         risk: string | null;
         causes: {
           kind: string;
@@ -7764,8 +8095,6 @@ export interface components {
           taken: number;
         }[];
         job: string;
-        /** Format: date-time */
-        start: string;
         /** Format: date-time */
         end: string;
         model: string | null;
@@ -7793,7 +8122,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -7803,14 +8131,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -7855,6 +8180,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -7902,7 +8228,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -7912,14 +8237,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -7964,6 +8286,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -8131,6 +8454,7 @@ export interface components {
           | 'refused'
           | 'rerun'
           | 'github 5xx'
+          | 'branch moved'
           | 'conflict'
           | 'checks red'
           | 'out of time'
@@ -8291,6 +8615,9 @@ export interface components {
         };
         jobs: {
           kind: string;
+          step: string;
+          /** Format: date-time */
+          start: string;
           agent: string | null;
           outcome: string | null;
           tokens:
@@ -8598,6 +8925,145 @@ export interface components {
       unreadable: string[];
       tokens: number;
     };
+    CausesFindInput: {
+      repo: string;
+      /** @enum {string} */
+      since: '7d' | '30d' | '90d';
+    };
+    CausesPlanInput: {
+      projects: {
+        repo: string;
+        failures: number;
+        waiting: number;
+        tokens?: number;
+        error?: string;
+      }[];
+    };
+    KaizenRunStateInput: {
+      running: boolean;
+      of: string[];
+      lines: (
+        | {
+            task: string;
+            rows: {
+              scorer: string;
+              passed: boolean;
+            }[];
+            problems: string[];
+          }
+        | {
+            task: string;
+            error: string;
+          }
+        | {
+            /** @constant */
+            step: 'read';
+          }
+        | {
+            /** @constant */
+            step: 'group';
+            failures: number;
+          }
+        | {
+            /** @constant */
+            step: 'done';
+            causes: number;
+            proposals: number;
+            notes: string[];
+          }
+      )[];
+      refusal?: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'artifact.unknown'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
+          | 'attention.health'
+          | 'attention.job-capped'
+          | 'attention.job-set-aside'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.round-long'
+          | 'attention.task-gave-up'
+          | 'attention.usage-near'
+          | 'attention.watcher-restarted'
+          | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
+          | 'bench.not-running'
+          | 'bench.running'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.mismatch'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.feature'
+          | 'config.refused'
+          | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
+          | 'extension.action-size'
+          | 'extension.action-unconfirmed'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
+          | 'extension.data'
+          | 'extension.grant-unknown'
+          | 'extension.id-mismatch'
+          | 'extension.installed'
+          | 'extension.kind'
+          | 'extension.not-installed'
+          | 'extension.off'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
+          | 'extension.setting-unknown'
+          | 'extension.unapproved'
+          | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
+          | 'journal.unreadable'
+          | 'kaizen.running'
+          | 'node.version-unsupported'
+          | 'project.clone-unknown'
+          | 'run.streams-busy'
+          | 'run.unknown'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
+          | 'trigger.refused'
+          | 'trigger.unknown';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      };
+    };
     ImprovementsInput: {
       window: {
         /** Format: date-time */
@@ -8606,6 +9072,7 @@ export interface components {
         until: string;
       };
       causes: {
+        repo: string | null;
         cause: string;
         surface: string;
         runs: number;
@@ -8669,7 +9136,7 @@ export interface components {
         issue: number | null;
         pr: number | null;
         template?: string | null;
-        risk: ('routine' | 'elevated' | 'critical') | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
         step: string | null;
         status?: string;
         outcome?: string | null;
@@ -8689,6 +9156,7 @@ export interface components {
         } | null;
         steps?: {
           step: string;
+          kind?: string;
           status: string;
           /** Format: date-time */
           startedAt: string;
@@ -8696,6 +9164,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          round?: number;
           reason?: string;
         }[];
         gates: {
@@ -8721,7 +9190,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -8731,14 +9199,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -8783,6 +9248,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -8831,6 +9297,7 @@ export interface components {
         runId: string;
         repo: string | null;
         outcome: string | null;
+        reason: string | null;
         startedAt: string | null;
         endedAt: string | null;
         trigger: string | null;
@@ -8881,6 +9348,7 @@ export interface components {
         } | null;
         steps: {
           step: string;
+          kind?: string;
           status: string;
           /** Format: date-time */
           startedAt: string;
@@ -8888,6 +9356,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          round?: number;
           reason?: string;
         }[];
         verdicts: {
@@ -8896,6 +9365,8 @@ export interface components {
           verdict: string;
           treeSha: string;
           current: boolean | null;
+          /** Format: date-time */
+          recordedAt: string;
           findings?: {
             blocking: number;
             important: number;
@@ -8934,7 +9405,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -8944,14 +9414,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -8996,6 +9463,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -9062,18 +9530,19 @@ export interface components {
       action: 'seen' | 'resolve' | 'restore';
       ids: string[];
     };
-    BenchRunsInput: {
+    BenchRunListInput: {
       runs: {
-        /** Format: date-time */
-        at: string;
-        repo: string | null;
+        run: string;
         suite: string;
+        repo: string | null;
         /** Format: date-time */
-        started?: string;
-        planned?: number;
-        k?: number;
-        cells?: {
-          task: string;
+        started: string;
+        ended: string | null;
+        /** @enum {string} */
+        state: 'running' | 'done' | 'stopped';
+        stopped: string | null;
+        setups: {
+          setup: string;
           configuration: {
             agent: string;
             model: string;
@@ -9092,8 +9561,68 @@ export interface components {
             version?: string;
           };
         }[];
-        task: string;
-        heading?: string;
+        tasks: number;
+        planned: number | null;
+        tries: number;
+        solved: number;
+        ms: number | null;
+        tokens: number | null;
+        usd: number | null;
+      }[];
+    };
+    BenchShowInput: {
+      run: {
+        run: string;
+        suite: string;
+        repo: string | null;
+        /** Format: date-time */
+        started: string;
+        ended: string | null;
+        /** @enum {string} */
+        state: 'running' | 'done' | 'stopped';
+        stopped: string | null;
+        setups: {
+          setup: string;
+          configuration: {
+            agent: string;
+            model: string;
+            effort?: string;
+            variant: string;
+            review?: {
+              agent: string;
+              model: string;
+              effort?: string;
+            };
+            flow?: string;
+            tokenCap?: number;
+            settings?: {
+              [key: string]: components['schemas']['JsonValueInput'];
+            };
+            version?: string;
+          };
+        }[];
+        tasks: number;
+        planned: number | null;
+        tries: number;
+        solved: number;
+        ms: number | null;
+        tokens: number | null;
+        usd: number | null;
+      };
+      advice: {
+        /** @enum {string} */
+        kind: 'use' | 'keep' | 'close' | 'alone' | 'unsolved';
+        setup: string | null;
+        reason: ('quality' | 'cost') | null;
+        measure: string | null;
+        value: number | null;
+        other: {
+          setup: string;
+          value: number;
+        } | null;
+      };
+      setups: {
+        setup: string;
         configuration: {
           agent: string;
           model: string;
@@ -9111,128 +9640,262 @@ export interface components {
           };
           version?: string;
         };
-        models?: string[];
-        reviewModels?: string[];
-        /** @constant */
-        contaminated?: true;
-        run: number;
-        solved: boolean;
-        capped: boolean;
-        timedOut: boolean;
-        error: string | null;
-        /** @default [] */
-        checks: (number | null)[];
-        tokens: {
-          input_tokens: number;
-          output_tokens: number;
-          cache_creation_input_tokens: number;
-          cache_read_input_tokens: number;
-        };
-        wallMs: number;
+        today: boolean;
+        models: string[];
+        reviewModels: string[];
+        cedarloom: string | null;
+        agentVersions: string[];
       }[];
-      state: {
+      tasks: {
+        task: string;
+        heading: string | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
+        size: string | null;
+        language: string | null;
+        cells: {
+          setup: string;
+          planned: number;
+          tries: number[];
+          counted: number;
+          solved: number;
+          score: number | null;
+        }[];
+      }[];
+      parts: {
+        /** @enum {string} */
+        by: 'all' | 'risk' | 'size' | 'language';
+        name: string;
+        setups: {
+          setup: string;
+          tasks: number;
+          tries: number;
+          solved: number;
+          uncounted: number;
+        }[];
+        groups: {
+          /** @enum {string} */
+          group: 'quality' | 'reliability' | 'stability' | 'time' | 'cost' | 'independence' | 'scope';
+          key: string;
+        }[];
+        measures: {
+          key: string;
+          /** @enum {string} */
+          group: 'quality' | 'reliability' | 'stability' | 'time' | 'cost' | 'independence' | 'scope';
+          /** @enum {string} */
+          unit: 'share' | 'score' | 'count' | 'ms' | 'tokens' | 'usd';
+          /** @enum {string} */
+          better: 'high' | 'low';
+          best: string | null;
+          verdict: ('clear' | 'close') | null;
+          more: {
+            tries: number;
+            usd: number | null;
+            ms: number;
+          } | null;
+          setups: {
+            setup: string;
+            value: number | null;
+            low: number | null;
+            high: number | null;
+          }[];
+        }[];
+      }[];
+      judge: {
+        tries: number;
+        agreed: number;
+        share: number | null;
+        reliable: boolean | null;
+      };
+      tries: {
+        try: number;
+        trial: string | null;
+        /** Format: date-time */
+        at: string;
+        task: string;
+        heading: string | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
+        size: string | null;
+        language: string | null;
+        setup: string;
+        repetition: number;
+        /** @enum {string} */
+        state: 'solved' | 'unsolved' | 'capped' | 'timed out' | 'crashed' | 'limit' | 'failed';
+        uncounted: ('limit' | 'failed' | 'contaminated') | null;
+        error: string | null;
+        score: {
+          value: number;
+          /** @enum {string} */
+          by: 'owner' | 'judge' | 'checks';
+          reason: string | null;
+        } | null;
+        checks: {
+          passed: number;
+          total: number;
+        } | null;
+        olderBroken: number | null;
+        findings: {
+          blocking: number;
+          important: number;
+          minor: number;
+        } | null;
+        ms: number;
+        workingMs: number | null;
+        waitingMs: number | null;
+        tokens: number | null;
+        usd: number | null;
+        questions: number | null;
+        fixRounds: number | null;
+        repeats: number | null;
+        refused: number | null;
+        files: number | null;
+        added: number | null;
+        removed: number | null;
+      }[];
+    };
+    BenchShowTryInput: {
+      run: {
+        run: string;
         suite: string;
+        repo: string | null;
         /** Format: date-time */
         started: string;
-        running: boolean;
+        ended: string | null;
+        /** @enum {string} */
+        state: 'running' | 'done' | 'stopped';
         stopped: string | null;
-      } | null;
-      findings: {
+        setups: {
+          setup: string;
+          configuration: {
+            agent: string;
+            model: string;
+            effort?: string;
+            variant: string;
+            review?: {
+              agent: string;
+              model: string;
+              effort?: string;
+            };
+            flow?: string;
+            tokenCap?: number;
+            settings?: {
+              [key: string]: components['schemas']['JsonValueInput'];
+            };
+            version?: string;
+          };
+        }[];
+        tasks: number;
+        planned: number | null;
+        tries: number;
+        solved: number;
+        ms: number | null;
+        tokens: number | null;
+        usd: number | null;
+      };
+      try: {
+        try: number;
+        trial: string | null;
+        /** Format: date-time */
+        at: string;
+        task: string;
+        heading: string | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
+        size: string | null;
+        language: string | null;
+        setup: string;
+        repetition: number;
         /** @enum {string} */
-        code:
-          | 'api.bad-fields'
-          | 'api.bad-request'
-          | 'api.internal'
-          | 'api.not-found'
-          | 'artifact.unknown'
-          | 'attention.check-failed'
-          | 'attention.check-warned'
-          | 'attention.choices-critical'
-          | 'attention.choices-made'
-          | 'attention.clear'
-          | 'attention.health'
-          | 'attention.job-capped'
-          | 'attention.job-set-aside'
-          | 'attention.owner-step'
-          | 'attention.poll-stale'
-          | 'attention.pull-needs-owner'
-          | 'attention.round-long'
-          | 'attention.task-gave-up'
-          | 'attention.usage-near'
-          | 'attention.verdict'
-          | 'attention.watcher-restarted'
-          | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
-          | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
-          | 'cli.bad-value'
-          | 'cli.flag-conflict'
-          | 'cli.internal'
-          | 'cli.mismatch'
-          | 'cli.missing-argument'
-          | 'cli.surplus-argument'
-          | 'cli.unknown-flag'
-          | 'command.failed'
-          | 'command.missing'
-          | 'command.partial'
-          | 'command.shape'
-          | 'command.stopped'
-          | 'command.unreadable'
-          | 'config.feature'
-          | 'config.refused'
-          | 'config.scope'
-          | 'extension.action-long'
-          | 'extension.action-short'
-          | 'extension.action-size'
-          | 'extension.action-unconfirmed'
-          | 'extension.action-unknown'
-          | 'extension.ambiguous'
-          | 'extension.commit-changed'
-          | 'extension.confirm-id'
-          | 'extension.data'
-          | 'extension.grant-unknown'
-          | 'extension.id-mismatch'
-          | 'extension.installed'
-          | 'extension.kind'
-          | 'extension.not-installed'
-          | 'extension.off'
-          | 'extension.run-not-asking'
-          | 'extension.run-unknown'
-          | 'extension.runs-busy'
-          | 'extension.setting-unknown'
-          | 'extension.unapproved'
-          | 'extension.unknown'
-          | 'flow.conflict'
-          | 'flow.invalid'
-          | 'flow.size'
-          | 'flow.unknown'
-          | 'history.not-found'
-          | 'history.not-revertable'
-          | 'journal.unreadable'
-          | 'node.version-unsupported'
-          | 'project.clone-unknown'
-          | 'run.streams-busy'
-          | 'run.unknown'
-          | 'server.listen-failed'
-          | 'server.port-in-use'
-          | 'session.cookie'
-          | 'session.csrf'
-          | 'session.host'
-          | 'session.origin'
-          | 'session.token'
-          | 'setting.file'
-          | 'setting.size'
-          | 'setting.unknown'
-          | 'trigger.refused'
-          | 'trigger.unknown';
-        /** @enum {string} */
-        severity: 'error' | 'warning' | 'info';
-        params: {
-          [key: string]: string | number | boolean | null | string[];
+        state: 'solved' | 'unsolved' | 'capped' | 'timed out' | 'crashed' | 'limit' | 'failed';
+        uncounted: ('limit' | 'failed' | 'contaminated') | null;
+        error: string | null;
+        score: {
+          value: number;
+          /** @enum {string} */
+          by: 'owner' | 'judge' | 'checks';
+          reason: string | null;
+        } | null;
+        checks: {
+          passed: number;
+          total: number;
+        } | null;
+        olderBroken: number | null;
+        findings: {
+          blocking: number;
+          important: number;
+          minor: number;
+        } | null;
+        ms: number;
+        workingMs: number | null;
+        waitingMs: number | null;
+        tokens: number | null;
+        usd: number | null;
+        questions: number | null;
+        fixRounds: number | null;
+        repeats: number | null;
+        refused: number | null;
+        files: number | null;
+        added: number | null;
+        removed: number | null;
+        configuration: {
+          agent: string;
+          model: string;
+          effort?: string;
+          variant: string;
+          review?: {
+            agent: string;
+            model: string;
+            effort?: string;
+          };
+          flow?: string;
+          tokenCap?: number;
+          settings?: {
+            [key: string]: components['schemas']['JsonValueInput'];
+          };
+          version?: string;
         };
-      }[];
+        settings: {
+          [key: string]: components['schemas']['JsonValueInput'];
+        } | null;
+        models: string[];
+        reviewModels: string[];
+        cedarloom: string | null;
+        agentVersion: string | null;
+        defects:
+          | {
+              /** @enum {string} */
+              severity: 'blocking' | 'important' | 'minor';
+              text: string;
+            }[]
+          | null;
+        judge: {
+          score: number;
+          reason: string;
+          by: string;
+        } | null;
+        statuses: (number | null)[];
+        spend:
+          | {
+              agent: string;
+              model: string;
+              tokens: {
+                input_tokens: number;
+                output_tokens: number;
+                cache_creation_input_tokens: number;
+                cache_read_input_tokens: number;
+              };
+              usd: number | null;
+            }[]
+          | null;
+        /** @enum {string} */
+        kept: 'kept' | 'deleted' | 'never';
+        folder: string | null;
+        output: string | null;
+        changes: string | null;
+        log: string | null;
+        cut: ('output' | 'changes' | 'log')[];
+      };
+    };
+    BenchCloneInput: {
+      repo: string;
     };
     BenchAddInput: {
       issue: string;
@@ -9268,7 +9931,7 @@ export interface components {
       margin: number;
       classes: {
         /** @enum {string} */
-        risk: 'routine' | 'elevated' | 'critical' | 'unknown';
+        risk: 'low' | 'medium' | 'high' | 'critical' | 'unknown';
         configurations: {
           configuration: string;
           tasks: number;
@@ -9293,11 +9956,13 @@ export interface components {
           scope: 'user';
           /** @enum {string} */
           key:
-            | 'models.build.routine'
-            | 'models.build.elevated'
+            | 'models.build.low'
+            | 'models.build.medium'
+            | 'models.build.high'
             | 'models.build.critical'
-            | 'models.review.routine'
-            | 'models.review.elevated'
+            | 'models.review.low'
+            | 'models.review.medium'
+            | 'models.review.high'
             | 'models.review.critical';
           current: {
             agent: string;
@@ -9319,11 +9984,13 @@ export interface components {
         held: {
           /** @enum {string} */
           key:
-            | 'models.build.routine'
-            | 'models.build.elevated'
+            | 'models.build.low'
+            | 'models.build.medium'
+            | 'models.build.high'
             | 'models.build.critical'
-            | 'models.review.routine'
-            | 'models.review.elevated'
+            | 'models.review.low'
+            | 'models.review.medium'
+            | 'models.review.high'
             | 'models.review.critical';
           /** @enum {string} */
           reason: 'variant' | 'flow' | 'layer' | 'flat' | 'effort' | 'sized' | 'pair';
@@ -9334,15 +10001,17 @@ export interface components {
       repo: string;
       suite: string;
       /** @enum {string} */
-      risk: 'routine' | 'elevated' | 'critical';
+      risk: 'low' | 'medium' | 'high' | 'critical';
       changes: {
         /** @enum {string} */
         key:
-          | 'models.build.routine'
-          | 'models.build.elevated'
+          | 'models.build.low'
+          | 'models.build.medium'
+          | 'models.build.high'
           | 'models.build.critical'
-          | 'models.review.routine'
-          | 'models.review.elevated'
+          | 'models.review.low'
+          | 'models.review.medium'
+          | 'models.review.high'
           | 'models.review.critical';
         value:
           | {
@@ -9401,7 +10070,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -9411,14 +10079,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -9463,6 +10128,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -9569,7 +10235,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -9579,14 +10244,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -9631,6 +10293,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -9707,7 +10370,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -9717,14 +10379,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -9769,6 +10428,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -9822,7 +10482,7 @@ export interface components {
     };
     ModelChoicesInput: {
       /** @enum {string} */
-      risk: 'routine' | 'elevated' | 'critical';
+      risk: 'low' | 'medium' | 'high' | 'critical';
       steps: ('build' | 'review' | 'verify')[];
       grades: {
         [key: string]: {
@@ -9995,7 +10655,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -10005,14 +10664,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -10057,6 +10713,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -10255,7 +10912,7 @@ export interface components {
         choice: string;
         url: string | null;
         /** @enum {string} */
-        risk: 'routine' | 'elevated' | 'critical';
+        risk: 'low' | 'medium' | 'high' | 'critical';
       }[];
     };
     TriageReadInput: {
@@ -10457,7 +11114,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -10467,14 +11123,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -10519,6 +11172,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -10919,7 +11573,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -10929,14 +11582,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -10981,6 +11631,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -11135,16 +11786,22 @@ export interface components {
               [key: string]: components['schemas']['__shared']['$defs']['schema1'];
             };
         schema2: {
+          title?: string;
           type?: string | string[];
           enum?: components['schemas']['JsonValue'][];
+          const?: components['schemas']['JsonValue'];
           properties?: {
             [key: string]: components['schemas']['__shared']['$defs']['schema2'];
           };
           patternProperties?: {
             [key: string]: components['schemas']['__shared']['$defs']['schema2'];
           };
+          additionalProperties?: boolean | components['schemas']['__shared']['$defs']['schema2'];
+          propertyNames?: components['schemas']['__shared']['$defs']['schema2'];
           required?: string[];
           items?: components['schemas']['__shared']['$defs']['schema2'];
+          prefixItems?: components['schemas']['__shared']['$defs']['schema2'][];
+          minItems?: number;
           default?: components['schemas']['JsonValue'];
           description?: string;
           oneOf?: components['schemas']['__shared']['$defs']['schema2'][];
@@ -11205,7 +11862,6 @@ export interface components {
         | 'attention.check-warned'
         | 'attention.choices-critical'
         | 'attention.choices-made'
-        | 'attention.clear'
         | 'attention.health'
         | 'attention.job-capped'
         | 'attention.job-set-aside'
@@ -11215,14 +11871,11 @@ export interface components {
         | 'attention.round-long'
         | 'attention.task-gave-up'
         | 'attention.usage-near'
-        | 'attention.verdict'
         | 'attention.watcher-restarted'
         | 'attention.watcher-stopped'
         | 'bench.no-suggestion'
+        | 'bench.not-running'
         | 'bench.running'
-        | 'bench.state-unreadable'
-        | 'bench.truncated'
-        | 'bench.unreadable'
         | 'cli.bad-value'
         | 'cli.flag-conflict'
         | 'cli.internal'
@@ -11267,6 +11920,7 @@ export interface components {
         | 'history.not-found'
         | 'history.not-revertable'
         | 'journal.unreadable'
+        | 'kaizen.running'
         | 'node.version-unsupported'
         | 'project.clone-unknown'
         | 'run.streams-busy'
@@ -11326,7 +11980,7 @@ export interface components {
       inEffect: {
         /** @enum {string} */
         role: 'build' | 'review' | 'verify' | 'light' | 'judge' | 'improve' | 'analyze' | 'triage';
-        risk: ('routine' | 'elevated' | 'critical') | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
         models: {
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
@@ -11422,7 +12076,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -11432,14 +12085,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -11484,6 +12134,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -11507,15 +12158,6 @@ export interface components {
         };
       }[];
     };
-    NeedsOwner: {
-      pullRequests: {
-        repo: string;
-        number: number;
-        title: string;
-        /** Format: uri */
-        url: string;
-      }[];
-    };
     WatchedRepos: {
       repos: {
         repo: string;
@@ -11535,7 +12177,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -11545,14 +12186,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -11597,6 +12235,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -11656,7 +12295,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -11666,14 +12304,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -11718,6 +12353,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -11799,7 +12435,7 @@ export interface components {
           key: string[];
         };
         maxWorkers: {
-          value: number;
+          value: number | 'auto';
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           key: string[];
@@ -11982,7 +12618,7 @@ export interface components {
           labels: string[] | null;
           assignees: string[] | null;
           hold: boolean | null;
-          risk: ('routine' | 'elevated' | 'critical') | null;
+          risk: ('low' | 'medium' | 'high' | 'critical') | null;
           goal: string | null;
           done: string[] | null;
           blockers: string[] | null;
@@ -12012,7 +12648,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -12022,14 +12657,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -12074,6 +12706,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -12142,6 +12775,13 @@ export interface components {
         createdAt: string | null;
         botChecks: string[];
       }[];
+      needsHuman: {
+        repo: string;
+        number: number;
+        title: string;
+        /** Format: uri */
+        url: string;
+      }[];
       reads: {
         repo: string;
         /** Format: date-time */
@@ -12159,7 +12799,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -12169,14 +12808,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -12221,6 +12857,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -12342,6 +12979,9 @@ export interface components {
       }[];
       jobs: {
         kind: string;
+        step: string;
+        /** Format: date-time */
+        start: string;
         agent: string | null;
         outcome: string | null;
         tokens:
@@ -12372,7 +13012,6 @@ export interface components {
         cost_usd: number | null;
         inventory: string | null;
         flow: string | null;
-        step: string;
         risk: string | null;
         causes: {
           kind: string;
@@ -12385,8 +13024,6 @@ export interface components {
           taken: number;
         }[];
         job: string;
-        /** Format: date-time */
-        start: string;
         /** Format: date-time */
         end: string;
         model: string | null;
@@ -12414,7 +13051,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -12424,14 +13060,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -12476,6 +13109,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -12523,7 +13157,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -12533,14 +13166,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -12585,6 +13215,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -12752,6 +13383,7 @@ export interface components {
           | 'refused'
           | 'rerun'
           | 'github 5xx'
+          | 'branch moved'
           | 'conflict'
           | 'checks red'
           | 'out of time'
@@ -12912,6 +13544,9 @@ export interface components {
         };
         jobs: {
           kind: string;
+          step: string;
+          /** Format: date-time */
+          start: string;
           agent: string | null;
           outcome: string | null;
           tokens:
@@ -13219,6 +13854,145 @@ export interface components {
       unreadable: string[];
       tokens: number;
     };
+    CausesFind: {
+      repo: string;
+      /** @enum {string} */
+      since: '7d' | '30d' | '90d';
+    };
+    CausesPlan: {
+      projects: {
+        repo: string;
+        failures: number;
+        waiting: number;
+        tokens?: number;
+        error?: string;
+      }[];
+    };
+    KaizenRunState: {
+      running: boolean;
+      of: string[];
+      lines: (
+        | {
+            task: string;
+            rows: {
+              scorer: string;
+              passed: boolean;
+            }[];
+            problems: string[];
+          }
+        | {
+            task: string;
+            error: string;
+          }
+        | {
+            /** @constant */
+            step: 'read';
+          }
+        | {
+            /** @constant */
+            step: 'group';
+            failures: number;
+          }
+        | {
+            /** @constant */
+            step: 'done';
+            causes: number;
+            proposals: number;
+            notes: string[];
+          }
+      )[];
+      refusal?: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'artifact.unknown'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
+          | 'attention.health'
+          | 'attention.job-capped'
+          | 'attention.job-set-aside'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.round-long'
+          | 'attention.task-gave-up'
+          | 'attention.usage-near'
+          | 'attention.watcher-restarted'
+          | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
+          | 'bench.not-running'
+          | 'bench.running'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.mismatch'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.feature'
+          | 'config.refused'
+          | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
+          | 'extension.action-size'
+          | 'extension.action-unconfirmed'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
+          | 'extension.data'
+          | 'extension.grant-unknown'
+          | 'extension.id-mismatch'
+          | 'extension.installed'
+          | 'extension.kind'
+          | 'extension.not-installed'
+          | 'extension.off'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
+          | 'extension.setting-unknown'
+          | 'extension.unapproved'
+          | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
+          | 'journal.unreadable'
+          | 'kaizen.running'
+          | 'node.version-unsupported'
+          | 'project.clone-unknown'
+          | 'run.streams-busy'
+          | 'run.unknown'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
+          | 'trigger.refused'
+          | 'trigger.unknown';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      };
+    };
     Improvements: {
       window: {
         /** Format: date-time */
@@ -13227,6 +14001,7 @@ export interface components {
         until: string;
       };
       causes: {
+        repo: string | null;
         cause: string;
         surface: string;
         runs: number;
@@ -13290,7 +14065,7 @@ export interface components {
         issue: number | null;
         pr: number | null;
         template?: string | null;
-        risk: ('routine' | 'elevated' | 'critical') | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
         step: string | null;
         status?: string;
         outcome?: string | null;
@@ -13310,6 +14085,7 @@ export interface components {
         } | null;
         steps?: {
           step: string;
+          kind?: string;
           status: string;
           /** Format: date-time */
           startedAt: string;
@@ -13317,6 +14093,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          round?: number;
           reason?: string;
         }[];
         gates: {
@@ -13342,7 +14119,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -13352,14 +14128,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -13404,6 +14177,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -13452,6 +14226,7 @@ export interface components {
         runId: string;
         repo: string | null;
         outcome: string | null;
+        reason: string | null;
         startedAt: string | null;
         endedAt: string | null;
         trigger: string | null;
@@ -13502,6 +14277,7 @@ export interface components {
         } | null;
         steps: {
           step: string;
+          kind?: string;
           status: string;
           /** Format: date-time */
           startedAt: string;
@@ -13509,6 +14285,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          round?: number;
           reason?: string;
         }[];
         verdicts: {
@@ -13517,6 +14294,8 @@ export interface components {
           verdict: string;
           treeSha: string;
           current: boolean | null;
+          /** Format: date-time */
+          recordedAt: string;
           findings?: {
             blocking: number;
             important: number;
@@ -13555,7 +14334,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -13565,14 +14343,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -13617,6 +14392,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -13683,18 +14459,19 @@ export interface components {
       action: 'seen' | 'resolve' | 'restore';
       ids: string[];
     };
-    BenchRuns: {
+    BenchRunList: {
       runs: {
-        /** Format: date-time */
-        at: string;
-        repo: string | null;
+        run: string;
         suite: string;
+        repo: string | null;
         /** Format: date-time */
-        started?: string;
-        planned?: number;
-        k?: number;
-        cells?: {
-          task: string;
+        started: string;
+        ended: string | null;
+        /** @enum {string} */
+        state: 'running' | 'done' | 'stopped';
+        stopped: string | null;
+        setups: {
+          setup: string;
           configuration: {
             agent: string;
             model: string;
@@ -13713,8 +14490,68 @@ export interface components {
             version?: string;
           };
         }[];
-        task: string;
-        heading?: string;
+        tasks: number;
+        planned: number | null;
+        tries: number;
+        solved: number;
+        ms: number | null;
+        tokens: number | null;
+        usd: number | null;
+      }[];
+    };
+    BenchShow: {
+      run: {
+        run: string;
+        suite: string;
+        repo: string | null;
+        /** Format: date-time */
+        started: string;
+        ended: string | null;
+        /** @enum {string} */
+        state: 'running' | 'done' | 'stopped';
+        stopped: string | null;
+        setups: {
+          setup: string;
+          configuration: {
+            agent: string;
+            model: string;
+            effort?: string;
+            variant: string;
+            review?: {
+              agent: string;
+              model: string;
+              effort?: string;
+            };
+            flow?: string;
+            tokenCap?: number;
+            settings?: {
+              [key: string]: components['schemas']['JsonValue'];
+            };
+            version?: string;
+          };
+        }[];
+        tasks: number;
+        planned: number | null;
+        tries: number;
+        solved: number;
+        ms: number | null;
+        tokens: number | null;
+        usd: number | null;
+      };
+      advice: {
+        /** @enum {string} */
+        kind: 'use' | 'keep' | 'close' | 'alone' | 'unsolved';
+        setup: string | null;
+        reason: ('quality' | 'cost') | null;
+        measure: string | null;
+        value: number | null;
+        other: {
+          setup: string;
+          value: number;
+        } | null;
+      };
+      setups: {
+        setup: string;
         configuration: {
           agent: string;
           model: string;
@@ -13732,128 +14569,262 @@ export interface components {
           };
           version?: string;
         };
-        models?: string[];
-        reviewModels?: string[];
-        /** @constant */
-        contaminated?: true;
-        run: number;
-        solved: boolean;
-        capped: boolean;
-        timedOut: boolean;
-        error: string | null;
-        /** @default [] */
-        checks: (number | null)[];
-        tokens: {
-          input_tokens: number;
-          output_tokens: number;
-          cache_creation_input_tokens: number;
-          cache_read_input_tokens: number;
-        };
-        wallMs: number;
+        today: boolean;
+        models: string[];
+        reviewModels: string[];
+        cedarloom: string | null;
+        agentVersions: string[];
       }[];
-      state: {
+      tasks: {
+        task: string;
+        heading: string | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
+        size: string | null;
+        language: string | null;
+        cells: {
+          setup: string;
+          planned: number;
+          tries: number[];
+          counted: number;
+          solved: number;
+          score: number | null;
+        }[];
+      }[];
+      parts: {
+        /** @enum {string} */
+        by: 'all' | 'risk' | 'size' | 'language';
+        name: string;
+        setups: {
+          setup: string;
+          tasks: number;
+          tries: number;
+          solved: number;
+          uncounted: number;
+        }[];
+        groups: {
+          /** @enum {string} */
+          group: 'quality' | 'reliability' | 'stability' | 'time' | 'cost' | 'independence' | 'scope';
+          key: string;
+        }[];
+        measures: {
+          key: string;
+          /** @enum {string} */
+          group: 'quality' | 'reliability' | 'stability' | 'time' | 'cost' | 'independence' | 'scope';
+          /** @enum {string} */
+          unit: 'share' | 'score' | 'count' | 'ms' | 'tokens' | 'usd';
+          /** @enum {string} */
+          better: 'high' | 'low';
+          best: string | null;
+          verdict: ('clear' | 'close') | null;
+          more: {
+            tries: number;
+            usd: number | null;
+            ms: number;
+          } | null;
+          setups: {
+            setup: string;
+            value: number | null;
+            low: number | null;
+            high: number | null;
+          }[];
+        }[];
+      }[];
+      judge: {
+        tries: number;
+        agreed: number;
+        share: number | null;
+        reliable: boolean | null;
+      };
+      tries: {
+        try: number;
+        trial: string | null;
+        /** Format: date-time */
+        at: string;
+        task: string;
+        heading: string | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
+        size: string | null;
+        language: string | null;
+        setup: string;
+        repetition: number;
+        /** @enum {string} */
+        state: 'solved' | 'unsolved' | 'capped' | 'timed out' | 'crashed' | 'limit' | 'failed';
+        uncounted: ('limit' | 'failed' | 'contaminated') | null;
+        error: string | null;
+        score: {
+          value: number;
+          /** @enum {string} */
+          by: 'owner' | 'judge' | 'checks';
+          reason: string | null;
+        } | null;
+        checks: {
+          passed: number;
+          total: number;
+        } | null;
+        olderBroken: number | null;
+        findings: {
+          blocking: number;
+          important: number;
+          minor: number;
+        } | null;
+        ms: number;
+        workingMs: number | null;
+        waitingMs: number | null;
+        tokens: number | null;
+        usd: number | null;
+        questions: number | null;
+        fixRounds: number | null;
+        repeats: number | null;
+        refused: number | null;
+        files: number | null;
+        added: number | null;
+        removed: number | null;
+      }[];
+    };
+    BenchShowTry: {
+      run: {
+        run: string;
         suite: string;
+        repo: string | null;
         /** Format: date-time */
         started: string;
-        running: boolean;
+        ended: string | null;
+        /** @enum {string} */
+        state: 'running' | 'done' | 'stopped';
         stopped: string | null;
-      } | null;
-      findings: {
+        setups: {
+          setup: string;
+          configuration: {
+            agent: string;
+            model: string;
+            effort?: string;
+            variant: string;
+            review?: {
+              agent: string;
+              model: string;
+              effort?: string;
+            };
+            flow?: string;
+            tokenCap?: number;
+            settings?: {
+              [key: string]: components['schemas']['JsonValue'];
+            };
+            version?: string;
+          };
+        }[];
+        tasks: number;
+        planned: number | null;
+        tries: number;
+        solved: number;
+        ms: number | null;
+        tokens: number | null;
+        usd: number | null;
+      };
+      try: {
+        try: number;
+        trial: string | null;
+        /** Format: date-time */
+        at: string;
+        task: string;
+        heading: string | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
+        size: string | null;
+        language: string | null;
+        setup: string;
+        repetition: number;
         /** @enum {string} */
-        code:
-          | 'api.bad-fields'
-          | 'api.bad-request'
-          | 'api.internal'
-          | 'api.not-found'
-          | 'artifact.unknown'
-          | 'attention.check-failed'
-          | 'attention.check-warned'
-          | 'attention.choices-critical'
-          | 'attention.choices-made'
-          | 'attention.clear'
-          | 'attention.health'
-          | 'attention.job-capped'
-          | 'attention.job-set-aside'
-          | 'attention.owner-step'
-          | 'attention.poll-stale'
-          | 'attention.pull-needs-owner'
-          | 'attention.round-long'
-          | 'attention.task-gave-up'
-          | 'attention.usage-near'
-          | 'attention.verdict'
-          | 'attention.watcher-restarted'
-          | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
-          | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
-          | 'cli.bad-value'
-          | 'cli.flag-conflict'
-          | 'cli.internal'
-          | 'cli.mismatch'
-          | 'cli.missing-argument'
-          | 'cli.surplus-argument'
-          | 'cli.unknown-flag'
-          | 'command.failed'
-          | 'command.missing'
-          | 'command.partial'
-          | 'command.shape'
-          | 'command.stopped'
-          | 'command.unreadable'
-          | 'config.feature'
-          | 'config.refused'
-          | 'config.scope'
-          | 'extension.action-long'
-          | 'extension.action-short'
-          | 'extension.action-size'
-          | 'extension.action-unconfirmed'
-          | 'extension.action-unknown'
-          | 'extension.ambiguous'
-          | 'extension.commit-changed'
-          | 'extension.confirm-id'
-          | 'extension.data'
-          | 'extension.grant-unknown'
-          | 'extension.id-mismatch'
-          | 'extension.installed'
-          | 'extension.kind'
-          | 'extension.not-installed'
-          | 'extension.off'
-          | 'extension.run-not-asking'
-          | 'extension.run-unknown'
-          | 'extension.runs-busy'
-          | 'extension.setting-unknown'
-          | 'extension.unapproved'
-          | 'extension.unknown'
-          | 'flow.conflict'
-          | 'flow.invalid'
-          | 'flow.size'
-          | 'flow.unknown'
-          | 'history.not-found'
-          | 'history.not-revertable'
-          | 'journal.unreadable'
-          | 'node.version-unsupported'
-          | 'project.clone-unknown'
-          | 'run.streams-busy'
-          | 'run.unknown'
-          | 'server.listen-failed'
-          | 'server.port-in-use'
-          | 'session.cookie'
-          | 'session.csrf'
-          | 'session.host'
-          | 'session.origin'
-          | 'session.token'
-          | 'setting.file'
-          | 'setting.size'
-          | 'setting.unknown'
-          | 'trigger.refused'
-          | 'trigger.unknown';
-        /** @enum {string} */
-        severity: 'error' | 'warning' | 'info';
-        params: {
-          [key: string]: string | number | boolean | null | string[];
+        state: 'solved' | 'unsolved' | 'capped' | 'timed out' | 'crashed' | 'limit' | 'failed';
+        uncounted: ('limit' | 'failed' | 'contaminated') | null;
+        error: string | null;
+        score: {
+          value: number;
+          /** @enum {string} */
+          by: 'owner' | 'judge' | 'checks';
+          reason: string | null;
+        } | null;
+        checks: {
+          passed: number;
+          total: number;
+        } | null;
+        olderBroken: number | null;
+        findings: {
+          blocking: number;
+          important: number;
+          minor: number;
+        } | null;
+        ms: number;
+        workingMs: number | null;
+        waitingMs: number | null;
+        tokens: number | null;
+        usd: number | null;
+        questions: number | null;
+        fixRounds: number | null;
+        repeats: number | null;
+        refused: number | null;
+        files: number | null;
+        added: number | null;
+        removed: number | null;
+        configuration: {
+          agent: string;
+          model: string;
+          effort?: string;
+          variant: string;
+          review?: {
+            agent: string;
+            model: string;
+            effort?: string;
+          };
+          flow?: string;
+          tokenCap?: number;
+          settings?: {
+            [key: string]: components['schemas']['JsonValue'];
+          };
+          version?: string;
         };
-      }[];
+        settings: {
+          [key: string]: components['schemas']['JsonValue'];
+        } | null;
+        models: string[];
+        reviewModels: string[];
+        cedarloom: string | null;
+        agentVersion: string | null;
+        defects:
+          | {
+              /** @enum {string} */
+              severity: 'blocking' | 'important' | 'minor';
+              text: string;
+            }[]
+          | null;
+        judge: {
+          score: number;
+          reason: string;
+          by: string;
+        } | null;
+        statuses: (number | null)[];
+        spend:
+          | {
+              agent: string;
+              model: string;
+              tokens: {
+                input_tokens: number;
+                output_tokens: number;
+                cache_creation_input_tokens: number;
+                cache_read_input_tokens: number;
+              };
+              usd: number | null;
+            }[]
+          | null;
+        /** @enum {string} */
+        kept: 'kept' | 'deleted' | 'never';
+        folder: string | null;
+        output: string | null;
+        changes: string | null;
+        log: string | null;
+        cut: ('output' | 'changes' | 'log')[];
+      };
+    };
+    BenchClone: {
+      repo: string;
     };
     BenchAdd: {
       issue: string;
@@ -13889,7 +14860,7 @@ export interface components {
       margin: number;
       classes: {
         /** @enum {string} */
-        risk: 'routine' | 'elevated' | 'critical' | 'unknown';
+        risk: 'low' | 'medium' | 'high' | 'critical' | 'unknown';
         configurations: {
           configuration: string;
           tasks: number;
@@ -13914,11 +14885,13 @@ export interface components {
           scope: 'user';
           /** @enum {string} */
           key:
-            | 'models.build.routine'
-            | 'models.build.elevated'
+            | 'models.build.low'
+            | 'models.build.medium'
+            | 'models.build.high'
             | 'models.build.critical'
-            | 'models.review.routine'
-            | 'models.review.elevated'
+            | 'models.review.low'
+            | 'models.review.medium'
+            | 'models.review.high'
             | 'models.review.critical';
           current: {
             agent: string;
@@ -13940,11 +14913,13 @@ export interface components {
         held: {
           /** @enum {string} */
           key:
-            | 'models.build.routine'
-            | 'models.build.elevated'
+            | 'models.build.low'
+            | 'models.build.medium'
+            | 'models.build.high'
             | 'models.build.critical'
-            | 'models.review.routine'
-            | 'models.review.elevated'
+            | 'models.review.low'
+            | 'models.review.medium'
+            | 'models.review.high'
             | 'models.review.critical';
           /** @enum {string} */
           reason: 'variant' | 'flow' | 'layer' | 'flat' | 'effort' | 'sized' | 'pair';
@@ -13955,15 +14930,17 @@ export interface components {
       repo: string;
       suite: string;
       /** @enum {string} */
-      risk: 'routine' | 'elevated' | 'critical';
+      risk: 'low' | 'medium' | 'high' | 'critical';
       changes: {
         /** @enum {string} */
         key:
-          | 'models.build.routine'
-          | 'models.build.elevated'
+          | 'models.build.low'
+          | 'models.build.medium'
+          | 'models.build.high'
           | 'models.build.critical'
-          | 'models.review.routine'
-          | 'models.review.elevated'
+          | 'models.review.low'
+          | 'models.review.medium'
+          | 'models.review.high'
           | 'models.review.critical';
         value:
           | {
@@ -14022,7 +14999,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -14032,14 +15008,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -14084,6 +15057,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -14198,7 +15172,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -14208,14 +15181,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -14260,6 +15230,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -14336,7 +15307,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -14346,14 +15316,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -14398,6 +15365,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -14451,7 +15419,7 @@ export interface components {
     };
     ModelChoices: {
       /** @enum {string} */
-      risk: 'routine' | 'elevated' | 'critical';
+      risk: 'low' | 'medium' | 'high' | 'critical';
       steps: ('build' | 'review' | 'verify')[];
       grades: {
         [key: string]: {
@@ -14624,7 +15592,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -14634,14 +15601,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -14686,6 +15650,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -14884,7 +15849,7 @@ export interface components {
         choice: string;
         url: string | null;
         /** @enum {string} */
-        risk: 'routine' | 'elevated' | 'critical';
+        risk: 'low' | 'medium' | 'high' | 'critical';
       }[];
     };
     TriageRead: {
@@ -15086,7 +16051,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -15096,14 +16060,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -15148,6 +16109,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'
@@ -15548,7 +16510,6 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.choices-critical'
           | 'attention.choices-made'
-          | 'attention.clear'
           | 'attention.health'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -15558,14 +16519,11 @@ export interface components {
           | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
-          | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.no-suggestion'
+          | 'bench.not-running'
           | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -15610,6 +16568,7 @@ export interface components {
           | 'history.not-found'
           | 'history.not-revertable'
           | 'journal.unreadable'
+          | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'run.streams-busy'

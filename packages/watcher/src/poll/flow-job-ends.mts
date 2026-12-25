@@ -98,7 +98,7 @@ export function issueStep(p: JobsPoll, job: IssueStep, read: Status, now: number
     else running.add(live(job));
     return null;
   }
-  const { question, taken } = workerEnd(s, false, () => levelAt(askOf(job.repo, 'questions'), job.role?.risk ?? 'routine'));
+  const { question, taken } = workerEnd(s, false, () => levelAt(askOf(job.repo, 'questions'), job.role?.risk ?? 'medium'));
   if (question && job.flow.asks) {
     if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: worker ${job.job} not stopped: ${message(e)}`, 'warn'); } }
     // The label first, as adding it again changes nothing: a poll that fails between the two posts the question once.

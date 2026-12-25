@@ -32,8 +32,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "routine": { "$ref": "#/$defs/partialGate" },
-        "elevated": { "$ref": "#/$defs/partialGate" },
+        "low": { "$ref": "#/$defs/partialGate" },
+        "medium": { "$ref": "#/$defs/partialGate" },
+        "high": { "$ref": "#/$defs/partialGate" },
         "critical": { "$ref": "#/$defs/partialGate" }
       }
     },
@@ -133,6 +134,14 @@
       "maxItems": 20,
       "items": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^(?:[^@]|@(?:refine|risk)$)" }
     },
+    "loop": {
+      "description": "On a read-only skill step of role review: the first review of the template's one review loop. The loop's findings lead to one fix step, whose ok transition leads back to this step; a round is one review of the whole change and the fix of what it found, the last without a fix. rounds is the most of them; a risk class whose fixRounds need more gets those.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rounds": { "type": "integer", "minimum": 1, "maximum": 10, "default": 3 }
+      }
+    },
     "skillStep": {
       "type": "object",
       "additionalProperties": false,
@@ -161,6 +170,7 @@
         "model": { "description": "A model the agent's workers take.", "type": "string", "minLength": 1 },
         "effort": { "description": "An effort the agent's workers take; Antigravity takes none.", "type": "string", "minLength": 1 },
         "when": { "$ref": "#/$defs/when" },
+        "loop": { "$ref": "#/$defs/loop" },
         "transitions": { "$ref": "#/$defs/transitions" }
       }
     },

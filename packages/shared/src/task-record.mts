@@ -26,7 +26,7 @@ export type Reviewed = { reviewer: string; raised: number | null; taken: number 
 // A job's failed tool calls and its repeated ones (the same tool and input as an earlier call of its session), from the usage scan.
 export type Calls = { failed: number; repeated: number };
 // Why a job ended failed, refused, timed out, stalled, stopped or capped: its class and the text the watcher logs for it.
-export type Reason = { class: 'no result' | 'job folder gone' | 'refused' | 'rerun' | 'github 5xx' | 'conflict' | 'checks red' | 'out of time' | 'cap' | 'stopped' | 'other'; text: string };
+export type Reason = { class: 'no result' | 'job folder gone' | 'refused' | 'rerun' | 'github 5xx' | 'branch moved' | 'conflict' | 'checks red' | 'out of time' | 'cap' | 'stopped' | 'other'; text: string };
 export type Ci = { start: string; end: string; result: 'red' | 'green' };
 export type Review = { start: string; end: string; findings: Findings };
 // What a job waited for: owner, an answer; limit, its continue after a usage limit; unwatched, a watcher; ci, CI in a foreground call

@@ -56,6 +56,8 @@ const SHOTS: {
   { name: 'cost', path: '/cost' },
   { name: 'metrics', path: '/metrics' },
   { name: 'bench', path: '/bench' },
+  { name: 'bench-run', path: `/bench/${SHOWN.benchRun}` },
+  { name: 'bench-try', path: `/bench/${SHOWN.benchRun}/1` },
   { name: 'health', path: '/health' },
   { name: 'logs', path: '/health?tab=logs' },
   { name: 'kaizen', path: '/kaizen' },

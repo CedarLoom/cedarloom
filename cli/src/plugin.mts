@@ -5,6 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readJson as readConfig } from '@cedarloom/config/files';
+import type { OwnBranchRules } from '@cedarloom/contracts/tracker-rules';
 import { GITHUB_REPO } from '@cedarloom/extensions/directory';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { HOSTS } from '@cedarloom/hosts/registry';
@@ -12,7 +13,7 @@ import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { codexVersions } from '@cedarloom/shared/codex-cache';
 import { type Limits, type Mode, modeOf, type Priority, type Watch } from '@cedarloom/shared/order';
 import { stateFolder as cedarloomState, userFolder } from '@cedarloom/shared/state';
-import { call, calls, type Capability } from './host.mts';
+import { call, calls, type Capability, type Operation } from './host.mts';
 import { onPath, run, started } from './process.mts';
 import { type Doc, isObject, readJson, same } from './values.mts';
 
@@ -37,7 +38,7 @@ export const AGY_INSTALL = agyInstall('stable');
 // folder in place, and whether its support is experimental, so its failed update stops no other's.
 export type PluginAgent = 'claude' | 'codex' | 'antigravity' | 'copilot';
 const factsOf = (agent: PluginAgent) => ({ name: HOSTS[agent].name, program: HOSTS[agent].program });
-export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; install: string; installed: () => Install | undefined; loadErrors?: () => string[]; inPlace?: true; experimental?: true }> = {
+export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; install: string; installed: () => Install | undefined; loadErrors?: () => Promise<string[]>; inPlace?: true; experimental?: true }> = {
   claude: {
     ...factsOf('claude'), installed: claudeInstall, loadErrors: claudeLoadErrors,
     install: `claude plugin marketplace add ${SKILLS_REPO}#${SKILLS_TAG} && claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
@@ -182,25 +183,27 @@ export function claudeExtraMarketplaceFile(market: string): string | undefined {
 }
 // Why Claude Code refuses to load the plugin, as claude plugin list --json names it (a skills release outside its range, say);
 // none when it loads, or without a claude that lists it.
-function claudeLoadErrors(): string[] {
+async function claudeLoadErrors(): Promise<string[]> {
   const claude = onPath('claude');
-  const listed = claude ? run(claude, ['plugin', 'list', '--json'], { timeout: 15_000, killSignal: 'SIGKILL' }) : undefined;
-  let plugins: unknown;
-  try { plugins = listed?.status === 0 ? JSON.parse(listed.stdout) : undefined; } catch { /* no list: nothing to name */ }
-  const own = (Array.isArray(plugins) ? plugins : []).find((p) => isObject(p) && p['id'] === `${PLUGIN}@${MARKETPLACE}`);
-  return isObject(own) && Array.isArray(own['errors']) ? own['errors'].map(String) : [];
+  const own = claude ? listedPlugins(await started(claude, LIST, LIST_LIMITS)).find((p) => p['id'] === `${PLUGIN}@${MARKETPLACE}`) : undefined;
+  return Array.isArray(own?.['errors']) ? own['errors'].map(String) : [];
 }
-// All Antigravity plugins reported by agy plugin list --json.
-export function agyPlugins(): Doc[] {
-  const agy = onPath('agy');
-  const listed = agy ? run(agy, ['plugin', 'list', '--json'], { timeout: 15_000, killSignal: 'SIGKILL' }) : undefined;
+// An agent's `plugin list --json`, and the plugins it printed; none where it failed.
+const LIST = ['plugin', 'list', '--json'];
+const LIST_LIMITS = { timeout: 15_000, killSignal: 'SIGKILL' } as const;
+function listedPlugins(listed: ReturnType<typeof run>): Doc[] {
   let plugins: unknown;
-  try { plugins = listed?.status === 0 ? JSON.parse(listed.stdout) : undefined; } catch { /* not installed */ }
+  try { plugins = listed.status === 0 ? JSON.parse(listed.stdout) : undefined; } catch { /* no list */ }
   return (Array.isArray(plugins) ? plugins : []).filter((p): p is Doc => isObject(p));
 }
-// Antigravity's entry of the plugin, as agy plugin list --json names it.
-export function agyPlugin(): Doc | undefined {
-  return agyPlugins().find((p) => p['name'] === PLUGIN);
+// All Antigravity plugins reported by agy plugin list --json; agyListed without waiting for the child.
+export function agyPlugins(): Doc[] {
+  const agy = onPath('agy');
+  return agy ? listedPlugins(run(agy, LIST, LIST_LIMITS)) : [];
+}
+export async function agyListed(): Promise<Doc[]> {
+  const agy = onPath('agy');
+  return agy ? listedPlugins(await started(agy, LIST, LIST_LIMITS)) : [];
 }
 // The first file the install at folder lacks of those its build lists (files.json), undefined for a whole one. A source checkout
 // has no list and lacks none.
@@ -218,7 +221,7 @@ export function codexInstall(): Install | undefined {
   return { folder, version: isObject(release) && typeof release['version'] === 'string' ? release['version'] : name };
 }
 function agyInstalled(): Install | undefined {
-  const agy = agyPlugin();
+  const agy = agyPlugins().find((p) => p['name'] === PLUGIN);
   return typeof agy?.['path'] === 'string' && isAbsolute(agy['path']) ? { folder: agy['path'], version: typeof agy['version'] === 'string' ? agy['version'] : 'unknown' } : undefined;
 }
 // Copilot keeps one copy per marketplace and plugin (https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference).
@@ -291,13 +294,14 @@ export const pluginScript = (path: string) => scriptIn(pluginFolder(), path);
 export const loaderPath = (agent?: PluginAgent) => scriptIn(pluginFolder(agent), 'hooks/config.mts');
 // A host call of the installed plugin (host.mts): one operation on the providers repo's config names, the user config's for null; and
 // several calls of one operation at once.
-export const host = <T,>(capability: Capability, operation: string, repo: string | null, ...args: unknown[]) => call<T>(pluginScript('packages/providers/src/call.mts'), capability, operation, repo, ...args);
-export const hostEach = <T,>(capability: Capability, operation: string, list: { repo: string | null; args: unknown[] }[]) => calls<T>(pluginScript('packages/providers/src/call.mts'), capability, operation, list);
+export const host = <T,>(capability: Capability, operation: Operation, repo: string | null, ...args: unknown[]) => call<T>(pluginScript('packages/providers/src/call.mts'), capability, operation, repo, ...args);
+export const hostEach = <T,>(capability: Capability, operation: Operation, list: { repo: string | null; args: unknown[] }[]) => calls<T>(pluginScript('packages/providers/src/call.mts'), capability, operation, list);
 // The watcher script's JSON answer to command, with its warnings on stderr. stop exits 1 with its JSON when a worker was not stopped,
 // end while the watcher still polls, and status when its log or user config could not be read.
 export function watcher<T = Record<string, unknown>>(...args: string[]): T {
   // A whole store, such as attention's marks, can pass spawnSync's default 1 MiB of output.
-  return watcherAnswer<T>(args, run(process.execPath, [pluginScript('packages/watcher/src/cedarloom.mts'), ...args], { maxBuffer: 2 ** 30 }));
+  // stop says what it waits for while it waits.
+  return watcherAnswer<T>(args, run(process.execPath, [pluginScript('packages/watcher/src/cedarloom.mts'), ...args], { maxBuffer: 2 ** 30, ...(args[0] === 'stop' ? { stdio: ['ignore', 'pipe', 'inherit'] } : {}) }));
 }
 // watcher, without waiting for the script, so other reads run meanwhile.
 export async function watcherAsync<T = Record<string, unknown>>(...args: string[]): Promise<T> {
@@ -360,7 +364,7 @@ export function configIn(configs: Map<string, Resolved | Error>, repo: string): 
 // The config of one repository (configsOf).
 export const repoConfigOf = async (repo: string, text: string | null) => configIn(await configsOf(new Map([[repo, text]])), repo);
 // The label names by role that the CLI reads (labels in the plugin's packages/config/src/config.mts).
-export type Labels = Record<'ready' | 'session' | 'needsHuman' | 'decision' | 'deferred', string>;
+export type Labels = Record<'ready' | 'session' | 'needsHuman' | 'decision' | 'deferred' | 'risk', string>;
 // Each repository's labels as the watcher reads them: the user config sets them, never a cedarloom.json, so one loader process reads
 // those of all repositories without the host. A refused repository returns its Error without failing the others. Read once per run.
 const repoLabels = new Map<string, Promise<Labels | Error>>();
@@ -384,7 +388,7 @@ export async function labelsFor(repo: string): Promise<Labels> {
   if (own instanceof Error) throw own;
   return own;
 }
-export type Resolved = { agents: string[]; skipped?: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; extensions?: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; issueMap?: Record<string, { issues: string; repo: string }>; experimental?: string[]; merge: boolean; alerts: { enabled: boolean }; branchRules: { add: { requiredChecks?: string[] } }; sensitivePaths: string[]; ownerPaths: Record<string, { allow: string[]; block: string[] }>; answers: Record<string, Record<string, string>>; flow: { default: string; select: { layer: string }[]; triggers: { implement: { enabled: boolean } } }; labels: Labels; session: string; sandbox?: string; workers?: { antigravityToken?: unknown }; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, Watch['owners'][string] & { repos: Watch['repos'] }>; repos: Watch['repos'] }; workMode: Mode | null; priority: Priority | null; needsHuman: string | null; limits: Limits | null; sources: Record<string, string> };
+export type Resolved = { agents: string[]; skipped?: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; extensions?: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; issueMap?: Record<string, { issues: string; repo: string }>; experimental?: string[]; merge: boolean; alerts: { enabled: boolean }; branchRules: OwnBranchRules; sensitivePaths: string[]; ownerPaths: Record<string, { allow: string[]; block: string[] }>; answers: Record<string, Record<string, string>>; flow: { default: string; select: { layer: string }[]; triggers: { implement: { enabled: boolean } } }; labels: Labels; session: string; sandbox?: string; workers?: { antigravityToken?: unknown }; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, Watch['owners'][string] & { repos: Watch['repos'] }>; repos: Watch['repos'] }; workMode: Mode | null; priority: Priority | null; needsHuman: string | null; limits: Limits | null; sources: Record<string, string> };
 // The repositories with a watch entry, under their owner or in watch.repos, whose work mode is not off.
 export const entryNames = (cfg: Resolved) => [...Object.values(cfg.watch.owners).flatMap((o) => Object.keys(o.repos)), ...Object.keys(cfg.watch.repos)].filter((r) => modeOf(cfg.watch, r) !== 'off');
 

@@ -210,7 +210,7 @@
               },
               "minProperties": 1,
               "properties": {
-                "routine": {
+                "low": {
                   "anyOf": [
                     {
                       "$ref": "#/$defs/grade"
@@ -230,9 +230,9 @@
                       }
                     }
                   ],
-                  "description": "Build model candidates for routine-risk jobs."
+                  "description": "Build model candidates for low-risk jobs."
                 },
-                "elevated": {
+                "medium": {
                   "anyOf": [
                     {
                       "$ref": "#/$defs/grade"
@@ -252,7 +252,29 @@
                       }
                     }
                   ],
-                  "description": "Build model candidates for elevated-risk jobs."
+                  "description": "Build model candidates for medium-risk jobs."
+                },
+                "high": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/grade"
+                    },
+                    {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "$ref": "#/$defs/buildCandidate"
+                      },
+                      "contains": {
+                        "not": {
+                          "required": [
+                            "size"
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "description": "Build model candidates for high-risk jobs."
                 },
                 "critical": {
                   "anyOf": [
@@ -279,16 +301,23 @@
               }
             }
           ],
-          "description": "A session CedarLoom starts to build, such as a worker: a grade, candidates first one first, or a per-risk-level map (routine, elevated, critical). A candidate with a size and the bench run that chose it builds the issues of that size; every other issue starts on the candidates without a size. A session you start runs on your model.",
+          "description": "A session CedarLoom starts to build, such as a worker: a grade, candidates first one first, or a per-risk-level map (low, medium, high, critical). A candidate with a size and the bench run that chose it builds the issues of that size; every other issue starts on the candidates without a size. A session you start runs on your model.",
           "default": {
-            "routine": {
+            "low": {
               "grade": "standard",
               "effort": [
                 "medium",
                 "high"
               ]
             },
-            "elevated": {
+            "medium": {
+              "grade": "standard",
+              "effort": [
+                "medium",
+                "high"
+              ]
+            },
+            "high": {
               "grade": "standard",
               "effort": [
                 "medium",
@@ -324,7 +353,7 @@
               },
               "minProperties": 1,
               "properties": {
-                "routine": {
+                "low": {
                   "anyOf": [
                     {
                       "$ref": "#/$defs/grade"
@@ -337,9 +366,9 @@
                       }
                     }
                   ],
-                  "description": "Reviewers for routine-risk changes."
+                  "description": "Reviewers for low-risk changes."
                 },
-                "elevated": {
+                "medium": {
                   "anyOf": [
                     {
                       "$ref": "#/$defs/grade"
@@ -352,7 +381,22 @@
                       }
                     }
                   ],
-                  "description": "Reviewers for elevated-risk changes."
+                  "description": "Reviewers for medium-risk changes."
+                },
+                "high": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/grade"
+                    },
+                    {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "$ref": "#/$defs/role"
+                      }
+                    }
+                  ],
+                  "description": "Reviewers for high-risk changes."
                 },
                 "critical": {
                   "anyOf": [
@@ -372,7 +416,7 @@
               }
             }
           ],
-          "description": "The reviewers of a change: a grade, a list of reviewers, or a per-risk-level map (routine, elevated, critical), each reviewer reviewing the same diff; the docs pass runs them as its analysts. A project config adds reviewers to those of your user config and never removes one. The strongest Claude candidate of the reviewers also runs the critical flow's recheck unless models.verify sets one.",
+          "description": "The reviewers of a change: a grade, a list of reviewers, or a per-risk-level map (low, medium, high, critical), each reviewer reviewing the same diff; the docs pass runs them as its analysts. A project config adds reviewers to those of your user config and never removes one. The strongest Claude candidate of the reviewers also runs the critical flow's recheck unless models.verify sets one.",
           "default": "frontier"
         },
         "verify": {
@@ -388,13 +432,17 @@
               },
               "minProperties": 1,
               "properties": {
-                "routine": {
+                "low": {
                   "$ref": "#/$defs/role",
-                  "description": "Verifier model candidates for routine-risk changes."
+                  "description": "Verifier model candidates for low-risk changes."
                 },
-                "elevated": {
+                "medium": {
                   "$ref": "#/$defs/role",
-                  "description": "Verifier model candidates for elevated-risk changes."
+                  "description": "Verifier model candidates for medium-risk changes."
+                },
+                "high": {
+                  "$ref": "#/$defs/role",
+                  "description": "Verifier model candidates for high-risk changes."
                 },
                 "critical": {
                   "$ref": "#/$defs/role",
@@ -403,7 +451,7 @@
               }
             }
           ],
-          "description": "The verifier model: a grade, candidates, or a per-risk-level map (routine, elevated, critical). When unset, derived from models.review."
+          "description": "The verifier model: a grade, candidates, or a per-risk-level map (low, medium, high, critical). When unset, derived from models.review."
         },
         "light": {
           "$ref": "#/$defs/role",

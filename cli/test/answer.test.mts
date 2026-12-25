@@ -71,7 +71,9 @@ if (args[0] === 'api' && args[1] === 'graphql') {
 }
 `, { mode: 0o755 });
   const calls = () => (existsSync(join(home, 'gh.log')) ? readFileSync(join(home, 'gh.log'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
-  return { cli: cli.env({ PATH: `${bin}${delimiter}${process.env['PATH']}` }), calls };
+  // The tests may run in a worker's session: the command reads these to tell one.
+  const person = { PATH: `${bin}${delimiter}${process.env['PATH']}`, CEDARLOOM_WORKER: '', ORCA_TERMINAL_HANDLE: '' };
+  return { cli: cli.env(person), worker: (extra: NodeJS.ProcessEnv) => cli.env({ ...person, ...extra }), calls };
 }
 
 const AGENT_MARKER = '\n\n<!-- cedarloom: agent -->';
@@ -253,6 +255,18 @@ test('cli: answer refuses a stale question, an unknown option or a removed needs
     assert.match(out.stderr, expected, args.join(' '));
   }
   assert.deepEqual(calls(), []);
+});
+
+test('cli: answer posts nothing in a worker the watcher or an orchestrator started', () => {
+  const { worker, calls } = answering({ 'acme/site#3': answerPr() });
+  for (const env of [{ CEDARLOOM_WORKER: '1' }, { ORCA_STRUCTURED_SESSION: '1', ORCA_TERMINAL_HANDLE: 'structworker_abc' }]) {
+    const r = worker(env)('answer', 'acme/site#3', 'B');
+    assert.equal(r.status, 1, JSON.stringify(env));
+    assert.match(r.stderr, /acme\/site#3: not answered: this session is a worker, and the answer is the owner's/);
+    assert.deepEqual(calls(), [], JSON.stringify(env));
+  }
+  // An orchestrator's own session, which a person sits in, answers.
+  assert.equal(worker({ ORCA_STRUCTURED_SESSION: '1', ORCA_TERMINAL_HANDLE: 'term_abc' })('answer', 'acme/site#3', 'B').status, 0);
 });
 
 test('cli: answer posts the letter and optional text once as the owner on pull requests and issues', () => {

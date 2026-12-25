@@ -170,14 +170,15 @@ export const RETRY_BRANCH = 'which continues the branch';
 // Whether a comment by author with body is the watcher's (self) retry comment.
 export const retryPost = (author: string | null | undefined, body: string | null, self: string) => self !== '' && author?.toLowerCase() === self.toLowerCase() && byAgent(body) && body?.startsWith(RETRY) === true;
 // The issue of a flow run whose worker failed outside its work (why) gets one retry in place of the owner, as needsHuman ask allows: the
-// issue loses cl:session and gets its ready label again (a queued one stays queued), so the next worker continues the branch this one
-// pushed, or starts afresh where it pushed nothing. False, and nothing changed, when the issue is not unfinished or has the watcher's
+// issue loses cl:session and gets its ready label again (a queued one stays queued), so the next worker continues the branch, to
+// which push puts this one's commits first (pushForRetry), or starts afresh where there are none. False, and nothing changed, when the issue is not unfinished or has the watcher's
 // (self) retry comment already, or is an outside tracker's, whose comments the watcher cannot tell as its own: the failure goes to the
 // owner. The labels go first and the comment last, so a failed call retries whole next poll.
-export function retryOnce(job: Pick<Job, 'repo' | 'branch' | 'issue' | 'tracker' | 'queued'> & { ready: string; risk?: Risk }, why: string, ask: Exclude<NeedsHuman, 'always'>, self: string): boolean {
+export function retryOnce(job: Pick<Job, 'repo' | 'branch' | 'issue' | 'tracker' | 'queued'> & { ready: string; risk?: Risk }, why: string, ask: Exclude<NeedsHuman, 'always'>, self: string, push: () => void): boolean {
   if (job.tracker !== undefined || job.issue === undefined || !unfinished(job.repo, job.issue)) return false;
   const posts = trackerOf(job.repo).comments(job.repo, job.issue, false);
   if (posts.some((p) => retryPost(p.author, p.body, self))) return false;
+  push();
   dropLabel(job.repo, job.issue, 'issue', labelsOf(job.repo).session);
   if (!job.queued) addLabel(job.repo, job.issue, 'issue', job.ready);
   const n = job.issue;
@@ -355,7 +356,7 @@ export function continueLimited(poll: Poll) {
       }
       // A set-aside conflict follow-up held its repository's turn no more: it waits for a conflict follow-up that runs there.
       if (job.waitedOut && job.conflict && poll.merging.has(job.repo.toLowerCase())) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: a conflict follow-up runs in ${job.repo}`); continue; }
-      // A continued worker keeps off every model server, as every role but a routine start does.
+      // A continued worker keeps off every model server, as every role but a low or medium start does.
       const room = admitted(poll, { ...role, noModelServer: true });
       if (!room.fits || !room.candidate) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: ${room.line}`); continue; }
       if (syncCancelled(job)) continue;

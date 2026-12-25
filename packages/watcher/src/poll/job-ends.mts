@@ -13,7 +13,7 @@ export function endOutOfTime(job: PullJob, s: Status) {
   const raise = job.capped === undefined ? '' : ` To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.pr} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`, or for none add the label \`${labelsOf(job.repo).uncapped}\`.`;
   // Looser than always, a capped worker's pull request with no red check takes the default: no needs-human, the usual rules. At never
   // every worker out of time does, also with a red check and after answering trusted text.
-  const level = levelAt(askOf(job.repo, 'cappedStop'), job.role?.risk ?? 'routine');
+  const level = levelAt(askOf(job.repo, 'cappedStop'), job.role?.risk ?? 'medium');
   const ask = level === 'never' || (job.capped !== undefined && !job.requested) ? level : 'always';
   const viewed = ask === 'always' ? null : repositoryOf(job.repo).pullRequest(job.repo, job.pr);
   const read = viewed && repositoryOf(job.repo).commitChecks(job.repo, viewed.headRefOid);
@@ -50,14 +50,14 @@ export function endPull(p: JobsPoll, job: PullJob, s: Status) {
     if (now !== job.head) {
       if (s.status === 'needs-you') provider(job.sessionProvider, 'stop', job.job);
       job.stopped = true;
-      job.moved = now;
+      job.moved = `its head moved to ${now}`;
       // Its try does not count at the old head either, should the branch go back to it.
       if (job.counted) noTried(job.repo, job.pr, job.job, job.counted);
     }
   }
   // needs-you is a question too, posted once while the worker waits (asked); its end still gets handled, with the question of
   // its result. `stop` is the owner's: no comment on its pull request.
-  const { question, taken, ended: end } = workerEnd(s, !!job.stopped, () => levelAt(askOf(job.repo, 'questions'), job.role?.risk ?? 'routine'));
+  const { question, taken, ended: end } = workerEnd(s, !!job.stopped, () => levelAt(askOf(job.repo, 'questions'), job.role?.risk ?? 'medium'));
   // Its needsHuman read can take a while: a take meanwhile holds its label, comments and end.
   if (takeLanded(p, job)) return;
   // A worker that ended leaves its pull request to the watcher. cl:session goes first, so a failed removal posts no question twice;
@@ -74,7 +74,7 @@ export function endPull(p: JobsPoll, job: PullJob, s: Status) {
   }
   const pr = job.pr;
   if (taken) defaulted({ repo: job.repo, n: pr, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text, ...(job.role ? { risk: job.role.risk } : {}) }, (allow) => allow ? '' : comment(job.repo, pr, defaultComment(taken.text, taken.ask)));
-  const said = `worker ${job.job} ${job.cancelled ? 'cancelled by cedarloom cancel' : job.moved ? `stopped: its head moved to ${job.moved}` : job.stopped ? 'stopped by cedarloom stop' : s.status}${question ? `, question posted, labelled ${labelsOf(job.repo).needsHuman}` : taken ? `, its default posted by needsHuman ${taken.ask}` : !job.stopped && s.reason ? `: ${s.reason}` : ''}${end ? `, ${labelsOf(job.repo).session} off` : ''}${quick ? ', counts no try' : ''}`;
+  const said = `worker ${job.job} ${job.cancelled ? 'cancelled by cedarloom cancel' : job.moved ? `stopped: ${job.moved}` : job.stopped ? 'stopped by cedarloom stop' : s.status}${question ? `, question posted, labelled ${labelsOf(job.repo).needsHuman}` : taken ? `, its default posted by needsHuman ${taken.ask}` : !job.stopped && s.reason ? `: ${s.reason}` : ''}${end ? `, ${labelsOf(job.repo).session} off` : ''}${quick ? ', counts no try' : ''}`;
   if (question) {
     // The question first, then the label: replies (watch.mts) reads that order back as the label's reason.
     comment(job.repo, job.pr, questionComment(question));

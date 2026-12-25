@@ -123,23 +123,16 @@ export const ownerSteps = {
   steps: [
     { kind: 'merge', target: 'acme/site#12', reason: 'green and clean', command: ['gh', 'pr', 'merge', '12'] },
     {
-      kind: 'needs-owner',
+      kind: 'needs-human',
       target: 'acme/docs#7',
       reason: 'review threads',
       page: 'https://github.com/acme/docs/pull/7',
     },
   ],
 };
-const pullRequests = [
-  { repo: 'acme/docs', number: 7, title: 'feat: search', url: 'https://github.com/acme/docs/pull/7' },
-];
 export const machine: Answers = {
   'GET /api/config': () => [200, compared],
   'GET /api/todo': () => [200, { ...ownerSteps, findings: [] }],
-  'GET /api/needs-owner': () => [200, { pullRequests }],
-  'GET /api/watcher': () => [200, { output: 'watcher: running, process 4\n' }],
-  'GET /api/watcher/logs': () => [200, { output: 'polled acme/site\n' }],
-  'GET /api/watcher/list': () => [200, { output: 'no workers\n' }],
   'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'watch' }], findings: [] }],
   'GET /api/journal': () => [200, { runs: [], findings: [] }],
   'POST /api/flows/validate': () => [200, { valid: true, id: 'quick', scope: 'user', planHash: HASH }],
@@ -238,7 +231,7 @@ export const overview = {
           labels: ['cl:ready-for-agent', 'area:files'],
           assignees: ['ada'],
           hold: false,
-          risk: 'routine',
+          risk: 'medium',
           goal: 'Each exported file is named after its content.',
           done: ['The export names each file after its title.', 'A name clash adds a number.'],
         },
@@ -247,7 +240,11 @@ export const overview = {
   ],
   next: [start(20, 'Add the export', 'follow-up')],
   findings: [
-    { code: 'command.partial', severity: 'warning', params: { command: 'cedarloom overview --json', exitCode: 1 } },
+    {
+      code: 'command.partial',
+      severity: 'warning',
+      params: { command: 'cedarloom overview --json', exitCode: 1, message: null },
+    },
   ],
 };
 export const queue = {
@@ -350,11 +347,12 @@ export const accessibleInBoth = async (page: Page): Promise<void> => {
   await accessibleIn(page, 'light');
   await accessibleIn(page, 'dark');
 };
-// The page in a color scheme passes axe and matches its screenshot (compared in CI only).
+// The page in a color scheme passes axe, and its view matches its screenshot (compared in CI only): the shell around it is on
+// the showcase's.
 const inScheme = async (page: Page, name: string, colorScheme: 'light' | 'dark'): Promise<void> => {
   await accessibleIn(page, colorScheme);
   // Soft: one run renders every missing or changed screenshot, light and dark.
-  await expect.soft(page).toHaveScreenshot(`${name}-${colorScheme}.png`, { fullPage: true });
+  await expect.soft(page.locator('main')).toHaveScreenshot(`${name}-${colorScheme}.png`);
 };
 export const inBothSchemes = async (page: Page, name: string): Promise<void> => {
   await inScheme(page, name, 'light');
@@ -460,7 +458,7 @@ const templateRuns = [
     issue: 1,
     pr: null,
     template: 'default',
-    risk: 'routine',
+    risk: 'medium',
     step: null,
     outcome: 'done',
     startedAt: '2026-12-09T10:00:00.000Z',
@@ -474,7 +472,7 @@ const templateRuns = [
     issue: 2,
     pr: null,
     template: 'default',
-    risk: 'routine',
+    risk: 'medium',
     step: null,
     outcome: 'failed',
     startedAt: '2026-12-09T11:00:00.000Z',
@@ -488,7 +486,7 @@ const templateRuns = [
     issue: 3,
     pr: null,
     template: 'quick',
-    risk: 'routine',
+    risk: 'medium',
     step: null,
     outcome: 'done',
     startedAt: '2026-12-09T12:00:00.000Z',
@@ -573,6 +571,10 @@ export const recordedRead = (name: string): unknown =>
 export const kaizenAnswers: Answers = {
   'GET /api/scores': () => [200, recordedRead('scores.json')],
   'GET /api/score/unscored': () => [200, { tasks: [], tokens: 0 }],
+  'GET /api/tasks': () => [200, { tasks: [] }],
+  'GET /api/causes/plan': () => [200, { projects: [] }],
+  'GET /api/kaizen-runs/score': () => [200, { running: false, of: [], lines: [] }],
+  'GET /api/kaizen-runs/causes': () => [200, { running: false, of: [], lines: [] }],
   'GET /api/improvements': () => [200, recordedRead('improvements.json')],
   'GET /api/mishaps': () => [200, recordedRead('mishaps.json')],
 };

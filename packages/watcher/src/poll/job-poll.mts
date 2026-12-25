@@ -12,6 +12,7 @@ import { labelTimes, limitEnd, setAside, stalled, texts, wait } from '../ends.mt
 import { linkOf } from '../records/takes.mts';
 import { ciWaited, ended, endWaits, GONE, provider, spent, timesOf } from '../starts.mts';
 import { counted, countJob } from '../starts/follow-up.mts';
+import { stepClosed } from '../runs/taken-steps.mts';
 import { labelComment } from '../watch.mts';
 import { cappedStep, endStep, isCappedStep, isIssueStep, issueStep } from './flow-job-ends.mts';
 import { endOutOfTime, endPull } from './job-ends.mts';
@@ -21,11 +22,12 @@ const { result: RESULT } = workerTools;
 // Whether the job is not read this poll: a person has it, or it waits for its usage limit or set aside.
 function unreadJob(p: JobsPoll, job: Job): boolean {
   const { cfg, jobs, wall, aside } = p;
-  // A task a person took (`take`) holds its slot and its pull request or branch, its time an owner wait, and the watcher leaves it
-  // alone, status unread, until its handback: no stop, nudge, continue, question, label or end.
+  // A task a person took (`take`) holds its slot, but for a step job whose work closed (stepClosed), and its pull request or branch, its time an owner wait, and the watcher leaves it
+  // alone, status unread, until its handback or its pull request's close: no stop, nudge, continue, question, label or end.
   if (isTaken(job)) {
     wait(job, 'owner', Date.now());
-    hold(p, job);
+    if (stepClosed(p, job) === null) { delete job.slotless; hold(p, job); }
+    else job.slotless = true;
     return true;
   }
   // A job handed back at build ends its stopped run with outcome taken and waits to continue its worker (continueLimited), as one
@@ -134,6 +136,8 @@ function regenerateJob({ jobs, running, merging }: JobsPoll, job: PullJob & { re
     merging.add(job.repo.toLowerCase());
     return;
   }
+  // Before the count, which can throw: a flow run takes the pushed head as its own (runs/checks-gate.mts followUpOf).
+  noteHead(job, s);
   if (s.status === 'done') counted(job.repo, job.pr, job.regenerate.count, true);
   job.handled = true;
   writeJobs(jobs);
@@ -274,7 +278,7 @@ function goesOn(p: JobsPoll, job: Job, s: Status, now: number): boolean {
 // worktree's head on its branch, which becomes its flow run's (runs/checks-gate.mts adoptHead).
 function noteHead(job: Job, s: Status) {
   const clean = s.result !== null && !s.result.question && !s.result.reason && !s.result.rerun;
-  if (job.followUp && job.pr !== undefined && !job.review && job.left === undefined && s.status === 'done' && clean && !job.stopped && !job.outOfTime && !job.cancelled && job.worktree) {
+  if ((job.followUp || job.regenerate) && job.pr !== undefined && !job.review && job.left === undefined && s.status === 'done' && clean && !job.stopped && !job.outOfTime && !job.cancelled && job.worktree) {
     try {
       const head = hookFreeGit(job.worktree)('rev-parse', 'HEAD').trim();
       if (COMMIT.test(head)) job.left = [head];

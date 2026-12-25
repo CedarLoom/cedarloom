@@ -125,13 +125,17 @@ const indexTasks = (tasks: readonly Task[] | null): Map<string, Task> => {
   return map;
 };
 
-// The issues and pull requests, by repo#number, whose open run has an agent at work; a run between steps, or an owner
-// gate's, places none.
+// The kinds of a step that takes no worker (packages/watcher/src/run-show.mts).
+const NO_WORKER: ReadonlySet<string | undefined> = new Set(['script', 'gate', 'end', 'parallel']);
+
+// The issues and pull requests, by repo#number, whose open run has an agent at work; a run between steps, or one whose
+// running steps take no worker, places none.
 const indexRuns = (journal: Journal | null): Set<string> => {
   const working = new Set<string>();
   if (journal === null) return working;
-  for (const { repo, issue, pr, step } of journal.runs) {
+  for (const { repo, issue, pr, step, steps } of journal.runs) {
     if (repo === null || step === null) continue;
+    if (steps?.every(({ kind, status }) => status !== 'running' || NO_WORKER.has(kind)) === true) continue;
     for (const number of [issue, pr]) if (number !== null) working.add(refKey(repo, number));
   }
   return working;

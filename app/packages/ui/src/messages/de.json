@@ -96,7 +96,7 @@
       [
         "risk",
         "select",
-        { "routine": ["Routine"], "elevated": ["Erhöht"], "critical": ["Kritisch"], "other": [["risk"]] }
+        { "low": ["Niedrig"], "medium": ["Mittel"], "high": ["Hoch"], "critical": ["Kritisch"], "other": [["risk"]] }
       ]
     ],
     "ui.agents.role-about": [
@@ -317,28 +317,132 @@
     "ui.attention.restore": ["Wiederherstellen"],
     "ui.attention.restore-picked": ["Auswahl wiederherstellen (", ["count"], ")"],
     "ui.attention.show-resolved": ["Erledigte zeigen (", ["count"], ")"],
-    "ui.bench.add": ["Zur Bench hinzufügen"],
-    "ui.bench.axis": [
+    "ui.bench.absent": ["Nicht im Diagramm, weil ein Wert fehlt: ", ["setups"]],
+    "ui.bench.action": [
+      ["kind", "select", { "stop": ["Stoppen"], "again": ["Erneut starten"], "other": ["Neu bewerten"] }]
+    ],
+    "ui.bench.action.ask": [
       [
-        "axis",
+        "kind",
         "select",
         {
-          "passAtK": ["pass@k"],
-          "passHatK": ["pass^k"],
-          "tokensPerSolved": ["Tokens je gelöster Aufgabe"],
-          "other": ["Laufzeit je Lauf"]
+          "stop": ["Diesen Lauf stoppen? Fertige Versuche bleiben, die gerade laufenden gehen verloren."],
+          "again": [
+            "Dieselben Aufgaben und Setups als neuen Lauf starten, ",
+            ["tries", "plural", { "one": ["#", " Versuch"], "other": ["#", " Versuche"] }],
+            "? Das verbraucht Nutzung: ",
+            ["done", "plural", { "one": ["#", " Versuch"], "other": ["#", " Versuche"] }],
+            " dieses Laufs brauchten ",
+            ["tokens"],
+            " Tokens, ",
+            ["cost"],
+            " und ",
+            ["time"],
+            "."
+          ],
+          "other": [
+            "Diesen Lauf neu bewerten? Bewertet werden nur aufgehobene Versuche ohne Punktzahl oder solche, deren Prüfungen, Review oder Prüfer sich seither geändert haben. Neue Punktzahlen ersetzen die alten. Das kann Nutzung verbrauchen."
+          ]
         }
       ]
     ],
-    "ui.bench.card": [
+    "ui.bench.action.done": [
       [
-        "card",
+        "kind",
         "select",
         {
-          "pass": ["Höchste Lösungsquote"],
-          "tokens": ["Wenigste Tokens je gelöster Aufgabe"],
-          "other": ["Wenigste Tokens je Lauf"]
+          "stop": ["Wird gestoppt…"],
+          "again": ["Gestartet, siehe alle Läufe."],
+          "other": ["Gestartet, Punkte kommen am Ende."]
         }
+      ]
+    ],
+    "ui.bench.add": ["Zur Bench hinzufügen"],
+    "ui.bench.advice": [
+      [
+        "kind",
+        "select",
+        {
+          "use": [["setup"], " nehmen"],
+          "keep": ["Behalten, was Sie haben: ", ["setup"]],
+          "close": ["Zu knapp für eine Empfehlung"],
+          "alone": ["Noch nichts zu vergleichen"],
+          "other": ["Kein Setup hat eine Aufgabe gelöst"]
+        }
+      ]
+    ],
+    "ui.bench.advice.label": ["Empfehlung"],
+    "ui.bench.advice.running": ["Der Lauf ist noch nicht fertig, das kann sich also ändern."],
+    "ui.bench.advice.why": [
+      [
+        "part",
+        "select",
+        {
+          "use_quality": [
+            "Es ist klar das beste. ",
+            ["measure"],
+            ": ",
+            ["value"],
+            ", das nächstbeste Setup, ",
+            ["other"],
+            ", hat ",
+            ["against"],
+            "."
+          ],
+          "use_cost": [
+            "Es ist etwa so gut wie das beste und klar günstiger. ",
+            ["measure"],
+            ": ",
+            ["value"],
+            ", das nächstgünstigste Setup, ",
+            ["other"],
+            ", hat ",
+            ["against"],
+            "."
+          ],
+          "keep_quality": [
+            "Ihr heutiges Setup ist klar das beste. ",
+            ["measure"],
+            ": ",
+            ["value"],
+            ", das nächstbeste Setup, ",
+            ["other"],
+            ", hat ",
+            ["against"],
+            "."
+          ],
+          "keep_cost": [
+            "Ihr heutiges Setup ist etwa so gut wie das beste und klar günstiger. ",
+            ["measure"],
+            ": ",
+            ["value"],
+            ", das nächstgünstigste Setup, ",
+            ["other"],
+            ", hat ",
+            ["against"],
+            "."
+          ],
+          "close_today": [
+            "Behalten Sie, was Sie haben, ",
+            ["setup"],
+            ": Kein anderes Setup ist klar besser oder günstiger. Die Tabelle zeigt, was eine klare Antwort braucht."
+          ],
+          "alone_none": ["Weniger als zwei Setups haben Versuche, die zählen."],
+          "unsolved_none": [
+            "Behalten Sie, was Sie haben: Diese Aufgaben zeigen keinen Unterschied zwischen den Setups."
+          ],
+          "other": ["Kein Setup ist klar besser oder günstiger. Die Tabelle zeigt, was eine klare Antwort braucht."]
+        }
+      ]
+    ],
+    "ui.bench.all-runs": ["Alle Läufe"],
+    "ui.bench.all-tries": ["Alle Versuche zeigen"],
+    "ui.bench.axis": ["Waagrechte Achse"],
+    "ui.bench.beside": [
+      [
+        "part",
+        "select",
+        { "same": ["Versuch ", ["number"], ", gleiches Setup"], "other": ["Versuch ", ["number"], ", ", ["setup"]] }
       ]
     ],
     "ui.bench.cell": [
@@ -346,28 +450,25 @@
         "part",
         "select",
         {
-          "solved": [["solved"], " von ", ["k"], " gelöst"],
-          "pass": ["pass@", ["k"], " ", ["passAtK"], " · pass^", ["k"], " ", ["passHatK"]],
-          "checks": [["passed"], " von ", ["count"], " Prüfungen bestanden"],
-          "errors": [["count", "plural", { "one": ["#", " Fehler"], "other": ["#", " Fehler"] }]],
-          "missing": [
-            ["count", "plural", { "one": ["#", " Lauf nicht erfasst"], "other": ["#", " Läufe nicht erfasst"] }]
-          ],
-          "incomplete": ["Unvollständig"],
-          "legend": [
-            "Jede Zelle: ein Punkt je Lauf, grün gefüllt gelöst, hohl nicht gelöst, gelb Grenze erreicht, rot Fehler, gestrichelt nicht erfasst. Öffne eine Zelle für ihre Läufe."
-          ],
-          "close": ["Läufe schließen"],
-          "none": ["Kein Lauf in dieser Konfiguration"],
-          "open": ["Läufe von ", ["task"], " in ", ["configuration"]],
-          "help": [
-            "pass@k ist 1, wenn mindestens einer der k Läufe die Aufgabe gelöst hat, pass^k ist 1, wenn jeder Lauf sie gelöst hat. Ein Lauf, der mit einem Fehler endete, zählt in keinem von beiden."
-          ],
-          "other": [["time"], " · ", ["tokens"], " Tokens je Lauf"]
+          "open": [["a"], " von ", ["b"], " Versuchen fertig"],
+          "uncounted": [["a"], " von ", ["b"], " gelöst, andere nicht gezählt"],
+          "other": [["a"], " von ", ["b"], " gelöst"]
         }
       ]
     ],
-    "ui.bench.chart": [["y"], " gegen ", ["x"], " je Konfiguration"],
+    "ui.bench.chart": [["y"], " gegen ", ["x"], " je Setup, mit wahrscheinlichen Bereichen"],
+    "ui.bench.check": [
+      [
+        "part",
+        "select",
+        {
+          "name": ["Prüfung ", ["number"]],
+          "passed": ["Bestanden"],
+          "timeout": ["Zeitlimit erreicht"],
+          "other": ["Fehlgeschlagen, Exit-Code ", ["number"]]
+        }
+      ]
+    ],
     "ui.bench.checks": [
       [
         "count",
@@ -379,42 +480,162 @@
       ]
     ],
     "ui.bench.confirm": ["Hinzufügen"],
-    "ui.bench.contaminated": [
-      ["runs", "plural", { "one": ["#", " verunreinigter Lauf fehlt"], "other": ["#", " verunreinigte Läufe fehlen"] }],
-      " hier: Der Worker kann die Antwort gelesen haben."
+    "ui.bench.cut": [
+      "Nur ein Teil ist zu sehen, weil die Datei zu lang ist. Die ganze Datei liegt in ",
+      ["folder"],
+      "."
     ],
-    "ui.bench.empty": [
-      "Noch keine Bench-Läufe. Dieser Befehl führt eine Suite aus und schreibt jeden Lauf in bench.jsonl im Zustandsordner von CedarLoom:"
+    "ui.bench.empty": ["Noch keine Bench-Läufe. Dieser Befehl startet eine Suite:"],
+    "ui.bench.extra": [
+      [
+        "part",
+        "select",
+        {
+          "no_plugins": ["ohne Plugins"],
+          "no_rules": ["ohne Regeln"],
+          "no_review": ["ohne Review"],
+          "no_recheck": ["ohne Nachprüfung"],
+          "flow": ["Flow ", ["value"]],
+          "review": ["Review von ", ["value"]],
+          "cap": ["höchstens ", ["value"], " Tokens"],
+          "version": ["CedarLoom ", ["value"]],
+          "other": [["value"]]
+        }
+      ]
+    ],
+    "ui.bench.fact": [
+      [
+        "fact",
+        "select",
+        {
+          "start": ["Start"],
+          "end": ["Ende"],
+          "duration": ["Dauer"],
+          "cost": ["Kosten (geschätzt)"],
+          "tasks": ["Aufgaben"],
+          "tries": ["Versuche"],
+          "score": ["Punktzahl"],
+          "checks": ["Bestandene Prüfungen"],
+          "time": ["Zeit"],
+          "tokens": ["Tokens"],
+          "other": ["Geänderte Dateien"]
+        }
+      ]
     ],
     "ui.bench.file": ["Fügt die Aufgabe zu ", ["file"], " hinzu."],
-    "ui.bench.filter": [
-      ["filter", "select", { "suite": ["Suite"], "x": ["Waagrechte Achse"], "other": ["Senkrechte Achse"] }]
+    "ui.bench.grid-note": [
+      "Jede Zelle: die mittlere Punktzahl von 0 bis 1 und die gelösten Versuche. Grün ab 0,75, gelb ab 0,5, darunter rot. Öffnen Sie eine Zelle für ihre Versuche."
     ],
-    "ui.bench.interval": [["low"], " bis ", ["high"]],
-    "ui.bench.legend": ["Konfigurationen"],
+    "ui.bench.group": [
+      [
+        "group",
+        "select",
+        {
+          "quality": ["Qualität"],
+          "reliability": ["Zuverlässigkeit"],
+          "stability": ["Stabilität"],
+          "time": ["Zeit"],
+          "cost": ["Kosten"],
+          "independence": ["Selbstständigkeit"],
+          "other": ["Umfang"]
+        }
+      ]
+    ],
+    "ui.bench.head": [["column", "select", { "measure": ["Messwert"], "other": ["Wie klar"] }]],
+    "ui.bench.kept": [
+      [
+        "kept",
+        "select",
+        {
+          "deleted": ["Die Dateien dieses Versuchs wurden gelöscht, um Platz zu sparen. Die Messwerte bleiben."],
+          "never": ["Zu diesem Versuch wurden keine Dateien aufgehoben."],
+          "other": ["Hier ist nichts: Dieser Versuch hat nichts hinterlassen."]
+        }
+      ]
+    ],
+    "ui.bench.legend": ["Setups"],
+    "ui.bench.mark": [["mark", "select", { "today": ["Heute"], "recommended": ["Empfohlen"], "other": ["Bestes"] }]],
+    "ui.bench.measure": [
+      [
+        "key",
+        "select",
+        {
+          "solved": ["Gelöste Versuche"],
+          "score": ["Punktzahl"],
+          "checksPassed": ["Bestandene Prüfungen"],
+          "olderBroken": ["Kaputte ältere Tests"],
+          "blocking": ["Blockierende Befunde"],
+          "important": ["Wichtige Befunde"],
+          "minor": ["Kleine Befunde"],
+          "solvedEveryTry": ["In jedem Versuch gelöste Aufgaben"],
+          "crashed": ["Abgestürzte Versuche"],
+          "timedOut": ["Versuche über dem Zeitlimit"],
+          "capped": ["Versuche über dem Token-Limit"],
+          "scoreSpread": ["Streuung der Punktzahl"],
+          "timeSpread": ["Streuung der Zeit"],
+          "costSpread": ["Streuung der Kosten"],
+          "time": ["Zeit je Versuch"],
+          "working": ["Arbeitszeit"],
+          "waiting": ["Wartezeit"],
+          "medianTime": ["Mittlere Zeit (Median)"],
+          "slowestTenth": ["Langsamstes Zehntel"],
+          "tokensPerSolved": ["Tokens je gelöstem Versuch"],
+          "usdPerSolved": ["Kosten je gelöstem Versuch"],
+          "questions": ["Gestellte Fragen"],
+          "fixRounds": ["Korrekturrunden"],
+          "repeats": ["Wiederholte Tool-Aufrufe"],
+          "refused": ["Abgelehnte Befehle"],
+          "files": ["Geänderte Dateien"],
+          "lines": ["Geänderte Zeilen"],
+          "added": ["Neue Zeilen"],
+          "removed": ["Entfernte Zeilen"],
+          "other": [["key"]]
+        }
+      ]
+    ],
+    "ui.bench.more": [
+      [
+        "part",
+        "select",
+        {
+          "none": ["Kein einzelnes bestes"],
+          "unknown": ["Mehr Versuche allein entscheiden es nicht"],
+          "priced": [
+            "Mindestens ",
+            ["tries", "plural", { "one": ["#", " Versuch"], "other": ["#", " Versuche"] }],
+            " mehr, ",
+            ["cost"],
+            ", ",
+            ["time"]
+          ],
+          "other": [
+            "Mindestens ",
+            ["tries", "plural", { "one": ["#", " Versuch"], "other": ["#", " Versuche"] }],
+            " mehr, ",
+            ["time"],
+            ", Kosten unbekannt"
+          ]
+        }
+      ]
+    ],
     "ui.bench.name-rule": [
       "Ein Suite-Name beginnt mit einem Buchstaben oder einer Ziffer und enthält nur Buchstaben, Ziffern, - und _, höchstens 64."
     ],
     "ui.bench.new-name": ["Name der neuen Suite"],
     "ui.bench.new-suite": ["Neue Suite"],
-    "ui.bench.progress": [
-      "Der letzte Lauf dieser Suite, gestartet ",
-      ["started"],
-      ", hat ",
-      ["recorded"],
-      " von ",
-      ["planned"],
-      " geplanten Läufen aufgezeichnet. ",
+    "ui.bench.no-findings": [
       [
-        "status",
+        "read",
         "select",
-        {
-          "running": ["Er läuft noch."],
-          "stopped": ["Er wurde beendet: ", ["error"]],
-          "other": ["Ob er noch läuft, ist unbekannt: kein Zustand nennt ihn."]
-        }
+        { "yes": ["Das Review hat nichts gefunden."], "other": ["Kein Review hat diesen Versuch gelesen."] }
       ]
     ],
+    "ui.bench.no-try": ["Noch kein Versuch ist fertig."],
+    "ui.bench.not-scored": ["nicht bewertet"],
+    "ui.bench.of": [["part"], " von ", ["whole"]],
+    "ui.bench.open-cell": [["task"], " mit ", ["setup"], ": ", ["score"], ", ", ["solved"]],
+    "ui.bench.path": ["Wo Sie sind"],
+    "ui.bench.picked": ["Nur die Versuche von ", ["task"], " mit ", ["setup"], "."],
     "ui.bench.promote.about": [
       "Je Risikoklasse der zurückgehaltenen Läufe der Suite: die Lösungsrate jeder Konfiguration mit ihrem 95-%-Intervall sowie Tokens und Minuten je gelöster Aufgabe. Gewählt wird die günstigste Konfiguration, die so gut ist wie die beste: bei mindestens 6 gemeinsamen Aufgaben reichen das 95-%-Intervall ihrer Differenz und ihr Mittelwert abzüglich 3 durch die Aufgabenzahl jeweils höchstens ",
       ["margin"],
@@ -506,7 +727,13 @@
       [
         "risk",
         "select",
-        { "routine": ["Routine"], "elevated": ["Erhöht"], "critical": ["Kritisch"], "other": ["Ohne Risikoklasse"] }
+        {
+          "low": ["Niedrig"],
+          "medium": ["Mittel"],
+          "high": ["Hoch"],
+          "critical": ["Kritisch"],
+          "other": ["Ohne Risikoklasse"]
+        }
       ]
     ],
     "ui.bench.promote.solved": [
@@ -523,6 +750,7 @@
         { "best": ["Beste"], "worse": ["Schlechter"], "undecided": ["Offen"], "other": ["Gleich gut"] }
       ]
     ],
+    "ui.bench.range": [["low"], " bis ", ["high"]],
     "ui.bench.reason": ["Warum sie in Frage kommt: ", ["reason"], "."],
     "ui.bench.result": [
       [
@@ -531,13 +759,16 @@
         {
           "solved": ["Gelöst"],
           "unsolved": ["Nicht gelöst"],
-          "capped": ["Token-Grenze erreicht"],
-          "timed_out": ["Zeitgrenze erreicht"],
-          "error": ["Fehler"],
-          "other": ["Nicht erfasst"]
+          "capped": ["Token-Limit erreicht"],
+          "timed_out": ["Zeitlimit erreicht"],
+          "crashed": ["Abgestürzt"],
+          "limit": ["Nutzungslimit oder abgemeldet"],
+          "other": ["Bench-Fehler"]
         }
       ]
     ],
+    "ui.bench.run-in": ["Repository: ", ["repo"], ". Lauf ", ["run"], "."],
+    "ui.bench.run-name": [["bench"], ", ", ["started"]],
     "ui.bench.run.about": ["Führt cedarloom bench run im Klon des Repositorys aus."],
     "ui.bench.run.all-tasks": ["Jede Aufgabe des Dev-Splits"],
     "ui.bench.run.configs": ["Auszuführende Konfigurationen"],
@@ -620,7 +851,7 @@
       ["source", "select", { "suite": ["Die der Suite"], "grade": ["Eine Stufe je Agent"], "other": ["Hier gewählt"] }]
     ],
     "ui.bench.run.start": ["Lauf starten"],
-    "ui.bench.run.started": ["Der Bench-Lauf wurde gestartet. Seine Läufe erscheinen unten, sobald jeder endet."],
+    "ui.bench.run.started": ["Der Bench-Lauf ist gestartet. Er erscheint in der Liste oben."],
     "ui.bench.run.stopped": [
       "Der letzte Lauf der Suite ",
       ["suite"],
@@ -647,21 +878,23 @@
         "section",
         "select",
         {
-          "compare": ["Günstigste Konfiguration, so gut wie die beste"],
+          "runs": ["Läufe"],
+          "setups": ["Die Setups im Vergleich"],
+          "chart": ["Punktzahl gegen Kosten, Tokens oder Zeit"],
+          "spend": ["Kosten je Modell"],
           "run": ["Bench-Lauf starten"],
-          "picks": ["Empfehlungen"],
-          "chart": ["Kosten gegen Qualität"],
-          "matrix": ["Aufgaben je Konfiguration"],
-          "other": ["Summen je Konfiguration"]
+          "other": ["Günstigste Konfiguration, so gut wie die beste"]
         }
       ]
     ],
+    "ui.bench.severity": [
+      ["severity", "select", { "blocking": ["Blockierend"], "important": ["Wichtig"], "other": ["Klein"] }]
+    ],
+    "ui.bench.state": [["state", "select", { "running": ["Läuft"], "done": ["Fertig"], "other": ["Gestoppt"] }]],
     "ui.bench.suite": ["Suite"],
-    "ui.bench.summary": [
-      ["tokens"],
-      " Tokens in ",
-      ["runs", "plural", { "one": ["#", " erledigten Lauf"], "other": ["#", " erledigten Läufen"] }],
-      " dieser Suite."
+    "ui.bench.tab": [["tab", "select", { "tasks": ["Aufgaben"], "tries": ["Versuche"], "other": ["Setups"] }]],
+    "ui.bench.table-note": [
+      "Unter jedem Wert: sein wahrscheinlicher Bereich, ab zwei Aufgaben. Ein Setup, das nichts gelöst hat, wird nie als bestes markiert."
     ],
     "ui.bench.tags": [
       "Art: ",
@@ -670,40 +903,55 @@
       ["size", "select", { "none": ["keine"], "other": [["size"]] }],
       "."
     ],
+    "ui.bench.try": ["Versuch ", ["number"]],
+    "ui.bench.try-tab": [
+      [
+        "tab",
+        "select",
+        {
+          "checks": ["Prüfungen"],
+          "findings": ["Befunde"],
+          "changes": ["Änderungen"],
+          "measures": ["Messwerte"],
+          "output": ["Ausgabe der Prüfungen"],
+          "other": ["Log"]
+        }
+      ]
+    ],
+    "ui.bench.uncounted": ["Nicht gezählt"],
     "ui.bench.unranked": [
       "Das Aufgabenprotokoll des Watchers enthält keinen Merge dieser Aufgabe, daher hat sie weder Versuche noch Bewertung."
     ],
-    "ui.bench.unseparated": [
+    "ui.bench.verdict": [
+      ["verdict", "select", { "clear": ["Klar"], "close": ["Zu knapp"], "other": ["Kein Vergleich"] }]
+    ],
+    "ui.bench.why": [
       [
-        "part",
+        "by",
         "select",
         {
-          "title": ["Nicht trennbar"],
-          "few": [["first"], " und ", ["second"], " teilen weniger als zwei Aufgaben, zu wenige, um sie zu trennen."],
-          "other": [
-            ["first"],
-            " weicht auf den Aufgaben, die beide liefen, um ",
-            ["difference"],
-            " von ",
-            ["second"],
-            " ab, und das 95-%-Intervall dieser Differenz, ",
-            ["interval"],
-            ", liegt nicht über 0."
-          ]
+          "error": ["Er endete mit einem Fehler: ", ["reason"]],
+          "none": ["Noch nicht bewertet."],
+          "checks": ["Punktzahl 0, weil er die Aufgabe nicht gelöst hat."],
+          "owner": ["Diese Punktzahl haben Sie vergeben. ", ["reason"]],
+          "other": ["Der Prüfer sagt: ", ["reason"]]
         }
       ]
     ],
-    "ui.bench.value": [
+    "ui.bench.why-uncounted": [
       [
-        "card",
+        "uncounted",
         "select",
         {
-          "pass": ["Lösungsquote ", ["rate"], ", 95-%-Intervall ", ["interval"]],
-          "tokens": [["tokens"], " je gelöster Aufgabe"],
-          "other": [["tokens"], " je Lauf"]
+          "limit": ["Nicht gezählt: Sein Agent war am Nutzungslimit oder abgemeldet."],
+          "contaminated": ["Nicht gezählt: Der Worker kann die Antwort gelesen haben."],
+          "other": ["Nicht gezählt: Der Bench selbst ist fehlgeschlagen."]
         }
-      ]
+      ],
+      " ",
+      ["error"]
     ],
+    "ui.bench.with": ["Mit einem anderen Lauf vergleichen"],
     "ui.board.blocked-by": ["Blockiert durch ", ["blocker"]],
     "ui.board.done-more": [
       [
@@ -829,7 +1077,13 @@
       [
         "risk",
         "select",
-        { "routine": ["Routine"], "elevated": ["Erhöht"], "critical": ["Kritisch"], "other": ["Jedes Risiko"] }
+        {
+          "low": ["Niedrig"],
+          "medium": ["Mittel"],
+          "high": ["Hoch"],
+          "critical": ["Kritisch"],
+          "other": ["Jedes Risiko"]
+        }
       ]
     ],
     "ui.choices.since": [
@@ -896,6 +1150,7 @@
           "outcome": ["Ergebnis"],
           "score": ["Punkte"],
           "to_merge": ["Zeit bis zum Merge"],
+          "round": ["Runde"],
           "rounds": ["Runden"],
           "tokens": ["Tokens"],
           "phase": ["Phase"],
@@ -923,20 +1178,12 @@
           "build": ["Bau"],
           "follow_up": ["Nacharbeit"],
           "conflict": ["Konflikt"],
-          "variant": ["Variante"],
           "version": ["CedarLoom-Version"],
-          "pass_at_k": ["pass@k"],
-          "pass_hat_k": ["pass^k"],
-          "per_solved": ["Tokens je gelöster Aufgabe"],
-          "per_run": ["Tokens je Lauf"],
-          "wall": ["Laufzeit je Lauf"],
           "runs": ["Läufe"],
           "scope": ["Bereich"],
           "workers": ["Worker"],
           "open_pulls": ["Offene Pull Requests"],
           "held": ["Zurückgehaltene Starts"],
-          "solve_rate": ["Lösungsquote"],
-          "interval": ["95-%-Intervall"],
           "scorer": ["Bewerter"],
           "graded": ["Bewertet"],
           "passed": ["Bestanden"],
@@ -1003,10 +1250,15 @@
           "clone": ["Clone"],
           "created_by": ["Erstellt von"],
           "active": ["Aktive Zeit"],
-          "configuration": ["Konfiguration"],
           "judge": ["Bewertungsmodell"],
           "shared_tasks": ["Von beiden bewertete Aufgaben"],
           "agreement": ["Stimmt mit Ihnen überein"],
+          "bench": ["Bench"],
+          "setup": ["Setup"],
+          "setups": ["Setups"],
+          "solved": ["Gelöst"],
+          "try": ["Versuch"],
+          "tries": ["Versuche"],
           "other": [["column"]]
         }
       ]
@@ -1322,6 +1574,10 @@
         }
       ]
     ],
+    "ui.display.about": [
+      "Wie die App in diesem Browser aussieht. Eine Änderung zeigt sich sofort und bleibt in diesem Browser."
+    ],
+    "ui.display.theme": ["Design"],
     "ui.doctor.plugin": [
       "CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigravity, OpenCode und Copilot CLI:"
     ],
@@ -1786,6 +2042,7 @@
     "ui.flows.edit.instruction-inline": ["Direkt"],
     "ui.flows.edit.instruction-mode": ["Woher die Anweisung kommt"],
     "ui.flows.edit.kind": ["Art"],
+    "ui.flows.edit.loop": ["Review-Runden"],
     "ui.flows.edit.merge-from": ["Führt die Ergebnisse zusammen von"],
     "ui.flows.edit.model": ["Modell"],
     "ui.flows.edit.model-role": ["Modellrolle"],
@@ -1978,11 +2235,7 @@
       [
         "cap",
         "select",
-        {
-          "auto": [["used"], " von einer automatischen Grenze"],
-          "none": [["used"], ", ohne Grenze"],
-          "other": [["used"], " von ", ["cap"]]
-        }
+        { "auto": [["used"], " von einer automatischen Grenze"], "other": [["used"], " von ", ["cap"]] }
       ]
     ],
     "ui.health.checks": [
@@ -2142,7 +2395,6 @@
     ],
     "ui.home.trend": ["Pro Tag der letzten ", ["days"], ": ", ["counts"]],
     "ui.inbox.all": ["Alles"],
-    "ui.inbox.close": ["Eingang schließen"],
     "ui.inbox.group": [
       [
         "group",
@@ -2168,7 +2420,6 @@
         }
       ]
     ],
-    "ui.inbox.open": ["Eingang öffnen"],
     "ui.inbox.owner": [["owner"], " auf GitHub"],
     "ui.inbox.proposals": [
       ["count", "plural", { "one": ["#", " Vorschlag wartet"], "other": ["#", " Vorschläge warten"] }]
@@ -2218,7 +2469,37 @@
         }
       ]
     ],
-    "ui.kaizen.chart": ["Bestehensquote von ", ["scorer"], " je Tag"],
+    "ui.kaizen.ask": [
+      [
+        "kind",
+        "select",
+        {
+          "score": [["count", "plural", { "one": ["#", " Aufgabe bewerten"], "other": ["#", " Aufgaben bewerten"] }]],
+          "other": ["Ursachen in ", ["repo"], " finden"]
+        }
+      ],
+      "? Das braucht etwa ",
+      ["tokens"],
+      " Eingabe-Tokens; Ausgabe-Tokens sind nicht eingerechnet."
+    ],
+    "ui.kaizen.card": [
+      [
+        "card",
+        "select",
+        {
+          "score": ["Abgeschlossene Aufgaben bewerten"],
+          "own": ["Selbst bewerten"],
+          "causes": ["Ursachen finden"],
+          "decide": ["Über Vorschläge entscheiden"],
+          "other": [["card"]]
+        }
+      ]
+    ],
+    "ui.kaizen.chart": ["Bestandene und nicht bestandene Prüfungen von ", ["scorer"], " je Tag"],
+    "ui.kaizen.confirm": ["Starten"],
+    "ui.kaizen.cost": [
+      ["paid", "select", { "yes": ["Etwa ", ["tokens"], " Eingabe-Tokens"], "other": ["Kostenlos: kein Modell läuft"] }]
+    ],
     "ui.kaizen.dated": [
       [
         "status",
@@ -2275,20 +2556,53 @@
       ]
     ],
     "ui.kaizen.local": ["lokale Sitzung"],
+    "ui.kaizen.no-failures": ["Kein Projekt hat in diesem Zeitraum einen Fehlschlag."],
+    "ui.kaizen.pick": [["task"], " auswählen"],
+    "ui.kaizen.progress": [
+      ["done"],
+      " von ",
+      ["total", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }],
+      " fertig"
+    ],
+    "ui.kaizen.project": ["Projekt"],
+    "ui.kaizen.project-new": [["repo"], " (", ["count"], " neu)"],
+    "ui.kaizen.proposals": ["Vorschläge anzeigen"],
+    "ui.kaizen.result": [["result", "select", { "passed": ["Bestanden"], "other": ["Nicht bestanden"] }]],
+    "ui.kaizen.scored": [
+      [
+        "graded",
+        "plural",
+        {
+          "0": ["nicht bewertet"],
+          "one": [["passed"], " von ", "#", " Prüfung bestanden"],
+          "other": [["passed"], " von ", "#", " Prüfungen bestanden"]
+        }
+      ]
+    ],
     "ui.kaizen.section": [
       [
         "section",
         "select",
         {
           "tokens": ["Tokens für Tuning und Bewertung"],
-          "rates": ["Bestehensquote je Tag nach Bewerter"],
+          "rates": ["Bestandene und nicht bestandene Prüfungen je Tag nach Bewerter"],
           "failed": ["Nicht bestandene Läufe"],
           "causes": ["Gereihte Ursachen"],
           "mishaps": ["Ursachen nach Seen-Zeilen"],
           "proposals": ["Vorschläge"],
-          "unscored": ["Unbewertete Aufgaben"],
+          "actions": ["Was Sie tun können"],
           "judges": ["Wie oft jedes Bewertungsmodell mit Ihnen übereinstimmt"],
           "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.kaizen.start": [
+      [
+        "kind",
+        "select",
+        {
+          "score": [["count", "plural", { "one": ["#", " Aufgabe bewerten"], "other": ["#", " Aufgaben bewerten"] }]],
+          "other": ["Ursachen finden"]
         }
       ]
     ],
@@ -2306,6 +2620,52 @@
         }
       ]
     ],
+    "ui.kaizen.step": [
+      [
+        "step",
+        "select",
+        {
+          "read": ["Fehlschläge von ", ["repo"], " werden gelesen"],
+          "group": [
+            [
+              "failures",
+              "plural",
+              {
+                "one": ["#", " Fehlschlag von ", ["repo"], " wird nach Ursache gruppiert"],
+                "other": ["#", " Fehlschläge von ", ["repo"], " werden nach Ursache gruppiert"]
+              }
+            ]
+          ],
+          "other": [
+            ["repo"],
+            ": ",
+            [
+              "causes",
+              "plural",
+              {
+                "0": ["keine Ursache gefunden"],
+                "one": ["#", " Ursache gefunden"],
+                "other": ["#", " Ursachen gefunden"]
+              }
+            ],
+            ", ",
+            [
+              "proposals",
+              "plural",
+              { "0": ["kein neuer Vorschlag"], "one": ["#", " neuer Vorschlag"], "other": ["#", " neue Vorschläge"] }
+            ]
+          ]
+        }
+      ]
+    ],
+    "ui.kaizen.stop": ["Stoppen"],
+    "ui.kaizen.stopped": [
+      [
+        "kind",
+        "select",
+        { "score": ["Gestoppt. Eine Aufgabe, die vorher fertig war, behält ihre Bewertungen."], "other": ["Gestoppt."] }
+      ]
+    ],
     "ui.kaizen.tab": [
       [
         "tab",
@@ -2320,6 +2680,7 @@
         }
       ]
     ],
+    "ui.kaizen.tasks": [["card", "select", { "score": ["Aufgaben auswählen"], "other": ["Aufgaben anzeigen"] }]],
     "ui.kaizen.tile": [
       [
         "tile",
@@ -2351,6 +2712,59 @@
       ")"
     ],
     "ui.kaizen.too-few": ["zu wenige für eine Aussage"],
+    "ui.kaizen.waiting": [
+      [
+        "card",
+        "select",
+        {
+          "score": [
+            [
+              "count",
+              "plural",
+              {
+                "0": ["Keine Aufgabe der letzten 7 Tage wartet auf eine Bewertung."],
+                "one": ["#", " Aufgabe der letzten 7 Tage wartet auf eine Bewertung."],
+                "other": ["#", " Aufgaben der letzten 7 Tage warten auf eine Bewertung."]
+              }
+            ]
+          ],
+          "own": [
+            [
+              "count",
+              "plural",
+              {
+                "0": ["Keine in diesem Zeitraum abgeschlossene Aufgabe wartet auf Ihre Bewertung."],
+                "one": ["#", " in diesem Zeitraum abgeschlossene Aufgabe haben Sie nicht bewertet."],
+                "other": ["#", " in diesem Zeitraum abgeschlossene Aufgaben haben Sie nicht bewertet."]
+              }
+            ]
+          ],
+          "causes": [
+            [
+              "count",
+              "plural",
+              {
+                "0": ["Kein neuer Fehlschlag in diesem Zeitraum seit der letzten Suche."],
+                "one": ["#", " neuer Fehlschlag in diesem Zeitraum seit der letzten Suche."],
+                "other": ["#", " neue Fehlschläge in diesem Zeitraum seit der letzten Suche."]
+              }
+            ]
+          ],
+          "decide": [
+            [
+              "count",
+              "plural",
+              {
+                "0": ["Kein Vorschlag wartet auf Sie."],
+                "one": ["#", " Vorschlag wartet auf Sie."],
+                "other": ["#", " Vorschläge warten auf Sie."]
+              }
+            ]
+          ],
+          "other": [["count"]]
+        }
+      ]
+    ],
     "ui.kept": ["Aus der letzten Abfrage, ", ["ago"], "."],
     "ui.kept.failed": [
       "Die neueste Abfrage ist fehlgeschlagen: ",
@@ -2592,6 +3006,7 @@
     ],
     "ui.palette.back": ["Zurück zu den Befehlen"],
     "ui.palette.close": ["Befehlspalette schließen"],
+    "ui.palette.command": [["command", "select", { "poll": ["Jetzt abfragen"], "other": [["command"]] }]],
     "ui.palette.empty": ["Keine passenden Befehle."],
     "ui.palette.feature": [
       ["on", "select", { "true": [["feature"], " einschalten"], "other": [["feature"], " ausschalten"] }]
@@ -2789,6 +3204,7 @@
     "ui.priority": [
       ["priority", "select", { "high": ["Hoch"], "normal": ["Normal"], "low": ["Niedrig"], "other": [["priority"]] }]
     ],
+    "ui.project.automatic": ["Automatisch"],
     "ui.project.back": ["Alle Projekte"],
     "ui.project.change": [["name", "select", { "none": ["Ändern"], "other": [["name"], " ändern"] }]],
     "ui.project.copy": [
@@ -3130,10 +3546,7 @@
           "steps": ["Liest Ihre Schritte von GitHub"],
           "checks": ["Liest die Prüfungen von cedarloom doctor"],
           "repos": ["Liest die beobachteten Repositorys aus cedarloom watch list"],
-          "owner": ["Sucht auf GitHub Pull Requests mit dem Label needs-owner"],
-          "status": ["Liest den Status des Watchers von GitHub"],
           "logs": ["Liest die letzten Logzeilen des Watchers"],
-          "list": ["Liest die Worker des Watchers"],
           "other": [["reads"]]
         }
       ]
@@ -3240,6 +3653,25 @@
     "ui.resources.used": ["Belegter Speicher des Rechners"],
     "ui.resources.vm": ["VM mit ", ["amount"]],
     "ui.resources.watcher": ["Supervisor ", ["supervisor"], ", Lauf ", ["run"], ", seine Kindprozesse ", ["children"]],
+    "ui.risk.means": [
+      [
+        "risk",
+        "select",
+        {
+          "low": ["Nichts läuft anders, in einer Minute rückgängig gemacht. Beispiel: Doku, Kommentare, ein Test."],
+          "medium": [
+            "Das Verhalten eines Teils ändert sich, leicht rückgängig zu machen. Beispiel: eine Korrektur in einer Ansicht."
+          ],
+          "high": [
+            "Kann den Build, das Release oder einen anderen Teil stören oder ändert gemeinsames Verhalten oder eine Abhängigkeit. Beispiel: ein gemeinsames Modul."
+          ],
+          "critical": [
+            "Kann Menschen, Sicherheit, Daten oder Geld schaden oder lässt sich nicht rückgängig machen. Beispiel: der Guard, eine Migration."
+          ],
+          "other": []
+        }
+      ]
+    ],
     "ui.room": [
       ["working"],
       " arbeiten, Platz für ",
@@ -3327,27 +3759,6 @@
       " (Ausgabe-Tokens werden nicht mitgezählt)."
     ],
     "ui.score.job": [["job"], ": ", ["scorers"], " (", ["tokens"], " Tokens)"],
-    "ui.score.many.all": ["Alle ", ["count"], " angezeigten bewerten (etwa ", ["tokens"], " Eingabe-Tokens)"],
-    "ui.score.many.intro": [
-      [
-        "count",
-        "plural",
-        {
-          "one": ["#", " abgeschlossene Aufgabe hat keine Bewertung."],
-          "other": ["#", " abgeschlossene Aufgaben haben keine Bewertung."]
-        }
-      ]
-    ],
-    "ui.score.many.none": ["Jede abgeschlossene Aufgabe in diesem Filter hat eine Bewertung."],
-    "ui.score.many.pick": [["task"], " auswählen"],
-    "ui.score.many.picked": ["Ausgewählte bewerten (", ["count"], ", etwa ", ["tokens"], " Eingabe-Tokens)"],
-    "ui.score.many.state": [
-      [
-        "state",
-        "select",
-        { "scoring": ["Wird bewertet…"], "scored": ["Bewertet"], "failed": ["Nicht bewertet"], "other": [["state"]] }
-      ]
-    ],
     "ui.score.open": ["Bewerten"],
     "ui.score.session": ["Sitzung"],
     "ui.score.unreadable": ["Nicht bewertbar, weil das Transkript nicht lesbar ist: ", ["jobs"]],
@@ -3571,34 +3982,10 @@
         }
       ]
     ],
-    "ui.settings.tab": [
-      [
-        "tab",
-        "select",
-        {
-          "settings": ["Alle Einstellungen"],
-          "features": ["Features"],
-          "agents": ["Agenten"],
-          "config": ["Konfiguration"],
-          "shortcuts": ["Kurzwege"],
-          "extensions": ["Erweiterungen"],
-          "other": [["tab"]]
-        }
-      ]
-    ],
+    "ui.settings.triggers-link": ["Auslöser auf der Seite „Auslöser“ bearbeiten"],
     "ui.settings.unavailable": [
       "Die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository: Wählen Sie eines mit Klon."
     ],
-    "ui.shortcuts.command": [["command", "select", { "poll": ["Jetzt abfragen"], "other": [["command"]] }]],
-    "ui.shortcuts.list": ["Worker, Koordinatoren und geplante Läufe"],
-    "ui.shortcuts.local": ["Die Schaltflächen auf dieser Seite ändern nur den Watcher auf diesem Rechner."],
-    "ui.shortcuts.logs": ["Letzte Protokollzeilen"],
-    "ui.shortcuts.needs-owner": ["Offene Pull Requests mit dem Label needs-owner"],
-    "ui.shortcuts.none": ["Keine."],
-    "ui.shortcuts.open-report": ["Nutzungsbericht öffnen"],
-    "ui.shortcuts.report": ["Nutzungsbericht"],
-    "ui.shortcuts.repos": ["Beobachtete Repositorys"],
-    "ui.shortcuts.watcher": ["Watcher"],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
     "ui.sidebar.link": [
       [
@@ -3799,6 +4186,7 @@
           "trends": ["Verlauf je Woche"],
           "phases": ["Zeit je Phase"],
           "owner": ["Ihre Zeit, getrennt von der Zeit der Agenten"],
+          "rounds": ["Runden der Review-Schleife"],
           "steps": ["Schritte ihrer Läufe"],
           "verdicts": ["Urteile der Reviews"],
           "findings": ["Review-Befunde"],
@@ -3901,8 +4289,8 @@
           "many_fix_rounds": ["3 oder mehr Korrekturrunden"],
           "waited_for_you": ["Hat auf Sie gewartet"],
           "reverted": ["Später zurückgenommen"],
-          "routine": ["Routine"],
-          "elevated": ["Erhöht"],
+          "medium": ["Medium"],
+          "high": ["Erhöht"],
           "critical": ["Kritisch"],
           "other": [["value"]]
         }
@@ -3922,7 +4310,12 @@
           "other": ["#", " Einträge warten auf Sie"]
         }
       ],
-      ["complete", "select", { "true": [], "other": [" in den bisherigen Abfragen; Home fragt den Rest ab"] }]
+      [
+        "problems",
+        "plural",
+        { "0": [], "one": [", davon ", "#", " Problem"], "other": [", davon ", "#", " Probleme"] }
+      ],
+      ["complete", "select", { "true": [], "other": [" in den bisherigen Abfragen; der Eingang fragt den Rest ab"] }]
     ],
     "ui.top.free": [
       ["name"],
@@ -4447,6 +4840,12 @@
           "groups": ["Kosten je Gruppe"],
           "plugins": ["Plugins"],
           "settings": ["Einstellungen"],
+          "all": ["Alle Einstellungen"],
+          "features": ["Features"],
+          "agents": ["Agenten"],
+          "config": ["Konfiguration"],
+          "extensions": ["Erweiterungen"],
+          "display": ["Anzeige"],
           "other": [["view"]]
         }
       ]

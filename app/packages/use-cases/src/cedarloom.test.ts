@@ -26,7 +26,6 @@ import {
 } from './machine.ts';
 import {
   capTask,
-  needsOwner,
   ownerSteps,
   projectStates,
   holdIssue,
@@ -37,7 +36,6 @@ import {
   watcherCommand,
   watcherOverview,
   watcherRuns,
-  watcherState,
 } from './watcher-control.ts';
 import { flowList } from './flows.ts';
 import { flow, report } from './reports.ts';
@@ -77,9 +75,6 @@ const fake = (answers: Record<string, Executed | null>) => {
   };
   return { exec, ran };
 };
-
-const NEEDS_OWNER =
-  'gh search prs --label needs-owner --state open --owner acme --owner beta --json repository,number,title,url --limit 100';
 
 const agents = () => agentSetup(fake({ 'cedarloom config show --json': printed(recorded('config-show.json')) }).exec);
 
@@ -126,8 +121,9 @@ describe('the agent setup of cedarloom config show', () => {
     const read = await agentSetup(exec);
     const build = read.ok ? read.value.inEffect.filter(({ role }) => role === 'build') : [];
     expect(build.map(({ risk, models }) => [risk, models[0]?.grade, models[0]?.effortTo])).toEqual([
-      ['routine', 'standard', 'high'],
-      ['elevated', 'standard', 'high'],
+      ['low', 'standard', 'high'],
+      ['medium', 'standard', 'high'],
+      ['high', 'standard', 'high'],
       ['critical', null, null],
     ]);
     expect(read.ok && read.value.fableFallback).toBeNull();
@@ -136,7 +132,7 @@ describe('the agent setup of cedarloom config show', () => {
 
 // A user config whose build the editor cannot show in full: a candidate for one issue size, and an effort range.
 const BUILD = {
-  routine: { grade: 'standard', effort: ['medium', 'high'] },
+  medium: { grade: 'standard', effort: ['medium', 'high'] },
   critical: [
     { agent: 'claude', model: 'opus', effort: 'high' },
     { agent: 'claude', model: 'sonnet', effort: 'high', size: 'S', bench: 'run 12' },
@@ -151,7 +147,7 @@ const write = async (role: ModelRole, value: JsonValue) => {
     'cedarloom config show --json': printed(recorded('config-show.json')),
     [set]: printed('written\n'),
   });
-  const saved = await settingSet(exec, userConfig, { path: ['models', role], scope: 'user', value });
+  const saved = await settingSet(exec, userConfig, {}, { path: ['models', role], scope: 'user', value });
   expect(saved.ok).toBe(true);
   return ran.filter((line) => line.startsWith('cedarloom config set '));
 };
@@ -172,20 +168,21 @@ describe('a model role write through the settings', () => {
     const classes = valueOf('verify', {
       form: 'classes',
       classes: {
-        routine: { form: 'grade', grade: 'fast', effort: null },
-        elevated: { form: 'unset' },
+        low: { form: 'grade', grade: 'fast', effort: null },
+        medium: { form: 'grade', grade: 'fast', effort: null },
+        high: { form: 'unset' },
         critical: { form: 'models', candidates: [{ agent: 'antigravity', model: 'gemini-4-neon-high', effort: null }] },
       },
     });
     expect(await write('verify', classes)).toEqual([
-      `${SET} models.verify {"routine":"fast","critical":[{"agent":"antigravity","model":"gemini-4-neon-high"}]}`,
+      `${SET} models.verify {"low":"fast","medium":"fast","critical":[{"agent":"antigravity","model":"gemini-4-neon-high"}]}`,
     ]);
     expect(await write('light', null)).toEqual([`${SET} models.light null`]);
   });
 
   it('offers no form for a value it cannot show, and a save of another role leaves that value alone', async () => {
     expect(choiceOf('build', BUILD)).toBeNull();
-    const classes = { routine: 'fast', critical: { grade: 'frontier', effort: 'max' } };
+    const classes = { medium: 'fast', critical: { grade: 'frontier', effort: 'max' } };
     const shown = choiceOf('verify', classes);
     expect(shown === null ? null : valueOf('verify', shown)).toEqual(classes);
     const review = choiceOf('review', REVIEW);
@@ -208,7 +205,12 @@ describe('the cedarloom reads', () => {
   });
 
   it('gives the steps of a todo that exits 1 after a warning, with a warning', async () => {
-    const { exec } = fake({ 'cedarloom todo --json': printed(recorded('todo.json'), 1) });
+    const { exec } = fake({
+      'cedarloom todo --json': {
+        ...printed(recorded('todo.json'), 1),
+        stderr: 'warning: acme/site: only the newest 200 open pull requests are read\n',
+      },
+    });
     const steps = await ownerSteps(exec);
     expect(
       steps.ok && steps.value.steps.map((step) => [step.target, 'page' in step ? step.page : step.command[0]]),
@@ -217,7 +219,15 @@ describe('the cedarloom reads', () => {
       ['acme/docs#7', 'https://github.com/acme/docs/pull/7'],
     ]);
     expect(steps.ok && steps.value.findings).toEqual([
-      { code: 'command.partial', severity: 'warning', params: { command: 'cedarloom todo --json', exitCode: 1 } },
+      {
+        code: 'command.partial',
+        severity: 'warning',
+        params: {
+          command: 'cedarloom todo --json',
+          exitCode: 1,
+          message: 'warning: acme/site: only the newest 200 open pull requests are read',
+        },
+      },
     ]);
   });
 });
@@ -236,46 +246,11 @@ describe('the watcher reads', () => {
           {
             code: 'command.partial',
             severity: 'warning',
-            params: { command: 'cedarloom watch list --json', exitCode: 1 },
+            params: { command: 'cedarloom watch list --json', exitCode: 1, message: null },
           },
         ],
       },
     });
-  });
-
-  it('gives each watcher text on its own', async () => {
-    const { exec } = fake({
-      'cedarloom status': printed('watcher: running, process 4\n'),
-      'cedarloom logs -n 20': printed('no watcher log yet: /state/watcher.log\n'),
-      'cedarloom list': printed('no workers\n'),
-    });
-    expect(await watcherState(exec, 'status')).toEqual({
-      ok: true,
-      value: { output: 'watcher: running, process 4\n' },
-    });
-    expect(await watcherState(exec, 'logs')).toEqual({
-      ok: true,
-      value: { output: 'no watcher log yet: /state/watcher.log\n' },
-    });
-    expect(await watcherState(exec, 'list')).toEqual({ ok: true, value: { output: 'no workers\n' } });
-  });
-});
-
-describe('the watcher status that warned', () => {
-  it('watcher status warned: its lines with exit code 1 show with the warning; without lines, or with an error line, it fails', async () => {
-    const warned = { exitCode: 1, stdout: 'watcher: running, process 4\n', stderr: 'warning: counts: gh failed\n' };
-    expect(await watcherState(fake({ 'cedarloom status': warned }).exec, 'status')).toEqual({
-      ok: true,
-      value: { output: 'watcher: running, process 4\nwarning: counts: gh failed\n' },
-    });
-    const none = { exitCode: 1, stdout: '', stderr: 'warning: counts: gh failed\n' };
-    expect((await watcherState(fake({ 'cedarloom status': none }).exec, 'status')).ok).toBe(false);
-    const crashed = {
-      exitCode: 1,
-      stdout: 'watcher: running, process 4\n',
-      stderr: 'cedarloom: plugin not readable\n',
-    };
-    expect((await watcherState(fake({ 'cedarloom status': crashed }).exec, 'status')).ok).toBe(false);
   });
 });
 
@@ -327,25 +302,6 @@ describe('the log lines', () => {
   });
 });
 
-describe('the needs-owner search', () => {
-  it("gives the needs-owner pull requests of the owners' repositories", async () => {
-    const { exec } = fake({ [NEEDS_OWNER]: printed(recorded('gh-needs-owner.json')) });
-    expect(await needsOwner(exec, ['acme', 'beta'])).toEqual({
-      ok: true,
-      value: {
-        pullRequests: [
-          {
-            repo: 'acme/docs',
-            number: 7,
-            title: 'feat: add the search page',
-            url: 'https://github.com/acme/docs/pull/7',
-          },
-        ],
-      },
-    });
-  });
-});
-
 // A clone two commits behind and one ahead of its upstream, with a change not committed.
 const cloneOn = (status: string, counts: Executed): Exec => {
   const answers: Record<string, Executed> = {
@@ -368,7 +324,7 @@ describe('the projects read', () => {
       ['acme/site', null, null],
     ]);
     expect(read.ok && read.value.findings).toEqual([
-      { code: 'command.partial', severity: 'warning', params: { command: PROJECTS, exitCode: 1 } },
+      { code: 'command.partial', severity: 'warning', params: { command: PROJECTS, exitCode: 1, message: null } },
     ]);
   });
 });
@@ -414,7 +370,6 @@ describe('a document of another shape', () => {
     });
     const params = {
       command: 'cedarloom config compare',
-      program: 'cedarloom',
       field: '$.rows.0.key',
       expected: 'string',
       received: 'missing',
@@ -491,14 +446,6 @@ describe('the refusals', () => {
     expect(await configCompare(exec)).toEqual({
       ok: false,
       refusal: { code: 'command.unreadable', params: { command: 'cedarloom config compare' } },
-    });
-  });
-
-  it('refuses the needs-owner pull requests when gh is not installed', async () => {
-    const { exec } = fake({ [NEEDS_OWNER]: null });
-    expect(await needsOwner(exec, ['acme', 'beta'])).toEqual({
-      ok: false,
-      refusal: { code: 'command.missing', params: { command: 'gh' } },
     });
   });
 
@@ -755,7 +702,7 @@ describe('the bench commands', () => {
           {
             code: 'command.partial',
             severity: 'warning',
-            params: { command: 'cedarloom bench list --json', exitCode: 1 },
+            params: { command: 'cedarloom bench list --json', exitCode: 1, message: null },
           },
         ],
       },
@@ -785,7 +732,7 @@ describe('the watcher overview', () => {
         {
           code: 'command.partial',
           severity: 'warning',
-          params: { command: 'cedarloom overview --json', exitCode: 1 },
+          params: { command: 'cedarloom overview --json', exitCode: 1, message: null },
         },
       ],
     ]);
@@ -1216,7 +1163,11 @@ describe('the runs of the watcher', () => {
   it('watcher runs warned: status --json with exit code 1 gives its runs and a partial warning', async () => {
     const read = await watcherRuns(fake({ 'cedarloom status --json': printed(recorded('status.json'), 1) }).exec);
     expect(read.ok && read.value.findings).toEqual([
-      { code: 'command.partial', severity: 'warning', params: { command: 'cedarloom status --json', exitCode: 1 } },
+      {
+        code: 'command.partial',
+        severity: 'warning',
+        params: { command: 'cedarloom status --json', exitCode: 1, message: null },
+      },
     ]);
     expect(read.ok && read.value.runs).toHaveLength(2);
   });
@@ -1284,7 +1235,7 @@ describe('the choices made for the owner', () => {
         '2026-12-14T14:52:07.311Z',
         'acme/app#45',
         'elevated',
-        'routine',
+        'medium',
         'https://github.com/acme/app/pull/46#issuecomment-3301',
       ],
       [
@@ -1294,7 +1245,7 @@ describe('the choices made for the owner', () => {
         'critical',
         'https://github.com/acme/site/pull/9#issuecomment-3288',
       ],
-      ['2026-12-14T09:03:55.402Z', 'acme/app#89', 'critical', 'elevated', null],
+      ['2026-12-14T09:03:55.402Z', 'acme/app#89', 'critical', 'high', null],
       [
         '2026-12-12T17:41:12.775Z',
         'beta/api#12',
@@ -1593,7 +1544,7 @@ const OPEN_RUNS = [
     issue: null,
     pr: 71,
     template: 'builtin/implement-review',
-    risk: 'elevated',
+    risk: 'high',
     step: 'follow-up',
     status: 'open',
     outcome: null,
@@ -1615,7 +1566,7 @@ const OPEN_RUNS = [
     issue: 12,
     pr: 14,
     template: 'builtin/implement-review',
-    risk: 'routine',
+    risk: 'medium',
     step: null,
     status: 'open',
     outcome: null,
@@ -1681,7 +1632,7 @@ const listed = (runId: string, numbers: { issue?: number; pr?: number }, tracker
   tracker,
   issue: numbers.issue ?? null,
   pr: numbers.pr ?? null,
-  risk: 'elevated',
+  risk: 'high',
   step: null,
   gates: {},
 });
@@ -1692,6 +1643,7 @@ const shown = (runId: string, startedAt: string) =>
         runId,
         repo: null,
         outcome: null,
+        reason: null,
         startedAt,
         endedAt: null,
         trigger: null,
@@ -1711,6 +1663,7 @@ const show = (runId: string) => `cedarloom run show ${runId} --json`;
 const UNRECORDED = {
   repo: null,
   outcome: null,
+  reason: null,
   endedAt: null,
   trigger: null,
   agent: null,

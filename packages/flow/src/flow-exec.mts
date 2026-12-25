@@ -13,6 +13,8 @@ import {
   FlowAccessError,
   FlowValidationError,
   isAgentStep,
+  loopOf,
+  loopRounds,
   nextStep,
   TRANSITION_OUTCOMES,
   templateAt,
@@ -106,8 +108,8 @@ type Pending = typeof STEP_PENDING;
 // target, a fanOut target's index.
 type WaitingStep = { step: string; branchPath: string[]; target?: number | undefined };
 // A step a handler ended, as onComplete gives it and advanceFlow's completed takes it back, in the order the steps ended. A handler
-// that threw gives error, which a replay throws again, so a branch fails as it did.
-export type CompletedStep = WaitingStep & ({ outcome: TransitionOutcome; output?: unknown; selectedIndex?: number | undefined } | { error: string });
+// that threw gives error, which a replay throws again, so a branch fails as it did. round: the review loop's it ran in.
+export type CompletedStep = WaitingStep & { round?: number | undefined } & ({ outcome: TransitionOutcome; output?: unknown; selectedIndex?: number | undefined } | { error: string });
 
 export type LeafFlowStep = AgentFlowStep | ScriptFlowStep | GateFlowStep;
 
@@ -372,7 +374,8 @@ function defaultCreateWorkspace(step: FanOutFlowStep, index: number, root?: stri
 }
 
 type RunResources = {
-  // The fix rounds the run's gate leaves: entering a fix step past them ends the run escalated.
+  // The fix rounds of the run's gate, and those it leaves: a fix step past them, or in the last round of its loop, ends the run escalated.
+  readonly fixRounds: number;
   fixRoundsLeft: number;
   readonly usedWorkspaces: Set<string>;
   readonly createdWorkspaces: string[];
@@ -422,6 +425,9 @@ function reach(walk: Walk, at: WaitingStep): { occurrence: number; replayed: Com
   walk.reached.set(key, occurrence);
   return { occurrence, replayed: walk.replay.get(key)?.[occurrence - 1] };
 }
+
+// The round of the review loop that a step ended in the next time the walk reaches it, undefined where it has not.
+const nextRoundOf = (walk: Walk, step: string, branchPath: readonly string[], key = placeKey({ step, branchPath: [...branchPath] })) => walk.replay.get(key)?.[walk.reached.get(key) ?? 0]?.round;
 
 // The answer of one occurrence of a handler's step: replayed, else the handler's, checked and recorded; null while it waits. A replayed
 // or recorded throw throws again.
@@ -487,9 +493,22 @@ async function runGraph(
   try {
     let cur = byId.get(graph.entry);
     if (!cur) throw new FlowValidationError(`unknown entry step: ${graph.entry}`);
+    // The round of the review loop the run is in: a fix of the loop leads to the next, any other way to its first review starts anew.
+    const loop = loopOf(graph.steps);
+    let round = 0, from: string | null = null, recorded: number | undefined;
 
     for (;;) {
-      if (cur.kind !== 'end' && cur.role === 'fix' && resources.fixRoundsLeft-- <= 0) {
+      if (cur.id === loop?.first.id) {
+        [round, recorded] = [from === loop.fix.id ? round + 1 : 1, nextRoundOf(walk, cur.id, branchPath)];
+      } else if (loop?.ids.has(cur.id) && cur.id !== loop.fix.id && recorded !== undefined) {
+        // A round that is over, as later steps ended, ran without this step, which only the class raised since asks for: the next round runs it.
+        const over = [...walk.replay].some(([key, steps]) => steps.length > (walk.reached.get(key) ?? 0));
+        if (over && nextRoundOf(walk, cur.id, branchPath) !== recorded) {
+          cur = nextStep({ steps: [...graph.steps] }, cur.id, cur.role !== 'review' && cur.role !== 'securityReview' ? 'ok' : nextRoundOf(walk, loop.fix.id, branchPath) === recorded ? 'findings' : 'approved');
+          continue;
+        }
+      }
+      if (cur.kind !== 'end' && cur.role === 'fix' && (loop ? round >= loopRounds(loop, resources.fixRounds) : resources.fixRoundsLeft-- <= 0)) {
         trace.push({ stepId: cur.id, kind: cur.kind, outcome: 'escalated' });
         return { terminalStepId: cur.id, terminalOutcome: 'escalated', stepsExecuted, trace, outputs };
       }
@@ -577,6 +596,7 @@ async function runGraph(
         trace.push({ stepId: cur.id, kind: cur.kind, outcome, output: res.output });
       }
 
+      from = cur.id;
       cur = nextStep({ steps: [...graph.steps] }, cur.id, outcome);
     }
   } finally {
@@ -725,7 +745,7 @@ function limiterOf(opts: { limiter?: WorkerLimiter | undefined; maxWorkers?: num
   return opts.limiter ?? new WorkerLimiter(opts.maxWorkers ?? 16);
 }
 
-const freshResources = (fixRounds: number): RunResources => ({ fixRoundsLeft: fixRounds, usedWorkspaces: new Set<string>(), createdWorkspaces: [], customWorkspaces: [] });
+const freshResources = (fixRounds: number): RunResources => ({ fixRounds, fixRoundsLeft: fixRounds, usedWorkspaces: new Set<string>(), createdWorkspaces: [], customWorkspaces: [] });
 
 async function cleanup(resources: RunResources, cleanupWorkspace: ExecuteFlowOptions['cleanupWorkspace']): Promise<void> {
   for (const ws of resources.createdWorkspaces) {

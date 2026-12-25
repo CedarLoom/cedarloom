@@ -3,7 +3,6 @@ import { createInterface } from 'node:readline';
 import { closeSync, constants, accessSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
-import { promisify } from 'node:util';
 
 /** What a finished command printed, and its exit code. */
 export interface Executed {
@@ -13,11 +12,7 @@ export interface Executed {
 }
 
 /** Runs one of the commands the app reads; null when it is not installed. Optional `input` is written to stdin and closed. */
-export type Exec = (
-  command: 'cedarloom' | 'gh' | 'git',
-  args: readonly string[],
-  input?: string,
-) => Promise<Executed | null>;
+export type Exec = (command: 'cedarloom' | 'git', args: readonly string[], input?: string) => Promise<Executed | null>;
 
 /**
  * A command that runs while the page follows it: its stdout lines as they come, a line to write to its stdin, a stop of its
@@ -246,6 +241,8 @@ const READS = new Set([
   'usage',
   'attention list',
   'bench list',
+  'bench runs',
+  'bench show',
   'config compare',
   'config schema',
   'config show',
@@ -367,72 +364,6 @@ export const startIn =
       });
     });
   };
-
-/** Whether the process pid runs: signal 0 checks it and sends nothing; EPERM names one of another user, which runs. */
-const exists = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error instanceof Error && 'code' in error && error.code === 'EPERM';
-  }
-};
-
-const execFileAsync = promisify(execFile);
-
-// The command that prints when the process pid began: `ps` on Linux and macOS, PowerShell in Unix ms on Windows,
-// through .NET alone: a cmdlet such as Get-Process first loads its module, which takes seconds on a slow machine.
-const startCommand = (pid: number): [string, string[]] =>
-  process.platform === 'win32'
-    ? [
-        'powershell',
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          `[DateTimeOffset]::new([System.Diagnostics.Process]::GetProcessById(${pid}).StartTime).ToUnixTimeMilliseconds()`,
-        ],
-      ]
-    : ['ps', ['-o', 'lstart=', '-p', String(pid)]];
-
-/** When the process pid began, in ms; null where no command is there to say, or it says nothing readable. */
-const beganAt = async (pid: number): Promise<number | null> => {
-  const [command, args] = startCommand(pid);
-  const file = onPath(command, process.env['PATH'], process.platform, runnable);
-  if (file === null) return null;
-  try {
-    const ran = execFileAsync(file, args, {
-      // PowerShell needs the user's environment; ps prints its time in UTC and English with this one.
-      env: process.platform === 'win32' ? process.env : { TZ: 'UTC', LC_ALL: 'C' },
-      encoding: 'utf8',
-      timeout: 10_000,
-      windowsHide: true,
-    });
-    // Nothing to read: an open stdin can hold PowerShell past its command.
-    ran.child.stdin?.end();
-    const { stdout } = await ran;
-    const out = stdout.trim();
-    if (process.platform === 'win32') return /^\d+$/.test(out) ? Number(out) : null;
-    const at = Date.parse(`${out} UTC`);
-    return Number.isNaN(at) ? null : at;
-  } catch {
-    return null;
-  }
-};
-
-// `ps` says when a process began to the second, on Linux from a boot time that drifts; a process that took the id later began well after.
-const START_SLACK_MS = 5000;
-
-/**
- * Whether the process pid is the one that began no later than `started`: a process of that id that began after is another one, which
- * took the id once the first ended. Without a start time to prove it is the run's, it is not: a pid that may be another process
- * never counts as the run.
- */
-export const alive = async (pid: number, started: string): Promise<boolean> => {
-  if (!exists(pid)) return false;
-  const began = await beganAt(pid);
-  return began !== null && began <= Date.parse(started) + START_SLACK_MS;
-};
 
 // The most of a spawned command's stderr kept, for the refusal of a run that failed.
 const STDERR_KEPT = 64 * 1024;

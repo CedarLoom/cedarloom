@@ -195,7 +195,7 @@ test('without the token the session is refused and no view renders', async ({ pa
 
 test('a view whose script does not load shows an alert in the shell that takes the focus', async ({ page }) => {
   await viewWith(page, {});
-  // Wait for the shell and its shared chunks (such as settings-tab-*) to load before aborting the lazy settings chunk.
+  // Wait for the shell and its shared chunks to load before aborting the lazy settings chunk.
   await expect(viewLink(page, 'Settings')).toBeVisible();
   await page.route('**/assets/settings-*.js', (route) => route.abort());
   await viewLink(page, 'Settings').click();
@@ -274,25 +274,16 @@ test.describe('in UTC', () => {
     await expect(watcher).toHaveAttribute('data-tone', 'warn');
     await expect(watcher).toContainText('disk');
     await expect(page.locator('#overview-watcher')).toContainText(/disk.*12 GiB.*20 GiB/);
-    const bell = bar.getByRole('button', { name: /^5 / });
+    const bell = bar.getByRole('link', { name: '5 items wait for you, 2 of them problems' });
     await expect(bell).toHaveText('5');
     await expect(page.getByRole('link', { name: 'Inbox 5' })).toBeVisible();
     await accessibleInBoth(page);
     await page.getByRole('link', { name: 'Settings' }).click();
-    // The bell opens the Inbox at a glance on any view, passes axe while open, and focuses main when navigating.
+    // The bell opens the Inbox from any view and focuses main.
     await bell.click();
-    const glance = page.getByRole('dialog', { name: 'Inbox' });
-    await expect(glance.getByRole('link', { name: 'Ready to merge 1' })).toBeVisible();
-    await accessibleInBoth(page);
-    await glance.getByRole('link', { name: 'Open inbox' }).click();
     await expect(page).toHaveURL(new URL('/inbox', target.url).href);
-    await expect(glance).toBeHidden();
     await expect(page.getByRole('main')).toBeFocused();
-    // Opening the drawer on /inbox and clicking Open inbox still closes it.
-    await bell.click();
-    await expect(glance).toBeVisible();
-    await glance.getByRole('link', { name: 'Open inbox' }).click();
-    await expect(glance).toBeHidden();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await watcher.click();
     await expect(page).toHaveURL(new URL('/#overview-watcher', target.url).href);
   });
@@ -402,9 +393,6 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
   await expect(drawer).toHaveCount(0);
   await expect(page).toHaveURL(new URL('/board', target.url).href);
   await expect(page.getByRole('main')).toBeFocused();
-  await page.goto(new URL('/settings?tab=shortcuts', target.url).href);
-  await expect(page.getByRole('button', { name: 'Watch: work mode of acme/site' })).toBeVisible();
-  await accessible(page);
   // A link in a table is a control too: at least 44 px tall on a phone.
   await page.goto(new URL('/board?tab=steps', target.url).href);
   const box = await page.getByRole('link', { name: 'https://github.com/acme/docs/pull/7' }).boundingBox();

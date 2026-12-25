@@ -61,7 +61,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   const run = cli.env({ PATH: '/usr/bin:/bin' });
   // A blocked and an unblocked ready issue; #15, closed since the watcher's read, is no longer ready.
   const ready = (number: number, priority: string | null, size: string | null, blockers: string[], more = {}) => ({ number, title: `T${number}`, priority, size, ...more, blockers });
-  const spec = { labels: ['cl:p1', 'area:ui'], assignees: ['ada'], risk: 'routine', goal: 'Ship it.', done: ['It ships.'] };
+  const spec = { labels: ['cl:p1', 'area:ui'], assignees: ['ada'], risk: 'medium', goal: 'Ship it.', done: ['It ships.'] };
   const bare = { labels: [], assignees: [], risk: null, goal: null, done: [] };
   writeFileSync(join(state, 'ready.json'), JSON.stringify({ 'o/r': { repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [ready(13, 'cl:p1', 'M', ['#14', 'x/y#2'], spec), ready(14, null, null, [], bare), ready(15, null, null, [], bare)] } }));
   // The guard's action log: counted per day within --since (24h, so from yesterday's day), newest first.
@@ -104,7 +104,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   assert.match(text.stdout, /^o\/r#3 .* 2 .* https:\/\/github\.com\/o\/r\/pull\/3\n  cl:needs-human: 6 follow-ups ran and still a failed check\n/m);
   assert.match(text.stdout, /^o\/r#4 .* A title long enough[^.]*\.\.\. /m);
   assert.match(text.stdout, /^  worker f2 stopped at its cap; to go on: cedarloom cap o\/r#6 <x2\|unlimited>$/m);
-  assert.match(text.stdout, /^host +2 +3\+1\/20\nrepo o\/r +2\/2 +3\+1\/5$/m);
+  assert.match(text.stdout, /^host +2\/auto +3\+1\/20\nrepo o\/r +2\/2 +3\+1\/5$/m);
   assert.match(text.stdout, /^o\/r +2 +1 +.+ ago$/m);
   for (const line of text.stdout.split('\n')) assert.ok(line.replace(/ *(https:\/\/\S+|URL)$/, '').length <= 80, line);
 });
@@ -156,6 +156,9 @@ test('cli: overview waits: --json sums the waits by cause of the tasks that ende
     closed(2, 12, ago(72), { start: ago(76), end: ago(73) }),
     { event: 'queued', at: ago(9), repo: 'o/r', issue: 3, pr: null },
     { event: 'claimed', at: ago(5), repo: 'o/r', issue: 3, pr: null },
+    // Left the queue an hour ago without a start: its 300 hours there are no wait of a task.
+    { event: 'queued', at: ago(301), repo: 'o/r', issue: 4, pr: null },
+    { event: 'dequeued', at: ago(1), repo: 'o/r', issue: 4, pr: null, state: 'stopped', closedBy: null },
   ].map((e) => JSON.stringify(e)).join('\n'));
   const bin = join(home, 'bin');
   mkdirSync(bin);

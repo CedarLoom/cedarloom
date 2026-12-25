@@ -85,7 +85,7 @@ test('guard test: a listed dispatch depends on the agent, as not each hook names
 });
 
 test('guard test: the ready label depends on the issue only where actions.ready passes it for some class and its repository', () => {
-  const add = 'gh issue edit 5 -R o/r --add-label cl:ready-for-agent', row = { routine: 'allow', elevated: 'ask', critical: 'ask' };
+  const add = 'gh issue edit 5 -R o/r --add-label cl:ready-for-agent', row = { low: 'allow', medium: 'allow', high: 'ask', critical: 'ask' };
   assert.deepEqual(sandbox({ actions: { ready: 'ask' } }).asked(add), ['refused', null, 'github-ready']);
   const { asked } = sandbox({ actions: { ready: row } });
   assert.deepEqual(asked(add), ['depends', 'logged', 'github-ready']);

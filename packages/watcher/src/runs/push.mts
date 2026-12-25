@@ -8,12 +8,13 @@ import { appendEvent, readArtifact, recordArtifact, type RunState } from '@cedar
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { escaped } from '@cedarloom/shared/child';
 import { hookFreeGit } from '@cedarloom/shared/git';
+import { redactShapes } from '@cedarloom/shared/redact';
 import { agentPost } from '@cedarloom/shared/thread';
-import { type Job, log, message, repositoryOf } from '../common.mts';
+import { type Job, log, message, repositoryOf, uncut } from '../common.mts';
 import { ownerOnly, unsafe } from '../merge-checks.mts';
 import { changesOf } from './changes.mts';
 import { ensureDecisionRecord } from './decisions.mts';
-import { closingOf, flowWorktree, issuesOf, lastPush, read, runSandbox, runStart, Unread } from './facts.mts';
+import { closingOf, flowWorktree, issuesOf, lastPush, ownFrom, read, runSandbox, runStart, Unread } from './facts.mts';
 import { type Pictures, takesPictures, uploadPictures, without } from './pictures.mts';
 import type { AgentStep } from './places.mts';
 const { pullRequestFields: PR_FIELDS, flowDraft: FLOW_DRAFT } = workerTools;
@@ -32,11 +33,11 @@ const PR_UPLOADING = 'pull-request-uploading';
 // commit, and with a run's issue's closing line where the body lacks it (postText). The run's pull request takes a text it does not carry
 // yet as its body, also where the head did not move. The push carries the watcher's own credential, which may change what a worker's token cannot, as
 // workflows: a change that defines the checks, or a path no command can quote, fails the step, as mergeHold gives such a change to the
-// owner. So does a worktree at the commit the run started at (the head it continues, else its base), a branch that holds a head the run did not push, or an open pull request of
+// owner. So does a worktree at the commit the run's work starts after (ownFrom), a branch that holds a head the run did not push, or an open pull request of
 // the branch that the watcher did not open into the run's base branch; a failed read, push or open throws Unread. Under a sandbox the push
 // goes over HTTPS alone, as a script's git does (runScript).
 export function pushPullRequest(runId: string, state: RunState) {
-  const repo = state.repo ?? '', branch = state.branch ?? '', { base, baseBranch, continued } = runStart(state);
+  const repo = state.repo ?? '', branch = state.branch ?? '', { baseBranch } = runStart(state);
   if (!repo || !branch || baseBranch === null) throw new Error('the run recorded no repository, branch or base branch');
   const tree = flowWorktree(runId), git = runGit(state, tree);
   const head = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
@@ -46,16 +47,10 @@ export function pushPullRequest(runId: string, state: RunState) {
     if (state.pr !== null) postText(runId, state, state.pr);
     return;
   }
-  if (head === (continued ?? base)) throw new Error('the run made no commit since it started, so it has no pull request');
+  if (head === ownFrom(state)) throw new Error('the run made no commit since it started, so it has no pull request');
   ensureDecisionRecord(runId, state, tree, 'pr');
   const nextHead = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
-  pushable(tree, state, nextHead);
-  const at = read(`branch ${branch}`, () => provider.branchHead(repo, branch));
-  if (at !== nextHead) {
-    const leased = pushed ?? continued;
-    if (at !== leased) throw new Error(`branch ${branch} holds ${at ?? 'nothing'}, which the run did not push${continued === null ? '' : ` or continue`}`);
-    try { git('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${leased ?? ''}`, 'origin', `${nextHead}:refs/heads/${branch}`); } catch (e) { throw new Unread(`${nextHead} not pushed to ${branch}: ${message(e)}`); }
-  }
+  pushBranch(state, tree, nextHead);
   // A pull request of a stacked run joins the stack of the one below it, again on each push (the call keeps one that holds it). A link
   // that fails changes nothing else: the part still lands after the one below it, by the poll's own gates.
   const below = runStart(state).stack;
@@ -85,9 +80,26 @@ export function pushPullRequest(runId: string, state: RunState) {
       return;
     }
   }
+  // Recorded before the text: a run cancelled while the text fails still holds the head it pushed. The next push of this head posts the text.
+  appendEvent(runId, { event: 'pr.pushed', pr, headSha: nextHead });
   link(pr);
   postText(runId, state, pr);
-  appendEvent(runId, { event: 'pr.pushed', pr, headSha: nextHead });
+}
+// Pushes head, in tree, to the run's branch, with a lease on the head the run last pushed there, else on the head it continued or none.
+function pushBranch(state: RunState, tree: string, head: string) {
+  pushable(tree, state, head);
+  const repo = state.repo ?? '', branch = state.branch ?? '', { continued } = runStart(state);
+  const at = read(`branch ${branch}`, () => repositoryOf(repo).branchHead(repo, branch));
+  if (at === head) return;
+  const leased = lastPush(state.runId)?.headSha ?? continued;
+  if (at !== leased) throw new Error(`branch ${branch} holds ${at ?? 'nothing'}, which the run did not push${continued === null ? '' : ` or continue`}`);
+  uncut();
+  try { runGit(state, tree)('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${leased ?? ''}`, 'origin', `${head}:refs/heads/${branch}`); } catch (e) { throw new Unread(`${head} not pushed to ${branch}: ${message(e)}`); }
+}
+// Puts what a failed run without a pull request committed on its branch, which its retry continues; nothing where it committed nothing.
+export function pushForRetry(state: RunState) {
+  const tree = flowWorktree(state.runId), head = runGit(state, tree)('rev-parse', '--verify', 'HEAD^{commit}').trim();
+  if (head !== ownFrom(state)) pushBranch(state, tree, head);
 }
 // The watcher's git in tree, a worktree of state's run, which pushes over HTTPS alone under a sandbox, where the run's workers set its
 // remotes.
@@ -130,6 +142,7 @@ export function handOff(state: RunState): HandOff {
   const head = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
   pushable(tree, state, head);
   tracksNoWorkerFile(git, head);
+  uncut();
   git('push', '--quiet', '--force', 'origin', `${head}:refs/heads/${branch}`);
   return { branch, head };
 }
@@ -190,7 +203,7 @@ function textOf(runId: string, state: RunState, head: string): { title: string; 
   const body = pictures === null || uploads ? named : without(named, () => 'the upload to this host is not built');
   const closings = issuesOf(state).map((n) => closingOf(state, n));
   const first = body.split(/\r\n?|\n/).filter((l) => l.trim() !== '').slice(0, closings.length).map((l) => l.trimEnd());
-  return { title, body: agentPost(!closings.length || closings.every((c) => first.includes(c)) ? body : `${closings.join('\n')}\n\n${body}`), text: text?.id ?? null, pictures: uploads ? pictures : null };
+  return { title: redactShapes(title), body: agentPost(!closings.length || closings.every((c) => first.includes(c)) ? body : `${closings.join('\n')}\n\n${body}`), text: text?.id ?? null, pictures: uploads ? pictures : null };
 }
 // Records that the run's pull request carries the text of PR_TEXT artifact id (PR_POSTED), or that the upload of its pictures began.
 function posted(runId: string, id: string, kind = PR_POSTED) {

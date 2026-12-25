@@ -1,5 +1,5 @@
 // The watcher process: it polls, cleans up daily, advances its flow runs and waits for the next poll or a change.
-import { unlinkSync } from 'node:fs';
+import { rmSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { extensionNotify } from '@cedarloom/extensions/notify';
@@ -13,7 +13,7 @@ import { readAccounts } from '@cedarloom/config/provider-reads';
 import { startTime } from '@cedarloom/shared/lock';
 import { type LogLevel, rotate } from '@cedarloom/shared/log';
 import { cleanupDue, retain } from '../cleanup.mts';
-import { CLEAN_NOW, configFileOf, DIR, HOUR, isUp, log, logAt, type Memory, message, note, ownRepository, pending, POLL_STATE, readJobs, readJson, repositoryOf, RESOURCES, STOP_REASON, type Watcher, WATCHER, writeJson } from '../common.mts';
+import { CLEAN_NOW, configFileOf, DIR, HOUR, isUp, log, logAt, type Memory, message, note, ownRepository, pending, POLL_STATE, readJobs, readJson, repositoryOf, RESOURCES, STOP_REASON, UNCUT, VERSION, type Watcher, WATCHER, writeJson } from '../common.mts';
 import { pollUsage } from '../capacity.mts';
 import { prober, waker } from '../events.mts';
 import { advanceFlowRuns } from '../flow-runner.mts';
@@ -25,6 +25,7 @@ import { fileHealthIssues } from '../runs.mts';
 import { flowHooks } from '../runs/ended.mts';
 import { DISK_FLOOR } from '../starts.mts';
 import { took } from '../supervisor.mts';
+import { stepSent, unsentSteps } from '../unsent-steps.mts';
 import { type Budget, pace, POLL } from '../watch.mts';
 import { cycle, refusedBy } from './cycle.mts';
 import { cleanup, freeAt } from './daily-cleanup.mts';
@@ -35,8 +36,9 @@ import { resolveAppBot } from './repositories.mts';
 const HINT_GAP = 60_000;
 // The least time between two signs of life of a round.
 const BEAT_GAP = 30_000;
-// Sends the queued notices through the notify providers.
+// Sends the queued notices through the notify providers, each owner step marked once it is sent.
 export async function sendNotices(userFile: string | undefined) {
+  for (const [id, step] of unsentSteps()) { await notify(step, userFile, log, extensionNotify); stepSent(id); }
   for (const queued of pending.splice(0)) await notify(queued, userFile, log, extensionNotify);
 }
 
@@ -56,7 +58,7 @@ export async function run(level: LogLevel) {
   // Its supervisor names itself and when it started, and is recorded only while it is still the parent: an orphan's parent is another process.
   const [named = '', supAt = ''] = (process.env[SUPERVISOR] ?? '').split(' ');
   const sup = Number(named);
-  const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '', at: new Date().toISOString(), level, ...(sup === process.ppid ? { supervisor: { pid: sup, started: startTime(sup) ?? '', at: supAt } } : {}) };
+  const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '', at: new Date().toISOString(), level, version: VERSION, ...(sup === process.ppid ? { supervisor: { pid: sup, started: startTime(sup) ?? '', at: supAt } } : {}) };
   const selfTargets: TargetProc[] = [{ pid: process.pid, started: self.started ?? '' }, ...(self.supervisor ? [{ pid: self.supervisor.pid, started: self.supervisor.started }] : [])];
   // Drop any leftover stop intent whose targets are no longer alive (or corrupt) while keeping one targeting this run or its supervisor.
   try {
@@ -81,6 +83,15 @@ export async function run(level: LogLevel) {
     end(planned ? `planned (${planned})` : `signal ${signal}`);
     process.exit(0);
   });
+  // A round and the cleanup run synchronously, so the signal's handler waits for their end: between two of their steps the watcher ends
+  // here where a stop is pending, once save wrote what the steps before changed.
+  const endIfAsked = (save?: () => void) => {
+    const planned = takeStopIntent(selfTargets);
+    if (!planned) return;
+    try { save?.(); } catch (e) { log(`jobs.json not written: ${message(e)}`, 'error'); }
+    end(`planned (${planned})`);
+    process.exit(0);
+  };
   const wake = waker();
   const probe = prober((repo, numbers) => repositoryOf(repo).pullRequestDigest(repo, numbers), (line) => log(line, 'warn'), budget.paused);
   const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), sessionSeen: new Map(), machine: { incident: null } };
@@ -119,11 +130,14 @@ export async function run(level: LogLevel) {
   };
   // The sign of life, given between a round's steps and while its flow runs advance: a round that hangs in a step gives none.
   memory.beat = () => {
+    rmSync(UNCUT, { force: true });
+    endIfAsked(memory.save);
     if (Date.now() - Date.parse(self.beat ?? '') < BEAT_GAP) return;
     self.beat = new Date().toISOString();
     try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
   };
   for (;;) {
+    endIfAsked();
     pollDone = false;
     pollBegan = Date.now();
     self.began = self.beat = new Date(pollBegan).toISOString();
@@ -141,19 +155,21 @@ export async function run(level: LogLevel) {
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       // Between them, a disk at or below the floor under which no worker starts gets one, at most one an hour.
       // clean asks for it at once; its request goes as it is read, so that one request runs one cleanup.
+      endIfAsked();
       let asked = false;
       try { unlinkSync(CLEAN_NOW); asked = true; } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') log(`cleanup: ${CLEAN_NOW} not read: ${message(e)}`, 'warn'); }
       const due = asked ? 'asked' : cleanupDue(memory.cleaned, cfg.watch.cleanupTime, Date.now(), freeAt(homedir()), DISK_FLOOR);
       if (due) {
         memory.cleaned = Date.now();
         // Not awaited: it ends by measuring the disk, which can take minutes.
-        void cleanup(repos, cfg.daysKept, cfg.monitor.scripts, cfg.containerEngine, due).catch((e) => log(`cleanup failed: ${message(e)}`, 'error'));
+        void cleanup(repos, cfg.daysKept, cfg.monitor.scripts, cfg.containerEngine, due, endIfAsked).catch((e) => log(`cleanup failed: ${message(e)}`, 'error'));
         if (cfg.monitor.issues && due !== 'low disk') try { log(`health notices: ${fileHealthIssues(cfg, memory)}`); } catch (e) { log(`health notices not filed: ${message(e)}`, 'warn'); }
         try {
           const gone = retain(DIR, join(DIR, '..'), new Date(Date.now() - cfg.watch.logDays * 24 * HOUR).toISOString());
           if (gone.length) log(`cleanup: older than watch.logDays: ${gone.join(', ')}`);
         } catch (e) { log(`cleanup: records older than watch.logDays not deleted: ${message(e)}`, 'warn'); }
       }
+      endIfAsked();
       for (const failed of pollUsage(DIR, cfg.agents, workers, (agents) => readAccounts(agents, accountsMap(cfg.accounts)))) log(`usage reading: ${failed}`, 'warn');
       try { rotate(DIR); } catch (e) { log(`watcher.log not rotated: ${message(e)}`, 'warn'); }
       try { pending.push(...actionNotices().map((body) => notice('new action kind', body))); } catch (e) { log(`action log: new kinds not noticed: ${message(e)}`, 'warn'); }
@@ -176,6 +192,8 @@ export async function run(level: LogLevel) {
     const wait = after ? pace(budgetsOf(after), Date.now()) : POLL;
     if (after) log(`GitHub budget: core ${after.core.remaining} of ${after.core.limit} left, GraphQL ${after.graphql.remaining} of ${after.graphql.limit}`, 'debug');
     if (after && wait > POLL && budget.hold(Date.now() + wait)) log(`GitHub budget short: no GitHub call for ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');
-    await wake.sleep(POLL, HINT_GAP, probe.changed);
+    // Added up, as a poll that fails at its start books none of it.
+    const slept = await wake.sleep(POLL, HINT_GAP, probe.changed);
+    memory.slept = (memory.slept ?? 0) + slept;
   }
 }

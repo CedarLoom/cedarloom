@@ -18,8 +18,6 @@ import { defaultModel } from './settings-models.mts';
 import { type Candidate, described, GRADES, type Reviewer, type Role, rowsOf, withEffort } from './settings-roles.mts';
 import { codeOf, type Env, shown } from './values.mts';
 
-// The plugin's version, the same in every host's bundle (release.json, which the release bumps).
-const PLUGIN_VERSION = (JSON.parse(readFileSync(join(PLUGIN, 'release.json'), 'utf8')) as { version: string }).version;
 const SKILLS_DIR = join(PLUGIN, 'skills');
 
 export const modelOf = (c: Candidate) => [c.model, c.effort].filter(Boolean).join(' ');
@@ -60,8 +58,8 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 
     return c ? described(c) : `review agent ${fallback}`;
   };
   const verifier = agent === result.verifier.agent ? modelOf(result.verifier) : fallback;
-  const levels = RISKS.map((r) => onAgent(result.models.levels.build[r]));
-  const build = new Set(levels).size === 1 ? levels[0] : levels[0] === levels[1] ? `routine and elevated ${levels[0]}, critical ${levels[2]}` : `routine ${levels[0]}, elevated ${levels[1]}, critical ${levels[2]}`;
+  const byModel = Map.groupBy(RISKS, (r) => onAgent(result.models.levels.build[r]));
+  const build = [...byModel].map(([model, risks]) => (byModel.size === 1 ? model : `${new Intl.ListFormat('en-GB').format(risks)} ${model}`)).join(', ');
   return `CedarLoom model roles: build ${build} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ') || 'none'} (each reviews: one on a model of this agent or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onAgent(result.models.light)} (research). Critical work runs this agent's reviewers and the verifier at effort high, or their own when higher.`;
 }
 
@@ -83,7 +81,8 @@ function activeSkills(features: Pick<Features, 'away'>): string[] {
 export function capabilitiesOf(result: Pick<Resolved, 'features' | 'providers'>) {
   return {
     active: true as const,
-    version: PLUGIN_VERSION,
+    // release.json, the same in every host's bundle. Read here, not at import: the packed CLI bundles this module and has no plugin folder.
+    version: (JSON.parse(readFileSync(join(PLUGIN, 'release.json'), 'utf8')) as { version: string }).version,
     features: result.features,
     providers: result.providers,
     skills: activeSkills(result.features),

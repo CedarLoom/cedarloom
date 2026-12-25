@@ -14,7 +14,6 @@ export const MESSAGE_IDS = [
   'attention.check-warned',
   'attention.choices-critical',
   'attention.choices-made',
-  'attention.clear',
   'attention.health',
   'attention.job-capped',
   'attention.job-set-aside',
@@ -24,14 +23,11 @@ export const MESSAGE_IDS = [
   'attention.round-long',
   'attention.task-gave-up',
   'attention.usage-near',
-  'attention.verdict',
   'attention.watcher-restarted',
   'attention.watcher-stopped',
   'bench.no-suggestion',
+  'bench.not-running',
   'bench.running',
-  'bench.state-unreadable',
-  'bench.truncated',
-  'bench.unreadable',
   'cli.bad-value',
   'cli.flag-conflict',
   'cli.internal',
@@ -76,6 +72,7 @@ export const MESSAGE_IDS = [
   'history.not-found',
   'history.not-revertable',
   'journal.unreadable',
+  'kaizen.running',
   'node.version-unsupported',
   'project.clone-unknown',
   'run.streams-busy',
@@ -108,7 +105,6 @@ export interface MessagePlaceholders {
   'attention.check-warned': 'check' | 'detail';
   'attention.choices-critical': 'count';
   'attention.choices-made': 'count';
-  'attention.clear': never;
   'attention.health': 'check' | 'threshold' | 'value';
   'attention.job-capped': 'at' | 'job';
   'attention.job-set-aside': 'job' | 'task';
@@ -118,14 +114,11 @@ export interface MessagePlaceholders {
   'attention.round-long': 'limit' | 'minutes';
   'attention.task-gave-up': 'outcome' | 'task';
   'attention.usage-near': 'account' | 'agent' | 'line' | 'over' | 'pct' | 'shows' | 'window';
-  'attention.verdict': 'complete' | 'problems' | 'waiting';
   'attention.watcher-restarted': 'cause' | 'count';
   'attention.watcher-stopped': never;
   'bench.no-suggestion': 'risk' | 'suite';
+  'bench.not-running': never;
   'bench.running': 'started' | 'suite';
-  'bench.state-unreadable': 'path';
-  'bench.truncated': 'line' | 'path';
-  'bench.unreadable': 'line' | 'path';
   'cli.bad-value': 'flag' | 'value';
   'cli.flag-conflict': 'flags';
   'cli.internal': 'url';
@@ -135,8 +128,8 @@ export interface MessagePlaceholders {
   'cli.unknown-flag': 'command' | 'flag';
   'command.failed': 'command' | 'exitCode' | 'message';
   'command.missing': 'command';
-  'command.partial': 'command' | 'exitCode';
-  'command.shape': 'app' | 'command' | 'field' | 'program' | 'version';
+  'command.partial': 'command' | 'exitCode' | 'message';
+  'command.shape': 'app' | 'command' | 'field' | 'version';
   'command.stopped': 'command';
   'command.unreadable': 'command';
   'config.feature': 'key';
@@ -170,6 +163,7 @@ export interface MessagePlaceholders {
   'history.not-found': 'at' | 'target';
   'history.not-revertable': 'target';
   'journal.unreadable': 'count';
+  'kaizen.running': 'kind';
   'node.version-unsupported': 'found' | 'required';
   'project.clone-unknown': 'clone';
   'run.streams-busy': 'limit';

@@ -93,8 +93,16 @@ async function setupCommand(command: Setup) {
 
   for (const check of await extensionFindings(pluginFolder(), cfg.extensions ?? [])) steps.push(check.text);
 
-  const missing = run(process.execPath, [script('labels.mts'), 'missing', repo], { input: JSON.stringify(await host<string[] | null>('issues', 'labelNames', repo, repo)) });
-  if (missing.status !== 0) throw new Error(missing.stderr || 'the setup labels script failed');
+  const names = JSON.stringify(await host<string[] | null>('issues', 'labelNames', repo, repo));
+  const [missing, old] = ['missing', 'old'].map((read) => {
+    const out = run(process.execPath, [script('labels.mts'), read, repo], { input: names });
+    if (out.status !== 0) throw new Error(out.stderr || 'the setup labels script failed');
+    return out;
+  }) as [ReturnType<typeof run>, ReturnType<typeof run>];
+  for (const pair of old.stdout.split('\n').filter(Boolean)) {
+    const [was, now] = pair.split('\t');
+    steps.push(`label ${was}: it names no risk class any more; rename it to ${now} at the issue host, which keeps it on its issues and pull requests; where ${now} exists already, give them ${now} first, then delete it`);
+  }
   const labels = missing.stdout.split('\n').filter(Boolean);
 
   console.log(`cedarloom setup: ${repo} in ${c.path}; agents: ${agents.join(', ')}`);
@@ -144,7 +152,7 @@ async function setupCommand(command: Setup) {
   const warnings = warned.status === 0 ? warned.stdout.split('\n').filter(Boolean) : [`the warnings were not read: ${warned.stderr.split('\n')[0] ?? ''}`];
   console.log(['warnings:', ...[...warnings, 'On a machine other people use too, run agents in a sandbox or under a separate OS user.'].map((w) => `  ${w}`)].join('\n'));
   // What the repository's host lacks, as doctor names it, with the pages that set it: setup changes nothing there.
-  const rules = await hostRules(repo);
+  const rules = (await hostRules([repo])).get(repo) ?? { why: 'no answer' };
   if ('why' in rules) console.log(withoutRules(repo, rules.why) ?? `the host's rules were not read: ${rules.why.split('\n')[0]}`);
   else if (rules.missing.length) console.log([`missing at the host, for you to set${rules.pages ? ` (rules: ${rules.pages.rules}, settings: ${rules.pages.settings})` : ''}:`, ...rules.missing.map((m) => `  ${escaped(m)}`)].join('\n'));
 }

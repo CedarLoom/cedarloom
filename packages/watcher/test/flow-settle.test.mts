@@ -49,7 +49,7 @@ const { appendEvent, readJournal, recordArtifact, reduceRun } = await import('@c
 
 test('flow run settle: a flow run end whose tracker call fails settles its issue on a later poll, with one owner comment', () => {
   const runId = 'flow-settle-7';
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'routine', issue: 7, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#7'] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'medium', issue: 7, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#7'] });
   appendEvent(runId, { event: 'run.ended', outcome: 'failed', reason: 'a step failed' });
   const unsettled = () => Object.keys(JSON.parse(readFileSync(join(dir, 'unsettled.json'), 'utf8')));
   const comments = () => readFileSync(posted, 'utf8').trim().split('\n').length;
@@ -75,7 +75,7 @@ test('weekly analysis settle: a filing that fails is tried again a day after its
   t.after(() => { delete process.env['CEDARLOOM_SKILLS_DIR']; });
   const runId = 'flow-analysis-1', file = join(dir, 'unsettled.json'), drafts = join(root, 'drafts.json');
   writeFileSync(drafts, JSON.stringify([{ slug: 'lost-label', title: 'x', body: 'x' }]));
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/analyze', risk: 'routine', issue: null, pr: null, branch: 'cedarloom/analyze', taskKeys: [] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/analyze', risk: 'medium', issue: null, pr: null, branch: 'cedarloom/analyze', taskKeys: [] });
   recordArtifact(runId, { sourcePath: drafts, name: 'drafts.json', kind: 'drafts' });
   appendEvent(runId, { event: 'run.ended', outcome: 'done' });
   flowEnded(reduceRun(runId, readJournal(runId).events));
@@ -92,7 +92,7 @@ test('weekly analysis settle: a filing that fails is tried again a day after its
 test('flow run pull request to owner: a run that ended escalated after its pull request opened leaves the pull request to its owner', () => {
   const runId = 'flow-escalated-7';
   writeFileSync(labels, JSON.stringify(['cl:session', 'cl:ready-for-agent']));
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'routine', issue: 7, pr: null, branch: 'feat/7-y', taskKeys: ['o/a#7'] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'medium', issue: 7, pr: null, branch: 'feat/7-y', taskKeys: ['o/a#7'] });
   appendEvent(runId, { event: 'pr.pushed', pr: 8, headSha: 'a'.repeat(40) });
   appendEvent(runId, { event: 'run.ended', outcome: 'escalated', reason: 'fix rounds spent' });
   flowEnded(reduceRun(runId, readJournal(runId).events));
@@ -130,7 +130,7 @@ test('flow run at needsHuman never: a run without a pull request leaves its queu
   rmSync(prLabels, { force: true });
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/a#7', 'o/a#9']));
   const runId = 'flow-never-7';
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'routine', issue: 7, pr: null, branch: 'feat/7-z', taskKeys: ['o/a#7'], queued: true });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'medium', issue: 7, pr: null, branch: 'feat/7-z', taskKeys: ['o/a#7'], queued: true });
   appendEvent(runId, { event: 'run.ended', outcome: 'failed', reason: 'a step failed' });
   const state = reduceRun(runId, readJournal(runId).events);
   flowEnded(state);
@@ -139,7 +139,7 @@ test('flow run at needsHuman never: a run without a pull request leaves its queu
   assert.deepEqual([JSON.parse(readFileSync(labels, 'utf8')), JSON.parse(readFileSync(join(dir, 'queue.json'), 'utf8')), comments.length, comments[0].startsWith('CedarLoom took (needsHuman never):')], [[], ['o/a#9'], 1, true]);
 
   const escalated = 'flow-never-8';
-  appendEvent(escalated, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'routine', issue: 7, pr: null, branch: 'feat/7-w', taskKeys: ['o/a#7'] });
+  appendEvent(escalated, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'medium', issue: 7, pr: null, branch: 'feat/7-w', taskKeys: ['o/a#7'] });
   appendEvent(escalated, { event: 'pr.pushed', pr: 8, headSha: 'c'.repeat(40) });
   appendEvent(escalated, { event: 'run.ended', outcome: 'escalated', reason: 'fix rounds spent' });
   flowEnded(reduceRun(escalated, readJournal(escalated).events));

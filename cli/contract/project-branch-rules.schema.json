@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/project-branch-rules.schema.json",
+  "title": "cedarloom project <owner/repo> --branch-rules --json",
+  "type": "object",
+  "properties": {
+    "repo": {
+      "type": "string"
+    },
+    "settings": {
+      "type": "object"
+    },
+    "branchRules": {
+      "type": "object",
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "page": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "enum": [
+                  "signedCommits",
+                  "linearHistory",
+                  "mergeMethods",
+                  "requiredChecks",
+                  "upToDate",
+                  "approvals",
+                  "codeOwners",
+                  "lastPushApproval",
+                  "resolvedThreads",
+                  "requiredReviewers",
+                  "commitPattern",
+                  "branchPattern",
+                  "pathLimits"
+                ]
+              },
+              "support": {
+                "type": "string",
+                "enum": [
+                  "native",
+                  "emulated",
+                  "unbuilt",
+                  "host"
+                ]
+              },
+              "host": {},
+              "off": {
+                "type": "boolean"
+              },
+              "added": {},
+              "learned": {},
+              "inForce": {},
+              "differs": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "notes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "name",
+              "support",
+              "host",
+              "off",
+              "added",
+              "learned",
+              "inForce",
+              "differs",
+              "notes"
+            ]
+          }
+        },
+        "unread": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "other": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "queue": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "changed": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "branch",
+        "page",
+        "rules",
+        "unread",
+        "other",
+        "queue",
+        "changed"
+      ]
+    }
+  },
+  "required": [
+    "repo",
+    "settings",
+    "branchRules"
+  ]
+}

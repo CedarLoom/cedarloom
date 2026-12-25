@@ -174,6 +174,16 @@ const queue: Schemas['StartQueue'] = {
   findings: [],
 };
 
+const QUIET_JOB = {
+  kind: 'build',
+  step: 'build',
+  outcome: null,
+  tokens: null,
+  calls: null,
+  reason: null,
+  ownerWaits: [],
+};
+
 const taskRecord = (repo: string, issue: number, started: string, agent: string): Task => ({
   repo,
   issue,
@@ -183,7 +193,7 @@ const taskRecord = (repo: string, issue: number, started: string, agent: string)
   end: null,
   phases: { queued: null, claimed: null, build: null, push: null, ci: [], review: [], fix: [], owner: [], merge: null },
   counts: QUIET_COUNTS,
-  jobs: [{ kind: 'build', agent, outcome: null, tokens: null, calls: null, reason: null, ownerWaits: [] }],
+  jobs: [{ ...QUIET_JOB, start: started, agent }],
   score: null,
   shares: { time: {}, tokens: null },
   waits: NO_WAITS,
@@ -232,7 +242,7 @@ const journal: Schemas['RunList'] = {
       issue: null,
       pr: 20,
       template: 'review',
-      risk: 'elevated',
+      risk: 'high',
       step: 'review',
       gates: {},
     },
@@ -244,7 +254,7 @@ const journal: Schemas['RunList'] = {
       issue: 25,
       pr: null,
       template: 'build',
-      risk: 'routine',
+      risk: 'medium',
       step: 'build',
       gates: {},
     },
@@ -279,7 +289,7 @@ it("board matrix task: a ready task carries its rank, size and place among the h
   const pull = matrixTaskOf(data, 'acme/app', 20);
   expect([pull?.pull, pull?.run, pull?.position]).toEqual([
     { checks: 'pending', mergeState: 'blocked', review: null },
-    { template: 'review', step: 'review', risk: 'elevated', chainOf: null, next: [], parentRunId: null },
+    { template: 'review', step: 'review', risk: 'high', chainOf: null, next: [], parentRunId: null },
     null,
   ]);
   expect(matrixTaskOf(data, 'acme/app', 25)?.run).toBeNull();

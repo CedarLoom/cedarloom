@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { modelOnAgent } from '@cedarloom/config/config';
 import { TEMPLATE_ID } from '@cedarloom/config/flow';
-import { RISKS, type Risk } from '@cedarloom/shared/ranks';
+import { RISKS, storedRisks, type Risk } from '@cedarloom/shared/ranks';
 import { stateFolder } from '@cedarloom/shared/state';
 import { AGENTS, workerOf, type Agent } from '@cedarloom/hosts/registry';
 import { ENTRY } from './queue.mts';
@@ -283,6 +283,7 @@ export function benchLines(env: Env): Run[] {
     try { r = JSON.parse(line); } catch { return []; }
     // A configuration as suiteOf() resolves it, so labelOf() cannot give a malformed one another's label.
     if (!isObject(r)) return [];
+    storedRisks(r);
     const c = r['configuration'];
     const worker = () => { try { return isObject(c) && !!workerOf({ agent: c['agent'] as string, model: c['model'] as string, effort: c['effort'] as string | undefined }); } catch { return false; } };
     const configured = isObject(c) && typeof c['agent'] === 'string' && typeof c['model'] === 'string' && (c['effort'] === undefined || typeof c['effort'] === 'string') && worker() && VARIANTS.includes(c['variant'] as Variant) && (c['review'] === undefined || reviewerOf(c['review']) !== undefined) && (c['version'] === undefined || (typeof c['version'] === 'string' && VERSION.test(c['version']))) && flowRefusal(c['flow'], c['variant'], c['version']) === undefined && (c['settings'] === undefined || isObject(c['settings'])) && (c['tokenCap'] === undefined || isCap(c['tokenCap']));

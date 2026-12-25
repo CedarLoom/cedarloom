@@ -1,4 +1,4 @@
-// Which areas a change reaches: check.mjs --changed runs the test groups of AREAS, and the job `changes` of ci.yml decides its
+// Which areas a change reaches: check.mjs --changed names or, in CI, runs the test groups of AREAS, and the job `changes` of ci.yml decides its
 // path-scoped jobs from JOBS, which add what only CI installs (the workflow, the tool pins, the actions).
 // Usage: node .github/scripts/changes.mjs <event> <base>  prints one `<job>=true|false` line per job of JOBS, for $GITHUB_OUTPUT:
 //   pull_request  each job whose paths the change since <base> reaches

@@ -80,7 +80,7 @@ const REMOVED = { reason: 'failed_checks', at: '2026-12-09T00:03:00Z', commit: G
 // changed from OLD to MAIN; own: those #10 changes by its merge base with MAIN; rules: main's; headRun: when a run of #10's head
 // started, null where the runs of heads cannot be read; group: the merge group's run and jobs; under: whether main holds the commit the
 // group stands on; commits: how many the group's head has above that commit; review: their review decision; kept: the watcher's
-// memory after an earlier poll; verdicts: those a review of #10's head recorded, oldest first, a needs-human one by a second reviewer, which make it elevated work; comments: #10's;
+// memory after an earlier poll; verdicts: those a review of #10's head recorded, oldest first, a needs-human one by a second reviewer, which make it high work; comments: #10's;
 // asks: whether a review of #10 by a login that can write asks for changes; dequeues: whether the host takes a pull request out of the
 // queue, null where it left just before; labels: the pull requests'; says: whether a comment can be posted.
 // Its log lines, its gh calls and the briefs of the workers it started.
@@ -133,11 +133,11 @@ ${numbers.map((n: number) => `  "pr view ${n} -R o/a --json closingIssuesReferen
 esac
 `, { mode: 0o755 });
   writeFileSync(join(dir, 'branch-rules.json'), JSON.stringify({ [JSON.stringify(['https://github.com/o/a.git', 'me', 'main'])]: { at: new Date().toISOString(), rules: { ...noRules(), ...rules } } }));
-  // Each pull request's ended build job, routine work that no review gate holds.
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify(numbers.map((n: number) => ({ job: `built-${n}`, sessionProvider: session, repo: 'o/a', branch: `feat/${n}-x`, flow: { run: 'flow-b', step: 'build', occurrence: 1, kind: 'build' }, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: verdicts.length ? 'elevated' : 'routine' } }))));
+  // Each pull request's ended build job, medium work that no review gate holds.
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify(numbers.map((n: number) => ({ job: `built-${n}`, sessionProvider: session, repo: 'o/a', branch: `feat/${n}-x`, flow: { run: 'flow-b', step: 'build', occurrence: 1, kind: 'build' }, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: verdicts.length ? 'high' : 'medium' } }))));
   rmSync(runDir('built-10'), { recursive: true, force: true });
-  if (verdicts.length) appendEvent('built-10', { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'elevated', pr: 10, branch: 'feat/10-x' });
-  for (const verdict of verdicts) appendEvent('built-10', { event: 'verdict.recorded', step: 'build', reviewer: verdict === 'needs-human' ? 'sonnet' : 'opus', verdict, ...(verdict === 'needs-human' ? { reason: 'no rule covers it' } : {}), treeSha: git(work, 'rev-parse', `${HEADS[10]}^{tree}`), baseSha: OLD, headSha: HEADS[10], ruleHash: ruleHashOf('elevated', FLOW.gates.elevated) });
+  if (verdicts.length) appendEvent('built-10', { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'high', pr: 10, branch: 'feat/10-x' });
+  for (const verdict of verdicts) appendEvent('built-10', { event: 'verdict.recorded', step: 'build', reviewer: verdict === 'needs-human' ? 'sonnet' : 'opus', verdict, ...(verdict === 'needs-human' ? { reason: 'no rule covers it' } : {}), treeSha: git(work, 'rev-parse', `${HEADS[10]}^{tree}`), baseSha: OLD, headSha: HEADS[10], ruleHash: ruleHashOf('high', FLOW.gates.high) });
   writeFileSync(calls, '');
   writeFileSync(starts, '');
   // A fresh memory, as after a restart of the watcher, but for the heads it saw green.

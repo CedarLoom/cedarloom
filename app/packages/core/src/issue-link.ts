@@ -60,13 +60,9 @@ const shapeFields = ({ params, page }: ShapeFailure): Record<string, string> => 
  * person reads there and sends. No `labels`: GitHub answers 404 to a person who may not set them.
  */
 export const issueUrl = ({ app, cli, os, watcher }: IssueInfo, failure?: ShapeFailure): string => {
-  const program = failure?.params['program'];
   const environment = [
     `- App: ${app}`,
     `- CedarLoom: ${cli}`,
-    ...(program === undefined || program === 'cedarloom'
-      ? []
-      : [`- ${String(program)}: ${String(failure?.params['version'] ?? 'unknown')}`]),
     `- OS: ${os}`,
     ...(watcher === undefined ? [] : [`- Watcher: ${watcher}`]),
   ];

@@ -1,7 +1,7 @@
 import { NO_WAITS, QUIET_COUNTS, UNREAD } from './task-samples.ts';
 import { describe, expect, it } from 'vitest';
 import { type Entry, type EntryReads, entryState, itemEntry } from './attention-entries.ts';
-import { type AttentionReads, attentionItems, attentionVerdict } from './attention.ts';
+import { type AttentionReads, attentionItems } from './attention.ts';
 import { ConfigThresholds } from './config.ts';
 import type { Finding } from './finding.ts';
 
@@ -143,7 +143,7 @@ const troubled: AttentionReads = {
     checks: [
       { id: 'gh', status: 'pass', text: 'gh: logged in' },
       { id: 'disk', status: 'warn', text: 'free disk 30 GiB' },
-      // The overview's stopped watcher says it already, as the needs-owner pull request below.
+      // The overview's stopped watcher says it already, as the needs-human pull request below.
       { id: 'watcher', status: 'fail', text: 'watcher not running' },
       { id: 'ruleset:acme/app', status: 'fail', text: 'no ruleset on main' },
     ],
@@ -169,9 +169,9 @@ const troubled: AttentionReads = {
       { kind: 'login', target: '', reason: 'gh is logged out', command: ['gh', 'auth', 'login'] },
       { kind: 'watcher', target: '', reason: 'the watcher is not running', command: ['cedarloom', 'start'] },
       {
-        kind: 'needs-owner',
+        kind: 'needs-human',
         target: 'acme/app#21',
-        reason: 'labeled needs-owner',
+        reason: 'labeled cl:needs-human: checks still run',
         page: 'https://github.com/acme/app/pull/21',
       },
     ],
@@ -218,51 +218,39 @@ describe('attention items', () => {
       healthRow('warning', 'queue-depth', '40', '30'),
       { code: 'attention.job-capped', severity: 'warning', params: { job: 'job-2', at: 'acme/app #15 #16' } },
     ]);
-    expect(attentionVerdict(troubled, items, false)).toEqual({
-      code: 'attention.verdict',
-      params: { problems: 4, waiting: 6, complete: true },
-    });
   });
 });
 
-describe('attention verdicts', () => {
-  it('gives All clear for reads without a problem, and no verdict of all clear while a read is missing', () => {
+describe('attention without a problem', () => {
+  it('lists nothing for calm reads, also while a read is missing', () => {
     expect(attentionItems(calm, NOW)).toEqual([]);
-    expect(attentionVerdict(calm, [], false)).toEqual({ code: 'attention.clear', params: {} });
-    // A remembered calm answer whose fresh read failed is no verdict that nothing is wrong now.
-    expect(attentionVerdict(calm, [], true)).toEqual({
-      code: 'attention.verdict',
-      params: { problems: 0, waiting: 0, complete: false },
-    });
-    const unread = { ...calm, setup: null };
-    expect(attentionItems(unread, NOW)).toEqual([]);
-    expect(attentionVerdict(unread, [], false)).toEqual({
-      code: 'attention.verdict',
-      params: { problems: 0, waiting: 0, complete: false },
-    });
-    // Without the thresholds, the problems found so far are no verdict that nothing else is wrong.
-    const partial = { ...troubled, thresholds: null };
-    expect(attentionVerdict(partial, attentionItems(partial, NOW), false)).toEqual({
-      code: 'attention.verdict',
-      params: { problems: 3, waiting: 6, complete: false },
-    });
+    expect(attentionItems({ ...calm, setup: null }, NOW)).toEqual([]);
   });
 });
 
 describe('attention rows of jobs', () => {
   it("gives a failed task's row the failure reason of its last job, and none where it has none", () => {
     const reason = { class: 'no result', text: 'ended failed without a pull request' };
+    const ended = {
+      kind: 'build',
+      step: 'build',
+      start: '2026-12-08T08:00:00.000Z',
+      agent: 'codex',
+      outcome: null,
+      tokens: null,
+      calls: null,
+      reason: null,
+      ownerWaits: [],
+    };
     const tasks = [
       {
         ...task,
-        jobs: [{ kind: 'build', agent: 'codex', outcome: null, tokens: null, calls: null, reason, ownerWaits: [] }],
+        jobs: [{ ...ended, reason }],
       },
       {
         ...task,
         issue: 14,
-        jobs: [
-          { kind: 'build', agent: 'codex', outcome: null, tokens: null, calls: null, reason: null, ownerWaits: [] },
-        ],
+        jobs: [ended],
       },
     ];
     expect(attentionItems({ ...calm, tasks }, NOW)).toEqual([
@@ -453,7 +441,7 @@ describe('attention entries', () => {
 
 describe('the choices rows', () => {
   it('counts only the new choices made for the owner in the choices rows', () => {
-    const choice = (ref: string, risk: 'routine' | 'critical') =>
+    const choice = (ref: string, risk: 'medium' | 'critical') =>
       ({
         at: ago(60),
         task: ref,
@@ -466,7 +454,7 @@ describe('the choices rows', () => {
       }) as const;
     const reads = {
       ...calm,
-      choices: [choice('acme/app#1', 'critical'), choice('acme/app#2', 'critical'), choice('acme/app#3', 'routine')],
+      choices: [choice('acme/app#1', 'critical'), choice('acme/app#2', 'critical'), choice('acme/app#3', 'medium')],
     };
     const seen = [
       mark(`choice:acme/app#1@${ago(60)}`, 'seen', 30),

@@ -34,10 +34,10 @@ async function list(local: boolean) {
     warn(`${repo}: labels not read: ${own instanceof Error ? own.message : 'no config printed'}`);
     return false;
   });
-  const rows = await openRows(repos, { login, names, polled, ...watcherState(), local });
+  const { rows, needsHuman } = await openRows(repos, { login, names, polled, ...watcherState(), local });
   const pullRequests = rows.map(({ row, branch }) => ({ ...row, workers: jobsOn(jobs, row.repo, { pr: row.number, branch }).map(workerOf) }));
   // A stable sort: within each part the order by repository and number stays.
-  return { pullRequests: pullRequests.sort((a, b) => Number(b.needsOwner !== null) - Number(a.needsOwner !== null)), reads: reads() };
+  return { pullRequests: pullRequests.sort((a, b) => Number(b.needsOwner !== null) - Number(a.needsOwner !== null)), needsHuman, reads: reads() };
 }
 
 type Recorded = NonNullable<Awaited<ReturnType<typeof taskOf>>>;

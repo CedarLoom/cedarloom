@@ -1,7 +1,9 @@
-import { JudgeWrong, MeasureScope, MeasureWindow, OwnerScore, ScoreTask } from '@cedarloom/core';
+import { JudgeWrong, KaizenRunPath, MeasureScope, MeasureWindow, OwnerScore, ScoreTask } from '@cedarloom/core';
 import {
+  causesPlan,
   improvements,
   judgeWrong,
+  kaizenRuns,
   mishapLog,
   ownerScore,
   proposalDismiss,
@@ -56,6 +58,34 @@ export const kaizenRoutes = (app: FastifyInstance, { exec, version }: Machine): 
   routes.post('/api/score/mine', mine, async ({ body }, reply) => output(reply, await ownerScore(exec, body)));
   const wrong = { schema: { body: JudgeWrong, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/score/wrong', wrong, async ({ body }, reply) => output(reply, await judgeWrong(exec, body)));
+};
+
+// GET /api/causes/plan: each project with failures and what finding their causes would take, without calling a model. POST
+// /api/kaizen-runs/score grades tasks and /api/kaizen-runs/causes finds a project's causes, each as a run the page follows; GET
+// /api/kaizen-runs/{kind} reads the latest of its kind and POST /api/kaizen-runs/{kind}/stop stops it.
+export const kaizenRunRoutes = (app: FastifyInstance, { exec, spawn, version }: Machine): void => {
+  const { answer } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const runs = kaizenRuns(spawn);
+  // A run must not outlive the app: its close, on a stop or a self-restart, stops every run still going.
+  app.addHook('onClose', async () => runs.close());
+  routes.get('/api/causes/plan', windowRead(BODIES.causesPlan), async ({ query: { since } }, reply) =>
+    answer(reply, await causesPlan(exec, since)),
+  );
+  const response = { 200: BODIES.kaizenRun, ...ERRORS };
+  routes.post('/api/kaizen-runs/score', { schema: { body: BODIES.scoreTasks, response } }, async ({ body }, reply) =>
+    answer(reply, runs.score(body)),
+  );
+  routes.post('/api/kaizen-runs/causes', { schema: { body: BODIES.causesFind, response } }, async ({ body }, reply) =>
+    answer(reply, runs.causes(body)),
+  );
+  const one = { schema: { params: KaizenRunPath, response } };
+  routes.get('/api/kaizen-runs/:kind', one, async ({ params }, reply) =>
+    answer(reply, { ok: true, value: runs.read(params.kind) }),
+  );
+  routes.post('/api/kaizen-runs/:kind/stop', one, async ({ params }, reply) =>
+    answer(reply, { ok: true, value: runs.stop(params.kind) }),
+  );
 };
 
 // GET /api/proposals: the watcher's local proposals. POST /api/proposals/file files one as an issue in its repository,

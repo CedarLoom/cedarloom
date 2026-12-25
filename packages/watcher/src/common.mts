@@ -17,12 +17,13 @@ import { type Check, type CheckState, type HostAnswers, type OwnedRepository, ty
 import type { OwnBranchRules } from '@cedarloom/contracts/tracker-rules';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { type Flow } from '@cedarloom/config/flow';
-import { type Risk } from '@cedarloom/shared/ranks';
+import { type Risk, storedRisks } from '@cedarloom/shared/ranks';
 import { hosted } from '@cedarloom/providers/registry';
 import { REPO_NAME, type Hosted } from '@cedarloom/contracts/names';
 import { withLock } from '@cedarloom/shared/lock';
 import { stateFolder } from '@cedarloom/shared/state';
 import { type Machine, type Room } from './capacity.mts';
+import { type Noticed } from './unsent-steps.mts';
 import { checkKey, ownChecks, superseded } from '@cedarloom/config/merge';
 import { BRANCH, keep } from '@cedarloom/config/policy';
 import { escaped, watcherEnv } from '@cedarloom/shared/child';
@@ -70,21 +71,21 @@ import { sameRepo } from '@cedarloom/shared/repository';
 // that answers trusted text or a reply to a question, or a run that continues such a capped follow-up (cappedRun), whose cap stop
 // never takes needsHuman's default; causes: what made a follow-up start, which its ended event names (records/cause.mts); version: the CedarLoom version of the watcher that started it, which its ended event names;
 // waitedOut: the watcher set it aside past the wait limit (setAside), holding no slot until it continues in its worktree;
-// stall: a worker's active minutes without progress after which it
-// stalls (metrics.mts stallOf); state: what the last read of its progress read (progressOf); lastProgress: when a poll last saw
+// stall: a worker's active minutes without progress after which it stalls (metrics.mts stallOf); state: what the last read of its progress read (progressOf); lastProgress: when a poll last saw
 // progress (ISO); maxGap: its longest active minutes without progress up to that poll. paused: the watcher paused this running
 // follow-up past a hard machine threshold (throttleFollowUps) until readings recover; pauseSpent: it was resumed after PAUSE_LIMIT
 // paused, and is not paused again. regenerate: a regenerate job's base tip, the
 // generated files it regenerates and the count comment its push posts (startRegenerate); it runs no agent. cancelled: ended by
-// `cedarloom cancel` alone (distinct from `cedarloom stop`, and preserved across concurrent poll writes of jobs.json). moved: the head
-// a review follow-up's pull request moved to, which stopped it (stopped set too). roundGate: a second or later follow-up's round gate
+// `cedarloom cancel` alone (distinct from `cedarloom stop`, and preserved across concurrent poll writes of jobs.json). moved: why
+// a follow-up whose branch went on without it was stopped (poll/pull.mts stopMoved; stopped set too). roundGate: a second or later follow-up's round gate
 // shadow counts, which its ended event names (tasks.mts roundGate). flow: the flow run, agent step and occurrence of that
 // step the job runs (flow-runner.mts queueFlowSteps), in the run's worktree, with the kind of its ended event, and handOff where its provider took no worktree: the origin branch and head it started at, in a worktree of
 // its provider's (runs/push.mts handOff); critical: of a build of a run below critical, the models the class critical
 // builds it on (runs/briefs.mts criticalModels); it records no run of its own and its end opens no pull request. unlisted: its
 // repository's owner lists it no more and its stop failed (repositories.mts endUnlisted). unended: its stop past a limit could not
-// confirm its processes ended (poll/job-poll.mts withinLimits).
-export type Job = { job: string; sessionProvider: string; sandbox?: string; repo: string; queued?: true; tracker?: string; key?: true; pr?: number; left?: string[]; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; issue?: number; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; cleanupKept?: true; worktree?: string; temp?: string; session?: SessionLink; outOfTime?: boolean; unended?: true; stalled?: true; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; unlisted?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; continued?: true; head?: string; requested?: true; causes?: Cause[]; version?: string; roundGate?: RoundGate; waitedOut?: true; paused?: true; pauseSpent?: true; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string; stage?: Stage; flow?: { run: string; step: string; occurrence: number; branchPath?: string[]; target?: number; kind: 'build' | 'review' | 'follow-up'; critical?: string[]; asks?: true; handOff?: { branch: string; head: string } }; defaultPosted?: true; questionPosted?: true; doneClosed?: string };
+// confirm its processes ended (poll/job-poll.mts withinLimits). slotless: a taken step job whose work closed, whose take holds no slot
+// (runs/taken-steps.mts stepClosed).
+export type Job = { job: string; sessionProvider: string; sandbox?: string; repo: string; queued?: true; tracker?: string; key?: true; pr?: number; left?: string[]; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; issue?: number; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; cleanupKept?: true; worktree?: string; temp?: string; session?: SessionLink; outOfTime?: boolean; unended?: true; stalled?: true; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; unlisted?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; continued?: true; head?: string; requested?: true; causes?: Cause[]; version?: string; roundGate?: RoundGate; waitedOut?: true; paused?: true; pauseSpent?: true; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string; slotless?: true; stage?: Stage; flow?: { run: string; step: string; occurrence: number; branchPath?: string[]; target?: number; kind: 'build' | 'review' | 'follow-up'; critical?: string[]; asks?: true; handOff?: { branch: string; head: string } }; defaultPosted?: true; questionPosted?: true; doneClosed?: string };
 // A wait of a job, from and to as ISO times, to missing while it lasts: owner, its polls read needs-you; limit, from its usage-limit end
 // until its continue; unwatched, the computer slept or no watcher ran (unwatched()). A tool call that waits in its session is no wait.
 type Wait = { cause: WaitCause; from: string; to?: string };
@@ -123,15 +124,15 @@ export const CAPS = join(DIR, 'caps.json');
 // notes.json: the newest line this watcher logged of each key (Note) since it started; owner.json: why the watcher labelled each pull
 // request needs-human (Owned), by key(repo, n). The cedarloom command's overview reads both.
 export const NOTES = join(DIR, 'notes.json'), HEARTBEAT = join(DIR, 'heartbeat.json'), RESOURCES = join(DIR, 'resources.jsonl');
-const OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json');
+export const NOTICES = join(DIR, 'notices.json');
+const OWNED = join(DIR, 'owner.json');
 // restarts.json: the heads the watcher's conflict follow-ups named (Restart), by key(repo, n), for 90 days.
 const RESTARTS = join(DIR, 'restarts.json');
 // reruns.json: each rerun of a pull request's head whose jobs never got a runner (starts/lost-runner.mts), by key(repo, n), and of a red
 // default branch's run (select/red.mts), by the repository, for 90 days.
 const RERUNS = join(DIR, 'reruns.json');
-// unsettled.json: each flow run whose end did not settle its issue's labels, run id to when the end was first tried, for the weekly
-// analysis last tried; each poll, for the analysis each day, settles it again (runs/ended.mts settleFlowRuns) until the tracker answers,
-// and an entry goes once its run's journal is gone.
+// unsettled.json: each flow run whose end did not settle its issue's labels, run id to when the end was first tried (an analysis: last tried);
+// each poll settles it again (runs/ended.mts settleFlowRuns) until the tracker answers, and an entry goes once its run's journal is gone.
 export const UNSETTLED = join(DIR, 'unsettled.json');
 // no-tries.json: each follow-up whose worker ended within QUICK_MINUTES without a result, by key(repo, n): its job, its count comment
 // (count) and when the watcher saw it end (at); a pull request's records go once all are 90 days old.
@@ -160,7 +161,7 @@ export const UNSANDBOXED = join(DIR, 'unsandboxed.json');
 export const ATTENTION = join(DIR, 'attention.json');
 // Whether job's worker ran without a sandbox: a regenerate job runs no agent, and a record without sandbox counts as one without.
 export const outsideSandbox = (job: Job) => !job.regenerate && (job.sandbox ?? 'none') === 'none';
-export const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), STOP_REASON = join(DIR, 'stop-reason.json'), ALERTS = join(DIR, 'alerts.json'), TASKS = join(DIR, 'tasks.jsonl'), POLL_STATE = join(DIR, 'poll.json'), CHOICES = join(DIR, 'choices.jsonl'), ACTIONS = join(DIR, 'actions.jsonl');
+export const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), STOP_REASON = join(DIR, 'stop-reason.json'), UNCUT = join(DIR, 'uncut.json'), ALERTS = join(DIR, 'alerts.json'), TASKS = join(DIR, 'tasks.jsonl'), POLL_STATE = join(DIR, 'poll.json'), CHOICES = join(DIR, 'choices.jsonl'), ACTIONS = join(DIR, 'actions.jsonl');
 const DATA = process.env['XDG_DATA_HOME'];
 export const CLONES = join(DATA && isAbsolute(DATA) ? DATA : join(homedir(), '.local', 'share'), 'cedarloom', 'clones');
 // The log at the level start passed to the supervisor and the supervisor to the watcher (docs/watcher/index.md#log); the commands log
@@ -249,10 +250,13 @@ export const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLow
 export const edited = <T,>(file: string, fn: () => T): T => withLock(`${file}.lock`, fn, 10_000);
 export const writeJson = (file: string, value: unknown) => writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
 export const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e; } };
-// jobs.json's records (all), and those of them that name a session provider (jobs). A record without one names nothing to check, stop
-// or clean it with: it is left out, and the poll drops it from the file with a log line (cycle).
+// Called before a worker start, a merge and a push, until the next step's sign of life (loop.mts): `stop` gives such a step more time before it
+// kills the watcher. A mark that cannot be written stops no step.
+export const uncut = () => { try { writeJson(UNCUT, { pid: process.pid }); } catch { /* the step runs unmarked */ } };
+// jobs.json's records (all), and those that name a session provider (jobs): one without has nothing to check, stop or clean it with, and the poll drops it (cycle).
 export const readJobs = () => {
   const all = readJson<Job[]>(JOBS, []);
+  for (const j of all) storedRisks(j.role);
   return { all, jobs: all.filter((j) => typeof j.sessionProvider === 'string') };
 };
 function applyCancellation(job: Job, c: Job) {
@@ -366,23 +370,22 @@ const labels = (repo: string, on: Item) => on === 'issue'
 // The owner steps that notify: a needs-human label, a green pull request held for the owner's merge, a fix of a red default branch
 // held for the owner's merge, and a failed step on a pull request.
 export type OwnerStep = 'needs-human' | 'owner merge' | 'red default branch' | 'step failed';
-// The notices of this poll, which sendNotices sends after it.
+// The notices of this poll that are no owner step's, which sendNotices sends after it.
 export const pending: Notice[] = [];
-// Queues one notice of an owner step on issue or pull request n of repo, once per kind and number, remembered in notices.json (the
-// time of each, dropped after 90 days): the kind, owner/repo#n and its link, no other repository text. A notices.json that cannot be
-// read or written queues nothing, and is logged.
+// Queues one notice of an owner step on issue or pull request n of repo, once per kind and number, remembered in notices.json for 90
+// days: the kind, owner/repo#n and its link, no other repository text. A notices.json that cannot be read or written queues nothing,
+// and is logged.
 export function ownerStep(step: OwnerStep, repo: string, n: number, on: Item) {
   const id = `${step} ${key(repo, n)}`;
-  let all: Record<string, string>;
-  try { all = readJson<Record<string, string>>(NOTICES, {}); } catch (e) { log(`notices.json not read, ${id} not noticed: ${message(e)}`, 'error'); return; }
+  let all: Noticed;
+  try { all = readJson<Noticed>(NOTICES, {}); } catch (e) { log(`notices.json not read, ${id} not noticed: ${message(e)}`, 'error'); return; }
   if (all[id] !== undefined) return;
   const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
-  all = Object.fromEntries(Object.entries(all).filter(([, at]) => at >= since));
-  all[id] = new Date().toISOString();
-  try { writeJson(NOTICES, all); } catch (e) { log(`notices.json not written, ${id} not noticed: ${message(e)}`, 'error'); return; }
+  all = Object.fromEntries(Object.entries(all).filter(([, step]) => (typeof step === 'string' ? step : step.at) >= since));
   // An outside tracker's issue has no page of the repository provider.
   const url = mappedOf(repo) ? undefined : repositoryOf(repo).webUrl(repo, { kind: on === 'issue' ? 'issue' : 'pullRequest', number: n });
-  pending.push(notice(step, `CedarLoom owner step, ${step}: ${repo}#${n}${url ? ` ${url}` : ''}`, { repo, number: n, ...(url ? { url } : {}) }));
+  all[id] = { at: new Date().toISOString(), notice: notice(step, `CedarLoom owner step, ${step}: ${repo}#${n}${url ? ` ${url}` : ''}`, { repo, number: n, ...(url ? { url } : {}) }) };
+  try { writeJson(NOTICES, all); } catch (e) { log(`notices.json not written, ${id} not noticed: ${message(e)}`, 'error'); }
 }
 // The REST call creates the label when the repository has none of that name.
 export const label = (repo: string, n: number, on: Item, step: OwnerStep = 'needs-human') => { labels(repo, on).add(n, labelsOf(repo).needsHuman); ownerStep(step, repo, n, on); };
@@ -487,7 +490,7 @@ export function ownState(repo: string, oid: string, state: string | null): { sta
 }
 // seen: the last line logged per pull request; green: the head each pull request was last seen with and since when, across polls;
 // labelled: the repositories whose labels the watcher made sure of; alerted: when each repository's alerts were last read; issuesRead:
-// when each repository's ready issues were last read; asked: a `poll` came since the last poll began; beat: writes the watcher's sign of life (loop.mts);
+// when each repository's ready issues were last read; asked: a `poll` came since the last poll began; beat: writes the watcher's sign of life and ends it where a stop is pending (loop.mts); save: writes the round's jobs before that end;
 // discovered: each watch.owners login's repository listing and when it was read; cleaned: when the last cleanup started; self: the
 // watcher's gh login; unanswered: each needs-human pull request that waits, by the state it was last read at (its updatedAt, merge
 // state, review decision and checks, the default branch's head, resumeOnReply, trustedAuthors, the follow-up cap and whether its worker runs or waits) and why it waits, so one nothing changed costs no more calls; readyLabelled: each repository and ready label the watcher made sure of;
@@ -505,10 +508,10 @@ export function ownState(repo: string, oid: string, state: string | null): { sta
 // workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them; idle: per job, since when it
 // waits (capacity.mts idleJobs); unread: the polls in a row whose machine reading failed; sessionSeen: per cl:session
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
-// worktree is known (staleSession's seen); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched);
+// worktree is known (staleSession's seen); clock: when the last poll began; slept: how long the computer slept in the waits since then (ms); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched);
 // lastReady: the source of the last ready issue whose worker started (startAll), unset until one starts in this watcher run;
 // metRules: per <repo> <head commit> whose commits break no branch rule, the rules asked and what was not checked (merge/rule-check.mts).
-export type Memory = { metRules?: Map<string, { asked: string; unchecked: string[] }>; open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; heads?: Map<string, { oid: string; state: CheckState; at: string }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; beat?: () => void; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; since?: number; checked?: true; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; stale?: Map<string, { head: string; since: number }>; conflicts?: Map<string, { state: string; line: string | undefined }>; left?: Map<string, { head: string; at: number; verdicts: number; texts: number }>; queueless?: Map<string, number>; stopped?: Map<string, { id: string; at: number; jobs: StoppedJob[] | null; after: string[]; cancelled: boolean }>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<Agent, { why: string; at: number | null }>; sessionSeen: Map<string, number>; noResult?: Map<Agent, { ends: number; until: number }>; idle?: Map<string, number>; unread?: number; serverPools?: ServerPools; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; appBotCache?: { key: string; login: string; at: number }; appBotRetry?: { key: string; at: number }; lastReady?: Source; machine: { incident: Incident | null; room?: Room & { at: number } } };
+export type Memory = { save?: () => void; metRules?: Map<string, { asked: string; unchecked: string[] }>; open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; heads?: Map<string, { oid: string; state: CheckState; at: string }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; beat?: () => void; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; since?: number; checked?: true; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; stale?: Map<string, { head: string; since: number }>; conflicts?: Map<string, { state: string; line: string | undefined }>; left?: Map<string, { head: string; at: number; verdicts: number; texts: number }>; queueless?: Map<string, number>; stopped?: Map<string, { id: string; at: number; jobs: StoppedJob[] | null; after: string[]; cancelled: boolean }>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<Agent, { why: string; at: number | null }>; sessionSeen: Map<string, number>; noResult?: Map<Agent, { ends: number; until: number }>; idle?: Map<string, number>; unread?: number; serverPools?: ServerPools; clock?: number; slept?: number; polled?: number; cleaned?: number; self?: string; appBotCache?: { key: string; login: string; at: number }; appBotRetry?: { key: string; at: number }; lastReady?: Source; machine: { incident: Incident | null; room?: Room & { at: number } } };
 // CODEOWNERS file precedence by repository provider: GitHub checks .github/ first; GitLab, Gitea and Forgejo check root and docs/ first.
 const CODEOWNERS_BY_PROVIDER: Record<string, readonly string[]> = {
   gitlab: ['CODEOWNERS', 'docs/CODEOWNERS', '.gitlab/CODEOWNERS'],
@@ -526,8 +529,8 @@ const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'] as co
 // handled: the open pull requests this cycle did not skip or merge, or failed to read, which the change probe reads
 // (events.mts).
 // Per repository in pulls.json: when it was polled and, when its config was read, the fields cedarloom todo reads of it.
-// answers: the host's answers the pages need of it (HostAnswer in contracts/tracker).
-export type PolledEntry = { polled: string; merge?: boolean; sensitivePaths?: string[]; ownerPaths?: OwnerLists; reviewBots?: string[]; answers?: HostAnswers };
+// answers: the host's answers the pages need of it (HostAnswer in contracts/tracker). cut: it has more open pull requests than were read.
+export type PolledEntry = { polled: string; merge?: boolean; sensitivePaths?: string[]; ownerPaths?: OwnerLists; reviewBots?: string[]; cut?: boolean; answers?: HostAnswers };
 export type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
 // caps: the owner's caps this poll read (caps.mts). begun: when this poll began. pulls: each repository read this poll, for pulls.json.
 // configs: each repository's config as its default branch sets it, by its name in lower case, read once per poll (committedConfig).
@@ -738,12 +741,13 @@ export function watchedClones(): { repo: string; clone: string }[] {
   });
 }
 // The watcher's process (once it runs) and its supervisor's; polled: when its last poll ended, or the watcher's before it until its first; began: when the round that runs now began, absent between rounds; ended: the log line of its end, or the
-// watcher runs, as ISO (at); level: the log level start gave them; polled: when its last poll ended, or the watcher's before it until its first; began: when the round that runs now began, absent between rounds; beat: its newest sign of life (loop.mts); ended: the log line of its end, or
+// watcher runs, as ISO (at); level: the log level start gave them; version: the plugin version they run; polled: when its last poll ended, or the watcher's before it until its first; began: when the round that runs now began, absent between rounds; beat: its newest sign of life (loop.mts); ended: the log line of its end, or
 // the supervisor's when it gave up; scopes: each scope's use against its limits after its last poll (scopesNow); machine: the
 // machine-wide memory, compressor, load and disk readings after its last poll.
 export type Proc = { pid: number; started: string; at?: string };
-export type Watcher = Partial<Proc> & { level?: LogLevel; polled?: string; began?: string; beat?: string; ended?: string; supervisor?: Proc; scopes?: Scope[]; machine?: Machine | null };
-export const isUp = <T extends Partial<Proc>>(p: T | null | undefined): p is T & Proc => p?.pid !== undefined && startTime(p.pid) === p.started;
+export type Watcher = Partial<Proc> & { level?: LogLevel; version?: string; polled?: string; began?: string; beat?: string; ended?: string; supervisor?: Proc; scopes?: Scope[]; machine?: Machine | null };
+// One that exited is not up while it waits to be reaped, which nothing does in a container without an init.
+export const isUp = <T extends Partial<Proc>>(p: T | null | undefined): p is T & Proc => p?.pid !== undefined && startTime(p.pid, { excludeExited: true }) === p.started;
 // The process a running watcher is stopped through: its supervisor, which also waits to restart it, else, once that was killed, the
 // watcher itself; null when neither runs.
 export const lead = (w: Watcher | null): Proc | null => (isUp(w?.supervisor) ? w.supervisor : isUp(w) ? w : null);

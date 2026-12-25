@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { RISKS } from '@cedarloom/shared/ranks';
+import { endedInQueue } from '@cedarloom/shared/task-record';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { inProgress, type Job, usage } from '../jobs.mts';
@@ -122,7 +123,7 @@ async function overview(since: number, localOnly: boolean) {
     repos = good;
   } catch (e) { login = ''; warn(`pull requests not read: ${(e as Error).message}`); }
   type Merged = { number: number; title: string; url: string; closedAt: string | null };
-  const [open, mergedRead, itemRead, blockRead, headRead] = await Promise.all([
+  const [{ rows: open }, mergedRead, itemRead, blockRead, headRead] = await Promise.all([
     openRows(login ? repos : [], { login, names, polled, owned, watcher: (key) => current.get(key) ?? notes.get(key)?.text ?? null, local: localOnly }),
     // shortcut: the newest 100 merged pull requests of the login in each repository; read on once the watcher merges more within since.
     storedEach<Merged[]>('repository', 'pullRequests', login ? repos.map((repo) => ({ repo, args: [repo, { state: 'merged', author: login, limit: 100 }] })) : []),
@@ -150,11 +151,12 @@ async function overview(since: number, localOnly: boolean) {
     } catch { warn('session provider capabilities not read: invalid JSON'); }
   }
   const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, began: (s['began'] as string | null) ?? null, beat: (s['beat'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.planned ? `planned (${lastRun.cause})` : lastRun.cause}` : null, sessionProvider: cfg.session, ...(permissions ? { permissions } : {}), maxWorkers: cfg.maxWorkers, log: String(s['log']) };
-  // The hours per wait cause of the tasks that ended within since, from the plugin's packages/watcher/src/tasks.mts; tasks it cannot list warn and leave null.
+  // The hours per wait cause of the tasks that ended within since, from the plugin's packages/watcher/src/tasks.mts; those that ended in
+  // the queue left out, as an issue nobody started may have been ready for weeks; tasks it cannot list warn and leave null.
   let waits: Record<TaskWaitCause, number> | null = null;
   try {
     if (listed.status !== 0) throw new Error(listed.stderr.split('\n')[0] || `exit status ${listed.status}`);
-    const ended = (JSON.parse(listed.stdout) as { end: string | null; waits: Record<TaskWaitCause, number> }[]).filter((t) => t.end !== null);
+    const ended = (JSON.parse(listed.stdout) as (Parameters<typeof endedInQueue>[0] & { end: string | null; waits: Record<TaskWaitCause, number> })[]).filter((t) => t.end !== null && !endedInQueue(t));
     waits = Object.fromEntries(CAUSES.map((c) => [c, Math.round(ended.reduce((s, t) => s + t.waits[c], 0) * 100) / 100])) as Record<TaskWaitCause, number>;
   } catch (e) { warn(`task waits not read: ${(e as Error).message}`); }
   // The guard's action log counted per day and action from the day of from on, from the watcher script (docs/monitor.md#action-log);
@@ -201,7 +203,7 @@ function printOverview(o: Overview) {
   // The tasks ended since o.since, as the merged section's.
   console.log(`ops waits: ${o.waits === null ? 'not read' : CAUSES.map((c) => `${c} ${o.waits![c]}h`).join(', ')}`);
   const section = (title: string, rows: unknown[], text: () => string) => console.log(`\n${title} (${rows.length})${rows.length ? `\n${text()}` : ''}`);
-  const limits = o.limits.map((l) => [l.name, `${l.workers}${l.maxWorkers === undefined ? '' : `/${l.maxWorkers}`}`, `${l.open}+${l.starting}/${l.maxOpenPullRequests}`]);
+  const limits = o.limits.map((l) => [l.name, `${l.workers}/${l.maxWorkers ?? (l.name === 'host' ? h.maxWorkers : 'auto')}`, `${l.open}+${l.starting}/${l.maxOpenPullRequests}`]);
   section('Limits: workers, open pull requests + starting ones', limits, () => table(['SCOPE', 'WORKERS', 'OPEN'], limits, 0));
   const work = o.inProgress.map((j) => [j.kind, j.sessionProvider, ago(j.started), j.status, usage(j), `${j.repo}${j.numbers.map((n) => ` #${n}`).join('')}`]);
   section('In progress', work, () => table(['KIND', 'SESSION', 'AGE', 'STATUS', 'USAGE', 'WHAT'], work, 5, o.inProgress.map((j) => j.titles.filter(Boolean).join('; '))));

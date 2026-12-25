@@ -89,6 +89,7 @@ test('owner scores: improve reads a low score with a reason as a failure, and no
   score(m, 'acme/app#3', 'good', '--note', 'Fine.');
   m.ok('owner-scores', 'wrong', '--job', 'j4', '--scorer', 'verbosity');
   const { failures } = m.ok('improve', 'read', '--since', REPORT.since);
-  assert.deepEqual(failures.filter((f: { source: string }) => f.source === 'owner'), [{ run: 'acme/app#1', source: 'owner', repo: 'acme/app', pr: null, verdict: 'bad', reasons: ['too-much-code'], note: null }]);
+  const owner = failures.filter((f: { source: string }) => f.source === 'owner');
+  assert.deepEqual(owner, [{ run: 'acme/app#1', at: owner[0]?.at, source: 'owner', repo: 'acme/app', pr: null, verdict: 'bad', reasons: ['too-much-code'], note: null }]);
   assert.deepEqual(failures.filter((f: { source: string }) => f.source === 'score').map((f: { run: string }) => f.run), [1, 2, 3, 5, 6, 7, 8, 9, 10].map((n) => `acme/app#${n}`));
 });

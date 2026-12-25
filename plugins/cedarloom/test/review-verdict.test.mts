@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -22,7 +22,7 @@ test('review verdict: counts come from the findings file, which is cut at 50 fin
   writeFileSync(join(worktree, 'README.md'), '# P\nchanged\n');
   git('commit', '-qam', 'change');
   const review = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
-  const verdict = (...args: string[]) => spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'elevated', '--reviewer', 'opus', ...args], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, HOME: root } });
+  const verdict = (...args: string[]) => spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'high', '--reviewer', 'opus', ...args], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, HOME: root } });
   const many = [...Array.from({ length: 51 }, (_, i) => finding({ id: `opus-${i}`, taken: false })), finding({ id: 'last', severity: 'Important', text: `a\u001b[2J\nb${'x'.repeat(300)}` })];
   const taken = verdict('--findings', findingsIn(root, many));
   assert.equal(taken.status, 0, taken.stderr);
@@ -46,7 +46,7 @@ test('review verdict: a finding keeps its key when its line moves, and in a rech
   const commit = (text: string) => { writeFileSync(join(worktree, 'a.txt'), text); git('add', '-A'); git('commit', '-qm', 'change'); };
   const review = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
   const keys = (round: number, ...list: Record<string, unknown>[]) => {
-    const result = spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'elevated', '--reviewer', 'opus', '--round', String(round), '--findings', findingsIn(root, list.map((f) => finding({ file: 'a.txt', ...f })))], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, HOME: root } });
+    const result = spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'high', '--reviewer', 'opus', '--round', String(round), '--findings', findingsIn(root, list.map((f) => finding({ file: 'a.txt', ...f })))], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, HOME: root } });
     assert.equal(result.status, 0, result.stderr);
     return JSON.parse(result.stdout).items.map((f: { key: string }) => f.key);
   };
@@ -76,9 +76,20 @@ const specRepo = (specsOnBase: boolean) => {
   git('add', '-A');
   git('commit', '-qm', 'change');
   const review = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
-  const run = (...args: string[]) => spawnSync(process.execPath, [review, ...args, '--risk', 'elevated'], { cwd: root, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, HOME: root } });
+  const run = (...args: string[]) => spawnSync(process.execPath, [review, ...args, '--risk', 'high'], { cwd: root, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, HOME: root } });
   return { run };
 };
+
+test('review verdict: in a review loop a finding with an id that is neither a new one of the round nor an earlier one is refused, and nothing recorded', () => {
+  const root = mkdtempSync(join(tmpdir(), 'review-loop-'));
+  const worktree = mkdtempSync(join(root, 'wt-'));
+  initRepo(worktree);
+  const review = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
+  const status = (...ids: string[]) => spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'high', '--reviewer', 'review-loop', '--loop', 'r2', '--earlier', 'r1-1,r1s-2', '--findings', findingsIn(root, ids.map((id) => finding({ id })))], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, HOME: root } }).status;
+  assert.deepEqual([status('r1-3'), status('r2s-1'), status('r2-x')], [2, 2, 2]);
+  assert.equal(existsSync(join(worktree, '.cedarloom', 'verdicts.jsonl')), false);
+  assert.equal(status('r1-1', 'r1s-2', 'r2-1'), 0);
+});
 
 test('review before loads only the specs a changed path links to, from the merge base', () => {
   const { run } = specRepo(true);

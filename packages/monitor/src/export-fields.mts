@@ -34,7 +34,7 @@ export const STEPS = [...new Set<string>([...Object.values(FLOW_STEPS).flat(), .
 
 // done: the job ended well, null in its event.
 export const RESULTS = ['done', 'merged', 'closed', 'failed', 'question', 'refused', 'stopped', 'timed out', 'stalled', 'capped', 'limit', 'taken', OTHER] as const;
-export const CAUSES = ['no result', 'job folder gone', 'refused', 'rerun', 'github 5xx', 'conflict', 'checks red', 'out of time', 'cap', 'stopped', OTHER] as const;
+export const CAUSES = ['no result', 'job folder gone', 'refused', 'rerun', 'github 5xx', 'branch moved', 'conflict', 'checks red', 'out of time', 'cap', 'stopped', OTHER] as const;
 export const HOLDS = ['blocked', 'starts after', 'red branch', 'rate limit', 'paused', 'conflict follow-up', 'machine', 'usage', 'worker cap', 'limit', OTHER] as const;
 // The action settings the action log files a refused call under.
 export const REFUSED = ['merge', 'release', 'dispatch', 'dependencies', 'configEdits', 'removals', 'ready', 'ownerLabels', 'unclassified', OTHER] as const;

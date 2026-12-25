@@ -63,19 +63,6 @@ export const OwnerStepsResult = OwnerSteps.extend({ findings: z.array(Finding) }
 const OWNER = String.raw`[A-Za-z0-9][A-Za-z0-9-]{0,38}`;
 export const Owner = z.string().regex(new RegExp(`^${OWNER}$`));
 
-/** The open pull requests labeled needs-owner. */
-export const NeedsOwner = z.strictObject({
-  pullRequests: z.array(
-    z.strictObject({
-      repo: RepoName,
-      number: z.number().int(),
-      title: z.string(),
-      url: z.url({ protocol: /^https$/ }),
-    }),
-  ),
-});
-export type NeedsOwner = z.infer<typeof NeedsOwner>;
-
 /**
  * The repositories the watcher polls, each with its work mode and the real
  * path of its clone, the top folder of a Git working tree where Settings acts, null without one; a warning
@@ -120,7 +107,8 @@ export const ProjectSettings = z.object({
     priority: projectSetting(z.enum(PRIORITY)),
     needsHuman: projectSetting(z.string()),
     session: projectSetting(z.string()),
-    maxWorkers: projectSetting(z.int().min(1)),
+    // auto: no limit of its own, the host's worker cap decides.
+    maxWorkers: projectSetting(z.union([z.int().min(1), z.literal('auto')])),
     maxOpenPullRequests: projectSetting(z.int().min(1)),
     areas: projectSetting(z.record(z.string(), z.json())),
     'flow.default': projectSetting(z.string()),
@@ -218,7 +206,7 @@ export const WatcherOverview = z.object({
     z.object({
       name: z.string(),
       workers: z.int(),
-      // None for the host, whose capacity check counts its workers.
+      // None for the host and for a scope without a limit of its own: the host's capacity check counts their workers.
       maxWorkers: z.int().optional(),
       maxOpenPullRequests: z.int(),
       open: z.int(),
@@ -405,7 +393,7 @@ export type QuestionAnswer = z.infer<typeof QuestionAnswer>;
 /** An attention entry's id, as `cedarloom attention` takes it: its kind, then its subject where it has one; never a flag or a space. */
 const EntryId = z.string().regex(/^[a-z][a-z-]*(?::[\x21-\x7E]{1,200})?$/);
 
-/** What `cedarloom attention` does to entries: seen leaves Home, the bell and the badges; resolve leaves the list too; restore makes them new. */
+/** What `cedarloom attention` does to entries: seen leaves the bell and the badges; resolve leaves the list too; restore makes them new. */
 export const MarkAction = z.enum(['seen', 'resolve', 'restore']);
 export type MarkAction = z.infer<typeof MarkAction>;
 

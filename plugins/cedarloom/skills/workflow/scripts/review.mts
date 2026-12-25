@@ -1,7 +1,7 @@
-// Usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected]
-//        node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode|copilot] [--skip <agent>|<candidate>]...
-//        node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <file> [--surface <path>]... | --needs-human <reason> | --void)
-//        node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]
+// Usage: node review.mts before <base> <brief file> --risk low|medium|high|critical [--round <n>] [--blocking-fixed] [--rejected]
+//        node review.mts run <base> <brief file> --risk low|medium|high|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode|copilot] [--skip <agent>|<candidate>]...
+//        node review.mts verdict <base> --risk low|medium|high|critical --reviewer <name> [--round <n>] [--loop <prefix> [--earlier <id>,...]] (--findings <file> [--surface <path>]... | --needs-human <reason> | --void)
+//        node review.mts findings <base> <reviews file> --risk low|medium|high|critical [--round <n>]
 // Run in the repository's checkout. --round 0 (the default) is the review of the branch, --round n the recheck of fix round n's diff,
 // which the config's flow.gates allow per risk class: any round where review is 0, a round past fixRounds, or a recheck the recheck rule
 // leaves out (at blocking, one after a round that fixed no Blocking finding and rejected none, which --blocking-fixed and --rejected say), is refused with exit 2
@@ -31,7 +31,9 @@
 // --findings names a JSON list of the reviewer's findings, taken and rejected, each { id, severity, file, line, text, taken }: the line
 // holds it, and findings (taken) and raised (all) are counted from it. Past 50 findings or 200 characters of a text it is cut with a
 // note, and control characters become spaces; the counts stay those of the whole list. Each finding gets a key from its file and the
-// text of its line at HEAD, so it keeps it when the line moves; a recheck's finding with an earlier one's id and file keeps that key.
+// text of its line at HEAD, so it keeps it when the line moves; a recheck's finding with an earlier one's id and file keeps that key, as does
+// one of a review loop of a flow run. --loop <prefix> is a round of such a loop: a finding's id is one of --earlier, the findings of the rounds
+// before, or a new one, <prefix>-<n>; the call refuses any other (exit 2) and records nothing.
 // findings runs each flow.points.review.findings step on the reviews in <reviews file>, after the session merged them, with { point, risk,
 // round, base, head, reviews }. A step's verdict may hold raise: [{ id, severity, why }], each taking finding id to at least severity,
 // Important or Blocking: it prints `raise <id> to at least <severity>`; a raise to another severity is refused, so no finding goes down.
@@ -56,7 +58,7 @@ import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, lis
 import { help } from '@cedarloom/shared/help';
 import { countsOf, FINDING_ID, isFindingFile, MAX_FINDING_TEXT, MAX_FINDINGS, parseVerdict, REVIEWER, ruleHashOf, SEVERITIES, verdictOf, VERDICTS, type Finding } from '@cedarloom/config/verdict';
 
-const USAGE = 'usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected]\n       node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode|copilot] [--skip <agent>|<candidate>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <file> [--surface <path>]... | --needs-human <reason> | --void)\n       node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]';
+const USAGE = 'usage: node review.mts before <base> <brief file> --risk low|medium|high|critical [--round <n>] [--blocking-fixed] [--rejected]\n       node review.mts run <base> <brief file> --risk low|medium|high|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode|copilot] [--skip <agent>|<candidate>]...\n       node review.mts verdict <base> --risk low|medium|high|critical --reviewer <name> [--round <n>] [--loop <prefix> [--earlier <id>,...]] (--findings <file> [--surface <path>]... | --needs-human <reason> | --void)\n       node review.mts findings <base> <reviews file> --risk low|medium|high|critical [--round <n>]';
 // The severities a review.findings raise may take a finding to.
 const RAISES = ['Important', 'Blocking'];
 const SPEC_BYTES = 65536;
@@ -132,7 +134,7 @@ function keyed(git: string, top: string, head: string, list: Given[], earlier: M
 }
 
 // The verdict command: one line for reviewer on HEAD.
-function verdict(base: string, risk: Risk, reviewer: string, round: number, given: Given[] | null, reason: string | undefined, surface: string[]): void {
+function verdict(base: string, risk: Risk, reviewer: string, round: number, given: Given[] | null, reason: string | undefined, surface: string[], again: boolean): void {
   const git = gitProgram();
   if (!git) throw new Refused('git not found on PATH');
   const top = gitOut(git, ['rev-parse', '--show-toplevel']);
@@ -150,7 +152,7 @@ function verdict(base: string, risk: Risk, reviewer: string, round: number, give
   keptOut(git, top, VERDICTS, VERDICTS);
   const counts: Record<string, unknown> = {};
   if (!reason && given) {
-    const items = keyed(git, top, headSha, cutOf(given), round > 0 ? earlierKeys(top, reviewer) : new Map());
+    const items = keyed(git, top, headSha, cutOf(given), again ? earlierKeys(top, reviewer) : new Map());
     Object.assign(counts, { findings, raised: countsOf(given), items, ...(given.length > items.length ? { cut: given.length - items.length } : {}) });
   }
   const line = { at: new Date().toISOString(), reviewer, round, verdict: reason ? 'needs-human' : verdictOf(findings), ...(reason ? { reason } : {}), headSha, treeSha: gitOut(git, ['rev-parse', '--verify', `${headSha}^{tree}`]), baseSha, ruleHash: ruleHashOf(risk, gate), ...counts };
@@ -338,7 +340,7 @@ function start(run: Run, folder: string): Promise<Ran> {
 }
 
 async function main(): Promise<number> {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: 'string', default: DEFAULT_AGENT }, risk: { type: 'string' }, round: { type: 'string', default: '0' }, 'blocking-fixed': { type: 'boolean', default: false }, rejected: { type: 'boolean', default: false }, skip: { type: 'string', multiple: true, default: [] }, reviewer: { type: 'string' }, findings: { type: 'string' }, 'needs-human': { type: 'string' }, surface: { type: 'string', multiple: true, default: [] }, void: { type: 'boolean', default: false } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: 'string', default: DEFAULT_AGENT }, risk: { type: 'string' }, round: { type: 'string', default: '0' }, 'blocking-fixed': { type: 'boolean', default: false }, rejected: { type: 'boolean', default: false }, skip: { type: 'string', multiple: true, default: [] }, reviewer: { type: 'string' }, findings: { type: 'string' }, 'needs-human': { type: 'string' }, surface: { type: 'string', multiple: true, default: [] }, loop: { type: 'string' }, earlier: { type: 'string' }, void: { type: 'boolean', default: false } } });
   const [command, base = '', brief = ''] = positionals;
   if (command === 'findings') {
     if (positionals.length !== 3 || !base || base.startsWith('-') || !RISKS.includes(values.risk as Risk) || !/^\d{1,2}$/.test(values.round)) throw new Refused(USAGE);
@@ -355,7 +357,12 @@ async function main(): Promise<number> {
     if (values.surface.length && values.findings === undefined) throw new Refused(USAGE);
     const reviewer = values.reviewer ?? '';
     if (positionals.length !== 2 || !base || base.startsWith('-') || !RISKS.includes(values.risk as Risk) || !/^\d{1,2}$/.test(values.round) || !REVIEWER.test(reviewer) || (values.void || reason !== undefined) === (values.findings !== undefined)) throw new Refused(USAGE);
-    verdict(base, values.risk as Risk, reviewer, Number(values.round), values.findings === undefined ? null : givenIn(values.findings), reason, values.surface);
+    const { loop, earlier } = values, known = earlier?.split(',') ?? [];
+    if ((loop === undefined && earlier !== undefined) || (loop !== undefined && !/^[\w.]{1,20}$/.test(loop)) || !known.every((id) => FINDING_ID.test(id))) throw new Refused(USAGE);
+    const given = values.findings === undefined ? null : givenIn(values.findings);
+    const strange = loop === undefined ? undefined : given?.find((f) => !known.includes(f.id) && !(f.id.startsWith(`${loop}-`) && /^\d+$/.test(f.id.slice(loop.length + 1))));
+    if (strange) throw new Refused(`--findings ${values.findings}: ${strange.id} is neither a new finding of this round, ${loop}-<n>, nor one of --earlier: a defect an earlier finding names keeps its id`);
+    verdict(base, values.risk as Risk, reviewer, Number(values.round), given, reason, values.surface, loop !== undefined || Number(values.round) > 0);
     return 0;
   }
   const agent = values.agent as Agent;

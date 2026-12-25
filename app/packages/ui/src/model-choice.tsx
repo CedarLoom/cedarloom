@@ -13,6 +13,7 @@ import {
 import { Button, Code, Fieldset, Group, NativeSelect, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
+import { RiskMeaning } from './risk-meaning.tsx';
 import { CandidateList, EffortSelect } from './role-candidates.tsx';
 import { valueText } from './role-effect.tsx';
 
@@ -167,6 +168,7 @@ const Fields = ({
         <Stack gap="sm">
           {ChoiceRisk.options.map((risk) => (
             <Fieldset key={risk} legend={text('ui.agents.risk', { risk })}>
+              <RiskMeaning risk={risk} />
               <ChoiceEditor
                 id={`${id}-${risk}`}
                 label={text('ui.agents.form-of', { risk: text('ui.agents.risk', { risk }) })}

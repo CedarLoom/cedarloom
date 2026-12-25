@@ -1,8 +1,0 @@
-#!/usr/bin/env node
-// A gh for Schemathesis and the UI's e2e tests, first on their PATH: the recorded needs-owner search of use-cases'
-// fixtures.
-import { readFileSync } from 'node:fs';
-import { notRecorded } from './not-recorded.mjs';
-
-if (process.argv.slice(2, 4).join(' ') !== 'search prs') notRecorded('gh', process.argv.slice(2), 1);
-process.stdout.write(readFileSync(new URL('../../../use-cases/src/fixtures/gh-needs-owner.json', import.meta.url), 'utf8'));

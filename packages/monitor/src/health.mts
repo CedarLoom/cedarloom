@@ -40,8 +40,10 @@ const named = <V extends number | null>(status: Status, what: string | undefined
 const ref = (t: Task) => `${t.repo}#${t.issue ?? t.pr}`;
 // The task with the highest of a number.
 const top = (tasks: Task[], of: (t: Task) => number) => tasks.toSorted((a, b) => of(b) - of(a))[0];
-// A worker stopped because its pull request merged or closed (records/closed.mts) or got a new head (poll/pull.mts) while it ran, or by a person (starts.mts), did not fail.
-const settled = (j: Task['jobs'][number]) => j.reason?.class === 'stopped' && /^(its pull request (merged|closed) while it ran|its head moved to [0-9a-f]+|cancelled by cedarloom cancel|stopped by cedarloom stop)$/.test(j.reason.text);
+// A worker stopped because its pull request merged or closed (records/closed.mts) or somebody else went on with its branch (poll/pull.mts) while it ran, or by a person (starts.mts), did not fail.
+const settled = (j: Task['jobs'][number]) => j.reason?.class === 'stopped' && /^(its pull request (merged|closed) while it ran|its head moved to [0-9a-f]+|a session works on its branch|cancelled by cedarloom cancel|stopped by cedarloom stop)$/.test(j.reason.text);
+
+const MOVED_ON: ReadonlySet<string> = new Set(['conflict', 'branch moved']);
 
 const json = <T,>(file: string): T | null => {
   try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
@@ -76,7 +78,7 @@ const defaults = (): Sources => {
     // shortcut: a CedarLoom process outside the watcher, its workers and the app counts, as resources.mts attributes it.
     orphans: () => {
       const w = json<{ pid?: number; started?: string; supervisor?: { pid: number; started: string } }>(join(folder, 'watcher.json'));
-      const up = (p?: { pid?: number; started?: string } | null) => (p?.pid !== undefined && startTime(p.pid) === p.started ? p.pid : null);
+      const up = (p?: { pid?: number; started?: string } | null) => (p?.pid !== undefined && startTime(p.pid, { excludeExited: true }) === p.started ? p.pid : null);
       const jobs = liveJobs(folder).map((j) => ({ job: j.job, repo: j.repo ?? '', number: j.pr ?? j.issue ?? null, agent: j.agent ?? null, model: j.model ?? null, started: j.started ?? '', worktree: j.worktree ?? null }));
       // A container's processes are in this process table on Linux alone: elsewhere they run in a VM, and their listing, which takes seconds on a loaded machine, tells nothing here.
       const rs = readResources({ jobs, supervisor: up(w?.supervisor), run: up(w), plugin: PLUGIN, folder }, undefined, undefined, undefined, process.platform === 'linux' ? undefined : () => null);
@@ -112,7 +114,7 @@ export function health(src: Sources = defaults()): Health {
 
   guard('watcher', ['watcher-alive', 'watcher-poll-age', 'watcher-poll-duration'], () => {
     const w = json<{ pid?: number; started?: string; polled?: string }>(join(folder, 'watcher.json'));
-    const alive = w?.pid !== undefined && startTime(w.pid) === w.started;
+    const alive = w?.pid !== undefined && startTime(w.pid, { excludeExited: true }) === w.started;
     const age = w?.polled === undefined ? null : (now - Date.parse(w.polled)) / 60_000;
     const poll = json<{ ms?: number }>(join(folder, 'poll.json'));
     return [
@@ -219,8 +221,8 @@ export function health(src: Sources = defaults()): Health {
     const current = new Set(logged.filter((l) => l.at >= since).map((l) => l.text));
     const errors = logged.flatMap((l) => (current.has(l.text) ? [l.text] : []));
     const worst = [...Map.groupBy(errors, (e) => e)].toSorted((a, b) => b[1].length - a[1].length)[0];
-    // A conflict comes from the base or the branch moving on, so it repeats without a fault; failed-runs still counts its jobs.
-    const failures = Map.groupBy((week ?? []).flatMap((t) => t.jobs).filter((j) => j.reason && j.reason.class !== 'conflict' && !settled(j)), (j) => j.reason!.class);
+    // A conflict and a moved branch come from the base or the branch moving on, so they repeat without a fault; failed-runs still counts their jobs.
+    const failures = Map.groupBy((week ?? []).flatMap((t) => t.jobs).filter((j) => j.reason && !MOVED_ON.has(j.reason.class) && !settled(j)), (j) => j.reason!.class);
     const repeated = [...failures].toSorted((a, b) => b[1].length - a[1].length)[0];
     const noisy = over(worst ? worst[1].length : 0, LIMITS.logErrors);
     return [

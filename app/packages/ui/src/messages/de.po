@@ -13,7 +13,7 @@ msgstr "Wird geladen"
 
 #. js-lingui-explicit-id
 msgid "ui.reading"
-msgstr "{reads, select, pulls {Liest Pull Requests von GitHub} steps {Liest Ihre Schritte von GitHub} checks {Liest die Prüfungen von cedarloom doctor} repos {Liest die beobachteten Repositorys aus cedarloom watch list} owner {Sucht auf GitHub Pull Requests mit dem Label needs-owner} status {Liest den Status des Watchers von GitHub} logs {Liest die letzten Logzeilen des Watchers} list {Liest die Worker des Watchers} other {{reads}}}"
+msgstr "{reads, select, pulls {Liest Pull Requests von GitHub} steps {Liest Ihre Schritte von GitHub} checks {Liest die Prüfungen von cedarloom doctor} repos {Liest die beobachteten Repositorys aus cedarloom watch list} logs {Liest die letzten Logzeilen des Watchers} other {{reads}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.tab"
@@ -29,7 +29,11 @@ msgstr "{since, select, 24h {Letzte 24 Stunden} 7d {Letzte 7 Tage} 30d {Letzte 3
 
 #. js-lingui-explicit-id
 msgid "ui.choices.risk"
-msgstr "{risk, select, routine {Routine} elevated {Erhöht} critical {Kritisch} other {Jedes Risiko}}"
+msgstr "{risk, select, low {Niedrig} medium {Mittel} high {Hoch} critical {Kritisch} other {Jedes Risiko}}"
+
+#. js-lingui-explicit-id
+msgid "ui.risk.means"
+msgstr "{risk, select, low {Nichts läuft anders, in einer Minute rückgängig gemacht. Beispiel: Doku, Kommentare, ein Test.} medium {Das Verhalten eines Teils ändert sich, leicht rückgängig zu machen. Beispiel: eine Korrektur in einer Ansicht.} high {Kann den Build, das Release oder einen anderen Teil stören oder ändert gemeinsames Verhalten oder eine Abhängigkeit. Beispiel: ein gemeinsames Modul.} critical {Kann Menschen, Sicherheit, Daten oder Geld schaden oder lässt sich nicht rückgängig machen. Beispiel: der Guard, eine Migration.} other {}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.level"
@@ -101,7 +105,7 @@ msgstr "Erneut versuchen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, accounts {Konten} history {Verlauf} projects {Projekte} steps {Ihre Schritte} board {Board} pulls {Pull Requests} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} triggers {Auslöser} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} groups {Kosten je Gruppe} plugins {Plugins} settings {Einstellungen} other {{view}}}"
+msgstr "{view, select, accounts {Konten} history {Verlauf} projects {Projekte} steps {Ihre Schritte} board {Board} pulls {Pull Requests} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} triggers {Auslöser} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} groups {Kosten je Gruppe} plugins {Plugins} settings {Einstellungen} all {Alle Einstellungen} features {Features} agents {Agenten} config {Konfiguration} extensions {Erweiterungen} display {Anzeige} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.status"
@@ -113,7 +117,7 @@ msgstr "CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} work_mode {Arbeitsmodus} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} variant {Variante} version {CedarLoom-Version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens je gelöster Aufgabe} per_run {Tokens je Lauf} wall {Laufzeit je Lauf} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} solve_rate {Lösungsquote} interval {95-%-Intervall} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} main {Prüfungen auf main} release {Letztes Release} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} configuration {Konfiguration} judge {Bewertungsmodell} shared_tasks {Von beiden bewertete Aufgaben} agreement {Stimmt mit Ihnen überein} other {{column}}}"
+msgstr "{column, select, check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} work_mode {Arbeitsmodus} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} round {Runde} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} version {CedarLoom-Version} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} main {Prüfungen auf main} release {Letztes Release} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} judge {Bewertungsmodell} shared_tasks {Von beiden bewertete Aufgaben} agreement {Stimmt mit Ihnen überein} bench {Bench} setup {Setup} setups {Setups} solved {Gelöst} try {Versuch} tries {Versuche} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -285,7 +289,7 @@ msgstr "{role, select, build {Sitzungen, die CedarLoom zum Bauen startet, etwa W
 
 #. js-lingui-explicit-id
 msgid "ui.agents.risk"
-msgstr "{risk, select, routine {Routine} elevated {Erhöht} critical {Kritisch} other {{risk}}}"
+msgstr "{risk, select, low {Niedrig} medium {Mittel} high {Hoch} critical {Kritisch} other {{risk}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.agents.form"
@@ -360,43 +364,7 @@ msgid "ui.steps.script"
 msgstr "Dieser Befehl schreibt alle offenen Schritte als ein Bash-Skript, das jeden Schritt erneut prüft und vor dem Ausführen nachfragt:"
 
 #. js-lingui-explicit-id
-msgid "ui.shortcuts.local"
-msgstr "Die Schaltflächen auf dieser Seite ändern nur den Watcher auf diesem Rechner."
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.report"
-msgstr "Nutzungsbericht"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.open-report"
-msgstr "Nutzungsbericht öffnen"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.watcher"
-msgstr "Watcher"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.logs"
-msgstr "Letzte Protokollzeilen"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.list"
-msgstr "Worker, Koordinatoren und geplante Läufe"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.needs-owner"
-msgstr "Offene Pull Requests mit dem Label needs-owner"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.repos"
-msgstr "Beobachtete Repositorys"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.none"
-msgstr "Keine."
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.command"
+msgid "ui.palette.command"
 msgstr "{command, select, poll {Jetzt abfragen} other {{command}}}"
 
 #. js-lingui-explicit-id
@@ -509,7 +477,7 @@ msgstr "{sort, select, newest {Neueste zuerst} oldest {Älteste zuerst} worst {N
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.value"
-msgstr "{key, select, team {Team} outside {Extern} bots {Bots} unknown {Unbekannt} none {Keine Angabe} cedarloom {CedarLoom} others {Andere} build {Bau} fix {Fehlerbehebung} follow_up {Nacharbeit} review {Review} conflict {Konflikt} first_checks_red {Erste Prüfungen rot} many_fix_rounds {3 oder mehr Korrekturrunden} waited_for_you {Hat auf Sie gewartet} reverted {Später zurückgenommen} routine {Routine} elevated {Erhöht} critical {Kritisch} other {{value}}}"
+msgstr "{key, select, team {Team} outside {Extern} bots {Bots} unknown {Unbekannt} none {Keine Angabe} cedarloom {CedarLoom} others {Andere} build {Bau} fix {Fehlerbehebung} follow_up {Nacharbeit} review {Review} conflict {Konflikt} first_checks_red {Erste Prüfungen rot} many_fix_rounds {3 oder mehr Korrekturrunden} waited_for_you {Hat auf Sie gewartet} reverted {Später zurückgenommen} medium {Medium} high {Erhöht} critical {Kritisch} other {{value}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.option"
@@ -557,7 +525,7 @@ msgstr "{name} herunterladen"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.section"
-msgstr "{section, select, models {Modelle ihrer Läufe} trends {Verlauf je Woche} phases {Zeit je Phase} owner {Ihre Zeit, getrennt von der Zeit der Agenten} steps {Schritte ihrer Läufe} verdicts {Urteile der Reviews} findings {Review-Befunde} artifacts {Dateien ihrer Läufe} templates {Läufe je Vorlage} other {{section}}}"
+msgstr "{section, select, models {Modelle ihrer Läufe} trends {Verlauf je Woche} phases {Zeit je Phase} owner {Ihre Zeit, getrennt von der Zeit der Agenten} rounds {Runden der Review-Schleife} steps {Schritte ihrer Läufe} verdicts {Urteile der Reviews} findings {Review-Befunde} artifacts {Dateien ihrer Läufe} templates {Läufe je Vorlage} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.trend"
@@ -1160,52 +1128,28 @@ msgid "ui.flow.from"
 msgstr "Ab {day}, dem ersten Tag des Zeitraums mit Aktivität."
 
 #. js-lingui-explicit-id
-msgid "ui.bench.filter"
-msgstr "{filter, select, suite {Suite} x {Waagrechte Achse} other {Senkrechte Achse}}"
-
-#. js-lingui-explicit-id
 msgid "ui.bench.axis"
-msgstr "{axis, select, passAtK {pass@k} passHatK {pass^k} tokensPerSolved {Tokens je gelöster Aufgabe} other {Laufzeit je Lauf}}"
+msgstr "Waagrechte Achse"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.section"
-msgstr "{section, select, compare {Günstigste Konfiguration, so gut wie die beste} run {Bench-Lauf starten} picks {Empfehlungen} chart {Kosten gegen Qualität} matrix {Aufgaben je Konfiguration} other {Summen je Konfiguration}}"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.card"
-msgstr "{card, select, pass {Höchste Lösungsquote} tokens {Wenigste Tokens je gelöster Aufgabe} other {Wenigste Tokens je Lauf}}"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.value"
-msgstr "{card, select, pass {Lösungsquote {rate}, 95-%-Intervall {interval}} tokens {{tokens} je gelöster Aufgabe} other {{tokens} je Lauf}}"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.summary"
-msgstr "{tokens} Tokens in {runs, plural, one {# erledigten Lauf} other {# erledigten Läufen}} dieser Suite."
-
-#. js-lingui-explicit-id
-msgid "ui.bench.contaminated"
-msgstr "{runs, plural, one {# verunreinigter Lauf fehlt} other {# verunreinigte Läufe fehlen}} hier: Der Worker kann die Antwort gelesen haben."
+msgstr "{section, select, runs {Läufe} setups {Die Setups im Vergleich} chart {Punktzahl gegen Kosten, Tokens oder Zeit} spend {Kosten je Modell} run {Bench-Lauf starten} other {Günstigste Konfiguration, so gut wie die beste}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.chart"
-msgstr "{y} gegen {x} je Konfiguration"
+msgstr "{y} gegen {x} je Setup, mit wahrscheinlichen Bereichen"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.cell"
-msgstr "{part, select, solved {{solved} von {k} gelöst} pass {pass@{k} {passAtK} · pass^{k} {passHatK}} checks {{passed} von {count} Prüfungen bestanden} errors {{count, plural, one {# Fehler} other {# Fehler}}} missing {{count, plural, one {# Lauf nicht erfasst} other {# Läufe nicht erfasst}}} incomplete {Unvollständig} legend {Jede Zelle: ein Punkt je Lauf, grün gefüllt gelöst, hohl nicht gelöst, gelb Grenze erreicht, rot Fehler, gestrichelt nicht erfasst. Öffne eine Zelle für ihre Läufe.} close {Läufe schließen} none {Kein Lauf in dieser Konfiguration} open {Läufe von {task} in {configuration}} help {pass@k ist 1, wenn mindestens einer der k Läufe die Aufgabe gelöst hat, pass^k ist 1, wenn jeder Lauf sie gelöst hat. Ein Lauf, der mit einem Fehler endete, zählt in keinem von beiden.} other {{time} · {tokens} Tokens je Lauf}}"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.progress"
-msgstr "Der letzte Lauf dieser Suite, gestartet {started}, hat {recorded} von {planned} geplanten Läufen aufgezeichnet. {status, select, running {Er läuft noch.} stopped {Er wurde beendet: {error}} other {Ob er noch läuft, ist unbekannt: kein Zustand nennt ihn.}}"
+msgstr "{part, select, open {{a} von {b} Versuchen fertig} uncounted {{a} von {b} gelöst, andere nicht gezählt} other {{a} von {b} gelöst}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.result"
-msgstr "{result, select, solved {Gelöst} unsolved {Nicht gelöst} capped {Token-Grenze erreicht} timed_out {Zeitgrenze erreicht} error {Fehler} other {Nicht erfasst}}"
+msgstr "{result, select, solved {Gelöst} unsolved {Nicht gelöst} capped {Token-Limit erreicht} timed_out {Zeitlimit erreicht} crashed {Abgestürzt} limit {Nutzungslimit oder abgemeldet} other {Bench-Fehler}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.empty"
-msgstr "Noch keine Bench-Läufe. Dieser Befehl führt eine Suite aus und schreibt jeden Lauf in bench.jsonl im Zustandsordner von CedarLoom:"
+msgstr "Noch keine Bench-Läufe. Dieser Befehl startet eine Suite:"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.add"
@@ -1261,15 +1205,7 @@ msgstr "Hinzufügen"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.legend"
-msgstr "Konfigurationen"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.interval"
-msgstr "{low} bis {high}"
-
-#. js-lingui-explicit-id
-msgid "ui.bench.unseparated"
-msgstr "{part, select, title {Nicht trennbar} few {{first} und {second} teilen weniger als zwei Aufgaben, zu wenige, um sie zu trennen.} other {{first} weicht auf den Aufgaben, die beide liefen, um {difference} von {second} ab, und das 95-%-Intervall dieser Differenz, {interval}, liegt nicht über 0.}}"
+msgstr "Setups"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run.tasks"
@@ -1377,7 +1313,7 @@ msgstr "Lauf starten"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run.started"
-msgstr "Der Bench-Lauf wurde gestartet. Seine Läufe erscheinen unten, sobald jeder endet."
+msgstr "Der Bench-Lauf ist gestartet. Er erscheint in der Liste oben."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run.running"
@@ -1401,7 +1337,7 @@ msgstr "Diese Suite hat noch keine zurückgehaltenen Läufe zum Vergleichen."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.risk"
-msgstr "{risk, select, routine {Routine} elevated {Erhöht} critical {Kritisch} other {Ohne Risikoklasse}}"
+msgstr "{risk, select, low {Niedrig} medium {Mittel} high {Hoch} critical {Kritisch} other {Ohne Risikoklasse}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.column"
@@ -1450,6 +1386,178 @@ msgstr "Kein beobachtetes Repository hat hier einen Klon. Ein Bench-Lauf startet
 #. js-lingui-explicit-id
 msgid "ui.bench.run.no-suite"
 msgstr "Noch keine Suite. Fügen Sie eine Aufgabe auf der Seite einer Aufgabe hinzu, oder führen Sie cedarloom bench init im Klon aus."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.absent"
+msgstr "Nicht im Diagramm, weil ein Wert fehlt: {setups}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.not-scored"
+msgstr "nicht bewertet"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.range"
+msgstr "{low} bis {high}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.of"
+msgstr "{part} von {whole}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.measure"
+msgstr "{key, select, solved {Gelöste Versuche} score {Punktzahl} checksPassed {Bestandene Prüfungen} olderBroken {Kaputte ältere Tests} blocking {Blockierende Befunde} important {Wichtige Befunde} minor {Kleine Befunde} solvedEveryTry {In jedem Versuch gelöste Aufgaben} crashed {Abgestürzte Versuche} timedOut {Versuche über dem Zeitlimit} capped {Versuche über dem Token-Limit} scoreSpread {Streuung der Punktzahl} timeSpread {Streuung der Zeit} costSpread {Streuung der Kosten} time {Zeit je Versuch} working {Arbeitszeit} waiting {Wartezeit} medianTime {Mittlere Zeit (Median)} slowestTenth {Langsamstes Zehntel} tokensPerSolved {Tokens je gelöstem Versuch} usdPerSolved {Kosten je gelöstem Versuch} questions {Gestellte Fragen} fixRounds {Korrekturrunden} repeats {Wiederholte Tool-Aufrufe} refused {Abgelehnte Befehle} files {Geänderte Dateien} lines {Geänderte Zeilen} added {Neue Zeilen} removed {Entfernte Zeilen} other {{key}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.extra"
+msgstr "{part, select, no_plugins {ohne Plugins} no_rules {ohne Regeln} no_review {ohne Review} no_recheck {ohne Nachprüfung} flow {Flow {value}} review {Review von {value}} cap {höchstens {value} Tokens} version {CedarLoom {value}} other {{value}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.path"
+msgstr "Wo Sie sind"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.all-runs"
+msgstr "Alle Läufe"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.all-tries"
+msgstr "Alle Versuche zeigen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.state"
+msgstr "{state, select, running {Läuft} done {Fertig} other {Gestoppt}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.advice"
+msgstr "{kind, select, use {{setup} nehmen} keep {Behalten, was Sie haben: {setup}} close {Zu knapp für eine Empfehlung} alone {Noch nichts zu vergleichen} other {Kein Setup hat eine Aufgabe gelöst}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.advice.label"
+msgstr "Empfehlung"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.advice.running"
+msgstr "Der Lauf ist noch nicht fertig, das kann sich also ändern."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.advice.why"
+msgstr "{part, select, use_quality {Es ist klar das beste. {measure}: {value}, das nächstbeste Setup, {other}, hat {against}.} use_cost {Es ist etwa so gut wie das beste und klar günstiger. {measure}: {value}, das nächstgünstigste Setup, {other}, hat {against}.} keep_quality {Ihr heutiges Setup ist klar das beste. {measure}: {value}, das nächstbeste Setup, {other}, hat {against}.} keep_cost {Ihr heutiges Setup ist etwa so gut wie das beste und klar günstiger. {measure}: {value}, das nächstgünstigste Setup, {other}, hat {against}.} close_today {Behalten Sie, was Sie haben, {setup}: Kein anderes Setup ist klar besser oder günstiger. Die Tabelle zeigt, was eine klare Antwort braucht.} alone_none {Weniger als zwei Setups haben Versuche, die zählen.} unsolved_none {Behalten Sie, was Sie haben: Diese Aufgaben zeigen keinen Unterschied zwischen den Setups.} other {Kein Setup ist klar besser oder günstiger. Die Tabelle zeigt, was eine klare Antwort braucht.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.mark"
+msgstr "{mark, select, today {Heute} recommended {Empfohlen} other {Bestes}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.more"
+msgstr "{part, select, none {Kein einzelnes bestes} unknown {Mehr Versuche allein entscheiden es nicht} priced {Mindestens {tries, plural, one {# Versuch} other {# Versuche}} mehr, {cost}, {time}} other {Mindestens {tries, plural, one {# Versuch} other {# Versuche}} mehr, {time}, Kosten unbekannt}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.verdict"
+msgstr "{verdict, select, clear {Klar} close {Zu knapp} other {Kein Vergleich}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.group"
+msgstr "{group, select, quality {Qualität} reliability {Zuverlässigkeit} stability {Stabilität} time {Zeit} cost {Kosten} independence {Selbstständigkeit} other {Umfang}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.head"
+msgstr "{column, select, measure {Messwert} other {Wie klar}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.no-try"
+msgstr "Noch kein Versuch ist fertig."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.table-note"
+msgstr "Unter jedem Wert: sein wahrscheinlicher Bereich, ab zwei Aufgaben. Ein Setup, das nichts gelöst hat, wird nie als bestes markiert."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.grid-note"
+msgstr "Jede Zelle: die mittlere Punktzahl von 0 bis 1 und die gelösten Versuche. Grün ab 0,75, gelb ab 0,5, darunter rot. Öffnen Sie eine Zelle für ihre Versuche."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.open-cell"
+msgstr "{task} mit {setup}: {score}, {solved}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.uncounted"
+msgstr "Nicht gezählt"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.picked"
+msgstr "Nur die Versuche von {task} mit {setup}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.try"
+msgstr "Versuch {number}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run-in"
+msgstr "Repository: {repo}. Lauf {run}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run-name"
+msgstr "{bench}, {started}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.fact"
+msgstr "{fact, select, start {Start} end {Ende} duration {Dauer} cost {Kosten (geschätzt)} tasks {Aufgaben} tries {Versuche} score {Punktzahl} checks {Bestandene Prüfungen} time {Zeit} tokens {Tokens} other {Geänderte Dateien}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.tab"
+msgstr "{tab, select, tasks {Aufgaben} tries {Versuche} other {Setups}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.try-tab"
+msgstr "{tab, select, checks {Prüfungen} findings {Befunde} changes {Änderungen} measures {Messwerte} output {Ausgabe der Prüfungen} other {Log}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.with"
+msgstr "Mit einem anderen Lauf vergleichen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.action"
+msgstr "{kind, select, stop {Stoppen} again {Erneut starten} other {Neu bewerten}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.action.ask"
+msgstr "{kind, select, stop {Diesen Lauf stoppen? Fertige Versuche bleiben, die gerade laufenden gehen verloren.} again {Dieselben Aufgaben und Setups als neuen Lauf starten, {tries, plural, one {# Versuch} other {# Versuche}}? Das verbraucht Nutzung: {done, plural, one {# Versuch} other {# Versuche}} dieses Laufs brauchten {tokens} Tokens, {cost} und {time}.} other {Diesen Lauf neu bewerten? Bewertet werden nur aufgehobene Versuche ohne Punktzahl oder solche, deren Prüfungen, Review oder Prüfer sich seither geändert haben. Neue Punktzahlen ersetzen die alten. Das kann Nutzung verbrauchen.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.action.done"
+msgstr "{kind, select, stop {Wird gestoppt…} again {Gestartet, siehe alle Läufe.} other {Gestartet, Punkte kommen am Ende.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.beside"
+msgstr "{part, select, same {Versuch {number}, gleiches Setup} other {Versuch {number}, {setup}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.cut"
+msgstr "Nur ein Teil ist zu sehen, weil die Datei zu lang ist. Die ganze Datei liegt in {folder}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.kept"
+msgstr "{kept, select, deleted {Die Dateien dieses Versuchs wurden gelöscht, um Platz zu sparen. Die Messwerte bleiben.} never {Zu diesem Versuch wurden keine Dateien aufgehoben.} other {Hier ist nichts: Dieser Versuch hat nichts hinterlassen.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.check"
+msgstr "{part, select, name {Prüfung {number}} passed {Bestanden} timeout {Zeitlimit erreicht} other {Fehlgeschlagen, Exit-Code {number}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.no-findings"
+msgstr "{read, select, yes {Das Review hat nichts gefunden.} other {Kein Review hat diesen Versuch gelesen.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.severity"
+msgstr "{severity, select, blocking {Blockierend} important {Wichtig} other {Klein}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.why-uncounted"
+msgstr "{uncounted, select, limit {Nicht gezählt: Sein Agent war am Nutzungslimit oder abgemeldet.} contaminated {Nicht gezählt: Der Worker kann die Antwort gelesen haben.} other {Nicht gezählt: Der Bench selbst ist fehlgeschlagen.}} {error}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.why"
+msgstr "{by, select, error {Er endete mit einem Fehler: {reason}} none {Noch nicht bewertet.} checks {Punktzahl 0, weil er die Aufgabe nicht gelöst hat.} owner {Diese Punktzahl haben Sie vergeben. {reason}} other {Der Prüfer sagt: {reason}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.filter"
@@ -1649,7 +1757,7 @@ msgstr "{failed} fehlgeschlagen, {warned, plural, one {# Warnung} other {# Warnu
 
 #. js-lingui-explicit-id
 msgid "ui.health.cap"
-msgstr "{cap, select, auto {{used} von einer automatischen Grenze} none {{used}, ohne Grenze} other {{used} von {cap}}}"
+msgstr "{cap, select, auto {{used} von einer automatischen Grenze} other {{used} von {cap}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.folded"
@@ -1750,10 +1858,6 @@ msgstr "{edge, select, start {vor 7 Tagen} other {jetzt}}"
 #. js-lingui-explicit-id
 msgid "ui.health.reason"
 msgstr "{key, select, blocked {Durch ein Issue blockiert} starts_after {Startet nach einem anderen Issue} overlap {Ändert Dateien, die ein laufender Worker ändert} red_branch {Wartet auf einen roten Standardzweig} rate_limit {GitHub-Ratenlimit} paused {Vom Arbeitsmodus gehalten} conflict_follow_up {Eine Konflikt-Nacharbeit läuft} machine {Speicher, Prozessor, Last oder Platte der Maschine} usage {Nutzungsspielraum} worker_cap {Worker-Obergrenze} limit {Eine andere Grenze} other {{reason}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.settings.tab"
-msgstr "{tab, select, settings {Alle Einstellungen} features {Features} agents {Agenten} config {Konfiguration} shortcuts {Kurzwege} extensions {Erweiterungen} other {{tab}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.all"
@@ -1929,15 +2033,87 @@ msgstr "Kennzahlen"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.section"
-msgstr "{section, select, tokens {Tokens für Tuning und Bewertung} rates {Bestehensquote je Tag nach Bewerter} failed {Nicht bestandene Läufe} causes {Gereihte Ursachen} mishaps {Ursachen nach Seen-Zeilen} proposals {Vorschläge} unscored {Unbewertete Aufgaben} judges {Wie oft jedes Bewertungsmodell mit Ihnen übereinstimmt} other {{section}}}"
+msgstr "{section, select, tokens {Tokens für Tuning und Bewertung} rates {Bestandene und nicht bestandene Prüfungen je Tag nach Bewerter} failed {Nicht bestandene Läufe} causes {Gereihte Ursachen} mishaps {Ursachen nach Seen-Zeilen} proposals {Vorschläge} actions {Was Sie tun können} judges {Wie oft jedes Bewertungsmodell mit Ihnen übereinstimmt} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.chart"
-msgstr "Bestehensquote von {scorer} je Tag"
+msgstr "Bestandene und nicht bestandene Prüfungen von {scorer} je Tag"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.tile"
 msgstr "{tile, select, scorer {Bewerter-Tokens} tune {Tuning-Tokens} proposals {Vorschläge} open {Offene Issues} closed {Geschlossene Issues} week {Gesehen in den letzten 7 Tagen} fortnight {Gesehen in den letzten 14 Tagen} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.card"
+msgstr "{card, select, score {Abgeschlossene Aufgaben bewerten} own {Selbst bewerten} causes {Ursachen finden} decide {Über Vorschläge entscheiden} other {{card}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.waiting"
+msgstr "{card, select, score {{count, plural, =0 {Keine Aufgabe der letzten 7 Tage wartet auf eine Bewertung.} one {# Aufgabe der letzten 7 Tage wartet auf eine Bewertung.} other {# Aufgaben der letzten 7 Tage warten auf eine Bewertung.}}} own {{count, plural, =0 {Keine in diesem Zeitraum abgeschlossene Aufgabe wartet auf Ihre Bewertung.} one {# in diesem Zeitraum abgeschlossene Aufgabe haben Sie nicht bewertet.} other {# in diesem Zeitraum abgeschlossene Aufgaben haben Sie nicht bewertet.}}} causes {{count, plural, =0 {Kein neuer Fehlschlag in diesem Zeitraum seit der letzten Suche.} one {# neuer Fehlschlag in diesem Zeitraum seit der letzten Suche.} other {# neue Fehlschläge in diesem Zeitraum seit der letzten Suche.}}} decide {{count, plural, =0 {Kein Vorschlag wartet auf Sie.} one {# Vorschlag wartet auf Sie.} other {# Vorschläge warten auf Sie.}}} other {{count}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.cost"
+msgstr "{paid, select, yes {Etwa {tokens} Eingabe-Tokens} other {Kostenlos: kein Modell läuft}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.start"
+msgstr "{kind, select, score {{count, plural, one {# Aufgabe bewerten} other {# Aufgaben bewerten}}} other {Ursachen finden}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.ask"
+msgstr "{kind, select, score {{count, plural, one {# Aufgabe bewerten} other {# Aufgaben bewerten}}} other {Ursachen in {repo} finden}}? Das braucht etwa {tokens} Eingabe-Tokens; Ausgabe-Tokens sind nicht eingerechnet."
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.confirm"
+msgstr "Starten"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.stop"
+msgstr "Stoppen"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.stopped"
+msgstr "{kind, select, score {Gestoppt. Eine Aufgabe, die vorher fertig war, behält ihre Bewertungen.} other {Gestoppt.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.progress"
+msgstr "{done} von {total, plural, one {# Aufgabe} other {# Aufgaben}} fertig"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.scored"
+msgstr "{graded, plural, =0 {nicht bewertet} one {{passed} von # Prüfung bestanden} other {{passed} von # Prüfungen bestanden}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.step"
+msgstr "{step, select, read {Fehlschläge von {repo} werden gelesen} group {{failures, plural, one {# Fehlschlag von {repo} wird nach Ursache gruppiert} other {# Fehlschläge von {repo} werden nach Ursache gruppiert}}} other {{repo}: {causes, plural, =0 {keine Ursache gefunden} one {# Ursache gefunden} other {# Ursachen gefunden}}, {proposals, plural, =0 {kein neuer Vorschlag} one {# neuer Vorschlag} other {# neue Vorschläge}}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.tasks"
+msgstr "{card, select, score {Aufgaben auswählen} other {Aufgaben anzeigen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.pick"
+msgstr "{task} auswählen"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.project"
+msgstr "Projekt"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.project-new"
+msgstr "{repo} ({count} neu)"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.no-failures"
+msgstr "Kein Projekt hat in diesem Zeitraum einen Fehlschlag."
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.proposals"
+msgstr "Vorschläge anzeigen"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.result"
+msgstr "{result, select, passed {Bestanden} other {Nicht bestanden}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.issue"
@@ -1974,30 +2150,6 @@ msgstr "{input} Eingabe, {output} Ausgabe, {cacheWrite} Cache-Schreibvorgänge"
 #. js-lingui-explicit-id
 msgid "ui.kaizen.tokens-unread"
 msgstr "{parts} ({unread, plural, one {# Lauf unlesbar} other {# Läufe unlesbar}})"
-
-#. js-lingui-explicit-id
-msgid "ui.score.many.all"
-msgstr "Alle {count} angezeigten bewerten (etwa {tokens} Eingabe-Tokens)"
-
-#. js-lingui-explicit-id
-msgid "ui.score.many.intro"
-msgstr "{count, plural, one {# abgeschlossene Aufgabe hat keine Bewertung.} other {# abgeschlossene Aufgaben haben keine Bewertung.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.score.many.none"
-msgstr "Jede abgeschlossene Aufgabe in diesem Filter hat eine Bewertung."
-
-#. js-lingui-explicit-id
-msgid "ui.score.many.pick"
-msgstr "{task} auswählen"
-
-#. js-lingui-explicit-id
-msgid "ui.score.many.picked"
-msgstr "Ausgewählte bewerten ({count}, etwa {tokens} Eingabe-Tokens)"
-
-#. js-lingui-explicit-id
-msgid "ui.score.many.state"
-msgstr "{state, select, scoring {Wird bewertet…} scored {Bewertet} failed {Nicht bewertet} other {{state}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.owner-score.of"
@@ -2449,7 +2601,7 @@ msgstr "{name} {until, select, no {OK} near {nahe Grenze} limited {begrenzt} key
 
 #. js-lingui-explicit-id
 msgid "ui.top.bell"
-msgstr "{count, plural, =0 {Nichts wartet auf Sie} one {# Eintrag wartet auf Sie} other {# Einträge warten auf Sie}}{complete, select, true {} other { in den bisherigen Abfragen; Home fragt den Rest ab}}"
+msgstr "{count, plural, =0 {Nichts wartet auf Sie} one {# Eintrag wartet auf Sie} other {# Einträge warten auf Sie}}{problems, plural, =0 {} one {, davon # Problem} other {, davon # Probleme}}{complete, select, true {} other { in den bisherigen Abfragen; der Eingang fragt den Rest ab}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.checks-more"
@@ -2506,14 +2658,6 @@ msgstr "Vorschläge nicht gelesen"
 #. js-lingui-explicit-id
 msgid "ui.inbox.none"
 msgstr "{picked, select, group {In dieser Gruppe ist gerade nichts.} dismissed {Nichts ist verworfen.} other {Nichts wartet auf Sie. Genießen Sie die Ruhe.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.inbox.open"
-msgstr "Eingang öffnen"
-
-#. js-lingui-explicit-id
-msgid "ui.inbox.close"
-msgstr "Eingang schließen"
 
 #. js-lingui-explicit-id
 msgid "ui.sidebar.link"
@@ -2766,6 +2910,10 @@ msgstr "{on, select, true {An} other {Aus}}"
 #. js-lingui-explicit-id
 msgid "ui.project.unset"
 msgstr "Nicht gesetzt"
+
+#. js-lingui-explicit-id
+msgid "ui.project.automatic"
+msgstr "Automatisch"
 
 #. js-lingui-explicit-id
 msgid "ui.project.copy"
@@ -3166,6 +3314,10 @@ msgstr "Modell"
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.effort"
 msgstr "Aufwand"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.loop"
+msgstr "Review-Runden"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.when-has"
@@ -4116,6 +4268,10 @@ msgid "ui.settings.models-link"
 msgstr "Modelle im Tab „Agenten“ bearbeiten"
 
 #. js-lingui-explicit-id
+msgid "ui.settings.triggers-link"
+msgstr "Auslöser auf der Seite „Auslöser“ bearbeiten"
+
+#. js-lingui-explicit-id
 msgid "ui.usage.share"
 msgstr "{shows, select, left {{pct} % frei} other {{pct} % belegt}}"
 
@@ -4398,6 +4554,14 @@ msgstr "Unbekannt"
 #. js-lingui-explicit-id
 msgid "ui.pull.tile"
 msgstr "{tile, select, follow_ups {Nacharbeiten} cost {Kosten bisher (Schätzung)} cost_running {Ohne den laufenden Worker} score {Punktzahl} score_open {Steht nach Merge oder Schließen fest} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.display.about"
+msgstr "Wie die App in diesem Browser aussieht. Eine Änderung zeigt sich sofort und bleibt in diesem Browser."
+
+#. js-lingui-explicit-id
+msgid "ui.display.theme"
+msgstr "Design"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.no-windows"

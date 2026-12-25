@@ -6,11 +6,11 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import type { OwnerPaths } from '@cedarloom/config/config';
-import { type Flow, type FlowStep, type Gate, GATE_FIELDS, type TransitionOutcome } from '@cedarloom/config/flow';
+import { BRANCH_SUCCESS_OUTCOMES, type Flow, type FlowStep, type Gate, GATE_FIELDS, type TransitionOutcome } from '@cedarloom/config/flow';
 import type { RunModels } from '@cedarloom/config/model-override';
 import { ANALYZE_FLOW } from '@cedarloom/config/triggers';
 import { blockedPaths } from '@cedarloom/contracts/owner-paths';
-import type { TriggerKind } from '@cedarloom/contracts/trigger-events';
+import type { TerminalOutcome, TriggerKind } from '@cedarloom/contracts/trigger-events';
 import { GitFailed } from '@cedarloom/extensions/verify';
 import { DECISION_FILE, type DecisionGroup, type DecisionRecord, type DecisionStart } from '@cedarloom/flow/decisions';
 import type { LeafFlowStep } from '@cedarloom/flow/flow-exec';
@@ -19,9 +19,9 @@ import { type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact,
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { doneItems, size } from '@cedarloom/shared/issue-text';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
-import { type Answer, type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { type Answer, type Risk, RISKS, storedByRisk } from '@cedarloom/shared/ranks';
 import { sizeOfAll } from '../batch.mts';
-import { type Config, message, repositoryOf } from '../common.mts';
+import { type Config, DIR, edited, HOUR, log, message, readJson, repositoryOf, writeJson } from '../common.mts';
 import { refOf } from '../queue.mts';
 
 export const ISSUE_BODY = 'issue-body';
@@ -51,7 +51,7 @@ const GATE_TYPES: Record<keyof Gate, string> = { review: 'number', fixRounds: 'n
 function reviewOf(review: unknown): ReviewConfig | null {
   const r = review as Partial<Record<keyof ReviewConfig, unknown>> | null;
   if (typeof r !== 'object' || r === null || typeof r.recheckShare !== 'number' || !Array.isArray(r.sensitivePaths) || !r.sensitivePaths.every((p) => typeof p === 'string')) return null;
-  const gates = r.gates as Record<string, Record<string, unknown> | null> | null;
+  const gates = storedByRisk(r.gates) as Record<string, Record<string, unknown> | null> | null;
   if (typeof gates !== 'object' || gates === null || !RISKS.every((k) => typeof gates[k] === 'object' && gates[k] !== null && GATE_FIELDS.every((f) => typeof gates[k]?.[f] === GATE_TYPES[f]))) return null;
   return { gates: gates as unknown as Record<Risk, Gate>, recheckShare: r.recheckShare, sensitivePaths: r.sensitivePaths };
 }
@@ -78,7 +78,7 @@ const decisionGroupField = (v: unknown): DecisionGroup | null => {
 const decisionStartField = (v: unknown): DecisionStart | null => {
   const d = v as { target?: unknown; group?: unknown; existing?: unknown; ask?: unknown } | null;
   if (typeof d !== 'object' || d === null || (d.target !== 'off' && d.target !== 'repo')) return null;
-  const a = d.ask as Partial<Record<Risk, unknown>> | null;
+  const a = storedByRisk(d.ask) as Partial<Record<Risk, unknown>> | null;
   if (typeof a !== 'object' || a === null || !RISKS.every((r) => isAnswer(a[r]))) return null;
   return {
     target: d.target,
@@ -262,6 +262,28 @@ export const lastPush = (runId: string) => readJournal(runId).events.findLast((e
 // Throws e on where it is a failed git of an extension's store: that says nothing of the run, so no catch takes it for the end of a step.
 export const rethrowGit = (e: unknown): void => { if (e instanceof GitFailed) throw e; };
 export const read = <T,>(what: string, f: () => T): T => { try { return f(); } catch (e) { throw new Unread(`${what} not read: ${message(e)}`); } };
+// run-ends.json: each flow run the watcher ended without success, run id to { outcome, at }, for 90 days: what the run's journal says of
+// such an end counts by it (trust.mts endHolds).
+const RUN_ENDS = join(DIR, 'run-ends.json');
+// Records in run-ends.json that the watcher ends run runId with outcome, one without success; a failed write is logged, and the end goes on.
+export function recordEnd(runId: string, outcome: string): void {
+  try {
+    edited(RUN_ENDS, () => {
+      const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
+      const kept = Object.entries(readJson<Record<string, { outcome: string; at: string }>>(RUN_ENDS, {})).filter(([, end]) => end.at >= since);
+      writeJson(RUN_ENDS, { ...Object.fromEntries(kept), [runId]: { outcome, at: new Date().toISOString() } });
+    });
+  } catch (e) { log(`flow run ${runId}: its end ${outcome} not recorded in run-ends.json: ${message(e)}`, 'error'); }
+}
+// The outcome recordEnd recorded of run runId, null for none.
+export const endedByWatcher = (runId: string): string | null => read('run-ends.json', () => readJson<Record<string, { outcome: string }>>(RUN_ENDS, {})[runId]?.outcome ?? null);
+// Whether the run ended in its review loop, before a gate came after it or once one sent it back there: failed, stopped or escalated. The loop opened the pull request before
+// its reviews were done, so nothing merges it but its owner.
+export function endedInLoop(state: RunState): boolean {
+  const last = state.steps.findLastIndex((s) => s.round !== undefined);
+  const gate = state.steps.slice(last).findLast((s) => s.kind === 'gate');
+  return last !== -1 && state.outcome !== null && !BRANCH_SUCCESS_OUTCOMES.has(state.outcome as TerminalOutcome) && (gate === undefined || gate.transition === 'retry');
+}
 // The head the run's merged gate last judged to stand (restand), which the poll merges the run's pull request at; null before one did. A head
 // the run's pull request holds in its place, as a follow-up left it, the poll leaves to the run, which judges it or reviews it again.
 export const mergeHead = (state: Pick<RunState, 'artifacts'>): string | null => state.artifacts.findLast((a) => a.kind === HEAD_JUDGED)?.name.slice(HEAD_JUDGED.length + 1) ?? null;
@@ -274,10 +296,15 @@ export const CANCELLED = 'cancelled by the owner';
 export const openFlowRuns = (runs: RunState[] = listRuns({ only: isFlowRun }).runs): RunState[] => runs.filter((r) => isFlowRun(r.runId) && r.status === 'open').sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
 // The files the issue of the run state names, as its start recorded them, which area limits count while it has no pull request.
 export const runFilesOf = (state: RunState): string[] => runStart(state).files;
-// Whether state's run built nothing in tree, its worktree: no pull request pushed, and its head still the commit the run started at, the
-// head of the branch it continues, else its base.
-export function unbuilt(state: RunState, tree: string): boolean {
+// The commit after which a run's own work starts: the head of the branch it continues, else its base. A retry's work holds the commits of the
+// run it retries too, which opened no pull request.
+export function ownFrom(state: RunState): string | null {
   const { base, continued } = runStart(state);
-  if (base === null || lastPush(state.runId)) return false;
-  try { return hookFreeGit(tree)('rev-parse', 'HEAD').trim() === (continued ?? base); } catch { return false; }
+  return state.retry ? base : continued ?? base;
+}
+// Whether state's run built nothing in tree, its worktree: no pull request pushed, and its head still the commit its work starts after.
+export function unbuilt(state: RunState, tree: string): boolean {
+  const from = ownFrom(state);
+  if (from === null || lastPush(state.runId)) return false;
+  try { return hookFreeGit(tree)('rev-parse', 'HEAD').trim() === from; } catch { return false; }
 }

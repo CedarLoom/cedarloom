@@ -1,0 +1,209 @@
+/* The pages of a bench run and its tries: every value has its place before it is known, so a running bench moves nothing. */
+.bench-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1.6fr)) repeat(4, minmax(0, 1fr));
+  gap: var(--cl-space-sm) var(--cl-space-lg);
+  margin: 0;
+}
+
+.bench-facts dt {
+  font-size: var(--cl-type-caption-font-size);
+  color: var(--cl-ink-2);
+}
+
+.bench-facts dd {
+  margin: 0;
+  overflow: hidden;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bench-path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cl-space-xs);
+  align-items: center;
+}
+
+.bench-beside {
+  display: flex;
+  gap: var(--cl-space-md);
+  align-items: center;
+  height: 2.5rem;
+  overflow: auto hidden;
+  white-space: nowrap;
+}
+
+.bench-beside > * {
+  flex: none;
+}
+
+.bench-absent {
+  display: grid;
+}
+
+.bench-absent > * {
+  grid-area: 1 / 1;
+}
+
+.bench-absent > [aria-hidden] {
+  visibility: hidden;
+}
+
+.bench-advice {
+  min-height: 9rem;
+  overflow-wrap: anywhere;
+}
+
+.bench-advice[data-kind="use"],
+.bench-advice[data-kind="keep"] {
+  border-color: var(--cl-success);
+  background: color-mix(in oklab, var(--cl-success) 8%, var(--cl-page));
+}
+
+.bench-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* The badges of the setup used today and of the recommended one come below its name, in a line every column keeps. */
+.bench-table thead .bench-marks {
+  min-height: 22px;
+  margin-top: 4px;
+}
+
+.bench-table {
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
+.bench-table th,
+.bench-table td {
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.bench-table tbody th {
+  font-weight: 500;
+}
+
+.bench-value > span,
+.bench-value > small {
+  display: block;
+}
+
+.bench-value > small,
+.bench-cell > small {
+  line-height: 1.4;
+}
+
+/* The name and the line below stay one line each, also once the first try names the task. */
+.bench-task > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bench-value > small {
+  min-height: 1.4em;
+  color: var(--cl-ink-2);
+}
+
+/* What a clear answer needs takes two lines, kept also before it is known. */
+.bench-verdict > small {
+  min-height: 2.8em;
+}
+
+.bench-value[data-best="true"] > span {
+  font-weight: 700;
+}
+
+.bench-best {
+  margin-inline-start: 6px;
+  font-size: var(--cl-type-caption-font-size);
+  color: var(--cl-success);
+}
+
+/* 24px to tap, in the height of a line. */
+.bench-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  margin-block: calc((1lh - 24px) / 2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bench-group:focus-visible,
+.bench-cell:focus-visible,
+.bench-printed:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: 2px;
+}
+
+.bench-detail {
+  background: var(--cl-surface);
+}
+
+.bench-detail th {
+  padding-inline-start: 1.75rem;
+}
+
+/* A task at a setup: the score as number and color, its solved tries below. */
+.bench-cell {
+  display: flex;
+  flex-direction: column;
+  min-height: 4.75rem;
+  padding: var(--cl-space-2xs) var(--cl-space-xs);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-sm);
+  color: var(--cl-ink);
+  text-decoration: none;
+}
+
+.bench-cell[data-tone="high"] {
+  border-color: var(--cl-success);
+  background: color-mix(in oklab, var(--cl-success) 14%, var(--cl-page));
+}
+
+.bench-cell[data-tone="middle"] {
+  border-color: var(--cl-warn-line);
+  background: var(--cl-warn-fill);
+}
+
+.bench-cell[data-tone="low"] {
+  border-color: var(--cl-danger-text);
+  background: var(--cl-danger-fill);
+}
+
+a.bench-cell:hover {
+  border-color: var(--cl-ink);
+}
+
+.bench-printed {
+  max-height: 32rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Narrower, six facts in a row would cut the dates off. */
+@media (max-width: 78em) {
+  .bench-facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 48em) {
+  .bench-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

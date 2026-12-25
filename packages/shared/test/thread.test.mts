@@ -4,6 +4,12 @@ import { AGENT_LINE, agentPost } from '../src/thread.mts';
 
 const posted = (text: string) => agentPost(text).slice(0, -`\n\n${AGENT_LINE}`.length);
 
+test('agent text: a secret of a recognizable shape is posted as [redacted], and a name beside a value stays as written', () => {
+  assert.equal(posted('It failed with `ghp_0123456789abcdefghijABCDEFGHIJ012345`.'), 'It failed with `[redacted]`.');
+  assert.equal(posted('curl -H "Authorization: Bearer abcdefghijklmnop0123" https://user:hunter2hunter2@example.com/x'), 'curl -H "Authorization: Bearer [redacted]" https://user:[redacted]@example.com/x');
+  for (const kept of ['type Login = { token: string; password: string }', 'Set `API_KEY=<your key>` and `password=changeme123` in the file.', 'The secret: rotation runs weekly.']) assert.equal(posted(kept), kept);
+});
+
 test('agent text images: outside-host embeds outside code become links or text, attachment and code images stay', () => {
   const demoted = {
     'See ![chart](https://example.com/c.png?d=1).': 'See [chart](https://example.com/c.png?d=1).',

@@ -7,18 +7,21 @@ import { checkStates } from '@cedarloom/config/merge';
 import { type LeafFlowStep, STEP_PENDING } from '@cedarloom/flow/flow-exec';
 import { appendEvent, listRuns, readJournal, recordArtifact, type RunState } from '@cedarloom/flow/journal';
 import { gitSigns, hookFreeGit, hookFreeGitBatch } from '@cedarloom/shared/git';
+import type { Check, CiRun } from '@cedarloom/contracts/tracker';
+import { budget } from '@cedarloom/providers/registry';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { keptBranchRules } from '../branch-rules.mts';
 import { headChecks, labelsOf, message, readJobs, repoConfig, repositoryOf, sameLabel } from '../common.mts';
-import { restackTo } from '../stack.mts';
+import { restackDue, restackTo } from '../stack.mts';
+import { refusal } from '../starts/lost-runner.mts';
 import { withoutBots } from '../watch.mts';
 import { reviewStanding, verifyHead } from './changes.mts';
 import { flowWorktree, HEAD_JUDGED, isFlowRun, lastPush, mergeHead, type Pushed, read, rethrowGit, runSandbox, runStart, Unread } from './facts.mts';
 import { runPlan } from './plan.mts';
 import { runGit } from './push.mts';
 
-// How long after its push a head may lack a check its base branch requires, or report none.
+// How long a head may lack a check its base branch requires, or report none, after its push and the end of its last check and workflow run (lastEnd).
 const FIRST_CHECK_MS = 10 * 60_000;
 
 // The run's pull request as the forge has it, the watcher's login, the default branch a stacked run's pull request goes to once the part below
@@ -32,7 +35,20 @@ function pullOf(state: RunState, push: Pushed) {
   return { pr, login, landing, ours };
 }
 
-// What the forge says of the checks of push's head; a required check missing, or none reported, FIRST_CHECK_MS after the push throws.
+// When the last of checks, those of head, and of head's workflow runs ended, by its time: Infinity while one is queued, running or held
+// for an approval of its deployment, 0 with none. The host creates a check that waits for others, as a summary job, only once they ended.
+// A check a review bot of bots wrote counts for nothing, a run a fork started only where the head is a fork's (fork), and the checks
+// alone count where the host refuses the runs, as to a token without access to them.
+export function lastEnd(repo: string, head: string, checks: Check[], bots: string[], fork = false): number {
+  const judged = checks.filter((c) => c.workflow || !bots.includes(authorLogin(c.by)));
+  let runs: CiRun[] = [];
+  try { runs = repositoryOf(repo).headRuns(repo, head).filter((r) => fork || sameRepo(r.headRepository, repo)); } catch (e) { if (budget.paused() || !refusal(e)) throw e; }
+  if (checkStates(judged).some((c) => c.state === 'pending') || runs.some((r) => r.status !== 'completed')) return Infinity;
+  // A commit status has no end but the time it was set. A skipped run or check did nothing, and anyone's comment can start one, so its end does not count.
+  return Math.max(0, ...[...judged.filter((c) => c.conclusion !== 'SKIPPED').map((c) => c.completedAt || c.startedAt), ...runs.filter((r) => r.conclusion !== 'skipped').map((r) => r.updatedAt)].map((at) => Date.parse(at) || 0));
+}
+
+// What the forge says of the checks of push's head; a required check missing, or none reported, for FIRST_CHECK_MS throws.
 function checksAt(state: RunState, push: Pick<Pushed, 'headSha' | 'at'>, login: string, landing: string | null): 'green' | 'pending' | 'red' {
   const repo = state.repo ?? '', { baseBranch } = runStart(state), provider = repositoryOf(repo);
   // A review bot's check holds no run once reported (withoutBots), nor does a check bound to a review bot's own app.
@@ -51,8 +67,9 @@ function checksAt(state: RunState, push: Pick<Pushed, 'headSha' | 'at'>, login: 
   const missing = [...rules.requiredChecks.filter((name) => !reported.includes(name) && !bound.some((b) => b.check === name)), ...bound.filter((b) => !all.some((c) => c.name === b.check && c.appId === b.app)).map((b) => `${b.check} from app ${b.app}`)];
   const judged = [...checks, ...bound.flatMap((b) => checkStates(all.filter((c) => c.name === b.check && c.appId === b.app && !bots().includes(authorLogin(c.by)))))];
   if (!reported.length || missing.length) {
-    if (Date.now() - Date.parse(push.at) < FIRST_CHECK_MS) return 'pending';
-    throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were not` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push`);
+    const fresh = (since: number) => Date.now() - since < FIRST_CHECK_MS;
+    if (fresh(Date.parse(push.at)) || fresh(read(`the workflow runs of ${push.headSha}`, () => lastEnd(repo, push.headSha, all, bots())))) return 'pending';
+    throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were not` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push and the end of its last check and workflow run`);
   }
   if (judged.some((c) => c.state === 'pending')) return 'pending';
   return judged.every((c) => c.state === 'green') ? 'green' : 'red';
@@ -100,7 +117,7 @@ export function forgePasses(state: RunState, gate: Pick<GateFlowStep, 'gateKind'
 // passed and the head stands by the run's verdicts (restand); where one did not, the pull request follow-ups fix it as a build's (poll.mts), whose head the gate takes, and the gate waits,
 // rejected once the poll handed the pull request to the owner (cl:needs-human), which at needsHuman never leaves it open past its
 // follow-ups, the gate waiting with it; a head that lacks a required check (one its base branch binds to an app, from that app's check run), or reports none, 10
-// minutes after its push fails the step. A
+// minutes after its push and the end of its last check and workflow run fails the step. A
 // review gate waits for an approval or change request of that head, given after its push by a reviewer with write access: the newest
 // decides. A merged gate waits on the pull request, which the poll merges by its own gates (poll.mts): approved once it merged at the
 // run's last push or a head a follow-up of it left, rejected once it closed unmerged; merged at a merge of the base branch into that push,
@@ -169,12 +186,12 @@ function restand(state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>,
   return null;
 }
 
-// The follow-up jobs of the watcher (cedarloom.mts, the pull request follow-ups) on the run's pull request at the head the run last
+// The follow-up and regenerate jobs of the watcher (cedarloom.mts, the pull request follow-ups) on the run's pull request at the head the run last
 // pushed: running while one has not ended, else the heads those that ended clean left in their worktrees (Job left), which their
 // workers may have pushed to the run's branch, as a push by anyone else may not.
 function followUpOf(state: RunState, push: Pushed): 'running' | string[] {
   const repo = (state.repo ?? '').toLowerCase();
-  const found = readJobs().jobs.filter((j) => j.followUp && j.repo.toLowerCase() === repo && j.pr === push.pr && j.head === push.headSha);
+  const found = readJobs().jobs.filter((j) => (j.followUp || j.regenerate) && j.repo.toLowerCase() === repo && j.pr === push.pr && j.head === push.headSha);
   return found.some((j) => !j.handled) ? 'running' : found.flatMap((j) => j.left ?? []);
 }
 
@@ -186,6 +203,16 @@ function followUpOf(state: RunState, push: Pushed): 'running' | string[] {
 // merged, as its branch may be gone), head must descend from that push, and its commits, new trees and new blobs read as their IDs name them, none
 // but the base branch's own keeping CI from running (verifyHead). The worktree moves to it, recorded as pr.pushed, and the gate reads it
 // again. Else the step fails as for a push by anyone else, also where the head of a merged pull request cannot be fetched.
+// The heads the pull request of a stack's part had, newest first, which the part above it may still hold: a part is rebased itself when the
+// one under it merges.
+const headsOf = (repo: string, part: number) => listRuns({ only: isFlowRun }).runs.filter((r) => sameRepo(r.repo, repo) && r.pr === part).flatMap((r) => readJournal(r.runId).events.filter((e): e is Pushed => e.event === 'pr.pushed').map((e) => e.headSha)).toReversed();
+// Whether the gate of the open run rebases its stacked part, at head, on its next turn (restackPush), so its conflict is no worker's yet.
+export function restacks(state: RunState, head: string, def: string): boolean {
+  const repo = state.repo ?? '', { clone, stack: lower } = runStart(state);
+  if (lower === null || clone === null || state.branch === null) return false;
+  const part = repositoryOf(repo).pullRequest(repo, lower);
+  return part.state !== 'CLOSED' && restackDue(clone, { branch: state.branch, head, def, lower: { number: lower, state: part.state, head: part.headRefOid }, seen: headsOf(repo, lower) }) !== null;
+}
 // The run's part, pushed at push.headSha, brought up to date with the part below it, #lower, or the default branch (landing), once that
 // merged: rebased by the watcher (stack.mts, decision 0023), signed where the base's rules or git's config sign, and recorded as the run's
 // push, as a worker's push is. True where it pushed. A conflict fails the run: the owner takes the pull request. A lower part closed
@@ -199,9 +226,7 @@ function restackPush(runId: string, state: RunState, push: Pushed, lower: number
   const own = hookFreeGit(clone);
   const sign = () => read(`the rules of ${landing}`, () => provider.branchRules(repo, landing).signedCommits) || read('git config', () => gitSigns(own));
   let done: string | string[] | null;
-  // The heads the part below it had, which this part may still hold: that part is rebased itself when the one under it merges.
-  const seen = listRuns({ only: isFlowRun }).runs.filter((r) => sameRepo(r.repo, repo) && r.pr === lower).flatMap((r) => readJournal(r.runId).events.filter((e): e is Pushed => e.event === 'pr.pushed').map((e) => e.headSha)).toReversed();
-  try { done = restackTo(clone, { branch, head: push.headSha, def: landing, lower: { number: lower, state: part.state, head: part.headRefOid }, seen, sign }, () => {}, own); } catch (e) {
+  try { done = restackTo(clone, { branch, head: push.headSha, def: landing, lower: { number: lower, state: part.state, head: part.headRefOid }, seen: headsOf(repo, lower), sign }, () => {}, own); } catch (e) {
     if (part.state === 'CLOSED') throw e;
     throw new Unread(`pull request #${push.pr} not restacked: ${message(e)}`);
   }

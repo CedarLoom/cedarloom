@@ -1,0 +1,2664 @@
+{
+  "run": {
+    "run": "20261209070000000",
+    "suite": "default",
+    "repo": "larkspur-studio/field-notes",
+    "started": "2026-12-09T07:00:00.000Z",
+    "ended": "2026-12-09T10:29:19.536Z",
+    "state": "done",
+    "stopped": null,
+    "setups": [
+      {
+        "setup": "claude/opus/high/full [claude-opus-5-5]",
+        "configuration": {
+          "agent": "claude",
+          "model": "opus",
+          "effort": "high",
+          "variant": "full"
+        }
+      },
+      {
+        "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+        "configuration": {
+          "agent": "claude",
+          "model": "sonnet",
+          "effort": "medium",
+          "variant": "full"
+        }
+      },
+      {
+        "setup": "codex/gpt-6/high/full [gpt-6]",
+        "configuration": {
+          "agent": "codex",
+          "model": "gpt-6",
+          "effort": "high",
+          "variant": "full"
+        }
+      }
+    ],
+    "tasks": 6,
+    "planned": 36,
+    "tries": 36,
+    "solved": 30,
+    "ms": 12559536,
+    "tokens": 11050603,
+    "usd": 97.74999999999999
+  },
+  "advice": {
+    "kind": "use",
+    "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+    "reason": "cost",
+    "measure": "usdPerSolved",
+    "value": 1.2481818181818183,
+    "other": {
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "value": 5.045454545454546
+    }
+  },
+  "setups": [
+    {
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "configuration": {
+        "agent": "claude",
+        "model": "opus",
+        "effort": "high",
+        "variant": "full"
+      },
+      "today": true,
+      "models": ["claude-opus-5-5"],
+      "reviewModels": ["claude-opus-5-5"],
+      "cedarloom": "0.44.0",
+      "agentVersions": ["2.9.1"]
+    },
+    {
+      "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+      "configuration": {
+        "agent": "claude",
+        "model": "sonnet",
+        "effort": "medium",
+        "variant": "full"
+      },
+      "today": false,
+      "models": ["claude-sonnet-5-5"],
+      "reviewModels": ["claude-opus-5-5"],
+      "cedarloom": "0.44.0",
+      "agentVersions": ["2.9.1"]
+    },
+    {
+      "setup": "codex/gpt-6/high/full [gpt-6]",
+      "configuration": {
+        "agent": "codex",
+        "model": "gpt-6",
+        "effort": "high",
+        "variant": "full"
+      },
+      "today": false,
+      "models": ["gpt-6"],
+      "reviewModels": ["claude-opus-5-5"],
+      "cedarloom": "0.44.0",
+      "agentVersions": ["1.4.0"]
+    }
+  ],
+  "tasks": [
+    {
+      "task": "larkspur-studio/field-notes#41",
+      "heading": "Export a survey as CSV",
+      "risk": "medium",
+      "size": "S",
+      "language": "TypeScript",
+      "cells": [
+        {
+          "setup": "claude/opus/high/full [claude-opus-5-5]",
+          "planned": 2,
+          "tries": [1, 19],
+          "counted": 2,
+          "solved": 2,
+          "score": 0.925
+        },
+        {
+          "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+          "planned": 2,
+          "tries": [2, 20],
+          "counted": 2,
+          "solved": 2,
+          "score": 0.9
+        },
+        {
+          "setup": "codex/gpt-6/high/full [gpt-6]",
+          "planned": 2,
+          "tries": [3, 21],
+          "counted": 2,
+          "solved": 2,
+          "score": 0.825
+        }
+      ]
+    },
+    {
+      "task": "larkspur-studio/field-notes#47",
+      "heading": "Group the export by site",
+      "risk": "high",
+      "size": "M",
+      "language": "TypeScript",
+      "cells": [
+        {
+          "setup": "claude/opus/high/full [claude-opus-5-5]",
+          "planned": 2,
+          "tries": [4, 22],
+          "counted": 2,
+          "solved": 2,
+          "score": 0.825
+        },
+        {
+          "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+          "planned": 2,
+          "tries": [5, 23],
+          "counted": 2,
+          "solved": 2,
+          "score": 0.775
+        },
+        {
+          "setup": "codex/gpt-6/high/full [gpt-6]",
+          "planned": 2,
+          "tries": [6, 24],
+          "counted": 2,
+          "solved": 1,
+          "score": 0.35
+        }
+      ]
+    },
+    {
+      "task": "larkspur-studio/tidepool-api#95",
+      "heading": "Keep unsent notes after a crash",
+      "risk": "high",
+      "size": "M",
+      "language": "Swift",
+      "cells": [
+        {
+          "setup": "claude/opus/high/full [claude-opus-5-5]",
+          "planned": 2,
+          "tries": [7, 25],
+          "counted": 2,
+          "solved": 1,
+          "score": 0.375
+        },
+        {
+          "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+          "planned": 2,
+          "tries": [8, 26],
+          "counted": 2,
+          "solved": 1,
+          "score": 0.375
+        },
+        {
+          "setup": "codex/gpt-6/high/full [gpt-6]",
+          "planned": 2,
+          "tries": [9, 27],
+          "counted": 2,
+          "solved": 1,
+          "score": 0.3
+        }
+      ]
+    },
+    {
+      "task": "larkspur-studio/tidepool-api#90",
+      "heading": "Show when the last sync ran",
+      "risk": "medium",
+      "size": "S",
+      "language": "Swift",
+      "cells": [
+        {
+          "setup": "claude/opus/high/full [claude-opus-5-5]",
+          "planned": 2,
+          "tries": [10, 28],
+          "counted": 2,
+          "solved": 2,
+          "score": 0.925
+        },
+        {
+          "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+          "planned": 2,
+          "tries": [11, 29],
+          "counted": 2,
+          "solved": 2,
+          "score": 0.925
+        },
+        {
+          "setup": "codex/gpt-6/high/full [gpt-6]",
+          "planned": 2,
+          "tries": [12, 30],
+          "counted": 2,
+          "solved": 2,
+          "score": 0.875
+        }
+      ]
+    },
+    {
+      "task": "larkspur-studio/survey-cli#131",
+      "heading": "Print dates in the local time zone",
+      "risk": "medium",
+      "size": "S",
+      "language": "Go",
+      "cells": [
+        {
+          "setup": "claude/opus/high/full [claude-opus-5-5]",
+          "planned": 2,
+          "tries": [13, 31],
+          "counted": 2,
+          "solved": 2,
+          "score": 0.925
+        },
+        {
+          "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+          "planned": 2,
+          "tries": [14, 32],
+          "counted": 2,
+          "solved": 2,
+          "score": 0.875
+        },
+        {
+          "setup": "codex/gpt-6/high/full [gpt-6]",
+          "planned": 2,
+          "tries": [15, 33],
+          "counted": 2,
+          "solved": 2,
+          "score": 0.825
+        }
+      ]
+    },
+    {
+      "task": "larkspur-studio/survey-cli#118",
+      "heading": "Retry a failed upload twice",
+      "risk": "critical",
+      "size": "L",
+      "language": "Go",
+      "cells": [
+        {
+          "setup": "claude/opus/high/full [claude-opus-5-5]",
+          "planned": 2,
+          "tries": [16, 34],
+          "counted": 2,
+          "solved": 2,
+          "score": 0.675
+        },
+        {
+          "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+          "planned": 2,
+          "tries": [17, 35],
+          "counted": 2,
+          "solved": 2,
+          "score": 0.675
+        },
+        {
+          "setup": "codex/gpt-6/high/full [gpt-6]",
+          "planned": 2,
+          "tries": [18, 36],
+          "counted": 1,
+          "solved": 0,
+          "score": 0
+        }
+      ]
+    }
+  ],
+  "parts": [
+    {
+      "by": "all",
+      "name": "all",
+      "setups": [
+        {
+          "setup": "claude/opus/high/full [claude-opus-5-5]",
+          "tasks": 6,
+          "tries": 12,
+          "solved": 11,
+          "uncounted": 0
+        },
+        {
+          "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+          "tasks": 6,
+          "tries": 12,
+          "solved": 11,
+          "uncounted": 0
+        },
+        {
+          "setup": "codex/gpt-6/high/full [gpt-6]",
+          "tasks": 6,
+          "tries": 11,
+          "solved": 8,
+          "uncounted": 1
+        }
+      ],
+      "groups": [
+        {
+          "group": "quality",
+          "key": "score"
+        },
+        {
+          "group": "reliability",
+          "key": "solvedEveryTry"
+        },
+        {
+          "group": "stability",
+          "key": "scoreSpread"
+        },
+        {
+          "group": "time",
+          "key": "time"
+        },
+        {
+          "group": "cost",
+          "key": "usdPerSolved"
+        },
+        {
+          "group": "independence",
+          "key": "questions"
+        },
+        {
+          "group": "scope",
+          "key": "lines"
+        }
+      ],
+      "measures": [
+        {
+          "key": "solved",
+          "group": "quality",
+          "unit": "share",
+          "better": "high",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0.9166666666666666,
+              "low": 0.7024166666666667,
+              "high": 1
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 0.9166666666666666,
+              "low": 0.7024166666666667,
+              "high": 1
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0.6666666666666666,
+              "low": 0.23816666666666658,
+              "high": 1
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "score",
+          "group": "quality",
+          "unit": "score",
+          "better": "high",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0.7749999999999999,
+              "low": 0.5450427691939215,
+              "high": 1
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 0.7541666666666665,
+              "low": 0.5362521922592743,
+              "high": 0.9720811410740587
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0.5291666666666667,
+              "low": 0.14803645101688384,
+              "high": 0.9102968823164495
+            }
+          ],
+          "best": "claude/opus/high/full [claude-opus-5-5]",
+          "verdict": "close",
+          "more": {
+            "tries": 36,
+            "usd": 96.40454545454546,
+            "ms": 37260684
+          }
+        },
+        {
+          "key": "checksPassed",
+          "group": "quality",
+          "unit": "share",
+          "better": "high",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0.9583333333333334,
+              "low": 0.8512083333333333,
+              "high": 1
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 0.9583333333333334,
+              "low": 0.8512083333333333,
+              "high": 1
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0.9,
+              "low": 0.7300054118508474,
+              "high": 1
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "olderBroken",
+          "group": "quality",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": null,
+              "low": null,
+              "high": null
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": null,
+              "low": null,
+              "high": null
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": null,
+              "low": null,
+              "high": null
+            }
+          ],
+          "best": null,
+          "verdict": null,
+          "more": null
+        },
+        {
+          "key": "blocking",
+          "group": "quality",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "important",
+          "group": "quality",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0.16666666666666666,
+              "low": 0,
+              "high": 0.5951666666666667
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 0.16666666666666666,
+              "low": 0,
+              "high": 0.5951666666666667
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0.2,
+              "low": 0,
+              "high": 0.7552000000000001
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "minor",
+          "group": "quality",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0.16666666666666666,
+              "low": 0,
+              "high": 0.5951666666666667
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 0.16666666666666666,
+              "low": 0,
+              "high": 0.5951666666666667
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0.2,
+              "low": 0,
+              "high": 0.7552000000000001
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "solvedEveryTry",
+          "group": "reliability",
+          "unit": "share",
+          "better": "high",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0.8333333333333334,
+              "low": 0.4048333333333333,
+              "high": 1
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 0.8333333333333334,
+              "low": 0.4048333333333333,
+              "high": 1
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0.5,
+              "low": 0,
+              "high": 1
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "crashed",
+          "group": "reliability",
+          "unit": "share",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0.16666666666666666,
+              "low": 0,
+              "high": 0.5951666666666667
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "timedOut",
+          "group": "reliability",
+          "unit": "share",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0.08333333333333333,
+              "low": 0,
+              "high": 0.29758333333333337
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "capped",
+          "group": "reliability",
+          "unit": "share",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "scoreSpread",
+          "group": "stability",
+          "unit": "score",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0.11785113019775785,
+              "low": 0,
+              "high": 0.3299478092146628
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 0.11195857368787,
+              "low": 0,
+              "high": 0.3275967018389463
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0.20506096654409878,
+              "low": 0,
+              "high": 0.495216050593991
+            }
+          ],
+          "best": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+          "verdict": "close",
+          "more": {
+            "tries": 414,
+            "usd": 1108.6522727272727,
+            "ms": 428497866
+          }
+        },
+        {
+          "key": "timeSpread",
+          "group": "stability",
+          "unit": "ms",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 48224.68247692254,
+              "low": 0,
+              "high": 114437.18680607766
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 19289.872990769018,
+              "low": 0,
+              "high": 45774.87472243107
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 42118.815421376705,
+              "low": 0,
+              "high": 106014.31143950905
+            }
+          ],
+          "best": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+          "verdict": "close",
+          "more": {
+            "tries": 54,
+            "usd": 144.60681818181817,
+            "ms": 55891026
+          }
+        },
+        {
+          "key": "costSpread",
+          "group": "stability",
+          "unit": "usd",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0.15320646925708523,
+              "low": 0,
+              "high": 0.36415732825035874
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 0.03889087296526011,
+              "low": 0,
+              "high": 0.08982652936134475
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0.10040916292848981,
+              "low": 0,
+              "high": 0.25724702121532067
+            }
+          ],
+          "best": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+          "verdict": "close",
+          "more": {
+            "tries": 72,
+            "usd": 192.8090909090909,
+            "ms": 74521368
+          }
+        },
+        {
+          "key": "time",
+          "group": "time",
+          "unit": "ms",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 1453650,
+              "low": 1037534.7876809691,
+              "high": 1869765.212319031
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 581460,
+              "low": 415013.91507238767,
+              "high": 747906.0849276123
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 1026837.9,
+              "low": 703287.6609538138,
+              "high": 1350388.139046186
+            }
+          ],
+          "best": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+          "verdict": "clear",
+          "more": null
+        },
+        {
+          "key": "working",
+          "group": "time",
+          "unit": "ms",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 1191992.9166666667,
+              "low": 850778.5343627497,
+              "high": 1533207.2989705838
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 476797.0833333333,
+              "low": 340311.3925566757,
+              "high": 613282.7741099909
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 842007.1,
+              "low": 576696.034099239,
+              "high": 1107318.1659007608
+            }
+          ],
+          "best": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+          "verdict": "clear",
+          "more": null
+        },
+        {
+          "key": "waiting",
+          "group": "time",
+          "unit": "ms",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 261657.08333333334,
+              "low": 186756.25331794118,
+              "high": 336557.91334872553
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 104662.91666666667,
+              "low": 74702.5225152026,
+              "high": 134623.31081813076
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 184830.8,
+              "low": 126591.6268540416,
+              "high": 243069.97314595839
+            }
+          ],
+          "best": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+          "verdict": "clear",
+          "more": null
+        },
+        {
+          "key": "medianTime",
+          "group": "time",
+          "unit": "ms",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 1453650,
+              "low": null,
+              "high": null
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 581460,
+              "low": null,
+              "high": null
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 997682.5,
+              "low": null,
+              "high": null
+            }
+          ],
+          "best": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+          "verdict": null,
+          "more": null
+        },
+        {
+          "key": "slowestTenth",
+          "group": "time",
+          "unit": "ms",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 1957725,
+              "low": null,
+              "high": null
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 783090,
+              "low": null,
+              "high": null
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 1273061,
+              "low": null,
+              "high": null
+            }
+          ],
+          "best": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+          "verdict": null,
+          "more": null
+        },
+        {
+          "key": "tokensPerSolved",
+          "group": "cost",
+          "unit": "tokens",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 484389.8181818182,
+              "low": 321364.9603670997,
+              "high": 647414.6759965366
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 193755.81818181818,
+              "low": 128545.71061724747,
+              "high": 258965.92574638888
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 392064.875,
+              "low": 238447.00846865925,
+              "high": 545682.7415313408
+            }
+          ],
+          "best": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+          "verdict": "clear",
+          "more": null
+        },
+        {
+          "key": "usdPerSolved",
+          "group": "cost",
+          "unit": "usd",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 5.045454545454546,
+              "low": 3.3466614300840947,
+              "high": 6.744247660824997
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 1.2481818181818183,
+              "low": 0.8259684872421782,
+              "high": 1.6703951491214584
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 3.1137499999999996,
+              "low": 1.8924862558983069,
+              "high": 4.335013744101692
+            }
+          ],
+          "best": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+          "verdict": "clear",
+          "more": null
+        },
+        {
+          "key": "questions",
+          "group": "independence",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "fixRounds",
+          "group": "independence",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0.5,
+              "low": 0,
+              "high": 1.0748930770151959
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 0.5,
+              "low": 0,
+              "high": 1.0748930770151959
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0.4,
+              "low": 0,
+              "high": 1.0799783525966102
+            }
+          ],
+          "best": "codex/gpt-6/high/full [gpt-6]",
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "repeats",
+          "group": "independence",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 1,
+              "low": 0.5306017682180726,
+              "high": 1.4693982317819274
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 1,
+              "low": 0.5306017682180726,
+              "high": 1.4693982317819274
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 1.1,
+              "low": 0.5806579547157771,
+              "high": 1.619342045284223
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "refused",
+          "group": "independence",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0.16666666666666666,
+              "low": 0,
+              "high": 0.5951666666666667
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 0.16666666666666666,
+              "low": 0,
+              "high": 0.5951666666666667
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0.2,
+              "low": 0,
+              "high": 0.7552000000000001
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "files",
+          "group": "scope",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 4.5,
+              "low": 2.5363663147114224,
+              "high": 6.463633685288578
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 4.5,
+              "low": 2.5363663147114224,
+              "high": 6.463633685288578
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 4,
+              "low": 2.037071575426144,
+              "high": 5.962928424573856
+            }
+          ],
+          "best": "codex/gpt-6/high/full [gpt-6]",
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "lines",
+          "group": "scope",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 82.5,
+              "low": 41.26369260893987,
+              "high": 123.73630739106014
+            },
+            {
+              "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+              "value": 82.5,
+              "low": 41.26369260893987,
+              "high": 123.73630739106014
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 72,
+              "low": 30.778503083949026,
+              "high": 113.22149691605097
+            }
+          ],
+          "best": "codex/gpt-6/high/full [gpt-6]",
+          "verdict": "close",
+          "more": null
+        }
+      ]
+    }
+  ],
+  "judge": {
+    "tries": 0,
+    "agreed": 0,
+    "share": null,
+    "reliable": null
+  },
+  "tries": [
+    {
+      "try": 1,
+      "trial": "20261209070513500-1",
+      "at": "2026-12-09T07:05:13.500Z",
+      "task": "larkspur-studio/field-notes#41",
+      "heading": "Export a survey as CSV",
+      "risk": "medium",
+      "size": "S",
+      "language": "TypeScript",
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.95,
+        "by": "judge",
+        "reason": "Does what the task asks, in the style of the code around it."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 940500,
+      "workingMs": 771210,
+      "waitingMs": 169290,
+      "tokens": 287280,
+      "usd": 2.99,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 1,
+      "refused": 0,
+      "files": 2,
+      "added": 24,
+      "removed": 6
+    },
+    {
+      "try": 2,
+      "trial": "20261209070718900-2",
+      "at": "2026-12-09T07:07:18.900Z",
+      "task": "larkspur-studio/field-notes#41",
+      "heading": "Export a survey as CSV",
+      "risk": "medium",
+      "size": "S",
+      "language": "TypeScript",
+      "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.9,
+        "by": "judge",
+        "reason": "Does what the task asks, in the style of the code around it."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 376200,
+      "workingMs": 308484,
+      "waitingMs": 67716,
+      "tokens": 114912,
+      "usd": 0.74,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 1,
+      "refused": 0,
+      "files": 2,
+      "added": 24,
+      "removed": 6
+    },
+    {
+      "try": 3,
+      "trial": "20261209071117160-3",
+      "at": "2026-12-09T07:11:17.160Z",
+      "task": "larkspur-studio/field-notes#41",
+      "heading": "Export a survey as CSV",
+      "risk": "medium",
+      "size": "S",
+      "language": "TypeScript",
+      "setup": "codex/gpt-6/high/full [gpt-6]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.85,
+        "by": "judge",
+        "reason": "Does what the task asks, in the style of the code around it."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 714780,
+      "workingMs": 586120,
+      "waitingMs": 128660,
+      "tokens": 218333,
+      "usd": 1.73,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 1,
+      "refused": 0,
+      "files": 2,
+      "added": 24,
+      "removed": 6
+    },
+    {
+      "try": 4,
+      "trial": "20261209071709435-4",
+      "at": "2026-12-09T07:17:09.435Z",
+      "task": "larkspur-studio/field-notes#47",
+      "heading": "Group the export by site",
+      "risk": "high",
+      "size": "M",
+      "language": "TypeScript",
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.8,
+        "by": "judge",
+        "reason": "Solves the task, but leaves work: one case has no test."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 1,
+        "minor": 1
+      },
+      "ms": 1056825,
+      "workingMs": 866596,
+      "waitingMs": 190229,
+      "tokens": 322812,
+      "usd": 3.36,
+      "questions": 0,
+      "fixRounds": 1,
+      "repeats": 2,
+      "refused": 0,
+      "files": 3,
+      "added": 41,
+      "removed": 10
+    },
+    {
+      "try": 5,
+      "trial": "20261209071930345-5",
+      "at": "2026-12-09T07:19:30.345Z",
+      "task": "larkspur-studio/field-notes#47",
+      "heading": "Group the export by site",
+      "risk": "high",
+      "size": "M",
+      "language": "TypeScript",
+      "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.8,
+        "by": "judge",
+        "reason": "Solves the task, but leaves work: one case has no test."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 1,
+        "minor": 1
+      },
+      "ms": 422730,
+      "workingMs": 346639,
+      "waitingMs": 76091,
+      "tokens": 129125,
+      "usd": 0.83,
+      "questions": 0,
+      "fixRounds": 1,
+      "repeats": 2,
+      "refused": 0,
+      "files": 3,
+      "added": 41,
+      "removed": 10
+    },
+    {
+      "try": 6,
+      "trial": "20261209072358074-6",
+      "at": "2026-12-09T07:23:58.074Z",
+      "task": "larkspur-studio/field-notes#47",
+      "heading": "Group the export by site",
+      "risk": "high",
+      "size": "M",
+      "language": "TypeScript",
+      "setup": "codex/gpt-6/high/full [gpt-6]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.7,
+        "by": "judge",
+        "reason": "Solves the task, but leaves work: one case has no test."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 1,
+        "minor": 1
+      },
+      "ms": 803187,
+      "workingMs": 658613,
+      "waitingMs": 144574,
+      "tokens": 245335,
+      "usd": 1.95,
+      "questions": 0,
+      "fixRounds": 1,
+      "repeats": 2,
+      "refused": 0,
+      "files": 3,
+      "added": 41,
+      "removed": 10
+    },
+    {
+      "try": 7,
+      "trial": "20261209073117634-7",
+      "at": "2026-12-09T07:31:17.634Z",
+      "task": "larkspur-studio/tidepool-api#95",
+      "heading": "Keep unsent notes after a crash",
+      "risk": "high",
+      "size": "M",
+      "language": "Swift",
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.75,
+        "by": "judge",
+        "reason": "Solves the task, but leaves work: one case has no test."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 1318680,
+      "workingMs": 1081318,
+      "waitingMs": 237362,
+      "tokens": 402797,
+      "usd": 4.2,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 0,
+      "refused": 1,
+      "files": 4,
+      "added": 58,
+      "removed": 14
+    },
+    {
+      "try": 8,
+      "trial": "20261209073413458-8",
+      "at": "2026-12-09T07:34:13.458Z",
+      "task": "larkspur-studio/tidepool-api#95",
+      "heading": "Keep unsent notes after a crash",
+      "risk": "high",
+      "size": "M",
+      "language": "Swift",
+      "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.75,
+        "by": "judge",
+        "reason": "Solves the task, but leaves work: one case has no test."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 527472,
+      "workingMs": 432527,
+      "waitingMs": 94945,
+      "tokens": 161116,
+      "usd": 1.04,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 0,
+      "refused": 1,
+      "files": 4,
+      "added": 58,
+      "removed": 14
+    },
+    {
+      "try": 9,
+      "trial": "20261209073947524-9",
+      "at": "2026-12-09T07:39:47.524Z",
+      "task": "larkspur-studio/tidepool-api#95",
+      "heading": "Keep unsent notes after a crash",
+      "risk": "high",
+      "size": "M",
+      "language": "Swift",
+      "setup": "codex/gpt-6/high/full [gpt-6]",
+      "repetition": 1,
+      "state": "unsolved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0,
+        "by": "checks",
+        "reason": "a check failed"
+      },
+      "checks": {
+        "passed": 1,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 1002197,
+      "workingMs": 821802,
+      "waitingMs": 180395,
+      "tokens": 306130,
+      "usd": 2.43,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 0,
+      "refused": 1,
+      "files": 4,
+      "added": 58,
+      "removed": 14
+    },
+    {
+      "try": 10,
+      "trial": "20261209074841629-10",
+      "at": "2026-12-09T07:48:41.629Z",
+      "task": "larkspur-studio/tidepool-api#90",
+      "heading": "Show when the last sync ran",
+      "risk": "medium",
+      "size": "S",
+      "language": "Swift",
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.95,
+        "by": "judge",
+        "reason": "Does what the task asks, in the style of the code around it."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 1602315,
+      "workingMs": 1313898,
+      "waitingMs": 288417,
+      "tokens": 489434,
+      "usd": 5.1,
+      "questions": 0,
+      "fixRounds": 1,
+      "repeats": 1,
+      "refused": 0,
+      "files": 5,
+      "added": 75,
+      "removed": 18
+    },
+    {
+      "try": 11,
+      "trial": "20261209075215271-11",
+      "at": "2026-12-09T07:52:15.271Z",
+      "task": "larkspur-studio/tidepool-api#90",
+      "heading": "Show when the last sync ran",
+      "risk": "medium",
+      "size": "S",
+      "language": "Swift",
+      "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.95,
+        "by": "judge",
+        "reason": "Does what the task asks, in the style of the code around it."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 640926,
+      "workingMs": 525559,
+      "waitingMs": 115367,
+      "tokens": 195779,
+      "usd": 1.26,
+      "questions": 0,
+      "fixRounds": 1,
+      "repeats": 1,
+      "refused": 0,
+      "files": 5,
+      "added": 75,
+      "removed": 18
+    },
+    {
+      "try": 12,
+      "trial": "20261209075901191-12",
+      "at": "2026-12-09T07:59:01.191Z",
+      "task": "larkspur-studio/tidepool-api#90",
+      "heading": "Show when the last sync ran",
+      "risk": "medium",
+      "size": "S",
+      "language": "Swift",
+      "setup": "codex/gpt-6/high/full [gpt-6]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.9,
+        "by": "judge",
+        "reason": "Does what the task asks, in the style of the code around it."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 1217759,
+      "workingMs": 998562,
+      "waitingMs": 219197,
+      "tokens": 371965,
+      "usd": 2.95,
+      "questions": 0,
+      "fixRounds": 1,
+      "repeats": 1,
+      "refused": 0,
+      "files": 5,
+      "added": 75,
+      "removed": 18
+    },
+    {
+      "try": 13,
+      "trial": "20261209080819551-13",
+      "at": "2026-12-09T08:08:19.551Z",
+      "task": "larkspur-studio/survey-cli#131",
+      "heading": "Print dates in the local time zone",
+      "risk": "medium",
+      "size": "S",
+      "language": "Go",
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.9,
+        "by": "judge",
+        "reason": "Does what the task asks, in the style of the code around it."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 1675080,
+      "workingMs": 1373566,
+      "waitingMs": 301514,
+      "tokens": 511661,
+      "usd": 5.33,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 2,
+      "refused": 0,
+      "files": 6,
+      "added": 92,
+      "removed": 22
+    },
+    {
+      "try": 14,
+      "trial": "20261209081202895-14",
+      "at": "2026-12-09T08:12:02.895Z",
+      "task": "larkspur-studio/survey-cli#131",
+      "heading": "Print dates in the local time zone",
+      "risk": "medium",
+      "size": "S",
+      "language": "Go",
+      "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.85,
+        "by": "judge",
+        "reason": "Does what the task asks, in the style of the code around it."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 670032,
+      "workingMs": 549426,
+      "waitingMs": 120606,
+      "tokens": 204662,
+      "usd": 1.32,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 2,
+      "refused": 0,
+      "files": 6,
+      "added": 92,
+      "removed": 22
+    },
+    {
+      "try": 15,
+      "trial": "20261209081907249-15",
+      "at": "2026-12-09T08:19:07.249Z",
+      "task": "larkspur-studio/survey-cli#131",
+      "heading": "Print dates in the local time zone",
+      "risk": "medium",
+      "size": "S",
+      "language": "Go",
+      "setup": "codex/gpt-6/high/full [gpt-6]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.8,
+        "by": "judge",
+        "reason": "Solves the task, but leaves work: one case has no test."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 1273061,
+      "workingMs": 1043910,
+      "waitingMs": 229151,
+      "tokens": 388861,
+      "usd": 3.09,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 2,
+      "refused": 0,
+      "files": 6,
+      "added": 92,
+      "removed": 22
+    },
+    {
+      "try": 16,
+      "trial": "20261209083005599-16",
+      "at": "2026-12-09T08:30:05.599Z",
+      "task": "larkspur-studio/survey-cli#118",
+      "heading": "Retry a failed upload twice",
+      "risk": "critical",
+      "size": "L",
+      "language": "Go",
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.7,
+        "by": "judge",
+        "reason": "Solves the task, but leaves work: one case has no test."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 1975050,
+      "workingMs": 1619541,
+      "waitingMs": 355509,
+      "tokens": 603288,
+      "usd": 6.28,
+      "questions": 0,
+      "fixRounds": 1,
+      "repeats": 0,
+      "refused": 0,
+      "files": 7,
+      "added": 109,
+      "removed": 26
+    },
+    {
+      "try": 17,
+      "trial": "20261209083428939-17",
+      "at": "2026-12-09T08:34:28.939Z",
+      "task": "larkspur-studio/survey-cli#118",
+      "heading": "Retry a failed upload twice",
+      "risk": "critical",
+      "size": "L",
+      "language": "Go",
+      "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.65,
+        "by": "judge",
+        "reason": "Solves the task, but leaves work: one case has no test."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 790020,
+      "workingMs": 647816,
+      "waitingMs": 142204,
+      "tokens": 241315,
+      "usd": 1.56,
+      "questions": 0,
+      "fixRounds": 1,
+      "repeats": 0,
+      "refused": 0,
+      "files": 7,
+      "added": 109,
+      "removed": 26
+    },
+    {
+      "try": 18,
+      "trial": "20261209084249285-18",
+      "at": "2026-12-09T08:42:49.285Z",
+      "task": "larkspur-studio/survey-cli#118",
+      "heading": "Retry a failed upload twice",
+      "risk": "critical",
+      "size": "L",
+      "language": "Go",
+      "setup": "codex/gpt-6/high/full [gpt-6]",
+      "repetition": 1,
+      "state": "crashed",
+      "uncounted": null,
+      "error": "codex exited with code 1",
+      "score": {
+        "value": 0,
+        "by": "checks",
+        "reason": "codex exited with code 1"
+      },
+      "checks": null,
+      "olderBroken": null,
+      "findings": null,
+      "ms": 1501038,
+      "workingMs": 1230851,
+      "waitingMs": 270187,
+      "tokens": 0,
+      "usd": 0,
+      "questions": null,
+      "fixRounds": null,
+      "repeats": null,
+      "refused": null,
+      "files": null,
+      "added": null,
+      "removed": null
+    },
+    {
+      "try": 19,
+      "trial": "20261209084800035-19",
+      "at": "2026-12-09T08:48:00.035Z",
+      "task": "larkspur-studio/field-notes#41",
+      "heading": "Export a survey as CSV",
+      "risk": "medium",
+      "size": "S",
+      "language": "TypeScript",
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "repetition": 2,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.9,
+        "by": "judge",
+        "reason": "Does what the task asks, in the style of the code around it."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 932250,
+      "workingMs": 764445,
+      "waitingMs": 167805,
+      "tokens": 284760,
+      "usd": 2.97,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 2,
+      "refused": 0,
+      "files": 2,
+      "added": 24,
+      "removed": 6
+    },
+    {
+      "try": 20,
+      "trial": "20261209085004335-20",
+      "at": "2026-12-09T08:50:04.335Z",
+      "task": "larkspur-studio/field-notes#41",
+      "heading": "Export a survey as CSV",
+      "risk": "medium",
+      "size": "S",
+      "language": "TypeScript",
+      "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+      "repetition": 2,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.9,
+        "by": "judge",
+        "reason": "Does what the task asks, in the style of the code around it."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 372900,
+      "workingMs": 305778,
+      "waitingMs": 67122,
+      "tokens": 113904,
+      "usd": 0.73,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 2,
+      "refused": 0,
+      "files": 2,
+      "added": 24,
+      "removed": 6
+    },
+    {
+      "try": 21,
+      "trial": "20261209085400505-21",
+      "at": "2026-12-09T08:54:00.505Z",
+      "task": "larkspur-studio/field-notes#41",
+      "heading": "Export a survey as CSV",
+      "risk": "medium",
+      "size": "S",
+      "language": "TypeScript",
+      "setup": "codex/gpt-6/high/full [gpt-6]",
+      "repetition": 2,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.8,
+        "by": "judge",
+        "reason": "Solves the task, but leaves work: one case has no test."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 708510,
+      "workingMs": 580978,
+      "waitingMs": 127532,
+      "tokens": 216418,
+      "usd": 1.72,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 2,
+      "refused": 0,
+      "files": 2,
+      "added": 24,
+      "removed": 6
+    },
+    {
+      "try": 22,
+      "trial": "20261209090039750-22",
+      "at": "2026-12-09T09:00:39.750Z",
+      "task": "larkspur-studio/field-notes#47",
+      "heading": "Group the export by site",
+      "risk": "high",
+      "size": "M",
+      "language": "TypeScript",
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "repetition": 2,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.85,
+        "by": "judge",
+        "reason": "Does what the task asks, in the style of the code around it."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 1,
+        "minor": 1
+      },
+      "ms": 1197735,
+      "workingMs": 982143,
+      "waitingMs": 215592,
+      "tokens": 365854,
+      "usd": 3.81,
+      "questions": 0,
+      "fixRounds": 1,
+      "repeats": 0,
+      "refused": 0,
+      "files": 3,
+      "added": 41,
+      "removed": 10
+    },
+    {
+      "try": 23,
+      "trial": "20261209090319448-23",
+      "at": "2026-12-09T09:03:19.448Z",
+      "task": "larkspur-studio/field-notes#47",
+      "heading": "Group the export by site",
+      "risk": "high",
+      "size": "M",
+      "language": "TypeScript",
+      "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+      "repetition": 2,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.75,
+        "by": "judge",
+        "reason": "Solves the task, but leaves work: one case has no test."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 1,
+        "minor": 1
+      },
+      "ms": 479094,
+      "workingMs": 392857,
+      "waitingMs": 86237,
+      "tokens": 146336,
+      "usd": 0.94,
+      "questions": 0,
+      "fixRounds": 1,
+      "repeats": 0,
+      "refused": 0,
+      "files": 3,
+      "added": 41,
+      "removed": 10
+    },
+    {
+      "try": 24,
+      "trial": "20261209090822874-24",
+      "at": "2026-12-09T09:08:22.874Z",
+      "task": "larkspur-studio/field-notes#47",
+      "heading": "Group the export by site",
+      "risk": "high",
+      "size": "M",
+      "language": "TypeScript",
+      "setup": "codex/gpt-6/high/full [gpt-6]",
+      "repetition": 2,
+      "state": "timed out",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0,
+        "by": "checks",
+        "reason": "its time limit stopped it"
+      },
+      "checks": {
+        "passed": 1,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 1,
+        "minor": 1
+      },
+      "ms": 910279,
+      "workingMs": 746429,
+      "waitingMs": 163850,
+      "tokens": 278044,
+      "usd": 2.21,
+      "questions": 0,
+      "fixRounds": 1,
+      "repeats": 0,
+      "refused": 0,
+      "files": 3,
+      "added": 41,
+      "removed": 10
+    },
+    {
+      "try": 25,
+      "trial": "20261209091538474-25",
+      "at": "2026-12-09T09:15:38.474Z",
+      "task": "larkspur-studio/tidepool-api#95",
+      "heading": "Keep unsent notes after a crash",
+      "risk": "high",
+      "size": "M",
+      "language": "Swift",
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "repetition": 2,
+      "state": "unsolved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0,
+        "by": "checks",
+        "reason": "a check failed"
+      },
+      "checks": {
+        "passed": 1,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 1306800,
+      "workingMs": 1071576,
+      "waitingMs": 235224,
+      "tokens": 399168,
+      "usd": 4.16,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 1,
+      "refused": 1,
+      "files": 4,
+      "added": 58,
+      "removed": 14
+    },
+    {
+      "try": 26,
+      "trial": "20261209091832714-26",
+      "at": "2026-12-09T09:18:32.714Z",
+      "task": "larkspur-studio/tidepool-api#95",
+      "heading": "Keep unsent notes after a crash",
+      "risk": "high",
+      "size": "M",
+      "language": "Swift",
+      "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+      "repetition": 2,
+      "state": "unsolved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0,
+        "by": "checks",
+        "reason": "a check failed"
+      },
+      "checks": {
+        "passed": 1,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 522720,
+      "workingMs": 428630,
+      "waitingMs": 94090,
+      "tokens": 159667,
+      "usd": 1.03,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 1,
+      "refused": 1,
+      "files": 4,
+      "added": 58,
+      "removed": 14
+    },
+    {
+      "try": 27,
+      "trial": "20261209092403770-27",
+      "at": "2026-12-09T09:24:03.770Z",
+      "task": "larkspur-studio/tidepool-api#95",
+      "heading": "Keep unsent notes after a crash",
+      "risk": "high",
+      "size": "M",
+      "language": "Swift",
+      "setup": "codex/gpt-6/high/full [gpt-6]",
+      "repetition": 2,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.6,
+        "by": "judge",
+        "reason": "Solves the task, but leaves work: one case has no test."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 993168,
+      "workingMs": 814398,
+      "waitingMs": 178770,
+      "tokens": 303370,
+      "usd": 2.41,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 1,
+      "refused": 1,
+      "files": 4,
+      "added": 58,
+      "removed": 14
+    },
+    {
+      "try": 28,
+      "trial": "20261209093253310-28",
+      "at": "2026-12-09T09:32:53.310Z",
+      "task": "larkspur-studio/tidepool-api#90",
+      "heading": "Show when the last sync ran",
+      "risk": "medium",
+      "size": "S",
+      "language": "Swift",
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "repetition": 2,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.9,
+        "by": "judge",
+        "reason": "Does what the task asks, in the style of the code around it."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 1588620,
+      "workingMs": 1302668,
+      "waitingMs": 285952,
+      "tokens": 485251,
+      "usd": 5.05,
+      "questions": 0,
+      "fixRounds": 1,
+      "repeats": 2,
+      "refused": 0,
+      "files": 5,
+      "added": 75,
+      "removed": 18
+    },
+    {
+      "try": 29,
+      "trial": "20261209093625126-29",
+      "at": "2026-12-09T09:36:25.126Z",
+      "task": "larkspur-studio/tidepool-api#90",
+      "heading": "Show when the last sync ran",
+      "risk": "medium",
+      "size": "S",
+      "language": "Swift",
+      "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+      "repetition": 2,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.9,
+        "by": "judge",
+        "reason": "Does what the task asks, in the style of the code around it."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 635448,
+      "workingMs": 521067,
+      "waitingMs": 114381,
+      "tokens": 194103,
+      "usd": 1.25,
+      "questions": 0,
+      "fixRounds": 1,
+      "repeats": 2,
+      "refused": 0,
+      "files": 5,
+      "added": 75,
+      "removed": 18
+    },
+    {
+      "try": 30,
+      "trial": "20261209094307576-30",
+      "at": "2026-12-09T09:43:07.576Z",
+      "task": "larkspur-studio/tidepool-api#90",
+      "heading": "Show when the last sync ran",
+      "risk": "medium",
+      "size": "S",
+      "language": "Swift",
+      "setup": "codex/gpt-6/high/full [gpt-6]",
+      "repetition": 2,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.85,
+        "by": "judge",
+        "reason": "Does what the task asks, in the style of the code around it."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 1207351,
+      "workingMs": 990028,
+      "waitingMs": 217323,
+      "tokens": 368789,
+      "usd": 2.93,
+      "questions": 0,
+      "fixRounds": 1,
+      "repeats": 2,
+      "refused": 0,
+      "files": 5,
+      "added": 75,
+      "removed": 18
+    },
+    {
+      "try": 31,
+      "trial": "20261209095338316-31",
+      "at": "2026-12-09T09:53:38.316Z",
+      "task": "larkspur-studio/survey-cli#131",
+      "heading": "Print dates in the local time zone",
+      "risk": "medium",
+      "size": "S",
+      "language": "Go",
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "repetition": 2,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.95,
+        "by": "judge",
+        "reason": "Does what the task asks, in the style of the code around it."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 1892220,
+      "workingMs": 1551620,
+      "waitingMs": 340600,
+      "tokens": 577987,
+      "usd": 6.02,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 0,
+      "refused": 0,
+      "files": 6,
+      "added": 92,
+      "removed": 22
+    },
+    {
+      "try": 32,
+      "trial": "20261209095750612-32",
+      "at": "2026-12-09T09:57:50.612Z",
+      "task": "larkspur-studio/survey-cli#131",
+      "heading": "Print dates in the local time zone",
+      "risk": "medium",
+      "size": "S",
+      "language": "Go",
+      "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+      "repetition": 2,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.9,
+        "by": "judge",
+        "reason": "Does what the task asks, in the style of the code around it."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 756888,
+      "workingMs": 620648,
+      "waitingMs": 136240,
+      "tokens": 231197,
+      "usd": 1.49,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 0,
+      "refused": 0,
+      "files": 6,
+      "added": 92,
+      "removed": 22
+    },
+    {
+      "try": 33,
+      "trial": "20261209100549974-33",
+      "at": "2026-12-09T10:05:49.974Z",
+      "task": "larkspur-studio/survey-cli#131",
+      "heading": "Print dates in the local time zone",
+      "risk": "medium",
+      "size": "S",
+      "language": "Go",
+      "setup": "codex/gpt-6/high/full [gpt-6]",
+      "repetition": 2,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.85,
+        "by": "judge",
+        "reason": "Does what the task asks, in the style of the code around it."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 1438087,
+      "workingMs": 1179231,
+      "waitingMs": 258856,
+      "tokens": 439274,
+      "usd": 3.49,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 0,
+      "refused": 0,
+      "files": 6,
+      "added": 92,
+      "removed": 22
+    },
+    {
+      "try": 34,
+      "trial": "20261209101642549-34",
+      "at": "2026-12-09T10:16:42.549Z",
+      "task": "larkspur-studio/survey-cli#118",
+      "heading": "Retry a failed upload twice",
+      "risk": "critical",
+      "size": "L",
+      "language": "Go",
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "repetition": 2,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.65,
+        "by": "judge",
+        "reason": "Solves the task, but leaves work: one case has no test."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 1957725,
+      "workingMs": 1605334,
+      "waitingMs": 352391,
+      "tokens": 597996,
+      "usd": 6.23,
+      "questions": 0,
+      "fixRounds": 1,
+      "repeats": 1,
+      "refused": 0,
+      "files": 7,
+      "added": 109,
+      "removed": 26
+    },
+    {
+      "try": 35,
+      "trial": "20261209102103579-35",
+      "at": "2026-12-09T10:21:03.579Z",
+      "task": "larkspur-studio/survey-cli#118",
+      "heading": "Retry a failed upload twice",
+      "risk": "critical",
+      "size": "L",
+      "language": "Go",
+      "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+      "repetition": 2,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.7,
+        "by": "judge",
+        "reason": "Solves the task, but leaves work: one case has no test."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 783090,
+      "workingMs": 642134,
+      "waitingMs": 140956,
+      "tokens": 239198,
+      "usd": 1.54,
+      "questions": 0,
+      "fixRounds": 1,
+      "repeats": 1,
+      "refused": 0,
+      "files": 7,
+      "added": 109,
+      "removed": 26
+    },
+    {
+      "try": 36,
+      "trial": "20261209102919536-36",
+      "at": "2026-12-09T10:29:19.536Z",
+      "task": "larkspur-studio/survey-cli#118",
+      "heading": "Retry a failed upload twice",
+      "risk": "critical",
+      "size": "L",
+      "language": "Go",
+      "setup": "codex/gpt-6/high/full [gpt-6]",
+      "repetition": 2,
+      "state": "limit",
+      "uncounted": "limit",
+      "error": "usage limit reached",
+      "score": null,
+      "checks": null,
+      "olderBroken": null,
+      "findings": null,
+      "ms": 1487871,
+      "workingMs": 1220054,
+      "waitingMs": 267817,
+      "tokens": 454482,
+      "usd": 3.61,
+      "questions": null,
+      "fixRounds": null,
+      "repeats": null,
+      "refused": null,
+      "files": null,
+      "added": null,
+      "removed": null
+    }
+  ]
+}

@@ -75,7 +75,7 @@ test('cli: status and doctor warn of runaway memory with the process and the nex
   const use = { totalBytes: 36 * 2 ** 30, swapBytes: 79 * 2 ** 30, largest: { pid: 412, name: 'hogd', bytes: 96 * 2 ** 30 } };
   const warning = 'hogd (process 412) holds 96.0 GiB; quit or restart hogd';
   const src = join(home, 'copy', 'packages', 'watcher', 'src');
-  writeFileSync(join(src, 'memory-use.mts'), "import { readFileSync } from 'node:fs';\nexport const memory = () => JSON.parse(readFileSync(new URL('./use.json', import.meta.url), 'utf8'));\n");
+  writeFileSync(join(src, 'memory-use.mts'), "import { readFileSync } from 'node:fs';\nexport const memory = async () => JSON.parse(readFileSync(new URL('./use.json', import.meta.url), 'utf8'));\n");
   const reads = (value: object) => writeFileSync(join(src, 'use.json'), JSON.stringify(value));
   const run = cli.env({ PATH: '/usr/bin:/bin' });
   const check = () => JSON.parse(run('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'memory-use');
@@ -269,7 +269,7 @@ test('cli: doctor names the host rules each watched repository lacks, notes a pr
   };
   // GitHub Free shows no rulesets of a private repository: REST answers 403 with an upgrade message.
   const errors = { 'o/free': 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)', 'o/gone': 'gh: Not Found (HTTP 404)', 'o/down': 'gh: Bad Gateway (HTTP 502)' };
-  writeFileSync(join(home, 'copy', 'packages', 'watcher', 'src', 'host-rules.mts'), `const answer = ${JSON.stringify(answers)}[process.argv[2]];\nif (answer) console.log(JSON.stringify(answer)); else { console.error(${JSON.stringify(errors)}[process.argv[2]]); process.exitCode = 1; }\n`);
+  writeFileSync(join(home, 'copy', 'packages', 'watcher', 'src', 'host-rules.mts'), `const answers = ${JSON.stringify(answers)}, errors = ${JSON.stringify(errors)};\nfor (const repo of process.argv.slice(2)) console.log(JSON.stringify({ repo, ...(answers[repo] ?? { why: errors[repo] }) }));\n`);
   const checks = Object.fromEntries(JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.map((c: { id: unknown }) => [c.id, c]));
   assert.deepEqual(['free', 'gone', 'kept', 'part', 'hidden', 'bare', 'down'].map((r) => checks[`ruleset:o/${r}`].status), ['advice', 'fail', 'pass', 'warn', 'warn', 'fail', 'fail']);
   assert.match(checks['ruleset:o/free'].text, /own checks are the only protection there$/);
@@ -280,10 +280,22 @@ test('cli: doctor names the host rules each watched repository lacks, notes a pr
   for (const [repo, named] of [['kept', 'signedCommits'], ['part', 'main: Block force pushes'], ['part', 'classic branch protection'], ['hidden', 'may be in what is not readable: main: Block force pushes'], ['hidden', 'classic? protection'], ['bare', 'main: Restrict deletions'], ['down', 'HTTP 502']]) assert.ok(checks[`ruleset:o/${repo}`].text.includes(named), checks[`ruleset:o/${repo}`].text);
 });
 
-test('cli: doctor names a default branch without a required check while merge is on, and each kind of security alert that is off or not readable', () => {
+test('cli: doctor with a plugin whose host rules come in another form says that they were not read, beside its other checks', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': {} } } }));
+  const folder = copyPlugin(join(home, 'copy'));
+  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
+  writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
+  writeFileSync(join(home, 'copy', 'packages', 'watcher', 'src', 'host-rules.mts'), "console.log(JSON.stringify({ branch: 'main', missing: [] }, null, 2));\n");
+  const checks = Object.fromEntries(JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.map((c: { id: unknown }) => [c.id, c]));
+  assert.equal(checks['plugin'].status, 'pass');
+  assert.deepEqual([checks['ruleset:o/r'].status, checks['ruleset:o/r'].text], ['fail', 'o/r: branch rules not read: no answer']);
+});
+
+test('cli: doctor names a default branch without a required check while merge is on, each kind of security alert that is off or not readable, and the issues with a risk label of an old class name', () => {
   const { home, cli } = setup(JSON.stringify({ merge: true, watch: { repos: { 'o/bare': {}, 'o/held': {}, 'o/own': {}, 'o/still': {} } }, repos: { 'o/own': { branchRules: { requiredChecks: ['test'] } }, 'o/still': { merge: false, alerts: { enabled: false } } } }));
   fakeHost(home, (_capability, operation, repo, args) => {
     if (operation === 'defaultBranch') return { name: 'main', head: null, files: [null] };
+    if (operation === 'list') return repo === 'o/held' && (args[1] as { label?: string }).label === 'cl:risk:routine' ? [{ number: 7 }] : [];
     if (operation !== 'alerts') return undefined;
     if (repo === 'o/bare' && args[1] === 'dependabot') return new Error('gh: Dependabot alerts are disabled for this repository. (HTTP 403)');
     if (repo === 'o/bare' && args[1] === 'secret-scanning') return new Error('gh: Resource not accessible by personal access token (HTTP 403)');
@@ -294,9 +306,9 @@ test('cli: doctor names a default branch without a required check while merge is
   const watcher = join(home, 'host', 'packages', 'watcher'), own = realpathSync(watcher);
   rmSync(watcher);
   cpSync(own, watcher, { recursive: true, filter: (from) => !from.includes('/test') });
-  writeFileSync(join(watcher, 'src', 'host-rules.mts'), `console.log(JSON.stringify(${JSON.stringify(answers)}[process.argv[2]]));\n`);
-  const checks = JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.filter((c: { id: string }) => /^(required-check|alerts):/.test(c.id)).map((c: { id: string; status: string }) => [c.id, c.status]);
-  assert.deepEqual(checks, [['required-check:o/bare', 'warn'], ['alerts:o/bare:dependabot', 'advice'], ['alerts:o/bare:secret-scanning', 'warn']]);
+  writeFileSync(join(watcher, 'src', 'host-rules.mts'), `for (const repo of process.argv.slice(2)) console.log(JSON.stringify({ repo, ...${JSON.stringify(answers)}[repo] }));\n`);
+  const checks = JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.filter((c: { id: string }) => /^(required-check|alerts|risk-labels):/.test(c.id)).map((c: { id: string; status: string }) => [c.id, c.status]);
+  assert.deepEqual(checks, [['required-check:o/bare', 'warn'], ['alerts:o/bare:dependabot', 'advice'], ['alerts:o/bare:secret-scanning', 'warn'], ['risk-labels:o/held:cl:risk:routine', 'warn']]);
 });
 
 test('cli: doctor runs each Claude Code hook with planted input on a temporary state folder, and fails one that exits non-zero or lets the planted merge through', () => {
@@ -427,4 +439,17 @@ test('cli: doctor reports requested extensions', () => {
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }
+});
+
+test('cli: doctor warns of a required check that is bound to no app, and names it', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/bound': {}, 'o/loose': {} } } }));
+  const folder = copyPlugin(join(home, 'copy'));
+  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
+  writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
+  const met = { branch: 'main', guarded: true, missing: [], unread: [], uncertain: [], bypassed: [], unbound: [], optional: [], checked: true, refs: {}, changed: null };
+  const answers = { 'o/bound': met, 'o/loose': { ...met, unbound: ['test', 'lint'] } };
+  writeFileSync(join(home, 'copy', 'packages', 'watcher', 'src', 'host-rules.mts'), `for (const repo of process.argv.slice(2)) console.log(JSON.stringify({ repo, ...${JSON.stringify(answers)}[repo] }));\n`);
+  const checks = Object.fromEntries(JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.map((c: { id: unknown }) => [c.id, c]));
+  assert.deepEqual([checks['ruleset:o/bound'].status, checks['ruleset:o/loose'].status], ['pass', 'warn']);
+  assert.equal(checks['ruleset:o/loose'].text, 'o/loose: main has the host rules CedarLoom relies on. required, but bound to no app, so any app or commit status may report it: test, lint');
 });

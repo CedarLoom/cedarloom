@@ -2,7 +2,7 @@
 import { modelFloors, Refused, resolveConfig } from '@cedarloom/config/config';
 import { type Selected, type SelectInput, selectTemplate } from '@cedarloom/config/flow-select';
 import { type PickedTrigger, triggerState } from '@cedarloom/config/triggers';
-import { effectiveGateFor, exitsOf, labelRisk, type Flow, type FlowLayer, type FlowStep, type FlowTemplate, FlowValidationError, GATE_FIELDS, type InstructionFile, isAgentStep, looser, type ModelFloor, resolveStaticScript, type TransitionOutcome, verifyPlaceholders, whenUnmet } from '@cedarloom/config/flow';
+import { effectiveGateFor, exitsOf, labelRisk, type Flow, type FlowLayer, type FlowStep, type FlowTemplate, FlowValidationError, GATE_FIELDS, type InstructionFile, isAgentStep, looser, loopOf, type ModelFloor, resolveStaticScript, type TransitionOutcome, verifyPlaceholders, whenUnmet } from '@cedarloom/config/flow';
 import { type OverrideStep, overrideSteps, REVIEWS } from '@cedarloom/config/model-override';
 import { compileFlow, type FlowPlan } from '@cedarloom/flow/flow-plan';
 import { FlowNotFoundError, loadFlowAtRef, loadFlowById } from '@cedarloom/flow/flows';
@@ -89,11 +89,15 @@ export function pickable(id: string, flow: Flow, at: PickAt): { template: FlowTe
 }
 
 // The plan of each template of ids, once each and in their order, at risk, as commit ref of repo's clone holds it, under gates: a worker
-// writes the worktree's templates and config. A template that does not load throws FlowValidationError, a failed read Unread.
+// writes the worktree's templates and config. Each has the planHash a run of it records. A template that does not load throws
+// FlowValidationError, a failed read Unread.
 export function plansAt(ids: readonly string[], { clone, ref, repo, gates }: { clone: string; ref: string; repo: string; gates: Flow['gates'] }, risk: Risk): FlowPlan[] {
   try {
     const { flow: own, models } = resolveConfig({ project: null, repo, skipProject: true }), flow = { ...own, gates };
-    return [...new Set(ids)].map((id) => compileFlow(loadFlowAtRef(id, { git: hookFreeGit(clone), ref, flow, modelFloor: modelFloors(models) }).template, flow, risk));
+    return [...new Set(ids)].map((id) => {
+      const { template, planHash } = loadFlowAtRef(id, { git: hookFreeGit(clone), ref, flow, modelFloor: modelFloors(models) });
+      return { ...compileFlow(template, flow, risk), planHash };
+    });
   } catch (e) {
     if (e instanceof FlowValidationError) throw e;
     throw e instanceof FlowNotFoundError ? new FlowValidationError(e.message) : new Unread(`the flows at ${ref} not read: ${message(e)}`);
@@ -130,8 +134,8 @@ export function pickReadyFlow(cfg: Pick<Config, 'flow' | 'sources'>, home: strin
   return picked.step === undefined && first?.kind === 'script' && first.script === 'triage' && first.when !== undefined && whenUnmet(first.when, input.labels, names) === null ? picked : { template: 'builtin/implement', layer: 'default' };
 }
 
-// The steps a plan runs that check a write: its reviews, fixes, rechecks and specs by role, and its gates by kind.
-const checks = (plan: FlowPlan) => new Set(plan.steps.flatMap((s) => (s.kind === 'gate' ? [`gate ${s.gateKind}`] : isAgentStep(s) && s.role ? [s.role] : [])));
+// The steps a plan runs that check a write: its reviews, fixes, rechecks and specs by role, and its gates by kind. A review loop rechecks each fix.
+const checks = (plan: FlowPlan) => new Set([...plan.steps.flatMap((s) => (s.kind === 'gate' ? [`gate ${s.gateKind}`] : isAgentStep(s) && s.role ? [s.role] : [])), ...(loopOf(plan.steps) ? ['recheck'] : [])]);
 
 // The step roles a ready issue's run in the repository whose config is cfg takes an override on: those of the plan of the template pickFlow picks.
 export const flowOverrideSteps = (cfg: Pick<Config, 'flow' | 'sources'>, input: SelectInput, at: PickAt): OverrideStep[] => overrideSteps(compileFlow(pickable(pickFlow(cfg, 'implement', input, at).template, cfg.flow, at).template, cfg.flow, input.risk));
@@ -142,7 +146,7 @@ export function looserThan(a: string, b: string, flow: Flow, at: PickAt): boolea
   const [ta, tb] = [pickable(a, flow, at).template, pickable(b, flow, at).template];
   return (ta.followUps ?? flow.followUps) > (tb.followUps ?? flow.followUps) || RISKS.some((risk) => {
     const [ga, gb] = [effectiveGateFor(ta, risk, flow), effectiveGateFor(tb, risk, flow)];
-    // Fewer fix rounds are looser at any class; looser() holds a routine or elevated count the user's alone.
+    // Fewer fix rounds are looser at any class; looser() holds a low, medium or high count the user's alone.
     if (GATE_FIELDS.some((field) => (field === 'fixRounds' ? ga.fixRounds < gb.fixRounds : looser(risk, field, ga[field], gb[field]) !== null))) return true;
     let had: Set<string>;
     try { had = checks(compileFlow(tb, flow, risk)); } catch { return false; }

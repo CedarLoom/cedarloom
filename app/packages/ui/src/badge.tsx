@@ -172,7 +172,7 @@ const LOOKS = {
   phase: { slow: ['warn', TriangleAlert] },
   score: { ok: ['ok', Check], deducted: ['warn', TriangleAlert], unknown: ['neutral', Minus] },
   level: { error: ['bad', X], warn: ['warn', TriangleAlert], info: ['neutral', Info], debug: ['neutral', Minus] },
-  risk: { routine: ['neutral', Minus], elevated: ['warn', TriangleAlert], critical: ['bad', X] },
+  risk: { low: ['neutral', Minus], medium: ['neutral', Minus], high: ['warn', TriangleAlert], critical: ['bad', X] },
   ask: { elevated: ['neutral', Hand], critical: ['accent', Play], never: ['warn', TriangleAlert] },
   proposal: { removal: ['warn', TriangleAlert] },
   bench: {
@@ -180,9 +180,12 @@ const LOOKS = {
     unsolved: ['neutral', X],
     capped: ['warn', Coins],
     'timed out': ['warn', Clock],
-    error: ['bad', CircleX],
-    incomplete: ['warn', Clock],
+    crashed: ['bad', CircleX],
+    limit: ['neutral', CircleSlash],
+    failed: ['bad', CircleX],
   },
+  benchRun: { running: ['accent', CircleDot], done: ['ok', Check], stopped: ['warn', CircleStop] },
+  setup: { today: ['neutral', Tag], recommended: ['ok', Check] },
 } satisfies Record<string, Looks>;
 
 /** A status of `kind` as a badge: an icon and its text `children`, colored from the brand's status tokens. */

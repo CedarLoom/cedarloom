@@ -93,28 +93,28 @@ const followUp = (over: Partial<Job> = {}): Job => ({ job: 'a', sessionProvider:
 
 test('watcher: job waits: polls that read needs-you, a sleep and a restart record waits by cause, and active time leaves them out, overlaps once', () => {
   const job = followUp();
-  const memory: Pick<Memory, 'clock' | 'polled'> = {};
-  // Each poll at its wall time and its monotonic clock, in minutes since the watcher started.
-  const poll = (time: string, status: Parameters<typeof polledStatus>[1], mono: number) => { unwatched(memory, [job], at(time), mono * MIN); polledStatus(job, status, at(time)); };
-  poll('10:00:00', 'running', 0);
-  poll('10:30:00', 'needs-you', 30);
+  const memory: Pick<Memory, 'clock' | 'slept' | 'polled'> = {};
+  // Each poll at its wall time, after the minutes the computer slept in the wait before it.
+  const poll = (time: string, status: Parameters<typeof polledStatus>[1], slept = 0) => { memory.slept = slept * MIN; unwatched(memory, [job], at(time)); polledStatus(job, status, at(time)); };
+  poll('10:00:00', 'running');
+  poll('10:30:00', 'needs-you');
   // The computer slept from 10:50 to 11:20, while the worker waited.
-  poll('11:20:00', 'needs-you', 50);
-  poll('11:30:00', 'running', 60);
-  poll('11:40:00', 'running', 70);
+  poll('11:20:00', 'needs-you', 30);
+  poll('11:30:00', 'running');
+  poll('11:40:00', 'running');
   assert.deepEqual(job.waited, [{ cause: 'owner', from: '2026-12-01T10:30:00.000Z', to: '2026-12-01T11:30:00.000Z' }, { cause: 'unwatched', from: '2026-12-01T10:50:00.000Z', to: '2026-12-01T11:20:00.000Z' }]);
   // The watcher ended after its poll at 11:40 and started at 12:40: jobs.json keeps the waits, watcher.json the last poll.
   const kept = JSON.parse(JSON.stringify(job));
   const restarted = { polled: at('11:40:00') };
-  unwatched(restarted, [kept], at('12:40:00'), 0);
+  unwatched(restarted, [kept], at('12:40:00'));
   polledStatus(kept, 'running', at('12:40:00'));
   assert.deepEqual(timesOf(kept, at('13:00:00')), { active: 60, waits: { owner: 60, limit: 0, unwatched: 90, ci: 0 } });
-  // A handled job gets no wait, and a poll within a minute of the last one's clock none either.
+  // A handled job gets no wait, and a sleep of a minute none either.
   const handled = { ...kept, waited: [], handled: true };
-  unwatched({ polled: at('12:40:00') }, [handled], at('13:40:00'), 0);
+  unwatched({ polled: at('12:40:00') }, [handled], at('13:40:00'));
   assert.deepEqual(handled.waited, []);
-  const steady = { clock: { wall: at('13:00:00'), mono: 0 } };
-  assert.equal(unwatched(steady, [kept], at('13:05:00'), 4 * MIN), false);
+  const steady = { clock: at('13:00:00'), slept: MIN };
+  assert.equal(unwatched(steady, [kept], at('13:05:00')), false);
 });
 
 test('watcher: job ci wait: the CI watch calls the scan reads, at their own times, are the job\'s ci waits, and active time leaves them out, overlaps once', () => {
