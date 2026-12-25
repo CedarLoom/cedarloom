@@ -200,6 +200,8 @@ jobs:
           npm pack ./cli --pack-destination "$RUNNER_TEMP"
           npm install --global --prefix "$RUNNER_TEMP/prefix" --no-audit --no-fund "$RUNNER_TEMP"/cedarloom-cli-*.tgz
           "$RUNNER_TEMP/prefix/bin/cedarloom" --help
+          # What a check reads beside its own module is missing in the package alone, so the tests above pass without it.
+          CL_TEST_CLI="$RUNNER_TEMP/prefix/lib/node_modules/@cedarloom/cli/dist/cedarloom.mjs" node --import ./.github/scripts/plugin-test-env.mjs --test --test-name-pattern 'on a machine with a lock' cli/test/doctor.test.mts
           # Outside the repository, as installed. doctor exits 1 on a machine without the plugin, so its report decides.
           cd "$(mktemp -d)"
           HOME="$PWD" "$RUNNER_TEMP/prefix/bin/cedarloom" doctor --json > report.json || true
