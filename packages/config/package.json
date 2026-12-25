@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./account-usage": "./src/account-usage.mts",
+    "./action-rows": "./src/action-rows.mts",
     "./config": "./src/config.mts",
     "./files": "./src/files.mts",
     "./flow": "./src/flow.mts",

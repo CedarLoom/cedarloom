@@ -21,7 +21,7 @@ import { originOnce } from './origin.mts';
 import { type Resolved, resolveConfig, resolveFull } from './resolve.mts';
 import { commandLabel } from './role-picks.mts';
 import { OFF_WINS } from './setting-keys.mts';
-import { type Action, ACTIONS, type Match, MATCH_FIELDS, type Scoped } from './settings-actions.mts';
+import { type Action, ACTIONS, type Match, MATCH_FIELDS, type Scoped } from './action-rows.mts';
 import { FEATURES, type Features, LABEL_ROLES } from './settings-guard.mts';
 import { agentModelsOf, type Lists } from './settings-models.mts';
 import { type Candidate, described, type Grades, LIST_ROLES, type Reviewer, type Role } from './settings-roles.mts';
