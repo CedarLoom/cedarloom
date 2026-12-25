@@ -1593,6 +1593,7 @@ test('a view with refresh is refreshed by the watcher, and ext view prints what 
     {
       commands: [{ name: 'gauges', description: 'Prints gauges.', argv: ['bin/run.mjs', runs], output: { type: 'object' } }],
       views: [{ name: 'accounts', kind: 'stat', command: 'gauges', refresh: 10 }, { name: 'now', kind: 'stat', command: 'gauges' }],
+      actions: [{ name: 'step', description: 'Steps.', view: 'accounts', argv: ['bin/run.mjs', runs], output: { type: 'object' } }],
     },
   );
   assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
@@ -1611,6 +1612,8 @@ test('a view with refresh is refreshed by the watcher, and ext view prints what 
   assert.deepEqual(await viewData(env, 'gauge-ext', 'accounts', minutes(29), (line) => logged.push(line)), { runs: 2 });
   assert.deepEqual(await viewData(env, 'gauge-ext', 'accounts', minutes(30), (line) => logged.push(line)), { runs: 3 }, 'output older than twice the interval is read anew');
   assert.deepEqual(await viewData(env, 'gauge-ext', 'now', minutes(30), (line) => logged.push(line)), { runs: 4 });
+  assert.equal((await invokeExt(['run', 'gauge-ext', 'step', '--confirm', '--json'], { env })).status, 0);
+  assert.deepEqual(await viewData(env, 'gauge-ext', 'accounts', minutes(31), (line) => logged.push(line)), { runs: 6 }, 'no output from before an action shows');
   assert.deepEqual(logged, []);
   assert.equal((await invokeExt(['remove', 'gauge-ext'], { env })).status, 0);
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'extension-views', 'gauge-ext')), false, 'removing the extension removes its kept outputs');
