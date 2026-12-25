@@ -180,8 +180,8 @@
         "select",
         {
           "watcher_alive": ["No work starts on its own until it runs again."],
-          "watcher_poll_age": ["Its last look at the repositories is too long ago."],
-          "watcher_poll_duration": ["One look at all repositories takes longer than it should, so new work waits."],
+          "watcher_poll_age": ["Its last look at the projects is too long ago."],
+          "watcher_poll_duration": ["One look at all projects takes longer than it should, so new work waits."],
           "merges_per_day": ["Work started in the last 7 days, but none of it was merged."],
           "ready_to_merge_hours": [
             "In the last 7 days, the median time from the start of a task to its merge was too long."
@@ -430,7 +430,7 @@
       ]
     ],
     "ui.autonomy.moved": ["No Undo: this changed elsewhere since."],
-    "ui.autonomy.narrowed": ["Stricter in every repository, as a project or organization sets it so."],
+    "ui.autonomy.narrowed": ["Stricter in every project, as one of them or an organization sets it so."],
     "ui.autonomy.read-at": ["Always counts as ", ["risk"]],
     "ui.autonomy.scope": [
       ["only", "select", { "all": [], "other": ["Only ", ["allow"], ". "] }],
@@ -834,7 +834,7 @@
         { "low": ["Low"], "medium": ["Medium"], "high": ["High"], "critical": ["Critical"], "other": ["No risk class"] }
       ]
     ],
-    "ui.bench.run-in": ["Repository: ", ["repo"], ". Run ", ["run"], "."],
+    "ui.bench.run-in": ["Project: ", ["repo"], ". Run ", ["run"], "."],
     "ui.bench.run-name": [["bench"], ", ", ["started"]],
     "ui.bench.save": ["Save as file"],
     "ui.bench.save.about": [
@@ -931,7 +931,7 @@
       ]
     ],
     "ui.bench.start.no-clone": [
-      "No watched repository has a clone here. A bench run starts each task in a new clone of one."
+      "No watched project has a clone here. A bench run starts each task in a new clone of one."
     ],
     "ui.bench.start.no-suite": [
       "No tasks to run yet. Add some of the suggested ones below, or a finished task on the Tasks page."
@@ -950,7 +950,7 @@
       ]
     ],
     "ui.bench.start.planning": ["Planning the run…"],
-    "ui.bench.start.repo": ["Repository"],
+    "ui.bench.start.repo": ["Project"],
     "ui.bench.start.running": [
       "The suite ",
       ["suite"],
@@ -1107,7 +1107,7 @@
     "ui.board.matrix.details": ["Details"],
     "ui.board.matrix.empty-cell": ["Nothing here. Click another cell."],
     "ui.board.matrix.hint": ["Click any cell to list its tasks here."],
-    "ui.board.matrix.repo": ["Repository"],
+    "ui.board.matrix.repo": ["Project"],
     "ui.board.matrix.state": [
       [
         "state",
@@ -1122,7 +1122,7 @@
         }
       ]
     ],
-    "ui.board.matrix.table": ["Tasks by repository and state"],
+    "ui.board.matrix.table": ["Tasks by project and state"],
     "ui.board.matrix.tasks": [["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }]],
     "ui.board.next": [["next", "select", { "null": ["Next start: none"], "other": ["Next start: ", ["next"]] }]],
     "ui.board.next-label": ["Next start:"],
@@ -1299,7 +1299,7 @@
           "fix": ["Fix"],
           "target": ["Target"],
           "reason": ["Reason"],
-          "repo": ["Repository"],
+          "repo": ["Project"],
           "kind": ["Kind"],
           "what": ["What"],
           "title": ["Title"],
@@ -1503,7 +1503,7 @@
       ]
     ],
     "ui.cost-groups.intro": [
-      "From cedarloom report --by, over every repository: the filter does not narrow it. Each cost is an estimate from public list prices, not a bill. The first read of a window and group takes a minute or more."
+      "From cedarloom report --by, over every project: the filter does not narrow it. Each cost is an estimate from public list prices, not a bill. The first read of a window and group takes a minute or more."
     ],
     "ui.cost-groups.none": [
       [
@@ -1642,7 +1642,7 @@
         {
           "trend": ["Last 14 days"],
           "proposal": ["Kaizen proposal"],
-          "repos": ["By repository"],
+          "repos": ["By project"],
           "sightings": ["Sightings"],
           "other": [["section"]]
         }
@@ -1722,7 +1722,7 @@
     "ui.details.tool.back": ["Usage report"],
     "ui.details.tool.none": ["No calls recorded for this entry in the selected window."],
     "ui.details.tool.section": [
-      ["section", "select", { "repos": ["By repository"], "days": ["By day"], "other": [["section"]] }]
+      ["section", "select", { "repos": ["By project"], "days": ["By day"], "other": [["section"]] }]
     ],
     "ui.details.tool.tile": [
       [
@@ -1834,8 +1834,8 @@
     "ui.factory.live": ["Live"],
     "ui.factory.open-details": ["Open details"],
     "ui.factory.queued-for": ["queued ", ["age"]],
-    "ui.factory.repos": ["Repositories"],
-    "ui.factory.scope-all": ["All repositories. Pick one to focus it."],
+    "ui.factory.repos": ["Projects"],
+    "ui.factory.scope-all": ["All projects. Pick one to focus it."],
     "ui.factory.scope-repo": ["Showing ", ["repo"], ". Click it again to show all."],
     "ui.factory.show": ["Show"],
     "ui.factory.stat": [
@@ -1869,7 +1869,7 @@
     "ui.factory.summary": [
       ["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
       " across ",
-      ["repos", "plural", { "one": ["#", " repository"], "other": ["#", " repositories"] }],
+      ["repos", "plural", { "one": ["#", " project"], "other": ["#", " projects"] }],
       ", one square per task"
     ],
     "ui.factory.title": ["Factory"],
@@ -1930,35 +1930,32 @@
       ]
     ],
     "ui.filter": ["Filter"],
-    "ui.filter.all": ["All repositories"],
+    "ui.filter.all": ["All projects"],
     "ui.filter.apply": ["Apply"],
-    "ui.filter.by": ["Repositories"],
+    "ui.filter.by": ["Projects"],
     "ui.filter.clear": ["Clear filter"],
     "ui.filter.count": [["count", "plural", { "one": ["#", " item"], "other": ["#", " items"] }]],
-    "ui.filter.empty": ["No repository to choose yet."],
-    "ui.filter.failed": ["The watched repositories did not load: only this view's repositories are listed."],
+    "ui.filter.empty": ["No project to choose yet."],
+    "ui.filter.failed": ["The watched projects did not load: only this view's projects are listed."],
     "ui.filter.hidden": [
       [
         "count",
         "plural",
-        {
-          "one": ["#", " item without a repository is hidden."],
-          "other": ["#", " items without a repository are hidden."]
-        }
+        { "one": ["#", " item without a project is hidden."], "other": ["#", " items without a project are hidden."] }
       ]
     ],
     "ui.filter.hint": ["Enter picks, Shift+Enter picks only that one, Esc closes."],
-    "ui.filter.loading": ["Loading the repositories"],
+    "ui.filter.loading": ["Loading the projects"],
     "ui.filter.most": ["At most ", ["count"], " at once."],
-    "ui.filter.narrowed": ["Filtered to ", ["names"], ": the figures count only their repositories."],
-    "ui.filter.no-match": ["No repository matches."],
+    "ui.filter.narrowed": ["Filtered to ", ["names"], ": the figures count only their projects."],
+    "ui.filter.no-match": ["No project matches."],
     "ui.filter.none": ["Nothing on this view matches the filter."],
     "ui.filter.only": ["Only"],
     "ui.filter.org": [["org"], " (", ["count"], ")"],
     "ui.filter.orgs": [["count", "plural", { "one": ["#", " organization"], "other": ["#", " organizations"] }]],
-    "ui.filter.repos": [["count", "plural", { "one": ["#", " repository"], "other": ["#", " repositories"] }]],
+    "ui.filter.repos": [["count", "plural", { "one": ["#", " project"], "other": ["#", " projects"] }]],
     "ui.filter.reset": ["Clear"],
-    "ui.filter.search": ["Search repositories"],
+    "ui.filter.search": ["Search projects"],
     "ui.filter.shown": [
       "Filtered to ",
       ["names"],
@@ -1969,13 +1966,13 @@
       " items."
     ],
     "ui.filter.unknown": [
-      "Unknown repository: ",
+      "Unknown project: ",
       ["count", "plural", { "one": ["#", " item"], "other": ["#", " items"] }]
     ],
     "ui.filter.unused": [
-      "This view lists every repository: the filter applies to the views of tasks, runs, changes and costs."
+      "This view lists every project: the filter applies to the views of tasks, runs, changes and costs."
     ],
-    "ui.filter.whole": ["all its repositories"],
+    "ui.filter.whole": ["all its projects"],
     "ui.findings": ["Findings"],
     "ui.fix.cli": [
       [
@@ -2651,9 +2648,9 @@
         "filtered",
         "select",
         {
-          "yes": ["No warnings or errors of the filtered repositories in the last 24 hours."],
+          "yes": ["No warnings or errors of the filtered projects in the last 24 hours."],
           "cut": [
-            "No warnings or errors of the filtered repositories among the newest lines of the last 24 hours; older lines were left out."
+            "No warnings or errors of the filtered projects among the newest lines of the last 24 hours; older lines were left out."
           ],
           "other": ["No warnings or errors in the last 24 hours."]
         }
@@ -3236,10 +3233,11 @@
         "select",
         {
           "work": ["Work"],
-          "monitor": ["Monitor"],
+          "automate": ["Automate"],
+          "improve": ["Improve"],
+          "system": ["System"],
           "extensions": ["Extensions"],
-          "links": ["Links"],
-          "other": ["Setup"]
+          "other": ["Links"]
         }
       ]
     ],
@@ -3325,7 +3323,7 @@
           "links": ["Links"],
           "actions": ["Actions"],
           "suggested": ["Suggested"],
-          "repos": ["Repositories"],
+          "modes": ["Work mode"],
           "projects": ["Projects"],
           "features": ["Features"],
           "settings": ["Settings"],
@@ -3350,6 +3348,7 @@
           "support": ["sponsor donate money"],
           "theme": ["switch appearance color mode dark light"],
           "doctor": ["checks health diagnose setup"],
+          "display": ["theme dark light usage % used % left"],
           "other": [["link"]]
         }
       ]
@@ -3617,7 +3616,7 @@
       ["count", "plural", { "one": ["Working on 1 ticket"], "other": ["Working on ", "#", " tickets"] }]
     ],
     "ui.projects.clone-branch": ["the clone's branch"],
-    "ui.projects.empty": ["The watcher watches no repository yet."],
+    "ui.projects.empty": ["The watcher watches no project yet."],
     "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
     "ui.projects.sync": [
       [
@@ -3788,10 +3787,10 @@
     "ui.pull.unknown": ["Not known"],
     "ui.pull.unmet": ["Not ready to merge: ", ["rules"]],
     "ui.pull.watcher": ["The watcher: ", ["said"]],
-    "ui.pulls.empty": ["You have no open pull request in the watched repositories."],
-    "ui.queue.all": [["filter", "select", { "repo": ["All repositories"], "other": ["All states"] }]],
+    "ui.pulls.empty": ["You have no open pull request in the watched projects."],
+    "ui.queue.all": [["filter", "select", { "repo": ["All projects"], "other": ["All states"] }]],
     "ui.queue.empty": ["No queued items match the filters."],
-    "ui.queue.filter": [["filter", "select", { "repo": ["Repository"], "other": ["State"] }]],
+    "ui.queue.filter": [["filter", "select", { "repo": ["Project"], "other": ["State"] }]],
     "ui.queue.later": ["The start order shows this after the watcher's next poll."],
     "ui.queue.move": [["to", "select", { "top": ["To top"], "other": ["To bottom"] }]],
     "ui.queue.move-label": [["to", "select", { "top": ["To top"], "other": ["To bottom"] }], ": ", ["issue"]],
@@ -3825,7 +3824,7 @@
           "pulls": ["Reading pull requests from GitHub"],
           "steps": ["Reading the owner steps from GitHub"],
           "checks": ["Reading the checks of cedarloom doctor"],
-          "repos": ["Reading the watched repositories from cedarloom watch list"],
+          "repos": ["Reading the watched projects from cedarloom watch list"],
           "logs": ["Reading the watcher's last log lines"],
           "other": [["reads"]]
         }
@@ -4090,7 +4089,7 @@
         }
       ]
     ],
-    "ui.settings.clone": ["Repository"],
+    "ui.settings.clone": ["Project"],
     "ui.settings.clone-none": ["None, the user config only"],
     "ui.settings.close": ["Close"],
     "ui.settings.confirm": ["Make the change"],
@@ -4281,7 +4280,7 @@
       ]
     ],
     "ui.settings.triggers-link": ["Edit triggers on the Triggers page"],
-    "ui.settings.unavailable": ["The local and project configs belong to a watched repository: pick one with a clone."],
+    "ui.settings.unavailable": ["The local and project configs belong to a watched project: pick one with a clone."],
     "ui.settings.undo": [["key", "select", { "none": ["Undo"], "other": ["Undo: ", ["key"]] }]],
     "ui.settings.undo-changed": [
       [
@@ -4721,7 +4720,7 @@
     "ui.triggers.builtin": ["Built-in"],
     "ui.triggers.clear-filter": ["Show all triggers"],
     "ui.triggers.clone-hint": [
-      "Showing user-layer triggers only. Pick a watched repository clone to view repository overrides, test, or run now."
+      "Showing user-layer triggers only. Pick a watched project with a clone to view its overrides, test, or run now."
     ],
     "ui.triggers.delete-flow": ["Also delete its one-step flow ", ["flow"]],
     "ui.triggers.delete-flow-hint": [
@@ -4889,13 +4888,13 @@
       "Project scope only narrows or disables an existing trigger. Omitted fields keep their current project override."
     ],
     "ui.triggers.mode": [
-      "Off in the repository's work mode ",
+      "Off in the project's work mode ",
       ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]
     ],
     "ui.triggers.models.add": ["Add a candidate"],
     "ui.triggers.narrow-time": ["Name a later or rarer time"],
     "ui.triggers.open-run-hint": ["If you change what it runs, a run that is still open ends failed."],
-    "ui.triggers.preview.clone": ["Pick a watched repository clone to see what this trigger would match."],
+    "ui.triggers.preview.clone": ["Pick a watched project with a clone to see what this trigger would match."],
     "ui.triggers.preview.incomplete": ["Complete the event and its fields to see what this trigger would match."],
     "ui.triggers.preview.merges": ["Fires after ", ["count"], " merges to the default branch"],
     "ui.triggers.preview.more": ["and ", ["count"], " more"],
@@ -5046,7 +5045,7 @@
       ", last 24 hours"
     ],
     "ui.usage.intro": [
-      "From cedarloom report: what your agents did in the window, across Claude Code, Codex and Antigravity. The held starts and mishaps name no repository, so the filter leaves them whole. The first read takes a minute or more."
+      "From cedarloom report: what your agents did in the window, across Claude Code, Codex and Antigravity. The held starts and mishaps name no project, so the filter leaves them whole. The first read takes a minute or more."
     ],
     "ui.usage.line": ["Line at ", ["line"]],
     "ui.usage.meter": [
@@ -5060,7 +5059,7 @@
         { "fiveHour": ["5-hour window"], "sevenDay": ["7-day window"], "other": [["window"], " window"] }
       ]
     ],
-    "ui.usage.no-repo": ["No repository"],
+    "ui.usage.no-repo": ["No project"],
     "ui.usage.no-windows": [
       [
         "why",
@@ -5083,7 +5082,7 @@
         {
           "tiles": ["In the window"],
           "tokens": ["Tokens per day by model"],
-          "repos": ["Repositories by tokens"],
+          "repos": ["Projects by tokens"],
           "calls": ["Most used tools, skills and subagents"],
           "lowest": ["Lowest scored tasks"],
           "held": ["Held starts by reason"],
@@ -5151,6 +5150,8 @@
           "groups": ["Cost by group"],
           "plugins": ["Plugins"],
           "settings": ["Settings"],
+          "measures": ["Metrics and usage"],
+          "runs": ["Runs"],
           "all": ["All settings"],
           "features": ["Features"],
           "agents": ["Agents"],

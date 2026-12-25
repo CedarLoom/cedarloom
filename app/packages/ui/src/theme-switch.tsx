@@ -53,13 +53,12 @@ export const useTheme = (): void => {
 };
 
 /** Switches to the other theme; until switched, the theme follows the system setting. */
-export const ThemeSwitch = ({ className }: { className?: string }): ReactNode => {
+export const ThemeSwitch = (): ReactNode => {
   const { other, icon, toggle } = useThemeToggle();
   return (
     <Button
-      {...(className === undefined
-        ? { variant: 'default', w: 'fit-content' }
-        : { className, variant: 'subtle', color: 'gray', justify: 'flex-start' })}
+      variant="default"
+      w="fit-content"
       leftSection={icon}
       rightSection={
         <Kbd size="xs" aria-hidden>

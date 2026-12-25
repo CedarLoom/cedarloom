@@ -310,8 +310,8 @@ it('board matrix: renders a row per repository, all five state columns, legend t
 
   const html = await renderBoard({ overview, queue, todo: { steps: [], reads: [], findings: [] } });
   expect(html).toContain('role="table"');
-  expect(html).toContain('aria-label="Tasks by repository and state"');
-  expect(html).toContain('Repository');
+  expect(html).toContain('aria-label="Tasks by project and state"');
+  expect(html).toContain('Project');
   expect(html).toContain('Ready');
   expect(html).toContain('Working');
   expect(html).toContain('Review');

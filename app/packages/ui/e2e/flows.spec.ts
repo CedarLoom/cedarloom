@@ -2,7 +2,17 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { z } from 'zod';
 import { appServer } from './app-server.ts';
-import { target, accessible, HASH, inBothSchemes, type Reply, type Answers, viewWith } from './fixtures.ts';
+import {
+  target,
+  accessible,
+  accessibleInBoth,
+  HASH,
+  inBothSchemes,
+  type Reply,
+  type Answers,
+  templateRuns,
+  viewWith,
+} from './fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -993,4 +1003,16 @@ test('flows validate: a changed draft is checked after a pause, and the error ma
   await expect(page).toHaveURL(/step=build/);
   await expect(flowPanel(page).locator('.flows-panel-error')).toContainText('cannot reach any end step');
   await accessible(page);
+});
+
+test('the Runs tab of Flows gives the failure rate, mean run time and count of the ended runs of each template', async ({
+  page,
+}) => {
+  await viewWith(page, { 'GET /api/runs': () => [200, { runs: templateRuns, findings: [] }] }, '/flows/runs');
+  const panel = page.getByRole('main');
+  await expect(panel.getByRole('row', { name: /^default/ })).toContainText('50%20 min2');
+  await expect(panel.getByRole('row', { name: /^quick/ })).toContainText('0%5 min1');
+  await panel.getByRole('button', { name: 'Failure rate' }).click();
+  await expect(panel.getByRole('row', { name: /^(default|quick)/ }).first()).toContainText('quick');
+  await accessibleInBoth(page);
 });
