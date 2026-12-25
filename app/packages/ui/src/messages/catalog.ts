@@ -596,20 +596,29 @@ export const MESSAGE_IDS = [
   'ui.guards.action',
   'ui.guards.fixed',
   'ui.guards.general',
+  'ui.guards.kept',
   'ui.guards.layer',
   'ui.guards.left-out',
   'ui.guards.lock',
   'ui.guards.lock-how',
   'ui.guards.logs',
   'ui.guards.none',
+  'ui.guards.off',
+  'ui.guards.off.ask',
+  'ui.guards.off.passes',
+  'ui.guards.off.unread',
+  'ui.guards.off.unread.why',
   'ui.guards.on',
   'ui.guards.open',
   'ui.guards.part',
   'ui.guards.pick',
   'ui.guards.providers',
+  'ui.guards.reset',
   'ui.guards.row',
-  'ui.guards.rule-switch',
   'ui.guards.rules',
+  'ui.guards.said',
+  'ui.guards.saved',
+  'ui.guards.saving',
   'ui.guards.shown',
   'ui.guards.state',
   'ui.guards.switch',
@@ -1833,25 +1842,34 @@ export interface MessagePlaceholders {
   'ui.gates.decided': 'decision';
   'ui.gates.title': never;
   'ui.guards.action': 'action';
-  'ui.guards.fixed': never;
+  'ui.guards.fixed': 'by';
   'ui.guards.general': never;
+  'ui.guards.kept': 'scope';
   'ui.guards.layer': 'layer';
   'ui.guards.left-out': never;
   'ui.guards.lock': 'agent' | 'state';
   'ui.guards.lock-how': never;
   'ui.guards.logs': 'logs';
   'ui.guards.none': never;
+  'ui.guards.off': never;
+  'ui.guards.off.ask': 'description';
+  'ui.guards.off.passes': never;
+  'ui.guards.off.unread': never;
+  'ui.guards.off.unread.why': never;
   'ui.guards.on': 'on';
   'ui.guards.open': never;
   'ui.guards.part': 'part';
   'ui.guards.pick': never;
   'ui.guards.providers': never;
+  'ui.guards.reset': never;
   'ui.guards.row': 'answer' | 'key';
-  'ui.guards.rule-switch': 'answer' | 'key';
   'ui.guards.rules': never;
+  'ui.guards.said': never;
+  'ui.guards.saved': 'on';
+  'ui.guards.saving': never;
   'ui.guards.shown': 'all' | 'shown';
   'ui.guards.state': 'state';
-  'ui.guards.switch': 'id';
+  'ui.guards.switch': never;
   'ui.guards.test': never;
   'ui.guards.test.empty': never;
   'ui.guards.test.kind': 'kind';

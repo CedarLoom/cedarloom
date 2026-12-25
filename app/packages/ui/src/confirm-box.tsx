@@ -1,7 +1,7 @@
 import './confirm-box.css';
 import { Box, Button, Group, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
-import { focused } from './load.tsx';
+import { focused, focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
 
 /**
@@ -15,6 +15,7 @@ export const ConfirmBox = ({
   disabled = false,
   danger = false,
   locked = false,
+  inPlace = false,
   confirmLabel,
   onConfirm,
   onCancel,
@@ -28,6 +29,8 @@ export const ConfirmBox = ({
   danger?: boolean;
   /** Cancel stays off, as while what the confirm button started still runs. */
   locked?: boolean;
+  /** The focus on the prompt scrolls nothing, as where the caller scrolls a pane of its own to the box. */
+  inPlace?: boolean;
   confirmLabel: string;
   onConfirm: () => void;
   onCancel: () => void;
@@ -35,12 +38,18 @@ export const ConfirmBox = ({
 }): ReactNode => (
   <Box className="confirm-box" role="group" aria-label={label}>
     <Stack gap="xs" align="flex-start">
-      <Text size="sm" tabIndex={-1} ref={focused}>
+      <Text size="sm" tabIndex={-1} ref={inPlace ? focusedInPlace : focused}>
         {prompt}
       </Text>
       {children}
       <Group gap="xs">
-        <Button size="xs" loading={sending} disabled={disabled} color={danger ? 'red' : undefined} onClick={onConfirm}>
+        <Button
+          size="xs"
+          loading={sending}
+          disabled={disabled}
+          color={danger ? 'red.9' : undefined}
+          onClick={onConfirm}
+        >
           {confirmLabel}
         </Button>
         <Button size="xs" variant="default" disabled={sending || locked} onClick={onCancel}>

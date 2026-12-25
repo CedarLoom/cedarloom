@@ -2223,8 +2223,32 @@
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Refuse"], "ask": ["Ask"], "allow": ["Allow"], "other": [["action"]] }]
     ],
-    "ui.guards.fixed": ["This rule is locked: no setting can change it."],
+    "ui.guards.fixed": [
+      [
+        "by",
+        "select",
+        {
+          "lock": [
+            "An administrator's lock decides on this machine which rules are off, so you cannot switch them here."
+          ],
+          "config": ["A config file has an error, so every rule is on. Fix it first, then you can switch rules here."],
+          "other": ["This rule protects the guard itself, so nothing can switch it off."]
+        }
+      ]
+    ],
     "ui.guards.general": ["General"],
+    "ui.guards.kept": [
+      [
+        "scope",
+        "select",
+        {
+          "project": ["The project's config"],
+          "local": ["Your config for this project"],
+          "other": ["Your config for this organization"]
+        }
+      ],
+      " keeps this rule on here, whatever the switch says."
+    ],
     "ui.guards.layer": [
       [
         "layer",
@@ -2241,7 +2265,7 @@
       ]
     ],
     "ui.guards.left-out": [
-      "The guard could not read all of your config, so until it is fixed, every action asks and every rule is on."
+      "The guard could not read all of your config, so until it is fixed, every action asks and every rule is on, except one an administrator's lock switches off."
     ],
     "ui.guards.lock": [
       ["agent"],
@@ -2263,6 +2287,17 @@
     "ui.guards.lock-how": ["An administrator can lock the guard on this machine. This command prints the steps:"],
     "ui.guards.logs": ["Noted in the watcher's log: ", ["logs"]],
     "ui.guards.none": ["No rule matches the search and the filters."],
+    "ui.guards.off": ["Switch the rule off"],
+    "ui.guards.off.ask": [
+      "With this rule off, the guard no longer refuses ",
+      ["description"],
+      ". Every session can then do this without you, unless another rule refuses it."
+    ],
+    "ui.guards.off.passes": ["This rule then no longer refuses, for example"],
+    "ui.guards.off.unread": ["The guard then misses commands it cannot read"],
+    "ui.guards.off.unread.why": [
+      "Part of such a command is hidden from the guard. With this rule off it passes, whatever that part does, even what other rules refuse."
+    ],
     "ui.guards.on": [["on", "select", { "true": ["The guard is on."], "other": ["The guard is off."] }]],
     "ui.guards.open": ["Open rule"],
     "ui.guards.part": [
@@ -2281,14 +2316,22 @@
     ],
     "ui.guards.pick": ["Pick a rule in the list to see it here."],
     "ui.guards.providers": ["Provider"],
+    "ui.guards.reset": ["Reset"],
     "ui.guards.row": [["key"], " decides what the guard does here. This command sets it to ", ["answer"], ":"],
-    "ui.guards.rule-switch": [
-      ["key"],
-      " switches this rule on or off. An organization or a project can keep it on. On a machine with a lock, only the lock decides. This command sets it to ",
-      ["answer"],
-      ":"
-    ],
     "ui.guards.rules": ["Rules"],
+    "ui.guards.said": ["Last change"],
+    "ui.guards.saved": [
+      [
+        "on",
+        "select",
+        {
+          "true": ["Saved: on in your config."],
+          "false": ["Saved: off in your config."],
+          "other": ["Reset: your config no longer sets this rule."]
+        }
+      ]
+    ],
+    "ui.guards.saving": ["Saving"],
     "ui.guards.shown": [
       ["all", "plural", { "one": [["shown"], " of ", "#", " rule"], "other": [["shown"], " of ", "#", " rules"] }]
     ],
@@ -2299,7 +2342,7 @@
         { "on": ["On"], "off": ["Off"], "changed": ["Changed"], "locked": ["Locked"], "other": [["state"]] }
       ]
     ],
-    "ui.guards.switch": ["Rule ", ["id"]],
+    "ui.guards.switch": ["Rule is on"],
     "ui.guards.test": ["Test a command or a path"],
     "ui.guards.test.empty": ["Type to see what the guard answers. Nothing of it runs."],
     "ui.guards.test.kind": [["kind", "select", { "command": ["Command"], "other": ["Path"] }]],
