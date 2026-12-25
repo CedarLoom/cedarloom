@@ -2,14 +2,14 @@
 import type { Selected } from '@cedarloom/config/flow-select';
 import { inActiveHours, inMode, triggerState } from '@cedarloom/config/triggers';
 import { FlowValidationError } from '@cedarloom/config/flow';
-import { ALERT_KINDS, type AlertKind, type SecurityAlert } from '@cedarloom/contracts/tracker';
+import { ALERT_KINDS, type AlertKind, type Issue, type SecurityAlert } from '@cedarloom/contracts/tracker';
 import { readJournal, reduceRun } from '@cedarloom/flow/journal';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost } from '@cedarloom/shared/thread';
 import { type Alert, alertTask, type AlertUpdates, gone, grouped, type Handled, type OpenPr, reopen, REOPEN_DAYS, reopenText, reportText, retry, sentKey, todo, triage, turnOf, twin } from '../alerts.mts';
 import { ALERTS, branchKey, type Config, edited, key, message, note, noteHeld, type Poll, readJson, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
-import { issueState, ownerIssue } from '../ends.mts';
+import { issueAt, issueState, ownerIssue } from '../ends.mts';
 import { listedOf, runsOf } from '../records/flow-runs.mts';
 import { flowHooks } from '../runs/ended.mts';
 import { alertsOf, isFlowRun } from '../runs/facts.mts';
@@ -69,10 +69,18 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
   };
   const save = () => edited(ALERTS, write);
   const alerts = triage(repo, read, repositoryOf(repo));
+  // The issue of a failed fix, read once per poll: null where it is deleted, undefined where it was not read.
+  const failedIssues = new Map<number, Issue | null | undefined>();
+  const failedIssue = (n: number) => {
+    if (!failedIssues.has(n)) {
+      try { failedIssues.set(n, issueAt(repo, n)); } catch (e) { failedIssues.set(n, undefined); note(poll, `${repo} owner issue #${n}`, `not read: ${message(e)}`, 'warn'); }
+    }
+    return failedIssues.get(n);
+  };
   const closed = (n: number) => {
-    let state: string | null;
-    try { state = issueState(repo, n); } catch (e) { note(poll, `${repo} owner issue #${n}`, `state not read: ${message(e)}`, 'warn'); return false; }
-    if (state !== null) return state === 'CLOSED';
+    const issue = failedIssue(n);
+    if (issue === undefined) return false;
+    if (issue !== null) return issue.state === 'CLOSED';
     // A deleted issue stands for nothing: its alerts keep their job and retry no more.
     for (const [k, h] of Object.entries(handled)) if (h.job !== undefined && h.issue === n) handled[k] = { job: h.job };
     save();
@@ -81,6 +89,49 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
   };
   const again = retry(alerts, handled, closed);
   if (again.length) { save(); note(poll, `${repo} alerts`, `owner issue closed: ${again.map((a) => `#${a.number}`).join(', ')} get ${fix ? 'a new fix' : `an owner issue, as the trigger alerts is off (${onLayer})`}`); }
+  // The issue of a's failed fix, and whether it is open and links a: null where it was not read.
+  const failedOf = (a: Alert) => [a.key, twin(a.key)].map((k) => handled[k]).find((e) => e?.job !== undefined && e.issue !== undefined)?.issue;
+  const linked = (a: Alert) => {
+    const n = failedOf(a), issue = n === undefined ? null : failedIssue(n);
+    return issue === undefined ? null : issue !== null && issue.state === 'OPEN' && issue.body.split(/\s+/).includes(a.url);
+  };
+  const issueOf = (a: Alert) => handled[sentKey(a, handled) ?? '']?.issue;
+  // Gives owner issue n the text of the open alerts it stands for, which it returns.
+  const retext = (n: number) => {
+    const left = alerts.filter((a) => issueOf(a) === n);
+    const { title, body } = left.length ? reportText(left) : { title: undefined, body: NONE_LEFT };
+    trackerOf(repo).edit(repo, n, { ...(title === undefined ? {} : { title }), body: agentPost(body) });
+    return left;
+  };
+  let issuesLeft = ISSUES_PER_POLL;
+  // The keys of alerts whose issue could not be read or updated: this poll opens, closes and starts nothing for them.
+  const unsure = new Set<string>();
+  for (const a of alerts) {
+    const at = nameOf(repo, [a]), link = linked(a), own = handled[a.key];
+    if (link === null) {
+      for (const k of [a.key, twin(a.key)]) unsure.add(k);
+      note(poll, at, `left as it is: owner issue #${failedOf(a)} of its failed fix was not read`, 'warn');
+      continue;
+    }
+    // The issue was reopened for other alerts while this one was not open: it is a new one.
+    if (!link && own?.job !== undefined && own.issue !== undefined) delete handled[a.key];
+    // An alert that opened again before it had left its issue stays in it while that is open, else it is a new one.
+    const k = [a.key, twin(a.key)].find((name) => handled[name]?.left !== undefined), n = k === undefined ? undefined : handled[k]?.left;
+    if (k === undefined || n === undefined || link || issueOf(a) !== undefined) continue;
+    try {
+      if (issuesLeft-- <= 0) throw new Error('it waits for the next alert poll');
+      const state = issueState(repo, n);
+      if (state === 'OPEN') handled[k] = { issue: n };
+      else delete handled[k];
+      if (state !== null) retext(n);
+      if (state === 'OPEN') note(poll, at, `open again, stays in owner issue #${n}`);
+    } catch (e) {
+      handled[k] = { left: n };
+      for (const name of [a.key, twin(a.key)]) unsure.add(name);
+      note(poll, at, `left as it is: owner issue #${n} not updated: ${message(e)}`, 'warn');
+    }
+  }
+  save();
   // An alert fix's flow run holds its alerts while it is open, also where its start was not recorded in alerts.json, and so does an ended
   // one whose end is not settled yet (unsettled.json), which may still name them. One whose start cannot be read may hold any, and so may a
   // flow run journal that cannot be read, so then no fix starts this read.
@@ -95,7 +146,7 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
   const holders = new Set([...runsOf(poll).map((r) => r.runId), ...poll.jobs.filter((j) => !(j.handled && j.pr === undefined)).map((j) => j.job)]);
   const holds = (e: Handled[string] | undefined) => e !== undefined && e.retry === undefined && e.left === undefined && (e.issue !== undefined || e.job === undefined || holders.has(e.job));
   let updates: AlertUpdates | undefined;
-  const { fixes, held, reports } = todo(alerts, (k) => holds(handled[k]) || inRuns.has(k), open, fix ? (group) => turnOf(group, open, updates ??= updatesOf(repo, poll), spec.waitHours!, failing, Date.now()) : null);
+  const { fixes, held, reports } = todo(alerts, (k) => holds(handled[k]) || inRuns.has(k) || unsure.has(k), open, fix ? (group) => turnOf(group, open, updates ??= updatesOf(repo, poll), spec.waitHours!, failing, Date.now()) : null);
   for (const { group, turn } of held) {
     const at = nameOf(repo, group);
     if (turn.whose === 'dependabot') note(poll, at, `fix skipped: Dependabot's open pull request #${turn.pr} bumps ${group[0]?.fix?.package}`);
@@ -147,21 +198,15 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
       } catch (e) { hold(`fix not started: ${message(e)}`, null); }
     });
   }
-  const issueOf = (a: Alert) => handled[sentKey(a, handled) ?? '']?.issue;
   const issuesOf = (group: Alert[]) => [...new Set(group.flatMap((a) => issueOf(a) ?? []))].toSorted((a, b) => a - b);
   const openOf = (group: Alert[]) => issuesOf(group).filter((n) => issueState(repo, n) === 'OPEN');
   // Sends fresh, alerts of group no issue stands for, to the owner: with the group's open issue, else with a new one. The alerts of its closed
   // issues move along, so the group has one issue; those of another open issue stay there.
   const send = (group: Alert[], fresh: Alert[]) => {
     const open = openOf(group);
-    const listed = group.filter((a) => { const n = issueOf(a); return n === undefined ? fresh.includes(a) : n === open[0] || !open.includes(n); });
+    const listed = group.filter((a) => { const n = issueOf(a); return n === undefined ? fresh.includes(a) : n === open[0] || (!open.includes(n) && !unsure.has(a.key)); });
     const issue = ownerIssue(repo, reportText(listed), false, open[0]);
-    for (const a of listed) {
-      // An issue the alert was leaving, which this one replaces, stays marked under the alert's other key.
-      const left = handled[a.key]?.left;
-      if (left !== undefined && left !== issue) handled[twin(a.key)] ??= { left };
-      handled[sentKey(a, handled) ?? a.key] = { issue };
-    }
+    for (const a of listed) handled[sentKey(a, handled) ?? a.key] = { issue };
     save();
     note(poll, nameOf(repo, listed), `owner issue #${issue}`);
   };
@@ -175,9 +220,8 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
     closings ??= new Map(trackerOf(repo).list(repo, { state: 'closed', search: 'in:title "Security alert" author:@me', limit: 1000 }).flatMap((i) => (i.state === 'CLOSED' && i.closedAt !== null ? [[i.number, i.closedAt] as const] : [])));
     return closings.get(n) ?? null;
   };
-  let issuesLeft = ISSUES_PER_POLL;
   let due: ReturnType<typeof reopen> = [];
-  try { due = reopen(alerts, handled, closedAt, Date.now()); } catch (e) { note(poll, `${repo} alerts`, `closed owner issues not read: ${message(e)}`, 'warn'); }
+  try { due = reopen(alerts.filter((a) => !unsure.has(a.key)), handled, closedAt, Date.now()); } catch (e) { note(poll, `${repo} alerts`, `closed owner issues not read: ${message(e)}`, 'warn'); }
   for (const { issue, alert } of due) {
     const at = `${repo} ${alert.kind} alert #${alert.number}`;
     if (issuesLeft <= 0) { note(poll, `${repo} alerts`, 'owner issues to reopen wait for the next alert poll'); break; }
@@ -196,12 +240,7 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
   for (const a of reports) { const issue = issueOf(a); if (issue !== undefined) handled[a.key] = { issue }; }
   save();
   // The open issue of a failed fix still links its alerts where the patched version went away.
-  const linked = (a: Alert) => {
-    const failed = handled[twin(a.key)];
-    if (failed?.job === undefined || failed.issue === undefined || closed(failed.issue)) return false;
-    note(poll, nameOf(repo, [a]), `owner issue #${failed.issue} of its failed fix`);
-    return true;
-  };
+  for (const a of reports) if (linked(a)) note(poll, nameOf(repo, [a]), `owner issue #${failedOf(a)} of its failed fix`);
   for (const fresh of grouped(reports.filter((a) => issueOf(a) === undefined && !linked(a)))) {
     const at = nameOf(repo, fresh);
     if (issuesLeft <= 0) { note(poll, at, 'its owner issue waits for the next alert poll'); continue; }
@@ -216,7 +255,7 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
   // Alerts that are not open any more leave their issue, which closes with the last one. Its text goes first and links none of them, so
   // one that opens again is not taken for one the owner closed; left, saved before it, keeps one that opens again after a failed write
   // from counting as linked.
-  for (const [issue, keys] of gone(repo, handled, read, alerts, (k) => unread !== undefined || inRuns.has(k))) {
+  for (const [issue, keys] of gone(repo, handled, read, alerts, (k) => unsure.has(k) || (handled[k]?.job !== undefined && (unread !== undefined || inRuns.has(k))))) {
     if (issue === null) { for (const k of keys) delete handled[k]; save(); continue; }
     if (issuesLeft <= 0) { note(poll, `${repo} alerts`, 'owner issues to update or close wait for the next alert poll'); break; }
     issuesLeft--;
@@ -228,14 +267,10 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
         const other = issueOf(a);
         if (keys.includes(twin(a.key)) && other !== undefined && other !== issue && issueState(repo, other) !== 'OPEN') handled[a.key] = { issue };
       }
-      const left = alerts.filter((a) => issueOf(a) === issue);
       for (const k of keys) handled[k] = { left: issue };
       save();
-      if (state !== null) {
-        const { title, body } = left.length ? reportText(left) : { title: undefined, body: NONE_LEFT };
-        trackerOf(repo).edit(repo, issue, { ...(title === undefined ? {} : { title }), body: agentPost(body) });
-        if (!left.length && state === 'OPEN') trackerOf(repo).close(repo, issue, { reason: 'completed', comment: agentPost(`${NONE_LEFT} The CedarLoom watcher closed it.`) });
-      }
+      const left = state === null ? [] : retext(issue);
+      if (!left.length && state === 'OPEN') trackerOf(repo).close(repo, issue, { reason: 'completed', comment: agentPost(`${NONE_LEFT} The CedarLoom watcher closed it.`) });
       for (const k of keys) delete handled[k];
       save();
       note(poll, at, left.length ? `updated: ${left.map((a) => `#${a.number}`).join(', ')} still open` : 'closed, no open alert is left in it');

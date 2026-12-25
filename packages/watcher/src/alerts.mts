@@ -227,15 +227,15 @@ export function sentKey(a: Alert, handled: Handled): string | undefined {
 
 // The keys to drop from handled, by the owner issue that still links them: of an alert read says is not open any more (a kind that was
 // not read drops none), and of one that another key's issue stands for now, with those a stopped update left. A dropped alert that
-// opens again is a new one. A fix run's key without an issue is under null, unless busy says a run still works on it.
-export function gone(repo: string, handled: Handled, read: Partial<Record<AlertKind, SecurityAlert[]>>, alerts: Alert[], busy: (key: string) => boolean): Map<number | null, string[]> {
+// opens again is a new one. A fix run's key without an issue is under null. A key that keep names stays.
+export function gone(repo: string, handled: Handled, read: Partial<Record<AlertKind, SecurityAlert[]>>, alerts: Alert[], keep:(key: string) => boolean): Map<number | null, string[]> {
   const current = new Set(alerts.map((a) => a.key)), leaving = new Map<number | null, string[]>();
   for (const [key, { job, issue, left }] of Object.entries(handled)) {
     const [, kind, number] = KEY.exec(key) ?? [];
     const list = read[kind as AlertKind];
-    if (!key.startsWith(`${repo.toLowerCase()} `) || !list) continue;
+    if (!key.startsWith(`${repo.toLowerCase()} `) || !list || keep(key)) continue;
     const open = list.some((a) => a.number === Number(number));
-    if (job !== undefined ? open || issue !== undefined || busy(key) : left === undefined && (issue === undefined || (open && (current.has(key) || handled[twin(key)]?.issue === undefined)))) continue;
+    if (job !== undefined ? open || issue !== undefined : left === undefined && (issue === undefined || (open && (current.has(key) || handled[twin(key)]?.issue === undefined)))) continue;
     const from = left ?? issue ?? null;
     leaving.set(from, [...(leaving.get(from) ?? []), key]);
   }

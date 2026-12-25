@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { type Dirent, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { LabelHistory } from '@cedarloom/contracts/tracker';
+import type { Issue, LabelHistory } from '@cedarloom/contracts/tracker';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { formatQuestion, quote, type Question } from '@cedarloom/shared/question';
 import { unguarded } from '@cedarloom/providers/registry';
@@ -71,13 +71,14 @@ export function texts(repo: string, n: number): Text[] {
     ...repository.reviewComments(repo, n, true).map(of('review comment')),
   ];
 }
-// The state of issue n, or null when there is none (deleted, say): gh reports that it cannot resolve the number.
-export function issueState(repo: string, n: number): string | null {
-  try { return trackerOf(repo).view(repo, n).state; } catch (e) {
+// Issue n, or null when there is none (deleted, say): gh reports that it cannot resolve the number.
+export function issueAt(repo: string, n: number): Issue | null {
+  try { return trackerOf(repo).view(repo, n); } catch (e) {
     if (/Could not resolve to an issue/.test(String((e as { stderr?: string }).stderr ?? ''))) return null;
     throw e;
   }
 }
+export const issueState = (repo: string, n: number): string | null => issueAt(repo, n)?.state ?? null;
 // The commit of the job's branch on origin, or null when origin has no such branch: a new fix on it could not push without force.
 export const headOf = (job: Pick<Job, 'repo' | 'branch'>) => repositoryOf(job.repo).branchHead(job.repo, job.branch);
 // The owner issue of title: the issue known names while it exists and is open or reopen holds, else the one found by its exact title among

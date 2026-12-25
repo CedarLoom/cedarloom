@@ -12,7 +12,7 @@ const root = mkdtempSync(join(tmpdir(), 'watcher-alerts-'));
 process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher'), alertsFile = join(dir, 'alerts.json'), hostFile = join(root, 'host.json');
 mkdirSync(dir, { recursive: true });
-// gh: a host that keeps o/r's open alerts by kind (null: the read is refused) and its issues in host.json, and answers the issue calls from it, but the one refuses names.
+// gh: a host that keeps o/r's open alerts by kind (null: the read is refused) and its issues in host.json, and answers the issue calls from it, but those refuses names, as edit or view 1.
 type Issue = { number: number; title: string; body: string; state: string; closedAt: string | null; comments: number };
 type Dependabot = { number: number; severity: string; ecosystem: string; package: string; manifest: string; patched: string | null; createdAt: string };
 type Host = { alerts: Record<string, object[] | null>; issues: Issue[]; refuses?: string };
@@ -28,7 +28,7 @@ if (kind) {
   if (!list) { console.error('HTTP 403'); process.exit(1); }
   out('HTTP/2.0 200 OK\\r\\n\\r\\n' + [list.length, ...list.map((x) => JSON.stringify(x))].join('\\n'));
 } else if (a[0] === 'issue') {
-  if (a[1] === host.refuses) { console.error('HTTP 502'); process.exit(1); }
+  if ([a[1], a[1] + ' ' + a[2]].includes(host.refuses)) { console.error('HTTP 502'); process.exit(1); }
   if (a[1] === 'list') out(host.issues.filter((i) => opt('--state') === 'all' || i.state === opt('--state').toUpperCase()).map(full));
   else if (a[1] === 'create') { const number = host.issues.length + 1; host.issues.push({ number, title: opt('--title'), body: fs.readFileSync(0, 'utf8'), state: 'OPEN', closedAt: null, comments: 0 }); out('https://github.com/o/r/issues/' + number); }
   else if (a[1] === 'view') out(full(issue));
@@ -58,6 +58,8 @@ const poll = (jobs: string[] = []) => {
 // The state of each issue with the Dependabot, code scanning and secret scanning alerts its body links.
 const issues = () => host().issues.map((i) => [i.number, i.state, [...i.body.matchAll(/security\/[a-z-]+\/(\d+)/g)].map((m) => Number(m[1]))] as const);
 const closeDaysAgo = (n: number, days: number) => change((h) => Object.assign(h.issues[n - 1]!, { state: 'CLOSED', closedAt: new Date(Date.now() - days * 86_400_000).toISOString() }));
+// Issue n of a failed fix, whose body links alerts.
+const failedFix = (n: number, state: string, ...alerts: number[]): Issue => ({ number: n, title: 'Security alert: dependabot #1: fix not done', body: alerts.map((a) => `- https://github.com/o/r/security/dependabot/${a}`).join('\n'), state, closedAt: null, comments: 0 });
 beforeEach(() => {
   writeFileSync(hostFile, JSON.stringify({ alerts: {}, issues: [] }));
   writeFileSync(alertsFile, '{}');
@@ -143,10 +145,11 @@ test('owner issues: an alert leaves its issue once the issue of a failed fix lin
   poll();
   set({ dependabot: [lodash(1, '4.17.21'), lodash(2)] });
   const entry = (value: Handled[string]) => writeFileSync(alertsFile, JSON.stringify({ ...handled(), 'o/r dependabot-1-fix': value }));
-  entry({ job: 'flow-1', issue: 9 });
+  change((h) => { h.issues.push(failedFix(2, 'OPEN', 1)); });
+  entry({ job: 'flow-1', issue: 2 });
   poll();
-  assert.deepEqual(issues(), [[1, 'OPEN', [2]]]);
-  assert.deepEqual(handled(), { 'o/r dependabot-1-fix': { job: 'flow-1', issue: 9 }, 'o/r dependabot-2-report': { issue: 1 } });
+  assert.deepEqual(issues(), [[1, 'OPEN', [2]], [2, 'OPEN', [1]]]);
+  assert.deepEqual(handled(), { 'o/r dependabot-1-fix': { job: 'flow-1', issue: 2 }, 'o/r dependabot-2-report': { issue: 1 } });
 });
 
 test('owner issues: an alert that opens again after its issue\'s close failed is linked again', () => {
@@ -199,10 +202,45 @@ test('owner issues: an alert that opens again after its issue\'s update failed, 
   change((h) => { delete h.refuses; });
   set({ dependabot: [lodash(1)] });
   poll();
+  assert.deepEqual(issues(), [[1, 'OPEN', [1]]]);
+  change((h) => { h.issues.push(failedFix(2, 'OPEN', 1)); });
+  writeFileSync(alertsFile, JSON.stringify({ ...handled(), 'o/r dependabot-1-fix': { job: 'flow-1', issue: 2 } }));
+  poll();
+  poll();
   assert.deepEqual(issues(), [[1, 'CLOSED', []], [2, 'OPEN', [1]]]);
-  change((h) => { h.issues.push(alone(3, 'Security alert: dependabot #1: fix not done')); });
-  writeFileSync(alertsFile, JSON.stringify({ ...handled(), 'o/r dependabot-1-fix': { job: 'flow-1', issue: 3 } }));
+});
+
+test('owner issues: while the issue of its failed fix cannot be read, an alert keeps its owner issue and gets no other', () => {
+  for (const patched of [null, '4.17.21']) {
+    set({ dependabot: [lodash(1, patched)] });
+    change((h) => { h.issues = [{ ...failedFix(1, 'OPEN', 1), title: 'Security alert: dependabot #1' }, failedFix(2, 'CLOSED', 1)]; h.refuses = 'view 2'; });
+    writeFileSync(alertsFile, JSON.stringify({ 'o/r dependabot-1-report': { issue: 1 }, 'o/r dependabot-1-fix': { job: 'flow-1', issue: 2 } }));
+    assert.match(poll(), /dependabot alert #1: left as it is: owner issue #2 of its failed fix was not read/);
+    assert.deepEqual(issues(), [[1, 'OPEN', [1]], [2, 'CLOSED', [1]]]);
+    change((h) => { delete h.refuses; });
+    poll();
+    assert.deepEqual(issues(), [[1, 'OPEN', [1]], [2, 'CLOSED', [1]]]);
+  }
+});
+
+test('owner issues: an alert that opens again gets an issue where the open issue of its failed fix links it no more', () => {
+  for (const patched of [null, '4.17.21']) {
+    set({ dependabot: [lodash(1, patched), lodash(2, '4.17.21')] });
+    change((h) => { h.issues = [failedFix(1, 'OPEN', 2)]; });
+    writeFileSync(alertsFile, JSON.stringify({ 'o/r dependabot-1-fix': { job: 'flow-1', issue: 1 }, 'o/r dependabot-2-fix': { job: 'flow-2', issue: 1 } }));
+    poll();
+    poll();
+    assert.deepEqual(issues(), [[1, 'OPEN', [2]], [2, 'OPEN', [1]]]);
+  }
+});
+
+test('owner issues: an alert that opens again before it left its issue stays in it, also where a patched version came', () => {
+  set({ dependabot: [lodash(1, '4.17.21')] });
+  change((h) => { h.issues = [failedFix(1, 'OPEN')]; h.refuses = 'edit'; });
+  writeFileSync(alertsFile, JSON.stringify({ 'o/r dependabot-1-report': { left: 1 } }));
+  assert.match(poll(), /dependabot alert #1: left as it is: owner issue #1 not updated/);
+  assert.deepEqual(handled(), { 'o/r dependabot-1-report': { left: 1 } });
+  change((h) => { delete h.refuses; });
   poll();
-  poll();
-  assert.deepEqual(issues(), [[1, 'CLOSED', []], [2, 'CLOSED', []], [3, 'OPEN', [1]]]);
+  assert.deepEqual(issues(), [[1, 'OPEN', [1]]]);
 });
