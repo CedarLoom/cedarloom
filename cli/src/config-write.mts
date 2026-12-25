@@ -67,7 +67,7 @@ function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefi
   let edited: Doc;
   try { edited = edit(doc, one?.name === 'config set' && section.length ? { ...one, key: [...section, ...one.key] } : c); } catch (e) { throw new Error(`${file}: ${(e as Error).message}`); }
   const otel = (config: Doc) => isObject(config['monitor']) && config['monitor']['otel'] === true;
-  if (otel(edited) && !otel(before) && collectorVersion() === null) throw new Error(`not written: monitor.otel needs ${COLLECTOR.program} ${COLLECTOR.version} on PATH, which receives the workers' telemetry on this machine: install it from https://github.com/open-telemetry/opentelemetry-collector-releases first`);
+  if (scope !== 'host' && otel(edited) && !otel(before) && collectorVersion() === null) throw new Error(`not written: monitor.otel needs ${COLLECTOR.program} ${COLLECTOR.version} on PATH, which receives the workers' telemetry on this machine: install it from https://github.com/open-telemetry/opentelemetry-collector-releases first`);
   const next = `${JSON.stringify(edited, null, 2)}\n`;
   if (scope === 'host') hostAccepts(file, next);
   else loaderAccepts(file, next, old?.bytes, { edited, scope, repo, removes: one?.name === 'config set' && one.value === null });

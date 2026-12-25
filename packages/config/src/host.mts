@@ -77,11 +77,11 @@ export function parseHost(text: string | null): HostConfig {
 }
 export const HOST_DEFAULTS: HostConfig = parseHost(null);
 
-export const hostFile = (env: Env = process.env) => join(stateFolder(env as NodeJS.ProcessEnv), 'watcher', 'host.json');
+export const hostFile = (env: Env = process.env) => join(stateFolder(env), 'watcher', 'host.json');
 
 // The host keys as config show gives them: each with its value and the layer that set it, or the reason the watcher refuses the file,
 // with which no worker starts.
-type HostShown = { file: string; settings: Record<string, { value: unknown; layer: 'host' | 'default' }>; error: string | null };
+type HostShown = { file: string; settings: Record<string, { value: number | string | false; layer: 'host' | 'default' }>; error: string | null };
 export function hostShown(env: Env): HostShown {
   const file = hostFile(env);
   let text: string | null = null;
