@@ -40,6 +40,19 @@ test('cli: config set writes only what the loader accepts, and names the user co
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { maxWorkers: 2, watch: { cleanupTime: '04:30', owners: { acme: {} } } });
 });
 
+test('cli: config set names a file of the rules folder in the user and local scope, any other write keeps it, and a file elsewhere is refused with the folder', () => {
+  const { file, env, cli } = setup('{}\n');
+  const rules = join(dirname(file), 'rules'), org = join(rules, 'org.md'), site = join(rules, 'site.md');
+  const { set } = inRepository(env);
+  for (const done of [set('rules.extra', org), set('maxWorkers', '3'), cli('watch', 'add', 'acme'), set('--scope', 'local', 'rules.extra', site), set('--scope', 'local', 'merge', 'true')]) assert.equal(done.status, 0, done.stderr);
+  const written = { rules: { extra: org }, maxWorkers: 3, watch: { owners: { acme: {} } }, repos: { 'Acme/Site': { rules: { extra: site }, merge: true } } };
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), written);
+  const refused = set('rules.extra', join(dirname(file), 'org.md'));
+  assert.equal(refused.status, 1);
+  assert.ok(refused.stderr.includes(`${file}: rules.extra: must name a file in ${rules}\n`), refused.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), written);
+});
+
 test('cli: config changes made at the same moment all stay', async () => {
   const { file, env } = setup('{}\n');
   const set = (key: string, value: string) => once(spawn(process.execPath, [CLI, 'config', 'set', key, value], { env, stdio: 'ignore' }), 'close');

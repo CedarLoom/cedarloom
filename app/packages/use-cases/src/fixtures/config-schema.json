@@ -8640,7 +8640,7 @@
                 "extra": {
                   "type": "string",
                   "pattern": "^\\/",
-                  "description": "The absolute path of a rules file outside any clone: in the user config the organization's, added to each session; in a repos section that repository's local one, added to its sessions alone."
+                  "description": "The absolute path of a rules file in the folder rules of the CedarLoom config folder: in the user config the organization's, added to each session; in a repos section that repository's local one, added to its sessions alone."
                 }
               },
               "description": "The organization's or a repository's local rules."
@@ -10517,7 +10517,7 @@
         "extra": {
           "type": "string",
           "pattern": "^\\/",
-          "description": "The absolute path of a rules file outside any clone: in the user config the organization's, added to each session; in a repos section that repository's local one, added to its sessions alone."
+          "description": "The absolute path of a rules file in the folder rules of the CedarLoom config folder: in the user config the organization's, added to each session; in a repos section that repository's local one, added to its sessions alone."
         }
       },
       "description": "The organization's or a repository's local rules.",
