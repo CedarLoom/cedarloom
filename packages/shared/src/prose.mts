@@ -31,6 +31,34 @@ export const prose = (value: string) => uncommented(value)
   .replace(/https?:\/\/\S+?(?=[.,;:!?)\]]*(?:\s|$))/g, (url) => token('url', url));
 export const words = (value: string) => prose(value).split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
 
+// The #number references of a text that name no repository: a reader cannot tell which one a bare number points to. Not one: an HTML
+// entity (&#8212;), the text of a link ([#12](url)), whose URL names the repository, or an Azure work item (AB#12). It walks back from
+// each number, so the time stays linear on a text nobody checked.
+function bareNumbers(value: string): string[] {
+  const text = prose(value);
+  const found: string[] = [];
+  let last = 0;
+  for (const match of text.matchAll(/#(\d+)\b(?!\]\()/g)) {
+    if (text[match.index - 1] === '&') continue;
+    let start = match.index;
+    while (start > last && /[\w./-]/.test(text[start - 1] ?? '')) start--;
+    last = match.index + match[0].length;
+    const before = text.slice(start, match.index);
+    if (!/^[\w.-]+(?:\/[\w.-]+)+$/.test(before) && before !== 'AB') found.push(`${before}${match[0]}`);
+  }
+  return found;
+}
+// What a public text may not hold, each problem behind the place it is at: AI attribution, an em dash, an emoji, a bare issue number.
+export function publicProblems(where: string, value: string): string[] {
+  const plain = prose(value);
+  return [
+    ...(ATTRIBUTION.some((pattern) => pattern.test(value)) ? [`${where}: AI attribution`] : []),
+    ...(EM_DASH.test(plain) ? [`${where}: an em dash (use a comma, colon, parentheses or two sentences)`] : []),
+    ...(EMOJI.test(plain) || EMOTICON.test(plain) ? [`${where}: an emoji or emoticon`] : []),
+    ...bareNumbers(value).map((found) => `${where}: ${found} names no repository (write owner/repo#number or a URL)`),
+  ];
+}
+
 // The first words of a sentence, in quotes, as a problem names it.
 export const brief = (s: string) => `"${s.split(/\s+/).slice(0, 8).join(' ')}..."`;
 // A shown line of a server's or a program's text: no control or bidirectional characters that rewrite the terminal.

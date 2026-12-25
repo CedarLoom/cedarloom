@@ -15,7 +15,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs, stripVTControlCharacters } from 'node:util';
 import { executable, gitEnv, openNoFollow, repoFiles } from '../../../lib/git.mts';
-import { help, isMain } from '../../../lib/help.mts';
+import { help } from '@cedarloom/shared/help';
+import { isMain } from '../../../lib/main.mts';
 import { crossSpawn } from '../../../lib/start.mts';
 
 class BadInput extends Error {}

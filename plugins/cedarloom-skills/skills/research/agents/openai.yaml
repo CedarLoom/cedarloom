@@ -1,0 +1,5 @@
+interface:
+  display_name: "Research"
+  short_description: "Research a question with a source and confidence per claim"
+policy:
+  allow_implicit_invocation: false
