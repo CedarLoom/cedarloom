@@ -53,6 +53,25 @@ function readCapabilities(parsed: Record<string, unknown>, reads: readonly strin
   return { ...parsed, features: Object.keys(switches).filter((name) => switches[name] === true) };
 }
 
+const TRACKER_CLIS = ['gh', 'glab', 'tea', 'fj', 'az', 'acli'] as const;
+
+interface ModeResult {
+  readonly mode: 'standalone' | 'cedarloom';
+  readonly cedarloom: CedarLoomCapabilities | null;
+  readonly trackers: Record<(typeof TRACKER_CLIS)[number], string | null>;
+}
+
+// Whether CedarLoom is active and which standalone tracker CLIs are on PATH.
+export function detectMode(options: DetectOptions = {}): ModeResult {
+  const pathEnv = options.pathEnv ?? (options.env !== undefined ? (options.env['PATH'] ?? '') : process.env['PATH']);
+  const cedarloom = detectCedarLoom({ ...options, pathEnv });
+  return {
+    mode: cedarloom ? 'cedarloom' : 'standalone',
+    cedarloom,
+    trackers: Object.fromEntries(TRACKER_CLIS.map((name) => [name, executable(name, pathEnv) ?? null])) as ModeResult['trackers'],
+  };
+}
+
 // Locate the `cedarloom` executable in absolute directories of PATH.
 export function findCedarLoom(pathEnv: string | undefined = process.env['PATH']): string | undefined {
   return executable('cedarloom', pathEnv);
@@ -97,6 +116,13 @@ export function detectCedarLoom(options: DetectOptions = {}): CedarLoomCapabilit
     return null;
   }
   return readCapabilities(parsed, options.reads ?? []);
+}
+
+// The JSON object another `cedarloom` command prints, or null where it prints none.
+export function cedarLoomJson(args: readonly string[], options: DetectOptions = {}): Record<string, unknown> | null {
+  const bin = findCedarLoom(options.pathEnv ?? (options.env !== undefined ? options.env['PATH'] : process.env['PATH']));
+  const stdout = bin ? runCedarLoom(bin, args, options) : null;
+  return stdout === null ? null : parseObject(stdout);
 }
 
 // Whether detected capabilities report a given feature name.

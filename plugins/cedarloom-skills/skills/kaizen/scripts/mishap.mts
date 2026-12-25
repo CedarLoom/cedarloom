@@ -28,7 +28,8 @@ import { isAbsolute, join, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { detectCedarLoom, hasFeature } from '../../../lib/detect.mts';
 import { GIT, gitOptions, NO_FSMONITOR, openNoFollow } from '../../../lib/git.mts';
-import { help, isMain } from '../../../lib/help.mts';
+import { help } from '@cedarloom/shared/help';
+import { isMain } from '../../../lib/main.mts';
 
 const KINDS = ['failure', 'correction', 'rule blocked work', 'waste'] as const;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;

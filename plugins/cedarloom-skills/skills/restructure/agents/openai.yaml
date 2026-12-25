@@ -1,0 +1,5 @@
+interface:
+  display_name: "Restructure"
+  short_description: "Restructure a codebase to a layered target in issues and reviewable pull requests"
+policy:
+  allow_implicit_invocation: false
