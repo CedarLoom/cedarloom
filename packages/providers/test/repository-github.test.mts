@@ -215,7 +215,7 @@ test('github branchRules: maps each ruleset rule, counts the rules of a ruleset 
     signedCommits: true, linearHistory: true, mergeMethods: ['squash'], requiredChecks: ['ci', 'lint', 'sign'], upToDate: true, approvals: 5, codeOwners: true, lastPushApproval: true,
     resolvedThreads: true, requiredReviewers: [{ patterns: ['docs/**'], team: 9 }, { patterns: ['*.key'], team: 3 }], commitPattern: [{ operator: 'regex', pattern: '^(feat|fix)', negate: false }],
     branchPattern: [{ operator: 'starts_with', pattern: 'tmp/', negate: true }], pathLimits: { paths: ['secrets/**'], extensions: ['.exe'], maxPathLength: null, maxFileSize: 2097152 }, queue: { kind: 'queue', method: 'squash', groupSize: 5, timeoutMinutes: 60 },
-    noDeletion: true, noForcePush: true, bypassed: ['signing'], other: ['code_scanning'], unread: [], bound: [{ check: 'lint', app: 15368 }],
+    noDeletion: true, noForcePush: true, bypassed: ['signing'], bypassable: ['signedCommits', 'requiredChecks', 'approvals', 'requiredReviewers'], other: ['code_scanning'], unread: [], bound: [{ check: 'lint', app: 15368 }],
   });
 });
 
@@ -433,4 +433,17 @@ test('github project facts: a release, a default branch or a comparison GitHub f
   }
   assert.deepEqual(projectFacts(answer([]), ['o/r']), [facts()]);
   assert.notEqual(facts('file'), undefined);
+});
+
+test('github refs in a path: a branch name with # or % is encoded and its slashes stay, for a branch head and a compare', () => {
+  const paths: string[] = [];
+  const repo = github((args) => { paths.push(args[1]); return args[1].includes('matching-refs') ? JSON.stringify([{ ref: 'refs/heads/fix/#12-50%', object: { sha: 'abc' } }]) : 'null'; });
+  assert.equal(repo.branchHead('o/r', 'fix/#12-50%'), 'abc');
+  repo.compareStatus('o/r', 'fix/#12-50%', 'ada:fix/a#b', true);
+  repo.comparedFiles('o/r', 'a'.repeat(40), 'fix/#12-50%');
+  assert.deepEqual(paths, [
+    'repos/o/r/git/matching-refs/heads/fix/%2312-50%25',
+    'repos/o/r/compare/fix/%2312-50%25...ada%3Afix/a%23b?per_page=1',
+    `repos/o/r/compare/${'a'.repeat(40)}...fix/%2312-50%25`,
+  ]);
 });

@@ -564,6 +564,17 @@ test('plain provider: cleanup keeps a worktree that is not the job\'s own any mo
   assert.ok(existsSync(join(session, 'plain', away.id, 'job.json')));
 });
 
+test('plain provider: cleanup of a job whose worktree is gone makes git forget that worktree alone, not another whose folder is missing, and takes a locked or forgotten one', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'plain-forget-'))), clone = clonedRepo(root), git = gitAt(clone);
+  const [own, locked, other] = ['own', 'locked', 'other'].map((name) => join(root, name)) as [string, string, string];
+  for (const path of [own, locked, other]) git('worktree', 'add', '-q', '--detach', path, 'origin/HEAD');
+  git('worktree', 'lock', locked);
+  for (const path of [own, locked, other]) rmSync(path, { recursive: true });
+  // The second time git knows it no more.
+  for (const path of [own, own, locked]) dropWorktree(clone, path, false, false);
+  assert.deepEqual(git('worktree', 'list', '--porcelain').toString().split('\n').filter((l) => l.startsWith('worktree ')), [`worktree ${clone}`, `worktree ${locked}`, `worktree ${other}`]);
+});
+
 // A Claude Code session id, as Claude Code names one.
 const SESSION = '596beaa6-1d50-456c-aa11-aa29e85e6bcc';
 // A Claude Code fake that ends each turn without a result file, with a result object on session SESSION, or on a session id of
@@ -876,13 +887,13 @@ test('plain provider: worker environment: a project\'s settings env is pinned ov
 });
 
 test('plain provider: plugin allowlist: a Claude Code worker loads CedarLoom in settings and extension --plugins folders via --plugin-dir, every other plugin claude lists is off, Claude Code\'s own stay as set, and invalid or missing --plugins values are refused', async () => {
-  const at = withClaude([{ id: 'cedarloom@cedarloom' }, { id: 'cedarloom-skills@cedarloom-skills' }, { id: 'other@x' }, { id: 'core@builtin' }]);
+  const at = withClaude([{ id: 'cedarloom@cedarloom' }, { id: 'cedarloom-skills@cedarloom' }, { id: 'other@x' }, { id: 'core@builtin' }]);
   const pluginDir = join(at.root, 'ext-plugin');
   mkdirSync(pluginDir, { recursive: true });
   const realPlugin = realpathSync(pluginDir);
   const { enabledPlugins } = await at.settings('--plugins', JSON.stringify([pluginDir]));
   // CedarLoom's manifest names cedarloom-skills as a dependency.
-  assert.deepEqual(enabledPlugins, { 'cedarloom@cedarloom': true, 'cedarloom-skills@cedarloom-skills': true, 'other@x': false });
+  assert.deepEqual(enabledPlugins, { 'cedarloom@cedarloom': true, 'cedarloom-skills@cedarloom': true, 'other@x': false });
   const jobId = JSON.parse(at.start('--plugins', JSON.stringify([pluginDir])).stdout).job;
   const outputPath = join(at.env.XDG_STATE_HOME, 'cedarloom', 'session', 'plain', jobId, 'output.jsonl');
   for (let i = 0; i < 60 && !existsSync(outputPath); i++) await sleep(50);
@@ -908,9 +919,17 @@ test('plain provider: plugin allowlist: a Claude Code worker loads CedarLoom in 
   }
 });
 
+test('plain provider: the dependency the installed CedarLoom names stays on, whatever this version names', async () => {
+  const installPath = mkdtempSync(join(tmpdir(), 'installed-'));
+  mkdirSync(join(installPath, '.claude-plugin'));
+  writeFileSync(join(installPath, '.claude-plugin', 'plugin.json'), '{"dependencies":[{"name":"cedarloom-skills","marketplace":"elsewhere"}]}');
+  const { enabledPlugins } = await withClaude([{ id: 'cedarloom@cedarloom', installPath }, { id: 'cedarloom-skills@elsewhere' }]).settings();
+  assert.deepEqual(enabledPlugins, { 'cedarloom@cedarloom': true, 'cedarloom-skills@elsewhere': true });
+});
+
 test('plain provider: a start is refused where Claude Code would run the worker without CedarLoom', () => {
   const { env, repo, start } = withClaude([]);
-  const cases: [checked: string, why: RegExp][] = [[unmet('cedarloom@cedarloom'), /Dependency "cedarloom-skills@cedarloom-skills" is disabled/], ['[{"id":"cedarloom@cedarloom","enabled":false}]', /cedarloom@cedarloom is off/], ['[{"id":"other@x","enabled":true}]', /cedarloom@cedarloom is not installed/]];
+  const cases: [checked: string, why: RegExp][] = [[unmet('cedarloom@cedarloom'), /Dependency "cedarloom-skills@cedarloom" is disabled/], ['[{"id":"cedarloom@cedarloom","enabled":false}]', /cedarloom@cedarloom is off/], ['[{"id":"other@x","enabled":true}]', /cedarloom@cedarloom is not installed/]];
   for (const [checked, why] of cases) {
     env['FAKE_CHECKED'] = checked;
     const r = start();

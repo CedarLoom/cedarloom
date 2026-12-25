@@ -6,12 +6,12 @@ import {
   COST_UNITS,
   type CostSize,
   type CostUnit,
+  GuardRule,
   HistoryQuery,
   MeasureWindow,
   type Picks,
   TASK_FILTERS,
 } from '@cedarloom/core';
-import { AXES, type Axis } from './bench-measures.ts';
 import { INBOX_PICKS, type InboxPick } from './inbox-rows.ts';
 import { ORDER_NAMES, type Order, PERIOD_NAMES, type Period } from './task-measures.ts';
 
@@ -50,13 +50,32 @@ export const costSearch = (search: Record<string, unknown>): CostSearch => ({
   tab: oneOf(['usage', 'groups'] as const, search['tab']),
 });
 
-const SETTINGS_TABS = ['features', 'agents', 'config', 'extensions', 'display'] as const;
-/** The tab of Settings, none for All settings, and the key All settings and Features are searched for, `?key=watch.logDays`. */
-export type SettingsSearch = { tab?: (typeof SETTINGS_TABS)[number] | undefined; key?: string | undefined };
-export const settingsSearch = (search: Record<string, unknown>): SettingsSearch => ({
-  tab: oneOf(SETTINGS_TABS, search['tab']),
-  key: named(search['key']),
+/** The search and filters of the Guards tab, every rule where none is named, and the rule it has open. */
+export type GuardsSearch = {
+  search?: string | undefined;
+  provider?: string | undefined;
+  action?: GuardRule['action'] | undefined;
+  state?: GuardRule['state'] | undefined;
+  rule?: string | undefined;
+};
+const guardsSearch = (search: Record<string, unknown>): GuardsSearch => ({
+  search: named(search['search']),
+  provider: named(search['provider']),
+  action: oneOf(GuardRule.shape.action.options, search['action']),
+  state: oneOf(GuardRule.shape.state.options, search['state']),
+  rule: named(search['rule']),
 });
+
+const SETTINGS_TABS = ['features', 'agents', 'guards', 'config', 'extensions', 'display'] as const;
+/** The tab of Settings, none for All settings, the key All settings and Features are searched for, `?key=watch.logDays`, and what Guards shows, which leaves the address with its tab. */
+export type SettingsSearch = GuardsSearch & {
+  tab?: (typeof SETTINGS_TABS)[number] | undefined;
+  key?: string | undefined;
+};
+export const settingsSearch = (search: Record<string, unknown>): SettingsSearch => {
+  const tab = oneOf(SETTINGS_TABS, search['tab']);
+  return { tab, key: named(search['key']), ...(tab === 'guards' && guardsSearch(search)) };
+};
 
 /** The group the Inbox shows alone, `?group=merge`; none shows every group. */
 export type InboxSearch = { group?: InboxPick | undefined };
@@ -110,12 +129,35 @@ export const choicesSearch = (search: Record<string, unknown>): ChoicesSearch =>
   level: oneOf(ChoiceLevel.options, search['level']),
 });
 
-/** The suite of Bench and the axes of its chart. */
-export type BenchSearch = { suite?: string | undefined; x?: Axis | undefined; y?: Axis | undefined };
+/** The measures the chart of a bench run can set the score against. */
+export const BENCH_AXES = ['usdPerSolved', 'tokensPerSolved', 'time'] as const;
+export type BenchAxis = (typeof BENCH_AXES)[number];
+
+/** A bench run's tab but the first, the axis of its chart, and the task and setup whose tries it lists. */
+export type BenchRunSearch = {
+  tab?: 'tries' | 'setup' | undefined;
+  x?: BenchAxis | undefined;
+  task?: string | undefined;
+  setup?: string | undefined;
+};
+export const benchRunSearch = (search: Record<string, unknown>): BenchRunSearch => ({
+  tab: oneOf(['tries', 'setup'] as const, search['tab']),
+  x: oneOf(BENCH_AXES, search['x']),
+  task: named(search['task']),
+  setup: named(search['setup']),
+});
+
+/** The run that the comparison on the Bench page starts with. */
+export type BenchSearch = { with?: string | undefined };
 export const benchSearch = (search: Record<string, unknown>): BenchSearch => ({
-  suite: named(search['suite']),
-  x: oneOf(AXES, search['x']),
-  y: oneOf(AXES, search['y']),
+  // The router writes a run's id in quotes, as its digits are more than a number holds; a typed one without them does not read.
+  with: typeof search['with'] === 'string' && /^\d{17}$/.test(search['with']) ? search['with'] : undefined,
+});
+
+/** A bench try's tab but the first. */
+export type BenchTrySearch = { tab?: 'findings' | 'changes' | 'measures' | 'log' | undefined };
+export const benchTrySearch = (search: Record<string, unknown>): BenchTrySearch => ({
+  tab: oneOf(['findings', 'changes', 'measures', 'log'] as const, search['tab']),
 });
 
 /** The window of History and the actor and kind it keeps, every one where none is named. */

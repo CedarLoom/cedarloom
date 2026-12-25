@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { withLock } from '@cedarloom/shared/lock';
+import { storedRisks } from '@cedarloom/shared/ranks';
 import {
   assertContainedDir,
   DEFAULT_LOCK_WAIT_MS,
@@ -74,7 +75,7 @@ export function readJournal(runId: string, opts: Pick<JournalOptions, 'env'> = {
       }
       throw new Error(`${file}:${lineNum}: invalid JSON (${(e as Error).message})`);
     }
-    const ev = validateJournalEvent(parsed);
+    const ev = validateJournalEvent(storedRisks(parsed));
     state = applyEvent(state, ev);
     events.push(ev);
     if (terminated) {

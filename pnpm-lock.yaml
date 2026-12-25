@@ -63,6 +63,9 @@ catalogs:
     ajv-formats:
       specifier: 3.0.1
       version: 3.0.1
+    cross-spawn:
+      specifier: 8.0.0
+      version: 8.0.0
     diff:
       specifier: 9.0.0
       version: 9.0.0
@@ -187,9 +190,6 @@ importers:
         specifier: 2.9.1
         version: 2.9.1
     devDependencies:
-      '@cedarloom/skills':
-        specifier: 0.10.0
-        version: 0.10.0
       '@dietrichgebert/ponytail':
         specifier: 5.4.0
         version: 5.4.0
@@ -455,6 +455,12 @@ importers:
 
   packages/watcher: {}
 
+  plugins/cedarloom-skills:
+    dependencies:
+      cross-spawn:
+        specifier: 'catalog:'
+        version: 8.0.0
+
 packages:
 
   '@axe-core/playwright@4.14.1':
@@ -593,10 +599,6 @@ packages:
 
   '@cedarloom/brand@1.0.0':
     resolution: {integrity: sha512-z7bVC5ZAnyBaSX+09h48t43jALMjHK8JpVhM/POSJieSErC0oGGHG+rpOYAbhTvIkojyCzJJwNnno+cjGQi5/Q==}
-
-  '@cedarloom/skills@0.10.0':
-    resolution: {integrity: sha512-KMAReeiUvPsJSLyab9pr1nkzfGm/vr9diIsjNdum5wR7ofCLuHChp1NwlSXKJ+n5IWi8aLr3DRvFMwgy5QyK4w==}
-    engines: {node: '>=22.18.0 <23 || >=24.3.0'}
 
   '@dagrejs/dagre@3.1.5':
     resolution: {integrity: sha512-KPbJ8C3/hnevW2itK2B9+xXd8lL6Z6zYqQiMWQ1syhSPSpjP//JOAGPz+jK2aJpfdc6JFAF8gAXIZEohacVJrw==}
@@ -1610,6 +1612,10 @@ packages:
     resolution: {integrity: sha512-SL0cVuEdETEp7pN0FuZb01toc3vnODEfVUCooxG1SJN0yIirh7JMb9X9bvfCFf0vzzbT68RdbKDHYTiWy7a7iw==}
     engines: {node: '>=22'}
 
+  cross-spawn@8.0.0:
+    resolution: {integrity: sha512-2/KkEzBTPqb9q9+cS43hbAmkAeD9WDSNAwXbwJz4bRbntJnMpFamzCCDfhzgGIp8HnZ8dkSmhPpcHGWTGlqd3g==}
+    engines: {node: '>=22.13.0'}
+
   csstype@3.2.4:
     resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
 
@@ -2059,6 +2065,10 @@ packages:
       '@clack/prompts':
         optional: true
 
+  path-key@4.0.0:
+    resolution: {integrity: sha512-haREypq7xkM7ErfgIyA0z+Bj4AGKlMSdlQE2jvJo6huWD1EdkKYV+G/T4nq0YEF2vgTT8kqMFKo1uHn950r4SQ==}
+    engines: {node: '>=12'}
+
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
 
@@ -2218,6 +2228,14 @@ packages:
 
   set-cookie-parser@3.2.2:
     resolution: {integrity: sha512-df017qMeYuXo4emL09nlyMpi2i2MtEIKS/6jtXH3vmjFgIRsOi852/5RmhJ4EkvN3ZF8jXadM/EkTPXgc8yPIw==}
+
+  shebang-command@2.0.0:
+    resolution: {integrity: sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==}
+    engines: {node: '>=8'}
+
+  shebang-regex@3.0.0:
+    resolution: {integrity: sha512-7++dFhtcx3353uBaq8DDR4NuxBetBzC7ZQOhmTQInHEd6bSrXdiEyzCvG07Z44UYdLShWUyXt5M/yhz8ekcb1A==}
+    engines: {node: '>=8'}
 
   smol-toml@1.9.1:
     resolution: {integrity: sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ==}
@@ -2557,8 +2575,6 @@ snapshots:
     optional: true
 
   '@cedarloom/brand@1.0.0': {}
-
-  '@cedarloom/skills@0.10.0': {}
 
   '@dagrejs/dagre@3.1.5':
     dependencies:
@@ -3317,6 +3333,11 @@ snapshots:
 
   cookie@2.0.2: {}
 
+  cross-spawn@8.0.0:
+    dependencies:
+      path-key: 4.0.0
+      shebang-command: 2.0.0
+
   csstype@3.2.4: {}
 
   d3-color@3.1.1: {}
@@ -3781,6 +3802,8 @@ snapshots:
     dependencies:
       '@standard-schema/spec': 1.1.0
 
+  path-key@4.0.0: {}
+
   picocolors@1.1.1: {}
 
   picomatch@4.0.7: {}
@@ -3929,6 +3952,12 @@ snapshots:
   seroval@1.8.5: {}
 
   set-cookie-parser@3.2.2: {}
+
+  shebang-command@2.0.0:
+    dependencies:
+      shebang-regex: 3.0.0
+
+  shebang-regex@3.0.0: {}
 
   smol-toml@1.9.1: {}
 

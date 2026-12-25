@@ -1,4 +1,3 @@
-export { benchRuns, stateOf as benchRunState } from './bench-runs.ts';
 export {
   agentSetup,
   attentionThresholds,
@@ -6,18 +5,29 @@ export {
   type ConfigRead,
   featureStates,
   featureSwitch,
+  type KeptSchema,
   settingSet,
   settingOverrides,
   settingsRead,
 } from './settings.ts';
 export {
   benchAdd,
+  benchAgain,
   benchCandidate,
+  benchCompare,
+  benchExport,
   benchPlan,
-  benchPromote,
-  benchPromoteApply,
+  benchRescore,
+  benchRunList,
+  benchShow,
+  benchShowTry,
   benchStart,
+  benchStop,
+  benchSuggested,
   benchSuites,
+  benchToday,
+  benchUse,
+  benchUseApply,
 } from './bench.ts';
 export {
   anonymousReport,
@@ -102,8 +112,8 @@ export {
   spawnIn,
   type Start,
   startIn,
-  alive,
 } from './command-runner.ts';
+export { guardList, guardTest } from './guard.ts';
 export { historyEntries, historyRevert } from './history.ts';
 export { extensionRuns } from './extension-run.ts';
 export { kaizenRuns } from './kaizen-run.ts';

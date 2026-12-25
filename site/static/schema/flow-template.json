@@ -32,8 +32,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "routine": { "$ref": "#/$defs/partialGate" },
-        "elevated": { "$ref": "#/$defs/partialGate" },
+        "low": { "$ref": "#/$defs/partialGate" },
+        "medium": { "$ref": "#/$defs/partialGate" },
+        "high": { "$ref": "#/$defs/partialGate" },
         "critical": { "$ref": "#/$defs/partialGate" }
       }
     },
@@ -81,7 +82,7 @@
         "review-prep",
         "backlog-fetch",
         "backlog-propose",
-        "triage", "write-ticket", "proposals-list"
+        "mishap-data", "triage", "write-ticket", "proposals-list"
       ]
     },
     "partialGate": {

@@ -8,15 +8,15 @@ import { type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
 
 // What each rule says, by its id (packages/guard/src/texts.mts).
 export const TEXTS: RuleTexts<'azure'> = {
-  'azure-merge': { ...SHARED.merge, match: 'A pull request completed or set to complete by itself' },
-  'azure-release': { ...SHARED.release, match: 'az pipelines release create, artifacts universal publish, and the release, packaging and approval routes' },
-  'azure-dispatch': { ...SHARED.dispatch, match: 'az pipelines run and build queue, and the routes that start a run' },
-  'azure-admin': { description: 'an Azure DevOps admin operation', reason: SHARED.ownerDoes, match: 'Changes of projects, repositories, policies, permissions, service connections, variables and other settings' },
-  'azure-token': { description: 'a command that prints or changes an Azure or Azure DevOps token or sign-in', reason: SHARED.ownerDoes, match: 'az login, logout, account get-access-token, set and clear, devops login and logout, and the token routes' },
-  'azure-removal': { description: "a removal of an Azure DevOps work item without the owner's consent (a delete or the state Removed)", reason: 'Ask the owner: they do it on Azure DevOps, or the owner sets actions.removals to notify or allow in the user config.', match: 'A delete of a work item, and the state Removed' },
-  'azure-body': { description: 'an Azure DevOps work item description edit that may drop Done when items', reason: 'Ask the owner: they edit it on Azure DevOps, or the owner sets actions.removals to notify or allow in the user config.', match: "A write of a work item's description" },
-  'azure-owner-label': { ...SHARED.ownerLabel, match: "A tag or label change that names an owner's label, may name one, or may take a risk label away" },
-  'azure-unread': { description: 'an Azure DevOps value or request body the guard cannot read (a file, stdin or a word the shell fills in)', reason: 'Give the values literally, without @file, $ or a backtick.', match: 'A value or a request body of a work item the guard cannot read' },
+  'azure-merge': { ...SHARED.merge, match: 'A pull request completed or set to complete by itself', examples: { refused: ['az repos pr update --id 5 --status completed'], passes: ['az repos pr update --id 5 --status abandoned'] } },
+  'azure-release': { ...SHARED.release, match: 'az pipelines release create, artifacts universal publish, and the release, packaging and approval routes', examples: { refused: ['az pipelines release create --definition-name r'], passes: ['az pipelines release list'] } },
+  'azure-dispatch': { ...SHARED.dispatch, match: 'az pipelines run and build queue, and the routes that start a run', examples: { refused: ['az pipelines run --name ci'], passes: ['az pipelines runs list'] } },
+  'azure-admin': { description: 'an Azure DevOps admin operation', reason: SHARED.ownerDoes, match: 'Changes of projects, repositories, policies, permissions, service connections, variables and other settings', examples: { refused: ['az repos delete --id r'], passes: ['az repos list'] } },
+  'azure-token': { description: 'a command that prints or changes an Azure or Azure DevOps token or sign-in', reason: SHARED.ownerDoes, match: 'az login, logout, account get-access-token, set and clear, devops login and logout, and the token routes', examples: { refused: ['az account get-access-token'], passes: ['az account show'] } },
+  'azure-removal': { description: "a removal of an Azure DevOps work item without the owner's consent (a delete or the state Removed)", reason: 'Ask the owner: they do it on Azure DevOps, or the owner sets actions.removals to notify or allow in the user config.', match: 'A delete of a work item, and the state Removed', examples: { refused: ['az boards work-item delete --id 3'], passes: ['az boards work-item update --id 3 --state Closed'] } },
+  'azure-body': { description: 'an Azure DevOps work item description edit that may drop Done when items', reason: 'Ask the owner: they edit it on Azure DevOps, or the owner sets actions.removals to notify or allow in the user config.', match: "A write of a work item's description", examples: { refused: ['az boards work-item update --id 3 --description "New text"'], passes: ['az boards work-item update --id 3 --title "New title"'] } },
+  'azure-owner-label': { ...SHARED.ownerLabel, match: "A tag or label change that names an owner's label, may name one, or may take a risk label away", examples: { refused: ['az boards work-item create --type Bug --title x --fields "System.Tags=cl:uncapped"'], passes: ['az boards work-item create --type Bug --title x --fields "System.Tags=bug"'] } },
+  'azure-unread': { description: 'an Azure DevOps value or request body the guard cannot read (a file, stdin or a word the shell fills in)', reason: 'Give the values literally, without @file, $ or a backtick.', match: 'A value or a request body of a work item the guard cannot read', examples: { refused: ['az boards work-item update --id 3 --state "$STATE"'], passes: ['az boards work-item update --id 3 --state Active'] } },
 };
 
 // The patterns of each rule: az commands as the azure-devops extension's commands.py and az core name them, and routes from _apis on. Every
@@ -103,12 +103,12 @@ const fieldName = (name: string) => name.trim().toLowerCase().replace(/^\/?field
 // The rule of work item fields set (name and value) on an existing work item (update) or a new one, or null.
 function fieldsCategory(fields: { name: string; value: string }[], update: boolean, allow: boolean) {
   const named = (name: string) => fields.filter((f) => fieldName(f.name) === name).map((f) => f.value);
-  if (fields.some((f) => unread(f.name)) || named('state').some(unread)) return 'azure-unread';
+  if ((fields.some((f) => unread(f.name)) || named('state').some(unread)) && held('azure-unread')) return 'azure-unread';
   // Tags set on an existing work item replace its tags, which may drop a risk label.
-  if (tagsRefused(named('tags')) || (update && named('tags').length)) return 'azure-owner-label';
+  if ((tagsRefused(named('tags')) || (update && named('tags').length)) && held('azure-owner-label')) return 'azure-owner-label';
   if (allow) return null;
-  if (update && named('state').some((v) => v.trim().toLowerCase() === 'removed')) return 'azure-removal';
-  return update && fields.some((f) => fieldName(f.name) === 'description') ? 'azure-body' : null;
+  if (update && named('state').some((v) => v.trim().toLowerCase() === 'removed') && held('azure-removal')) return 'azure-removal';
+  return update && fields.some((f) => fieldName(f.name) === 'description') && held('azure-body') ? 'azure-body' : null;
 }
 
 // The operations of a JSON patch body ({op, path, value}), also nested in a $batch request's bodies.
@@ -135,19 +135,19 @@ export function azureApiCategory({ method, endpoint, fields, input, own }: ApiRe
   const [area = '', resource = ''] = parts;
   const route = pathOf(['_apis', ...parts]);
   const matches = (id: keyof typeof PATTERNS) => routeIn(PATTERNS[id], method, route);
-  if (matches('azure-token')) return 'azure-token';
+  if (matches('azure-token') && held('azure-token')) return 'azure-token';
   if (method === 'GET' || method === 'HEAD') return null;
   const values = fields.map((f) => ({ key: f.slice(0, Math.max(0, f.indexOf('='))).toLowerCase(), value: f.slice(f.indexOf('=') + 1) }));
   const named = (key: string) => values.filter((f) => f.key === key).map((f) => f.value);
   const repository = area === 'git' && resource === 'repositories';
   if (repository && parts[3] === 'pullrequests' && parts.length <= 5) {
-    if (input || named('status').some((s) => !OPEN_STATUSES.has(s.toLowerCase())) || named('autocompletesetby').length || named('completionoptions').length) return 'azure-merge';
-    if (tagsRefused(named('labels'))) return 'azure-owner-label';
+    if ((input || named('status').some((s) => !OPEN_STATUSES.has(s.toLowerCase())) || named('autocompletesetby').length || named('completionoptions').length) && held('azure-merge')) return 'azure-merge';
+    if ((input || tagsRefused(named('labels'))) && held('azure-owner-label')) return 'azure-owner-label';
   }
-  if (repository && parts[3] === 'pullrequests' && parts[5] === 'labels' && (input || tagsRefused(named('name')))) return 'azure-owner-label';
+  if (repository && parts[3] === 'pullrequests' && parts[5] === 'labels' && (input || tagsRefused(named('name'))) && held('azure-owner-label')) return 'azure-owner-label';
   // A risk label taken off a pull request, by id or name.
-  if (repository && parts[3] === 'pullrequests' && parts[5] === 'labels' && method === 'DELETE' && namedRisk(endpoint, parts[6])) return 'azure-owner-label';
-  if (area === 'wit' && ['workitems', 'recyclebin'].includes(resource) && method === 'DELETE') return allow ? null : 'azure-removal';
+  if (repository && parts[3] === 'pullrequests' && parts[5] === 'labels' && method === 'DELETE' && namedRisk(endpoint, parts[6]) && held('azure-owner-label')) return 'azure-owner-label';
+  if (area === 'wit' && ['workitems', 'recyclebin'].includes(resource) && method === 'DELETE') return !allow && held('azure-removal') ? 'azure-removal' : null;
   if (area === 'wit' && (resource === 'workitems' || resource === '$batch')) {
     let body: unknown;
     try {
@@ -155,17 +155,17 @@ export function azureApiCategory({ method, endpoint, fields, input, own }: ApiRe
     } catch {
       body = undefined;
     }
-    if (body === undefined) return 'azure-unread';
+    if (body === undefined && held('azure-unread')) return 'azure-unread';
     // A path part holding $ names the type of a new work item (workitems/$Bug), which a POST creates; a PATCH there updates the work
     // item the shell fills in.
     return fieldsCategory(patches(body), resource === '$batch' || !(parts[2] ?? '').startsWith('$') || method === 'PATCH', allow);
   }
-  if (area === 'wit' && resource === 'tags' && tagsRefused(named('name'))) return 'azure-owner-label';
+  if (area === 'wit' && resource === 'tags' && tagsRefused(named('name')) && held('azure-owner-label')) return 'azure-owner-label';
   // A risk tag deleted or renamed leaves every work item that carries it.
-  if (area === 'wit' && resource === 'tags' && (method === 'DELETE' || input || named('name').length) && namedRisk(endpoint, parts[2])) return 'azure-owner-label';
+  if (area === 'wit' && resource === 'tags' && (method === 'DELETE' || input || named('name').length) && namedRisk(endpoint, parts[2]) && held('azure-owner-label')) return 'azure-owner-label';
   if (matches('azure-release') && held('azure-release')) return 'azure-release';
   if (matches('azure-dispatch') && held('azure-dispatch')) return 'azure-dispatch';
-  return matches('azure-admin') ? 'azure-admin' : null;
+  return matches('azure-admin') && held('azure-admin') ? 'azure-admin' : null;
 }
 
 // The endpoint of a request to a path as written and its query string where it is Azure DevOps' API, else null: the path from its
@@ -187,19 +187,19 @@ function invokeCategory(rest: string[], allow: boolean) {
   const area = value('area');
   const resource = value('resource');
   const method = value('http-method', 'get').toUpperCase();
-  if (INVOKE_TOKEN.has(area)) return 'azure-token';
+  if (INVOKE_TOKEN.has(area) && held('azure-token')) return 'azure-token';
   if (method === 'GET' || method === 'HEAD') return null;
-  if (area === 'wit' && ['workitems', 'recyclebin'].includes(resource) && method === 'DELETE') return allow ? null : 'azure-removal';
-  if (area === 'wit' && ['workitems', '$batch', 'workitemsbatchupdate'].includes(resource)) return 'azure-unread';
+  if (area === 'wit' && ['workitems', 'recyclebin'].includes(resource) && method === 'DELETE') return !allow && held('azure-removal') ? 'azure-removal' : null;
+  if (area === 'wit' && ['workitems', '$batch', 'workitemsbatchupdate'].includes(resource) && held('azure-unread')) return 'azure-unread';
   // A pull request update may complete it or set auto-complete, and a label write may name an owner's label; other pull request
   // resources (threads, statuses, reviewers) pass, as their REST requests do.
-  if (area === 'git' && resource === 'pullrequests') return 'azure-merge';
+  if (area === 'git' && resource === 'pullrequests' && held('azure-merge')) return 'azure-merge';
   // A tag write names its tag in route parameters, which may name a risk tag.
-  if ((area === 'git' && resource === 'pullrequestlabels') || (area === 'wit' && resource === 'tags')) return 'azure-owner-label';
+  if (((area === 'git' && ['pullrequests', 'pullrequestlabels'].includes(resource)) || (area === 'wit' && resource === 'tags')) && held('azure-owner-label')) return 'azure-owner-label';
   if ((['release', 'packaging'].includes(area) || (area === 'pipelines' && resource === 'approvals')) && held('azure-release')) return 'azure-release';
   if (((area === 'pipelines' && resource === 'runs') || (area === 'build' && resource === 'builds' && method === 'POST')) && held('azure-dispatch')) return 'azure-dispatch';
   // A ref update with PATCH locks or unlocks a branch; POST creates and deletes branches, as git push does.
-  return INVOKE_ADMIN.has(area) || (area === 'git' && (resource === 'repositories' || (resource === 'refs' && method === 'PATCH'))) ? 'azure-admin' : null;
+  return (INVOKE_ADMIN.has(area) || (area === 'git' && (resource === 'repositories' || (resource === 'refs' && method === 'PATCH')))) && held('azure-admin') ? 'azure-admin' : null;
 }
 
 // The rule of one reading of an az call, or null. -h and --help print help in every az command.
@@ -211,10 +211,10 @@ function azJudge({ words, help, rest }: ReturnType<typeof positionals>, _command
   if (at('devops invoke')) return invokeCategory(rest, allow);
   const pr = (sub: string) => at(`repos pr ${sub}`);
   const values = (long: string, short = '') => azOption(rest, long, short).flat();
-  if ((pr('create') || pr('update')) && (set(azOption(rest, 'auto-complete')) || set(azOption(rest, 'bypass-policy')))) return 'azure-merge';
-  if (pr('update') && values('status').some((s) => !OPEN_STATUSES.has(s.toLowerCase()))) return 'azure-merge';
-  if (pr('create') && tagsRefused(values('labels').flatMap((v) => v.split(/\s+/)))) return 'azure-owner-label';
-  if (at('boards work-item delete')) return allow ? null : 'azure-removal';
+  if ((pr('create') || pr('update')) && (set(azOption(rest, 'auto-complete')) || set(azOption(rest, 'bypass-policy'))) && held('azure-merge')) return 'azure-merge';
+  if (pr('update') && values('status').some((s) => !OPEN_STATUSES.has(s.toLowerCase())) && held('azure-merge')) return 'azure-merge';
+  if (pr('create') && tagsRefused(values('labels').flatMap((v) => v.split(/\s+/))) && held('azure-owner-label')) return 'azure-owner-label';
+  if (at('boards work-item delete')) return !allow && held('azure-removal') ? 'azure-removal' : null;
   const update = at('boards work-item update');
   if (update || at('boards work-item create')) {
     const fields = values('fields', 'f').map((f) => ({ name: f.includes('=') ? f.slice(0, f.indexOf('=')) : f, value: f.slice(f.indexOf('=') + 1) }));

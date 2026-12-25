@@ -196,10 +196,14 @@ function codexAgent({ name, description, body, role }, models) {
   return `${lines.join('\n')}\n`;
 }
 
-// Each agent as an Antigravity subagent, on its role's first Antigravity candidate where the defaults name one, else the agent default.
-function antigravityAgent({ name, description, tools, body, role }, models) {
+// The model tiers an Antigravity agent file may name (https://antigravity.google/docs/build-plugins, Subagents). Antigravity skips an agent
+// whose file names a model.
+export const ANTIGRAVITY_TIERS = ['inherit', 'flash_lite', 'flash', 'pro'];
+const TIER_OF = { frontier: 'pro', standard: 'flash', fast: 'flash_lite' };
+// Each agent as an Antigravity subagent, on the tier of its role's first grade in the defaults, else on the model of the session that starts it.
+function antigravityAgent({ name, description, tools, body, role }, { models }) {
   const mapped = [...new Set(tools.flatMap((t) => HOSTS.antigravity.agents.tools[t] ?? []))];
-  const tier = firstOn(models, role, 'antigravity')?.model ?? 'inherit';
+  const tier = TIER_OF[[models[role]].flat().find((e) => typeof e === 'string')] ?? 'inherit';
   return `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\ntools: [${mapped.join(', ')}]\nmodel: ${tier}\nmainAgent: false\nsubagent: true\n---\n\n${body}`;
 }
 
@@ -226,7 +230,6 @@ function copilotAgent({ name, description, tools, body, role }, models) {
 export function files() {
   const models = readJson(join(root, 'packages/config/src/models.json'));
   const manifest = readJson(join(plugin, '.claude-plugin/plugin.json'));
-  const skills = readJson(join(plugin, 'skills-version.json'));
   const list = agents();
   const written = (agent, write) => list.map((a) => [HOSTS[agent].agents.file(a.name), write(a, models)]);
   // The manifest's agents replace Claude Code's default agents/ scan, which now holds the Antigravity agents.
@@ -240,7 +243,7 @@ export function files() {
     ['.antigravity-plugin/plugin.json', json({ name: manifest.name, displayName: manifest.displayName, version: manifest.version, description: described(manifest, 'antigravity') })],
     ['hooks.json', json(antigravityHooks())],
     ...written('antigravity', antigravityAgent),
-    ['package.json', json({ name: manifest.name, version: manifest.version, description: described(manifest, 'opencode'), private: true, exports: { '.': './hooks/opencode.mts' }, dependencies: { [skills.package]: skills.version } })],
+    ['package.json', json({ name: manifest.name, version: manifest.version, description: described(manifest, 'opencode'), private: true, exports: { '.': './hooks/opencode.mts' } })],
     ['opencode/plugin.json', json(opencodePlugin())],
     ...written('opencode', opencodeAgent),
     ['plugin.json', json({ name: manifest.name, description: described(manifest, 'copilot'), version: manifest.version, author: manifest.author, license: manifest.license, agents: './copilot/agents/', skills: './skills/', hooks: './copilot/hooks.json' })],
@@ -271,42 +274,6 @@ function writeFiles() {
   }
 }
 
-// Parity errors between plugins/cedarloom/skills-version.json and every manifest/CLI pin that mirrors it.
-export function skillsVersionIssues(repoRoot = root) {
-  const issues = [];
-  const p = (rel) => join(repoRoot, rel);
-  const skills = readJson(p('plugins/cedarloom/skills-version.json'));
-  for (const field of ['package', 'version', 'constraint', 'repo', 'marketplace', 'bundle']) {
-    if (typeof skills[field] !== 'string' || !skills[field]) issues.push(`plugins/cedarloom/skills-version.json: missing string field ${field}`);
-  }
-  const manifest = readJson(p('plugins/cedarloom/.claude-plugin/plugin.json'));
-  const dep = (manifest.dependencies ?? []).find((d) => d.name === skills.bundle && d.marketplace === skills.marketplace);
-  if (!dep || dep.version !== skills.constraint) {
-    issues.push(`plugins/cedarloom/.claude-plugin/plugin.json: dependencies must include { name: ${JSON.stringify(skills.bundle)}, marketplace: ${JSON.stringify(skills.marketplace)}, version: ${JSON.stringify(skills.constraint)} }`);
-  }
-  const pluginPkg = readJson(p('plugins/cedarloom/package.json'));
-  if (pluginPkg.dependencies?.[skills.package] !== skills.version) {
-    issues.push(`plugins/cedarloom/package.json: dependencies[${JSON.stringify(skills.package)}] must be ${JSON.stringify(skills.version)}`);
-  }
-  const rootPkg = readJson(p('package.json'));
-  if (rootPkg.devDependencies?.[skills.package] !== skills.version) {
-    issues.push(`package.json: devDependencies[${JSON.stringify(skills.package)}] must be ${JSON.stringify(skills.version)}`);
-  }
-  const cli = readFileSync(p('cli/src/plugin.mts'), 'utf8');
-  for (const [name, expected] of [
-    ['SKILLS_REPO', skills.repo],
-    ['SKILLS_MARKETPLACE', skills.marketplace],
-    ['SKILLS_BUNDLE', skills.bundle],
-    ['SKILLS_VERSION_DEFAULT', skills.version],
-  ]) {
-    const match = new RegExp(`\\b${name}\\s*=\\s*'([^']+)'`).exec(cli);
-    if (!match || match[1] !== expected) {
-      issues.push(`cli/src/plugin.mts: ${name} must be ${JSON.stringify(expected)}`);
-    }
-  }
-  return issues;
-}
-
 if (isMain(import.meta.url)) {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { check: { type: 'boolean' } } });
   if (positionals.length) throw new Error('usage: node .github/scripts/agent-files.mjs [--check]');
@@ -333,10 +300,6 @@ if (isMain(import.meta.url)) {
     const tracked = execFileSync('git', ['-C', root, 'ls-files', '-ci', '--exclude-standard', '--', 'plugins/cedarloom'], { encoding: 'utf8' }).split('\n').filter(Boolean);
     for (const path of tracked) {
       console.log(`::error::${path} is a host file agent-files.mjs writes; git holds none: git rm --cached ${path}`);
-      stale = true;
-    }
-    for (const issue of skillsVersionIssues()) {
-      console.log(`::error::${issue}`);
       stale = true;
     }
   }

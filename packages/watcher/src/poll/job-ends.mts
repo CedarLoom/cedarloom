@@ -1,44 +1,31 @@
-// The end of a scheduled run and of a pull request's worker: out of time, with a question, or done.
-import { levelAt } from '@cedarloom/config/config';
+// The end of a pull request's worker: out of time, with a question, or done.
+import { answerAt, levelAt, levelFor } from '@cedarloom/config/config';
 import type { Status } from '@cedarloom/contracts/session';
-import { askOf, comment, dropLabel, type Job, labelsOf, log, message, noTried, ownerLabel, repoConfig, repositoryOf, writeJobs } from '../common.mts';
-import { defaulted } from '../ends.mts';
+import { answersOf, comment, dropLabel, labelsOf, log, noTried, ownerLabel, repoConfig, repositoryOf } from '../common.mts';
+import { defaulted, recordAsk, recordQuestion } from '../ends.mts';
 import { defaultComment, NO_TRY, OUT_OF_TIME, questionComment, QUICK_MINUTES, TOOK } from '../merge/comments.mts';
-import { endAnalysis } from '../runs.mts';
 import { ended, limitOf, provider } from '../starts.mts';
-import { capDefault, withoutBots, workerEnd } from '../watch.mts';
-import { crashed, type JobsPoll, outcomeOf, type PullJob, takeLanded, whatOf } from './jobs.mts';
+import { capDefault, hasRed, withoutBots, workerEnd } from '../watch.mts';
+import { crashed, type JobsPoll, outcomeOf, type PullJob, takeLanded } from './jobs.mts';
 
-// Ends a scheduled run.
-export function endSchedule({ cfg, memory, jobs }: JobsPoll, job: Job, s: Status) {
-  const what = whatOf(job);
-  // Nobody answers a scheduled run: one that waits is stopped. Handled before the plan, so a run never files twice.
-  if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${job.schedule} run ${job.job} not stopped: ${message(e)}`, 'warn'); } }
-  const end = s.status === 'needs-you' ? { ...s, status: 'stopped' as const, reason: 'stopped by the watcher: nobody answers a scheduled run' } : s;
-  ended(job, s.status === 'done' && !job.stopped && !s.result?.question ? null : outcomeOf(job, end), end);
-  job.handled = true;
-  writeJobs(jobs);
-  // Only the analysis runs as a scheduled job; any other schedule's run (a maintain or backlog run an earlier version started) files nothing.
-  const filed = job.schedule === 'analyze' ? endAnalysis(job, s, cfg, memory) : 'nothing filed: this version runs no scheduled job but the analysis';
-  log(`${job.repo}: ${what} ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : job.outOfTime ? `, stopped after ${limitOf(job)}` : ''}: ${filed}`);
-}
 // Ends a pull request's worker that ran out of time: it waits for the owner, or by needsHuman goes on by the usual rules.
 export function endOutOfTime(job: PullJob, s: Status) {
   const raise = job.capped === undefined ? '' : ` To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.pr} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`, or for none add the label \`${labelsOf(job.repo).uncapped}\`.`;
-  // Looser than always, a capped worker's pull request with no red check takes the default: no needs-human, the usual rules. At never
-  // every worker out of time does, also with a red check and after answering trusted text.
-  const level = levelAt(askOf(job.repo, 'cappedStop'), job.role?.risk ?? 'routine');
-  const ask = level === 'never' || (job.capped !== undefined && !job.requested) ? level : 'always';
-  const viewed = ask === 'always' ? null : repositoryOf(job.repo).pullRequest(job.repo, job.pr);
+  // Where the cappedStop row does not ask, the pull request takes the default: no needs-human, the usual rules. A capped worker's is judged
+  // at its task's class; one with a red check (capDefault), any other worker's out of time and one after trusted text at critical.
+  const answers = answersOf(job.repo), capped = job.capped !== undefined && !job.requested;
+  const risk = capped ? job.role?.risk ?? 'medium' : 'critical';
+  const viewed = answerAt(answers, 'cappedStop', risk) === 'ask' ? null : repositoryOf(job.repo).pullRequest(job.repo, job.pr);
   const read = viewed && repositoryOf(job.repo).commitChecks(job.repo, viewed.headRefOid);
   const view = viewed && read && { labels: viewed.labels, checks: withoutBots(read, () => repoConfig(job.repo)?.cfg.reviewBots.logins ?? [], () => read).checks };
-  if (view && ask !== 'always' && capDefault(ask, view, labelsOf(job.repo).needsHuman)) {
+  // The level's name, for the record and the texts: never always where the default is taken.
+  const ask = levelAt(levelFor(answers, 'cappedStop'), risk);
+  if (view && ask !== 'always' && capDefault(answers, risk, view, labelsOf(job.repo).needsHuman)) {
     // cl:session goes first, as for a worker that ended, so held() lets the usual rules go on; a failed call keeps the job for the
     // next poll.
     dropLabel(job.repo, job.pr, 'pull request', labelsOf(job.repo).session);
-    // At never, a stop elevated takes too counts as the usage cap's default.
-    const pr = job.pr, kind = ask !== 'never' || (job.capped !== undefined && !job.requested && capDefault('elevated', view, labelsOf(job.repo).needsHuman)) ? 'usage cap' : 'out of time';
-    defaulted({ repo: job.repo, n: pr, kind, ask, reason: `its worker ran out of time (${limitOf(job)})`, ...(job.role ? { risk: job.role.risk } : {}) }, (allow) => allow ? '' : comment(job.repo, pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped. ${ask === 'never' ? `${TOOK} the usual rules instead of asking: it gets no \`${labelsOf(job.repo).needsHuman}\`, follow-ups go on within their caps, and it merges once green.` : `No check of its pull request is red, so by \`needsHuman\` ${ask} CedarLoom takes the default in place of asking you: it goes on by its usual rules and merges once green.`} To look first, add \`${labelsOf(job.repo).needsHuman}\`.${raise}`));
+    const pr = job.pr, kind = capped && !hasRed(view) ? 'usage cap' : 'out of time';
+    defaulted({ repo: job.repo, n: pr, kind, ask, reason: `its worker ran out of time (${limitOf(job)})`, ...(job.role ? { risk: job.role.risk } : {}) }, (allow) => allow ? '' : comment(job.repo, pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped. ${ask === 'never' ? `${TOOK} the usual rules: it gets no \`${labelsOf(job.repo).needsHuman}\`, follow-ups go on within their caps, and it merges once green.` : `No check of its pull request is red, so by \`needsHuman\` ${ask} CedarLoom takes the default in place of asking you: it goes on by its usual rules and merges once green.`} To look first, add \`${labelsOf(job.repo).needsHuman}\`.${raise}`));
     job.handled = true;
     ended(job, outcomeOf(job, s), s);
     log(`${job.repo}#${job.pr}: worker ${job.job} stopped after ${limitOf(job)}${ask === 'never' ? '' : ', no red check'}: no ${labelsOf(job.repo).needsHuman} by needsHuman ${ask}`);
@@ -49,6 +36,7 @@ export function endOutOfTime(job: PullJob, s: Status) {
   ownerLabel(job.repo, job.pr, 'pull request', stopped, job.capped?.metric ?? null);
   // A capped one names the command that sets its cap again, removes this needs-human and lets a follow-up go on (capCommand).
   comment(job.repo, job.pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped, so it waits for you.${raise}`);
+  recordAsk({ repo: job.repo, n: job.pr, reason: `its worker ran out of time (${limitOf(job)})`, action: 'cappedStop', risk: view && hasRed(view) ? 'critical' : risk }, answers);
   job.handled = true;
   ended(job, outcomeOf(job, s), s);
   log(`${job.repo}#${job.pr}: ${stopped}`);
@@ -71,7 +59,7 @@ export function endPull(p: JobsPoll, job: PullJob, s: Status) {
   }
   // needs-you is a question too, posted once while the worker waits (asked); its end still gets handled, with the question of
   // its result. `stop` is the owner's: no comment on its pull request.
-  const { question, taken, ended: end } = workerEnd(s, !!job.stopped, () => levelAt(askOf(job.repo, 'questions'), job.role?.risk ?? 'routine'));
+  const { question, taken, ended: end } = workerEnd(s, !!job.stopped, () => levelAt(levelFor(answersOf(job.repo), 'questions'), job.role?.risk ?? 'medium'));
   // Its needsHuman read can take a while: a take meanwhile holds its label, comments and end.
   if (takeLanded(p, job)) return;
   // A worker that ended leaves its pull request to the watcher. cl:session goes first, so a failed removal posts no question twice;
@@ -93,6 +81,7 @@ export function endPull(p: JobsPoll, job: PullJob, s: Status) {
     // The question first, then the label: replies (watch.mts) reads that order back as the label's reason.
     comment(job.repo, job.pr, questionComment(question));
     ownerLabel(job.repo, job.pr, 'pull request', said);
+    recordQuestion({ repo: job.repo, n: pr }, job.role?.risk ?? 'medium', answersOf(job.repo));
   }
   if (end) {
     job.handled = true;

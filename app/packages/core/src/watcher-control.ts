@@ -107,7 +107,8 @@ export const ProjectSettings = z.object({
     priority: projectSetting(z.enum(PRIORITY)),
     needsHuman: projectSetting(z.string()),
     session: projectSetting(z.string()),
-    maxWorkers: projectSetting(z.int().min(1)),
+    // auto: no limit of its own, the host's worker cap decides.
+    maxWorkers: projectSetting(z.union([z.int().min(1), z.literal('auto')])),
     maxOpenPullRequests: projectSetting(z.int().min(1)),
     areas: projectSetting(z.record(z.string(), z.json())),
     'flow.default': projectSetting(z.string()),
@@ -205,7 +206,7 @@ export const WatcherOverview = z.object({
     z.object({
       name: z.string(),
       workers: z.int(),
-      // None for the host, whose capacity check counts its workers.
+      // None for the host and for a scope without a limit of its own: the host's capacity check counts their workers.
       maxWorkers: z.int().optional(),
       maxOpenPullRequests: z.int(),
       open: z.int(),
@@ -232,8 +233,6 @@ export const WatcherOverview = z.object({
       repo: z.string(),
       numbers: z.array(z.int()),
       titles: z.array(z.string()),
-      // Only a scheduled run's job.
-      schedule: z.string().optional(),
       sessionProvider: z.string(),
       started: z.string(),
       status: z.string(),
@@ -300,13 +299,25 @@ export type StartQueue = z.infer<typeof StartQueue>;
 export const StartQueueResult = StartQueue.extend({ findings: z.array(Finding) });
 
 /**
- * `cedarloom status --json`: whether the watcher runs, when its run started, and its runs of the last 7 days, oldest
- * first; a run's end and cause are null while it runs and where its log holds no end. `planned` says whether the end was
+ * `cedarloom status --json`: whether the watcher runs, when its run started, when its last poll ended and when the
+ * round that runs now began, its newest sign of life, how many starts wait (null where not read), each scope's workers after that poll with the host's room as the last start
+ * check found it, and its runs of the last 7 days, oldest first; a run's end and cause are null while it runs and where its log holds no end. `planned` says whether the end was
  * planned, null while running.
  */
 export const WatcherRuns = z.object({
   running: z.boolean(),
   started: z.iso.datetime().nullable(),
+  polled: z.string().nullable(),
+  began: z.string().nullable(),
+  beat: z.string().nullable(),
+  waiting: z.int().nullable(),
+  scopes: z.array(
+    z.object({
+      name: z.string(),
+      workers: z.int(),
+      room: z.object({ limit: z.int(), limitedBy: z.string() }).nullable().optional(),
+    }),
+  ),
   runs: z.array(
     z.object({
       start: z.iso.datetime(),
@@ -317,6 +328,8 @@ export const WatcherRuns = z.object({
   ),
 });
 export type WatcherRuns = z.infer<typeof WatcherRuns>;
+/** The runs alone, without what the last poll left. */
+export type RunHistory = Pick<WatcherRuns, 'running' | 'started' | 'runs'>;
 export const WatcherRunsResult = WatcherRuns.extend({ findings: z.array(Finding) });
 
 /** An issue as <repository>#number, its repository a RepoName; it starts with no dash, so no command takes it for a flag. */
@@ -394,7 +407,7 @@ export type QuestionAnswer = z.infer<typeof QuestionAnswer>;
 /** An attention entry's id, as `cedarloom attention` takes it: its kind, then its subject where it has one; never a flag or a space. */
 const EntryId = z.string().regex(/^[a-z][a-z-]*(?::[\x21-\x7E]{1,200})?$/);
 
-/** What `cedarloom attention` does to entries: seen leaves Home, the bell and the badges; resolve leaves the list too; restore makes them new. */
+/** What `cedarloom attention` does to entries: seen leaves the bell and the badges; resolve leaves the list too; restore makes them new. */
 export const MarkAction = z.enum(['seen', 'resolve', 'restore']);
 export type MarkAction = z.infer<typeof MarkAction>;
 

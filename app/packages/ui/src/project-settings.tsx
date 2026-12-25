@@ -12,6 +12,7 @@ import { text } from './message.ts';
 import { type CloneReads, type SaveRow, ScopeSettings } from './scope-settings.tsx';
 import { ownerEntry, ownerRows, projectRows } from './setting-rows.ts';
 import { saveSetting } from './settings-form.tsx';
+import { OneUndo } from './undo.tsx';
 
 // The config reads of the clone `clone`, or the user config alone without one, whose models and features stay unread.
 const useConfigReads = (client: Api, clone: string | undefined) => {
@@ -89,7 +90,7 @@ const ProjectForm = ({
 }): ReactNode => {
   const [place, setPlace] = useState<'local' | 'project'>('local');
   const queries = useQueryClient();
-  const save: SaveRow = async ({ entry }, { path }, value) => {
+  const save: SaveRow = async ({ entry }, { path, value }) => {
     if (entry !== null) {
       const failed = await saveEntry(client, queries, { repo, setting: entry, value });
       if (failed === null && entry === 'workMode') changed();
@@ -143,15 +144,17 @@ export const ProjectSettingsTab = ({
       <Answers asked={[project, ...reads.asked]}>
         <Text>{text('ui.project.settings', { kind: 'project' })}</Text>
         {own !== null && read !== null && (
-          <ProjectForm
-            client={client}
-            repo={repo}
-            project={own}
-            read={read}
-            clone={reads.clone}
-            field={field}
-            changed={changed}
-          />
+          <OneUndo>
+            <ProjectForm
+              client={client}
+              repo={repo}
+              project={own}
+              read={read}
+              clone={reads.clone}
+              field={field}
+              changed={changed}
+            />
+          </OneUndo>
         )}
       </Answers>
     </CloneContext>
@@ -175,7 +178,7 @@ export const OwnerSettings = ({
   const reads = useConfigReads(client, clone);
   const queries = useQueryClient();
   const read = dataOf(reads.settings.answered);
-  const save: SaveRow = async ({ entry }, { path }, value) => {
+  const save: SaveRow = async ({ entry }, { path, value }) => {
     const at = entry === null || read === null ? null : ownerEntry(read, owner);
     if (entry === null || at === null) return saveSetting(client, queries, { path, scope: 'owner', value }, clone);
     const failed = await saveSetting(client, queries, { path: [...at, entry], scope: 'user', value }, clone);
@@ -187,7 +190,7 @@ export const OwnerSettings = ({
       <Answers asked={reads.asked}>
         <Text>{text('ui.project.settings', { kind: 'organization' })}</Text>
         {read !== null && (
-          <>
+          <OneUndo>
             {read.repo === null && <NoClone kind="organization" />}
             <ScopeSettings
               client={client}
@@ -199,7 +202,7 @@ export const OwnerSettings = ({
               save={save}
               field={field}
             />
-          </>
+          </OneUndo>
         )}
       </Answers>
     </CloneContext>

@@ -120,6 +120,19 @@ const LOOKS = {
   },
   config: { match: ['ok', Check], differs: ['warn', TriangleAlert], missing: ['bad', CircleX] },
   watcher: { running: ['ok', Check], stopped: ['bad', X] },
+  // The watcher's lights, in the tones of its chip (watcher-light.ts).
+  light: {
+    running: ['ok', Check],
+    starting: ['neutral', Clock],
+    watching: ['warn', CirclePause],
+    failing: ['warn', TriangleAlert],
+    stale: ['warn', TriangleAlert],
+    stopped: ['neutral', CircleStop],
+    crashed: ['bad', X],
+    missing: ['bad', X],
+    unread: ['bad', X],
+    offline: ['bad', X],
+  },
   attention: {
     'needs-owner': ['warn', Hand],
     'needs-human': ['warn', Hand],
@@ -169,10 +182,11 @@ const LOOKS = {
     security: ['warn', ShieldAlert],
     merging: ['warn', GitMerge],
   },
+  guard: { on: ['ok', Check], off: ['warn', TriangleAlert], changed: ['warn', PencilLine], locked: ['neutral', Lock] },
   phase: { slow: ['warn', TriangleAlert] },
   score: { ok: ['ok', Check], deducted: ['warn', TriangleAlert], unknown: ['neutral', Minus] },
   level: { error: ['bad', X], warn: ['warn', TriangleAlert], info: ['neutral', Info], debug: ['neutral', Minus] },
-  risk: { routine: ['neutral', Minus], elevated: ['warn', TriangleAlert], critical: ['bad', X] },
+  risk: { low: ['neutral', Minus], medium: ['neutral', Minus], high: ['warn', TriangleAlert], critical: ['bad', X] },
   ask: { elevated: ['neutral', Hand], critical: ['accent', Play], never: ['warn', TriangleAlert] },
   proposal: { removal: ['warn', TriangleAlert] },
   bench: {
@@ -180,9 +194,12 @@ const LOOKS = {
     unsolved: ['neutral', X],
     capped: ['warn', Coins],
     'timed out': ['warn', Clock],
-    error: ['bad', CircleX],
-    incomplete: ['warn', Clock],
+    crashed: ['bad', CircleX],
+    limit: ['neutral', CircleSlash],
+    failed: ['bad', CircleX],
   },
+  benchRun: { running: ['accent', CircleDot], done: ['ok', Check], stopped: ['warn', CircleStop] },
+  setup: { today: ['neutral', Tag], recommended: ['ok', Check] },
 } satisfies Record<string, Looks>;
 
 /** A status of `kind` as a badge: an icon and its text `children`, colored from the brand's status tokens. */

@@ -257,6 +257,21 @@ it('run state: a follow-up step moves the square from review to working', () => 
   expect([stateAt(null), stateAt('follow-up')]).toEqual(['review', 'working']);
 });
 
+const running = (...kinds: string[]) =>
+  stateOf({
+    runs: [
+      {
+        ...run('acme/field-notes', { pr: 31 }, 'checks'),
+        steps: kinds.map((kind) => ({ step: kind, kind, status: 'running', startedAt: hoursAgo(1), endedAt: null })),
+      },
+    ],
+    findings: [],
+  });
+
+it('run state: a running gate leaves the square in review, and a worker beside one moves it', () => {
+  expect([running('gate'), running('parallel', 'skill', 'script')]).toEqual(['review', 'working']);
+});
+
 it('home factory map card: shows the task of the active square, agent and links', async () => {
   expect(ageText(45 * 60_000)).toBe('45m');
   expect(ageText(14 * 3_600_000)).toBe('14h 0m');

@@ -13,6 +13,7 @@ test('config: its arguments, and the wrong ones refused', async () => {
     [['config', 'set', 'maxWorkers', '2'], { name: 'config set', scope: 'user', key: ['maxWorkers'], value: 2 }],
     [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', scope: 'user', key: ['watch', 'cleanupTime'], value: '04:30' }],
     [['config', 'set', 'session', 'null'], { name: 'config set', scope: 'user', key: ['session'], value: null }],
+    [['config', 'set', '--scope', 'host', 'cpu.holdPct', '90'], { name: 'config set', scope: 'host', key: ['cpu', 'holdPct'], value: 90 }],
     [['config', 'set', '--scope', 'project', 'features.scores', 'true'], { name: 'config set', scope: 'project', key: ['features', 'scores'], value: true }],
     [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.alerts', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'CedarLoom/cedarloom.github.io', 'alerts'], value: true }],
     [['config', 'set', 'repos.o/site.github.io.dispatchWorkflows', '["snapshots.yml"]'], { name: 'config set', scope: 'user', key: ['repos', 'o/site.github.io', 'dispatchWorkflows'], value: ['snapshots.yml'] }],
@@ -38,6 +39,19 @@ test('cli: config set writes only what the loader accepts, and names the user co
   assert.equal(set.status, 0, set.stderr);
   assert.equal(cli('watch', 'add', 'acme').status, 0);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { maxWorkers: 2, watch: { cleanupTime: '04:30', owners: { acme: {} } } });
+});
+
+test('cli: config set names a file of the rules folder in the user and local scope, any other write keeps it, and a file elsewhere is refused with the folder', () => {
+  const { file, env, cli } = setup('{}\n');
+  const rules = join(dirname(file), 'rules'), org = join(rules, 'org.md'), site = join(rules, 'site.md');
+  const { set } = inRepository(env);
+  for (const done of [set('rules.extra', org), set('maxWorkers', '3'), cli('watch', 'add', 'acme'), set('--scope', 'local', 'rules.extra', site), set('--scope', 'local', 'merge', 'true')]) assert.equal(done.status, 0, done.stderr);
+  const written = { rules: { extra: org }, maxWorkers: 3, watch: { owners: { acme: {} } }, repos: { 'Acme/Site': { rules: { extra: site }, merge: true } } };
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), written);
+  const refused = set('rules.extra', join(dirname(file), 'org.md'));
+  assert.equal(refused.status, 1);
+  assert.ok(refused.stderr.includes(`${file}: rules.extra: must name a file in ${rules}\n`), refused.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), written);
 });
 
 test('cli: config changes made at the same moment all stay', async () => {
@@ -74,6 +88,34 @@ test('cli: config set keeps the file it replaces as cedarloom.json.bak with its 
   assert.equal(cli('config', 'set', 'maxWorkers', '0').status, 1);
   assert.equal(readFileSync(`${file}.bak`, 'utf8'), replaced);
   assert.deepEqual(readdirSync(dirname(file)).sort(), ['cedarloom.json', 'cedarloom.json.bak']);
+});
+
+test('cli: config set scope host writes host.json as the watcher takes it, keeps the file before as host.json.bak, and writes nothing the watcher refuses', () => {
+  const { home, file, cli } = setup('{"maxWorkers": 3}\n');
+  const folder = join(home, 'state', 'cedarloom', 'watcher'), host = join(folder, 'host.json');
+  const refused = (rule: string, ...args: string[]) => {
+    const out = cli('config', 'set', '--scope', 'host', ...args);
+    assert.equal(out.status, 1);
+    assert.ok(out.stderr.includes(`not written: the loader refuses the result:\n${host}: ${rule}\n`), out.stderr);
+  };
+  refused('host.json cpu.holdPct must be a whole number from 10 to 100', 'cpu.holdPct', '5');
+  assert.equal(existsSync(host), false);
+  const set = (...args: string[]) => { const out = cli('config', 'set', '--scope', 'host', ...args); assert.equal(out.status, 0, out.stderr); };
+  set('cpu.holdPct', '90');
+  assert.equal(existsSync(`${host}.bak`), false);
+  set('maxWorkers', '4');
+  const both = '{\n  "cpu": {\n    "holdPct": 90\n  },\n  "maxWorkers": 4\n}\n';
+  assert.equal(readFileSync(host, 'utf8'), both);
+  refused('host.json cpu.hardPct must be at least cpu.holdPct', 'cpu.hardPct', '80');
+  refused('host.json names no setting caps', 'caps', '{}');
+  assert.equal(readFileSync(host, 'utf8'), both);
+  const shown = JSON.parse(cli('config', 'show', '--json').stdout);
+  assert.deepEqual([shown.maxWorkers, shown.host.file, shown.host.error], [3, host, null]);
+  assert.deepEqual(['maxWorkers', 'cpu.holdPct', 'cpu.hardPct'].map((key) => shown.host.settings[key]), [{ value: 4, layer: 'host' }, { value: 90, layer: 'host' }, { value: 98, layer: 'default' }]);
+  set('cpu.holdPct', 'null');
+  assert.deepEqual(JSON.parse(readFileSync(host, 'utf8')), { cpu: {}, maxWorkers: 4 });
+  assert.equal(readFileSync(`${host}.bak`, 'utf8'), both);
+  assert.equal(readFileSync(file, 'utf8'), '{"maxWorkers": 3}\n');
 });
 
 test('cli: config set null removes a repository key the loader no longer names, from the entry of a dotted name', () => {
@@ -208,26 +250,26 @@ test('cli: config compare names a user grade row as the fix of a default role, a
   const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
   assert.equal(out.status, 0, out.stderr);
   const row = (key: string) => JSON.parse(out.stdout).rows.find((r: { agent: string; key: string }) => r.agent === 'claude-code' && r.key === key);
-  assert.deepEqual(row('models.build.routine'), { agent: 'claude-code', key: 'models.build.routine', suggested: 'sonnet medium', actual: 'fable medium', state: 'differs', fix: 'cedarloom config set grades.claude.standard null', set: { scope: 'user', key: 'grades.claude.standard', value: null } });
+  assert.deepEqual(row('models.build.medium'), { agent: 'claude-code', key: 'models.build.medium', suggested: 'sonnet medium', actual: 'fable medium', state: 'differs', fix: 'cedarloom config set grades.claude.standard null', set: { scope: 'user', key: 'grades.claude.standard', value: null } });
   assert.equal(row('models.review').actual, 'claude sonnet high');
   assert.equal(row('models.review').fix, 'cedarloom config set models.review null');
   assert.deepEqual(row('models.review').set, { scope: 'user', key: 'models.review', value: null });
 });
 
 test('cli: config show and config compare name each level a per-level model map sets', () => {
-  const { home, cli } = setup(JSON.stringify({ models: { build: { routine: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, review: { routine: [{ command: 'my-review' }] } } }));
+  const { home, cli } = setup(JSON.stringify({ models: { build: { medium: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, review: { medium: [{ command: 'my-review' }] } } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
   const shown = cli.env({ PATH: bin })('config', 'show');
   assert.equal(shown.status, 0, shown.stderr);
   const lines = shown.stdout.split('\n');
-  assert.ok(lines.includes('build.routine: claude opus high (user)'), shown.stdout);
-  assert.ok(lines.some((l) => l.startsWith('review.routine: ') && l.includes('my-review')), shown.stdout);
+  assert.ok(lines.includes('build.medium: claude opus high (user)'), shown.stdout);
+  assert.ok(lines.some((l) => l.startsWith('review.medium: ') && l.includes('my-review')), shown.stdout);
   assert.match(shown.stdout, /^set outside the defaults: .*\bmodels \(user\)/m);
   const compared = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
   assert.equal(compared.status, 0, compared.stderr);
-  assert.deepEqual(JSON.parse(compared.stdout).rows.find((r: { agent: string; key: string }) => r.agent === 'claude-code' && r.key === 'models.build.routine'), {
-    agent: 'claude-code', key: 'models.build.routine', suggested: 'sonnet medium', actual: 'opus high', state: 'differs',
+  assert.deepEqual(JSON.parse(compared.stdout).rows.find((r: { agent: string; key: string }) => r.agent === 'claude-code' && r.key === 'models.build.medium'), {
+    agent: 'claude-code', key: 'models.build.medium', suggested: 'sonnet medium', actual: 'opus high', state: 'differs',
     fix: 'cedarloom config set models.build null', set: { scope: 'user', key: 'models.build', value: null },
   });
 });
@@ -241,7 +283,7 @@ test('cli: config compare formats Antigravity grade lists and reports drift when
   const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
   assert.equal(out.status, 0, out.stderr);
   const row = (key: string) => JSON.parse(out.stdout).rows.find((r: { agent: string; key: unknown }) => r.agent === 'antigravity' && r.key === key);
-  assert.deepEqual(row('models.build.routine'), { agent: 'antigravity', key: 'models.build.routine', suggested: 'gemini-helium-high, claude-sonnet-5-5-high', actual: 'gemini-helium-high, claude-sonnet-5-5-high', state: 'match' });
+  assert.deepEqual(row('models.build.medium'), { agent: 'antigravity', key: 'models.build.medium', suggested: 'gemini-helium-high, claude-sonnet-5-5-high', actual: 'gemini-helium-high, claude-sonnet-5-5-high', state: 'match' });
   assert.equal(row('models.build.critical').state, 'differs');
   assert.equal(row('models.build.critical').fix, 'cedarloom config set grades.antigravity.frontier null');
   assert.deepEqual(row('models.light'), { agent: 'antigravity', key: 'models.light', suggested: 'gemini-helium-high, claude-sonnet-5-5-high', actual: 'gemini-helium-high, claude-sonnet-5-5-high', state: 'match' });
@@ -265,7 +307,7 @@ test('cli: config compare structured set covers CedarLoom rows and omits matchin
   const row = (key: string) => rows.find((r: { agent: string; key: string }) => r.agent === 'claude-code' && r.key === key);
   assert.deepEqual(row('features.guard').set, { scope: 'user', key: 'features.guard', value: true });
   assert.equal(row('features.guard').fix, 'cedarloom config set features.guard true');
-  assert.deepEqual(row('models.build.routine').set, { scope: 'user', key: 'grades.claude.standard', value: null });
+  assert.deepEqual(row('models.build.medium').set, { scope: 'user', key: 'grades.claude.standard', value: null });
   assert.deepEqual(row('models.light').set, { scope: 'user', key: 'models.light', value: null });
   assert.deepEqual(row('models.review').set, { scope: 'user', key: 'models.review', value: null });
   // Matching, verifier, and vendor rows omit `set`.

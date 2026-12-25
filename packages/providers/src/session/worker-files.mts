@@ -8,9 +8,9 @@ import { VERDICTS } from '@cedarloom/config/verdict';
 import { checkFiled, GATE_LOG, GATE_RUN, POINT_FILES } from '@cedarloom/shared/run-files';
 import { sameRepo } from '@cedarloom/shared/repository';
 
-// rerun: why a red fix's build worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
-// analysis's issue drafts (packages/watcher/src/analyze.mts checks each) or the plan items of a scheduled maintain run or a builtin/maintain flow
-// run's step (schedules.mts fileRunPlan), only where the file holds them.
+// rerun: why a red fix's build worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the issue
+// drafts of a builtin/analyze run's step (packages/watcher/src/analyze.mts checks each) or the plan items of another flow run's step
+// (schedules.mts fileRunPlan), only where the file holds them.
 export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: Question | null; default: string | null; done: string | null; reason: string | null; rerun: string | null; drafts?: unknown[]; selectedIndex?: number; filed?: number[] };
 
 export const RESULT = '.cedarloom/result.json';

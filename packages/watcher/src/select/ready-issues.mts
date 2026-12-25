@@ -4,7 +4,7 @@ import { buildFor } from '@cedarloom/config/config';
 import { labelRisk } from '@cedarloom/config/flow';
 import { size, startsAfter } from '@cedarloom/shared/issue-text';
 import { areasOf, scopeRoom, sessionOf } from '@cedarloom/shared/order';
-import { type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { belowHigh, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost } from '@cedarloom/shared/thread';
 import { handGroups, recordPlan } from '../batch-command.mts';
@@ -12,7 +12,7 @@ import { groupBatches, type Planned } from '../batch.mts';
 import { key, labelsOf, message, note, noteHeld, type Poll, readJson, READY_COMMENTS, repositoryOf, sameLabel, trackerOf, writeJson } from '../common.mts';
 import type { IssueTrust } from '../issue-trust.mts';
 import { fenced } from '../merge/comments.mts';
-import { busyServers, planRoutine } from '../model-servers.mts';
+import { busyServers, planServer } from '../model-servers.mts';
 import { filesOf, paths, pick, tier } from '../ready.mts';
 import type { Pr } from '../records/pull-request.mts';
 import { issueHome, openFlowRuns, stackParent } from '../runs/facts.mts';
@@ -21,7 +21,7 @@ import { lowerOf, stackOn, stacksOn } from '../stack.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ } from '../starts.mts';
 import { type ReadyStart, startReady } from '../starts/ready-start.mts';
 import { textToOwner, labelerOf, openBlockers, taskRisk } from './issue-reads.mts';
-import { type ListedIssue, overrideOf, type ReadyInput, readyList, type ReadyList, retried, trustOf, unbatched } from './ready-list.mts';
+import { type ListedIssue, overrideOf, pulledBy, type ReadyInput, readyList, type ReadyList, retried, trustOf, unbatched } from './ready-list.mts';
 
 type Limit = { room: number; waits: string };
 // The room for the starts of this read under the worker cap; null where every issue is held, or none has room.
@@ -44,10 +44,10 @@ function readyRoom(l: ReadyList): Limit | null {
     ? [...new Map(RISKS.flatMap((r) => [...cfg.models.levels!.build[r].candidates, ...(cfg.models.levels!.build[r].sized ?? [])]).map((c) => [JSON.stringify(c), c])).values()]
     : [...build.candidates, ...(build.sized ?? [])];
   const { byRisk: _byRisk, ...flatBuild } = build;
-  const routineCandidates = cfg.models.levels?.build.routine.candidates ?? build.candidates;
-  const serverFree = planRoutine({
-    risk: 'routine',
-    candidates: routineCandidates,
+  const serverCandidates = cfg.models.levels ? RISKS.filter(belowHigh).flatMap((r) => cfg.models.levels!.build[r].candidates) : build.candidates;
+  const serverFree = planServer({
+    risk: 'medium',
+    candidates: serverCandidates,
     servers: cfg.modelServers,
     pools: poll.serverPools,
     busy: busyServers(poll),
@@ -207,11 +207,13 @@ export function pollTracker(input: ReadyInput) {
   const l = readyList(input);
   const limit = l && readyRoom(l);
   if (!l || !limit) return;
-  const { poll, at, issues, startOf } = l;
+  const { poll, at, issues, startOf, prs, ref, waits } = l;
   const c = readCandidates(l);
   const { candidates } = c;
   const options = pickOptions(l, limit, c.areas);
-  const held = heldAlone(l, c, options);
+  const pulled = issues.filter((i) => i.queued === undefined && prs.some((p) => p.number === pulledBy.get(ref(i.number))));
+  for (const i of pulled) waits(i, tier(i), 'an open pull request closes it');
+  const held = [...pulled.map((i) => i.number), ...heldAlone(l, { ...c, candidates: candidates.filter((x) => !pulled.some((i) => i.number === x.number)) }, options)];
   const planned = planBatches(l, c, options, held);
   const leads = new Map(planned.map((b) => [b.issues[0]!, b])), mates = new Map(planned.flatMap((b) => b.issues.slice(1).map((n) => [n, b.issues[0]!] as const)));
   const unit = candidates.filter((c) => !held.includes(c.number) && !mates.has(c.number)).map((c) => { const b = leads.get(c.number); return b ? { ...c, blockers: [], files: b.files } : c; });

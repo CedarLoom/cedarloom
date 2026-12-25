@@ -20,6 +20,8 @@ const WRAPPERS = new Map(Object.entries({
   xargs: new Set(['--max-args', '--max-lines', '--max-procs', '--max-chars', '--delimiter', '--eof', '--arg-file', '--process-slot-var']),
   caffeinate: new Set(['-t', '-w']),
   setsid: new Set(),
+  noglob: new Set(),
+  nocorrect: new Set(),
   arch: new Set(['-arch', '-d', '-e']),
   // flock and script run the command after a file word (flock's lock, script's typescript), or a -c line.
   flock: new Set(['-w', '--wait', '--timeout', '-E', '--conflict-exit-code']),

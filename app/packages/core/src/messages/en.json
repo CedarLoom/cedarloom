@@ -15,11 +15,10 @@
       [
         "count",
         "plural",
-        { "one": ["#", " routine or elevated choice was"], "other": ["#", " routine or elevated choices were"] }
+        { "one": ["#", " low, medium or high choice was"], "other": ["#", " low, medium or high choices were"] }
       ],
       " made for you in the last day."
     ],
-    "attention.clear": ["All clear"],
     "attention.health": ["The health check ", ["check"], " reads ", ["value"], ", against ", ["threshold"], "."],
     "attention.job-capped": ["The job ", ["job"], " on ", ["at"], " stopped at its usage cap."],
     "attention.job-set-aside": [
@@ -64,17 +63,6 @@
       ["shows", "select", { "left": ["left"], "other": ["used"] }],
       "."
     ],
-    "attention.verdict": [
-      ["problems", "plural", { "0": ["No problems"], "one": ["#", " problem"], "other": ["#", " problems"] }],
-      ", ",
-      [
-        "waiting",
-        "plural",
-        { "0": ["nothing waits for you"], "one": ["#", " item waits for you"], "other": ["#", " items wait for you"] }
-      ],
-      ["complete", "select", { "true": [], "other": [" in the reads that answered; the others did not answer"] }],
-      "."
-    ],
     "attention.watcher-restarted": [
       "The watcher started again ",
       ["count", "plural", { "one": ["once"], "other": ["#", " times"] }],
@@ -83,13 +71,7 @@
       "."
     ],
     "attention.watcher-stopped": ["The watcher is not running. Start it with cedarloom start."],
-    "bench.no-suggestion": [
-      "The bench no longer suggests the change you confirmed for ",
-      ["risk"],
-      " work in the suite ",
-      ["suite"],
-      ". Check its comparison again."
-    ],
+    "bench.not-running": ["This bench run is not running any more."],
     "bench.running": [
       "The suite ",
       ["suite"],
@@ -97,18 +79,7 @@
       ["started"],
       ". Start another bench run once it ends."
     ],
-    "bench.state-unreadable": [
-      ["path"],
-      " holds no bench run state this app can read, so the latest suite run's progress is not shown."
-    ],
-    "bench.truncated": ["Line ", ["line"], " of ", ["path"], " holds a cut-off bench run, which was skipped."],
-    "bench.unreadable": [
-      "Line ",
-      ["line"],
-      " of ",
-      ["path"],
-      " is no bench run this app can read. Update cedarloom-app, then load this page again."
-    ],
+    "bench.use-changed": ["The settings this run gives are no longer the ones you confirmed. Check them again."],
     "cli.bad-value": [["value"], " is not a valid value for ", ["flag"], "."],
     "cli.flag-conflict": ["These options cannot be used together: ", ["flags"], "."],
     "cli.internal": ["CedarLoom stopped on an unexpected error. Please report it with the output above: ", ["url"]],

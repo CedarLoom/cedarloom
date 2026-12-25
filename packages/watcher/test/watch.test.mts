@@ -10,15 +10,17 @@ import { superseded } from '@cedarloom/config/merge';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { buildFirst, cycles, sshOrigin } from './flow-start.mts';
 import { UNEDITED } from './unedited.mts';
+import { answersAt } from './answers.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { SPEC } from '../../shared/test/spec.mts';
-import { adoptRed, brief as briefOf, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, headState, changedOwners, codeOwners, countLine, decide as decideOn, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause, releaseOf, releasePasses, labelsAddedBy, releaseThing, RELEASE_PROVIDERS, skipReason } from '../src/watch.mts';
+import { adoptRed, brief as briefOf, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault as capDefaultOn, headState, changedOwners, codeOwners, countLine, decide as decideOn, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold as mergeHoldOn, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause, releaseOf, releasePasses, labelsAddedBy, releaseThing, RELEASE_PROVIDERS, skipReason } from '../src/watch.mts';
 import { trusts } from '@cedarloom/shared/precheck';
 import { FLOW } from '@cedarloom/config/flow';
 import { ruleHashOf } from '@cedarloom/config/verdict';
 import { acceptPlan } from '../src/plan.mts';
 import { claimOf, staleClaim } from '@cedarloom/shared/claim';
 import { inScope, LABELS } from '@cedarloom/config/config';
+import type { NeedsHuman } from '@cedarloom/shared/ranks';
 import { acquireClaim, appendEvent, releaseClaim } from '@cedarloom/flow/journal';
 import { githubLinks } from '@cedarloom/providers/tracker/github/repository';
 import { rateGate } from '@cedarloom/providers/tracker/github/repository';
@@ -43,6 +45,7 @@ type At<T, K> = T extends unknown ? (K extends keyof T ? T[K] : never) : never;
 // Every field of any verdict, so a case reads the ones it expects without narrowing the union first.
 type Seen = { [K in KeyOf<Decision>]?: At<Decision, K> | undefined } & Pick<Decision, 'action'>;
 const decide = (...args: Parameters<typeof decideOn>): Seen => decideOn(...args);
+const capDefault = (level: NeedsHuman, on: Parameters<typeof capDefaultOn>[2], label: string) => capDefaultOn(answersAt({ cappedStop: level }), 'medium', on, label);
 // The verdict of a case that goes on with its follow-up.
 const toFix = (...args: Parameters<typeof decideOn>) => {
   const d = decideOn(...args);
@@ -57,7 +60,7 @@ const brief = (input: Unasked<BriefInput> & { reviewAfter?: BriefInput['reviewAf
 type Scope = Parameters<typeof inScope>[0];
 type Seeded = Pick<Thread, 'id' | 'bot' | 'author' | 'path' | 'url' | 'body'> & Partial<Thread>;
 const asThread = (t: Seeded): Thread => ({ comment: null, line: null, outdated: false, answeredBy: null, ...t });
-const ctx = ({ threads = () => [], ...over }: Partial<Omit<Context, 'threads'>> & { threads?: () => Seeded[] } = {}): Context => ({ watchOnly: false, defaultHead: null, threads: () => threads().map(asThread), rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts: [], trust, lastEnd: () => 0, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], followUps: 2, labels: LABELS, ...over });
+const ctx = ({ threads = () => [], needsHuman, ...over }: Partial<Omit<Context, 'threads'>> & { threads?: () => Seeded[]; needsHuman?: NeedsHuman } = {}): Context => ({ answers: answersAt({ questions: needsHuman }), risk: 'medium', watchOnly: false, defaultHead: null, threads: () => threads().map(asThread), rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts: [], trust, lastEnd: () => 0, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], followUps: 2, labels: LABELS, ...over });
 const red = { checks: [run('checks', 'FAILURE')] };
 const [PLEASE, CHANGESETS] = RELEASE_PROVIDERS;
 // What a release pull request is to actions.release: of provider, the owner's or passed.
@@ -66,12 +69,16 @@ const release = (provider: NonNullable<Release>['provider'], passes: boolean) =>
 const facts = 'Config facts: none in this test.';
 
 // Each kind of the built-in owner-only list at one level, with the paths and level of those in over.
-type Levels = Parameters<typeof mergeHold>[4];
-type Lists = Levels['owned'];
+type Rows = Parameters<typeof mergeHoldOn>[4];
+type Lists = Rows['owned'];
+type Levels = { sensitive: NeedsHuman; owned: Lists; merge: NeedsHuman; dependencies?: NeedsHuman; dependencyScope?: Rows['dependencyScope'] };
 const lists = (level: Levels['sensitive'] = 'always', over: { [K in keyof Lists]?: Partial<Lists[K]> } = {}): Lists => {
   const one = (kind: keyof Lists) => ({ level, allow: [], block: [], ...over[kind] });
   return { ciPaths: one('ciPaths'), hookPaths: one('hookPaths'), gatePaths: one('gatePaths'), trustPaths: one('trustPaths'), providerPaths: one('providerPaths'), supplyChainPaths: one('supplyChainPaths') };
 };
+type HoldArgs = Parameters<typeof mergeHoldOn>;
+const mergeHold = (files: HoldArgs[0], tree: HoldArgs[1], manifests: HoldArgs[2], paths: HoldArgs[3], { sensitive, owned, merge, dependencies, dependencyScope }: Levels, added?: HoldArgs[5], release?: HoldArgs[6]) =>
+  mergeHoldOn(files, tree, manifests, paths, { answers: answersAt({ sensitivePaths: sensitive, merge, dependencies, ...Object.fromEntries(Object.entries(owned).map(([kind, { level }]) => [kind, level])) }), owned, ...(dependencyScope ? { dependencyScope } : {}) }, added, release);
 
 test('watch: a run a newer run of its workflow follows on the same head starts no follow-up; a red latest run still does', () => {
   const at = (name: string, run: number, conclusion: string, startedAt: string): Check => ({ by: null, name, workflow: 'Checks', state: 'completed', conclusion, runId: run, startedAt, completedAt: startedAt, url: '' });
@@ -307,6 +314,18 @@ test('watch: a cl:needs-human pull request gets a review bot thread follow-up, u
   assert.equal(decide(owned, ctx({ ...c, texts: [question], resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null } })).action, 'skip');
 });
 
+test('watch: at never, comments in the words posted before this version still count: no second extra follow-up, no second left-open comment', () => {
+  const old = 'CedarLoom took (needsHuman never):';
+  const count = (n: number, more = '') => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: CI red: checks${more}. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+  const counts = [1, 2, 3, 4, 5, 6].map((n) => count(n));
+  const seventh = count(7, `; ${old} one more follow-up instead of asking (the same checks failed after two follow-ups in a row)`);
+  const left = say('me', 'OWNER', `${old} leaving it open instead of asking at ${HEAD}: the same checks failed after two follow-ups in a row. It gets no \`cl:needs-human\`.${AGENT}`, '2026-12-01T18:00:00Z');
+  const again = decide(pr(red), ctx({ texts: [...counts, seventh, left], needsHuman: 'never' }));
+  assert.deepEqual([again.action, again.comment], ['wait', undefined]);
+  // A count comment kept from before and posted now still records its default.
+  assert.equal(moreOf(seventh.body), 'the same checks failed after two follow-ups in a row');
+});
+
 test('watch: needsHuman elevated takes the default for a capped worker\'s pull request; every asks the owner', () => {
   // A worker stopped at its usage cap: cl:needs-human at always, none at elevated and critical while no check is red.
   const pending = { checks: [run('checks', null)] };
@@ -318,17 +337,17 @@ test('watch: needsHuman elevated takes the default for a capped worker\'s pull r
 });
 
 test('watch: needsHuman never takes one more follow-up at a safety stop, then leaves the pull request open; owner-only work keeps cl:needs-human', () => {
-  const count = (n: number) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
-  const six = [1, 2, 3, 4, 5, 6].map(count);
+  const count = (n: number, upTo?: string) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${upTo ? ` It got the trusted text up to ${upTo}.` : ''}${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+  const six = [1, 2, 3, 4, 5, 6].map((n) => count(n));
   const never = { needsHuman: 'never' as const };
   const more = decide(pr(red), ctx({ texts: six, ...never }));
-  assert.deepEqual([more.action, more.n, more.of, more.reasons], ['follow-up', 7, 7, ['CI red: checks', 'CedarLoom took (needsHuman never): one more follow-up instead of asking (the same checks failed after two follow-ups in a row)']]);
-  const seventh = say('me', 'OWNER', `CedarLoom follow-up 7 of 6 at ${'b'.repeat(40)}: CI red: checks; CedarLoom took (needsHuman never): one more follow-up instead of asking (the same checks failed after two follow-ups in a row). A worker is on it.${AGENT}`, '2026-12-01T17:00:00Z');
+  assert.deepEqual([more.action, more.n, more.of, more.reasons], ['follow-up', 7, 7, ['CI red: checks', 'CedarLoom decided without asking: one more follow-up (the same checks failed after two follow-ups in a row)']]);
+  const seventh = say('me', 'OWNER', `CedarLoom follow-up 7 of 6 at ${'b'.repeat(40)}: CI red: checks; CedarLoom decided without asking: one more follow-up (the same checks failed after two follow-ups in a row). A worker is on it.${AGENT}`, '2026-12-01T17:00:00Z');
   // Its count comment records the default with why (choices.jsonl); one without it records none.
   assert.deepEqual([moreOf(seventh.body), moreOf(six.at(-1)!.body)], ['the same checks failed after two follow-ups in a row', null]);
   const left = decide(pr(red), ctx({ texts: [...six, seventh], ...never }));
   assert.equal(left.action, 'wait');
-  assert.ok(left.comment!.startsWith(`CedarLoom took (needsHuman never): leaving it open instead of asking at ${HEAD}: the same checks failed after two follow-ups in a row.`), left.comment);
+  assert.ok(left.comment!.startsWith(`CedarLoom decided without asking: leaving it open at ${HEAD}: the same checks failed after two follow-ups in a row.`), left.comment);
   // Said once per head.
   const said = say('me', 'OWNER', `${left.comment}${AGENT}`, '2026-12-01T18:00:00Z');
   assert.deepEqual([decide(pr(red), ctx({ texts: [...six, seventh, said], ...never })).action, decide(pr(red), ctx({ texts: [...six, seventh, said], ...never })).comment], ['wait', undefined]);
@@ -337,8 +356,8 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   const at = { defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } };
   const conflict = (more = '') => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main${more}. A worker is on it.${AGENT}`, '2026-12-01T13:00:00Z');
   const again = decide(pr({ mergeable: 'CONFLICTING' }), ctx({ texts: [conflict()], ...at, ...never }));
-  assert.deepEqual([again.action, again.conflict, again.reasons], ['follow-up', `main ${'b'.repeat(40)}`, [`a merge conflict with main on the green head ${HEAD}`, `CedarLoom took (needsHuman never): one more follow-up instead of asking (a conflict follow-up ran at main ${'b'.repeat(40)} and still a merge conflict with main)`]]);
-  assert.equal(decide(pr({ mergeable: 'CONFLICTING' }), ctx({ texts: [conflict(), conflict('; CedarLoom took (needsHuman never): one more follow-up instead of asking (x)')], ...at, ...never })).action, 'wait');
+  assert.deepEqual([again.action, again.conflict, again.reasons], ['follow-up', `main ${'b'.repeat(40)}`, [`a merge conflict with main on the green head ${HEAD}`, `CedarLoom decided without asking: one more follow-up (a conflict follow-up ran at main ${'b'.repeat(40)} and still a merge conflict with main)`]]);
+  assert.equal(decide(pr({ mergeable: 'CONFLICTING' }), ctx({ texts: [conflict(), conflict('; CedarLoom decided without asking: one more follow-up (x)')], ...at, ...never })).action, 'wait');
   // Review threads by a person stay open, unread by any worker, with no cl:needs-human.
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
   const person = { id: 'PRRT_2', comment: '42', bot: false, author: 'collab', path: 'src/a.ts', line: 1, outdated: false, url: 'https://github.com/o/r/pull/7#discussion_r2', body: 'why?', answeredBy: null };
@@ -346,17 +365,17 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   assert.deepEqual([kept.action, kept.took?.kind], ['wait', 'outside threads']);
   // A default of another kind at that head gets its own comment, which records it, once: the left-open comment says another default.
   const outside = decide(blocked, ctx({ texts: [said], threads: () => [person], ...never }));
-  assert.ok(outside.comment?.startsWith(`CedarLoom took (needsHuman never): leaving it open instead of asking at ${HEAD} (outside threads): 1 review thread(s)`), outside.comment);
+  assert.ok(outside.comment?.startsWith(`CedarLoom decided without asking: leaving it open at ${HEAD} (outside threads): 1 review thread(s)`), outside.comment);
   const saidOutside = say('me', 'OWNER', `${outside.comment}${AGENT}`, '2026-12-01T19:00:00Z');
-  assert.deepEqual([decide(blocked, ctx({ texts: [said, saidOutside], threads: () => [person], ...never })).comment, decide(pr(red), ctx({ texts: [...six, seventh, saidOutside], ...never })).comment?.slice(0, 20)], [undefined, 'CedarLoom took (need']);
+  assert.deepEqual([decide(blocked, ctx({ texts: [said, saidOutside], threads: () => [person], ...never })).comment, decide(pr(red), ctx({ texts: [...six, seventh, saidOutside], ...never })).comment?.slice(0, 20)], [undefined, 'CedarLoom decided wi']);
   assert.equal(decide(blocked, ctx({ threads: () => [person], needsHuman: 'critical' })).action, 'needs-human');
   // A follow-up that carried a person's request and ran out of time (redo, its start head's date): the request goes to the next
   // follow-up, not to the merge, also when it was the first and its push moved the head past the request.
-  const asked = [count(1), say('collab', 'COLLABORATOR', 'rename foo', '2026-12-01T11:30:00Z'), count(2)];
+  const asked = [count(1), say('collab', 'COLLABORATOR', 'rename foo', '2026-12-01T11:30:00Z'), count(2, '2026-12-01T11:30:00Z')];
   assert.equal(decide(pr(), ctx({ texts: asked, ...never })).action, 'merge');
   const redo = decide(pr(), ctx({ texts: asked, redo: '2026-12-01T09:00:00Z', ...never }));
   assert.deepEqual([redo.action, redo.n, redo.texts!.map((t) => t.body)], ['follow-up', 3, ['rename foo']]);
-  const first = [say('collab', 'COLLABORATOR', 'rename foo', '2026-12-01T10:30:00Z'), count(1)];
+  const first = [say('collab', 'COLLABORATOR', 'rename foo', '2026-12-01T10:30:00Z'), count(1, '2026-12-01T10:30:00Z')];
   const pushed = { headDate: '2026-12-01T11:45:00Z', ...never };
   assert.equal(decide(pr(), ctx({ texts: first, ...pushed })).action, 'merge');
   assert.deepEqual(decide(pr(), ctx({ texts: first, redo: '2026-12-01T09:00:00Z', ...pushed })).texts!.map((t) => t.body), ['rename foo']);
@@ -365,31 +384,31 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   // The config's sensitive paths and weakened tests merge at never; the built-in owner-only paths and an unread comparison do not.
   const file = (path: string, over = {}) => ({ path, previousPath: null, status: 'modified', additions: 1, patch: '+x', ...over });
   const billing = [file('src/billing/pay.ts'), file('test/a.test.mjs', { patch: '+test.skip(\'a\')' })];
-  assert.deepEqual(mergeHold(billing, [], [], ['src/billing'], { sensitive: 'critical', owned: lists(), merge: 'critical' }), { owner: 'sensitive paths src/billing/pay.ts', taken: null, took: [] });
-  assert.deepEqual(mergeHold(billing, [], [], ['src/billing'], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: null, taken: 'sensitive paths src/billing/pay.ts; weakened tests test/a.test.mjs adds .skip(', took: ['sensitivePaths', 'merge'] });
-  assert.deepEqual(mergeHold([file('.github/workflows/ci.yml')], [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: 'sensitive paths .github/workflows/ci.yml', taken: null, took: [] });
+  assert.deepEqual(mergeHold(billing, [], [], ['src/billing'], { sensitive: 'critical', owned: lists(), merge: 'critical' }), { owner: 'sensitive paths src/billing/pay.ts', by: 'sensitivePaths', taken: null, took: [] });
+  assert.deepEqual(mergeHold(billing, [], [], ['src/billing'], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: null, by: null, taken: 'sensitive paths src/billing/pay.ts; weakened tests test/a.test.mjs adds .skip(', took: ['sensitivePaths', 'merge'] });
+  assert.deepEqual(mergeHold([file('.github/workflows/ci.yml')], [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: 'sensitive paths .github/workflows/ci.yml', by: 'ciPaths', taken: null, took: [] });
   // The built-in list by the row of each kind: held where it asks, merged past where it does not, with the kind named; the config's paths by the sensitivePaths row; a path no command could quote at every answer.
   const flow = [file('.github/workflows/ci.yml')];
   const gate = file('packages/watcher/src/merge-checks.mts');
   const held = (owned: Lists, sensitive: Levels['sensitive'] = 'always'): Levels => ({ sensitive, owned, merge: 'never' });
-  assert.deepEqual(mergeHold(flow, [], [], [], held(lists('always'))), { owner: 'sensitive paths .github/workflows/ci.yml', taken: null, took: [] });
-  assert.deepEqual(mergeHold(flow, [], [], [], held(lists('critical'))), { owner: 'sensitive paths .github/workflows/ci.yml', taken: null, took: [] });
-  assert.deepEqual(mergeHold(flow, [], [], [], held(lists('never'))), { owner: null, taken: 'owner-only paths (ciPaths) .github/workflows/ci.yml', took: ['ciPaths'] });
-  assert.deepEqual(mergeHold([file('Dockerfile'), file('src/a.ts')], [], [], [], held(lists('never'))), { owner: null, taken: 'owner-only paths (hookPaths) Dockerfile', took: ['hookPaths'] });
+  assert.deepEqual(mergeHold(flow, [], [], [], held(lists('always'))), { owner: 'sensitive paths .github/workflows/ci.yml', by: 'ciPaths', taken: null, took: [] });
+  assert.deepEqual(mergeHold(flow, [], [], [], held(lists('critical'))), { owner: 'sensitive paths .github/workflows/ci.yml', by: 'ciPaths', taken: null, took: [] });
+  assert.deepEqual(mergeHold(flow, [], [], [], held(lists('never'))), { owner: null, by: null, taken: 'owner-only paths (ciPaths) .github/workflows/ci.yml', took: ['ciPaths'] });
+  assert.deepEqual(mergeHold([file('Dockerfile'), file('src/a.ts')], [], [], [], held(lists('never'))), { owner: null, by: null, taken: 'owner-only paths (hookPaths) Dockerfile', took: ['hookPaths'] });
   // A kind passed while another asks stays the owner's; each kind answers for its own files.
   assert.equal(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { level: 'never' }, gatePaths: { block: [gate.path] } }))).owner, 'sensitive paths .github/workflows/ci.yml, packages/watcher/src/merge-checks.mts');
-  assert.deepEqual(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { level: 'never' }, gatePaths: { level: 'never', block: [gate.path] } }))), { owner: null, taken: 'owner-only paths (ciPaths) .github/workflows/ci.yml; owner-only paths (gatePaths) packages/watcher/src/merge-checks.mts', took: ['ciPaths', 'gatePaths'] });
+  assert.deepEqual(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { level: 'never' }, gatePaths: { level: 'never', block: [gate.path] } }))), { owner: null, by: null, taken: 'owner-only paths (ciPaths) .github/workflows/ci.yml; owner-only paths (gatePaths) packages/watcher/src/merge-checks.mts', took: ['ciPaths', 'gatePaths'] });
   // An allow entry frees the file it names and what is under it, not a parent of it.
   assert.equal(mergeHold([file('.claude')], [], [], [], held(lists('always', { hookPaths: { allow: ['.claude/settings.json'] } }))).owner, 'sensitive paths .claude');
   // The allow list takes built-in entries out of a kind, the block list adds paths to it, whatever the allow list says; neither reaches another kind.
   const open = lists('never', { ciPaths: { allow: ['.github/workflows/docs.yml'], block: ['deploy'] } });
-  assert.deepEqual(mergeHold([file('.github/workflows/docs.yml')], [], [], [], held(lists('always', { ciPaths: { allow: ['.github/workflows/docs.yml'] } }))), { owner: null, taken: null, took: [] });
+  assert.deepEqual(mergeHold([file('.github/workflows/docs.yml')], [], [], [], held(lists('always', { ciPaths: { allow: ['.github/workflows/docs.yml'] } }))), { owner: null, by: null, taken: null, took: [] });
   assert.equal(mergeHold([file('.github/workflows/ci.yml')], [], [], [], held(lists('always', { ciPaths: { allow: ['.github/workflows/docs.yml'] } }))).owner, 'sensitive paths .github/workflows/ci.yml');
   assert.equal(mergeHold([file('deploy/run.sh')], [], [], [], held(lists('always', { ciPaths: { block: ['deploy'] } }))).owner, 'sensitive paths deploy/run.sh');
   assert.equal(mergeHold([file('deploy/run.sh')], [], [], [], held(lists('always', { ciPaths: { allow: ['deploy'], block: ['deploy'] } }))).owner, 'sensitive paths deploy/run.sh');
   assert.equal(mergeHold([file('.github/workflows/docs.yml')], [], [], [], held(lists('always', { gatePaths: { allow: ['.github/workflows'] } }))).owner, 'sensitive paths .github/workflows/docs.yml');
-  assert.deepEqual(mergeHold([file('deploy/run.sh')], [], [], [], held(open)), { owner: null, taken: 'owner-only paths (ciPaths) deploy/run.sh', took: ['ciPaths'] });
-  assert.deepEqual(mergeHold([...flow, ...billing.slice(0, 1)], [], [], ['src/billing'], held(lists('never'), 'never')), { owner: null, taken: 'sensitive paths src/billing/pay.ts; owner-only paths (ciPaths) .github/workflows/ci.yml', took: ['sensitivePaths', 'ciPaths'] });
+  assert.deepEqual(mergeHold([file('deploy/run.sh')], [], [], [], held(open)), { owner: null, by: null, taken: 'owner-only paths (ciPaths) deploy/run.sh', took: ['ciPaths'] });
+  assert.deepEqual(mergeHold([...flow, ...billing.slice(0, 1)], [], [], ['src/billing'], held(lists('never'), 'never')), { owner: null, by: null, taken: 'sensitive paths src/billing/pay.ts; owner-only paths (ciPaths) .github/workflows/ci.yml', took: ['sensitivePaths', 'ciPaths'] });
   assert.equal(mergeHold([...flow, ...billing.slice(0, 1)], [], [], ['src/billing'], held(lists('never'), 'critical')).owner, 'sensitive paths .github/workflows/ci.yml, src/billing/pay.ts');
   assert.equal(mergeHold([...flow, ...billing.slice(0, 1)], [], [], ['src/billing'], held(lists('critical'), 'never')).owner, 'sensitive paths .github/workflows/ci.yml, src/billing/pay.ts');
   assert.equal(mergeHold([file("src/it's.ts")], [], [], [], held(lists('never'), 'never')).owner, "sensitive paths src/it's.ts");
@@ -401,14 +420,14 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   // The CLI's list of held files follows the same rows.
   assert.deepEqual(heldFiles(['.github/workflows/ci.yml', 'packages/watcher/src/merge-checks.mts', 'src/billing/pay.ts', 'src/a.ts'], ['src/billing'], lists('always', { ciPaths: { level: 'never' }, gatePaths: { block: [gate.path] } }), []), ['packages/watcher/src/merge-checks.mts', 'src/billing/pay.ts']);
   // Each row its own: the sensitive paths taken past at never, the weakened tests still the owner's where the merge row asks.
-  assert.deepEqual(mergeHold(billing, [], [], ['src/billing'], { sensitive: 'never', owned: lists(), merge: 'critical' }), { owner: 'weakened tests test/a.test.mjs adds .skip(', taken: null, took: [] });
-  assert.deepEqual(mergeHold('the comparison is more than GitHub lists', [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: 'the comparison is more than GitHub lists', taken: null, took: [] });
-  assert.deepEqual(mergeHold([file('src/a.ts')], [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: null, taken: null, took: [] });
-  assert.deepEqual(mergeHold([file('package.json')], [], ['package.json scripts'], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: 'changed manifests package.json scripts', taken: null, took: [] });
+  assert.deepEqual(mergeHold(billing, [], [], ['src/billing'], { sensitive: 'never', owned: lists(), merge: 'critical' }), { owner: 'weakened tests test/a.test.mjs adds .skip(', by: 'merge', taken: null, took: [] });
+  assert.deepEqual(mergeHold('the comparison is more than GitHub lists', [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: 'the comparison is more than GitHub lists', by: null, taken: null, took: [] });
+  assert.deepEqual(mergeHold([file('src/a.ts')], [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: null, by: null, taken: null, took: [] });
+  assert.deepEqual(mergeHold([file('package.json')], [], ['package.json scripts'], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: 'changed manifests package.json scripts', by: null, taken: null, took: [] });
   // New dependencies by the dependencies row: the owner's where it asks, taken past alone where it does not.
   const deps = [{ path: 'package.json', names: ['left-pad'], plain: ['left-pad'] }];
-  assert.deepEqual(mergeHold([file('package.json')], [], [], [], { sensitive: 'never', owned: lists(), merge: 'never', dependencies: 'critical' }, deps), { owner: 'new dependencies package.json left-pad', taken: null, took: [] });
-  assert.deepEqual(mergeHold([file('package.json')], [], [], [], { sensitive: 'always', owned: lists(), merge: 'always', dependencies: 'never' }, deps), { owner: null, taken: 'new dependencies package.json left-pad', took: ['dependencies'] });
+  assert.deepEqual(mergeHold([file('package.json')], [], [], [], { sensitive: 'never', owned: lists(), merge: 'never', dependencies: 'critical' }, deps), { owner: 'new dependencies package.json left-pad', by: 'dependencies', taken: null, took: [] });
+  assert.deepEqual(mergeHold([file('package.json')], [], [], [], { sensitive: 'always', owned: lists(), merge: 'always', dependencies: 'never' }, deps), { owner: null, by: null, taken: 'new dependencies package.json left-pad', took: ['dependencies'] });
   // One its lists leave out or block, or one no plain registry name gives while a list is set, is the owner's at every level.
   const scoped = (dependencyScope: NonNullable<Levels['dependencyScope']>, added = deps) => mergeHold([file('package.json')], [], [], [], { sensitive: 'always', owned: lists(), merge: 'always', dependencies: 'never', dependencyScope }, added).owner;
   assert.equal(scoped({ allow: [[{ package: 'left-*' }]], block: [] }), null);
@@ -424,7 +443,7 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   assert.equal(decide(pr({ ...rel, ...red }), ctx({ release: release(PLEASE, true) })).action, 'skip');
   const manifest = [file('.release-please-manifest.json'), file('CHANGELOG.md')];
   const levels: Levels = { sensitive: 'never', owned: lists(), merge: 'never' };
-  assert.deepEqual(mergeHold(manifest, [], [], [], levels, [], release(PLEASE, true)), { owner: null, taken: null, took: [] });
+  assert.deepEqual(mergeHold(manifest, [], [], [], levels, [], release(PLEASE, true)), { owner: null, by: null, taken: null, took: [] });
   // Only a release pull request that passes lands its provider's version files: the owner's, another provider's and a plain one hold the manifest.
   for (const held of [null, release(PLEASE, false), release(CHANGESETS, true)]) assert.equal(mergeHold(manifest, [], [], [], levels, [], held).owner, 'sensitive paths .release-please-manifest.json', JSON.stringify(held));
   // A version file the pull request renames or removes holds it, as a move of the manifest is no version bump.
@@ -435,7 +454,7 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   assert.equal(decide(pr(version), ctx({ release: release(CHANGESETS, true) })).action, 'merge');
   assert.equal(decide(pr(version), ctx({ release: release(CHANGESETS, false) })).action, 'skip');
   assert.equal(decide(pr({ ...version, ...red }), ctx({ release: release(CHANGESETS, true) })).action, 'skip');
-  assert.deepEqual(mergeHold([file('package.json'), file('CHANGELOG.md'), file('.changeset/brave-owls.md')], [], [], [], levels, [], release(CHANGESETS, true)), { owner: null, taken: null, took: [] });
+  assert.deepEqual(mergeHold([file('package.json'), file('CHANGELOG.md'), file('.changeset/brave-owls.md')], [], [], [], levels, [], release(CHANGESETS, true)), { owner: null, by: null, taken: null, took: [] });
 });
 
 test('watch: the watcher\'s cl:needs-human for review threads waits on open threads and stays under a change request or a later label', () => {
@@ -463,7 +482,7 @@ test('watch: only trusted text after the baseline asks for changes, and only it 
     say('rabbit[bot]', 'NONE', 'nit: handle null', '2026-12-01T10:06:00Z', 'review', 'COMMENTED'),
     say('rabbit[bot]', 'NONE', 'BOT SUMMARY', '2026-12-01T10:07:00Z'),
     say('owner', 'OWNER', 'LGTM', '2026-12-01T10:08:00Z', 'review', 'APPROVED'),
-    say('owner', 'OWNER', 'OLD TEXT', '2026-12-01T08:00:00Z'),
+    say('rabbit[bot]', 'NONE', 'OLD TEXT', '2026-12-01T08:00:00Z', 'review', 'COMMENTED'),
   ];
   assert.deepEqual(requests(texts, trust, Date.parse('2026-12-01T09:00:00Z')).map((t) => t.body), ['rename foo', 'add a test', 'nit: handle null']);
   const d = toFix(pr(), ctx({ texts }));
@@ -475,6 +494,28 @@ test('watch: only trusted text after the baseline asks for changes, and only it 
   assert.deepEqual(requests([say('owner', 'OWNER', 'rename foo', '2026-12-01T10:00:00Z')], { ...trust, trustedAuthors: ['owner'] }, Date.parse('2026-12-01T09:00:00Z')).map((t) => t.body), ['rename foo']);
   // A session's end moves the baseline: what it saw is answered.
   assert.equal(decide(pr(), ctx({ texts, sessionEnd: '2026-12-01T11:00:00Z' })).action, 'merge');
+});
+
+test('watch: a person\'s change request is answered only by a follow-up that got it and pushed: no newer head, review fix or other follow-up answers it', () => {
+  const asks = (at = '2026-12-01T10:00:00Z') => say('owner', 'OWNER', 'rename foo', at);
+  const count = (at: string, upTo?: string, kind = 'CedarLoom follow-up') => say('me', 'OWNER', `${kind} 1 of 6 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${upTo ? ` It got the trusted text up to ${upTo}.` : ''}${AGENT}`, at);
+  const on = (texts: Text[], over: Partial<Context> = {}) => { const d = decide(pr(), ctx({ texts, headDate: '2026-12-01T12:00:00Z', followUps: 6, ...over })); return d.texts?.length ? d.texts.map((t) => t.body) : d.action; };
+  // A merge of the base, a rebase or a person's own push makes the head newer than the text.
+  assert.deepEqual(on([asks()]), ['rename foo']);
+  assert.deepEqual(on([asks(), count('2026-12-01T11:00:00Z', undefined, 'CedarLoom review fix')]), ['rename foo']);
+  assert.deepEqual(on([asks(), count('2026-12-01T11:00:00Z')]), ['rename foo']);
+  assert.equal(on([asks(), count('2026-12-01T11:00:00Z', '2026-12-01T10:00:00Z')]), 'merge');
+  // Written while the worker started: its brief did not hold it.
+  assert.deepEqual(on([asks('2026-12-01T10:59:00Z'), count('2026-12-01T11:00:00Z', '2026-12-01T10:00:00Z')]), ['rename foo']);
+  // A follow-up that got it and pushed nothing: one cut off leaves it to the next, one that ended by itself to the owner, whose removal of
+  // the label settles it.
+  const got = [asks(), count('2026-12-01T11:00:00Z', '2026-12-01T10:00:00Z')];
+  assert.deepEqual(on(got, { unpushed: 'cut' }), ['rename foo']);
+  const idle = decide(pr(), ctx({ texts: got, unpushed: 'done', followUps: 6 }));
+  assert.deepEqual([idle.action, idle.reason], ['needs-human', 'a follow-up answered the trusted text without a push']);
+  assert.equal(on(got, { unpushed: 'done', needsOwner: { labelled: '2026-12-01T12:00:00Z', unlabelled: '2026-12-01T13:00:00Z' } }), 'merge');
+  // A review bot's text before the head commit stays answered by it.
+  assert.equal(on([say('rabbit[bot]', 'NONE', 'nit', '2026-12-01T10:00:00Z', 'review', 'COMMENTED')]), 'merge');
 });
 
 // CodeRabbit's markers: an inline comment's head and a review body's badge.
@@ -634,18 +675,6 @@ test('watch: follow-up cap of 2: two trusted follow-up comments reach the safety
   assert.equal(decide(pr(), ctx({ texts: [bot] })).action, 'follow-up');
 });
 
-test('watch: gate approve label: an owner gate approved at the head takes a cl:needs-human pull request on to its merge; another head stays the owner\'s', () => {
-  const owned = pr({ labels: [{ name: 'cl:needs-human' }] });
-  assert.equal(decide(owned, ctx({ approved: (head: string) => head === HEAD })).action, 'merge');
-  assert.equal(decide(owned, ctx({ approved: () => false })).action, 'skip');
-  // It lifts the label's hold alone: a thread by a bot outside reviewBots that blocks the merge still goes to the owner.
-  const blocks = { mergeStateStatus: 'BLOCKED', reviewDecision: '' };
-  const threads = () => [{ id: 'PRRT_1', comment: '41', bot: true, author: 'linter[bot]', path: 'src/a.ts', url: 'u', body: 'x' }];
-  assert.equal(decide({ ...owned, ...blocks }, ctx({ threads, approved: () => true })).action, 'skip');
-  // Unlabelled, the same thread goes to the owner.
-  assert.equal(decide(pr(blocks), ctx({ threads, approved: () => true })).action, 'needs-human');
-});
-
 test('watch: a cl:needs-human pull request gets a follow-up for a red check or a conflict and never merges; the base moving under a green head starts the count again', () => {
   const owned = { labels: [{ name: 'cl:needs-human' }] };
   const main = { defaultHead: { oid: 'd'.repeat(40), state: 'SUCCESS' } };
@@ -733,14 +762,17 @@ test('watch: conflict cap of 3: a fourth conflict worker is not started, and a m
   // At never one more past the cap, then left open.
   const never = { needsHuman: 'never' as const };
   assert.equal(decide(conflicting, ctx({ texts: three, ...at('d'), ...never })).action, 'follow-up');
-  const more = conflict('d', 'CedarLoom took (needsHuman never): one more follow-up instead of asking (3 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
+  const more = conflict('d', 'CedarLoom decided without asking: one more follow-up (3 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
   assert.equal(decide(conflicting, ctx({ texts: [...three, more], ...at('e'), ...never })).action, 'wait');
+  // One in the words posted before this version marks it taken too.
+  const old = conflict('d', 'CedarLoom took (needsHuman never): one more follow-up instead of asking (3 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
+  assert.equal(decide(conflicting, ctx({ texts: [...three, old], ...at('e'), ...never })).action, 'wait');
   // Taken with any count of workers: one more comment saying a worker is on it makes its reason name 4, not a second one more.
-  const more4 = conflict('d', 'CedarLoom took (needsHuman never): one more follow-up instead of asking (4 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
+  const more4 = conflict('d', 'CedarLoom decided without asking: one more follow-up (4 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
   assert.equal(decide(conflicting, ctx({ texts: [...three, more4], ...at('f'), ...never })).action, 'wait');
   // Two workers, the second the one more at this head of the default branch, after a merge in code there: left open. A comment that
   // says a worker is on it, reaching the cap, cannot trade that spent one more for the cap's.
-  const atD = [conflict('a'), conflict('d', `The watcher merged the base in and pushed ${head('9')}: the merge applied cleanly.`), conflict('d', `CedarLoom took (needsHuman never): one more follow-up instead of asking (a conflict follow-up ran at main ${head('d')} and still a merge conflict with main). A worker is on it.`)];
+  const atD = [conflict('a'), conflict('d', `The watcher merged the base in and pushed ${head('9')}: the merge applied cleanly.`), conflict('d', `CedarLoom decided without asking: one more follow-up (a conflict follow-up ran at main ${head('d')} and still a merge conflict with main). A worker is on it.`)];
   assert.equal(decide(conflicting, ctx({ texts: atD, ...at('d'), ...never })).action, 'wait');
   assert.equal(decide(conflicting, ctx({ texts: [...atD, conflict('x')], ...at('d'), ...never })).action, 'wait');
 });
@@ -883,13 +915,13 @@ test('watch: a follow-up brief rechecks its own range and runs no review of the 
   assert.ok(!text.includes('the review step of the workflow skill'));
 });
 
-test('follow-up brief no recheck: on an elevated or critical pull request of the watcher, fix and conflict workers leave the recheck to the review follow-up', () => {
+test('follow-up brief no recheck: on a high or critical pull request of the watcher, fix and conflict workers leave the recheck to the review follow-up', () => {
   const fix = toFix(pr(red), ctx());
   const conflict = toFix(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } }));
   const merge = { commit: 'b'.repeat(40), conflicts: [] };
   const briefed: [ReturnType<typeof toFix>, { merge?: typeof merge }][] = [[fix, {}], [conflict, { merge }]];
   for (const [d, over] of briefed) {
-    for (const reviewAfter of ['elevated', 'critical'] as const) {
+    for (const reviewAfter of ['high', 'critical'] as const) {
       const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...d, ...over, reviewAfter });
       assert.ok(!text.includes(RECHECK) && !text.includes('`cedarloom:recheck`'), `${d.action} ${reviewAfter}`);
     }
@@ -900,13 +932,13 @@ test('follow-up brief no recheck: on an elevated or critical pull request of the
   }
   // Trusted text keeps the recheck, the review follow-up's own findings do not: it rechecks those.
   const texts = [say('me', 'MEMBER', 'Rename foo to bar.', '2026-12-01T10:00:00Z')];
-  assert.ok(brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, texts, reviewAfter: 'elevated' }).includes(RECHECK));
-  assert.ok(!brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, review: true, texts, reviewAfter: 'elevated' }).includes(RECHECK));
+  assert.ok(brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, texts, reviewAfter: 'high' }).includes(RECHECK));
+  assert.ok(!brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, review: true, texts, reviewAfter: 'high' }).includes(RECHECK));
 });
 
 test('review after merge off: with merge off no review follow-up runs, so no worker skips its review', () => {
-  const gates = { routine: { review: 1 }, elevated: { review: 1 }, critical: { review: 1 } };
-  assert.deepEqual((['routine', 'elevated', 'critical'] as const).map((r) => reviewAfterOf(r, { merge: true, flow: { gates } })), [null, 'elevated', 'critical']);
+  const gates = { low: { review: 1 }, medium: { review: 1 }, high: { review: 1 }, critical: { review: 1 } };
+  assert.deepEqual((['low', 'medium', 'high', 'critical'] as const).map((r) => reviewAfterOf(r, { merge: true, flow: { gates } })), [null, null, 'high', 'critical']);
   assert.equal(reviewAfterOf('critical', { merge: false, flow: { gates } }), null);
   assert.equal(reviewAfterOf('critical', { merge: true, flow: { gates: { ...gates, critical: { review: 0 } } } }), null);
 });
@@ -1285,7 +1317,7 @@ ${providerBody}
   mkdirSync(bin);
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
   const listed = issues.map((n: number) => ({ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready-for-agent' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }));
-  const full = (n: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:elevated' }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
+  const full = (n: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:high' }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
@@ -1417,7 +1449,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.i
   mkdirSync(bin);
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
   const listed = (n: number) => [{ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready-for-agent' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }];
-  const full = (repo: string, n: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:elevated' }], repo, pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/${repo}/issues/${n}` });
+  const full = (repo: string, n: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:high' }], repo, pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/${repo}/issues/${n}` });
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
@@ -1692,7 +1724,7 @@ console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job
     appendEvent('rev', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'critical', pr: 7, branch: 'feat/7-x' }, { env: journalEnv });
     appendEvent('rev', { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'fail', treeSha: String(git('rev-parse', `${head}^{tree}`)).trim(), baseSha: MAIN, headSha: head, ruleHash: ruleHashOf('critical', FLOW.gates.critical), findings: { blocking: 1, important: 0, minor: 0 } }, { env: journalEnv });
   }
-  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, flow, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone, ...(noPr ? { needsHuman: 'elevated' } : {}) } } } }));
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, actions: { merge: 'notify' }, caps: { progress: false }, flow, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone, ...(noPr ? { needsHuman: 'elevated' } : {}) } } } }));
   const take = join(root, 'take.mjs');
   writeFileSync(take, `import { existsSync, writeFileSync } from 'node:fs';
 import { acquireClaim } from ${JSON.stringify(new URL('../../flow/src/journal.mts', import.meta.url).href)};
@@ -1895,7 +1927,7 @@ test('watcher: taking recovered: a take that stopped between taking and taken is
   assert.match(log, /o\/r#7: worker a stopped for its take, taken/);
 });
 
-// The review gate of an elevated or critical pull request of the watcher (decide's review).
+// The review gate of a high or critical pull request of the watcher (decide's review).
 const gate = (standing: Standing, fixRounds = 2) => () => ({ standing, fixRounds });
 const reviewed = { trust: { ...trust, writes: (login: string | undefined) => login === 'me' || login === 'collab' } };
 
@@ -1913,7 +1945,7 @@ test('review follow-up starts on a green head without valid verdicts, its brief 
   assert.deepEqual([recheck.action, recheck.recheck], ['review', { since, files: ['src/a.ts'] }]);
   const text = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'critical', facts, head: HEAD, recheck: null, findings: [] });
   assert.match(text, /\n# Workflow\n[^]*run step 3 of the workflow skill above, no other step, for risk class critical on `origin\/main\.\.\.HEAD`/);
-  const delta = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'elevated', facts, head: HEAD, recheck: recheck.recheck!, findings: [] });
+  const delta = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'high', facts, head: HEAD, recheck: recheck.recheck!, findings: [] });
   assert.match(delta, new RegExp(`git diff ${since} HEAD -- <file>\`, in these files: \`src/a\\.ts\``));
   assert.doesNotMatch(delta, /run step 3/);
   // Valid verdicts: the gate holds nothing.
@@ -1945,7 +1977,7 @@ test('review follow-up head moved: the running review follow-up of a moved head 
 });
 
 test('review brief head check: the review follow-up reads the remote head before each reviewer', () => {
-  const text = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'elevated', facts, head: HEAD, recheck: null, findings: [] });
+  const text = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'high', facts, head: HEAD, recheck: null, findings: [] });
   assert.match(text, new RegExp(`before each reviewer starts[^\\n]*\`git ls-remote origin refs/heads/feat/x\`[^\\n]*${HEAD}`));
 });
 

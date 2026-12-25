@@ -1,6 +1,7 @@
 // The GitHub repository provider (packages/contracts/src/tracker.mts), through gh. It owns the gh runner (program lookup, environment and time limits)
 // and the watcher's API budget, which the issue calls share: one rate gate and one count of the calls each poll makes. gh reads
 // GH_HOST and GH_CONFIG_DIR from the environment, so a GitHub Enterprise host works as with gh alone.
+import { isDeepStrictEqual } from 'node:util';
 import { execFileSync } from 'node:child_process';
 import { escaped, watcherEnv } from '@cedarloom/shared/child';
 import { executable } from '@cedarloom/shared/git';
@@ -205,22 +206,24 @@ const status = (e: unknown) => String((e as { stderr?: unknown }).stderr ?? (e a
 const MB = 1024 * 1024;
 // The rules branch enforces on the authenticated identity, by its rulesets and classic branch protection, each read by a conditional
 // request. A ruleset the identity is exempt from adds no rule, as GitHub does not evaluate it for that identity. A ruleset it may
-// always bypass adds its rules, as a merge without a bypass (the watcher's) must meet them, and is named in bypassed. A ruleset
+// always bypass adds its rules, as a merge without a bypass (the watcher's) must meet them, is named in bypassed, and what only it
+// asks is named in bypassable. A ruleset
 // deleted while read, or one the identity may not read, adds its rules. Classic
 // protection needs Administration read: without it the read names the gap in unread and keeps the required checks the branch read shows. For a branch
 // GitHub does not have yet it shows none of a classic pattern that covers the name, which is the same gap.
-function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: string, branch: string): BranchRules {
+// without: the rulesets to leave out beside the exempt ones, which tells what holds past a bypass.
+function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: string, branch: string, without = new Set<number>()): BranchRules {
   const at = `repos/${repo}/branches/${encodeURIComponent(branch)}`;
   const r = noRules();
   const all = read<GhRule>(`repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '.[]');
-  const exempt = new Set<number>();
+  const exempt = new Set(without), always = new Set<number>();
   for (const id of new Set(all.flatMap((x) => x.ruleset_id ?? []))) {
     let set: { name: string; bypass: string | null } | undefined;
     try { [set] = read(`repos/${repo}/rulesets/${id}`, '{name, bypass: .current_user_can_bypass}'); } catch (e) {
       if (!/HTTP 40[34]/.test(status(e)) || RATE_LIMIT.test(status(e))) throw e;
     }
     if (set?.bypass === 'exempt') exempt.add(id);
-    if (set?.bypass === 'always') r.bypassed.push(set.name);
+    if (set?.bypass === 'always' && !without.has(id)) { r.bypassed.push(set.name); always.add(id); }
   }
   const methods = (list: string[]) => { r.mergeMethods = (r.mergeMethods ?? ['merge', 'squash', 'rebase']).filter((m) => list.includes(m)); };
   const reviews = (approvals = 0, codeOwners = false, lastPush = false, threads = false) => {
@@ -290,6 +293,10 @@ function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: str
   }
   r.requiredChecks = [...new Set(r.requiredChecks)];
   r.other = [...new Set(r.other)];
+  if (always.size) {
+    const held = githubBranchRules(read, repo, branch, always);
+    r.bypassable = (Object.keys(held) as (keyof BranchRules)[]).filter((k) => k !== 'bypassed' && k !== 'bypassable' && !isDeepStrictEqual(r[k], held[k]));
+  }
   return r;
 }
 
@@ -365,6 +372,8 @@ type UpdateNode = { number: number; dependabotUpdate: { error: { errorType: stri
 // A REST review or comment as a Post without its editors, its time from at. REST says of no review whether it was edited, so one with a text may be.
 const POST = (at: string) => `{author: .user.login, association: .author_association, body: (.body // ""), at: ${at}, url: .html_url}`;
 // The path of a pull request's reviews or review comments, and of its comments or events, which GitHub keeps on the issue of its number.
+// A branch, owner:branch or SHA as a part of a path: its slashes stay.
+const refPath = (ref: string) => ref.split('/').map(encodeURIComponent).join('/');
 const TEXTS = (repo: string, n: number, list: string) => `repos/${repo}/pulls/${n}/${list}`;
 const ISSUE_TEXTS = (repo: string, n: number, list: string) => `repos/${repo}/issues/${n}/${list}`;
 
@@ -456,13 +465,13 @@ export const github = (run: Run): RepositoryProvider => {
         throw error;
       }
     },
-    branchTip: (repo, branch) => gh('api', `repos/${repo}/git/ref/heads/${branch.split('/').map(encodeURIComponent).join('/')}`, '--jq', '.object.sha').trim(),
-    branchHead: (repo, branch) => (JSON.parse(gh('api', `repos/${repo}/git/matching-refs/heads/${branch}`)) as { ref: string; object: { sha: string } }[]).find((r) => r.ref === `refs/heads/${branch}`)?.object.sha ?? null,
+    branchTip: (repo, branch) => gh('api', `repos/${repo}/git/ref/heads/${refPath(branch)}`, '--jq', '.object.sha').trim(),
+    branchHead: (repo, branch) => (JSON.parse(gh('api', `repos/${repo}/git/matching-refs/heads/${refPath(branch)}`)) as { ref: string; object: { sha: string } }[]).find((r) => r.ref === `refs/heads/${branch}`)?.object.sha ?? null,
     commit: (repo, sha) => JSON.parse(gh('api', `repos/${repo}/commits/${sha}`, '--jq', '{message: .commit.message, date: (.commit.committer.date // null)}')),
     commitDate: (repo, sha) => gh('api', `repos/${repo}/commits/${sha}`, '--jq', '.commit.committer.date').trim(),
     commitParents: (repo, sha) => listed(gh('api', `repos/${repo}/commits/${sha}`, '--jq', '.parents[].sha')),
-    compareStatus: (repo, base, head, onePage) => gh('api', `repos/${repo}/compare/${base}...${head}${onePage ? '?per_page=1' : ''}`, '--jq', '.status').trim(),
-    comparedFiles: (repo, base, head) => JSON.parse(gh('api', `repos/${repo}/compare/${base}...${head}`, '--jq', '.files | if . == null then null else map({path: .filename, previousPath: .previous_filename, status, additions, patch}) end')),
+    compareStatus: (repo, base, head, onePage) => gh('api', `repos/${repo}/compare/${refPath(base)}...${refPath(head)}${onePage ? '?per_page=1' : ''}`, '--jq', '.status').trim(),
+    comparedFiles: (repo, base, head) => JSON.parse(gh('api', `repos/${repo}/compare/${refPath(base)}...${refPath(head)}`, '--jq', '.files | if . == null then null else map({path: .filename, previousPath: .previous_filename, status, additions, patch}) end')),
     treeFiles: (repo, ref) => listed(gh('api', `repos/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`, '--jq', '.tree[] | select(.type == "blob") | .path')),
     treeLinks: (repo, sha) => JSON.parse(gh('api', `repos/${repo}/git/trees/${sha}?recursive=1`, '--jq', '{truncated, links: [.tree[] | select(.mode == "120000") | [.path, .sha]]}')) as { truncated: boolean; links: [string, string][] },
     treeBlobs: (repo, sha, name) => JSON.parse(gh('api', `repos/${repo}/git/trees/${sha}?recursive=1`, '--jq', `{truncated, blobs: [.tree[] | select(.type == "blob" and .mode != "120000" and ((.path | split("/") | last) as $s | ($s | ascii_downcase) == ${JSON.stringify(name.toLowerCase())} or ($s | test("[^\\\\x00-\\\\x7f]")))) | [.path, .sha]]}`)) as { truncated: boolean; blobs: [string, string][] },

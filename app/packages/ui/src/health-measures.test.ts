@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { checkList, heldBars, scopeLimits } from './health-measures.ts';
+import { adviceGroups, checkList, heldBars, scopeLimits } from './health-measures.ts';
 
 const checks = [
   { id: 'plugin', status: 'pass', text: 'cedarloom plugin installed' },
@@ -25,7 +25,7 @@ const overview = {
   limits: [
     { name: 'host', workers: 2, open: 3, starting: 1, maxOpenPullRequests: 10 },
     { name: 'repo acme/site', workers: 2, open: 1, starting: 1, maxWorkers: 2, maxOpenPullRequests: 3 },
-    { name: 'owner acme', workers: 0, open: 0, starting: 0, maxWorkers: 4, maxOpenPullRequests: 8 },
+    { name: 'owner acme', workers: 0, open: 0, starting: 0, maxOpenPullRequests: 8 },
   ],
 };
 
@@ -41,12 +41,30 @@ it('the health view lists the failed check first, gives the meters of a full sco
   expect(scopeLimits(overview)).toEqual([
     { scope: 'host', workers: { used: 2, cap: 4 }, pulls: { used: 4, cap: 10 } },
     { scope: 'repo acme/site', workers: { used: 2, cap: 2 }, pulls: { used: 2, cap: 3 } },
-    { scope: 'owner acme', workers: { used: 0, cap: 4 }, pulls: { used: 0, cap: 8 } },
+    { scope: 'owner acme', workers: { used: 0, cap: 'auto' }, pulls: { used: 0, cap: 8 } },
   ]);
 
   expect(heldBars({ blocked: 2, 'worker cap': 5, usage: 0, limit: 2 })).toEqual([
     { reason: 'worker cap', count: 5, share: 1 },
     { reason: 'blocked', count: 2, share: 0.4 },
     { reason: 'limit', count: 2, share: 0.4 },
+  ]);
+});
+
+it('advice of one kind over several projects is one group, and each part and each other check its own', () => {
+  const ids = [
+    'ruleset:acme/app:tag',
+    'otel',
+    'ruleset:acme/app',
+    'ruleset:acme/site:tag',
+    'hooks:codex',
+    'hooks:claude',
+  ];
+  expect(adviceGroups(ids.map((id) => ({ id }))).map((group) => group.map(({ id }) => id))).toEqual([
+    ['ruleset:acme/app:tag', 'ruleset:acme/site:tag'],
+    ['otel'],
+    ['ruleset:acme/app'],
+    ['hooks:codex'],
+    ['hooks:claude'],
   ]);
 });

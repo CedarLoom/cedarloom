@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { healthReport } from './fixtures.ts';
+import { healthReport, recordedRead, resources } from './fixtures.ts';
 import { agentsRead } from './view-fixtures.ts';
 import {
   AgentSetup,
@@ -19,6 +19,7 @@ import {
   ProposalList,
   ProjectSettings,
   ProjectStates,
+  Resources,
   RubricScores,
   RunListResult,
   SettingsRead,
@@ -31,9 +32,13 @@ import {
   WatcherOverviewResult,
   WatcherRunsResult,
   BenchPlan,
-  BenchPromote,
-  BenchRuns,
+  BenchRunList,
+  BenchShow,
+  BenchShowTry,
+  BenchSuggested,
   BenchSuites,
+  BenchToday,
+  BenchUse,
   CausesPlan,
   ScoreUnscored,
 } from '@cedarloom/core';
@@ -52,7 +57,6 @@ import {
 } from './showcase-tasks.ts';
 import {
   proposals,
-  benchRuns,
   overview,
   queue,
   todo,
@@ -66,6 +70,16 @@ import {
   mishaps,
 } from './showcase-watcher.ts';
 
+// The recorded bench run the showcase opens.
+const benchRun = '20261209070000000';
+// The tasks of its suite.
+const benchTasks: BenchSuites['suites'][number]['tasks'] = [
+  { title: `${TIDE}#61`, heading: 'Export a survey as CSV', risk: 'medium', size: 'S' },
+  { title: `${TIDE}#64`, heading: 'Correct the year in the footer', risk: 'medium', size: 'XS' },
+  { title: `${TIDE}#70`, heading: 'Retry a failed upload twice', risk: 'high', size: 'M' },
+  { title: `${TIDE}#73`, heading: 'Keep a draft while offline', risk: 'high', size: 'L' },
+  { title: `${TIDE}#75`, heading: 'Sign in with a passkey', risk: 'critical', size: 'M' },
+];
 const mergeCosts: object = JSON.parse(
   readFileSync(new URL('../../use-cases/src/fixtures/measures-cost.json', import.meta.url), 'utf8'),
 );
@@ -80,6 +94,7 @@ const REPO_STATUS = {
 /** Each answer of the app's API, by method and path, that the showcase views ask for. */
 export const ANSWERS: Record<string, unknown> = {
   'GET /api/session': { csrf: 'showcase' },
+  'GET /api/flows': { templates: [] },
   'GET /api/settings/overrides': { overrides: [{ key: 'merge', by: [APP] }], findings: [] },
   'GET /api/overview': WatcherOverviewResult.parse(overview),
   'GET /api/queue': StartQueueResult.parse(queue),
@@ -95,6 +110,7 @@ export const ANSWERS: Record<string, unknown> = {
   }),
   'GET /api/thresholds': AttentionThresholds.parse({ stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 }),
   'GET /api/attention': AttentionMarks.parse({ marks: [] }),
+  'GET /api/resources': Resources.parse(resources),
   'GET /api/accounts': UsageResult.parse(usage),
   'GET /api/watcher/runs': WatcherRunsResult.parse(watcherRuns),
   'GET /api/tasks': TaskList.parse({ tasks }),
@@ -116,14 +132,14 @@ export const ANSWERS: Record<string, unknown> = {
   // The runs of the overview's two running jobs, each at its job's step, and the owner gate of the green pull request 89.
   'GET /api/journal': RunListResult.parse({
     runs: [
-      { runId: 'run-52', repo: FIELD, tracker: null, issue: 52, pr: null, risk: 'elevated', step: 'build', gates: {} },
+      { runId: 'run-52', repo: FIELD, tracker: null, issue: 52, pr: null, risk: 'high', step: 'build', gates: {} },
       {
         runId: 'run-106',
         repo: TIDE,
         tracker: null,
         issue: null,
         pr: 106,
-        risk: 'routine',
+        risk: 'medium',
         step: 'follow-up',
         gates: {},
       },
@@ -156,104 +172,88 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/choices': ChoicesMade.parse({ choices: [] }),
   'GET /api/needs-human-never': NeedsHumanNever.parse({ never: false }),
   'GET /api/cli/compat': CliCompat.parse({ status: 'ok', version: '0.12.0', app: '0.12.0' }),
-  'GET /api/bench': BenchRuns.parse({ runs: benchRuns, state: null, findings: [] }),
+  'GET /api/bench/runs': BenchRunList.parse(recordedRead('bench-runs.json')),
+  [`GET /api/bench/runs/${benchRun}`]: BenchShow.parse(recordedRead('bench-show.json')),
+  [`GET /api/bench/runs/${benchRun}/tries/1`]: BenchShowTry.parse(recordedRead('bench-show-try.json')),
   'POST /api/bench/plan': BenchPlan.parse({
     suite: 'default',
-    tasks: ['acme/site#7', 'acme/site#9'],
-    configurations: ['claude:claude-sonnet-5-5:medium'],
-    k: 5,
-    runs: 10,
-    estimate: { tokens: 2_400_000, unestimated: [] },
+    tasks: benchTasks.map(({ title }) => title),
+    configurations: ['claude/opus/high/full', 'claude/sonnet/medium/full', 'codex/gpt-6/high/full'],
+    k: 2,
+    runs: 30,
+    estimate: { tokens: 24_600_000, usd: 61.4, ms: 27_000_000, unestimated: ['codex/gpt-6/high/full'] },
   }),
-  'GET /api/bench/promote': BenchPromote.parse({
+  'GET /api/bench/today': BenchToday.parse({
     suite: 'default',
-    margin: 0.05,
+    today: { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' },
+    models: [
+      { agent: 'claude', model: 'opus', effort: 'high' },
+      { agent: 'claude', model: 'sonnet', effort: 'medium' },
+      { agent: 'codex', model: 'gpt-6', effort: 'high' },
+    ],
+    k: 2,
+  }),
+  'GET /api/bench/suggested': BenchSuggested.parse([
+    {
+      task: `${TIDE}#88`,
+      title: 'feat(map): Show the tide at a tapped spot',
+      kind: 'feat',
+      size: 'M',
+      risk: 'high',
+      reason: 'several tries, score 62, merged 2026-12-04',
+    },
+    {
+      task: `${TIDE}#81`,
+      title: 'fix(table): Keep the header while the list scrolls',
+      kind: 'fix',
+      size: 'S',
+      risk: 'medium',
+      reason: 'first try, score 96, merged 2026-12-02',
+    },
+  ]),
+  [`GET /api/bench/runs/${benchRun}/use`]: BenchUse.parse({
+    run: benchRun,
     classes: [
       {
-        risk: 'routine',
-        configurations: [
-          {
-            configuration: 'claude/claude-opus-5-5/high/full',
-            tasks: 12,
-            runs: 36,
-            solved: 33,
-            rate: 0.92,
-            low: 0.78,
-            high: 0.97,
-            tokensPerSolved: 410_000,
-            minutesPerSolved: 14,
-            roundsPerRun: null,
-            verdict: 'best',
-            k: null,
-          },
-          {
-            configuration: 'claude/claude-sonnet-5-5/medium/full',
-            tasks: 12,
-            runs: 36,
-            solved: 32,
-            rate: 0.89,
-            low: 0.74,
-            high: 0.96,
-            tokensPerSolved: 160_000,
-            minutesPerSolved: 9,
-            roundsPerRun: null,
-            verdict: 'as good',
-            k: null,
-          },
-        ],
-        pick: 'claude/claude-sonnet-5-5/medium/full',
-        decided: true,
+        risk: 'medium',
+        tasks: 8,
+        pick: 'claude/sonnet/medium/full',
+        configuration: { agent: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' },
         undecided: null,
         k: null,
         changes: [
           {
-            scope: 'user',
-            key: 'models.build.routine',
-            current: [{ agent: 'claude', model: 'claude-opus-5-5', effort: 'high' }],
-            value: [{ agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium' }],
+            key: 'build',
+            current: [{ agent: 'claude', model: 'opus', effort: 'high' }],
+            value: [
+              { agent: 'claude', model: 'sonnet', effort: 'medium' },
+              { agent: 'codex', model: 'gpt-6', effort: 'high', size: 'XS' },
+            ],
           },
+          { key: 'flow', current: [{ flow: 'builtin/implement' }], value: [{ flow: 'builtin/implement-review' }] },
         ],
         held: [],
       },
       {
-        risk: 'elevated',
-        configurations: [
-          {
-            configuration: 'claude/claude-opus-5-5/high/full',
-            tasks: 8,
-            runs: 24,
-            solved: 20,
-            rate: 0.83,
-            low: 0.64,
-            high: 0.93,
-            tokensPerSolved: 520_000,
-            minutesPerSolved: 18,
-            roundsPerRun: null,
-            verdict: 'best',
-            k: null,
-          },
-          {
-            configuration: 'claude/claude-sonnet-5-5/medium/full',
-            tasks: 8,
-            runs: 24,
-            solved: 17,
-            rate: 0.71,
-            low: 0.5,
-            high: 0.85,
-            tokensPerSolved: 210_000,
-            minutesPerSolved: 11,
-            roundsPerRun: null,
-            verdict: 'undecided',
-            k: 9,
-          },
-        ],
-        pick: 'claude/claude-opus-5-5/high/full',
-        decided: false,
-        undecided: 'cheaper',
-        k: 9,
+        risk: 'high',
+        tasks: 2,
+        pick: 'claude/opus/high/full',
+        configuration: { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' },
+        undecided: 'tasks',
+        k: null,
         changes: [],
         held: [],
       },
+    ],
+    set: [
+      {
+        key: 'models.build.medium',
+        value: [
+          { agent: 'claude', model: 'sonnet', effort: 'medium' },
+          { agent: 'codex', model: 'gpt-6', effort: 'high', size: 'XS' },
+        ],
+      },
+      { key: 'flow.select', value: [{ when: { risk: ['medium'] }, template: 'builtin/implement-review' }] },
     ],
   }),
   'GET /api/bench/suites': BenchSuites.parse({
@@ -261,8 +261,18 @@ export const ANSWERS: Record<string, unknown> = {
       {
         name: 'default',
         scope: 'user',
-        tasks: ['acme/site#7', 'acme/site#9'],
-        configurations: [{ agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium', variant: 'full' }],
+        tasks: benchTasks,
+        configurations: [
+          { agent: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' },
+          {
+            agent: 'codex',
+            model: 'gpt-6',
+            effort: 'high',
+            variant: 'full',
+            flow: 'builtin/implement-review',
+            review: { agent: 'claude', model: 'opus', effort: 'high' },
+          },
+        ],
       },
     ],
     findings: [],
@@ -399,18 +409,7 @@ export const ANSWERS: Record<string, unknown> = {
         project: null,
         offWins: false,
         effects: ['security'],
-        parts: [
-          {
-            key: 'monitor.analyze',
-            on: false,
-            default: false,
-            layer: 'default',
-            model: true,
-            scopes: ['user'],
-            project: null,
-            offWins: false,
-          },
-        ],
+        parts: [],
       },
       schedules: {
         key: null,
@@ -483,6 +482,16 @@ export const ANSWERS: Record<string, unknown> = {
             project: 'off-only',
             offWins: false,
           },
+          {
+            key: 'flow.triggers.analyze.enabled',
+            on: false,
+            default: false,
+            layer: 'default',
+            model: true,
+            scopes: ['user', 'owner', 'local', 'project'],
+            project: 'off-only',
+            offWins: false,
+          },
         ],
       },
     },
@@ -506,7 +515,7 @@ export const ANSWERS: Record<string, unknown> = {
       workerPermissionMode: 'user',
       levels: 'default',
     },
-    resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
+    resolved: { actions: { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
     inEffect: { merge: true, mode: 'away' },
     repo: APP,
   }),
@@ -641,7 +650,7 @@ export const PROJECT: Record<string, unknown> = {
       needsHuman: byDefault('needsHuman', 'critical'),
       session: byUser('session', 'terminal'),
       maxWorkers: byUser('maxWorkers', 3),
-      maxOpenPullRequests: byDefault('maxOpenPullRequests', 2),
+      maxOpenPullRequests: byDefault('maxOpenPullRequests', 20),
       areas: byDefault('areas', {}),
       'flow.default': { value: 'builtin/implement', layer: 'default', key: ['flow', 'default'] },
       'flow.select': { value: [], layer: 'default', key: ['flow', 'select'] },
@@ -650,4 +659,4 @@ export const PROJECT: Record<string, unknown> = {
 };
 
 /** The task the task screenshot opens. */
-export const SHOWN = { task: `${TIDE}#101`, repo: TIDE, app: APP };
+export const SHOWN = { task: `${TIDE}#101`, repo: TIDE, app: APP, benchRun };

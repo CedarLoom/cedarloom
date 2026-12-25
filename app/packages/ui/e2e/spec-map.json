@@ -1,7 +1,7 @@
 {
   "specs": {
     "accounts.spec.ts": ["accounts.tsx"],
-    "bench.spec.ts": ["bench.tsx", "settings.tsx"],
+    "bench.spec.ts": ["bench-show.tsx", "bench-start.tsx", "bench-try.tsx", "bench.tsx", "settings.tsx", "tasks.tsx"],
     "board.spec.ts": ["bench.tsx", "board-tabs.tsx", "home.tsx", "settings.tsx"],
     "cost.spec.ts": [
       "cost-tabs.tsx",
@@ -24,6 +24,7 @@
     "filter.spec.ts": "all",
     "flows.spec.ts": ["flows.tsx"],
     "health.spec.ts": ["health-tabs.tsx", "held-detail.tsx"],
+    "guards.spec.ts": ["settings.tsx"],
     "history.spec.ts": ["history.tsx"],
     "home.spec.ts": ["board-tabs.tsx", "health-tabs.tsx", "home.tsx", "inbox.tsx", "tasks.tsx"],
     "inbox.spec.ts": ["health-tabs.tsx", "home.tsx", "inbox.tsx", "kaizen.tsx"],

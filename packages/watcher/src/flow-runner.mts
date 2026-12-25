@@ -27,7 +27,7 @@ import { workerTools } from '@cedarloom/providers/session/registry';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { sessionOf } from '@cedarloom/shared/order';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { isTaken, branchKey, type Candidate, cleaned, type Cleaned, cloneOf, type Job, labelsOf, live, log, message, missingJob, note, noteHeld, ownerLift, type Poll, readJobs, repositoryOf, type Role, writeJobs } from './common.mts';
+import { isTaken, branchKey, type Candidate, cleaned, type Cleaned, cloneOf, type Job, labelsOf, live, log, message, missingJob, note, noteHeld, ownerLift, ownerStep, type Poll, readJobs, repositoryOf, type Role, writeJobs } from './common.mts';
 import { answered, briefOf, candidatesOf, criticalModels, defaultConfig, type Resolved, retried, threadOf, topLevel } from './runs/briefs.mts';
 import { pullRequestGate } from './runs/checks-gate.mts';
 import { checkDecisionChange, pollDecisionAnswer } from './runs/decisions.mts';
@@ -274,14 +274,36 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
   return settled === 'again' ? advanceFlowRun(runId, hooks) : reduceRun(runId, readJournal(runId).events);
 }
 
+// The key of the owner's note (common.mts Hold) of each run that waits at a gate a person answers and has no pull request to show it.
+const askedAt = new Map<string, string>();
+const endNote = (runId: string, at: string) => {
+  log(`${at}: flow run ${runId} waits for your answer no more`);
+  askedAt.delete(runId);
+};
+// Notes that state's run waits there, once, with a notice (ownerStep), or that it waits no more.
+function noteGate(state: RunState) {
+  const { runId, repo, issue } = state, noted = askedAt.get(runId);
+  const gate = state.status === 'open' && state.pr === null ? Object.values(state.gates).findLast((g) => g.status === 'open' && g.step !== undefined) : undefined;
+  if (!gate && noted !== undefined) endNote(runId, noted);
+  else if (gate && noted === undefined && repo !== null) {
+    const home = issueHome(state), task = state.taskKeys[0], at = `${issue === null ? `${repo} flow run ${runId}` : `${home}#${issue}`} gate`;
+    const url = issue === null || state.tracker !== null ? '' : ` ${repositoryOf(repo).webUrl(repo, { kind: 'issue', number: issue })}`;
+    log(`${at}: flow run ${runId} waits for your answer at its step ${gate.step}: \`cedarloom run show ${runId}\` says what it did${task === undefined ? '' : `, \`cedarloom gate approve ${task}\` or \`reject\` answers`}${url}`, 'info', 'owner');
+    askedAt.set(runId, at);
+    if (issue !== null) ownerStep('needs-human', home, issue, 'issue');
+  }
+}
 // Advances every open flow run, one after another; a run that fails to advance is logged by say and tried again on the next poll.
 export async function advanceFlowRuns(hooks: FlowHooks, say: (line: string) => void): Promise<void> {
   for (const u of listRuns({ only: isFlowRun }).unreadable) say(`flow run ${u.runId} unreadable: ${u.error}`);
   for (const r of openFlowRuns()) {
     // A run whose task a person took goes on after the handback: no script, gate or push meanwhile.
     if (readJobs().jobs.some((j) => j.flow?.run === r.runId && isTaken(j))) continue;
-    try { await advanceFlowRun(r.runId, hooks); } catch (e) { say(`flow run ${r.runId} not advanced: ${(e as Error).message.split('\n')[0] ?? ''}`); }
+    try { noteGate(await advanceFlowRun(r.runId, hooks)); } catch (e) { say(`flow run ${r.runId} not advanced: ${(e as Error).message.split('\n')[0] ?? ''}`); }
   }
+  // One the owner cancelled meanwhile is no longer open.
+  const open = new Set(openFlowRuns().map((r) => r.runId));
+  for (const [runId, at] of askedAt) if (!open.has(runId)) endNote(runId, at);
 }
 
 // How long a step waits for an ended worker of its run to be cleaned up: the plain provider's cleanup refuses about 70 seconds after a
@@ -378,15 +400,15 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
     if (!clone) { noteHeld(poll, at, `${what} waits for its worker: ${repo} is not watched, or has no clone`); continue; }
     const from = clone;
     queue(poll, { repo, work: 'flow', at, title: `flow run ${runId} ${what}`, ...(state.issue === null ? {} : { number: state.issue }) }, (held) => {
-      // A start held keeps the asked worker's slot, which its continue would take, and the run's own (holdRunSlots), which its step takes.
+      // A start held keeps the asked worker's slot, which its continue would take, but for one set aside, which holds none, and the run's own (holdRunSlots), which its step takes.
       const own = state.pr === null && poll.running.has(branchKey(repo, state.branch ?? runId)) ? branchKey(repo, state.branch ?? runId) : null;
       const hold = (...a: Parameters<typeof held>) => {
-        if (asked) poll.running.add(live(asked));
+        if (asked && !asked.waitedOut) poll.running.add(live(asked));
         if (own) poll.running.add(own);
         return held(...a);
       };
       // A step of a run whose ticket has no class yet reads or refines it, so it takes the class of a ticket without a label.
-      const risk = state.risk ?? (step.writeAccess === 'read-only' ? 'elevated' : 'critical');
+      const risk = state.risk ?? (step.writeAccess === 'read-only' ? 'high' : 'critical');
       const fail = (why: string) => {
         failStep(p, `its worker did not start: ${why}`);
         hold(`${what} failed: its worker did not start: ${why}`, null);
@@ -404,7 +426,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       // The asked worker's own slot is the one its continue takes, as the run's is its step's while no other step of it runs.
       if (asked) poll.running.delete(live(asked));
       if (own && !poll.jobs.some((j) => j.flow?.run === runId && !j.handled && j !== asked && poll.running.has(live(j)))) poll.running.delete(own);
-      // A routine step may run on a model server (resolveRoomBeforeStart), unless it
+      // A low or medium step may run on a model server (resolveRoomBeforeStart), unless it
       // continues an asked worker, whose continue no model server takes.
       const role: Role = { build: { candidates }, risk, ...(asked ? { noModelServer: true as const } : {}), ...(risk === 'critical' ? { critical: true as const } : {}), ...(state.retry && retried(p) ? { retry: true as const } : {}), ...(override ? { override: true as const } : {}) };
       const admittedRoom = admitted(poll, role);

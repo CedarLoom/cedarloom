@@ -1,0 +1,64 @@
+{
+  "on": true,
+  "locked": false,
+  "outcome": "refused",
+  "otherwise": null,
+  "rule": "github-merge",
+  "reason": "CedarLoom guard refused a merge outside the merge path: `gh pr merge 5 --squash`. The owner does this themselves. [github-merge]",
+  "asks": [],
+  "rules": [
+    {
+      "id": "github-merge",
+      "provider": "github",
+      "description": "a merge outside the merge path",
+      "kind": "both",
+      "match": [
+        {
+          "check": "gh pr merge, the merge and dismissal routes of the API and their GraphQL mutations"
+        },
+        {
+          "command": "gh pr merge"
+        },
+        {
+          "command": "gh stack merge"
+        },
+        {
+          "route": "repos/*/*/pulls/*/merge/**"
+        },
+        {
+          "route": "repos/*/*/pulls/*/merge-async/**"
+        },
+        {
+          "route": "repos/*/*/merges/**"
+        },
+        {
+          "mutation": "mergePullRequest"
+        },
+        {
+          "mutation": "mergeBranch"
+        },
+        {
+          "mutation": "enablePullRequestAutoMerge"
+        },
+        {
+          "mutation": "enqueuePullRequest"
+        },
+        {
+          "mutation": "dismissPullRequestReview"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner does this themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["gh pr merge 5 --squash"],
+        "passes": ["gh pr view 5"],
+        "when": null
+      }
+    }
+  ]
+}

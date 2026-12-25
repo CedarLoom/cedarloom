@@ -1,6 +1,6 @@
 // The ready label a session adds (docs/watcher/config.md#needs-human): whether actions.ready passes it for each issue the call names, at
-// the issue's class, and the record of a pass, which an allowed one makes one line in watcher.log and a notified one one line in
-// choices.jsonl, which `cedarloom choices` lists.
+// the issue's class, and the record of a pass, one line in choices.jsonl, of which `cedarloom choices` lists
+// a notified one, and for an allowed one a line in watcher.log too.
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { stamp } from '@cedarloom/shared/log';
@@ -33,17 +33,19 @@ export function readyDecision(targets: ReadyTarget[], command: string, classOf: 
   return { refused, passes };
 }
 
-// Appends the pass: to watcher.log where the answer is allow, else to choices.jsonl, in the watcher's state folder whether or not the
+// Appends the pass to choices.jsonl, and where the answer is allow to watcher.log, in the watcher's state folder whether or not the
 // watcher runs. A failed write throws: the guard then refuses the command, so no pass goes unrecorded.
-export function logReady({ repo, issue, command, answer, level, risk }: ReadyPass, env: NodeJS.ProcessEnv = process.env) {
+export function logReady({ repo, issue, command, answer, level, risk }: ReadyPass, env: NodeJS.ProcessEnv = process.env): void {
   const dir = join(stateFolder(env), 'watcher');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const task = issue === null ? repo : `${repo}#${issue}`;
+  const at = new Date().toISOString(), task = issue === null ? repo : `${repo}#${issue}`, reason = 'a session added the ready label or queued the issue';
+  // pull and row: as the watcher records what it decides (packages/watcher/src/choices.mts Decided).
+  const decided = { pull: null, row: { action: 'ready', risk, answer } };
+  const add = (line: object) => appendFileSync(join(dir, 'choices.jsonl'), `\n${JSON.stringify(line)}`, { mode: 0o600 });
   if (answer === 'allow') {
-    appendFileSync(join(dir, 'watcher.log'), `${stamp('info', escaped(`${task}: ready label passed by actions.ready allow: ${redact(command).slice(0, 500)}`))}\n`, { mode: 0o600 });
-    return;
+    appendFileSync(join(dir, 'watcher.log'), `${stamp('info', escaped(`${task}: ready label or queue entry passed by actions.ready allow: ${redact(command).slice(0, 500)}`))}\n`, { mode: 0o600 });
+    return add({ at, task, reason, ...decided });
   }
   // The level that took it asks nothing at this class; the one before it is the loosest that still asks.
-  const choice = { at: new Date().toISOString(), task, reason: 'a session added the ready label', ask: level, asks: NEEDS_HUMAN[rankOf(level) - 1] as Level, choice: 'the ready label added', url: null, risk };
-  appendFileSync(join(dir, 'choices.jsonl'), `\n${JSON.stringify(choice)}`, { mode: 0o600 });
+  return add({ at, task, reason, ask: level, asks: NEEDS_HUMAN[rankOf(level) - 1] as Level, choice: 'the issue may start', url: null, risk, ...decided });
 }

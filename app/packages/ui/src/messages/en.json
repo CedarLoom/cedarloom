@@ -94,7 +94,7 @@
       [
         "risk",
         "select",
-        { "routine": ["Routine"], "elevated": ["Elevated"], "critical": ["Critical"], "other": [["risk"]] }
+        { "low": ["Low"], "medium": ["Medium"], "high": ["High"], "critical": ["Critical"], "other": [["risk"]] }
       ]
     ],
     "ui.agents.role-about": [
@@ -303,28 +303,124 @@
     "ui.attention.restore": ["Restore"],
     "ui.attention.restore-picked": ["Restore selected (", ["count"], ")"],
     "ui.attention.show-resolved": ["Show resolved (", ["count"], ")"],
-    "ui.bench.add": ["Add to bench"],
-    "ui.bench.axis": [
+    "ui.bench.absent": ["Not in the chart, as a value is missing: ", ["setups"]],
+    "ui.bench.action": [["kind", "select", { "stop": ["Stop"], "again": ["Run again"], "other": ["Score again"] }]],
+    "ui.bench.action.ask": [
       [
-        "axis",
+        "kind",
         "select",
         {
-          "passAtK": ["pass@k"],
-          "passHatK": ["pass^k"],
-          "tokensPerSolved": ["Tokens per solved task"],
-          "other": ["Wall time per run"]
+          "stop": ["Stop this run? Its ended tries stay, the ones that run now are lost."],
+          "again": [
+            "Run the same tasks and setups again as a new run, ",
+            ["tries", "plural", { "one": ["#", " try"], "other": ["#", " tries"] }],
+            "? This spends usage: ",
+            ["done", "plural", { "one": ["#", " try"], "other": ["#", " tries"] }],
+            " of this run took ",
+            ["tokens"],
+            " tokens, ",
+            ["cost"],
+            " and ",
+            ["time"],
+            "."
+          ],
+          "other": [
+            "Score this run again? Only kept tries without a score, or whose checks, review or judge changed since, are graded, and their new scores replace the old ones. This can spend usage."
+          ]
         }
       ]
     ],
-    "ui.bench.card": [
+    "ui.bench.action.done": [
       [
-        "card",
+        "kind",
+        "select",
+        { "stop": ["Stopping…"], "again": ["Started, see all runs."], "other": ["Started, scores show at the end."] }
+      ]
+    ],
+    "ui.bench.add": ["Add to bench"],
+    "ui.bench.advice": [
+      [
+        "kind",
         "select",
         {
-          "pass": ["Highest solve rate"],
-          "tokens": ["Fewest tokens per solved task"],
-          "other": ["Fewest tokens per run"]
+          "use": ["Use ", ["setup"]],
+          "keep": ["Keep what you have: ", ["setup"]],
+          "close": ["Too close to call"],
+          "alone": ["Nothing to compare yet"],
+          "other": ["No setup solved a task"]
         }
+      ]
+    ],
+    "ui.bench.advice.label": ["Recommendation"],
+    "ui.bench.advice.running": ["The bench still runs, so this can change."],
+    "ui.bench.advice.why": [
+      [
+        "part",
+        "select",
+        {
+          "use_quality": [
+            "It is clearly the best. ",
+            ["measure"],
+            ": ",
+            ["value"],
+            ", the next best setup, ",
+            ["other"],
+            ", has ",
+            ["against"],
+            "."
+          ],
+          "use_cost": [
+            "It is about as good as the best and clearly cheaper. ",
+            ["measure"],
+            ": ",
+            ["value"],
+            ", the next cheapest setup, ",
+            ["other"],
+            ", has ",
+            ["against"],
+            "."
+          ],
+          "keep_quality": [
+            "The setup you use today is clearly the best. ",
+            ["measure"],
+            ": ",
+            ["value"],
+            ", the next best setup, ",
+            ["other"],
+            ", has ",
+            ["against"],
+            "."
+          ],
+          "keep_cost": [
+            "The setup you use today is about as good as the best and clearly cheaper. ",
+            ["measure"],
+            ": ",
+            ["value"],
+            ", the next cheapest setup, ",
+            ["other"],
+            ", has ",
+            ["against"],
+            "."
+          ],
+          "close_today": [
+            "Keep what you have, ",
+            ["setup"],
+            ": no other setup is clearly better or cheaper. The table shows what a clear answer needs."
+          ],
+          "alone_none": ["Fewer than two setups have tries that count."],
+          "unsolved_none": ["Keep what you have: these tasks show no difference between the setups."],
+          "other": ["No setup is clearly better or cheaper. The table shows what a clear answer needs."]
+        }
+      ]
+    ],
+    "ui.bench.all-runs": ["All runs"],
+    "ui.bench.all-tries": ["Show all tries"],
+    "ui.bench.axis": ["Horizontal axis"],
+    "ui.bench.beside": [
+      [
+        "part",
+        "select",
+        { "same": ["Try ", ["number"], ", same setup"], "other": ["Try ", ["number"], ", ", ["setup"]] }
       ]
     ],
     "ui.bench.cell": [
@@ -332,26 +428,38 @@
         "part",
         "select",
         {
-          "solved": [["solved"], " of ", ["k"], " solved"],
-          "pass": ["pass@", ["k"], " ", ["passAtK"], " · pass^", ["k"], " ", ["passHatK"]],
-          "checks": [["passed"], " of ", ["count"], " checks passed"],
-          "errors": [["count", "plural", { "one": ["#", " error"], "other": ["#", " errors"] }]],
-          "missing": [["count", "plural", { "one": ["#", " run not recorded"], "other": ["#", " runs not recorded"] }]],
-          "incomplete": ["Incomplete"],
-          "legend": [
-            "Each cell: a dot per run, filled green solved, hollow unsolved, amber capped or out of time, red error, dashed not recorded. Open a cell for its runs."
-          ],
-          "close": ["Close the runs"],
-          "none": ["No run in this configuration"],
-          "open": ["Runs of ", ["task"], " in ", ["configuration"]],
-          "help": [
-            "pass@k is 1 when at least one of the k runs solved the task, pass^k is 1 when every run solved it. A run that ended in an error counts in neither."
-          ],
-          "other": [["time"], " · ", ["tokens"], " tokens a run"]
+          "open": [["a"], " of ", ["b"], " tries done"],
+          "uncounted": [["a"], " of ", ["b"], " solved, others not counted"],
+          "other": [["a"], " of ", ["b"], " solved"]
         }
       ]
     ],
-    "ui.bench.chart": [["y"], " against ", ["x"], " per configuration"],
+    "ui.bench.changed": ["Changed since the last run: ", ["list"], "."],
+    "ui.bench.changed.part": [
+      [
+        "part",
+        "select",
+        {
+          "model": ["new model ", ["model"]],
+          "models": ["your models"],
+          "flow": ["your flow"],
+          "other": ["your rules"]
+        }
+      ]
+    ],
+    "ui.bench.chart": [["y"], " against ", ["x"], " per setup, with likely ranges"],
+    "ui.bench.check": [
+      [
+        "part",
+        "select",
+        {
+          "name": ["Check ", ["number"]],
+          "passed": ["Passed"],
+          "timeout": ["Time limit reached"],
+          "other": ["Failed, exit code ", ["number"]]
+        }
+      ]
+    ],
     "ui.bench.checks": [
       [
         "count",
@@ -362,133 +470,212 @@
         }
       ]
     ],
-    "ui.bench.confirm": ["Add"],
-    "ui.bench.contaminated": [
-      ["runs", "plural", { "one": ["#", " contaminated run is"], "other": ["#", " contaminated runs are"] }],
-      " left out: the worker may have read the answer."
+    "ui.bench.compare.about": [
+      "Pick your own runs, files saved from a run, or both, 2 to ",
+      ["most"],
+      " in all. The numbers of a file from someone else are their claim."
     ],
-    "ui.bench.empty": [
-      "No bench runs yet. This command runs a suite and records each run in bench.jsonl in the CedarLoom state folder:"
+    "ui.bench.compare.file": [
+      ["name"],
+      ": ",
+      ["tasks", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
+      ", tries: ",
+      ["tries"]
     ],
-    "ui.bench.file": ["Adds the task to ", ["file"], "."],
-    "ui.bench.filter": [
-      ["filter", "select", { "suite": ["Suite"], "x": ["Horizontal axis"], "other": ["Vertical axis"] }]
+    "ui.bench.compare.judges": [
+      "More than one model judged (",
+      ["judges"],
+      "), so a difference in the score may be the judges'."
     ],
-    "ui.bench.interval": [["low"], " to ", ["high"]],
-    "ui.bench.legend": ["Configurations"],
-    "ui.bench.name-rule": [
-      "A suite name starts with a letter or digit and holds only letters, digits, - and _, at most 64."
-    ],
-    "ui.bench.new-name": ["Name of the new suite"],
-    "ui.bench.new-suite": ["New suite"],
-    "ui.bench.progress": [
-      "The latest run of this suite, started ",
-      ["started"],
-      ", recorded ",
-      ["recorded"],
-      " of ",
-      ["planned"],
-      " planned runs. ",
+    "ui.bench.compare.pick": [["what", "select", { "runs": ["Your runs"], "other": ["Files"] }]],
+    "ui.bench.compare.start": ["Compare"],
+    "ui.bench.compare.tasks": [
       [
-        "status",
+        "tasks",
         "select",
         {
-          "running": ["It is still running."],
-          "stopped": ["It stopped: ", ["error"]],
-          "other": ["Whether it still runs is unknown: no state names it."]
-        }
-      ]
-    ],
-    "ui.bench.promote.about": [
-      "Per risk class of the suite's held-out runs: each configuration's solve rate with its 95% interval, and tokens and minutes per solved task. The pick is the cheapest configuration as good as the best: on 6 shared tasks or more, the 95% interval of their difference and its mean less 3 over the tasks each reach at most ",
-      ["margin"],
-      " below 0."
-    ],
-    "ui.bench.promote.applied": ["Set the ", ["risk"], " models in your user config."],
-    "ui.bench.promote.apply": [
-      ["part", "select", { "label": ["Apply"], "prompt": ["Set these in your user config?"], "other": ["Set"] }]
-    ],
-    "ui.bench.promote.change": [["key"], ": ", ["current"], " becomes ", ["suggested"]],
-    "ui.bench.promote.column": [
-      [
-        "column",
-        "select",
-        {
-          "configuration": ["Configuration"],
-          "solved": ["Solved"],
-          "rate": ["Solve rate"],
-          "tokens": ["Tokens per solved task"],
-          "minutes": ["Minutes per solved task"],
-          "rounds": ["Fix rounds per run"],
-          "other": ["Verdict"]
-        }
-      ]
-    ],
-    "ui.bench.promote.empty": ["This suite has no held-out runs to compare yet."],
-    "ui.bench.promote.held": [
-      "No ",
-      ["key"],
-      " change: ",
-      [
-        "reason",
-        "select",
-        {
-          "variant": [
-            "the pick is not a full configuration of the installed plugin on your settings, so its models alone were not measured."
-          ],
-          "flow": ["the pick ran a flow, so its models were measured in that flow alone."],
-          "layer": ["an owner, local or project config sets it, which a user config change would not override."],
-          "flat": ["your user config sets it as one list for every risk class. Set it per class to take this change."],
-          "effort": ["the pick ran without an effort, which a Claude or Codex candidate needs. Run it with one."],
-          "sized": [
-            "build keeps candidates for issues of one size, which a change would drop or pair with the reviewer unmeasured. Set it by hand."
-          ],
-          "other": ["its build model and reviewer were measured together, and the other of them is held."]
-        }
-      ]
-    ],
-    "ui.bench.promote.pick": [
-      [
-        "part",
-        "select",
-        {
-          "none": ["No configuration solved a task."],
-          "decided": ["Pick: ", ["pick"]],
-          "alone": ["Undecided: ", ["pick"], " is the only configuration that ran. Run another to compare."],
-          "tasks": ["Undecided: ", ["pick"], " ran fewer than 6 tasks. More tasks would decide it."],
-          "more": [
-            "Undecided: a cheaper configuration may be as good as ",
-            ["pick"],
-            ". Only more tasks would decide it."
-          ],
+          "same": ["The tasks are the same, so the numbers can be compared."],
+          "different": ["The tasks differ, so the numbers cannot be compared. Each table stands alone."],
           "other": [
-            "Undecided: a cheaper configuration may be as good as ",
-            ["pick"],
-            ". At least k = ",
-            ["k"],
-            " runs per task would decide it."
+            "At least one does not say which tasks it holds, so the numbers cannot be compared. Each table stands alone."
           ]
         }
       ]
     ],
-    "ui.bench.promote.rate": [["rate"], " (", ["low"], " to ", ["high"], ")"],
-    "ui.bench.promote.risk": [
+    "ui.bench.compare.unreadable": [
       [
-        "risk",
+        "part",
         "select",
-        { "routine": ["Routine"], "elevated": ["Elevated"], "critical": ["Critical"], "other": ["No risk class"] }
+        {
+          "size": ["The files are larger than 8 MiB together."],
+          "other": [["name"], " is no file saved from a bench run."]
+        }
       ]
     ],
-    "ui.bench.promote.solved": [
-      ["solved"],
-      " of ",
-      ["runs"],
-      " runs on ",
-      ["tasks", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }]
+    "ui.bench.confirm": ["Add"],
+    "ui.bench.cut": ["Only a part is shown, as the file is too long. The whole file is in ", ["folder"], "."],
+    "ui.bench.empty": ["No bench runs yet. A run tells you which setup solves your tasks best, cheapest and fastest."],
+    "ui.bench.extra": [
+      [
+        "part",
+        "select",
+        {
+          "no_plugins": ["without plugins"],
+          "no_rules": ["without rules"],
+          "no_review": ["without review"],
+          "no_recheck": ["without recheck"],
+          "flow": ["flow ", ["value"]],
+          "review": ["reviewed by ", ["value"]],
+          "cap": ["at most ", ["value"], " tokens"],
+          "version": ["CedarLoom ", ["value"]],
+          "other": [["value"]]
+        }
+      ]
     ],
-    "ui.bench.promote.verdict": [
-      ["verdict", "select", { "best": ["Best"], "worse": ["Worse"], "undecided": ["Undecided"], "other": ["As good"] }]
+    "ui.bench.fact": [
+      [
+        "fact",
+        "select",
+        {
+          "start": ["Start"],
+          "end": ["End"],
+          "duration": ["Duration"],
+          "cost": ["Cost (estimate)"],
+          "tasks": ["Tasks"],
+          "tries": ["Tries"],
+          "score": ["Score"],
+          "checks": ["Checks passed"],
+          "time": ["Time"],
+          "tokens": ["Tokens"],
+          "runs": ["Tries to run"],
+          "other": ["Files changed"]
+        }
+      ]
     ],
+    "ui.bench.file": ["Adds the task to ", ["file"], "."],
+    "ui.bench.grid-note": [
+      "Each cell: the mean score from 0 to 1 and the solved tries. Green from 0.75, yellow from 0.5, red below. Open a cell for its tries."
+    ],
+    "ui.bench.group": [
+      [
+        "group",
+        "select",
+        {
+          "quality": ["Quality"],
+          "reliability": ["Reliability"],
+          "stability": ["Stability"],
+          "time": ["Time"],
+          "cost": ["Cost"],
+          "independence": ["Independence"],
+          "other": ["Scope"]
+        }
+      ]
+    ],
+    "ui.bench.head": [["column", "select", { "measure": ["Measure"], "other": ["How clear"] }]],
+    "ui.bench.kept": [
+      [
+        "kept",
+        "select",
+        {
+          "deleted": ["The files of this try were deleted to save space. Its measures stay."],
+          "never": ["No files were kept for this try."],
+          "other": ["Nothing here: this try left none."]
+        }
+      ]
+    ],
+    "ui.bench.legend": ["Setups"],
+    "ui.bench.mark": [["mark", "select", { "today": ["Today"], "recommended": ["Recommended"], "other": ["Best"] }]],
+    "ui.bench.measure": [
+      [
+        "key",
+        "select",
+        {
+          "solved": ["Solved tries"],
+          "score": ["Score"],
+          "checksPassed": ["Checks passed"],
+          "olderBroken": ["Older tests broken"],
+          "blocking": ["Blocking findings"],
+          "important": ["Important findings"],
+          "minor": ["Minor findings"],
+          "solvedEveryTry": ["Tasks solved in every try"],
+          "crashed": ["Crashed tries"],
+          "timedOut": ["Tries out of time"],
+          "capped": ["Tries over the token cap"],
+          "scoreSpread": ["Spread of the score"],
+          "timeSpread": ["Spread of the time"],
+          "costSpread": ["Spread of the cost"],
+          "time": ["Time per try"],
+          "working": ["Working time"],
+          "waiting": ["Waiting time"],
+          "medianTime": ["Median time"],
+          "slowestTenth": ["Slowest tenth"],
+          "tokensPerSolved": ["Tokens per solved try"],
+          "usdPerSolved": ["Cost per solved try"],
+          "questions": ["Questions asked"],
+          "fixRounds": ["Fix rounds"],
+          "repeats": ["Repeated tool calls"],
+          "refused": ["Refused commands"],
+          "files": ["Files changed"],
+          "lines": ["Lines changed"],
+          "added": ["Lines added"],
+          "removed": ["Lines removed"],
+          "other": [["key"]]
+        }
+      ]
+    ],
+    "ui.bench.more": [
+      [
+        "part",
+        "select",
+        {
+          "none": ["No single best one"],
+          "unknown": ["More tries alone would not decide it"],
+          "priced": [
+            "At least ",
+            ["tries", "plural", { "one": ["#", " more try"], "other": ["#", " more tries"] }],
+            ", ",
+            ["cost"],
+            ", ",
+            ["time"]
+          ],
+          "other": [
+            "At least ",
+            ["tries", "plural", { "one": ["#", " more try"], "other": ["#", " more tries"] }],
+            ", ",
+            ["time"],
+            ", cost unknown"
+          ]
+        }
+      ]
+    ],
+    "ui.bench.name-rule": [
+      "A suite name starts with a letter or digit and holds only letters, digits, - and _, at most 64."
+    ],
+    "ui.bench.named": [
+      [
+        "as",
+        "select",
+        { "best": ["Best"], "cheapest": ["Cheapest that is as good"], "other": ["Fastest that is as good"] }
+      ]
+    ],
+    "ui.bench.named.by": [
+      ["measure"],
+      ": ",
+      ["value"],
+      ["clear", "select", { "true": [], "other": [", too close to call"] }]
+    ],
+    "ui.bench.new-name": ["Name of the new suite"],
+    "ui.bench.new-suite": ["New suite"],
+    "ui.bench.no-findings": [
+      ["read", "select", { "yes": ["The review found nothing."], "other": ["No review read this try."] }]
+    ],
+    "ui.bench.no-try": ["No try has ended yet."],
+    "ui.bench.not-scored": ["not scored"],
+    "ui.bench.of": [["part"], " of ", ["whole"]],
+    "ui.bench.open-cell": [["task"], " with ", ["setup"], ": ", ["score"], ", ", ["solved"]],
+    "ui.bench.path": ["Where you are"],
+    "ui.bench.picked": ["Only the tries of ", ["task"], " with ", ["setup"], "."],
+    "ui.bench.range": [["low"], " to ", ["high"]],
     "ui.bench.reason": ["Why it is a candidate: ", ["reason"], "."],
     "ui.bench.result": [
       [
@@ -496,105 +683,40 @@
         "select",
         {
           "solved": ["Solved"],
-          "unsolved": ["Unsolved"],
+          "unsolved": ["Not solved"],
           "capped": ["Token cap reached"],
           "timed_out": ["Time limit reached"],
-          "error": ["Error"],
-          "other": ["Not recorded"]
+          "crashed": ["Crashed"],
+          "limit": ["Usage limit or signed out"],
+          "other": ["Bench failed"]
         }
       ]
     ],
-    "ui.bench.run.about": ["Runs cedarloom bench run in the clone of the repository."],
-    "ui.bench.run.all-tasks": ["Every task of the dev split"],
-    "ui.bench.run.configs": ["Configurations to run"],
-    "ui.bench.run.configs-hint": ["agent:model or agent:model:effort, Enter after each"],
-    "ui.bench.run.configs-rule": ["Give at least one, each as agent:model or agent:model:effort."],
-    "ui.bench.run.effort": ["Effort"],
-    "ui.bench.run.effort-kept": [
-      "Each ticked effort runs on each agent that takes it; none ticked keeps each configuration's own."
-    ],
-    "ui.bench.run.estimate": [
-      "About ",
-      ["tokens"],
-      " tokens by earlier runs",
+    "ui.bench.risk": [
       [
-        "unestimated",
-        "plural",
-        {
-          "0": [],
-          "one": [", ", "#", " configuration without any"],
-          "other": [", ", "#", " configurations without any"]
-        }
-      ],
-      "."
+        "risk",
+        "select",
+        { "low": ["Low"], "medium": ["Medium"], "high": ["High"], "critical": ["Critical"], "other": ["No risk class"] }
+      ]
     ],
-    "ui.bench.run.flow": ["Flow"],
-    "ui.bench.run.grade": ["Grade"],
-    "ui.bench.run.grade-option": [
-      ["grade", "select", { "fast": ["Fast"], "standard": ["Standard"], "other": ["Frontier"] }]
-    ],
-    "ui.bench.run.k": ["Runs per task and configuration (k)"],
-    "ui.bench.run.k-default": ["As bench.k sets it"],
-    "ui.bench.run.mode": ["Mode"],
-    "ui.bench.run.mode-about": [
+    "ui.bench.run-in": ["Repository: ", ["repo"], ". Run ", ["run"], "."],
+    "ui.bench.run-name": [["bench"], ", ", ["started"]],
+    "ui.bench.save": ["Save as file"],
+    "ui.bench.save.about": [
       [
-        "mode",
+        "titles",
         "select",
         {
-          "suite": ["A configuration that names a flow runs it as a flow run; the others run as replays."],
-          "replay": ["Each configuration runs the task as one worker session."],
+          "with": [
+            "Titles can hold names of people, customers, repositories or machines. Read them here before you share the file."
+          ],
           "other": [
-            "Each configuration runs the flow's steps (build, review, fix rounds) in its own clone of the task's base."
+            "This is the whole file. No code, prompt, log or name of yours is in it, and each task is a number. CedarLoom sends it nowhere: save it, then share it yourself if you want to."
           ]
         }
       ]
     ],
-    "ui.bench.run.mode-option": [
-      ["mode", "select", { "suite": ["As the suite sets it"], "replay": ["Replay"], "other": ["Flow run"] }]
-    ],
-    "ui.bench.run.no-clone": [
-      "No watched repository has a clone here. A bench run starts each task in a new clone of one."
-    ],
-    "ui.bench.run.no-estimate": ["No token estimate yet: no configuration ran this suite before."],
-    "ui.bench.run.no-suite": ["No suite yet. Add a task from a task's page, or run cedarloom bench init in the clone."],
-    "ui.bench.run.plan": [
-      ["runs", "plural", { "one": ["#", " run"], "other": ["#", " runs"] }],
-      ": ",
-      ["tasks", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
-      " × ",
-      ["configurations", "plural", { "one": ["#", " configuration"], "other": ["#", " configurations"] }],
-      " × ",
-      ["k"],
-      ". Each run spends usage."
-    ],
-    "ui.bench.run.planning": ["Planning the runs…"],
-    "ui.bench.run.repo": ["Repository"],
-    "ui.bench.run.review": ["Reviewer"],
-    "ui.bench.run.review-hint": ["agent:model or agent:model:effort; empty keeps each configuration's own"],
-    "ui.bench.run.review-rule": ["Write it as agent:model or agent:model:effort."],
-    "ui.bench.run.running": [
-      "The suite ",
-      ["suite"],
-      " has been running since ",
-      ["started"],
-      ". Start is available again once it ends."
-    ],
-    "ui.bench.run.source": ["Configurations"],
-    "ui.bench.run.source-option": [
-      ["source", "select", { "suite": ["The suite's"], "grade": ["One grade per agent"], "other": ["Picked here"] }]
-    ],
-    "ui.bench.run.start": ["Start run"],
-    "ui.bench.run.started": ["The bench run started. Its runs show below as each ends."],
-    "ui.bench.run.stopped": [
-      "The latest run of the suite ",
-      ["suite"],
-      ", started ",
-      ["started"],
-      ", stopped early: ",
-      ["error"]
-    ],
-    "ui.bench.run.suite-configs": ["The suite's configurations"],
-    "ui.bench.run.tasks": ["Tasks"],
+    "ui.bench.save.titles": ["Add the tasks' titles"],
     "ui.bench.scope": ["Suite folder"],
     "ui.bench.scope-option": [
       [
@@ -611,21 +733,117 @@
         "section",
         "select",
         {
-          "compare": ["Cheapest configuration as good as the best"],
-          "run": ["Start a bench run"],
-          "picks": ["Picks"],
-          "chart": ["Cost against quality"],
-          "matrix": ["Tasks by configuration"],
-          "other": ["Totals per configuration"]
+          "runs": ["Runs"],
+          "compare": ["Compare runs and files"],
+          "setups": ["How the setups compare"],
+          "chart": ["Score against cost, tokens or time"],
+          "other": ["Cost per model"]
         }
       ]
     ],
+    "ui.bench.setup.add": ["Add a setup"],
+    "ui.bench.setup.add-today": ["Add today's setup"],
+    "ui.bench.setup.cap": ["Token limit per try"],
+    "ui.bench.setup.checker": ["Another model checks the fixes"],
+    "ui.bench.setup.flow": ["Flow"],
+    "ui.bench.setup.no-flow": ["One session, no flow"],
+    "ui.bench.setup.number": ["Setup ", ["number"]],
+    "ui.bench.setup.other": ["Other settings"],
+    "ui.bench.setup.other-about": ["What you leave empty or off stays as in your settings."],
+    "ui.bench.setup.reviewer": ["Another reviewer"],
+    "ui.bench.setup.rounds": ["Fix rounds after a review (0 to 5)"],
+    "ui.bench.setup.rules": ["File with your rule texts"],
+    "ui.bench.setup.rules-hint": ["The full path of a text file on this machine."],
+    "ui.bench.setup.save": ["Save"],
+    "ui.bench.setup.today": ["Today's setup"],
+    "ui.bench.severity": [
+      ["severity", "select", { "blocking": ["Blocking"], "important": ["Important"], "other": ["Minor"] }]
+    ],
+    "ui.bench.start": ["Start a run"],
+    "ui.bench.start.class": [["risk"], " (", ["picked"], " of ", ["tasks"], ")"],
+    "ui.bench.start.estimate": [
+      [
+        "all",
+        "select",
+        {
+          "true": ["None of these setups has run yet, so tokens, cost and time are not known."],
+          "other": [
+            "Estimated from earlier runs. The time counts the tries one after another.",
+            [
+              "unestimated",
+              "plural",
+              {
+                "0": [],
+                "one": [" Not included: ", "#", " setup that has not run yet."],
+                "other": [" Not included: ", "#", " setups that have not run yet."]
+              }
+            ]
+          ]
+        }
+      ]
+    ],
+    "ui.bench.start.missing": [
+      [
+        "part",
+        "select",
+        {
+          "setup": ["Add a setup to run."],
+          "model": ["A setup has no model yet."],
+          "twice": ["Two setups are the same. Change or remove one."],
+          "task": ["Pick at least one task."],
+          "other": ["Give the tries per task, 1 to 99."]
+        }
+      ]
+    ],
+    "ui.bench.start.no-clone": [
+      "No watched repository has a clone here. A bench run starts each task in a new clone of one."
+    ],
+    "ui.bench.start.no-suite": [
+      "No tasks to run yet. Add some of the suggested ones below, or a finished task on the Tasks page."
+    ],
+    "ui.bench.start.open": ["Open this run"],
+    "ui.bench.start.part": [
+      [
+        "part",
+        "select",
+        {
+          "setups": ["Setups to compare"],
+          "tasks": ["Tasks"],
+          "plan": ["What this run takes"],
+          "other": ["Suggested tasks"]
+        }
+      ]
+    ],
+    "ui.bench.start.planning": ["Planning the run…"],
+    "ui.bench.start.repo": ["Repository"],
+    "ui.bench.start.running": [
+      "The suite ",
+      ["suite"],
+      " has been running since ",
+      ["started"],
+      ". Start is available again once it ends."
+    ],
+    "ui.bench.start.start": ["Start"],
+    "ui.bench.start.started": ["The bench run started."],
+    "ui.bench.start.tries": ["Tries per task"],
+    "ui.bench.start.unknown": ["unknown"],
+    "ui.bench.state": [["state", "select", { "running": ["Running"], "done": ["Done"], "other": ["Stopped"] }]],
+    "ui.bench.suggested.about": [
+      "Finished tasks in a mix of sizes and risk classes. They go into the suite ",
+      ["suite"],
+      "."
+    ],
+    "ui.bench.suggested.added": [
+      ["count", "plural", { "one": ["Added ", "#", " task"], "other": ["Added ", "#", " tasks"] }],
+      " to the suite ",
+      ["suite"],
+      "."
+    ],
+    "ui.bench.suggested.none": ["No finished task to suggest."],
     "ui.bench.suite": ["Suite"],
-    "ui.bench.summary": [
-      ["tokens"],
-      " tokens over ",
-      ["runs", "plural", { "one": ["#", " run"], "other": ["#", " runs"] }],
-      " done in this suite."
+    "ui.bench.tab": [["tab", "select", { "tasks": ["Tasks"], "tries": ["Tries"], "other": ["Setups"] }]],
+    "ui.bench.table-note": [
+      "Below each value: its likely range, from two tasks on. A setup that solved nothing is never marked best."
     ],
     "ui.bench.tags": [
       "Kind: ",
@@ -634,38 +852,104 @@
       ["size", "select", { "none": ["none"], "other": [["size"]] }],
       "."
     ],
+    "ui.bench.try": ["Try ", ["number"]],
+    "ui.bench.try-tab": [
+      [
+        "tab",
+        "select",
+        {
+          "checks": ["Checks"],
+          "findings": ["Findings"],
+          "changes": ["Changes"],
+          "measures": ["Measures"],
+          "output": ["Output of the checks"],
+          "other": ["Log"]
+        }
+      ]
+    ],
+    "ui.bench.uncounted": ["Not counted"],
     "ui.bench.unranked": ["The watcher's task log holds no merge of this task, so it has no tries or score."],
-    "ui.bench.unseparated": [
+    "ui.bench.use": ["Use for builds"],
+    "ui.bench.use.about": [
+      "The setup that did best per risk class, and what it changes in your user config. Nothing changes until you confirm."
+    ],
+    "ui.bench.use.change": [["before"], " → ", ["after"]],
+    "ui.bench.use.class": [
+      ["risk"],
+      " (",
+      ["tasks", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
+      ")"
+    ],
+    "ui.bench.use.confirm": ["Set these"],
+    "ui.bench.use.done": ["Set in your user config. New builds use it."],
+    "ui.bench.use.held": [
+      ["key"],
+      " stays: ",
       [
-        "part",
+        "reason",
         "select",
         {
-          "title": ["Not separable"],
-          "few": [["first"], " and ", ["second"], " share fewer than two tasks, too few to separate them."],
-          "other": [
-            ["first"],
-            " differs from ",
-            ["second"],
-            " by ",
-            ["difference"],
-            " on the tasks both ran, and the 95% interval of that difference, ",
-            ["interval"],
-            ", does not lie above 0."
-          ]
+          "variant": [
+            "this setup differs from your settings in more than its models and flow, so those alone were not measured."
+          ],
+          "layer": [
+            "a config of the owner, this machine or the project sets it, which your user config does not override."
+          ],
+          "flat": ["your user config sets it once for every risk class. Set it per class first."],
+          "effort": ["this setup ran without an effort, which its agent needs in your settings. Run it with one."],
+          "trigger": ["the implement trigger names one flow for every issue. Change it there."],
+          "other": ["it was measured together with another setting that has to stay."]
         }
       ]
     ],
-    "ui.bench.value": [
+    "ui.bench.use.key": [["key", "select", { "build": ["Build model"], "review": ["Reviewer"], "other": ["Flow"] }]],
+    "ui.bench.use.no-class": ["No try of this run that counts has a risk class."],
+    "ui.bench.use.no-pick": ["No setup solved a task without failing often."],
+    "ui.bench.use.same": ["You use this already."],
+    "ui.bench.use.sized": [["model"], " for size ", ["size"]],
+    "ui.bench.use.thin": [
+      "Too little data to be sure: ",
       [
-        "card",
+        "why",
         "select",
         {
-          "pass": ["solve rate ", ["rate"], ", 95% interval ", ["interval"]],
-          "tokens": [["tokens"], " per solved task"],
-          "other": [["tokens"], " per run"]
+          "alone": ["no other setup ran to compare with."],
+          "tasks": ["fewer than 6 tasks ran. More tasks would decide it."],
+          "more": ["a cheaper setup may be as good. Only more tasks would decide it."],
+          "other": ["a cheaper setup may be as good. At least ", ["tries"], " tries per task would decide it."]
         }
       ]
     ],
+    "ui.bench.verdict": [
+      ["verdict", "select", { "clear": ["Clear"], "close": ["Too close"], "other": ["Nothing to compare"] }]
+    ],
+    "ui.bench.why": [
+      [
+        "by",
+        "select",
+        {
+          "error": ["It ended with an error: ", ["reason"]],
+          "none": ["Not scored yet."],
+          "checks": ["Score 0, as it did not solve the task."],
+          "owner": ["You gave this score. ", ["reason"]],
+          "other": ["The judge says: ", ["reason"]]
+        }
+      ]
+    ],
+    "ui.bench.why-uncounted": [
+      [
+        "uncounted",
+        "select",
+        {
+          "limit": ["Not counted: its agent reached the usage limit or was signed out."],
+          "contaminated": ["Not counted: the worker may have read the answer."],
+          "other": ["Not counted: the bench itself failed."]
+        }
+      ],
+      " ",
+      ["error"]
+    ],
+    "ui.bench.with": ["Compare with another run"],
     "ui.board.blocked-by": ["Blocked by ", ["blocker"]],
     "ui.board.done-more": [
       ["count", "plural", { "one": ["Show ", "#", " more in Tasks"], "other": ["Show ", "#", " more in Tasks"] }]
@@ -739,6 +1023,68 @@
     ],
     "ui.cap.tokens": ["Tokens cap"],
     "ui.chart.week": ["Week of ", ["week"]],
+    "ui.check.many": [["name"], " in ", ["count"], " projects"],
+    "ui.check.name": [
+      [
+        "key",
+        "select",
+        {
+          "plugin": ["CedarLoom plugin"],
+          "login": ["Login to the code host"],
+          "accounts": ["Agent accounts"],
+          "disk": ["Free disk space"],
+          "claude_code": ["Version of Claude Code"],
+          "config": ["Your settings"],
+          "skipped_candidates": ["Models that are left out"],
+          "usage_lines": ["Usage limits"],
+          "otel": ["Telemetry"],
+          "agents": ["Agents in use"],
+          "providers": ["Services CedarLoom works with"],
+          "sandbox": ["Sandbox"],
+          "watcher": ["CedarLoom runs in the background"],
+          "hooks": ["Hooks of the agent"],
+          "guard": ["Guard against risky commands"],
+          "guard_lock": ["Lock on the guard"],
+          "heartbeat": ["Sign of life to your monitor"],
+          "leftovers": ["Leftover files"],
+          "memory_use": ["Memory use"],
+          "extension": ["Extension"],
+          "skills_missing_bundle": ["Skills plugin is missing"],
+          "ruleset": ["Protection of the default branch"],
+          "ruleset_tag": ["Release tags are not protected"],
+          "ruleset_stable": ["The stable branch is not protected"],
+          "required_check": ["Merges need no passing check"],
+          "alerts": ["Security alerts were not read"],
+          "alerts_dependabot": ["Dependency alerts are off or unread"],
+          "alerts_code_scanning": ["Code scanning alerts are off or unread"],
+          "alerts_secret_scanning": ["Secret scanning alerts are off or unread"],
+          "watcher_alive": ["CedarLoom runs"],
+          "watcher_poll_age": ["Time since the last look for work"],
+          "watcher_poll_duration": ["Time a look for work takes"],
+          "merges_per_day": ["Merged tasks"],
+          "ready_to_merge_hours": ["Time from start to merge"],
+          "follow_up_rounds": ["Rounds of rework"],
+          "failed_runs": ["Failed runs"],
+          "oldest_ready_wait": ["Wait of the oldest ready issue"],
+          "stale_claims": ["Old claims"],
+          "branch_red": ["Checks on the default branch"],
+          "release_pr": ["Release"],
+          "cpu_busy": ["Processor use"],
+          "free_memory": ["Free memory"],
+          "leftover_containers": ["Leftover containers"],
+          "orphan_processes": ["Leftover processes"],
+          "log_errors": ["Errors in the log"],
+          "repeated_job_failures": ["Repeated failures of workers"],
+          "tokens_per_task": ["Tokens per task"],
+          "app_startup": ["Start of the app"],
+          "app_render_p95": ["Speed of the pages"],
+          "app_route_p95": ["Speed of the answers"],
+          "app_client_errors": ["Errors in the pages"],
+          "short_answers": ["Answer style"],
+          "other": [["id"]]
+        }
+      ]
+    ],
     "ui.checks": [
       [
         "checks",
@@ -775,7 +1121,7 @@
       [
         "risk",
         "select",
-        { "routine": ["Routine"], "elevated": ["Elevated"], "critical": ["Critical"], "other": ["Every risk"] }
+        { "low": ["Low"], "medium": ["Medium"], "high": ["High"], "critical": ["Critical"], "other": ["Every risk"] }
       ]
     ],
     "ui.choices.since": [
@@ -865,20 +1211,12 @@
           "build": ["Build"],
           "follow_up": ["Follow-up"],
           "conflict": ["Conflict"],
-          "variant": ["Variant"],
           "version": ["CedarLoom version"],
-          "pass_at_k": ["pass@k"],
-          "pass_hat_k": ["pass^k"],
-          "per_solved": ["Tokens per solved task"],
-          "per_run": ["Tokens per run"],
-          "wall": ["Wall time per run"],
           "runs": ["Runs"],
           "scope": ["Scope"],
           "workers": ["Workers"],
           "open_pulls": ["Open pull requests"],
           "held": ["Held starts"],
-          "solve_rate": ["Solve rate"],
-          "interval": ["95% interval"],
           "scorer": ["Scorer"],
           "graded": ["Graded"],
           "passed": ["Passed"],
@@ -945,10 +1283,17 @@
           "clone": ["Clone"],
           "created_by": ["Created by"],
           "active": ["Active time"],
-          "configuration": ["Configuration"],
           "judge": ["Judge"],
           "shared_tasks": ["Tasks you both scored"],
           "agreement": ["Agrees with you"],
+          "bench": ["Bench"],
+          "setup": ["Setup"],
+          "setups": ["Setups"],
+          "solved": ["Solved"],
+          "try": ["Try"],
+          "tries": ["Tries"],
+          "switch": ["On"],
+          "rule": ["Rule"],
           "other": [["column"]]
         }
       ]
@@ -1868,16 +2213,116 @@
     ],
     "ui.gates.decided": [["decision", "select", { "approve": ["Approved"], "other": ["Rejected"] }]],
     "ui.gates.title": ["Owner gates"],
-    "ui.health.cap": [
+    "ui.guards.action": [
+      ["action", "select", { "refuse": ["Refuse"], "ask": ["Ask"], "allow": ["Allow"], "other": [["action"]] }]
+    ],
+    "ui.guards.fixed": ["This rule is locked: no setting can change it."],
+    "ui.guards.general": ["General"],
+    "ui.guards.layer": [
       [
-        "cap",
+        "layer",
         "select",
         {
-          "auto": [["used"], " of an automatic cap"],
-          "none": [["used"], ", no cap"],
-          "other": [["used"], " of ", ["cap"]]
+          "default": ["Built-in"],
+          "user": ["User"],
+          "owner": ["Organization"],
+          "local": ["Local"],
+          "project": ["Project"],
+          "other": [["layer"]]
         }
       ]
+    ],
+    "ui.guards.left-out": [
+      "The guard could not read all of your config, so until it is fixed, every action asks and every rule is on."
+    ],
+    "ui.guards.lock": [
+      ["agent"],
+      ": ",
+      [
+        "state",
+        "select",
+        {
+          "locked": ["locked."],
+          "outdated": [
+            "locked, with other guard code than the installed plugin, so it may answer otherwise than the test here."
+          ],
+          "open": ["locked, but the lock lets your user config switch the guard off."],
+          "faulty": ["the lock is broken."],
+          "other": ["not locked."]
+        }
+      ]
+    ],
+    "ui.guards.lock-how": ["An administrator can lock the guard on this machine. This command prints the steps:"],
+    "ui.guards.logs": ["Noted in the watcher's log: ", ["logs"]],
+    "ui.guards.none": ["No rule matches the search and the filters."],
+    "ui.guards.on": [["on", "select", { "true": ["The guard is on."], "other": ["The guard is off."] }]],
+    "ui.guards.open": ["Open rule"],
+    "ui.guards.part": [
+      [
+        "part",
+        "select",
+        {
+          "reason": ["What a session is told"],
+          "match": ["What it matches"],
+          "refused": ["Refused, for example"],
+          "passes": ["Passes, for example"],
+          "setting": ["Setting"],
+          "other": [["part"]]
+        }
+      ]
+    ],
+    "ui.guards.pick": ["Pick a rule in the list to see it here."],
+    "ui.guards.providers": ["Provider"],
+    "ui.guards.row": [["key"], " decides what the guard does here. This command sets it to ", ["answer"], ":"],
+    "ui.guards.rule-switch": [
+      ["key"],
+      " switches this rule on or off. An organization, a project or a lock can keep it on. This command sets it to ",
+      ["answer"],
+      ":"
+    ],
+    "ui.guards.rules": ["Rules"],
+    "ui.guards.shown": [
+      ["all", "plural", { "one": [["shown"], " of ", "#", " rule"], "other": [["shown"], " of ", "#", " rules"] }]
+    ],
+    "ui.guards.state": [
+      [
+        "state",
+        "select",
+        { "on": ["On"], "off": ["Off"], "changed": ["Changed"], "locked": ["Locked"], "other": [["state"]] }
+      ]
+    ],
+    "ui.guards.switch": ["Rule ", ["id"]],
+    "ui.guards.test": ["Test a command or a path"],
+    "ui.guards.test.empty": ["Type to see what the guard answers. Nothing of it runs."],
+    "ui.guards.test.kind": [["kind", "select", { "command": ["Command"], "other": ["Path"] }]],
+    "ui.guards.test.off": ["The guard is off, so it passes."],
+    "ui.guards.test.others": ["Also matches:"],
+    "ui.guards.test.outcome": [
+      [
+        "outcome",
+        "select",
+        {
+          "passes": ["Passes."],
+          "logged": ["Passes, and the guard notes it in the watcher's log."],
+          "refused": ["Refused."],
+          "other": [
+            "It depends: refused, or ",
+            [
+              "otherwise",
+              "select",
+              { "logged": ["it passes and is noted in the watcher's log"], "other": ["it passes"] }
+            ],
+            ", by what follows."
+          ]
+        }
+      ]
+    ],
+    "ui.guards.test.result": ["Test result"],
+    "ui.guards.unknown": ["The guard has no rule ", ["id"], "."],
+    "ui.guards.when": ["The examples hold when: ", ["when"]],
+    "ui.guards.write": ["Write to ", ["path"], ": ", ["content"]],
+    "ui.health.cap": [
+      ["cap", "select", { "auto": [["used"], " of an automatic cap"], "other": [["used"], " of ", ["cap"]] }]
     ],
     "ui.health.checks": [
       ["failed"],
@@ -1896,7 +2341,7 @@
       ": ",
       ["cap", "select", { "workers": ["workers"], "other": ["open pull requests"] }]
     ],
-    "ui.health.none": ["No check failed or warned."],
+    "ui.health.none": ["No check failed."],
     "ui.health.reading": [
       ["value", "select", { "null": ["Not read"], "other": [["value"]] }],
       " against ",
@@ -1929,7 +2374,8 @@
         "section",
         "select",
         {
-          "problems": ["Failed and warning checks"],
+          "problems": ["Failed checks"],
+          "advice": ["Advice"],
           "limits": ["Limits per scope"],
           "held": ["Held starts by reason, last 7 days"],
           "checks": ["All checks"],
@@ -1938,6 +2384,7 @@
         }
       ]
     ],
+    "ui.health.session": ["Session provider: ", ["provider"]],
     "ui.health.tab": [
       ["tab", "select", { "overview": ["Overview"], "resources": ["Resources"], "logs": ["Logs"], "other": [["tab"]] }]
     ],
@@ -1998,6 +2445,7 @@
     "ui.home.cap": [["cap", "select", { "auto": ["cap auto"], "other": ["of ", ["cap"]] }]],
     "ui.home.checks": [["passed"], " of ", ["total"], " pass"],
     "ui.home.checks-more": ["+", ["count"], " more"],
+    "ui.home.first": ["Running for ", ["duration"]],
     "ui.home.logs": ["Latest warnings and errors"],
     "ui.home.logs.all": ["All log lines"],
     "ui.home.logs.none": [
@@ -2028,7 +2476,6 @@
     ],
     "ui.home.trend": ["Per day of the last ", ["days"], ": ", ["counts"]],
     "ui.inbox.all": ["Everything"],
-    "ui.inbox.close": ["Close inbox"],
     "ui.inbox.group": [
       [
         "group",
@@ -2054,7 +2501,6 @@
         }
       ]
     ],
-    "ui.inbox.open": ["Open inbox"],
     "ui.inbox.owner": [["owner"], " on GitHub"],
     "ui.inbox.proposals": [
       ["count", "plural", { "one": ["#", " proposal waiting"], "other": ["#", " proposals waiting"] }]
@@ -2418,6 +2864,32 @@
         { "1h": ["Last hour"], "6h": ["Last 6 hours"], "24h": ["Last 24 hours"], "other": ["Last 7 days"] }
       ]
     ],
+    "ui.machine.gate": [["id", "select", { "cpu": ["CPU"], "memory": ["Memory"], "other": ["Disk"] }]],
+    "ui.machine.limit": [
+      [
+        "state",
+        "select",
+        {
+          "ok": ["New tasks wait from ", ["limit"]],
+          "compressed": ["New tasks wait once too much memory is compressed"],
+          "alone": ["One task may run although the computer is busy"],
+          "hold": ["New tasks wait: it is at its limit of ", ["limit"]],
+          "compressor": ["New tasks wait: too much memory is compressed"],
+          "free": ["New tasks wait: almost no memory is free"],
+          "pressure": ["New tasks wait: the system reports memory pressure"],
+          "swap": ["New tasks wait: swap use grows fast"],
+          "room": ["New tasks wait: not enough memory for another task"],
+          "other": ["New tasks wait and running follow-ups pause"]
+        }
+      ]
+    ],
+    "ui.machine.room": [
+      "Room for about ",
+      ["more", "plural", { "one": ["#", " more task"], "other": ["#", " more tasks"] }]
+    ],
+    "ui.machine.title": ["This computer"],
+    "ui.machine.use": [["memory"], ", ", ["cores"], " cores"],
+    "ui.machine.uses": ["CedarLoom uses"],
     "ui.merge-state": [
       [
         "state",
@@ -2532,9 +3004,9 @@
       ]
     ],
     "ui.nav.open": ["Open the views"],
-    "ui.never": ["needsHuman: never"],
+    "ui.never": ["Decides on its own"],
     "ui.never.detail": [
-      "needsHuman is never: the watcher asks you nothing and takes a default at every stop, which you review afterwards. To change it, remove needsHuman from your user config with cedarloom config set needsHuman null, or in Commands; a watch entry sets a repository's own level. Opens the choices made for you."
+      "CedarLoom asks you nothing. It decides at every stop, and you can review its choices afterwards. Click to change how much it asks you."
     ],
     "ui.organization.link": ["Settings for all ", ["owner"], " projects"],
     "ui.overview.health": [
@@ -2544,7 +3016,7 @@
         {
           "watcher": ["Watcher"],
           "polled": ["Last poll"],
-          "session": ["Session"],
+          "first": ["First look for work"],
           "workers": ["Worker cap"],
           "ended": ["Last end"],
           "checks": ["Checks"],
@@ -2784,6 +3256,7 @@
     "ui.priority": [
       ["priority", "select", { "high": ["High"], "normal": ["Normal"], "low": ["Low"], "other": [["priority"]] }]
     ],
+    "ui.project.automatic": ["Automatic"],
     "ui.project.back": ["All projects"],
     "ui.project.change": [["name", "select", { "none": ["Change"], "other": ["Change ", ["name"]] }]],
     "ui.project.copy": [
@@ -3210,6 +3683,23 @@
     "ui.resources.used": ["Used machine memory"],
     "ui.resources.vm": ["VM of ", ["amount"]],
     "ui.resources.watcher": ["supervisor ", ["supervisor"], ", run ", ["run"], ", its children ", ["children"]],
+    "ui.risk.means": [
+      [
+        "risk",
+        "select",
+        {
+          "low": ["Nothing runs differently, undone in a minute. Example: docs, comments, a test."],
+          "medium": ["Behavior of one part changes, easy to undo. Example: a fix in one view."],
+          "high": [
+            "Can break the build, the release or another part, or changes shared behavior or a dependency. Example: a shared module."
+          ],
+          "critical": [
+            "Can harm people, security, data or money, or cannot be undone. Example: the guard, a migration."
+          ],
+          "other": []
+        }
+      ]
+    ],
     "ui.room": [
       ["working"],
       " working, room for ",
@@ -3310,7 +3800,7 @@
       " No data is deleted."
     ],
     "ui.settings.all": [
-      "Every setting your user config may hold, for every project on this machine, with its value and its default. Save runs cedarloom config set, which checks the result and keeps the file before it as a .bak file; Use the default takes the value out again. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The descriptions come from cedarloom, in English."
+      "Every setting your user config may hold, for every project on this machine, with its value and its default. A change is saved at once with cedarloom config set, which checks the result and keeps the file before it as a .bak file; Undo takes the last change back, and Use the default takes the value out again. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The descriptions come from cedarloom, in English."
     ],
     "ui.settings.area": [
       [
@@ -3356,6 +3846,7 @@
     "ui.settings.ask.label": ["Confirm the change"],
     "ui.settings.clone": ["Repository"],
     "ui.settings.clone-none": ["None, the user config only"],
+    "ui.settings.close": ["Close"],
     "ui.settings.confirm": ["Make the change"],
     "ui.settings.confirm-off": [
       "Turn ",
@@ -3398,9 +3889,7 @@
             "Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time."
           ],
           "kaizen": ["Ranks recurring mishap causes and files proposal issues for them."],
-          "monitor": [
-            "Runs the usage scan, task tokens and daily mishap detectors. Automatic weekly analysis needs monitor.analyze."
-          ],
+          "monitor": ["Runs the usage scan, task tokens and daily mishap detectors."],
           "schedules": [
             "Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below."
           ],
@@ -3435,12 +3924,28 @@
     "ui.settings.list-add": ["Add"],
     "ui.settings.list-item": ["New item for ", ["key"]],
     "ui.settings.map-key": ["New key for ", ["key"]],
+    "ui.settings.map-refused": [
+      [
+        "taken",
+        "select",
+        {
+          "true": [["entry"], " is already in ", ["key"], "."],
+          "other": [["entry"], " does not fit ", ["key"], ": its description says what goes here."]
+        }
+      ]
+    ],
     "ui.settings.map-remove": ["Remove ", ["entry"], " from ", ["key"]],
     "ui.settings.map-value": ["Value of ", ["entry"], " in ", ["key"]],
     "ui.settings.model": ["Calls a model"],
     "ui.settings.models-link": ["Edit models in the Agents tab"],
     "ui.settings.no-matches": ["No settings match the current filter."],
     "ui.settings.none": ["Not set"],
+    "ui.settings.not-number": [
+      ["key"],
+      " takes a ",
+      ["kind", "select", { "integer": ["whole number"], "other": ["number"] }],
+      "."
+    ],
     "ui.settings.overridden": ["Overridden in:"],
     "ui.settings.part-description": [
       [
@@ -3449,9 +3954,6 @@
         {
           "scoring_auto": [
             "Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it."
-          ],
-          "monitor_analyze": [
-            "Lets the watcher run the weekly mishap analysis on CedarLoom/cedarloom and file draft plan issues. Off by default; only your user config sets it."
           ],
           "flow_triggers_alerts_enabled": [
             "Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner issue. Off by default; needs alerts on."
@@ -3474,11 +3976,19 @@
           "flow_triggers_triage_opened_enabled": [
             "Labels a new ticket that lacks a risk or a priority label as it opens (builtin/triage). Off by default."
           ],
+          "flow_triggers_analyze_enabled": [
+            "Runs the weekly analysis of this machine's mishaps in this repository (builtin/analyze, Sat 04:00), whose drafts the watcher files as issues to plan. Off by default."
+          ],
           "other": ["Lets the watcher start this feature's runs by itself."]
         }
       ]
     ],
     "ui.settings.remove": ["Remove"],
+    "ui.settings.row": ["Row ", ["n"], " of ", ["key"]],
+    "ui.settings.row-add": ["Add a row to ", ["key"]],
+    "ui.settings.row-kind": ["Kind"],
+    "ui.settings.row-kinds": [["kind", "select", { "run": ["Command"], "ext": ["Extension"], "other": [["kind"]] }]],
+    "ui.settings.row-remove": ["Remove row ", ["n"], " from ", ["key"]],
     "ui.settings.save": ["Save"],
     "ui.settings.saved": [
       [
@@ -3508,7 +4018,11 @@
         }
       ]
     ],
+    "ui.settings.triggers-link": ["Edit triggers on the Triggers page"],
     "ui.settings.unavailable": ["The local and project configs belong to a watched repository: pick one with a clone."],
+    "ui.settings.undo": [["key", "select", { "none": ["Undo"], "other": ["Undo: ", ["key"]] }]],
+    "ui.settings.undone": [["key"], " is as it was before."],
+    "ui.settings.unfinished": ["Not saved yet: fill in each row, at least the fields marked with *."],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.sidebar.link": [
       [
@@ -3641,6 +4155,7 @@
     "ui.tasks.group": [["group", "select", { "team": ["Team"], "outside": ["Outside"], "other": ["Bot"] }]],
     "ui.tasks.idle": ["Idle for ", ["time"]],
     "ui.tasks.link": [["kind", "select", { "issue": ["Issue ", ["item"]], "other": ["Pull request ", ["item"]] }]],
+    "ui.tasks.menu": ["More for ", ["task"]],
     "ui.tasks.more": [["count", "plural", { "0": ["More filters"], "other": ["More filters (", "#", ")"] }]],
     "ui.tasks.no-author": ["No account named"],
     "ui.tasks.none": ["none"],
@@ -3803,8 +4318,8 @@
           "many_fix_rounds": ["3 or more fix rounds"],
           "waited_for_you": ["Waited for you"],
           "reverted": ["Reverted later"],
-          "routine": ["Routine"],
-          "elevated": ["Elevated"],
+          "medium": ["Medium"],
+          "high": ["High"],
           "critical": ["Critical"],
           "other": [["value"]]
         }
@@ -3820,8 +4335,14 @@
         "plural",
         { "0": ["Nothing waits for you"], "one": ["#", " item waits for you"], "other": ["#", " items wait for you"] }
       ],
-      ["complete", "select", { "true": [], "other": [" in the reads so far; Home reads the rest"] }]
+      [
+        "problems",
+        "plural",
+        { "0": [], "one": [", ", "#", " of them a problem"], "other": [", ", "#", " of them problems"] }
+      ],
+      ["complete", "select", { "true": [], "other": [" in the reads so far; the Inbox reads the rest"] }]
     ],
+    "ui.top.fix": ["To fix: ", ["name"], ["more", "plural", { "0": [], "other": [", and ", "#", " more"] }]],
     "ui.top.free": [
       ["name"],
       " ",
@@ -3838,22 +4359,57 @@
         }
       ]
     ],
+    "ui.top.looked": ["Last looked for work ", ["when"]],
+    "ui.top.looking": ["Looking for work now"],
+    "ui.top.now": [
+      [
+        "workers",
+        "plural",
+        { "0": ["No task running"], "one": ["#", " task running"], "other": ["#", " tasks running"] }
+      ],
+      ["waiting", "plural", { "0": [], "other": [", ", "#", " waiting"] }]
+    ],
+    "ui.top.overdue": ["Looking for work is overdue"],
     "ui.top.start": ["Start"],
     "ui.top.watcher": [
+      [
+        "state",
+        "select",
+        {
+          "working": ["Working"],
+          "waiting": ["Waiting"],
+          "paused": ["Paused"],
+          "look": ["Needs a look"],
+          "other": ["Stopped"]
+        }
+      ]
+    ],
+    "ui.top.what": [
       [
         "light",
         "select",
         {
-          "running": ["Running"],
-          "starting": ["Starting"],
-          "watching": ["Watch only"],
-          "failing": ["Checks failing"],
-          "stale": ["Poll overdue"],
-          "crashed": ["Crashed"],
-          "missing": ["Not installed"],
-          "unread": ["Status unknown"],
-          "offline": ["App offline"],
-          "other": ["Stopped"]
+          "watching": ["CedarLoom only watches your projects, so no new task starts"],
+          "stopped": ["CedarLoom is stopped, so no task starts"],
+          "crashed": ["CedarLoom stopped unexpectedly"],
+          "missing": ["CedarLoom is not installed on this computer"],
+          "offline": ["This page lost its connection to the app"],
+          "other": ["CedarLoom does not say what it does"]
+        }
+      ]
+    ],
+    "ui.top.why": [
+      [
+        "limitedBy",
+        "select",
+        {
+          "ceiling": ["As many tasks run as may run at once"],
+          "memory": ["The computer is short of memory"],
+          "cpu": ["The computer is busy"],
+          "load": ["The computer is busy"],
+          "busy": ["The computer is busy, so only one task runs"],
+          "disk": ["The disk is almost full"],
+          "other": ["The agents have used up their usage for now"]
         }
       ]
     ],
@@ -4329,6 +4885,7 @@
           "config": ["Config"],
           "extensions": ["Extensions"],
           "display": ["Display"],
+          "guards": ["Guards"],
           "other": [["view"]]
         }
       ]

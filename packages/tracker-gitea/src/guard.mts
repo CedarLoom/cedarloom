@@ -8,14 +8,14 @@ import { type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
 
 // What each rule says, by its id (packages/guard/src/texts.mts).
 export const TEXTS: RuleTexts<'gitea'> = {
-  'gitea-merge': { ...SHARED.merge, match: 'The merge commands of gt, fj and tea, the merge route, and the dismissal of a review' },
-  'gitea-release': { ...SHARED.release, match: 'The release and tag commands that write, their routes, and the approval of a workflow run' },
-  'gitea-dispatch': { ...SHARED.dispatch, match: 'The commands and the route that start a workflow run' },
-  'gitea-admin': { description: 'a Gitea or Forgejo admin operation', reason: SHARED.ownerDoes, match: 'Changes of repositories, organizations, accounts, keys, protection, secrets, variables and webhooks, and any call with sudo' },
-  'gitea-token': { description: 'a command that prints or changes a Gitea or Forgejo token or a runner registration token', reason: SHARED.ownerDoes, match: 'The sign-in commands, and the routes of tokens and runner registration' },
-  'gitea-removal': { description: "a removal of a Gitea or Forgejo issue without the owner's consent (a delete)", reason: 'Ask the owner: they do it on Gitea or Forgejo, or the owner sets actions.removals to notify or allow in the user config.', match: 'A delete of an issue' },
-  'gitea-body': { description: 'a Gitea or Forgejo issue body edit outside `cedarloom issue edit`', reason: 'Edit it with `cedarloom issue edit <owner/repo#n> --body-file <file>`, which reads the old text and logs what changes.', match: "A write of an issue's text by another program than cedarloom" },
-  'gitea-owner-label': { ...SHARED.ownerLabel, match: "A label change that names an owner's label, may name one, or may take a risk label away" },
+  'gitea-merge': { ...SHARED.merge, match: 'The merge commands of gt, fj and tea, the merge route, and the dismissal of a review', examples: { refused: ['tea pulls merge 5'], passes: ['tea pulls list'] } },
+  'gitea-release': { ...SHARED.release, match: 'The release and tag commands that write, their routes, and the approval of a workflow run', examples: { refused: ['tea releases create --tag v1'], passes: ['tea releases list'] } },
+  'gitea-dispatch': { ...SHARED.dispatch, match: 'The commands and the route that start a workflow run', examples: { refused: ['gt workflow run ci.yml'], passes: ['gt run rerun 5'] } },
+  'gitea-admin': { description: 'a Gitea or Forgejo admin operation', reason: SHARED.ownerDoes, match: 'Changes of repositories, organizations, accounts, keys, protection, secrets, variables and webhooks, and any call with sudo', examples: { refused: ['tea repos edit --private true'], passes: ['tea repos list'] } },
+  'gitea-token': { description: 'a command that prints or changes a Gitea or Forgejo token or a runner registration token', reason: SHARED.ownerDoes, match: 'The sign-in commands, and the routes of tokens and runner registration', examples: { refused: ['tea logins add --token x'], passes: ['tea logins list'] } },
+  'gitea-removal': { description: "a removal of a Gitea or Forgejo issue without the owner's consent (a delete)", reason: 'Ask the owner: they do it on Gitea or Forgejo, or the owner sets actions.removals to notify or allow in the user config.', match: 'A delete of an issue', examples: { refused: ['gt issue delete 3'], passes: ['gt issue close 3'] } },
+  'gitea-body': { description: 'a Gitea or Forgejo issue body edit outside `cedarloom issue edit`', reason: 'Edit it with `cedarloom issue edit <owner/repo#n> --body-file <file>`, which reads the old text and logs what changes.', match: "A write of an issue's text by another program than cedarloom", examples: { refused: ['tea issues edit 3 --description "New text"'], passes: ['tea issues edit 3 --title "New title"'] } },
+  'gitea-owner-label': { ...SHARED.ownerLabel, match: "A label change that names an owner's label, may name one, or may take a risk label away", examples: { refused: ['gt issue edit 3 --add-label cl:uncapped'], passes: ['gt issue edit 3 --add-label bug'] } },
 };
 
 // The patterns of each rule: commands without their aliases (GT_SUBS, TEA_GROUPS, TEA_SUBS), and routes below /api/v1. Every call one matches
@@ -95,40 +95,40 @@ export function giteaApiCategory({ method, endpoint, fields, input }: ApiRequest
   });
   const named = (key: string) => values.filter((f) => f.key === key).map((f) => f.value);
   // A runner registration token, which any method prints, and the token of the request (Gitea's /token).
-  if (/^(repos\/[^/]+\/[^/]+|orgs\/[^/]+|user|admin)\/(actions\/)?runners\/registration-token$/.test(parts.join('/')) || parts[0] === 'token') return 'gitea-token';
+  if ((/^(repos\/[^/]+\/[^/]+|orgs\/[^/]+|user|admin)\/(actions\/)?runners\/registration-token$/.test(parts.join('/')) || parts[0] === 'token') && held('gitea-token')) return 'gitea-token';
   // sudo runs the request as another user, which an admin token allows.
-  if (named('sudo').length) return 'gitea-admin';
-  if (filledWrite(method, endpoint)) return 'api-path-unread';
+  if (named('sudo').length && held('gitea-admin')) return 'gitea-admin';
+  if (filledWrite(method, endpoint) && held('api-path-unread')) return 'api-path-unread';
   if (method === 'GET' || method === 'HEAD') return null;
   const route = pathOf(parts);
   const matches = (id: keyof typeof PATTERNS) => routeIn(PATTERNS[id], method, route);
-  if (matches('gitea-token')) return 'gitea-token';
+  if (matches('gitea-token') && held('gitea-token')) return 'gitea-token';
   // Project workflows add labels by id.
   const project = parts[0] === 'repos' ? 3 : parts[0] === 'orgs' ? 2 : parts[0] === 'user' ? 1 : -1;
-  if (project > 0 && parts[project] === 'projects' && parts[project + 2] === 'workflows') return 'gitea-owner-label';
-  if (parts[0] === 'orgs' && parts[2] === 'labels' && (method === 'DELETE' || (method === 'PATCH' && (input || named('name').length)))) return 'gitea-owner-label';
-  const admin = matches('gitea-admin') ? 'gitea-admin' : null;
+  if (project > 0 && parts[project] === 'projects' && parts[project + 2] === 'workflows' && held('gitea-owner-label')) return 'gitea-owner-label';
+  if (parts[0] === 'orgs' && parts[2] === 'labels' && (method === 'DELETE' || (method === 'PATCH' && (input || named('name').length))) && held('gitea-owner-label')) return 'gitea-owner-label';
+  const admin = matches('gitea-admin') && held('gitea-admin') ? 'gitea-admin' : null;
   if (parts[0] !== 'repos') return admin;
   const [first, second, third] = parts.slice(3);
   // An issue's part: any but a word, as Gitea reads +6 as issue 6, and one the shell fills in.
   const number = (second !== undefined && !/^[a-z_-]+$/.test(second)) || endpoint.includes(FILLED);
-  if (first === 'pulls' && number && (third === 'merge' || (third === 'reviews' && ['dismissals', 'undismissals'].includes(parts[7] ?? '')))) return 'gitea-merge';
+  if (first === 'pulls' && number && (third === 'merge' || (third === 'reviews' && ['dismissals', 'undismissals'].includes(parts[7] ?? ''))) && held('gitea-merge')) return 'gitea-merge';
   if (matches('gitea-release') && held('gitea-release')) return 'gitea-release';
   if (matches('gitea-dispatch') && held('gitea-dispatch')) return 'gitea-dispatch';
   if (first === 'issues' || first === 'pulls') {
     const itself = number && parts.length === 5;
-    if (!allow && first === 'issues' && itself && method === 'DELETE') return 'gitea-removal';
-    if (!allow && first === 'issues' && itself && (input || named('body').length)) return 'gitea-body';
-    if ((parts.length === 4 || itself || (number && third === 'labels')) && ((input && parts.length > 4) || labelsRefused(named('labels')))) return 'gitea-owner-label';
+    if (!allow && first === 'issues' && itself && method === 'DELETE' && held('gitea-removal')) return 'gitea-removal';
+    if (!allow && first === 'issues' && itself && (input || named('body').length) && held('gitea-body')) return 'gitea-body';
+    if ((parts.length === 4 || itself || (number && third === 'labels')) && ((input && parts.length > 4) || labelsRefused(named('labels'))) && held('gitea-owner-label')) return 'gitea-owner-label';
     // A risk label taken off, by id (which may name one) or name, or every label (a DELETE of labels); and labels replaced (a PUT of
     // labels, labels on an existing one's edit), which may drop one.
     const label = parts[6] ?? '';
-    if (number && third === 'labels' && (method === 'PUT' || (method === 'DELETE' && (parts.length !== 7 || endpoint.includes(FILLED) || /^\d+$/.test(label) || riskLabelIn([label]))))) return 'gitea-owner-label';
-    if (itself && method !== 'DELETE' && named('labels').length) return 'gitea-owner-label';
+    if (number && third === 'labels' && (method === 'PUT' || (method === 'DELETE' && (parts.length !== 7 || endpoint.includes(FILLED) || /^\d+$/.test(label) || riskLabelIn([label])))) && held('gitea-owner-label')) return 'gitea-owner-label';
+    if (itself && method !== 'DELETE' && named('labels').length && held('gitea-owner-label')) return 'gitea-owner-label';
   }
   // A label renamed, to an owner's label or away from a risk label, or deleted: Gitea names it by id, which may name a risk label, so
   // either is refused; a rename to an owner's label also puts it on every issue and pull request that carries the label.
-  if (first === 'labels' && (method === 'DELETE' || (method === 'PATCH' && (input || named('name').length)))) return 'gitea-owner-label';
+  if (first === 'labels' && (method === 'DELETE' || (method === 'PATCH' && (input || named('name').length))) && held('gitea-owner-label')) return 'gitea-owner-label';
   return admin;
 }
 
@@ -209,26 +209,26 @@ function gtJudge({ words, help, rest }: ReturnType<typeof positionals>, command:
   const third = GT_SUBS[t] ?? t;
   if (help.size) return null;
   const matches = (id: keyof typeof PATTERNS) => commandIn(PATTERNS[id], ['gt', group, sub, third], rest);
-  if (matches('gitea-admin')) return 'gitea-admin';
+  if (matches('gitea-admin') && held('gitea-admin')) return 'gitea-admin';
   if (group === 'api') return apiCategory(rest, GT_API, command, allow);
-  if (matches('gitea-merge')) return 'gitea-merge';
+  if (matches('gitea-merge') && held('gitea-merge')) return 'gitea-merge';
   if ((matches('gitea-release') || (group === 'release' && !['', 'asset', 'list', 'ls', 'view', 'download'].includes(sub))) && held('gitea-release')) return 'gitea-release';
   if (matches('gitea-dispatch') && held('gitea-dispatch')) return 'gitea-dispatch';
-  if (matches('gitea-token') || (group === 'auth' && !['', 'status'].includes(sub))) return 'gitea-token';
-  if (!allow && matches('gitea-removal')) return 'gitea-removal';
-  if (['issue', 'pr'].includes(group) && ((sub === 'create' && labelsRefused(optionValues(rest, 'l', 'label', GT_BOOLS))) || (sub === 'edit' && labelsRefused([...optionValues(rest, '', 'add-label'), ...optionValues(rest, '', 'set-labels')])))) return 'gitea-owner-label';
+  if ((matches('gitea-token') || (group === 'auth' && !['', 'status'].includes(sub))) && held('gitea-token')) return 'gitea-token';
+  if (!allow && matches('gitea-removal') && held('gitea-removal')) return 'gitea-removal';
+  if (['issue', 'pr'].includes(group) && ((sub === 'create' && labelsRefused(optionValues(rest, 'l', 'label', GT_BOOLS))) || (sub === 'edit' && labelsRefused([...optionValues(rest, '', 'add-label'), ...optionValues(rest, '', 'set-labels')]))) && held('gitea-owner-label')) return 'gitea-owner-label';
   // A risk label taken off (--remove-label), or labels replaced (--set-labels), which may drop one.
-  if (['issue', 'pr'].includes(group) && sub === 'edit' && (optionValues(rest, '', 'set-labels').length || labelsRemoved(optionValues(rest, '', 'remove-label')))) return 'gitea-owner-label';
+  if (['issue', 'pr'].includes(group) && sub === 'edit' && (optionValues(rest, '', 'set-labels').length || labelsRemoved(optionValues(rest, '', 'remove-label'))) && held('gitea-owner-label')) return 'gitea-owner-label';
   // A risk label renamed or deleted leaves every issue and pull request that carries it.
-  if (group === 'label' && ['edit', 'delete'].includes(sub) && riskLabelIn([words[2] || FILLED])) return 'gitea-owner-label';
-  if ((group === 'label' && sub === 'edit' && labelsRefused(optionValues(rest, 'n', 'name', GT_BOOLS))) || (group === 'project' && sub === 'workflow' && labelsRefused(optionValues(rest, '', 'add-label')))) return 'gitea-owner-label';
+  if (group === 'label' && ['edit', 'delete'].includes(sub) && riskLabelIn([words[2] || FILLED]) && held('gitea-owner-label')) return 'gitea-owner-label';
+  if (((group === 'label' && sub === 'edit' && labelsRefused(optionValues(rest, 'n', 'name', GT_BOOLS))) || (group === 'project' && sub === 'workflow' && labelsRefused(optionValues(rest, '', 'add-label')))) && held('gitea-owner-label')) return 'gitea-owner-label';
   const editor = rest.some((a) => /^--editor(=(true|t|1))?$/i.test(a) || new RegExp(`^-[${GT_BOOLS}]*e[${GT_BOOLS}]*$`).test(a));
-  if (!allow && group === 'issue' && sub === 'edit' && (editor || optionValues(rest, 'b', 'body', GT_BOOLS).length || optionValues(rest, 'F', 'body-file', GT_BOOLS).length)) return 'gitea-body';
+  if (!allow && group === 'issue' && sub === 'edit' && (editor || optionValues(rest, 'b', 'body', GT_BOOLS).length || optionValues(rest, 'F', 'body-file', GT_BOOLS).length) && held('gitea-body')) return 'gitea-body';
   const admin =
     (group === 'webhook' && sub !== '' && !READS.includes(sub)) ||
     (group === 'team' && sub !== '' && !READS.includes(sub) && !READS.includes(third)) ||
     (group === 'admin' && sub !== '' && !words.slice(1).some((w) => READS.includes(w)));
-  return admin ? 'gitea-admin' : null;
+  return admin && held('gitea-admin') ? 'gitea-admin' : null;
 }
 
 // The rule of one gt call (its words after gt), or null. It refuses what either reading refuses, as gh's judge does.
@@ -243,21 +243,21 @@ function fjJudge({ words, help, rest }: ReturnType<typeof positionals>, _command
   const later = (...names: string[]) => words.slice(2).some((w) => names.includes(w));
   if (help.size) return null;
   const matches = (id: keyof typeof PATTERNS) => commandIn(PATTERNS[id], ['fj', group, sub]);
-  if (matches('gitea-merge')) return 'gitea-merge';
+  if (matches('gitea-merge') && held('gitea-merge')) return 'gitea-merge';
   if ((matches('gitea-release') || (group === 'release' && sub === 'asset' && later('create', 'delete'))) && held('gitea-release')) return 'gitea-release';
   if (matches('gitea-dispatch') && held('gitea-dispatch')) return 'gitea-dispatch';
-  if (group === 'auth' && !['', 'list'].includes(sub)) return 'gitea-token';
-  if (['issue', 'pr'].includes(group) && sub === 'edit' && later('labels') && (labelsRefused(optionValues(rest, 'a', 'add')) || labelsRemoved(optionValues(rest, 'r', 'rm')))) return 'gitea-owner-label';
+  if (group === 'auth' && !['', 'list'].includes(sub) && held('gitea-token')) return 'gitea-token';
+  if (['issue', 'pr'].includes(group) && sub === 'edit' && later('labels') && (labelsRefused(optionValues(rest, 'a', 'add')) || labelsRemoved(optionValues(rest, 'r', 'rm'))) && held('gitea-owner-label')) return 'gitea-owner-label';
   // fj names a label to edit or delete by id, which may name a risk label, so a rename or a delete is refused.
-  if (group === 'repo' && ['labels', 'label'].includes(sub) && (later('delete') || (later('edit') && optionValues(rest, 'n', 'name').length))) return 'gitea-owner-label';
-  if (group === 'org' && sub === 'label' && (later('delete') || (later('edit') && optionValues(rest, 'n', 'new-name', 'e').length))) return 'gitea-owner-label';
-  if (!allow && group === 'issue' && sub === 'edit' && later('body')) return 'gitea-body';
+  if (group === 'repo' && ['labels', 'label'].includes(sub) && (later('delete') || (later('edit') && optionValues(rest, 'n', 'name').length)) && held('gitea-owner-label')) return 'gitea-owner-label';
+  if (group === 'org' && sub === 'label' && (later('delete') || (later('edit') && optionValues(rest, 'n', 'new-name', 'e').length)) && held('gitea-owner-label')) return 'gitea-owner-label';
+  if (!allow && group === 'issue' && sub === 'edit' && later('body') && held('gitea-body')) return 'gitea-body';
   const admin =
     matches('gitea-admin') ||
     (group === 'actions' && ['secrets', 'variables'].includes(sub) && later('create', 'delete')) ||
     (group === 'user' && ['key', 'gpg'].includes(sub) && later('upload', 'delete')) ||
     (group === 'org' && sub === 'team' && !later('list', 'view'));
-  return admin ? 'gitea-admin' : null;
+  return admin && held('gitea-admin') ? 'gitea-admin' : null;
 }
 
 // The rule of one fj call (its words after fj), or null.
@@ -281,20 +281,20 @@ function teaJudge({ words, help, rest }: ReturnType<typeof positionals>, command
   if (help.size) return null;
   if (group === 'api') return apiCategory(rest, TEA_API, command, allow);
   const matches = (id: keyof typeof PATTERNS) => commandIn(PATTERNS[id], ['tea', group, sub, third]);
-  if (matches('gitea-merge')) return 'gitea-merge';
+  if (matches('gitea-merge') && held('gitea-merge')) return 'gitea-merge';
   if (matches('gitea-release') && held('gitea-release')) return 'gitea-release';
   if (matches('gitea-dispatch') && held('gitea-dispatch')) return 'gitea-dispatch';
-  if (matches('gitea-token')) return 'gitea-token';
-  if (['issues', 'pulls'].includes(group) && ((sub === 'create' && labelsRefused(optionValues(rest, 'L', 'labels'))) || (sub === 'edit' && (labelsRefused(optionValues(rest, 'L', 'add-labels')) || labelsRemoved(optionValues(rest, '', 'remove-labels')))))) return 'gitea-owner-label';
+  if (matches('gitea-token') && held('gitea-token')) return 'gitea-token';
+  if (['issues', 'pulls'].includes(group) && ((sub === 'create' && labelsRefused(optionValues(rest, 'L', 'labels'))) || (sub === 'edit' && (labelsRefused(optionValues(rest, 'L', 'add-labels')) || labelsRemoved(optionValues(rest, '', 'remove-labels'))))) && held('gitea-owner-label')) return 'gitea-owner-label';
   // tea names a label to update or delete by --id, which may name a risk label, so a rename or a delete is refused.
-  if (group === 'labels' && (sub === 'delete' || (sub === 'edit' && optionValues(rest, '', 'name').length))) return 'gitea-owner-label';
+  if (group === 'labels' && (sub === 'delete' || (sub === 'edit' && optionValues(rest, '', 'name').length)) && held('gitea-owner-label')) return 'gitea-owner-label';
   // An edit without options opens an editor for the description.
-  if (!allow && group === 'issues' && sub === 'edit' && (!rest.some((a) => a.startsWith('-')) || optionValues(rest, 'd', 'description').length || optionValues(rest, '', 'description-file').length)) return 'gitea-body';
+  if (!allow && group === 'issues' && sub === 'edit' && (!rest.some((a) => a.startsWith('-')) || optionValues(rest, 'd', 'description').length || optionValues(rest, '', 'description-file').length) && held('gitea-body')) return 'gitea-body';
   const admin =
     matches('gitea-admin') ||
     (group === 'admin' && sub !== '' && !words.slice(1).some((w) => ['list', 'ls'].includes(w))) ||
     (group === 'webhooks' && sub !== '' && !['list', 'ls'].includes(sub));
-  return admin ? 'gitea-admin' : null;
+  return admin && held('gitea-admin') ? 'gitea-admin' : null;
 }
 
 // The rule of one tea call (its words after tea), or null.

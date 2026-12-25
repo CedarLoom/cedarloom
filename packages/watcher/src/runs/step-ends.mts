@@ -14,7 +14,7 @@ import { appendEvent, atPlace, MAX_SUMMARY, readArtifact, readJournal, recordArt
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { escaped } from '@cedarloom/shared/child';
 import { hookFreeGit } from '@cedarloom/shared/git';
-import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { belowHigh, type Risk } from '@cedarloom/shared/ranks';
 import { checkFiled } from '@cedarloom/shared/run-files';
 import { type Job, log, message } from '../common.mts';
 import type { Finding } from '../review-record.mts';
@@ -27,7 +27,7 @@ import { changesOf, reviewStanding } from './changes.mts';
 import { checkDecisionChange, ensureDecisionRecord } from './decisions.mts';
 import { parseDraft, readDraftFile, RUN_DRAFT, runDraft, seedDraft, writesDraft } from './draft.mts';
 import { endFlowRun, stopFlowRun } from './end.mts';
-import { checkBodyOf, DRAFTS, type FlowHooks, flowWorktree, ISSUE_BODY, recordJson, RERUN_ASKED, rethrowGit, runSandbox, runStart, TEXT, TEXT_MS, unbuilt } from './facts.mts';
+import { checkBodyOf, DRAFT_FLOWS, DRAFTS, type FlowHooks, flowWorktree, ISSUE_BODY, recordJson, RERUN_ASKED, rethrowGit, runSandbox, runStart, TEXT, TEXT_MS, unbuilt } from './facts.mts';
 import { type AgentStep, agentStepsOf, type MergeTarget, mergeTargetsOf, type Place, placeFields, placeName, placeOf, placeSide, planStep, recordTargetHead, samePlace, stepRuns } from './places.mts';
 import { authors, looserThan, pickable, pickTemplate, planOf, runPlan } from './plan.mts';
 import { type Pictures, takePictures } from './pictures.mts';
@@ -55,11 +55,11 @@ function escalate(runId: string): string | null {
   const { files, links } = changesOf(tree, state, head);
   const resolved = resolveConfig({ project: tree, repo });
   const sensitive = sensitiveFiles(files, [...resolved.sensitivePaths, ...blockedPaths(resolved.ownerPaths)], links);
-  // A diff over the footprint threshold raises the class one step, once per run: its reason starts as FOOTPRINT_REASON.
+  // A diff over the footprint threshold raises the class below high to high and high to critical, once per run: its reason starts as FOOTPRINT_REASON.
   const lines = sensitive.length || risk === 'critical' || state.escalations.some((e) => e.reason.startsWith(FOOTPRINT_REASON)) ? 0 : footprintBetween(tree, runStart(state).base!, head);
   const threshold = lines ? cachedThreshold() : null;
   const over = threshold !== null && lines > threshold;
-  const toRisk: Risk = sensitive.length ? 'critical' : over ? RISKS[rankOf(risk, RISKS) + 1]! : risk;
+  const toRisk: Risk = sensitive.length ? 'critical' : over ? belowHigh(risk) ? 'high' : 'critical' : risk;
   const { flow, models } = resolveConfig({ project: tree, repo, skipProject: true });
   // A pick of no rule, flow.default, leaves the run's own: the run started on its first pick.
   const at = { git: hookFreeGit(tree), ref: `refs/remotes/origin/${runStart(state).baseBranch ?? ''}`, modelFloor: modelFloors(models) };
@@ -353,8 +353,9 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
     try { checkDecisionChange(runId, latest, step.tree, job.flow.step, hooks, typeof s.result?.decisionChange === 'string' ? s.result.decisionChange : undefined); } catch (e) { [transition, reason] = ['fail', message(e).split('\n')[0] ?? 'decision change check failed']; }
   }
   if (again && transition === 'ok') transition = 'escalated';
-  // A builtin/maintain step's drafts are kept for the run's end, which files them; drafts that cannot be kept fail the step.
-  if (!broken && transition !== 'fail' && state.template === 'builtin/maintain') {
+  // A step's drafts are kept for the end of a run that files them, one of a DRAFT_FLOWS flow or one that can end with proposals only; drafts
+  // that cannot be kept fail the step.
+  if (!broken && transition !== 'fail' && (DRAFT_FLOWS.includes(state.template) || (s.result?.drafts !== undefined && runPlan(state).steps.some((x) => x.kind === 'end' && x.outcome === 'proposals-only')))) {
     if (!Array.isArray(s.result?.drafts)) [transition, reason] = ['fail', 'its result has no drafts list'];
     else try { recordJson(runId, `drafts-${id}-${occurrence}.json`, DRAFTS, job.flow.step, s.result.drafts.slice(0, MAX_DRAFTS)); } catch (e) { [transition, reason] = ['fail', `its drafts were not kept: ${message(e).split('\n')[0] ?? ''}`]; }
   }

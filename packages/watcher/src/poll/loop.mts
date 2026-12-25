@@ -19,12 +19,13 @@ import { prober, waker } from '../events.mts';
 import { advanceFlowRuns } from '../flow-runner.mts';
 import { heartbeat, writeNotes } from '../records/pulls.mts';
 import { alive, isStopIntent, matchesTargets, resources, SUPERVISOR, takeStopIntent, type TargetProc } from '../records/watcher-process.mts';
-import { keepPoll } from '../resources.mts';
+import { keepPoll, withoutCpu } from '../resources.mts';
 import { unsandboxed } from '../run-journal.mts';
 import { fileHealthIssues } from '../runs.mts';
 import { flowHooks } from '../runs/ended.mts';
-import { DISK_FLOOR } from '../starts.mts';
+import { DISK_FLOOR } from '../capacity.mts';
 import { took } from '../supervisor.mts';
+import { stepSent, unsentSteps } from '../unsent-steps.mts';
 import { type Budget, pace, POLL } from '../watch.mts';
 import { cycle, refusedBy } from './cycle.mts';
 import { cleanup, freeAt } from './daily-cleanup.mts';
@@ -35,8 +36,9 @@ import { resolveAppBot } from './repositories.mts';
 const HINT_GAP = 60_000;
 // The least time between two signs of life of a round.
 const BEAT_GAP = 30_000;
-// Sends the queued notices through the notify providers.
+// Sends the queued notices through the notify providers, each owner step marked once it is sent.
 export async function sendNotices(userFile: string | undefined) {
+  for (const [id, step] of unsentSteps()) { await notify(step, userFile, log, extensionNotify); stepSent(id); }
   for (const queued of pending.splice(0)) await notify(queued, userFile, log, extensionNotify);
 }
 
@@ -183,13 +185,15 @@ export async function run(level: LogLevel) {
       if (file) { if (!refusedBy.has(file)) refusedBy.set(file, new Set()); note(memory, file, message(e).slice(file.length + 2), 'error', 'owner'); } else log(`poll failed: ${message(e)}`, 'error');
     }
     if (!pollDone) pollEnded(true);
-    keepPoll(RESOURCES, () => resources([]), (line) => log(line, 'warn'));
+    keepPoll(RESOURCES, () => resources([], withoutCpu), (line) => log(line, 'warn'));
     // A budget short of its reset holds every GitHub call for the wait pace gives, for workers and the owner; the polls go on, so
     // workers are still checked and stopped, and the machine check and heartbeat run.
     const after = rateLimits();
     const wait = after ? pace(budgetsOf(after), Date.now()) : POLL;
     if (after) log(`GitHub budget: core ${after.core.remaining} of ${after.core.limit} left, GraphQL ${after.graphql.remaining} of ${after.graphql.limit}`, 'debug');
     if (after && wait > POLL && budget.hold(Date.now() + wait)) log(`GitHub budget short: no GitHub call for ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');
-    await wake.sleep(POLL, HINT_GAP, probe.changed);
+    // Added up, as a poll that fails at its start books none of it.
+    const slept = await wake.sleep(POLL, HINT_GAP, probe.changed);
+    memory.slept = (memory.slept ?? 0) + slept;
   }
 }

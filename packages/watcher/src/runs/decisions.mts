@@ -24,7 +24,7 @@ import { bodyOf, decisionRecordField, type FlowHooks, type FlowStart, isFlowRun,
 import { runPlan } from './plan.mts';
 
 const MAX_GROUP_ISSUES = 20;
-const DEFAULT_ASK: Record<Risk, Answer> = { routine: 'ask', elevated: 'ask', critical: 'ask' };
+const DEFAULT_ASK: Record<Risk, Answer> = { low: 'ask', medium: 'ask', high: 'ask', critical: 'ask' };
 const isSpecStep = (s: FlowStep) => isAgentStep(s) && (s.role === 'spec' || (s.kind === 'skill' && s.skill === 'spec'));
 
 // Step IDs of all spec steps in steps (including parallel branches).

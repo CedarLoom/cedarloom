@@ -8,7 +8,7 @@ import { parseAgyUsage } from '@cedarloom/hosts/agent/antigravity';
 import type { Account, Lines, Windows } from '@cedarloom/hosts/agent/contract';
 import type { Agent } from '@cedarloom/hosts/registry';
 import type { Risk } from '@cedarloom/shared/ranks';
-import type { Candidate, Usage } from '../src/account-usage.mts';
+import { type Candidate, heldBy, type Usage } from '../src/account-usage.mts';
 import { bucketKeyOf, isFableFull, pickModel } from '../src/model-pick.mts';
 import { labelRisk } from '../src/flow.mts';
 
@@ -41,7 +41,7 @@ void test('model pick: a level with two models spreads starts by remaining quota
       { agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [acct('claude', '1', { p5: 20, p7: 40, r7: NOW + 25 * H })] },
     ],
   };
-  const levels = { critical: [OPUS, NEON], elevated: [SONNET], routine: [HAIKU] };
+  const levels = { critical: [OPUS, NEON], high: [SONNET], low: [HAIKU], medium: [HAIKU] };
   const started: Record<string, number> = {};
   const first = pickModel({ risk: 'critical', levels, usage, lines: LINES, started, now: NOW });
   assert.equal(first.picked?.candidate.model, 'gemini-4-neon-high');
@@ -55,7 +55,7 @@ void test('model pick: a level with two models spreads starts by remaining quota
 
 void test('model pick: a 30-day window ranks its account by the room per hour until it resets, and a full one takes no start', () => {
   const codex = (pct: number): Account => ({ ...acct('codex', '1', { p5: null, p7: null }), others: [{ pct, resetsAt: NOW + 100 * H, minutes: 43_200 }] });
-  const pick = (pct: number) => pickModel({ risk: 'routine', levels: { routine: [CODEX, OPUS] }, lines: LINES, now: NOW, usage: { state: 'on', agents: [
+  const pick = (pct: number) => pickModel({ risk: 'medium', levels: { medium: [CODEX, OPUS] }, lines: LINES, now: NOW, usage: { state: 'on', agents: [
     { agent: 'codex', reader: 'codex-auth', state: 'read', accounts: [codex(pct)] },
     { agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [acct('claude', '1', { p7: 45, r7: NOW + 100 * H })] },
   ] } });
@@ -73,7 +73,7 @@ void test('model pick: Antigravity\'s grades list its Claude models beside Gemin
     const { models } = resolveConfig({ project: null, env: { HOME: dir, XDG_CONFIG_HOME: join(dir, 'config'), PATH: '' } });
     // By default improve runs the frontier grade, light standard and judge fast.
     const onAgy = (role: 'improve' | 'light' | 'judge') => models[role].candidates.filter((c) => c.agent === 'antigravity');
-    const levels = { critical: onAgy('improve'), elevated: onAgy('light'), routine: onAgy('judge') };
+    const levels = { critical: onAgy('improve'), high: onAgy('light'), low: onAgy('judge'), medium: onAgy('judge') };
     type Left = [fraction: number, reset: string];
     type Group = [weekly: Left, five: Left];
     const bucket = (window: string, ...[remaining_fraction, reset_time]: Left) => ({ window, remaining_fraction, reset_time });
@@ -91,9 +91,9 @@ void test('model pick: Antigravity\'s grades list its Claude models beside Gemin
     const spent = ([weekly]: Group): Group => [weekly, [0, '2026-12-16T13:00:00Z']];
     assert.notEqual(bucketKeyOf(usage(low, high), NEON), bucketKeyOf(usage(low, high), AGY_OPUS));
     assert.equal(picked('critical', usage(low, high)), 'claude-opus-5-5-high');
-    assert.equal(picked('elevated', usage(low, high)), 'claude-sonnet-5-5-high');
+    assert.equal(picked('high', usage(low, high)), 'claude-sonnet-5-5-high');
     assert.equal(picked('critical', usage(high, low)), 'gemini-4-neon-high');
-    assert.equal(picked('elevated', usage(high, low)), 'gemini-helium-high');
+    assert.equal(picked('high', usage(high, low)), 'gemini-helium-high');
     // A spent 5-hour window skips its group, however much weekly room it has left.
     assert.equal(picked('critical', usage(spent(high), low)), 'claude-opus-5-5-high');
     assert.equal(picked('critical', usage(low, spent(high))), 'gemini-4-neon-high');
@@ -124,12 +124,12 @@ void test('model pick: a critical job never picks a model only a lower level lis
       { agent: 'codex', reader: 'codex-auth', state: 'read', accounts: [acct('codex', 'c1', { p5: 95, p7: 96 })] },
     ],
   };
-  // critical lists Opus and Codex (both limited); elevated lists Sonnet and routine lists Haiku (both have room).
-  const levels = { critical: [OPUS, CODEX], elevated: [SONNET], routine: [HAIKU] };
+  // critical lists Opus and Codex (both limited); high lists Sonnet and medium lists Haiku (both have room).
+  const levels = { critical: [OPUS, CODEX], high: [SONNET], low: [HAIKU], medium: [HAIKU] };
   const res = pickModel({ risk: 'critical', levels, usage, lines: LINES, now: NOW });
   assert.equal(res.picked, null);
-  // Meanwhile an elevated job picks Sonnet cleanly.
-  const elev = pickModel({ risk: 'elevated', levels, usage, lines: LINES, now: NOW });
+  // Meanwhile a high job picks Sonnet cleanly.
+  const elev = pickModel({ risk: 'high', levels, usage, lines: LINES, now: NOW });
   assert.equal(elev.picked?.candidate.model, 'sonnet');
 });
 
@@ -149,7 +149,7 @@ void test('model pick: with every candidate limited the job waits, and a full Fa
     ],
   };
   assert.equal(isFableFull(fableFull, LINES, {}, NOW), true);
-  const levels = { critical: [FABLE], elevated: [SONNET], routine: [HAIKU] };
+  const levels = { critical: [FABLE], high: [SONNET], low: [HAIKU], medium: [HAIKU] };
 
   // Default fableFallback ("wait"): waits rather than running another model.
   const waiting = pickModel({ risk: 'critical', levels, usage: fableFull, lines: LINES, fableFallback: 'wait', now: NOW });
@@ -160,7 +160,7 @@ void test('model pick: with every candidate limited the job waits, and a full Fa
   assert.equal(fallback.picked?.candidate.model, 'opus');
   assert.deepEqual(fallback.picked?.account, { id: '2', active: false });
 
-  // Lower-level-only fableFallback (Sonnet, listed only in elevated): refused at critical.
+  // Lower-level-only fableFallback (Sonnet, listed only in high): refused at critical.
   const lowerBlocked = pickModel({ risk: 'critical', levels, usage: fableFull, lines: LINES, fableFallback: SONNET, now: NOW });
   assert.equal(lowerBlocked.picked, null);
 
@@ -196,15 +196,15 @@ void test('model pick: user config resolves per-risk build, review, verify and f
     const env = { HOME: dir, XDG_CONFIG_HOME: join(dir, 'config'), PATH: '' };
     writeFileSync(join(cfgDir, 'cedarloom.json'), JSON.stringify({
       models: {
-        build: { routine: [HAIKU], elevated: [SONNET], critical: [FABLE, NEON] },
-        review: { routine: [[HAIKU]], elevated: [[SONNET]], critical: [[OPUS], [NEON]] },
-        verify: { routine: [HAIKU], elevated: [SONNET], critical: [OPUS] },
+        build: { low: [HAIKU], medium: [HAIKU], high: [SONNET], critical: [FABLE, NEON] },
+        review: { low: [[HAIKU]], medium: [[HAIKU]], high: [[SONNET]], critical: [[OPUS], [NEON]] },
+        verify: { low: [HAIKU], medium: [HAIKU], high: [SONNET], critical: [OPUS] },
         fableFallback: OPUS,
       },
     }));
     const resolved = resolveConfig({ project: null, env });
-    assert.deepEqual(resolved.models.levels.build.routine.candidates.map((c) => c.model), ['haiku']);
-    assert.deepEqual(resolved.models.levels.build.elevated.candidates.map((c) => c.model), ['sonnet']);
+    assert.deepEqual(resolved.models.levels.build.medium.candidates.map((c) => c.model), ['haiku']);
+    assert.deepEqual(resolved.models.levels.build.high.candidates.map((c) => c.model), ['sonnet']);
     assert.deepEqual(resolved.models.levels.build.critical.candidates.map((c) => c.model), ['fable', 'gemini-4-neon-high']);
     assert.equal(resolved.models.levels.build.critical.byRisk, true);
     assert.equal(resolved.models.levels.review.critical.length, 2);
@@ -214,7 +214,7 @@ void test('model pick: user config resolves per-risk build, review, verify and f
     // Lower-level-only fableFallback is refused at config load.
     writeFileSync(join(cfgDir, 'cedarloom.json'), JSON.stringify({
       models: {
-        build: { routine: [HAIKU], elevated: [SONNET], critical: [FABLE] },
+        build: { low: [HAIKU], medium: [HAIKU], high: [SONNET], critical: [FABLE] },
         fableFallback: SONNET,
       },
     }));
@@ -225,8 +225,38 @@ void test('model pick: user config resolves per-risk build, review, verify and f
 });
 
 void test('model pick: the highest risk label is the class, and there is none without one', () => {
-  assert.equal(labelRisk(['bug', 'CL:Risk:Routine'], ['cl:risk']), 'routine');
-  assert.equal(labelRisk(['cl:risk:critical', 'cl:risk:routine'], ['cl:risk']), 'critical');
-  assert.equal(labelRisk(['level:elevated', 'cl:risk:critical'], ['level']), 'elevated');
+  assert.equal(labelRisk(['bug', 'CL:Risk:Medium'], ['cl:risk']), 'medium');
+  assert.equal(labelRisk(['cl:risk:critical', 'cl:risk:medium'], ['cl:risk']), 'critical');
+  assert.equal(labelRisk(['level:high', 'cl:risk:critical'], ['level']), 'high');
   assert.equal(labelRisk(['cl:risk:none', 'cl:riskless'], ['cl:risk']), null);
+});
+
+void test('model pick: an account held at its limit takes no start, and all held counts as full', () => {
+  const fable = { fable: { five: null, seven: { pct: 10, resetsAt: NOW + 24 * H } } };
+  const usage: Usage = { state: 'on', agents: [
+    // The held account shows the most room, as its reading is older than its limit, which ends with its 5-hour window.
+    { agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [acct('claude', '1', { r5: NOW + 5 * H, models: fable }), acct('claude', '2', { active: false, p7: 60, models: fable })] },
+    { agent: 'codex', reader: 'codex-auth', state: 'read', accounts: [acct('codex', '1')] },
+  ] };
+  const pick = (u: Usage, paused = {}) => pickModel({ risk: 'critical', levels: { critical: [FABLE] }, usage: u, lines: LINES, paused, fableFallback: CODEX, now: NOW });
+  const until = NOW + 5 * H;
+
+  const one = heldBy(usage, { 'claude@1': until }, NOW, () => true);
+  assert.equal(isFableFull(one.usage, LINES, one.paused, NOW), false);
+  assert.deepEqual(pick(one.usage, one.paused).picked?.account, { id: '2', active: false });
+
+  // A start that picks its account, and one that runs on the signed-in account alone.
+  for (const picks of [true, false]) {
+    const all = heldBy(usage, { 'claude@1': until, 'claude@2': until }, NOW, () => picks);
+    assert.equal(isFableFull(all.usage, LINES, all.paused, NOW), true);
+    assert.deepEqual(pick(all.usage, all.paused).ordered.map((o) => o.candidate.model), ['gpt-6.2-sol']);
+  }
+  // Also without the pause.
+  const all = heldBy(usage, { 'claude@1': until, 'claude@2': until }, NOW, () => true);
+  assert.deepEqual(pick(all.usage).ordered.map((o) => o.candidate.model), ['gpt-6.2-sol']);
+
+  // An unread agent is not full, and its candidate stays with an unknown pace.
+  const unread: Usage = { state: 'on', agents: [{ agent: 'claude', reader: 'pool/acc', state: 'unknown', why: 'test' }] };
+  assert.equal(isFableFull(unread, LINES, {}, NOW), false);
+  assert.deepEqual(pick(unread).ordered.map((o) => [o.candidate.model, o.pace]), [['fable', null]]);
 });

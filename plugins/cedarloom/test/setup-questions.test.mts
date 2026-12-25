@@ -87,7 +87,7 @@ test('setup questions: a scope question offers the scopes x-scopes allows; one a
   assert.deepEqual(r.asks!.slice(0, 2), [['user', 'local'], ['user', 'project', 'local']]);
   assert.deepEqual(r.decided, ['sandbox.scope']);
   // Local rules: the file in the CedarLoom config folder, named for the repository.
-  assert.deepEqual(next({ areas: 'rules', agents: 'claude', rules: 'local' }).asks, ['/home/me/.config/cedarloom/acme-app.md']);
+  assert.deepEqual(next({ areas: 'rules', agents: 'claude', rules: 'local' }).asks, ['/home/me/.config/cedarloom/rules/acme-app.md']);
 });
 
 test('setup questions: an answer no open question takes is refused', () => {

@@ -1,4 +1,5 @@
-// Writes the skill table of docs/skills.md from the SKILL.md front matter of the plugins' skills, and the config's generated files: the
+// Writes the skill table of docs/skills.md from the SKILL.md front matter of the plugins' skills, what each risk class means in the spec
+// skill's risk-classes.md from packages/shared/src/ranks.mts, and the config's generated files: the
 // cedarloom.json schema with its copies and the validators (skills-doc-config.mjs). Checks the shipped flow templates against their
 // schema, and the schema's features against the config loader's list: the features a project config may set, those that call no
 // model, with their defaults.
@@ -9,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { isMain } from './main.mjs';
 import { flag, frontMatter } from '../../packages/shared/src/front-matter.mts';
+import { RISK_MEANS } from '../../packages/shared/src/ranks.mts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const START = '<!-- generated:skills -->';
@@ -19,7 +21,8 @@ const row = (cells) => `| ${cells.join(' | ')} |`;
 const yamlText = (v) => (typeof v === 'string' ? v : '');
 
 // A description is what the skill does, then its trigger: the sentence that starts with "Use when", "Use before" or "Use for"
-// after a period, and all text after it. The model's listing, the / menu and docs/skills.md show both.
+// after a period, and all text after it. The model's listing, the / menu and docs/skills.md show both. A user-only skill may do
+// without the trigger: no model reads its description to decide.
 const TRIGGER = /\.\s+(?=Use (?:when|before|for)\b)/;
 /** @param {string} description */
 export function splitDescription(description) {
@@ -36,9 +39,9 @@ export function skillEntry(text, plugin) {
   const writes = yamlText(metadata.writes);
   if (!name || !fm.description || !writes) throw new Error(`${name ?? 'a skill'}: front matter needs name, description and metadata.writes`);
   const parts = splitDescription(yamlText(fm.description));
-  if (!parts) throw new Error(`${name}: the description needs, after what the skill does, a sentence that starts with "Use when", "Use before" or "Use for"`);
-  const { purpose, when } = parts;
   const user = flag(fm, 'disable-model-invocation') === true;
+  if (!parts && !user) throw new Error(`${name}: the description needs, after what the skill does, a sentence that starts with "Use when", "Use before" or "Use for"`);
+  const { purpose, when } = parts ?? { purpose: fm.description, when: 'When you start it.' };
   const agents = ` (Codex \`$${plugin}:${name}\`, Antigravity \`/${name}\`, OpenCode \`@${plugin}-${name}\`, Copilot CLI \`/${name}\`)`;
   // The bare form first; the skill lint keeps it free of built-in commands, and the namespaced form starts the skill too.
   const slash = `\`/${name}\` or \`/${plugin}:${name}\``;
@@ -78,6 +81,17 @@ export function sources() {
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
+// What each class means, in the list under "## Classes": its line up to the example in brackets; text after that is the skill's own.
+const RISK_CLASSES = 'plugins/cedarloom-skills/skills/spec/references/risk-classes.md';
+/** @param {string} page */
+function riskClasses(page) {
+  return Object.entries(RISK_MEANS).reduce((text, [risk, { means, example }]) => {
+    const line = new RegExp(`^- \\*\\*${risk}\\*\\*: [^\\n(]*\\([^)\\n]*\\)`, 'im');
+    if (!line.test(text)) throw new Error(`${RISK_CLASSES} needs the line of the class ${risk}: - **${risk}**: <means> (<example>)`);
+    return text.replace(line, () => `- **${risk[0].toUpperCase()}${risk.slice(1)}**: ${means.replace(/\.$/, '')} (${example})`);
+  }, page);
+}
+
 const VALIDATORS = `${root}/packages/config/src/validators.mts`;
 async function main() {
   const { values: { check } } = parseArgs({ options: { check: { type: 'boolean' } } });
@@ -94,7 +108,8 @@ async function main() {
   // Imported here, so the site, which imports sources from this file, loads no loader.
   const { configErrors, configFiles } = await import('./skills-doc-config.mjs');
   /** @type {[string, string, () => string][]} */
-  const table = [['docs/skills.md', 'the skill front matter', () => update(textOf(`${root}/docs/skills.md`), sources())]];
+  const table = [['docs/skills.md', 'the skill front matter', () => update(textOf(`${root}/docs/skills.md`), sources())],
+    [RISK_CLASSES, 'packages/shared/src/ranks.mts', () => riskClasses(textOf(`${root}/${RISK_CLASSES}`))]];
   for (const [name, source, made] of [...table, ...configFiles()]) {
     const file = `${root}/${name}`, next = made();
     if (!check) {

@@ -3,9 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { reaches, TEST_DIRS, testFiles } from './check.mjs';
+import { changedTests, reaches, TEST_DIRS, testFiles } from './check.mjs';
 
-// [changed file, the test groups --changed runs for it]; the core group always runs.
+// [changed file, the test groups whose area it is in]; the core group has none and always runs.
 const AREA_ROWS = [
   ['README.md', []],
   ['docs/development.md', []],
@@ -34,7 +34,7 @@ const AREA_ROWS = [
   ['.github/scripts/ts-strip-cache.mjs', ['plugin', 'cli', 'contract']],
   ['.github/scripts/agent-files.mjs', ['plugin', 'cli']],
 ];
-test('check: --changed runs the test groups whose area a file is in', () => {
+test('check: a changed file reaches the test groups whose area it is in', () => {
   for (const [file, groups] of AREA_ROWS)
     assert.deepEqual(['core', 'plugin', 'cli', 'contract', 'app'].filter((g) => reaches(g, [file])), ['core', groups].flat(), file);
   assert.deepEqual(['core', 'plugin', 'cli', 'contract', 'app'].filter((g) => reaches(g, ['README.md', 'cli/src/main.mts'])), ['core', 'cli', 'contract']);
@@ -49,6 +49,11 @@ const TEST_ROWS = [
 ];
 test('check: each test group finds the test files of its folders', () => {
   for (const [group, file] of TEST_ROWS) assert.ok(testFiles(TEST_DIRS[group]).includes(file), file);
+});
+
+test('check: a changed test file selects itself, and a changed source file or a deleted test file none', () => {
+  assert.deepEqual(changedTests(['packages/watcher/src/watch.mts']), []);
+  assert.deepEqual(changedTests(['packages/watcher/src/watch.mts', 'cli/test/commands.test.mts', 'cli/test/deleted.test.mts']), ['cli/test/commands.test.mts']);
 });
 
 test('check: a folder gives its own .test.mjs and .test.mts files, sorted, and a missing one none', (t) => {

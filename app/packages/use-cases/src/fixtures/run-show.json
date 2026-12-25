@@ -20,7 +20,7 @@
     "pr": 71,
     "branch": "fix/71-sync",
     "template": "builtin/implement-review",
-    "risk": "elevated",
+    "risk": "high",
     "taskKeys": ["acme/site#71"],
     "jobId": "follow-up-acme-site-71",
     "agent": "claude-code",

@@ -48,7 +48,6 @@ config();
 const { cycle, unwatched } = await import('../src/poll/cycle.mts');
 const { outcomeOf, polledStatus } = await import('../src/poll/jobs.mts');
 const { cappedRun } = await import('../src/poll.mts');
-const { late } = await import('../src/ends.mts');
 const { ciWaited, spent, timesOf } = await import('../src/starts.mts');
 const { defaultBranch } = await import('../src/common.mts');
 const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
@@ -94,28 +93,28 @@ const followUp = (over: Partial<Job> = {}): Job => ({ job: 'a', sessionProvider:
 
 test('watcher: job waits: polls that read needs-you, a sleep and a restart record waits by cause, and active time leaves them out, overlaps once', () => {
   const job = followUp();
-  const memory: Pick<Memory, 'clock' | 'polled'> = {};
-  // Each poll at its wall time and its monotonic clock, in minutes since the watcher started.
-  const poll = (time: string, status: Parameters<typeof polledStatus>[1], mono: number) => { unwatched(memory, [job], at(time), mono * MIN); polledStatus(job, status, at(time)); };
-  poll('10:00:00', 'running', 0);
-  poll('10:30:00', 'needs-you', 30);
+  const memory: Pick<Memory, 'clock' | 'slept' | 'polled'> = {};
+  // Each poll at its wall time, after the minutes the computer slept in the wait before it.
+  const poll = (time: string, status: Parameters<typeof polledStatus>[1], slept = 0) => { memory.slept = slept * MIN; unwatched(memory, [job], at(time)); polledStatus(job, status, at(time)); };
+  poll('10:00:00', 'running');
+  poll('10:30:00', 'needs-you');
   // The computer slept from 10:50 to 11:20, while the worker waited.
-  poll('11:20:00', 'needs-you', 50);
-  poll('11:30:00', 'running', 60);
-  poll('11:40:00', 'running', 70);
+  poll('11:20:00', 'needs-you', 30);
+  poll('11:30:00', 'running');
+  poll('11:40:00', 'running');
   assert.deepEqual(job.waited, [{ cause: 'owner', from: '2026-12-01T10:30:00.000Z', to: '2026-12-01T11:30:00.000Z' }, { cause: 'unwatched', from: '2026-12-01T10:50:00.000Z', to: '2026-12-01T11:20:00.000Z' }]);
   // The watcher ended after its poll at 11:40 and started at 12:40: jobs.json keeps the waits, watcher.json the last poll.
   const kept = JSON.parse(JSON.stringify(job));
   const restarted = { polled: at('11:40:00') };
-  unwatched(restarted, [kept], at('12:40:00'), 0);
+  unwatched(restarted, [kept], at('12:40:00'));
   polledStatus(kept, 'running', at('12:40:00'));
   assert.deepEqual(timesOf(kept, at('13:00:00')), { active: 60, waits: { owner: 60, limit: 0, unwatched: 90, ci: 0 } });
-  // A handled job gets no wait, and a poll within a minute of the last one's clock none either.
+  // A handled job gets no wait, and a sleep of a minute none either.
   const handled = { ...kept, waited: [], handled: true };
-  unwatched({ polled: at('12:40:00') }, [handled], at('13:40:00'), 0);
+  unwatched({ polled: at('12:40:00') }, [handled], at('13:40:00'));
   assert.deepEqual(handled.waited, []);
-  const steady = { clock: { wall: at('13:00:00'), mono: 0 } };
-  assert.equal(unwatched(steady, [kept], at('13:05:00'), 4 * MIN), false);
+  const steady = { clock: at('13:00:00'), slept: MIN };
+  assert.equal(unwatched(steady, [kept], at('13:05:00')), false);
 });
 
 test('watcher: job ci wait: the CI watch calls the scan reads, at their own times, are the job\'s ci waits, and active time leaves them out, overlaps once', () => {
@@ -143,33 +142,6 @@ test('watcher: continued waits: a continued run\'s waits carry the limit wait it
   assert.deepEqual(timesOf(job, at('12:20:00')).waits.limit, 50);
   job.waited!.at(-1)!.to = iso('13:00:00');
   assert.deepEqual(timesOf(job, at('12:00:00')).waits.limit, 90);
-});
-
-test('watcher: late counts active time: a scheduled run is out of time after scheduleHours of it, a worker never; an answer, a usage limit or a sleep does not count, a continued run counts from its own start', () => {
-  const run = { schedule: 'analyze' as const };
-  const owner = (from: string, to?: string): NonNullable<Job['waited']>[number] => ({ cause: 'owner', from: iso(from), ...(to ? { to: iso(to) } : {}) });
-  const cases: [Partial<Job>, string, boolean][] = [
-    [run, '11:59:59', false],
-    [run, '12:00:00', true],
-    [{ ...run, handled: true }, '12:00:00', false],
-    // It waits for an answer since 11:00, and once answered at 11:30 its time goes on from where it was.
-    [{ ...run, waited: [owner('11:00:00')] }, '13:00:00', false],
-    [{ ...run, waited: [owner('11:00:00', '11:30:00')] }, '12:29:59', false],
-    [{ ...run, waited: [owner('11:00:00', '11:30:00')] }, '12:30:00', true],
-    // A sleep from 10:30 to 11:30 apart.
-    [{ ...run, waited: [{ cause: 'unwatched', from: iso('10:30:00'), to: iso('11:30:00') }] }, '12:59:59', false],
-    [{ ...run, waited: [{ cause: 'unwatched', from: iso('10:30:00'), to: iso('11:30:00') }] }, '13:00:00', true],
-    // It continued at 11:00 after its usage limit.
-    [{ ...run, begun: iso('11:00:00'), waited: [{ cause: 'limit', from: iso('10:30:00'), to: iso('11:00:00') }] }, '12:59:59', false],
-    [{ ...run, begun: iso('11:00:00'), waited: [{ cause: 'limit', from: iso('10:30:00'), to: iso('11:00:00') }] }, '13:00:00', true],
-    [{ ...run, stopped: true }, '12:00:00', false],
-    [{ ...run, ended: true }, '12:00:00', false],
-    [{ ...run, outOfTime: true, ended: true }, '11:00:00', true],
-    // A worker has its minutes cap instead.
-    [{ followUp: true, pr: 7 }, '23:00:00', false],
-    [{ issue: 3 }, '23:00:00', false],
-  ];
-  for (const [job, time, out] of cases) assert.equal(late({ started, ...job }, at(time), 2), out, JSON.stringify({ job, time }));
 });
 
 test('watcher: a worker that asked a question without a pull request ends with the question outcome, one with a pull request leaves it to the pull request', () => {
@@ -225,7 +197,7 @@ type Ended = Extract<Event, { event: 'ended' }>;
 const endedRun = (kind: Ended['kind'], active: number, over: Partial<Ended> = {}): Ended => ({ event: 'ended', at: '2026-12-01T10:00:00.000Z', repo: 'o/r', issue: 1, pr: null, job: 'j', kind, start: '2026-12-01T09:00:00.000Z', exitAt: null, active, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: null, sessionProvider: 'plain', agent: 'claude', model: null, effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: null, ...over });
 const runs = (count: number, kind: Ended['kind'], active: number, over?: Partial<Ended>) => Array.from({ length: count }, () => endedRun(kind, active, over));
 
-test('watcher: time cap history: a kind\'s minutes cap is 1.5 times the 99th percentile of its active time, rounded up, at most 120; below 10 ended jobs 60, 90 for build; a scheduled run has none', () => {
+test('watcher: time cap history: a kind\'s minutes cap is 1.5 times the 99th percentile of its active time, rounded up, at most 120; below 10 ended jobs 60, 90 for build', () => {
   const minutes = (events: Event[], kind: Ended['kind']) => capsOf(events, kind, ['minutes']).minutes;
   // Start values: 9 ended jobs, an event without active time and ones stopped at a cap, stalled or out of time do not count.
   const left = (['capped', 'stalled', 'timed out', 'limit'] as const).map((outcome) => endedRun('follow-up', 20, { outcome }));
@@ -241,7 +213,6 @@ test('watcher: time cap history: a kind\'s minutes cap is 1.5 times the 99th per
   assert.equal(minutes([endedRun('build', 115), ...runs(49, 'build', 20), endedRun('build', 100)], 'build'), 100);
   // Its ceiling.
   assert.equal(minutes(runs(10, 'build', 100), 'build'), 120);
-  assert.deepEqual(capsOf(runs(10, 'schedule', 20), 'schedule', ['minutes']), {});
   assert.deepEqual(capsOf(runs(10, 'build', 20), 'build', []), {});
 });
 
@@ -290,7 +261,7 @@ function unswept(id: string) {
 }
 test('watcher: a worker whose processes may still run keeps its job and slot past its time limit, and ends once they are gone', { skip: process.platform !== 'darwin' && 'srt ends them itself on Linux' }, () => {
   const id = randomUUID(), folder = unswept(id);
-  const held = poll([{ job: id, sessionProvider: 'plain', repo: 'o/r', branch: 'cedarloom/maintain', schedule: 'maintain', started: minutesAgo(91), agent: 'claude', sandbox: 'srt', caps: { minutes: 90 } }]);
+  const held = poll([{ job: id, sessionProvider: 'plain', repo: 'o/r', branch: 'feat/8-x', pr: 8, followUp: true, started: minutesAgo(91), agent: 'claude', sandbox: 'srt', caps: { minutes: 90 } }]);
   assert.deepEqual([held.jobs[0]!.handled, held.workers, held.jobs[0]!.capped, endedOf(id)], [undefined, 1, { metric: 'minutes', cap: 90 }, []]);
   // A status that fails another way confirms nothing.
   const record = readFileSync(join(folder, 'job.json'));
@@ -301,22 +272,6 @@ test('watcher: a worker whose processes may still run keeps its job and slot pas
   rmSync(join(folder, 'srt.json'));
   assert.equal(poll().jobs[0]!.handled, true);
   assert.deepEqual(endedOf(id).map((e) => e.outcome), ['capped']);
-});
-
-test('watcher: schedule hours ci: the CI watch the scan reads before the stop decision keeps a scheduled run under its scheduleHours running', () => {
-  // 70 minutes since its start, of scheduleHours 1; its session watched CI from 65 to 50 minutes ago: 55 active minutes.
-  const cwd = join(root, 'w', 'k1');
-  const folder = join(root, 'claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, 's-k1.jsonl'), [
-    { cwd, timestamp: minutesAgo(65), type: 'assistant', message: { content: [{ type: 'tool_use', id: 'w1', name: 'Bash', input: { command: 'gh run watch 9 --exit-status' } }] } },
-    { cwd, timestamp: minutesAgo(50), type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'w1', content: 'ok' }] } },
-  ].map((l) => `${JSON.stringify(l)}\n`).join(''));
-  config({ scheduleHours: 1 });
-  try {
-    const [after] = poll([{ job: 'k1', sessionProvider: providerScript, repo: 'o/r', branch: 'cedarloom/maintain', schedule: 'maintain', started: minutesAgo(70), agent: 'claude' }]).jobs;
-    assert.deepEqual([after!.outOfTime, after!.handled], [undefined, undefined]);
-  } finally { config(); }
 });
 
 // A codex follow-up on pull request #7 in the worktree <root>/w/<id>, started minutes ago, that stalls after 30 active minutes without progress.
@@ -345,13 +300,12 @@ test('watcher: stall no progress: 30 active minutes without a new HEAD or a chan
   const event = endedOf('s1').at(-1);
   assert.deepEqual([event.outcome, event.reason, event.maxGap], ['stalled', { class: 'out of time', text: 'stopped after 30 active minutes without progress' }, 40]);
   assert.deepEqual([git('rev-parse', 'HEAD'), git('log', '-1', '--format=%s'), readFileSync(join(path, 'work.txt'), 'utf8')], [head, 'more', 'committed\nuncommitted\n']);
-  // 40 minutes since its last progress, 15 of them waiting for an answer; one that waits now; a scheduled run: none stalls.
+  // 40 minutes since its last progress, 15 of them waiting for an answer; one that waits now: none stalls.
   const waits = poll([
     idle('s1', 50, { state: committed.state, lastProgress: minutesAgo(40), waited: [{ cause: 'owner', from: minutesAgo(30), to: minutesAgo(15) }] }),
     idle('q5', 60, { state: committed.state, worktree: path, waited: [{ cause: 'owner', from: minutesAgo(50) }] }),
-    idle('r1', 60, { state: committed.state, worktree: path, schedule: 'maintain' }),
   ]);
-  assert.deepEqual(waits.jobs.map((j) => j.outOfTime), [undefined, undefined, undefined]);
+  assert.deepEqual(waits.jobs.map((j) => j.outOfTime), [undefined, undefined]);
   // With progress off in caps, it runs on.
   config({ caps: { progress: false } });
   try {
@@ -445,14 +399,14 @@ test('watcher: wait limit: past 24 hours of owner or limit waits a job is set as
   } finally { config(); }
 });
 
-test('watcher: a job no flow run, pull request or schedule holds is stopped and ends as failed with the reason, never continued', () => {
+test('watcher: a job no flow run or pull request holds is stopped and ends as failed with the reason, never continued', () => {
   writeFileSync(join(dir, 'limits.json'), '{}');
   const loose = { sessionProvider: providerScript, repo: 'o/r', branch: 'feat/9-x', issue: 9, started: hoursAgo(1), agent: 'claude', role: claude };
   const { jobs, calls, workers } = poll([{ ...loose, job: 'b1' }, { ...loose, job: 'b2', limited: true, outcome: true, waited: [{ cause: 'limit', from: hoursAgo(1) }] }]);
   assert.deepEqual([jobs.map((j) => j.handled), calls, workers], [[true, true], ['stop b1', 'stop b2'], 0]);
   for (const id of ['b1', 'b2']) {
     const event = endedOf(id).at(-1);
-    assert.deepEqual([event.outcome, event.reason.text], ['failed', 'no flow run, pull request or schedule holds it']);
+    assert.deepEqual([event.outcome, event.reason.text], ['failed', 'no flow run or pull request holds it']);
   }
 });
 

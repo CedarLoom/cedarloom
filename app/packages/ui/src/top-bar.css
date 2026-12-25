@@ -105,6 +105,20 @@
   background: var(--cl-danger-text);
 }
 
+/* The tooltips of the usage and the computer chips on the page's own raised surface in either scheme. */
+.usage-card,
+.machine-card {
+  --tooltip-bg: var(--cl-page);
+  --tooltip-color: var(--cl-ink);
+
+  max-width: calc(100vw - 2rem);
+  padding: var(--cl-space-sm) var(--cl-space-sm-md);
+  border: 1px solid var(--cl-line);
+  box-shadow: var(--cl-shadow-raised);
+  font-size: var(--cl-type-caption-font-size);
+  font-variant-numeric: tabular-nums;
+}
+
 /* The usage chip scrolls where the bar is narrow, so the bell stays in view. */
 .top-usages {
   display: flex;
@@ -156,6 +170,18 @@
   position: absolute;
   top: 0;
   left: 1.5rem;
+}
+
+/* A problem among the items, apart from the count; kept in place while hidden. */
+.top-bell-problem {
+  position: absolute;
+  bottom: 0;
+  left: 0.25rem;
+  color: var(--cl-danger-text);
+}
+
+.top-bell-problem[data-shown="false"] {
+  visibility: hidden;
 }
 
 .top-chip:hover,
@@ -216,20 +242,4 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-}
-
-/* The Inbox at a glance: a summary line that keeps its height while it loads, and a box around each owner's repositories. */
-.glance-summary {
-  min-height: 1.5rem;
-}
-
-.glance-open {
-  flex: none;
-  white-space: nowrap;
-}
-
-.glance .owner-repo-group {
-  padding: var(--cl-space-2xs) 0;
-  border: 1px solid var(--cl-line);
-  border-radius: var(--cl-radius-md);
 }

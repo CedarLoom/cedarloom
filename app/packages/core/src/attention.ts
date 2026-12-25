@@ -1,6 +1,6 @@
 import type { AttentionThresholds } from './config.ts';
 import type { HealthReport, SetupChecks } from './machine.ts';
-import type { OwnerSteps, WatcherOverview, WatcherRuns } from './watcher-control.ts';
+import type { OwnerSteps, WatcherOverview, RunHistory } from './watcher-control.ts';
 import type { TaskRecords } from './measures.ts';
 import type { AccountsReport } from './capacity.ts';
 import { choiceEntry, entryState, GAVE_UP, lastSign, type Marks, stepRef, taskRef } from './attention-entries.ts';
@@ -21,16 +21,10 @@ export interface AttentionReads {
   usage: AccountsReport | null;
   /** Whether a usage warning says the part used or the part left. */
   usageShows: UsageShows;
-  runs: WatcherRuns | null;
+  runs: RunHistory | null;
   choices: readonly ChoiceMade[] | null;
   /** The owner's seen and resolved marks. */
   marks: Marks;
-}
-
-/** What Home says first: the count of problems and waiting items, all clear, or nothing found in the reads that answered. */
-interface Verdict {
-  code: Code;
-  params: Params;
 }
 
 const MINUTE = 60_000;
@@ -74,7 +68,7 @@ const gaveUp = (tasks: TaskRecords, { failedTaskHours }: AttentionThresholds, no
       red('attention.task-gave-up', { task: taskRef(task), outcome: task.outcome, reason: failureReason(task) }),
     );
 
-// The watcher check and owner step repeat the overview's stopped watcher, a needs-owner step a pull request it flags.
+// The watcher check and owner step repeat the overview's stopped watcher, a needs-human step a pull request it flags.
 const WATCHER = 'watcher';
 
 const checkItems = (setup: SetupChecks, status: 'fail' | 'warn', stopped: boolean): Finding[] =>
@@ -107,7 +101,7 @@ const ownerItems = (overview: AttentionReads['overview'], steps: OwnerSteps | nu
   );
   const flagged = new Set(pulls.map(({ pull }) => pull.toLowerCase()));
   const repeated = ({ kind, target }: OwnerSteps['steps'][number]): boolean =>
-    (stopped && kind === WATCHER) || (kind === 'needs-owner' && flagged.has(target.toLowerCase()));
+    (stopped && kind === WATCHER) || (kind === 'needs-human' && flagged.has(target.toLowerCase()));
   return [
     ...pulls.map((params) => amber('attention.pull-needs-owner', params)),
     ...(steps?.steps ?? [])
@@ -150,7 +144,7 @@ const usageItems = ({ usage, thresholds, usageShows: shows }: AttentionReads, no
       );
 
 // The watcher's restarts of the last 24 hours, with the cause of the end before the last one.
-const restartItems = (runs: WatcherRuns | null, now: number): Finding[] => {
+const restartItems = (runs: RunHistory | null, now: number): Finding[] => {
   const restart = runs === null ? null : lastRestart(runs, now);
   return restart === null ? [] : [amber('attention.watcher-restarted', restart)];
 };
@@ -189,7 +183,7 @@ const choiceItems = (reads: Pick<AttentionReads, 'choices' | 'marks'>, now: numb
 };
 
 /**
- * Home's attention list from the reads that answered, red before amber: the watcher stopped or without a sign of life
+ * The attention list from the reads that answered, red before amber: the watcher stopped or without a sign of life
  * within the threshold, tasks that gave up within the threshold, failed checks and health checks, critical defaults taken for the owner in the last
  * day; then pull requests that need the owner, owner steps, checks with a warning, health checks with a warning, capped jobs, set-aside jobs, accounts
  * near their usage lines, the watcher's restarts of the last 24 hours and the other defaults of the last day. `now` in
@@ -215,17 +209,4 @@ export const attentionItems = (reads: AttentionReads, now: number): Finding[] =>
     ...restartItems(runs, now),
     ...choiceItems(reads, now, false),
   ];
-};
-
-/**
- * The verdict over `items`: their problems and waiting items, which a read that did not answer leaves incomplete, as
- * does a remembered answer whose fresh read failed (`refreshFailed`); all clear only when every read answered and none
- * holds either.
- */
-export const attentionVerdict = (reads: AttentionReads, items: readonly Finding[], refreshFailed: boolean): Verdict => {
-  const problems = items.filter(({ severity }) => severity === 'error').length;
-  const complete = !refreshFailed && !Object.values(reads).includes(null);
-  return complete && items.length === 0
-    ? { code: 'attention.clear', params: {} }
-    : { code: 'attention.verdict', params: { problems, waiting: items.length - problems, complete } };
 };

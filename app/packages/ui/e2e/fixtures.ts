@@ -76,6 +76,7 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
     'GET /api/attention': () => [200, { marks: [] }],
     'GET /api/cli/compat': () => [200, { status: 'ok', version: '0.12.0', app: '0.12.0' }],
     'GET /api/runs': () => [200, { runs: [], findings: [] }],
+    'GET /api/flows': () => [200, { templates: [] }],
     'GET /api/settings/overrides': () => [200, { overrides: [], findings: [] }],
     ...answers,
   };
@@ -123,7 +124,7 @@ export const ownerSteps = {
   steps: [
     { kind: 'merge', target: 'acme/site#12', reason: 'green and clean', command: ['gh', 'pr', 'merge', '12'] },
     {
-      kind: 'needs-owner',
+      kind: 'needs-human',
       target: 'acme/docs#7',
       reason: 'review threads',
       page: 'https://github.com/acme/docs/pull/7',
@@ -231,7 +232,7 @@ export const overview = {
           labels: ['cl:ready-for-agent', 'area:files'],
           assignees: ['ada'],
           hold: false,
-          risk: 'routine',
+          risk: 'medium',
           goal: 'Each exported file is named after its content.',
           done: ['The export names each file after its title.', 'A name clash adds a number.'],
         },
@@ -303,12 +304,21 @@ export const usage = {
 const watcherRuns = {
   running: true,
   started: '2026-11-15T06:00:00.000Z',
+  polled: '2026-11-19T05:58:00.000Z',
+  began: null,
+  beat: null,
+  waiting: 3,
+  scopes: [{ name: 'host', workers: 2, room: { limit: 2, limitedBy: 'cpu' } }],
   runs: [
     { start: '2026-11-12T06:00:00.000Z', end: '2026-11-15T05:00:00.000Z', cause: 'signal SIGTERM' },
     { start: '2026-11-15T06:00:00.000Z', end: null, cause: null },
   ],
   findings: [],
 };
+// What CedarLoom uses on the machine: the sandbox, three workers and the watcher, as cedarloom resources --json prints it.
+export const resources = JSON.parse(
+  readFileSync(new URL('../../use-cases/src/fixtures/resources.json', import.meta.url), 'utf8'),
+) as unknown;
 export const dashboards: Answers = {
   'GET /api/accounts': () => [200, usage],
   'GET /api/health': () => [200, healthReport],
@@ -323,16 +333,22 @@ export const dashboards: Answers = {
 
 // Neither the page nor a table in it scrolls sideways.
 export const fits = async (page: Page): Promise<void> => {
-  const wide = await page
-    .getByRole('main')
-    .evaluate(
-      (main) =>
-        document.documentElement.scrollWidth > document.documentElement.clientWidth ||
-        [main, ...main.querySelectorAll('*')].some(
-          (box) => box.scrollWidth > box.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(box).overflowX),
-        ),
-    );
-  expect(wide).toBe(false);
+  // What scrolls, and with the page what reaches past its edge, by its text.
+  const wide = await page.getByRole('main').evaluate((main) => {
+    const { scrollWidth, clientWidth } = document.documentElement;
+    const boxes = [main, ...main.querySelectorAll('*')].filter((box) => {
+      const { display, overflowX } = getComputedStyle(box);
+      // Inline text never scrolls, but Firefox gives it a scroll width beside a client width of 0.
+      const scrolls = display !== 'inline' && ['auto', 'scroll'].includes(overflowX);
+      return (
+        (scrolls && box.scrollWidth > box.clientWidth) ||
+        (scrollWidth > clientWidth && box.getBoundingClientRect().right > clientWidth)
+      );
+    });
+    const found = boxes.map((box) => `${box.tagName} ${box.textContent.slice(0, 80)}`);
+    return scrollWidth > clientWidth ? ['the page', ...found] : found;
+  });
+  expect(wide).toEqual([]);
 };
 
 // The page in a color scheme passes axe.
@@ -458,7 +474,7 @@ const templateRuns = [
     issue: 1,
     pr: null,
     template: 'default',
-    risk: 'routine',
+    risk: 'medium',
     step: null,
     outcome: 'done',
     startedAt: '2026-12-09T10:00:00.000Z',
@@ -472,7 +488,7 @@ const templateRuns = [
     issue: 2,
     pr: null,
     template: 'default',
-    risk: 'routine',
+    risk: 'medium',
     step: null,
     outcome: 'failed',
     startedAt: '2026-12-09T11:00:00.000Z',
@@ -486,7 +502,7 @@ const templateRuns = [
     issue: 3,
     pr: null,
     template: 'quick',
-    risk: 'routine',
+    risk: 'medium',
     step: null,
     outcome: 'done',
     startedAt: '2026-12-09T12:00:00.000Z',

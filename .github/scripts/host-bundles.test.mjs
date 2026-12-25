@@ -33,10 +33,25 @@ test('each host bundle holds its own manifest, hooks and agents and none of anot
   assert.ok(existsSync(join(out, 'sourcemaps/claude-code/node_modules/@cedarloom/hosts/src/registry.mjs.map')));
   // Each host's marketplace file names its own bundle, under the plugin's one name.
   const source = (path) => JSON.parse(readFileSync(join(out, path), 'utf8')).plugins.map((p) => [p.name, p.source.path ?? p.source]);
-  assert.deepEqual(source('.claude-plugin/marketplace.json'), [['cedarloom', './plugins/claude-code']]);
-  assert.deepEqual(source('.agents/plugins/marketplace.json'), [['cedarloom', './plugins/codex']]);
-  assert.deepEqual(source('.github/plugin/marketplace.json'), [['cedarloom', './plugins/copilot']]);
+  assert.deepEqual(source('.claude-plugin/marketplace.json'), [['cedarloom', './plugins/claude-code'], ['cedarloom-skills', './plugins/cedarloom-skills']]);
+  assert.deepEqual(source('.agents/plugins/marketplace.json'), [['cedarloom', './plugins/codex'], ['cedarloom-skills', './plugins/cedarloom-skills']]);
+  assert.deepEqual(source('.github/plugin/marketplace.json'), [['cedarloom', './plugins/copilot'], ['cedarloom-skills', './plugins/cedarloom-skills']]);
   assert.deepEqual(readdirSync(join(out, '.github'), { recursive: true }).sort(), ['plugin', 'plugin/marketplace.json']);
+});
+
+test('the skills bundle runs each script on its own, without a node_modules folder', () => {
+  const dir = join(out, 'plugins/cedarloom-skills');
+  const files = readdirSync(dir, { recursive: true });
+  for (const manifest of ['.claude-plugin/plugin.json', '.codex-plugin/plugin.json', 'plugin.json', 'package.json', 'hooks.json']) assert.ok(files.includes(manifest), manifest);
+  assert.ok(!files.some((f) => f.endsWith('.mts') || f.split('/').includes('node_modules')));
+  const scripts = files.filter((f) => f.endsWith('.mjs'));
+  assert.equal(scripts.length, 11);
+  for (const script of scripts) {
+    const run = spawnSync(process.execPath, [join(dir, script), '--help'], { cwd: out, encoding: 'utf8' });
+    assert.equal(run.status, 0, `${script}: ${run.stderr}`);
+    // The help ends before the code, whose first comment names a source file.
+    assert.doesNotMatch(run.stdout, /\.mts/, script);
+  }
 });
 
 test('a bundle with another host\'s hooks or agents, a source file or a path it lacks fails the check', () => {
@@ -59,6 +74,15 @@ test('a bundle with another host\'s hooks or agents, a source file or a path it 
     'node_modules/@cedarloom/hosts/src/registry.mjs: names ./claude.mjs, which the bundle lacks',
     'opencode/agents/cedarloom-review.md: a file of opencode',
   ]);
+});
+
+test('an Antigravity agent that names a model instead of a tier fails the check', () => {
+  const dir = join(out, 'planted-antigravity');
+  cpSync(join(out, 'plugins/antigravity'), dir, { recursive: true });
+  assert.deepEqual(bundleProblems(dir, 'antigravity'), []);
+  const agent = join(dir, 'agents/review.md');
+  writeFileSync(agent, readFileSync(agent, 'utf8').replace(/^model: .*$/m, 'model: gemini-4-neon-high'));
+  assert.deepEqual(bundleProblems(dir, 'antigravity'), ['agents/review.md: gemini-4-neon-high is no model tier of Antigravity, which skips the agent']);
 });
 
 test('a bundle runs its hooks, its session provider and its packages from its own folder', () => {

@@ -135,8 +135,8 @@ const projectOf = (reset: boolean) => ({
       Object.entries(site.settings).map(([name, setting]) => [name, { ...setting, key: [...ENTRY, name] }]),
     ),
     session: { value: 'terminal', layer: 'user', key: [...ENTRY, 'session'] },
-    maxWorkers: { value: reset ? 2 : 3, layer: reset ? 'default' : 'user', key: [...ENTRY, 'maxWorkers'] },
-    maxOpenPullRequests: { value: 2, layer: 'default', key: [...ENTRY, 'maxOpenPullRequests'] },
+    maxWorkers: { value: reset ? 'auto' : 3, layer: reset ? 'default' : 'user', key: [...ENTRY, 'maxWorkers'] },
+    maxOpenPullRequests: { value: 20, layer: 'default', key: [...ENTRY, 'maxOpenPullRequests'] },
   },
 });
 
@@ -195,10 +195,10 @@ const offered = async (page: Page): Promise<string[]> => {
   await expect(change.first()).toBeVisible();
   return change.evaluateAll((all) => all.map((one) => (one.getAttribute('aria-label') ?? '').slice('Change '.length)));
 };
-// The keys of the schema the scope may set, but models, which have cards of their own.
+// The keys of the schema the scope may set, but models, which have cards of their own, and triggers, which have a page.
 const allowed = (scope: 'local' | 'project' | 'owner'): string[] =>
   settingFields(SettingsRead.parse(configOf(false)), scope)
-    .filter(({ path }) => path[0] !== 'models')
+    .filter(({ path }) => path[0] !== 'models' && path[1] !== 'triggers')
     // The project's page names a limit by the setting of the watch entry it narrows.
     .map(({ path }) => path.join('.').replace(/^limits\.(maxWorkers|maxOpenPullRequests)$/, '$1'));
 // The keys of the entry at `path` in the user config, but what it watches: the local copy's folder and the repositories.
@@ -206,7 +206,7 @@ const entryKeys = (path: readonly string[]): string[] =>
   settingFields(SettingsRead.parse(configOf(false)), 'user').flatMap((field) =>
     field.path.length === path.length + 1 &&
     path.every((key, at) => field.path[at] === key) &&
-    field.path.at(-1) !== 'path'
+    !['path', 'repos'].includes(field.path.at(-1) ?? '')
       ? [field.path.at(-1) ?? '']
       : [],
   );
@@ -237,6 +237,7 @@ test('project: the settings offer every setting the project may hold, each with 
   await workers.getByRole('button', { name: 'Use the default: maxWorkers' }).press('Enter');
   expect(sent).toEqual([]);
   await workers.getByRole('button', { name: 'Make the change' }).press('Enter');
+  await expect(workers).toContainText('Automatic');
   await expect(workers).toContainText('Default');
   await expect(workers.getByRole('button', { name: 'Use the default: maxWorkers' })).toHaveCount(0);
 

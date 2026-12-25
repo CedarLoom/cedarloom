@@ -23,7 +23,10 @@ export const passedBy = (id: RuleId): Guarded | undefined => { const { action } 
 
 // What a rule says. description: what the guard refused, as its refusal names it. reason: what a session does instead. match: what the rule
 // matches, in words. logs: what a call it reads and passes leaves in the watcher log.
-export type RuleText = { description: string; reason: string; match: string; logs?: string };
+// examples: calls it refuses and the nearest ordinary ones it lets pass, with the default config and what when names.
+export type RuleText = { description: string; reason: string; match: string; logs?: string; examples: { refused: RuleExample[]; passes: RuleExample[]; when?: string } };
+// A shell command, or a file tool's write of text to the file at path.
+export type RuleExample = string | { path: string; text: string };
 export type RuleTexts<P extends RuleProvider> = Record<keyof (typeof PROVIDER_RULES)[P], RuleText>;
 const OWNER_DOES = 'The owner does this themselves.';
 // The parts of a text that the rules of several providers share.

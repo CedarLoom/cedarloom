@@ -1,6 +1,7 @@
 {
   "properties": {
     "extensions": {
+      "title": "Extensions this repository wants",
       "type": "array",
       "items": {
         "type": "string",

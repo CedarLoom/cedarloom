@@ -1,4 +1,5 @@
 import {
+  ChoiceRisk,
   type ConfigLayer,
   type ConfigScope,
   EntrySetting,
@@ -86,6 +87,10 @@ export const valueAt = (from: JsonValue | undefined, path: readonly string[]): J
 /** Whether one of two dotted keys is the other or holds it. */
 export const covers = (a: string, b: string): boolean => a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
 
+/** Whether the Triggers page edits the setting: each of a trigger's but waitHours, which its form does not hold. */
+export const onTriggersPage = ({ path }: SettingField): boolean =>
+  path[0] === 'flow' && path[1] === 'triggers' && path.at(-1) !== 'waitHours';
+
 const idOf = ({ path }: SettingField): string => path.join('.');
 
 // The user config with an empty entry at `path` where it has none, so its settings are listed as those of one that has.
@@ -152,7 +157,7 @@ export const backFrom = (
   fallback: JsonValue | undefined,
 ): Back => heldBy(read, BELOW[scope], path) ?? { value: fallback, origin: 'default' };
 
-// Every setting but models, which have their own cards, that one of the `places` may hold, in schema order.
+// Every setting but models, which have their own cards, and what the Triggers page edits, that one of the `places` may hold, in schema order.
 const scopeRows = (
   read: SettingsRead,
   { places, layers, place }: { places: readonly Place[]; layers: readonly Place[]; place: Place },
@@ -165,7 +170,7 @@ const scopeRows = (
   const order = Object.keys(read.schema.properties ?? {});
   const rank = ({ path }: SettingField): number => order.indexOf(path[0] ?? '');
   return [...all]
-    .filter(([id, { path }]) => path[0] !== 'models' && !taken.has(id))
+    .filter(([id, field]) => field.path[0] !== 'models' && !onTriggersPage(field) && !taken.has(id))
     .toSorted(([, a], [, b]) => rank(a) - rank(b))
     .map(([id, any]) => {
       const { value, origin } = inEffect(read, layers, any);
@@ -184,12 +189,11 @@ const IN_PROJECT: Partial<Record<EntrySetting, string>> = {
   maxOpenPullRequests: 'limits.maxOpenPullRequests',
 };
 
-const RISKS = ['routine', 'elevated', 'critical'];
 // An action's answers with those of a more specific layer over them; one answer stands for every risk.
 const answers = (under: JsonValue | undefined, over: JsonValue): JsonValue =>
   under === undefined || !isObject(over)
     ? over
-    : { ...(isObject(under) ? under : Object.fromEntries(RISKS.map((risk) => [risk, under]))), ...over };
+    : { ...(isObject(under) ? under : Object.fromEntries(ChoiceRisk.options.map((risk) => [risk, under]))), ...over };
 
 // The actions the user config and then each of `held` set, the later ones over the earlier, action by action and risk by risk.
 const actionsOf = (read: SettingsRead, held: readonly (JsonValue | undefined)[]): JsonValue | undefined => {
@@ -229,7 +233,13 @@ const entryInEffect = (
 
 // The keys of a `watch` entry that the user config also sets for every repository.
 const forAll = (read: SettingsRead, name: EntrySetting): JsonValue | undefined =>
-  name === 'needsHuman' || name === 'actions' || name === 'session' ? read.values.user[name] : undefined;
+  name === 'needsHuman' || name === 'actions' || name === 'session' || name === 'maxOpenPullRequests'
+    ? read.values.user[name]
+    : undefined;
+
+// The default of a setting of a `watch` entry: the open pull requests of the whole machine hold where an entry sets none.
+const defaultOf = (read: SettingsRead, name: EntrySetting, node: SettingField['node']): JsonValue | undefined =>
+  name === 'maxOpenPullRequests' ? read.schema.properties?.[name]?.default : node.default;
 
 // What applies of a setting of a repository's `entry` once `place` no longer sets it: the entry's own under one of cedarloom.json, then
 // the organization's, the user config's and the default.
@@ -243,7 +253,7 @@ const entryBack = (
     ['owner', ofOwner(read, entry, name)],
     ['user', forAll(read, name)],
   ];
-  const [origin, value] = under.find(([, held]) => held !== undefined) ?? ['default', node.default];
+  const [origin, value] = under.find(([, held]) => held !== undefined) ?? ['default', defaultOf(read, name, node)];
   return { value, origin };
 };
 
@@ -296,15 +306,16 @@ export const ownerRows = (read: SettingsRead, owner: string): SettingRow[] => {
     const user = forAll(read, name);
     const own = forEvery(read, name) ? undefined : field.value;
     const origin = user === undefined ? 'default' : 'user';
+    const under = user ?? defaultOf(read, name, field.node);
     return {
       id: name,
       group: groupOf(name),
       field: forEvery(read, name) ? null : field,
       description: field.node.description,
       entry: name,
-      value: name === 'actions' ? actionsOf(read, [own]) : (own ?? user),
+      value: name === 'actions' ? actionsOf(read, [own]) : (own ?? under),
       origin: own === undefined ? origin : 'owner',
-      back: { value: user ?? field.node.default, origin },
+      back: { value: under, origin },
     };
   });
   const only = { places: ['owner'], layers: ['owner'], place: 'owner' } as const;

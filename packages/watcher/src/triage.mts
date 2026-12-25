@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolveConfig } from '@cedarloom/config/config';
-import { type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { type Risk, RISK_MEANS, RISKS } from '@cedarloom/shared/ranks';
 import { loadRiskClasses } from '@cedarloom/shared/skills';
 import { CHILDREN, runChild } from './judges.mts';
 
@@ -33,12 +33,16 @@ const lineOf = (value: unknown): string | null => {
 // The prompt for tickets, each of which stands between two marks its text cannot know.
 export function triagePrompt(tickets: Ticket[], mark = `TICKET-${randomBytes(16).toString('hex')}`): string {
   const rules = loadRiskClasses();
-  if (!rules) throw new Error('the risk-class rules of @cedarloom/skills were not found');
+  if (!rules) throw new Error('the risk-class rules of the cedarloom-skills plugin were not found');
   const most = Math.min(MAX_TICKET, Math.floor(MAX_TEXT / tickets.length));
   return [
     'Triage tickets before a worker builds them. Judge three things of each, on its own: the risk class of the change it asks for, whether its text is enough to build from, and its priority.',
     '',
-    'The class rules:',
+    'The classes, by the worst outcome of a wrong change:',
+    '',
+    ...RISKS.map((r) => `- ${r}: ${RISK_MEANS[r].means} Example: ${RISK_MEANS[r].example}.`),
+    '',
+    'The rules for picking one:',
     '',
     rules.text.trim(),
     '',

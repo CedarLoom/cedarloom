@@ -79,7 +79,7 @@ export const TASK = answers(
           name: 'second-review',
           description: 'Ask the team for a second review.',
           slot: 'task.detail',
-          when: { risk: ['elevated', 'critical'] },
+          when: { risk: ['high', 'critical'] },
         },
       ],
     }),

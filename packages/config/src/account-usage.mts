@@ -31,8 +31,8 @@ const pct = (w: Window | null) => (w ? `${Math.round(w.pct)}` : '-');
 
 // The accounts whose reading counts: status ok and read at most STALE_S ago.
 export const counted = (accounts: Account[]) => accounts.filter((a) => a.status === 'ok' && a.age <= STALE_S);
-// The accounts a start can reach: the signed-in one, or one the switcher has enabled.
-const reachable = (accounts: Account[]) => counted(accounts).filter((a) => !a.held && (a.active || !a.disabled));
+// The accounts a start can reach: the signed-in one, or one the switcher has enabled, but none held at its limit.
+export const reachable = (accounts: Account[]) => counted(accounts).filter((a) => !a.held && (a.active || !a.disabled));
 // The windows by the line that holds them: those shorter than a day the 5-hour line (short), the longer ones the weekly line (long).
 export function byLine(w: Windows | undefined): { short: TimedWindow[]; long: TimedWindow[] } {
   const all = [...(w?.five ? [{ ...w.five, minutes: 300 }] : []), ...(w?.seven ? [{ ...w.seven, minutes: 10_080 }] : []), ...(w?.others ?? [])];
@@ -145,6 +145,16 @@ export const accountName = (accounts: Account[], id: string) => {
 // account alone: room on another one lets no start through. The burn samples still count them.
 export const signedInOnly = (usage: Usage, picksNone: (agent: Agent) => boolean): Usage => (usage.state === 'off' ? usage : { state: 'on', agents: usage.agents.map((h) => (h.state === 'read' && picksNone(h.agent) ? { ...h, accounts: h.accounts.map((a) => (a.active ? a : { ...a, disabled: true })) } : h)) });
 
+// Whether a hold until (ms) on the signed-in account a is not of the login a reads now, as after a sign-in to another account of the same
+// id or a plan upgrade: every window of a, its models' too, has room and none resets within 5 minutes of until. A hold of an hour or less,
+// as one set without a known reset, runs out by itself.
+function outdated(a: Account, until: number, now: number): boolean {
+  const own = every(a), models = Object.values(a.models).map(every);
+  const all = [...own, ...models.flat()];
+  return until - now > UNREAD_PAUSE && counted([a]).length > 0 && all.length > 0 && models.every((w) => w.length > 0)
+    && all.every((w) => w.pct < 100 && (w.resetsAt === null || Math.abs(w.resetsAt - until) > 5 * 60_000));
+}
+
 // limits.json applied to usage at now (limits: each key's reset time, ms). An account held at its limit (key agent@id) counts as
 // switched off in its agent's reading, so a start picks another account, and the burn samples still count it. A start that cannot
 // pick its account (no --account, a sandbox, a leftover run) runs on the signed-in one, so its agent pauses while that account
@@ -152,7 +162,7 @@ export const signedInOnly = (usage: Usage, picksNone: (agent: Agent) => boolean)
 // (held), so only starts that cannot pick wait for it. The agent also pauses, until the earliest held reset, once no reachable account is left, and until the latest
 // while its reading is not read. held names the accounts it waits on. A key of a whole agent, written when the account was
 // unknown, pauses it while its reading is not read; a read reading decides alone and settles that key, for the caller to drop, so a
-// later failed reading does not hold the agent again. Any other key (agent:model) passes as it is.
+// later failed reading does not hold the agent again; so is a key of the signed-in account that its reading outdates. Any other key (agent:model) passes as it is.
 export function heldBy(usage: Usage, limits: Record<string, number>, now: number, picks: (agent: Agent) => boolean): { usage: Usage; paused: Record<string, number>; held: Partial<Record<Agent, string[]>>; settled: string[] } {
   const read = new Map(usage.state === 'on' ? usage.agents.flatMap((h) => (h.state === 'read' ? [[h.agent as string, h.accounts] as const] : [])) : []);
   const paused: Record<string, number> = {};
@@ -162,7 +172,9 @@ export function heldBy(usage: Usage, limits: Record<string, number>, now: number
     const at = k.indexOf('@');
     if (at < 0) { if (!read.has(k)) paused[k] = Math.max(paused[k] ?? 0, t); else settled.push(k); continue; }
     const agent = k.slice(0, at) as Agent;
-    if (t > now) holds.set(agent, (holds.get(agent) ?? new Map()).set(k.slice(at + 1), t));
+    const id = k.slice(at + 1);
+    if (read.get(agent)?.some((a) => a.active && a.id === id && outdated(a, t, now))) { settled.push(k); continue; }
+    if (t > now) holds.set(agent, (holds.get(agent) ?? new Map()).set(id, t));
   }
   const held: Partial<Record<Agent, string[]>> = {};
   const marked = new Map<Agent, Account[]>();

@@ -7,7 +7,7 @@ import { FABLE } from '@cedarloom/hosts/claude';
 import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import type { Pick } from '@cedarloom/contracts/accounts';
 import { rankOf, RISKS, type Risk } from '@cedarloom/shared/ranks';
-import { byLine, counted, LOOK_AHEAD_MS, type Candidate, type Usage } from './account-usage.mts';
+import { byLine, LOOK_AHEAD_MS, reachable, type Candidate, type Usage } from './account-usage.mts';
 
 const LOGIN = ['relogin_required', 'no_credentials'];
 
@@ -28,7 +28,8 @@ export type ModelPickResult<C extends Candidate> = {
 };
 
 export const sameModel = (a: Candidate, b: Candidate) => a.agent === b.agent && a.model.toLowerCase() === b.model.toLowerCase();
-const reachable = (accounts: Account[]) => counted(accounts).filter((a) => a.active || !a.disabled);
+// Whether no account is reachable as one is held at its limit (heldBy), which says more than a reading that does not count.
+const allHeld = (accounts: Account[]) => !reachable(accounts).length && accounts.some((a) => a.held);
 const effectivePct = (w: Window, now: number) => (w.resetsAt !== null && w.resetsAt <= now ? 0 : w.pct);
 
 // Quota bucket key for a candidate: models with their own window (Antigravity families, Claude scoped buckets such as fable) get
@@ -83,12 +84,14 @@ function scoreAccount(a: Account, c: Candidate, lines: Lines, now: number, allow
   return { account: a, pace: room / hours, fiveRoom };
 }
 
-// Whether every reachable Claude account's Fable bucket is at its limit (or claude:fable is paused).
+// Whether every reachable Claude account's Fable bucket is at its limit, every account is held at its limit, or claude:fable is paused.
 export function isFableFull(usage: Usage, lines: Partial<Record<Agent, Lines>>, paused: Record<string, number>, now: number): boolean {
   if ((paused[`${FABLE.agent}:${FABLE.model}`] ?? 0) > now) return true;
   if (usage.state !== 'on') return false;
   const reading = usage.agents.find((h) => h.agent === FABLE.agent);
   if (!reading || reading.state !== 'read') return false;
+  // A read agent is paused while no start can run on its accounts (heldBy).
+  if ((paused[FABLE.agent] ?? 0) > now || allHeld(reading.accounts)) return true;
   const reach = reachable(reading.accounts);
   if (!reach.length || !reach.some((a) => a.models[FABLE.model])) return false;
   const fableLines = lines[FABLE.agent] ?? { fiveHour: 90, weekly: 95 };
@@ -151,6 +154,10 @@ export function pickModel<C extends Candidate>({
     const active = reading.accounts.find((a) => a.active);
     if (active && LOGIN.includes(active.status)) {
       skipped.push({ candidate: c, reason: `${c.agent} account ${active.id} needs login (${active.status})` });
+      continue;
+    }
+    if (allHeld(reading.accounts)) {
+      skipped.push({ candidate: c, reason: `${c.agent} ${c.model} at its usage limit on every account` });
       continue;
     }
     const reach = reachable(reading.accounts);

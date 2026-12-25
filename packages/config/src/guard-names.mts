@@ -1,15 +1,25 @@
 // What the guard's judges of every forge share: the marks of a word the shell fills in, the passes and edits of the judging under way, and
 // how a program, a method and a path are read.
 import { fold } from '@cedarloom/shared/fold';
-import type { RuleId } from './guard-rules.mts';
+import { type RuleId, RULES } from './guard-rules.mts';
 
 // What a reading of a command throws past its limit of length or nesting: the guard refuses the command.
 export const OVER = new Error('over budget');
-// The rules with an actions row the judging under way lets through: packages/guard/src/refusal.mts refusal sets it around one judge call (passingFor). A
-// judge names such a rule only where held, and else goes on judging the rest of the call, so a passed release or run hides nothing else.
+// The rules that hold, every one unless holding is told otherwise; a locked rule always does.
+let holds: (id: RuleId) => boolean = () => true;
+export const holding = (which: typeof holds) => { holds = (id) => RULES[id].locked === true || which(id); };
+// The rules with an actions row the judging under way lets through: packages/guard/src/refusal.mts refusal sets it around one judge call (passingFor).
 // thing: the workflow a run starts or the key a config edit sets, where the judge can name it, for the action's allow and block lists.
 let passing: (id: RuleId, thing?: string) => boolean = () => false;
-export const held = (id: RuleId, thing?: string) => !passing(id, thing);
+// Whether a rule may refuse the call. Every place that finds a rule asks this before it names the rule, and else goes on with the rest of the
+// call and of the command: a rule that does not hold hides no other. So no check may lean on an earlier rule having refused what it cannot read.
+export const held = (id: RuleId, thing?: string) => holds(id) && !passing(id, thing);
+// Judges as if every rule held, for the action log, which names what a call does whether or not a rule may refuse it.
+export function everyHeld<T>(judge: () => T): T {
+  const was = holds;
+  holds = () => true;
+  try { return judge(); } finally { holds = was; }
+}
 export function passingFor<T>(pass: (id: RuleId, thing?: string) => boolean, judge: () => T): T {
   const was = passing;
   passing = pass;
@@ -38,8 +48,10 @@ export const FILLED = '\0';
 export const SPLIT = '\u0001';
 // A word as a refusal or the log shows it, without the reader's marks.
 export const shown = (text: string) => text.replaceAll(FILLED, '').replaceAll(SPLIT, '');
-// A program's name: the last part of its path without .exe, folded, as a disk that ignores case starts it.
-export const program = (word: string) => fold(shown(word).split(/[/\\]/).pop() ?? '').replace(/\.exe$/, '');
+// The g a package manager puts before the GNU form of a wrapper, of find and parallel, or of a program that changes files (gtimeout, gfind, grm).
+const GNU = /^g(?=(?:env|nohup|time|nice|stdbuf|timeout|xargs|find|parallel|chmod|chown|chgrp|mv|rm|rmdir|unlink|cp|ln|install|tee|touch|truncate|dd|patch|shred|sed)$)/;
+// A program's name: the last part of its path without .exe and that g, folded, as a disk that ignores case starts it.
+export const program = (word: string) => fold(shown(word).split(/[/\\]/).pop() ?? '').replace(/\.exe$/, '').replace(GNU, '');
 // The method a request header sets where a server honours it (X-HTTP-Method-Override and its kin), else null.
 export const methodOverride = (header: string) => /^\s*x-(?:http-method(?:-override)?|method-override)\s*:\s*(.*)$/is.exec(header)?.[1]?.trim().toUpperCase() ?? null;
 // Each request read with its method and with each other method an override header names: a server that ignores the header runs the

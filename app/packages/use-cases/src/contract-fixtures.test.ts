@@ -11,7 +11,12 @@ const fixture = (name: string): Record<string, unknown> =>
 // Each recorded --json document with the schema of the command that printed it.
 const documents: [string, string, () => unknown][] = [
   ...[
+    'bench-compare',
+    'bench-export',
     'bench-list',
+    'bench-runs',
+    'bench-show',
+    'bench-show-try',
     'choices',
     'config-compare',
     'config-schema',
@@ -26,6 +31,8 @@ const documents: [string, string, () => unknown][] = [
     'flow-save',
     'flow-show',
     'flow-validate',
+    'guard-list',
+    'guard-test',
     'health',
     'improvements',
     'list',
@@ -62,6 +69,7 @@ const documents: [string, string, () => unknown][] = [
   ['config-show-full.json', 'config-show', () => fixture('config-show-full.json')],
   ['proposals.json', 'proposals-list', () => fixture('proposals.json')],
   ['bench-add.json', 'bench-add-dry-run', () => fixture('bench-add.json')],
+  ['bench-show-earlier.json', 'bench-show', () => fixture('bench-show-earlier.json')],
   ['score-estimate.json', 'score-dry-run', () => fixture('score-estimate.json')],
   // accounts --json --since: the recorded reading alone, with no reading before it.
   ['accounts.json', 'accounts-since', () => ({ ...fixture('accounts.json'), past: [] })],

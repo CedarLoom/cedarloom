@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page, RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { gitlab, gitlabLinks } from '../src/repository.mts';
 // A branch without rules, as branchRules reads it.
-const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], bypassable: [], other: [], unread: [], bound: [] };
 
 // The example response of each operation in GitLab's API docs (https://docs.gitlab.com/api/rest/), by its path.
 const API = JSON.parse(readFileSync(new URL('./fixtures/gitlab/api.json', import.meta.url), 'utf8'));
@@ -518,4 +518,14 @@ test('gitlab: a picture goes through the project uploads, and the description li
     assert.throws(bad.send, /no upload of the project/);
     assert.deepEqual(bad.sent, [{ description: '![After](a.png)' }]);
   }
+});
+
+test('gitlab branch rules: a refused read of the approval rules is named unread only where the project\'s tier has them', () => {
+  const { approvals_before_merge: _, ...free } = API['projects/:id'];
+  const read = (project: object, status: number) => {
+    const { approvals, unread } = provider({ 'projects/:id': project, 'projects/:id/approval_rules': failed(status), 'projects/:id/push_rule': failed(404) }).on.branchRules('o/r', 'main');
+    return [approvals, unread.includes('approval rules')];
+  };
+  const premium = { ...free, approvals_before_merge: 0 };
+  assert.deepEqual([read(premium, 403), read(premium, 404), read(free, 403)], [[0, true], [0, false], [0, false]]);
 });

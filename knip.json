@@ -45,8 +45,17 @@
       "ignoreDependencies": [
         "@cedarloom/bench",
         "@cedarloom/extension-.+",
-        "@cedarloom/session-orca",
-        "@cedarloom/skills"
+        "@cedarloom/session-orca"
+      ]
+    },
+    "plugins/cedarloom-skills": {
+      "entry": [
+        "hooks/*.mts",
+        "skills/*/scripts/*.mts",
+        "test/*.test.mjs"
+      ],
+      "project": [
+        "**/*.{mts,mjs}"
       ]
     },
     "cli": {

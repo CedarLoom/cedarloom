@@ -35,7 +35,7 @@ export function compared(suite: Suite, version: string): Suite {
 }
 
 // What bench run picks over its suite: tasks by their title (an owner/repo#n one ignoring case), configurations as
-// agent:model[:effort] in place of the suite's, a grade whose model and effort each agent of the suite's configurations takes, and
+// agent:model[:effort], or whole as JSON, in place of the suite's, a grade whose model and effort each agent of the suite's configurations takes, and
 // efforts, each configuration in each one its agent takes.
 // mode: replay runs each configuration as one worker session, flow as a flow run of flow, else of its own, else of builtin/implement-review;
 // none keeps the suite's. review: each configuration's reviewer, as agent:model[:effort]. set: settings each configuration takes over its
@@ -57,8 +57,13 @@ export function withPicks(suite: Suite, { tasks, configs, grade, efforts, mode, 
   let configurations: Configuration[];
   if (configs?.length) {
     configurations = configs.map((line) => {
+      if (line.startsWith('{')) {
+        let given: unknown;
+        try { given = JSON.parse(line); } catch (e) { throw new Error(`--config: ${(e as Error).message} (${escaped(line)})`); }
+        try { return configurationOf(given); } catch (e) { throw new Error(`--config ${escaped(line)}${(e as Error).message}`); }
+      }
       const [agent = '', model = '', own, ...rest] = line.split(':');
-      if (!model || own === '' || rest.length) throw new Error(`--config takes agent:model[:effort], not ${escaped(line)}`);
+      if (!model || own === '' || rest.length) throw new Error(`--config takes agent:model[:effort] or a configuration as JSON, not ${escaped(line)}`);
       return checked(agent, model, own, line);
     });
   } else if (grade !== undefined) {
@@ -108,7 +113,7 @@ function settingOf(given: string): Doc {
   const at = given.indexOf('='), path = given.slice(0, at).split('.');
   let value: unknown;
   try { value = JSON.parse(given.slice(at + 1)); } catch { value = undefined; }
-  if (at < 1 || path.includes('') || value === undefined) throw new Error(`--set takes <key>=<JSON>, as flow.gates.elevated.fixRounds=1, not ${escaped(given)}`);
+  if (at < 1 || path.includes('') || value === undefined) throw new Error(`--set takes <key>=<JSON>, as flow.gates.high.fixRounds=1, not ${escaped(given)}`);
   return path.reduceRight<unknown>((inner, key) => ({ [key]: inner }), value) as Doc;
 }
 
@@ -224,10 +229,10 @@ function issuesOf(repo: string, numbers: number[]): { name: string; found: Map<n
 }
 
 // The configurations of a new suite, in the full harness: on each agent the bench reads that runs a worker in workerPermissionMode, the build role's
-// first candidate there without a size (models.build.routine), in the role's order.
+// first candidate there without a size (models.build.medium), in the role's order.
 function buildConfigurations(env: Env): Configuration[] {
   const config = resolveConfig({ env });
-  const candidates = config.models.levels.build.routine.candidates.filter((m) => BENCH_HOSTS[m.agent].unread === undefined && runs(m.agent, config.workerPermissionMode));
+  const candidates = config.models.levels.build.medium.candidates.filter((m) => BENCH_HOSTS[m.agent].unread === undefined && runs(m.agent, config.workerPermissionMode));
   if (!candidates.length) throw new Error(`the build role names no candidate whose tokens the bench reads and whose agent runs a worker in workerPermissionMode ${config.workerPermissionMode}: write the suite file by hand, with a model of another agent`);
   return candidates.filter((m, i) => candidates.findIndex((o) => o.agent === m.agent) === i).map((m) => ({ agent: m.agent, model: m.model, ...(m.effort === undefined ? {} : { effort: m.effort }), variant: 'full' }));
 }
@@ -341,12 +346,13 @@ function cover(groups: [string, string][], n: number): number[] {
 }
 
 // pick of ranked, kinds and sizes in proportion, each in rank order within its kind and size (its group). First one task of each group
-// cover() gives, so each kind and each size gets one while pick allows; then each next pick goes to the group with the smallest share
-// picked so far, a tie to the larger one.
+// cover() gives, so each kind and each size gets one while pick allows, then the first task of each risk class these leave out; then
+// each next pick goes to the group with the smallest share picked so far, a tie to the larger one.
 function picked(ranked: Suggestion[], pick: number): Suggestion[] {
   const strata = [...Map.groupBy(ranked, (s) => JSON.stringify([tagOf(s.task, 'kind'), tagOf(s.task, 'size')])).values()];
-  const sizes = strata.map((s) => s.length), taken = strata.map(() => 0);
-  for (const i of cover(strata.map((s) => [`kind:${tagOf(s[0]!.task, 'kind')}`, `size:${tagOf(s[0]!.task, 'size')}`] as [string, string]), pick)) taken[i] = 1;
+  const chosen = new Set(cover(strata.map((s) => [`kind:${tagOf(s[0]!.task, 'kind')}`, `size:${tagOf(s[0]!.task, 'size')}`] as [string, string]), pick).map((i) => strata[i]![0]!));
+  for (const risk of new Set(ranked.map((s) => riskOf(s.task)))) if (chosen.size < pick && ![...chosen].some((s) => riskOf(s.task) === risk)) chosen.add(ranked.find((s) => riskOf(s.task) === risk)!);
+  const sizes = strata.map((s) => s.length), taken = strata.map((s) => s.filter((one) => chosen.has(one)).length);
   for (let n = Math.min(pick, ranked.length) - taken.reduce((a, b) => a + b, 0); n > 0; n--) {
     const open = sizes.flatMap((size, i) => (taken[i]! < size ? [i] : []));
     // The shares taken / size of i and j, multiplied out so no float rounding decides.
@@ -356,11 +362,12 @@ function picked(ranked: Suggestion[], pick: number): Suggestion[] {
     });
     taken[best]!++;
   }
-  return strata.flatMap((s, i) => s.slice(0, taken[i]));
+  // Those chosen above first, then the next in rank order.
+  return strata.flatMap((s, i) => s.toSorted((a, b) => Number(chosen.has(b)) - Number(chosen.has(a))).slice(0, taken[i]));
 }
 
 // The merged tasks of repo in the watcher's task log that bench add would take, its prompt check apart (bench screen runs it), but none a suite holds and one of the titles that
-// read alike: several tries first, then the lowest task score, then the newest; with pick, a representative set of pick of them. Sorted
+// read alike: several tries first, then the lowest task score, then the newest; with pick, a representative set of pick of them, which holds each risk class where pick allows. Sorted
 // by kind and size, each in that order. It reads their issues from GitHub, 50 to a call, and writes nothing.
 export function suggest(repo: string, pick?: number, env: Env = process.env): Suggestion[] {
   const held = new Set(suites(env).flatMap((l) => ('suite' in l ? l.suite.tasks.map((t) => t.title.toLowerCase()) : [])));
@@ -377,6 +384,9 @@ export function suggest(repo: string, pick?: number, env: Env = process.env): Su
   const key = (s: Suggestion) => `${tagOf(s.task, 'kind')}\0${tagOf(s.task, 'size')}`;
   return set.toSorted((a, b) => key(a).localeCompare(key(b)) || set.indexOf(a) - set.indexOf(b));
 }
+
+// The suggestions as bench suggest --json gives them.
+export const suggestions = (rows: Suggestion[]) => rows.map((s) => ({ task: s.task.title, title: s.title, kind: tagged(s.task, 'kind') ?? null, size: tagged(s.task, 'size') ?? null, risk: tagged(s.task, 'risk') ?? null, reason: s.why }));
 
 // The suggestions as a table: kind, size, task, why and the issue's title.
 export function suggestLines(rows: Suggestion[], repo: string): string[] {

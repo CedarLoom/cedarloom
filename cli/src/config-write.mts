@@ -2,26 +2,28 @@
 import { closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { hostFile, parseHost } from '@cedarloom/config/host';
 import { COLLECTOR, collectorVersion } from '@cedarloom/monitor/otel';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { withLock } from '@cedarloom/shared/lock';
 import { changeOf, type ConfigChange } from './actions.mts';
-import { type Edit, edit, keyOf } from './config-edit.mts';
-import { agentIn, loaderPath, userFile } from './plugin.mts';
+import { type Edit, edit, keyOf, type SetScope } from './config-edit.mts';
+import { agentIn, loaderPath, pluginFolder, userFile } from './plugin.mts';
 import { run } from './process.mts';
 import { type Doc, isObject } from './values.mts';
 import { wake } from './wake.mts';
 
 // Changes the config file of c's scope (the user config for any other command or a list of them, as setup writes) by c, after the
-// watcher's own loader accepted the result, through a temporary file and a rename, config set and setup keeping the file it replaces
-// as <file>.bak, and wakes a running watcher so it reads it.
+// watcher's own loader, for host.json its reader, accepted the result, through a temporary file and a rename, config set and setup
+// keeping the file it replaces as <file>.bak, and wakes a running watcher so it reads it.
 // planned: for setup, the user config's bytes its plan was made from, null for none.
 // One write at a time, from its read of the file to the rename, so of two at once the second edits what the first wrote.
 export function write(c: Edit | Edit[], planned?: Buffer | null, quiet = false) {
-  const project = !Array.isArray(c) && c.name === 'config set' && c.scope === 'project';
+  const scope = !Array.isArray(c) && c.name === 'config set' ? c.scope : 'user';
+  const project = scope === 'project';
   // The project config is the repository's own file: only its top folder, where git keeps .git, holds it.
   if (project && !existsSync(join(process.cwd(), '.git'))) throw new Error('--scope project: run it in the top folder of a git repository');
-  const file = project ? join(process.cwd(), 'cedarloom.json') : userFile();
+  const file = project ? join(process.cwd(), 'cedarloom.json') : scope === 'host' ? hostFile() : userFile();
   if (!project) mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   withLock(`${file}.lock`, () => replace(file, c, planned, quiet), 30_000);
   wake(quiet ? () => undefined : console.log);
@@ -31,7 +33,7 @@ function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefi
   const one = Array.isArray(c) ? undefined : c;
   const scope = one?.name === 'config set' ? one.scope : 'user';
   // The repository here: the owner and local scopes' section, and the layers a project value is checked over.
-  const repo = scope === 'user' ? null : repoHere();
+  const repo = scope === 'user' || scope === 'host' ? null : repoHere();
   if ((scope === 'local' || scope === 'owner') && !repo) throw new Error(`--scope ${scope}: no origin here names a supported repository`);
   // The file's bytes and mode. The project config is the repository's own file: a link there, which a clone can hold, would read or
   // write a file elsewhere, and a FIFO would hang the read.
@@ -65,44 +67,10 @@ function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefi
   let edited: Doc;
   try { edited = edit(doc, one?.name === 'config set' && section.length ? { ...one, key: [...section, ...one.key] } : c); } catch (e) { throw new Error(`${file}: ${(e as Error).message}`); }
   const otel = (config: Doc) => isObject(config['monitor']) && config['monitor']['otel'] === true;
-  if (otel(edited) && !otel(before) && collectorVersion() === null) throw new Error(`not written: monitor.otel needs ${COLLECTOR.program} ${COLLECTOR.version} on PATH, which receives the workers' telemetry on this machine: install it from https://github.com/open-telemetry/opentelemetry-collector-releases first`);
+  if (scope !== 'host' && otel(edited) && !otel(before) && collectorVersion() === null) throw new Error(`not written: monitor.otel needs ${COLLECTOR.program} ${COLLECTOR.version} on PATH, which receives the workers' telemetry on this machine: install it from https://github.com/open-telemetry/opentelemetry-collector-releases first`);
   const next = `${JSON.stringify(edited, null, 2)}\n`;
-  // The agent the result names checks it, so a change of pluginAgent needs only the new agent's install.
-  const loader = loaderPath(scope === 'project' ? undefined : agentIn(edited, file));
-  const check = mkdtempSync(join(tmpdir(), 'cedarloom-'));
-  try {
-    const candidate = join(check, 'cedarloom', 'cedarloom.json');
-    mkdirSync(dirname(candidate));
-    writeFileSync(candidate, next);
-    const named = repo ? ['--repo', repo] : [];
-    // Checked with the other layers of the folder here, as the hooks read them: a project config over the user config and the local
-    // section, a user config under the project config.
-    const loaded = () => (scope === 'project'
-      ? run(process.execPath, [loader, '--repository', candidate, ...named, '--json'], { cwd: check })
-      : run(process.execPath, [loader, ...(scope === 'local' || scope === 'owner' ? ['--repository', join(process.cwd(), 'cedarloom.json')] : []), ...named, '--json'], { cwd: check, env: { ...process.env, XDG_CONFIG_HOME: check } }));
-    const out = loaded();
-    if (out.status !== 0) {
-      // A write that repairs a config already refused goes through: it takes a refusal away and adds none, or removes a key, which
-      // can show the refusal of a later check.
-      const refusals = (stderr: string) => stderr.replaceAll(candidate, file).split('\n').filter(Boolean);
-      const now = refusals(out.stderr);
-      let before: string[] = [];
-      if (old) {
-        writeFileSync(candidate, old.bytes);
-        const was = loaded();
-        if (was.status !== 0) before = refusals(was.stderr);
-      }
-      const removes = one?.name === 'config set' && one.value === null;
-      if (!before.some((line) => !now.includes(line)) || (!removes && now.some((line) => !before.includes(line)))) throw new Error(`not written: the loader refuses the result:\n${now.join('\n')}`);
-      console.error(`warning: ${file}: still refused:\n${now.join('\n')}`);
-    } else {
-      // A project key this plugin version does not know is written, as a newer version's may be, and named.
-      const { ignored } = JSON.parse(out.stdout) as { ignored: string[] };
-      if (ignored.length) console.error(`warning: ${file}: keys this plugin version does not know, ignored: ${ignored.join(', ')}`);
-    }
-  } finally {
-    rmSync(check, { recursive: true, force: true });
-  }
+  if (scope === 'host') hostAccepts(file, next);
+  else loaderAccepts(file, next, old?.bytes, { edited, scope, repo, removes: one?.name === 'config set' && one.value === null });
   // Onto a link's target, so a linked user config (dotfiles, say) stays a link. The project config is replaced in place, so a link
   // the clone holds there is replaced, not followed.
   let target = file;
@@ -118,6 +86,49 @@ function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefi
   if (!quiet) {
     console.log(`written: ${file}`);
     if (backup) console.log(`backup: ${backup}`);
+  }
+}
+
+// Throws where the watcher would refuse next as host.json, by its own reader. pluginFolder refuses a plugin of another version, whose
+// reader may differ.
+function hostAccepts(file: string, next: string) {
+  pluginFolder();
+  try { parseHost(next); } catch (e) { throw new Error(`not written: the loader refuses the result:\n${file}: ${(e as Error).message}`); }
+}
+// Throws where the plugin's loader refuses next as the config file of scope, which held old.
+function loaderAccepts(file: string, next: string, old: Buffer | undefined, { edited, scope, repo, removes }: { edited: Doc; scope: SetScope; repo: string | null; removes: boolean }) {
+  // The agent the result names checks it, so a change of pluginAgent needs only the new agent's install.
+  const loader = loaderPath(scope === 'project' ? undefined : agentIn(edited, file));
+  const check = mkdtempSync(join(tmpdir(), 'cedarloom-'));
+  try {
+    const candidate = join(check, 'cedarloom.json');
+    writeFileSync(candidate, next);
+    const named = repo ? ['--repo', repo] : [];
+    // Checked with the other layers of the folder here, as the hooks read them: a project config over the user config and the local
+    // section, a user config under the project config.
+    const files = scope === 'project' ? ['--repository', candidate] : ['--user', candidate, ...(scope === 'user' ? [] : ['--repository', join(process.cwd(), 'cedarloom.json')])];
+    const loaded = () => run(process.execPath, [loader, ...files, ...named, '--json'], { cwd: check });
+    const out = loaded();
+    if (out.status !== 0) {
+      // A write that repairs a config already refused goes through: it takes a refusal away and adds none, or removes a key, which
+      // can show the refusal of a later check.
+      const refusals = (stderr: string) => stderr.replaceAll(candidate, file).split('\n').filter(Boolean);
+      const now = refusals(out.stderr);
+      let before: string[] = [];
+      if (old) {
+        writeFileSync(candidate, old);
+        const was = loaded();
+        if (was.status !== 0) before = refusals(was.stderr);
+      }
+      if (!before.some((line) => !now.includes(line)) || (!removes && now.some((line) => !before.includes(line)))) throw new Error(`not written: the loader refuses the result:\n${now.join('\n')}`);
+      console.error(`warning: ${file}: still refused:\n${now.join('\n')}`);
+    } else {
+      // A project key this plugin version does not know is written, as a newer version's may be, and named.
+      const { ignored } = JSON.parse(out.stdout) as { ignored: string[] };
+      if (ignored.length) console.error(`warning: ${file}: keys this plugin version does not know, ignored: ${ignored.join(', ')}`);
+    }
+  } finally {
+    rmSync(check, { recursive: true, force: true });
   }
 }
 

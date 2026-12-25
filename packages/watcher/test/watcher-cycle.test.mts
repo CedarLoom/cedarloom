@@ -46,12 +46,12 @@ const poll = (jobs: object[], events: object[] = []) => {
 };
 const started = new Date(Date.now() - 3_600_000).toISOString();
 
-test('watcher: a job whose job folder is gone leaves jobs.json after its task event', () => {
-  // A scheduled run whose job folder in session/plain/ a clean-up removed.
-  const job = { job: '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d', sessionProvider: 'plain', repo: 'o/r', branch: 'cedarloom/scout', schedule: 'scout', started };
+test('watcher: a job whose job folder is gone ends as failed with that reason', () => {
+  // A follow-up whose job folder in session/plain/ a clean-up removed.
+  const job = { job: '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d', sessionProvider: 'plain', repo: 'o/r', branch: 'fix/7-x', pr: 7, followUp: true, started };
   // Its task keeps its end: it failed without a result, with no worktree to read tokens from.
-  assert.deepEqual(poll([job]), [{ event: 'ended', repo: 'o/r', issue: null, pr: null, job: job.job, kind: 'schedule', start: job.started, exitAt: null, active: 60, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: 'failed', sessionProvider: 'plain', agent: null, model: null, effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable', reason: { class: 'job folder gone', text: 'its job folder is gone' } }]);
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);
+  assert.deepEqual(poll([job]), [{ event: 'ended', repo: 'o/r', issue: null, pr: 7, job: job.job, kind: 'follow-up', start: job.started, exitAt: null, active: 60, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: 'failed', sessionProvider: 'plain', agent: null, model: null, effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable', reason: { class: 'job folder gone', text: 'its job folder is gone' } }]);
+  assert.equal(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'))[0].handled, true);
 });
 
 test('watcher: a job record without a session provider leaves jobs.json with a log line naming it, and the poll goes on', () => {
@@ -63,11 +63,6 @@ test('watcher: a job record without a session provider leaves jobs.json with a l
   try { cycle(memory()); } finally { console.log = log; }
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);
   assert.ok(lines.some((l) => l.includes('o/r#4 worker a1b2c3d4-0000-4000-8000-000000000001: dropped from jobs.json')), lines.join('\n'));
-});
-
-test('watcher: a scheduled run ended done writes its ended event with kind schedule', () => {
-  const run = { job: 'r1', sessionProvider: provider, repo: 'o/r', branch: 'cedarloom/scout', schedule: 'scout', started, agent: 'claude', model: 'sonnet' };
-  assert.deepEqual(poll([run]), [{ event: 'ended', repo: 'o/r', issue: null, pr: null, job: 'r1', kind: 'schedule', start: started, exitAt: null, active: 60, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: null, sessionProvider: provider, agent: 'claude', model: 'sonnet', effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable' }]);
 });
 
 test('watcher: ended active time: the ended event carries the active time and the waits per cause in minutes, overlaps counted once', () => {
@@ -200,7 +195,7 @@ esac
   } finally { writeFileSync(join(bin, 'gh'), gh); process.env['HOME'] = home; }
   return { jobs: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), starts: readFileSync(starts, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)), calls: readFileSync(calls, 'utf8') };
 };
-const readyIssue = (n: number, author = 'me', association = 'OWNER') => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:elevated' }], repo: 'o/r', pullRequest: false, author, association, body: `Body of issue ${n}`, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
+const readyIssue = (n: number, author = 'me', association = 'OWNER') => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:high' }], repo: 'o/r', pullRequest: false, author, association, body: `Body of issue ${n}`, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
 
 test('watcher: two picked ready issues start one flow run per issue, whose build step\'s brief holds its own issue alone', async () => {
   const { jobs, starts } = await readyPoll([readyIssue(1), readyIssue(2)]);
@@ -226,17 +221,14 @@ test('watcher: a ready issue whose body fails the ready check and is by an autho
   assert.match(calls, /api -X POST repos\/o\/r\/issues\/3\/labels -f labels\[\]=cl:needs-human/);
 });
 
-test('watcher: every brief names its limits: its stop time from its start and hours, the stall stop but for a scheduled run, and the problem route', async () => {
+test('watcher: every brief names its limits: its stop time from its start, the stall stop and the problem route', async () => {
   // A build worker: its 90 active minutes before 10 build workers ended, the stall stop, and the block ends the brief with the problem route.
   const { starts } = await readyPoll([readyIssue(5)]);
   assert.match(starts[0].brief, /\n## Limits\n[\s\S]*after 90 minutes of active time[\s\S]*60 active minutes without progress[\s\S]*`reason` in `\.cedarloom\/result\.json`[^\n]*\n$/);
-  // A follow-up stops at its minutes cap after its start at the earliest, none without one, a scheduled run after scheduleHours and never as stalled; the stop time drops the seconds.
+  // A follow-up stops at its minutes cap after its start at the earliest, none without one; the stop time drops the seconds.
   const start = Date.parse('2026-12-12T10:00:30Z');
-  assert.match(limitsBlock({ followUp: true }, start, 8, { minutes: 120 }), /2026-12-12T12:00Z/);
-  assert.match(limitsBlock({ followUp: true }, start, 8, {}), /- Time: no time limit\./);
-  const run = limitsBlock({ schedule: 'analyze' }, start, 8, {});
-  assert.match(run, /2026-12-12T18:00Z/);
-  assert.doesNotMatch(run, /Stall/);
+  assert.match(limitsBlock({ followUp: true }, start, { minutes: 120 }), /2026-12-12T12:00Z/);
+  assert.match(limitsBlock({ followUp: true }, start, {}), /- Time: no time limit\./);
 });
 
 test('watcher: brief cap: a build worker\'s brief names its usage cap once 10 build workers ended', async () => {

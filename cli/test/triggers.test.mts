@@ -66,6 +66,7 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and the more
   // The default triggers come from the default layer, implement, refine, red-main and pull-requests on and the rest off; implement's switch below is the default trigger's.
   assert.deepEqual(listed.triggers.map((t: { name: unknown; layer: unknown; builtin: unknown; enabled: unknown; supported: unknown; cursor: unknown }) => [t.name, t.layer, t.builtin, t.enabled, t.supported, t.cursor]), [
     ['alerts', 'default', true, false, true, null],
+    ['analyze', 'default', true, false, true, null],
     ['backlog', 'default', true, false, true, null],
     ['backlog-merges', 'default', true, false, true, null],
     ['implement', 'default', true, true, true, null],
@@ -248,6 +249,6 @@ test('triggers remove deletes the entry from the named layer only, and refuses a
   assert.deepEqual(json('remove', 'nightly'), { name: 'nightly', scope: 'user', removed: true });
   assert.deepEqual(JSON.parse(readFileSync(userFile, 'utf8')).flow.triggers, { labelled });
   assert.deepEqual(JSON.parse(readFileSync(`${userFile}.bak`, 'utf8')).flow.triggers, { nightly, labelled });
-  assert.deepEqual(json('list').triggers.map((t: { name: unknown }) => t.name), ['alerts', 'backlog', 'backlog-merges', 'implement', 'labelled', 'maintain', 'maintain-merges', 'orgwide', 'pull-requests', 'red-main', 'refine', 'shape', 'triage', 'triage-opened']);
+  assert.deepEqual(json('list').triggers.map((t: { name: unknown }) => t.name), ['alerts', 'analyze', 'backlog', 'backlog-merges', 'implement', 'labelled', 'maintain', 'maintain-merges', 'orgwide', 'pull-requests', 'red-main', 'refine', 'shape', 'triage', 'triage-opened']);
   assert.equal(cli('remove', 'nightly').status, 1);
 });

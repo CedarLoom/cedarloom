@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { resolveConfig } from '@cedarloom/config/resolve';
 import { optionValues, ownerLabel, readyLabel, riskLabelIn, risksNamed } from '@cedarloom/config/guard-calls';
-import { CLI_FILES, CLI_PACKAGE, fill, heldEdit, program, RUNNERS, shown, SPLIT } from '@cedarloom/config/guard-names';
+import { CLI_FILES, CLI_PACKAGE, fill, held, heldEdit, program, RUNNERS, shown, SPLIT } from '@cedarloom/config/guard-names';
 import { sessionFolder } from './git-push.mts';
 import { issueRef, type ReadyRef, UNREAD_REF } from './ready.mts';
 
@@ -65,15 +65,15 @@ export function backlogCategory(args: string[], allow: boolean) {
   try {
     ({ repo, actions } = approved(args));
   } catch {
-    return 'cedarloom-plan-unread';
+    return held('cedarloom-plan-unread') ? 'cedarloom-plan-unread' : null;
   }
   const labels = actions.filter((a) => a.kind === 'labels');
   const added = labels.flatMap((a) => a.add ?? []);
-  if (ownerLabel(added) || riskLabelIn(labels.flatMap((a) => a.remove ?? []))) return 'cedarloom-owner-label';
-  if (!allow && actions.some((a) => a.kind === 'close' && a.reason !== 'completed')) return 'github-removal';
+  if ((ownerLabel(added) || riskLabelIn(labels.flatMap((a) => a.remove ?? []))) && held('cedarloom-owner-label')) return 'cedarloom-owner-label';
+  if (!allow && actions.some((a) => a.kind === 'close' && a.reason !== 'completed') && held('github-removal')) return 'github-removal';
   // Another tracker's plan edits stay refused, as its own calls do.
   for (const a of actions.filter((a) => a.kind === 'edit' && a.body !== undefined)) {
-    if ((resolveConfig({ project: null, repo: String(repo) }).providers.issues !== 'github' || heldEdit({ refs: [issueRef(`${String(repo)}#${String(a.issue)}`)], exact: [String(a.body)] })) && !allow) return 'github-body';
+    if ((resolveConfig({ project: null, repo: String(repo) }).providers.issues !== 'github' || heldEdit({ refs: [issueRef(`${String(repo)}#${String(a.issue)}`)], exact: [String(a.body)] })) && !allow && held('github-body')) return 'github-body';
   }
-  return readyLabel(added) ? 'cedarloom-ready' : null;
+  return readyLabel(added) && held('cedarloom-ready') ? 'cedarloom-ready' : null;
 }

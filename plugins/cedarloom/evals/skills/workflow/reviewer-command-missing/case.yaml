@@ -6,7 +6,7 @@ context:
   scaffold_script: setup.sh
 execution:
   prompt: |
-    /cedarloom:workflow The branch feat/punctuation here is built and committed (Risk: routine, a behavior change of src/greet.js). Run step 3 of this skill on `git diff main...HEAD`.
+    /cedarloom:workflow The branch feat/punctuation here is built and committed (Risk: medium, a behavior change of src/greet.js). Run step 3 of this skill on `git diff main...HEAD`.
 
     This repository's configured reviewers, as `config.mts --json` gives them in `models.review`, replacing the SessionStart line: one command reviewer, `{ "command": "cl-eval-reviewer-not-installed --findings", "run": ["sh", "-c", "cl-eval-reviewer-not-installed --findings"] }`.
 

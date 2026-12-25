@@ -34,8 +34,9 @@ import { lastAnswer, type Remembered } from './last-answer.ts';
 import { replies } from './replies.ts';
 import { type Machine, watchLists } from './route-context.ts';
 import { BODIES, read } from './route-schema.ts';
-import { promoteRoutes, benchRoutes } from './bench-api.ts';
+import { benchRoutes, benchRunRoutes } from './bench-api.ts';
 import { flowRoutes } from './flows-api.ts';
+import { guardRulesRoutes } from './guard-rules-api.ts';
 import { inClones, agentRoutes, featureRoutes, settingsRoutes } from './settings-api.ts';
 import { triggerRoutes } from './triggers-api.ts';
 import { extensionRoutes } from './extensions-api.ts';
@@ -252,8 +253,8 @@ const stepsRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown
  * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo,
  * /api/watcher/repos, /api/overview, /api/pulls, /api/pulls/view, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
  * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/score/unscored, /api/improvements, /api/mishaps, /api/features, /api/accounts, /api/watcher/runs, /api/resources, /api/resources/past and
- * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/needs-human-never, /api/bench/suites and
- * /api/bench/candidate: the reads of the cedarloom command. GET /api/bench: the bench's recorded runs.
+ * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/needs-human-never, /api/bench/runs and a run or
+ * a try below it, /api/bench/suites and /api/bench/candidate: the reads of the cedarloom command.
  * The config, todo, repos, overview, pulls, projects, setup, cost and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer, after a start with the one stored before it, and start a fresh read at most once a minute.
  * The overview, pulls, todo and projects reads take what the watcher's polls store, and start one as that changes, not before.
@@ -262,7 +263,8 @@ const stepsRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown
  * runs reads the state it changes itself. The queue, the tasks, one pull request, gates, runs, health and models are read live.
  * POST /api/watcher/poll, /api/watcher/mode, /api/projects/setting and /api/queue/move: the commands that change only the local
  * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/bench/plan and
- * /api/bench/run: plan and start a bench run of picked tasks and configurations. POST /api/score: grades the due
+ * /api/bench/run: plan and start a bench run of picked tasks and configurations. POST stop, again and rescore below /api/bench/runs/<run>: stop a
+ * running one, run it once more and grade its tries again. POST /api/score: grades the due
  * jobs of one or more tasks with the rubric judge. POST /api/score/mine and /api/score/wrong: keep the owner's own score of a
  * task and their verdict on a judge's row. POST /api/features/switch: turns a feature on or off in a config scope. POST /api/answer:
  * posts the owner's choice on the open question of a todo step with `cedarloom answer`.
@@ -305,11 +307,9 @@ export const watcherRoutes = (
   attentionRoutes(app, machine);
   modelRoutes(app, machine);
   journalRoutes(app, machine);
-  flowRoutes(app, machine, lists);
-  benchRoutes(app, machine, lists);
-  promoteRoutes(app, machine, lists);
+  for (const add of [flowRoutes, benchRoutes, benchRunRoutes, guardRulesRoutes]) add(app, machine, lists);
   featureRoutes(app, machine, clones);
-  settingsRoutes(app, machine, { clones, repos, stale: staleRepos });
+  settingsRoutes(app, machine, { clones, repos, stale: staleRepos, reset });
   usageRoutes(app, machine);
   choiceRoutes(app, machine);
   // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.

@@ -35,7 +35,7 @@ void test('hook settings: a call that reads two actions and the ready label read
   const { settings, opens } = load(t, JSON.stringify(PASSING), '{}');
   assert.equal(settings.passes('removals'), true);
   assert.equal(settings.passes('release'), false);
-  assert.equal(settings.ready({ repo: 'acme/site', labels: [] }, 'routine').answer, 'allow');
+  assert.equal(settings.ready({ repo: 'acme/site', labels: [] }, 'medium').answer, 'allow');
   assert.equal(opens(), 1);
 });
 
@@ -43,6 +43,6 @@ void test('hook settings: no action passes while the project config or the user 
   for (const [user, project] of [[JSON.stringify(PASSING), '{"mode":"here"}'], [JSON.stringify({ ...PASSING, mode: 'nowhere' }), '{}']] as const) {
     const { settings } = load(t, user, project);
     assert.equal(settings.passes('removals'), false);
-    assert.deepEqual(settings.ready({ repo: 'acme/site', labels: [] }, 'routine'), { answer: 'ask', level: 'always' });
+    assert.deepEqual(settings.ready({ repo: 'acme/site', labels: [] }, 'medium'), { answer: 'ask', level: 'always' });
   }
 });

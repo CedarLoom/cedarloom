@@ -118,7 +118,7 @@ export function countOpen(repo: string, prs: Pr[], poll: Poll): Scoped {
     repo,
     mine,
     heads: prs.filter((pr) => !pr.isCrossRepository).map((pr) => pr.headRefName),
-    limits: poll.scoped.get(repo.toLowerCase())?.limits ?? limitsOf(poll.cfg.watch, repo, poll.committed.get(repo.toLowerCase())).repo,
+    limits: poll.scoped.get(repo.toLowerCase())?.limits ?? limitsOf(poll.cfg.watch, repo, poll.cfg.maxOpenPullRequests).repo,
   };
   poll.scoped.set(repo.toLowerCase(), scoped);
   return scoped;

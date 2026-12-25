@@ -2,10 +2,11 @@
 import { scan } from '../arguments.mts';
 import { attentionMarks } from '../attention-marks.mts';
 import { command } from '../command.mts';
-import { lockChecks } from '../doctor/guard.mts';
+import { settingChecks } from '../doctor/guard.mts';
 import { isLeftovers, keptLines, leftoverLine } from '../leftovers.mts';
 import { installOf, PLUGIN, PLUGIN_AGENTS, pluginAgent, VERSION, watcher } from '../plugin.mts';
 import { type Limits, type MemoryUse, resourceMachineLine, type Resources, roomLine, sandboxNote, size, totalLine } from '../resource-lines.mts';
+import { startOrder, startOrderWritten } from '../starts.mts';
 import { type Counts, liveCounts, storedCounts, storedLine, type Watched } from '../status-counts.mts';
 import { gib, isObject, printable, warn } from '../values.mts';
 import { endedByUpdate } from '../watcher-state.mts';
@@ -46,8 +47,10 @@ async function status(json: boolean, refresh: boolean) {
   if (json) {
     let counts: Counts | null = null;
     try { counts = (refresh ? null : storedCounts(watched)) ?? await liveCounts(false, watched); } catch (e) { warn(`counts: ${(e as Error).message}`); }
+    let waiting: number | null = null;
+    try { waiting = startOrderWritten() ? startOrder().filter((row) => row.held !== null).length : null; } catch (e) { warn(`waiting: ${(e as Error).message}`); }
     const agent = pluginAgent();
-    return console.log(JSON.stringify({ counts, ...s, attention: attentionCounts(), resources: r, memory, version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
+    return console.log(JSON.stringify({ counts, waiting, ...s, attention: attentionCounts(), resources: r, memory, version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
   }
   try { if (refresh || !storedLine(watched)) await liveCounts(true, watched); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${String(s['pid'])}` : 'watcher: not running');
@@ -70,7 +73,7 @@ async function status(json: boolean, refresh: boolean) {
     console.log(`${totalLine(r)}; ${resourceMachineLine(r)}`);
     console.log(r.components.map((c) => `${c.id} ${size(c.rssBytes)}${c.id === 'workers' ? ` in ${c.children.length} jobs` : ''}${c.id === 'sandbox' && sandboxNote(c) ? ` (${sandboxNote(c)})` : ''}`).join(', '));
   }
-  for (const { text } of await lockChecks(false)) console.log(text);
+  for (const { text } of await settingChecks(false)) console.log(text);
   const agent = pluginAgent();
   const own = installOf(agent);
   const refused = own ? await PLUGIN_AGENTS[agent].loadErrors?.() ?? [] : [];

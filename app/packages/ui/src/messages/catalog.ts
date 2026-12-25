@@ -69,79 +69,130 @@ export const MESSAGE_IDS = [
   'ui.attention.restore',
   'ui.attention.restore-picked',
   'ui.attention.show-resolved',
+  'ui.bench.absent',
+  'ui.bench.action',
+  'ui.bench.action.ask',
+  'ui.bench.action.done',
   'ui.bench.add',
+  'ui.bench.advice',
+  'ui.bench.advice.label',
+  'ui.bench.advice.running',
+  'ui.bench.advice.why',
+  'ui.bench.all-runs',
+  'ui.bench.all-tries',
   'ui.bench.axis',
-  'ui.bench.card',
+  'ui.bench.beside',
   'ui.bench.cell',
+  'ui.bench.changed',
+  'ui.bench.changed.part',
   'ui.bench.chart',
+  'ui.bench.check',
   'ui.bench.checks',
+  'ui.bench.compare.about',
+  'ui.bench.compare.file',
+  'ui.bench.compare.judges',
+  'ui.bench.compare.pick',
+  'ui.bench.compare.start',
+  'ui.bench.compare.tasks',
+  'ui.bench.compare.unreadable',
   'ui.bench.confirm',
-  'ui.bench.contaminated',
+  'ui.bench.cut',
   'ui.bench.empty',
+  'ui.bench.extra',
+  'ui.bench.fact',
   'ui.bench.file',
-  'ui.bench.filter',
-  'ui.bench.interval',
+  'ui.bench.grid-note',
+  'ui.bench.group',
+  'ui.bench.head',
+  'ui.bench.kept',
   'ui.bench.legend',
+  'ui.bench.mark',
+  'ui.bench.measure',
+  'ui.bench.more',
   'ui.bench.name-rule',
+  'ui.bench.named',
+  'ui.bench.named.by',
   'ui.bench.new-name',
   'ui.bench.new-suite',
-  'ui.bench.progress',
-  'ui.bench.promote.about',
-  'ui.bench.promote.applied',
-  'ui.bench.promote.apply',
-  'ui.bench.promote.change',
-  'ui.bench.promote.column',
-  'ui.bench.promote.empty',
-  'ui.bench.promote.held',
-  'ui.bench.promote.pick',
-  'ui.bench.promote.rate',
-  'ui.bench.promote.risk',
-  'ui.bench.promote.solved',
-  'ui.bench.promote.verdict',
+  'ui.bench.no-findings',
+  'ui.bench.no-try',
+  'ui.bench.not-scored',
+  'ui.bench.of',
+  'ui.bench.open-cell',
+  'ui.bench.path',
+  'ui.bench.picked',
+  'ui.bench.range',
   'ui.bench.reason',
   'ui.bench.result',
-  'ui.bench.run.about',
-  'ui.bench.run.all-tasks',
-  'ui.bench.run.configs',
-  'ui.bench.run.configs-hint',
-  'ui.bench.run.configs-rule',
-  'ui.bench.run.effort',
-  'ui.bench.run.effort-kept',
-  'ui.bench.run.estimate',
-  'ui.bench.run.flow',
-  'ui.bench.run.grade',
-  'ui.bench.run.grade-option',
-  'ui.bench.run.k',
-  'ui.bench.run.k-default',
-  'ui.bench.run.mode',
-  'ui.bench.run.mode-about',
-  'ui.bench.run.mode-option',
-  'ui.bench.run.no-clone',
-  'ui.bench.run.no-estimate',
-  'ui.bench.run.no-suite',
-  'ui.bench.run.plan',
-  'ui.bench.run.planning',
-  'ui.bench.run.repo',
-  'ui.bench.run.review',
-  'ui.bench.run.review-hint',
-  'ui.bench.run.review-rule',
-  'ui.bench.run.running',
-  'ui.bench.run.source',
-  'ui.bench.run.source-option',
-  'ui.bench.run.start',
-  'ui.bench.run.started',
-  'ui.bench.run.stopped',
-  'ui.bench.run.suite-configs',
-  'ui.bench.run.tasks',
+  'ui.bench.risk',
+  'ui.bench.run-in',
+  'ui.bench.run-name',
+  'ui.bench.save',
+  'ui.bench.save.about',
+  'ui.bench.save.titles',
   'ui.bench.scope',
   'ui.bench.scope-option',
   'ui.bench.section',
+  'ui.bench.setup.add',
+  'ui.bench.setup.add-today',
+  'ui.bench.setup.cap',
+  'ui.bench.setup.checker',
+  'ui.bench.setup.flow',
+  'ui.bench.setup.no-flow',
+  'ui.bench.setup.number',
+  'ui.bench.setup.other',
+  'ui.bench.setup.other-about',
+  'ui.bench.setup.reviewer',
+  'ui.bench.setup.rounds',
+  'ui.bench.setup.rules',
+  'ui.bench.setup.rules-hint',
+  'ui.bench.setup.save',
+  'ui.bench.setup.today',
+  'ui.bench.severity',
+  'ui.bench.start',
+  'ui.bench.start.class',
+  'ui.bench.start.estimate',
+  'ui.bench.start.missing',
+  'ui.bench.start.no-clone',
+  'ui.bench.start.no-suite',
+  'ui.bench.start.open',
+  'ui.bench.start.part',
+  'ui.bench.start.planning',
+  'ui.bench.start.repo',
+  'ui.bench.start.running',
+  'ui.bench.start.start',
+  'ui.bench.start.started',
+  'ui.bench.start.tries',
+  'ui.bench.start.unknown',
+  'ui.bench.state',
+  'ui.bench.suggested.about',
+  'ui.bench.suggested.added',
+  'ui.bench.suggested.none',
   'ui.bench.suite',
-  'ui.bench.summary',
+  'ui.bench.tab',
+  'ui.bench.table-note',
   'ui.bench.tags',
+  'ui.bench.try',
+  'ui.bench.try-tab',
+  'ui.bench.uncounted',
   'ui.bench.unranked',
-  'ui.bench.unseparated',
-  'ui.bench.value',
+  'ui.bench.use',
+  'ui.bench.use.about',
+  'ui.bench.use.change',
+  'ui.bench.use.class',
+  'ui.bench.use.confirm',
+  'ui.bench.use.done',
+  'ui.bench.use.held',
+  'ui.bench.use.key',
+  'ui.bench.use.no-class',
+  'ui.bench.use.no-pick',
+  'ui.bench.use.same',
+  'ui.bench.use.sized',
+  'ui.bench.use.thin',
+  'ui.bench.verdict',
+  'ui.bench.why',
+  'ui.bench.why-uncounted',
+  'ui.bench.with',
   'ui.board.blocked-by',
   'ui.board.done-more',
   'ui.board.matrix.action',
@@ -168,6 +219,8 @@ export const MESSAGE_IDS = [
   'ui.cap.open-task',
   'ui.cap.tokens',
   'ui.chart.week',
+  'ui.check.many',
+  'ui.check.name',
   'ui.checks',
   'ui.checks.bots',
   'ui.choices.filter',
@@ -538,6 +591,36 @@ export const MESSAGE_IDS = [
   'ui.gates.confirm-title',
   'ui.gates.decided',
   'ui.gates.title',
+  'ui.guards.action',
+  'ui.guards.fixed',
+  'ui.guards.general',
+  'ui.guards.layer',
+  'ui.guards.left-out',
+  'ui.guards.lock',
+  'ui.guards.lock-how',
+  'ui.guards.logs',
+  'ui.guards.none',
+  'ui.guards.on',
+  'ui.guards.open',
+  'ui.guards.part',
+  'ui.guards.pick',
+  'ui.guards.providers',
+  'ui.guards.row',
+  'ui.guards.rule-switch',
+  'ui.guards.rules',
+  'ui.guards.shown',
+  'ui.guards.state',
+  'ui.guards.switch',
+  'ui.guards.test',
+  'ui.guards.test.empty',
+  'ui.guards.test.kind',
+  'ui.guards.test.off',
+  'ui.guards.test.others',
+  'ui.guards.test.outcome',
+  'ui.guards.test.result',
+  'ui.guards.unknown',
+  'ui.guards.when',
+  'ui.guards.write',
   'ui.health.cap',
   'ui.health.checks',
   'ui.health.folded',
@@ -546,6 +629,7 @@ export const MESSAGE_IDS = [
   'ui.health.reading',
   'ui.health.reason',
   'ui.health.section',
+  'ui.health.session',
   'ui.health.tab',
   'ui.history.actor',
   'ui.history.details',
@@ -563,18 +647,17 @@ export const MESSAGE_IDS = [
   'ui.home.cap',
   'ui.home.checks',
   'ui.home.checks-more',
+  'ui.home.first',
   'ui.home.logs',
   'ui.home.logs.all',
   'ui.home.logs.none',
   'ui.home.tile',
   'ui.home.trend',
   'ui.inbox.all',
-  'ui.inbox.close',
   'ui.inbox.group',
   'ui.inbox.groups',
   'ui.inbox.keys',
   'ui.inbox.none',
-  'ui.inbox.open',
   'ui.inbox.owner',
   'ui.inbox.proposals',
   'ui.inbox.proposals-failed',
@@ -626,6 +709,12 @@ export const MESSAGE_IDS = [
   'ui.logs.lines',
   'ui.logs.none',
   'ui.logs.since',
+  'ui.machine.gate',
+  'ui.machine.limit',
+  'ui.machine.room',
+  'ui.machine.title',
+  'ui.machine.use',
+  'ui.machine.uses',
   'ui.merge-state',
   'ui.model.class',
   'ui.model.clear',
@@ -719,6 +808,7 @@ export const MESSAGE_IDS = [
   'ui.plugins.url.warning.label',
   'ui.plugins.waiting',
   'ui.priority',
+  'ui.project.automatic',
   'ui.project.back',
   'ui.project.change',
   'ui.project.copy',
@@ -824,6 +914,7 @@ export const MESSAGE_IDS = [
   'ui.resources.used',
   'ui.resources.vm',
   'ui.resources.watcher',
+  'ui.risk.means',
   'ui.room',
   'ui.room.other',
   'ui.runs.field',
@@ -853,6 +944,7 @@ export const MESSAGE_IDS = [
   'ui.settings.ask.label',
   'ui.settings.clone',
   'ui.settings.clone-none',
+  'ui.settings.close',
   'ui.settings.confirm',
   'ui.settings.confirm-off',
   'ui.settings.confirm-off-action',
@@ -864,15 +956,22 @@ export const MESSAGE_IDS = [
   'ui.settings.list-add',
   'ui.settings.list-item',
   'ui.settings.map-key',
+  'ui.settings.map-refused',
   'ui.settings.map-remove',
   'ui.settings.map-value',
   'ui.settings.model',
   'ui.settings.models-link',
   'ui.settings.no-matches',
   'ui.settings.none',
+  'ui.settings.not-number',
   'ui.settings.overridden',
   'ui.settings.part-description',
   'ui.settings.remove',
+  'ui.settings.row',
+  'ui.settings.row-add',
+  'ui.settings.row-kind',
+  'ui.settings.row-kinds',
+  'ui.settings.row-remove',
   'ui.settings.save',
   'ui.settings.saved',
   'ui.settings.search',
@@ -880,7 +979,11 @@ export const MESSAGE_IDS = [
   'ui.settings.section-count',
   'ui.settings.set-only',
   'ui.settings.source',
+  'ui.settings.triggers-link',
   'ui.settings.unavailable',
+  'ui.settings.undo',
+  'ui.settings.undone',
+  'ui.settings.unfinished',
   'ui.show-all',
   'ui.sidebar.link',
   'ui.skip',
@@ -918,6 +1021,7 @@ export const MESSAGE_IDS = [
   'ui.tasks.group',
   'ui.tasks.idle',
   'ui.tasks.link',
+  'ui.tasks.menu',
   'ui.tasks.more',
   'ui.tasks.no-author',
   'ui.tasks.none',
@@ -940,9 +1044,16 @@ export const MESSAGE_IDS = [
   'ui.title',
   'ui.top',
   'ui.top.bell',
+  'ui.top.fix',
   'ui.top.free',
+  'ui.top.looked',
+  'ui.top.looking',
+  'ui.top.now',
+  'ui.top.overdue',
   'ui.top.start',
   'ui.top.watcher',
+  'ui.top.what',
+  'ui.top.why',
   'ui.triage.empty',
   'ui.triage.ran',
   'ui.triage.result',
@@ -1184,90 +1295,130 @@ export interface MessagePlaceholders {
   'ui.attention.restore': never;
   'ui.attention.restore-picked': 'count';
   'ui.attention.show-resolved': 'count';
+  'ui.bench.absent': 'setups';
+  'ui.bench.action': 'kind';
+  'ui.bench.action.ask': 'cost' | 'done' | 'kind' | 'time' | 'tokens' | 'tries';
+  'ui.bench.action.done': 'kind';
   'ui.bench.add': never;
-  'ui.bench.axis': 'axis';
-  'ui.bench.card': 'card';
-  'ui.bench.cell':
-    | 'configuration'
-    | 'count'
-    | 'k'
-    | 'part'
-    | 'passAtK'
-    | 'passHatK'
-    | 'passed'
-    | 'solved'
-    | 'task'
-    | 'time'
-    | 'tokens';
+  'ui.bench.advice': 'kind' | 'setup';
+  'ui.bench.advice.label': never;
+  'ui.bench.advice.running': never;
+  'ui.bench.advice.why': 'against' | 'measure' | 'other' | 'part' | 'setup' | 'value';
+  'ui.bench.all-runs': never;
+  'ui.bench.all-tries': never;
+  'ui.bench.axis': never;
+  'ui.bench.beside': 'number' | 'part' | 'setup';
+  'ui.bench.cell': 'a' | 'b' | 'part';
+  'ui.bench.changed': 'list';
+  'ui.bench.changed.part': 'model' | 'part';
   'ui.bench.chart': 'x' | 'y';
+  'ui.bench.check': 'number' | 'part';
   'ui.bench.checks': 'count';
+  'ui.bench.compare.about': 'most';
+  'ui.bench.compare.file': 'name' | 'tasks' | 'tries';
+  'ui.bench.compare.judges': 'judges';
+  'ui.bench.compare.pick': 'what';
+  'ui.bench.compare.start': never;
+  'ui.bench.compare.tasks': 'tasks';
+  'ui.bench.compare.unreadable': 'name' | 'part';
   'ui.bench.confirm': never;
-  'ui.bench.contaminated': 'runs';
+  'ui.bench.cut': 'folder';
   'ui.bench.empty': never;
+  'ui.bench.extra': 'part' | 'value';
+  'ui.bench.fact': 'fact';
   'ui.bench.file': 'file';
-  'ui.bench.filter': 'filter';
-  'ui.bench.interval': 'high' | 'low';
+  'ui.bench.grid-note': never;
+  'ui.bench.group': 'group';
+  'ui.bench.head': 'column';
+  'ui.bench.kept': 'kept';
   'ui.bench.legend': never;
+  'ui.bench.mark': 'mark';
+  'ui.bench.measure': 'key';
+  'ui.bench.more': 'cost' | 'part' | 'time' | 'tries';
   'ui.bench.name-rule': never;
+  'ui.bench.named': 'as';
+  'ui.bench.named.by': 'clear' | 'measure' | 'value';
   'ui.bench.new-name': never;
   'ui.bench.new-suite': never;
-  'ui.bench.progress': 'error' | 'planned' | 'recorded' | 'started' | 'status';
-  'ui.bench.promote.about': 'margin';
-  'ui.bench.promote.applied': 'risk';
-  'ui.bench.promote.apply': 'part';
-  'ui.bench.promote.change': 'current' | 'key' | 'suggested';
-  'ui.bench.promote.column': 'column';
-  'ui.bench.promote.empty': never;
-  'ui.bench.promote.held': 'key' | 'reason';
-  'ui.bench.promote.pick': 'k' | 'part' | 'pick';
-  'ui.bench.promote.rate': 'high' | 'low' | 'rate';
-  'ui.bench.promote.risk': 'risk';
-  'ui.bench.promote.solved': 'runs' | 'solved' | 'tasks';
-  'ui.bench.promote.verdict': 'verdict';
+  'ui.bench.no-findings': 'read';
+  'ui.bench.no-try': never;
+  'ui.bench.not-scored': never;
+  'ui.bench.of': 'part' | 'whole';
+  'ui.bench.open-cell': 'score' | 'setup' | 'solved' | 'task';
+  'ui.bench.path': never;
+  'ui.bench.picked': 'setup' | 'task';
+  'ui.bench.range': 'high' | 'low';
   'ui.bench.reason': 'reason';
   'ui.bench.result': 'result';
-  'ui.bench.run.about': never;
-  'ui.bench.run.all-tasks': never;
-  'ui.bench.run.configs': never;
-  'ui.bench.run.configs-hint': never;
-  'ui.bench.run.configs-rule': never;
-  'ui.bench.run.effort': never;
-  'ui.bench.run.effort-kept': never;
-  'ui.bench.run.estimate': 'tokens' | 'unestimated';
-  'ui.bench.run.flow': never;
-  'ui.bench.run.grade': never;
-  'ui.bench.run.grade-option': 'grade';
-  'ui.bench.run.k': never;
-  'ui.bench.run.k-default': never;
-  'ui.bench.run.mode': never;
-  'ui.bench.run.mode-about': 'mode';
-  'ui.bench.run.mode-option': 'mode';
-  'ui.bench.run.no-clone': never;
-  'ui.bench.run.no-estimate': never;
-  'ui.bench.run.no-suite': never;
-  'ui.bench.run.plan': 'configurations' | 'k' | 'runs' | 'tasks';
-  'ui.bench.run.planning': never;
-  'ui.bench.run.repo': never;
-  'ui.bench.run.review': never;
-  'ui.bench.run.review-hint': never;
-  'ui.bench.run.review-rule': never;
-  'ui.bench.run.running': 'started' | 'suite';
-  'ui.bench.run.source': never;
-  'ui.bench.run.source-option': 'source';
-  'ui.bench.run.start': never;
-  'ui.bench.run.started': never;
-  'ui.bench.run.stopped': 'error' | 'started' | 'suite';
-  'ui.bench.run.suite-configs': never;
-  'ui.bench.run.tasks': never;
+  'ui.bench.risk': 'risk';
+  'ui.bench.run-in': 'repo' | 'run';
+  'ui.bench.run-name': 'bench' | 'started';
+  'ui.bench.save': never;
+  'ui.bench.save.about': 'titles';
+  'ui.bench.save.titles': never;
   'ui.bench.scope': never;
   'ui.bench.scope-option': 'scope';
   'ui.bench.section': 'section';
+  'ui.bench.setup.add': never;
+  'ui.bench.setup.add-today': never;
+  'ui.bench.setup.cap': never;
+  'ui.bench.setup.checker': never;
+  'ui.bench.setup.flow': never;
+  'ui.bench.setup.no-flow': never;
+  'ui.bench.setup.number': 'number';
+  'ui.bench.setup.other': never;
+  'ui.bench.setup.other-about': never;
+  'ui.bench.setup.reviewer': never;
+  'ui.bench.setup.rounds': never;
+  'ui.bench.setup.rules': never;
+  'ui.bench.setup.rules-hint': never;
+  'ui.bench.setup.save': never;
+  'ui.bench.setup.today': never;
+  'ui.bench.severity': 'severity';
+  'ui.bench.start': never;
+  'ui.bench.start.class': 'picked' | 'risk' | 'tasks';
+  'ui.bench.start.estimate': 'all' | 'unestimated';
+  'ui.bench.start.missing': 'part';
+  'ui.bench.start.no-clone': never;
+  'ui.bench.start.no-suite': never;
+  'ui.bench.start.open': never;
+  'ui.bench.start.part': 'part';
+  'ui.bench.start.planning': never;
+  'ui.bench.start.repo': never;
+  'ui.bench.start.running': 'started' | 'suite';
+  'ui.bench.start.start': never;
+  'ui.bench.start.started': never;
+  'ui.bench.start.tries': never;
+  'ui.bench.start.unknown': never;
+  'ui.bench.state': 'state';
+  'ui.bench.suggested.about': 'suite';
+  'ui.bench.suggested.added': 'count' | 'suite';
+  'ui.bench.suggested.none': never;
   'ui.bench.suite': never;
-  'ui.bench.summary': 'runs' | 'tokens';
+  'ui.bench.tab': 'tab';
+  'ui.bench.table-note': never;
   'ui.bench.tags': 'kind' | 'size';
+  'ui.bench.try': 'number';
+  'ui.bench.try-tab': 'tab';
+  'ui.bench.uncounted': never;
   'ui.bench.unranked': never;
-  'ui.bench.unseparated': 'difference' | 'first' | 'interval' | 'part' | 'second';
-  'ui.bench.value': 'card' | 'interval' | 'rate' | 'tokens';
+  'ui.bench.use': never;
+  'ui.bench.use.about': never;
+  'ui.bench.use.change': 'after' | 'before';
+  'ui.bench.use.class': 'risk' | 'tasks';
+  'ui.bench.use.confirm': never;
+  'ui.bench.use.done': never;
+  'ui.bench.use.held': 'key' | 'reason';
+  'ui.bench.use.key': 'key';
+  'ui.bench.use.no-class': never;
+  'ui.bench.use.no-pick': never;
+  'ui.bench.use.same': never;
+  'ui.bench.use.sized': 'model' | 'size';
+  'ui.bench.use.thin': 'tries' | 'why';
+  'ui.bench.verdict': 'verdict';
+  'ui.bench.why': 'by' | 'reason';
+  'ui.bench.why-uncounted': 'error' | 'uncounted';
+  'ui.bench.with': never;
   'ui.board.blocked-by': 'blocker';
   'ui.board.done-more': 'count';
   'ui.board.matrix.action': 'state';
@@ -1294,6 +1445,8 @@ export interface MessagePlaceholders {
   'ui.cap.open-task': 'action' | 'task';
   'ui.cap.tokens': never;
   'ui.chart.week': 'week';
+  'ui.check.many': 'count' | 'name';
+  'ui.check.name': 'id' | 'key';
   'ui.checks': 'checks';
   'ui.checks.bots': 'checks';
   'ui.choices.filter': 'filter';
@@ -1664,6 +1817,36 @@ export interface MessagePlaceholders {
   'ui.gates.confirm-title': 'decision';
   'ui.gates.decided': 'decision';
   'ui.gates.title': never;
+  'ui.guards.action': 'action';
+  'ui.guards.fixed': never;
+  'ui.guards.general': never;
+  'ui.guards.layer': 'layer';
+  'ui.guards.left-out': never;
+  'ui.guards.lock': 'agent' | 'state';
+  'ui.guards.lock-how': never;
+  'ui.guards.logs': 'logs';
+  'ui.guards.none': never;
+  'ui.guards.on': 'on';
+  'ui.guards.open': never;
+  'ui.guards.part': 'part';
+  'ui.guards.pick': never;
+  'ui.guards.providers': never;
+  'ui.guards.row': 'answer' | 'key';
+  'ui.guards.rule-switch': 'answer' | 'key';
+  'ui.guards.rules': never;
+  'ui.guards.shown': 'all' | 'shown';
+  'ui.guards.state': 'state';
+  'ui.guards.switch': 'id';
+  'ui.guards.test': never;
+  'ui.guards.test.empty': never;
+  'ui.guards.test.kind': 'kind';
+  'ui.guards.test.off': never;
+  'ui.guards.test.others': never;
+  'ui.guards.test.outcome': 'otherwise' | 'outcome';
+  'ui.guards.test.result': never;
+  'ui.guards.unknown': 'id';
+  'ui.guards.when': 'when';
+  'ui.guards.write': 'content' | 'path';
   'ui.health.cap': 'cap' | 'used';
   'ui.health.checks': 'failed' | 'warned';
   'ui.health.folded': 'count';
@@ -1672,6 +1855,7 @@ export interface MessagePlaceholders {
   'ui.health.reading': 'next' | 'threshold' | 'value';
   'ui.health.reason': 'key' | 'reason';
   'ui.health.section': 'section';
+  'ui.health.session': 'provider';
   'ui.health.tab': 'tab';
   'ui.history.actor': 'actor';
   'ui.history.details': never;
@@ -1689,18 +1873,17 @@ export interface MessagePlaceholders {
   'ui.home.cap': 'cap';
   'ui.home.checks': 'passed' | 'total';
   'ui.home.checks-more': 'count';
+  'ui.home.first': 'duration';
   'ui.home.logs': never;
   'ui.home.logs.all': never;
   'ui.home.logs.none': 'filtered';
   'ui.home.tile': 'tile';
   'ui.home.trend': 'counts' | 'days';
   'ui.inbox.all': never;
-  'ui.inbox.close': never;
   'ui.inbox.group': 'group';
   'ui.inbox.groups': never;
   'ui.inbox.keys': never;
   'ui.inbox.none': 'picked';
-  'ui.inbox.open': never;
   'ui.inbox.owner': 'owner';
   'ui.inbox.proposals': 'count';
   'ui.inbox.proposals-failed': never;
@@ -1752,6 +1935,12 @@ export interface MessagePlaceholders {
   'ui.logs.lines': never;
   'ui.logs.none': never;
   'ui.logs.since': 'since';
+  'ui.machine.gate': 'id';
+  'ui.machine.limit': 'limit' | 'state';
+  'ui.machine.room': 'more';
+  'ui.machine.title': never;
+  'ui.machine.use': 'cores' | 'memory';
+  'ui.machine.uses': never;
   'ui.merge-state': 'state';
   'ui.model.class': never;
   'ui.model.clear': never;
@@ -1845,6 +2034,7 @@ export interface MessagePlaceholders {
   'ui.plugins.url.warning.label': never;
   'ui.plugins.waiting': 'version';
   'ui.priority': 'priority';
+  'ui.project.automatic': never;
   'ui.project.back': never;
   'ui.project.change': 'name';
   'ui.project.copy': 'value';
@@ -1950,6 +2140,7 @@ export interface MessagePlaceholders {
   'ui.resources.used': never;
   'ui.resources.vm': 'amount';
   'ui.resources.watcher': 'children' | 'run' | 'supervisor';
+  'ui.risk.means': 'risk';
   'ui.room': 'limitedBy' | 'more' | 'working';
   'ui.room.other': 'name' | 'size';
   'ui.runs.field': 'field';
@@ -1979,6 +2170,7 @@ export interface MessagePlaceholders {
   'ui.settings.ask.label': never;
   'ui.settings.clone': never;
   'ui.settings.clone-none': never;
+  'ui.settings.close': never;
   'ui.settings.confirm': never;
   'ui.settings.confirm-off': 'feature' | 'scope';
   'ui.settings.confirm-off-action': 'feature';
@@ -1990,15 +2182,22 @@ export interface MessagePlaceholders {
   'ui.settings.list-add': never;
   'ui.settings.list-item': 'key';
   'ui.settings.map-key': 'key';
+  'ui.settings.map-refused': 'entry' | 'key' | 'taken';
   'ui.settings.map-remove': 'entry' | 'key';
   'ui.settings.map-value': 'entry' | 'key';
   'ui.settings.model': never;
   'ui.settings.models-link': never;
   'ui.settings.no-matches': never;
   'ui.settings.none': never;
+  'ui.settings.not-number': 'key' | 'kind';
   'ui.settings.overridden': never;
   'ui.settings.part-description': 'part';
   'ui.settings.remove': never;
+  'ui.settings.row': 'key' | 'n';
+  'ui.settings.row-add': 'key';
+  'ui.settings.row-kind': never;
+  'ui.settings.row-kinds': 'kind';
+  'ui.settings.row-remove': 'key' | 'n';
   'ui.settings.save': never;
   'ui.settings.saved': 'key' | 'removed' | 'scope';
   'ui.settings.search': never;
@@ -2006,7 +2205,11 @@ export interface MessagePlaceholders {
   'ui.settings.section-count': 'set' | 'total';
   'ui.settings.set-only': never;
   'ui.settings.source': 'layer';
+  'ui.settings.triggers-link': never;
   'ui.settings.unavailable': never;
+  'ui.settings.undo': 'key';
+  'ui.settings.undone': 'key';
+  'ui.settings.unfinished': never;
   'ui.show-all': 'count';
   'ui.sidebar.link': 'link';
   'ui.skip': never;
@@ -2044,6 +2247,7 @@ export interface MessagePlaceholders {
   'ui.tasks.group': 'group';
   'ui.tasks.idle': 'time';
   'ui.tasks.link': 'item' | 'kind';
+  'ui.tasks.menu': 'task';
   'ui.tasks.more': 'count';
   'ui.tasks.no-author': never;
   'ui.tasks.none': never;
@@ -2065,10 +2269,17 @@ export interface MessagePlaceholders {
   'ui.tiles': never;
   'ui.title': never;
   'ui.top': never;
-  'ui.top.bell': 'complete' | 'count';
+  'ui.top.bell': 'complete' | 'count' | 'problems';
+  'ui.top.fix': 'more' | 'name';
   'ui.top.free': 'name' | 'until';
+  'ui.top.looked': 'when';
+  'ui.top.looking': never;
+  'ui.top.now': 'waiting' | 'workers';
+  'ui.top.overdue': never;
   'ui.top.start': never;
-  'ui.top.watcher': 'light';
+  'ui.top.watcher': 'state';
+  'ui.top.what': 'light';
+  'ui.top.why': 'limitedBy';
   'ui.triage.empty': 'ran';
   'ui.triage.ran': 'by';
   'ui.triage.result': 'result';

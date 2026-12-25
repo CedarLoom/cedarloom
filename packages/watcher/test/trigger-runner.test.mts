@@ -258,9 +258,21 @@ test('trigger runner skips: an issue with cl:session or cl:needs-human, or one a
   }
 });
 
+test('trigger runner gone issue: an event of a deleted issue is passed over and a later one starts its run, while a failed read waits for the next poll', () => {
+  const cfg = configure({ vanished: { enabled: true, trigger: 'issue.opened', flow: 'builtin/implement-review' } });
+  const p = poll();
+  fire(cfg, p, T(0), io([]).io);
+  const { starts, io: given } = io([issueEvent(31, 5), issueEvent(32, 6)]);
+  const read = (stderr: string): TriggerIo => ({ ...given, issue: (repo, n) => { if (n === 31) throw Object.assign(new Error('Command failed: gh api'), { stderr }); return given.issue(repo, n); } });
+  fire(cfg, p, T(10), read('gh: Bad gateway (HTTP 502)'));
+  assert.deepEqual([starts.length, triggerCursor('o/r', 'vanished', 'issue.opened')], [0, '2026-12-01T10:00:00.000Z']);
+  fire(cfg, p, T(11), read('gh: This issue was deleted (HTTP 410)'));
+  assert.deepEqual([starts.map((s) => s.issue), triggerCursor('o/r', 'vanished', 'issue.opened')], [[32], '2026-12-01T10:06:00.000Z']);
+});
+
 // A flow run of o/r of template on issue (null for none) that ended with outcome, depth deep in its chain.
 const endedRun = (runId: string, template: string, outcome: string, issue: number | null = null, depth = 0) => {
-  appendEvent(runId, { event: 'run.started', repo: 'o/r', template, risk: 'routine', issue, pr: null, branch: `b/${runId}`, taskKeys: issue === null ? [] : [`o/r#${String(issue)}`], ...(depth ? { parentRunId: 'flow-1-root0000', chainDepth: depth } : {}) });
+  appendEvent(runId, { event: 'run.started', repo: 'o/r', template, risk: 'medium', issue, pr: null, branch: `b/${runId}`, taskKeys: issue === null ? [] : [`o/r#${String(issue)}`], ...(depth ? { parentRunId: 'flow-1-root0000', chainDepth: depth } : {}) });
   appendEvent(runId, { event: 'run.ended', outcome });
 };
 const chained = { enabled: true, trigger: 'run.ended', filter: { templates: ['builtin/shape'], outcomes: ['done'] }, flow: 'builtin/implement-review' };
@@ -512,7 +524,7 @@ test('default run triggers skip without change: backlog with no merge starts on 
   assert.equal(starts.length, 2);
 });
 
-test('background trigger holds: a schedule trigger starts nothing while a ready issue of its repository waits, another schedule or merges trigger\'s run there is open, the weekly analysis runs there, or its usage room is 30% or less', () => {
+test('background trigger holds: a schedule trigger starts nothing while a ready issue of its repository waits, another schedule or merges trigger\'s run there is open, or its usage room is 30% or less', () => {
   const daily = { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/implement-review' };
   const cfg = configure({ first: daily, second: daily });
   const p = poll();
@@ -526,10 +538,6 @@ test('background trigger holds: a schedule trigger starts nothing while a ready 
   const low = io([], { room: { fits: true, line: '', room: 30 } });
   fires('2026-12-20T11:06:00Z', low.io);
   assert.equal(low.starts.length, 0);
-  p.jobs.push({ job: 'a-1', sessionProvider: 'session/plain', repo: 'o/r', schedule: 'analyze', branch: 'cedarloom/analyze', started: '2026-12-20T11:00:00Z' });
-  fires('2026-12-20T11:06:30Z', quiet.io);
-  assert.equal(quiet.starts.length, 0);
-  p.jobs[0]!.handled = true;
   // With room, one of the two starts; the other waits for its run's end.
   fires('2026-12-20T11:07:00Z', quiet.io);
   assert.deepEqual(quiet.starts.map((s) => s.trigger!.name), ['first']);
@@ -540,15 +548,32 @@ test('background trigger holds: a schedule trigger starts nothing while a ready 
   assert.deepEqual(quiet.starts.map((s) => s.trigger!.name), ['first', 'second']);
 });
 
+test('weekly analysis trigger: off it starts nothing; on for one repository it starts one run there at its time, none in another repository, and none again after a restart', () => {
+  const analyze = { enabled: true, at: 'Sat 04:00', timezone: 'UTC' };
+  const onFor = (repo: string) => { configure({}, { repos: { [repo]: { flow: { triggers: { analyze } } } } }); return resolveConfig({ project: null, repo: 'o/r' }); };
+  const run = io([]);
+  // 19 and 26 December 2026 are Saturdays. Each poll has a new memory, as after a restart.
+  const week = (cfg: Config, friday: string, saturday: string) => { for (const at of [`${friday}T12:00:00Z`, `${saturday}T03:59:00Z`, `${saturday}T04:01:00Z`, `${saturday}T04:06:00Z`]) fire(cfg, poll(), new Date(at), run.io); };
+  week(configure({}), '2026-12-18', '2026-12-19');
+  week(onFor('o/other'), '2026-12-18', '2026-12-19');
+  assert.equal(run.starts.length, 0);
+  week(onFor('o/r'), '2026-12-25', '2026-12-26');
+  assert.deepEqual(run.starts.map((s) => [s.repo, s.template, s.issue, s.trigger!.name, s.trigger!.dedupKey]), [['o/r', 'builtin/analyze', null, 'analyze', 'schedule:2026-12-26T04:00:00.000Z']]);
+  // Also once its run ended.
+  endRun(run.starts[0]!.runId!, 'done');
+  fire(onFor('o/r'), poll(), new Date('2026-12-26T05:00:00Z'), run.io);
+  assert.equal(run.starts.length, 1);
+});
+
 test('background room by risk: a schedule trigger without models checks room on its risk class\'s build candidates', () => {
-  const cfg = configure({ nightly: { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/maintain' } }, { models: { build: { routine: [{ agent: 'claude', model: 'haiku', effort: 'medium' }], elevated: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }], critical: [{ agent: 'claude', model: 'opus', effort: 'high' }] } } });
+  const cfg = configure({ nightly: { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/maintain' } }, { models: { build: { low: [{ agent: 'claude', model: 'haiku', effort: 'medium' }], medium: [{ agent: 'claude', model: 'haiku', effort: 'medium' }], high: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }], critical: [{ agent: 'claude', model: 'opus', effort: 'high' }] } } });
   const asked: string[][] = [];
   const run = io([]);
   run.io.room = (_p, { build }) => { asked.push(build.candidates.map((c: { model: string }) => c.model)); return { fits: true, line: '', room: 80 }; };
   const p = poll();
   fire(cfg, p, new Date('2026-12-20T10:10:00Z'), run.io);
   fire(cfg, p, new Date('2026-12-20T11:05:00Z'), run.io);
-  assert.deepEqual([asked, run.starts.map((s) => s.risk)], [[['sonnet']], ['elevated']]);
+  assert.deepEqual([asked, run.starts.map((s) => s.risk)], [[['sonnet']], ['high']]);
 });
 
 test('trigger precheck: exit 1 starts no session and logs skip, and the skipped event stays skipped; exit 0 and exit 2 start the run', () => {

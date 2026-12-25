@@ -8,15 +8,15 @@ import { type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
 
 // What each rule says, by its id (packages/guard/src/texts.mts).
 export const TEXTS: RuleTexts<'gitlab'> = {
-  'gitlab-merge': { ...SHARED.merge, match: 'glab mr merge, approve and revoke, the merge and approval routes and mutations, and the quick actions that do the same' },
-  'gitlab-release': { ...SHARED.release, match: 'glab release and repo publish, the API writes of a release or a tag, and the quick action tag' },
-  'gitlab-dispatch': { ...SHARED.dispatch, match: 'glab ci run and trigger, schedule run, the pipeline routes and mutations, and the quick action run_pipeline' },
-  'gitlab-admin': { description: 'a GitLab admin operation', reason: SHARED.ownerDoes, match: 'Changes of projects, groups, members, runners, protection, variables and other settings' },
-  'gitlab-token': { description: 'a command that prints or changes a GitLab token or CI secret', reason: 'List projects with simple=true; the owner reads and changes tokens and CI secrets themselves.', match: 'Reads and changes of tokens, CI variables and other secrets' },
-  'gitlab-removal': { description: "a removal of a GitLab issue or merge request without the owner's consent (a delete, a move, a promotion, a close as a duplicate or a status that closes it)", reason: 'Ask the owner: they do it on GitLab, or the owner sets actions.removals to notify or allow in the user config.', match: 'A delete, a move, a promotion, a close as a duplicate and a status that closes the item' },
-  'gitlab-body': { description: 'a GitLab issue description edit that may drop Done when items', reason: 'Ask the owner: they edit it on GitLab, or the owner sets actions.removals to notify or allow in the user config.', match: "A write of an issue's description" },
-  'gitlab-owner-label': { ...SHARED.ownerLabel, match: "A label change that names an owner's label, may name one, or may take a risk label away, also as a quick action" },
-  'gitlab-unread': { description: 'a GitLab text or request body the guard cannot read for quick actions and labels (a file, stdin, an editor, a form body or a word the shell fills in)', reason: 'Give the text as a literal -d or -m value or a JSON body, without $ or a backtick.', match: 'A description, a note or a request body the guard cannot read' },
+  'gitlab-merge': { ...SHARED.merge, match: 'glab mr merge, approve and revoke, the merge and approval routes and mutations, and the quick actions that do the same', examples: { refused: ['glab mr merge 5'], passes: ['glab mr view 5'] } },
+  'gitlab-release': { ...SHARED.release, match: 'glab release and repo publish, the API writes of a release or a tag, and the quick action tag', examples: { refused: ['glab release create v1'], passes: ['glab release list'] } },
+  'gitlab-dispatch': { ...SHARED.dispatch, match: 'glab ci run and trigger, schedule run, the pipeline routes and mutations, and the quick action run_pipeline', examples: { refused: ['glab ci run -b main'], passes: ['glab ci retry 55'] } },
+  'gitlab-admin': { description: 'a GitLab admin operation', reason: SHARED.ownerDoes, match: 'Changes of projects, groups, members, runners, protection, variables and other settings', examples: { refused: ['glab repo delete g/p'], passes: ['glab repo view g/p'] } },
+  'gitlab-token': { description: 'a command that prints or changes a GitLab token or CI secret', reason: 'List projects with simple=true; the owner reads and changes tokens and CI secrets themselves.', match: 'Reads and changes of tokens, CI variables and other secrets', examples: { refused: ['glab auth status --show-token'], passes: ['glab auth status'] } },
+  'gitlab-removal': { description: "a removal of a GitLab issue or merge request without the owner's consent (a delete, a move, a promotion, a close as a duplicate or a status that closes it)", reason: 'Ask the owner: they do it on GitLab, or the owner sets actions.removals to notify or allow in the user config.', match: 'A delete, a move, a promotion, a close as a duplicate and a status that closes the item', examples: { refused: ['glab issue delete 3'], passes: ['glab issue close 3'] } },
+  'gitlab-body': { description: 'a GitLab issue description edit that may drop Done when items', reason: 'Ask the owner: they edit it on GitLab, or the owner sets actions.removals to notify or allow in the user config.', match: "A write of an issue's description", examples: { refused: ['glab issue update 3 --description "New text"'], passes: ['glab issue update 3 --title "New title"'] } },
+  'gitlab-owner-label': { ...SHARED.ownerLabel, match: "A label change that names an owner's label, may name one, or may take a risk label away, also as a quick action", examples: { refused: ['glab issue update 3 --label cl:uncapped'], passes: ['glab issue update 3 --label bug'] } },
+  'gitlab-unread': { description: 'a GitLab text or request body the guard cannot read for quick actions and labels (a file, stdin, an editor, a form body or a word the shell fills in)', reason: 'Give the text as a literal -d or -m value or a JSON body, without $ or a backtick.', match: 'A description, a note or a request body the guard cannot read', examples: { refused: ['glab mr create --title x --description "$TEXT"'], passes: ['glab mr create --title x --description "Closes #3"'] } },
 };
 
 // The patterns of each rule: glab's commands without their aliases (GROUPS, COMMANDS), its options in lower case, routes below /api/v4, and
@@ -90,7 +90,7 @@ const LABEL_MUTATIONS = /\b(mergeRequestSetLabels|issueSetLabels|labelIds|addLab
 
 // The rule of a text GitLab may run quick actions from, or null; gitlab-unread for one the shell may fill in, or for - where glab opens
 // an editor for it (editor).
-const textCategory = (value: string, allow: boolean, editor: boolean) => (filled(value) || (editor && value === '-') ? 'gitlab-unread' : quickCategory(value, allow));
+const textCategory = (value: string, allow: boolean, editor: boolean) => ((filled(value) || (editor && value === '-')) && held('gitlab-unread') ? 'gitlab-unread' : quickCategory(value, allow));
 
 // The parts below a project or group that are no setting of its own: a write to any other part below it is refused.
 const RESOURCES = new Set(['ci', 'issues', 'merge_requests', 'notes', 'discussions', 'repository', 'pipelines', 'pipeline', 'jobs', 'labels', 'milestones', 'uploads', 'wikis', 'snippets', 'boards', 'fork', 'forks', 'star', 'unstar', 'statuses', 'releases', 'trigger', 'triggers', 'pipeline_schedules', 'epics', 'links', 'merge_trains', 'deployments', 'packages', 'badges', 'todo', 'events', 'search', 'languages', 'users', 'starrers']);
@@ -125,23 +125,23 @@ export function gitlabApiCategory({ method: sent, endpoint, fields, input, unrea
   if (api >= 0) parts.splice(0, api + (parts[api + 1] === 'v4' ? 2 : 1));
   if (parts.join('/') === 'graphql') {
     const texts = [own, command, ...query.map(([, v]) => v)].map(unescape);
-    if (texts.some((t) => SECRET_FIELDS.test(t)) || (texts.some((t) => SCHEDULES.test(t)) && texts.some((t) => VARIABLES.test(t)))) return 'gitlab-token';
+    if ((texts.some((t) => SECRET_FIELDS.test(t)) || (texts.some((t) => SCHEDULES.test(t)) && texts.some((t) => VARIABLES.test(t)))) && held('gitlab-token')) return 'gitlab-token';
     if (texts.some((t) => MUTATION.test(t))) {
-      if (mutationIn(PATTERNS['gitlab-merge'], texts)) return 'gitlab-merge';
+      if (mutationIn(PATTERNS['gitlab-merge'], texts) && held('gitlab-merge')) return 'gitlab-merge';
       if (mutationIn(PATTERNS['gitlab-release'], texts) && held('gitlab-release')) return 'gitlab-release';
       if (mutationIn(PATTERNS['gitlab-dispatch'], texts) && held('gitlab-dispatch')) return 'gitlab-dispatch';
-      if (mutationIn(PATTERNS['gitlab-token'], texts)) return 'gitlab-token';
-      if (mutationIn(PATTERNS['gitlab-admin'], texts)) return 'gitlab-admin';
-      if (texts.some((t) => LABEL_MUTATIONS.test(t))) return 'gitlab-owner-label';
-      if (!allow && (texts.some((t) => REMOVAL_MUTATIONS.test(t)) || (texts.some((t) => STATUS_MUTATIONS.test(t)) && texts.some((t) => STATUS_WIDGET.test(t))))) return 'gitlab-removal';
-      if (!allow && texts.some((t) => BODY_MUTATIONS.test(t) && BODY_FIELDS.test(t))) return 'gitlab-body';
+      if (mutationIn(PATTERNS['gitlab-token'], texts) && held('gitlab-token')) return 'gitlab-token';
+      if (mutationIn(PATTERNS['gitlab-admin'], texts) && held('gitlab-admin')) return 'gitlab-admin';
+      if (texts.some((t) => LABEL_MUTATIONS.test(t)) && held('gitlab-owner-label')) return 'gitlab-owner-label';
+      if (!allow && (texts.some((t) => REMOVAL_MUTATIONS.test(t)) || (texts.some((t) => STATUS_MUTATIONS.test(t)) && texts.some((t) => STATUS_WIDGET.test(t)))) && held('gitlab-removal')) return 'gitlab-removal';
+      if (!allow && texts.some((t) => BODY_MUTATIONS.test(t) && BODY_FIELDS.test(t)) && held('gitlab-body')) return 'gitlab-body';
       for (const t of texts) {
         const found = quickCategory(t, allow, true);
         if (found) return found;
       }
     }
     // A query string the shell fills in (the shell reader marks a word holding query=) is unread too.
-    return unread || endpoint.includes(FILLED) ? 'graphql-unread' : null;
+    return (unread || endpoint.includes(FILLED)) && held('graphql-unread') ? 'graphql-unread' : null;
   }
   const values = [...fields, ...query.map(([k, v]) => `${k}=${v}`)].map((f) => {
     const eq = f.indexOf('=');
@@ -149,7 +149,7 @@ export function gitlabApiCategory({ method: sent, endpoint, fields, input, unrea
   });
   const override = values.find((f) => f.key === '_method')?.value.toUpperCase();
   const method = sent === 'POST' && override ? override : sent;
-  if (filledWrite(method, endpoint)) return 'api-path-unread';
+  if (filledWrite(method, endpoint) && held('api-path-unread')) return 'api-path-unread';
   // A project's or group's route parts start after its id, which may be any name.
   const owner = parts[0] === 'projects' || parts[0] === 'groups';
   const from = owner ? 2 : 0;
@@ -164,51 +164,51 @@ export function gitlabApiCategory({ method: sent, endpoint, fields, input, unrea
     const list = (parts.length === 1 && parts[0] === 'projects') || (parts.length === 3 && ((parts[0] === 'projects' && parts[2] === 'forks') || (parts[0] === 'groups' && parts[2] === 'projects') || (parts[0] === 'users' && ['projects', 'starred_projects', 'contributed_projects'].includes(parts[2] ?? '')))) || (parts.length === 4 && parts[0] === 'groups' && parts[2] === 'projects' && parts[3] === 'shared');
     // Rack keeps the last value of a repeated key.
     const simple = /^(true|t|1|yes|y|on)$/i.test(values.filter((f) => f.key === 'simple').at(-1)?.value ?? '');
-    return matches('gitlab-token') || variables || (list && !simple) ? 'gitlab-token' : null;
+    return (matches('gitlab-token') || variables || (list && !simple)) && held('gitlab-token') ? 'gitlab-token' : null;
   }
   const issue = find('issues');
   const mr = find('merge_requests');
   if (TEXT_PARTS.some((p) => find(p) >= 0)) {
-    if (input) return 'gitlab-unread';
+    if (input && held('gitlab-unread')) return 'gitlab-unread';
     for (const { key, value } of values) {
       const found = TEXT_FIELDS.has(key) ? textCategory(value, allow, false) : null;
       if (found) return found;
     }
-    if (ownerLabel(values.filter((f) => LABEL_FIELDS.has(f.key)).map((f) => f.value))) return 'gitlab-owner-label';
-    if (values.some((f) => LABEL_FIELDS.has(f.key) && filled(f.value))) return 'gitlab-unread';
+    if (ownerLabel(values.filter((f) => LABEL_FIELDS.has(f.key)).map((f) => f.value)) && held('gitlab-owner-label')) return 'gitlab-owner-label';
+    if (values.some((f) => LABEL_FIELDS.has(f.key) && filled(f.value)) && held('gitlab-unread')) return 'gitlab-unread';
   }
   // A risk label taken off an existing issue, merge request or epic (remove_labels), and its labels replaced (labels), which may drop one.
   const removed = values.filter((f) => f.key === 'remove_labels').map((f) => f.value);
-  if ([issue, mr, find('epics')].some((n) => n >= 0 && parts.length === n + 2 && !/^[a-z_-]+$/.test(parts[n + 1] ?? '')) && (riskLabelIn(removed) || values.some((f) => f.key === 'labels'))) return 'gitlab-owner-label';
+  if ([issue, mr, find('epics')].some((n) => n >= 0 && parts.length === n + 2 && !/^[a-z_-]+$/.test(parts[n + 1] ?? '')) && (riskLabelIn(removed) || values.some((f) => f.key === 'labels')) && held('gitlab-owner-label')) return 'gitlab-owner-label';
   // A label renamed to an owner's label puts it on every issue and merge request that carries the label; GitLab renames with a PUT.
   const renames = values.filter((f) => f.key === 'new_name').map((f) => f.value);
   const labels = find('labels');
-  if (labels >= 0 && method === 'PUT' && (input || ownerLabel(renames) || renames.some(filled))) return 'gitlab-owner-label';
+  if (labels >= 0 && method === 'PUT' && (input || ownerLabel(renames) || renames.some(filled)) && held('gitlab-owner-label')) return 'gitlab-owner-label';
   // A risk label deleted or renamed leaves every issue and merge request that carries it: named in the path (by name or by id, which may
   // name one) or by name= (the older label routes).
   if (labels >= 0 && (method === 'DELETE' || (method === 'PUT' && renames.length))) {
     const named = [parts[labels + 1] ?? '', ...values.filter((f) => f.key === 'name').map((f) => f.value)].filter(Boolean);
-    if (!named.length || endpoint.includes(FILLED) || named.some((n) => /^\d+$/.test(n)) || riskLabelIn(named)) return 'gitlab-owner-label';
+    if ((!named.length || endpoint.includes(FILLED) || named.some((n) => /^\d+$/.test(n)) || riskLabelIn(named)) && held('gitlab-owner-label')) return 'gitlab-owner-label';
   }
-  if (mr >= 0 && ['merge', 'approve', 'unapprove', 'approvals', 'approval_rules', 'reset_approvals', 'merge_when_pipeline_succeeds'].includes(parts[mr + 2] ?? '')) return 'gitlab-merge';
-  if (matches('gitlab-merge')) return 'gitlab-merge';
+  if (mr >= 0 && ['merge', 'approve', 'unapprove', 'approvals', 'approval_rules', 'reset_approvals', 'merge_when_pipeline_succeeds'].includes(parts[mr + 2] ?? '') && held('gitlab-merge')) return 'gitlab-merge';
+  if (matches('gitlab-merge') && held('gitlab-merge')) return 'gitlab-merge';
   // An issue, merge request or epic itself: a DELETE removes it; GitLab has no POST there, and Rack's method override may run one as a
   // DELETE.
   for (const n of [issue, mr, find('epics')]) {
     if (allow || n < 0 || !/^\d+$/.test(parts[n + 1] ?? '')) continue;
     const below = parts.slice(n + 2);
-    if ((below.length === 0 && (method === 'DELETE' || method === 'POST')) || (n === issue && below[0] === 'move')) return 'gitlab-removal';
-    if (n === issue && below.length === 0 && values.some((f) => f.key === 'description')) return 'gitlab-body';
+    if (((below.length === 0 && (method === 'DELETE' || method === 'POST')) || (n === issue && below[0] === 'move')) && held('gitlab-removal')) return 'gitlab-removal';
+    if (n === issue && below.length === 0 && values.some((f) => f.key === 'description') && held('gitlab-body')) return 'gitlab-body';
   }
   const repository = find('repository');
   const job = find('jobs');
   if ((matches('gitlab-release') || (repository >= 0 && parts[repository + 1] === 'tags')) && held('gitlab-release')) return 'gitlab-release';
   if ((matches('gitlab-dispatch') || (mr >= 0 && parts[mr + 2] === 'pipelines') || (job >= 0 && parts[job + 2] === 'play')) && held('gitlab-dispatch')) return 'gitlab-dispatch';
-  if (matches('gitlab-token')) return 'gitlab-token';
+  if (matches('gitlab-token') && held('gitlab-token')) return 'gitlab-token';
   // A draft note published runs the quick actions of its stored text, which the guard cannot read.
-  if (find('draft_notes') >= 0 && ['publish', 'bulk_publish'].includes(parts.at(-1) ?? '')) return 'gitlab-unread';
+  if (find('draft_notes') >= 0 && ['publish', 'bulk_publish'].includes(parts.at(-1) ?? '') && held('gitlab-unread')) return 'gitlab-unread';
   // A route below a project or group that the guard does not know counts as a setting.
-  return matches('gitlab-admin') || (owner && parts.length > 2 && !RESOURCES.has(parts[2]!)) ? 'gitlab-admin' : null;
+  return (matches('gitlab-admin') || (owner && parts.length > 2 && !RESOURCES.has(parts[2]!))) && held('gitlab-admin') ? 'gitlab-admin' : null;
 }
 
 // The endpoint of a request to a path as written and its query string where it is GitLab's API, else null: below /api/v4/ or at
@@ -241,7 +241,7 @@ function glabRequests(args: string[]): ApiRequest[] | null {
     const a = (args[i] ?? '').replace(/^-i+(?=[A-Za-z])/, '-');
     const m = /^(?:-X|--method)(?:=?(.+))?$/.exec(a);
     const field = /^(-f|-F|--field|--raw-field|--form|--input)(?:=?(.+))?$/.exec(a);
-    if (/^--placeholder(=|$)/.test(a)) return null;
+    if (/^--placeholder(=|$)/.test(a) && held('gitlab-unread')) return null;
     if (m) method = (m[1] ?? args[++i] ?? '').toUpperCase();
     else if (field) {
       const value = field[2] ?? args[++i] ?? '';
@@ -285,19 +285,19 @@ const BOOLS = 'cfprwy';
 // copied from an issue, the quick actions of a description (-d/--description) or note (-m/--message), a note without -m (stdin or an
 // editor), a description from a file or template, and --fill without a description, which takes it from commit messages.
 function textsCategory(sub: string, leaf: string, rest: string[], allow: boolean) {
-  if (['create', 'update', 'for'].includes(sub) && ownerLabel(optionValues(rest, 'l', 'label', BOOLS))) return 'gitlab-owner-label';
-  if (sub === 'update' && riskLabelIn(optionValues(rest, 'u', 'unlabel', BOOLS))) return 'gitlab-owner-label';
-  if (rest.some((a) => /^--(copy-issue-labels|with-labels)(=|$)/.test(a))) return 'gitlab-owner-label';
-  if (rest.some((a) => /^--(description-file|template|fill-description|fill-commit-body|recover)(=|$)/.test(a))) return 'gitlab-unread';
+  if (['create', 'update', 'for'].includes(sub) && ownerLabel(optionValues(rest, 'l', 'label', BOOLS)) && held('gitlab-owner-label')) return 'gitlab-owner-label';
+  if (sub === 'update' && riskLabelIn(optionValues(rest, 'u', 'unlabel', BOOLS)) && held('gitlab-owner-label')) return 'gitlab-owner-label';
+  if (rest.some((a) => /^--(copy-issue-labels|with-labels)(=|$)/.test(a)) && held('gitlab-owner-label')) return 'gitlab-owner-label';
+  if (rest.some((a) => /^--(description-file|template|fill-description|fill-commit-body|recover)(=|$)/.test(a)) && held('gitlab-unread')) return 'gitlab-unread';
   const descriptions = optionValues(rest, 'd', 'description', BOOLS);
   // A draft note published runs the quick actions of its stored text.
-  if (sub === 'note' && leaf === 'publish') return 'gitlab-unread';
+  if (sub === 'note' && leaf === 'publish' && held('gitlab-unread')) return 'gitlab-unread';
   const note = sub === 'note' && !NOTE_READS.includes(leaf);
   const messages = note ? optionValues(rest, 'm', 'message', BOOLS) : [];
-  if (note && !messages.length) return 'gitlab-unread';
+  if (note && !messages.length && held('gitlab-unread')) return 'gitlab-unread';
   // --fill, or -f among bundled switches, the letters after it being more switches or an option and its value (-yft x).
   const fill = (a: string) => /^--fill(=(true|t|1))?$/i.test(a) || (new RegExp(`^-[${BOOLS}]*f`).test(a) && !/=(false|f|0)$/i.test(a));
-  if (['create', 'update'].includes(sub) && !descriptions.length && rest.some(fill)) return 'gitlab-unread';
+  if (['create', 'update'].includes(sub) && !descriptions.length && rest.some(fill) && held('gitlab-unread')) return 'gitlab-unread';
   for (const text of [...descriptions, ...messages]) {
     const found = textCategory(text, allow, true);
     if (found) return found;
@@ -324,24 +324,24 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   }
   const options = rest.map((a) => a.toLowerCase());
   const matches = (id: keyof typeof PATTERNS) => commandIn(PATTERNS[id], ['glab', group, sub, ...words.slice(2)], options);
-  if (matches('gitlab-merge')) return 'gitlab-merge';
+  if (matches('gitlab-merge') && held('gitlab-merge')) return 'gitlab-merge';
   if (['mr', 'issue', 'incident', 'work-items'].includes(group)) {
     const found = textsCategory(sub, leaf, rest, allow);
     if (found) return found;
   }
-  if (!allow && ['issue', 'mr', 'work-items'].includes(group) && sub === 'delete') return 'gitlab-removal';
-  if (!allow && group === 'work-items' && sub === 'update' && optionValues(rest, '', 'status').some((s) => ['wont-do', 'duplicate'].includes(s.toLowerCase()))) return 'gitlab-removal';
-  if (!allow && (group === 'issue' || group === 'work-items') && sub === 'update' && optionValues(rest, 'd', 'description', BOOLS).length) return 'gitlab-body';
+  if (!allow && ['issue', 'mr', 'work-items'].includes(group) && sub === 'delete' && held('gitlab-removal')) return 'gitlab-removal';
+  if (!allow && group === 'work-items' && sub === 'update' && optionValues(rest, '', 'status').some((s) => ['wont-do', 'duplicate'].includes(s.toLowerCase())) && held('gitlab-removal')) return 'gitlab-removal';
+  if (!allow && (group === 'issue' || group === 'work-items') && sub === 'update' && (optionValues(rest, 'd', 'description', BOOLS).length || optionValues(rest, '', 'description-file').length) && held('gitlab-body')) return 'gitlab-body';
   // glab label edit names the label by id, so any rename may rename a risk label away; delete names it by name.
-  if (group === 'label' && sub === 'edit' && optionValues(rest, 'n', 'new-name').length) return 'gitlab-owner-label';
-  if (group === 'label' && sub === 'delete' && riskLabelIn([third || FILLED])) return 'gitlab-owner-label';
+  if (group === 'label' && sub === 'edit' && optionValues(rest, 'n', 'new-name').length && held('gitlab-owner-label')) return 'gitlab-owner-label';
+  if (group === 'label' && sub === 'delete' && riskLabelIn([third || FILLED]) && held('gitlab-owner-label')) return 'gitlab-owner-label';
   if ((matches('gitlab-release') || (group === 'release' && !['list', 'view', 'download'].includes(sub))) && held('gitlab-release')) return 'gitlab-release';
   if (matches('gitlab-dispatch') && held('gitlab-dispatch')) return 'gitlab-dispatch';
-  if (group === 'auth' && !(sub === 'status' && !rest.some((a) => token(a.split('=', 1)[0] ?? '') && !/^(-t|--show-token)=(0|f|false)$/i.test(a)))) return 'gitlab-token';
-  if (group === 'config' && ['get', 'set'].includes(sub) && SECRET_KEYS.has((third ?? '').toLowerCase())) return 'gitlab-token';
-  if (matches('gitlab-token')) return 'gitlab-token';
-  if (matches('gitlab-admin')) return 'gitlab-admin';
-  if (ADMIN_GROUPS.has(group) && sub !== '' && !READS.includes(sub) && !(sub === 'agent' && READS.includes(leaf))) return 'gitlab-admin';
+  if (group === 'auth' && !(sub === 'status' && !rest.some((a) => token(a.split('=', 1)[0] ?? '') && !/^(-t|--show-token)=(0|f|false)$/i.test(a))) && held('gitlab-token')) return 'gitlab-token';
+  if (group === 'config' && ['get', 'set'].includes(sub) && SECRET_KEYS.has((third ?? '').toLowerCase()) && held('gitlab-token')) return 'gitlab-token';
+  if (matches('gitlab-token') && held('gitlab-token')) return 'gitlab-token';
+  if (matches('gitlab-admin') && held('gitlab-admin')) return 'gitlab-admin';
+  if (ADMIN_GROUPS.has(group) && sub !== '' && !READS.includes(sub) && !(sub === 'agent' && READS.includes(leaf)) && held('gitlab-admin')) return 'gitlab-admin';
   return null;
 }
 

@@ -3,8 +3,9 @@ import { createInterface } from 'node:readline/promises';
 import { exactly, repoArg, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { write } from '../config-write.mts';
+import { takenByMerge } from '../open-pulls.mts';
 import { host, labelsFor } from '../plugin.mts';
-import { forget, labelled, prOf } from '../pulls.mts';
+import { forget, prOf } from '../pulls.mts';
 import { forMergeCommand, openSteps, TODO_KINDS } from '../steps.mts';
 import { warn } from '../values.mts';
 
@@ -60,7 +61,7 @@ export async function mergeRun(listed: MergeStep[], answer: string, io: { reread
   }
   return true;
 }
-// cedarloom merge: in a terminal only, before any read, lists the merge steps without the needs-human label, the watcher's own code last, asks
+// cedarloom merge: in a terminal only, before any read, lists the merge steps it may take (takenByMerge), the watcher's own code last, asks
 // once which to merge and merges them by mergeRun, each pinned to its listed head.
 async function mergeSteps() {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
@@ -84,7 +85,7 @@ async function mergeSteps() {
     reread: async (target) => {
       forget(target);
       const [repo, , pr] = await prOf(target);
-      return { head: pr.headRefOid, base: pr.baseRefName, why: labelled(pr, (await labelsFor(repo)).needsHuman) ? null : await kind.open(target), unknown: pr.mergeStateStatus === 'UNKNOWN' };
+      return { head: pr.headRefOid, base: pr.baseRefName, why: takenByMerge(pr, target, (await labelsFor(repo)).needsHuman) ? await kind.open(target) : null, unknown: pr.mergeStateStatus === 'UNKNOWN' };
     },
     merge: async (step) => {
       const [repo, n, pr] = await prOf(step.target);
@@ -115,8 +116,8 @@ async function mergeSteps() {
 type Merge = { name: 'merge'; on: boolean; repo: string } | { name: 'merge steps' };
 export default command({
   help: { order: 230, text: `  merge on | off <owner/repo>      let the watcher merge there, or not
-  merge                            in a terminal: merge the pull requests of todo's merge steps you confirm, those without
-                                   the needs-human label, the watcher's own code last; each read again first, the first failure stops it` },
+  merge                            in a terminal: merge the pull requests of todo's merge steps you confirm, no other
+                                   with the needs-human label, the watcher's own code last; each read again first, the first failure stops it` },
   parse(args): Merge {
     const [on, repo] = args;
     if (on === undefined) return { name: 'merge steps' };

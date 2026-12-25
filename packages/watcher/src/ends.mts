@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { type Dirent, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { LabelHistory } from '@cedarloom/contracts/tracker';
+import type { Issue, LabelHistory } from '@cedarloom/contracts/tracker';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { formatQuestion, quote, type Question } from '@cedarloom/shared/question';
 import { unguarded } from '@cedarloom/providers/registry';
@@ -12,23 +12,22 @@ import { accountName, resetOf } from '@cedarloom/config/account-usage';
 import { measure, readings as hostReadings, reserved } from './capacity.mts';
 import { writers } from '@cedarloom/shared/precheck';
 import { agentPost, byAgent } from '@cedarloom/shared/thread';
-import { accountsMap, levelFor } from '@cedarloom/config/config';
-import { choiceOf, rowOfTaken, type Taken } from './choices.mts';
-import type { Risk } from '@cedarloom/shared/ranks';
-import { type NeedsHuman } from '@cedarloom/shared/ranks';
+import { accountsMap, type Action, answerAt } from '@cedarloom/config/config';
+import { choiceOf, type Decided, rowOfTaken, type Taken } from './choices.mts';
+import { type NeedsHuman, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { ENTRY, entryOf } from './queue.mts';
 import { type CareHeld, careHeldOf } from './care.mts';
 import { capOf, keysOf, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { read as readTasks } from './tasks.mts';
 import { type Event, type WaitCause } from '@cedarloom/shared/task-record';
-import { TOOK } from './merge/comments.mts';
+import { currentWords, TOOK } from './merge/comments.mts';
 import { capStopped } from './watch.mts';
 import { type Text } from './records/pull-request.mts';
-import { isTaken, addLabel, append, CAPS, CHOICES, committedConfig, QUEUE, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
+import { isTaken, addLabel, append, CAPS, CHOICES, committedConfig, QUEUE, type Config, DIR, dropLabel, edited, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
 import { issueTrust } from './issue-trust.mts';
 import { hostedCandidates, type AnyCandidate } from './model-servers.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
-import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hoursOf, kindOf, leftOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, sandboxOf, workerArgs } from './starts.mts';
+import { accountArgs, admitted, capabilitiesOf, ended, endWaits, kindOf, leftOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, sandboxOf, workerArgs } from './starts.mts';
 import type { Limit } from '@cedarloom/contracts/session';
 import { sameRepo } from '@cedarloom/shared/repository';
 
@@ -43,12 +42,26 @@ const answerOf = (c: Taken, answers?: Config['answers']) => {
 // comment for the owner, only one the watcher reads back as its own state. A post that throws records nothing, so the caller's retry
 // records it once.
 export function defaulted(c: Taken, post: (allow: boolean) => string, answers?: Config['answers']) { chose(c, /^https:\/\/\S+$/m.exec(post(answerOf(c, answers) === 'allow'))?.[0] ?? null, answers); }
-// The one writer of choices.jsonl: the line of default c, with the link of its comment or null. Where the repository's answer for
-// its action at its class is allow, the default is only logged: no line lists it among the choices made for the owner.
+// The line of default c in choices.jsonl, with the link of its comment or null. Where the repository's answer for its action at its class is
+// allow, the log says it too, as `cedarloom choices` lists no such line among the choices made for the owner.
 export function chose(c: Taken, url: string | null, answers?: Config['answers']) {
-  const [action] = rowOfTaken(c);
-  if (answerOf(c, answers) === 'allow') { log(`${c.repo}#${c.n}: default taken by actions.${action} allow: ${c.reason}`); return; }
-  try { append(CHOICES, choiceOf(c, url)); } catch (e) { log(`${c.repo}#${c.n}: default taken not recorded: ${message(e)}`, 'error'); }
+  const [action, risk] = rowOfTaken(c), answer = answerOf(c, answers);
+  if (answer === 'allow') log(`${c.repo}#${c.n}: default taken by actions.${action} allow: ${c.reason}`);
+  const decided: Decided = { pull: c.issue ? null : c.n, row: { action, risk, answer } };
+  try { append(CHOICES, { ...choiceOf(c, url), ...decided }); } catch (e) { log(`${c.repo}#${c.n}: default taken not recorded: ${message(e)}`, 'error'); }
+}
+// The line of a stop for the owner in choices.jsonl, once it took effect: on issue or pull request n of repo, by the row of action at risk.
+// None where that row does not ask, as the owner gets such a stop at every answer. answers: the rows it was judged by.
+export function recordAsk({ repo, n, issue, reason, action, risk }: { repo: string; n: number; issue?: true; reason: string; action: Action; risk: Risk }, answers: Config['answers']) {
+  if (answerAt(answers, action, risk) !== 'ask') return;
+  const decided: Decided = { pull: issue ? null : n, row: { action, risk, answer: 'ask' } };
+  try { append(CHOICES, { at: new Date().toISOString(), task: `${repo}#${n}`, reason, ...decided }); } catch (e) { log(`${repo}#${n}: stop for the owner not recorded: ${message(e)}`, 'error'); }
+}
+// The line of a question a worker left for the owner: read at the least class from its task's (risk) where the questions row asks, as its
+// level lets it decide what is below.
+export function recordQuestion(at: { repo: string; n: number; issue?: true }, risk: Risk, answers: Config['answers']) {
+  const from = RISKS.slice(RISKS.indexOf(risk)).find((r) => answerAt(answers, 'questions', r) === 'ask');
+  if (from) recordAsk({ ...at, reason: 'a question of its worker', action: 'questions', risk: from }, answers);
 }
 // The label events of pull request n, oldest first, its label names in lower case.
 export const labelEvents = (repo: string, n: number) => repositoryOf(repo).pullRequestLabelEvents(repo, n, true).map((e) => ({ ...e, label: e.label.toLowerCase() }));
@@ -71,24 +84,25 @@ export function texts(repo: string, n: number): Text[] {
     ...repository.reviewComments(repo, n, true).map(of('review comment')),
   ];
 }
-// The state of issue n, or null when there is none (deleted, say): gh reports that it cannot resolve the number.
-export function issueState(repo: string, n: number): string | null {
-  try { return trackerOf(repo).view(repo, n).state; } catch (e) {
+// Issue n, or null when there is none (deleted, say): gh reports that it cannot resolve the number.
+export function issueAt(repo: string, n: number): Issue | null {
+  try { return trackerOf(repo).view(repo, n); } catch (e) {
     if (/Could not resolve to an issue/.test(String((e as { stderr?: string }).stderr ?? ''))) return null;
     throw e;
   }
 }
+export const issueState = (repo: string, n: number): string | null => issueAt(repo, n)?.state ?? null;
 // The commit of the job's branch on origin, or null when origin has no such branch: a new fix on it could not push without force.
 export const headOf = (job: Pick<Job, 'repo' | 'branch'>) => repositoryOf(job.repo).branchHead(job.repo, job.branch);
-// The owner issue of title: the issue a failed fix run retries (known) while it exists, else the one found by its exact title among
-// the watcher's own issues, else a new one, labelled needs-human. An open one gets the current text and the label again. One the owner
-// closed stays closed, but reopen (a failed fix run, or true for that issue's number) reopens it: closing it asked for the fix again.
-// Returns its number.
-export function ownerIssue(repo: string, { title, body }: { title: string; body: string }, reopen: boolean | ((n: number) => boolean) = false, known?: number, step: OwnerStep = 'needs-human'): number {
+// The owner issue of title: the issue known names while it exists and is open or reopen holds, else the one found by its exact title among
+// the watcher's own issues, an open one first and a closed one only where its body has all links, else a new one, labelled
+// needs-human. An open one gets the current text and the label again. One the owner closed stays closed, but reopen (a failed fix run,
+// or true for that issue's number) reopens it: closing it asked for the fix again. Returns its number.
+export function ownerIssue(repo: string, { title, body, links = [] }: { title: string; body: string; links?: string[] }, reopen: boolean | ((n: number) => boolean) = false, known?: number, step: OwnerStep = 'needs-human'): number {
   // Search drops punctuation, so the exact title is picked out here.
   const state = known === undefined ? null : issueState(repo, known);
-  const found = known !== undefined && state !== null ? { number: known, state }
-    : trackerOf(repo).list(repo, { state: 'all', search: `in:title "${title}" author:@me`, limit: 100 }).find((i) => i.title === title);
+  const found = known !== undefined && state !== null && (state === 'OPEN' || reopen) ? { number: known, state }
+    : trackerOf(repo).list(repo, { state: 'all', search: `in:title "${title}" author:@me`, limit: 100 }).filter((i) => i.title === title && (i.state === 'OPEN' || links.every((l) => i.body.split(/\s+/).includes(l)))).toSorted((a, b) => Number(b.state === 'OPEN') - Number(a.state === 'OPEN'))[0];
   const again = found !== undefined && found.state !== 'OPEN' && (typeof reopen === 'function' ? reopen(found.number) : reopen);
   if (found && again) trackerOf(repo).reopen(repo, found.number);
   if (found && (found.state === 'OPEN' || again)) {
@@ -103,32 +117,33 @@ export function ownerIssue(repo: string, { title, body }: { title: string; body:
   ownerStep(step, repo, n, 'issue');
   return n;
 }
-// Whether issue n is open with no open or merged pull request from the repository itself that closes it (a worker's `Closes` line
-// links one; an outsider's comes from a fork) and not yet labelled needs-human. A deleted or moved issue is not.
+// Whether issue n is open with no open pull request from the repository itself that closes it (a worker's `Closes` line links one; an
+// outsider's comes from a fork) and not yet labelled needs-human. A merged one is an earlier turn's: the issue was opened again since. A deleted or moved issue is not.
 function unfinished(repo: string, n: number): boolean {
   const issue = trackerOf(repo).closing(repo, n);
-  return issue !== null && issue.state === 'OPEN' && !issue.labels.some((l) => sameLabel(l, labelsOf(repo).needsHuman)) && !issue.closedBy.some((pr) => pr.state !== 'CLOSED' && !pr.isCrossRepository);
+  return issue !== null && issue.state === 'OPEN' && !issue.labels.some((l) => sameLabel(l, labelsOf(repo).needsHuman)) && !issue.closedBy.some((pr) => pr.state === 'OPEN' && !pr.isCrossRepository);
 }
 // Issue n of repo goes to the owner when it is unfinished (above): one comment that says why (none when why is null, after `stop`) and
 // quotes detail, then needs-human, which ends unfinished, so a failed comment is posted again next poll. The retry names its ready
 // label, or its queue entry for an issue the owner's queue started (queued). At needsHuman never (since: when its worker started) the
 // issue stays open without needs-human and leaves the owner's queue, so no worker starts it again on its own: the comment says why,
-// once after since. next: what the owner can do, where a plain retry ends the same.
-export function toOwner(repo: string, n: number, why: string | null, ready: string, queued: boolean, detail: Question | string | null, atNever?: { self: string | null; since: string }, next?: string) {
-  if (!unfinished(repo, n)) return;
+// once after since. next: what the owner can do, where a plain retry ends the same. True once the owner has it.
+export function toOwner(repo: string, n: number, why: string | null, ready: string, queued: boolean, detail: Question | string | null, atNever?: { self: string | null; since: string }, next?: string): boolean {
+  if (!unfinished(repo, n)) return false;
   const quoted = detail ? `\n\n${typeof detail === 'string' ? quote(detail) : formatQuestion(detail)}` : '';
   if (atNever) {
     // Out of the queue first: a failed write throws before the comment, so the next poll tries both again.
     if (queued) edited(QUEUE, () => writeJson(QUEUE, readJson<string[]>(QUEUE, []).filter((e) => { const q = entryOf(e); return !(q && sameRepo(q.tracker, repo) && q.n === n); })));
     const posts = trackerOf(repo).comments(repo, n, false);
-    const said = posts.some((p) => (atNever.self === null || p.author?.toLowerCase() === atNever.self.toLowerCase()) && byAgent(p.body ?? '') && p.body?.startsWith(TOOK) && Date.parse(p.at) >= Date.parse(atNever.since));
+    const said = posts.some((p) => (atNever.self === null || p.author?.toLowerCase() === atNever.self.toLowerCase()) && byAgent(p.body ?? '') && currentWords(p.body ?? '').startsWith(TOOK) && Date.parse(p.at) >= Date.parse(atNever.since));
     const retry = queued ? 'queue it again with `cedarloom queue add`' : `add \`${ready}\` again`;
-    if (!said && why !== null) defaulted({ repo, n, kind: 'issue open', ask: 'never', reason: why }, () => trackerOf(repo).comment(repo, n, agentPost(`${TOOK} leaving the issue open instead of asking: ${why}. No worker starts it again on its own: to retry, ${retry}; to take it yourself, add \`${labelsOf(repo).needsHuman}\`.${quoted}`)));
-    return;
+    if (!said && why !== null) defaulted({ repo, n, issue: true, kind: 'issue open', ask: 'never', reason: why }, () => trackerOf(repo).comment(repo, n, agentPost(`${TOOK} leaving the issue open: ${why}. No worker starts it again on its own: to retry, ${retry}; to take it yourself, add \`${labelsOf(repo).needsHuman}\`.${quoted}`)));
+    return false;
   }
   const retry = queued ? ': it stays queued' : ` and add \`${ready}\` again`;
   if (why !== null) trackerOf(repo).comment(repo, n, agentPost(`${why}, so it waits for you. ${next ?? `To retry, remove \`${labelsOf(repo).needsHuman}\`${retry}.`}${quoted}`));
   label(repo, n, 'issue');
+  return true;
 }
 // The outside tracker's issue of a flow run whose pull request (url) merged: no closing reference of the repository reaches
 // it, so the watcher closes it as completed with the link, then drops cl:session, which holds its queue entry until then. A failed call
@@ -137,7 +152,7 @@ export function closeOutside(tracker: string, issue: number, url: string) {
   if (trackerOf(tracker).view(tracker, issue).state === 'OPEN') trackerOf(tracker).close(tracker, issue, { reason: 'completed', comment: agentPost(`Its CedarLoom worker's pull request merged: ${url}`) });
   dropLabel(tracker, issue, 'issue', labelsOf(tracker).session);
 }
-// Where the closes row reaches never (no class asks), the issue of a flow run whose step's worker reports every done check passing at sha (a full commit id) closes as completed,
+// Where the closes row does not ask at critical, the issue of a flow run whose step's worker reports every done check passing at sha (a full commit id) closes as completed,
 // with the commit in its close comment, when sha is on the default branch, the issue is unfinished, not queued by the owner and its
 // text trusted (issue-trust.mts). The
 // close's log line, or null, and nothing changed, where the issue goes to the owner. No done check runs here: a reopen undoes it.
@@ -145,7 +160,7 @@ export function closeOutside(tracker: string, issue: number, url: string) {
 export function closeDone(job: Pick<Job, 'repo' | 'issue' | 'queued'> & { ready: string }, sha: string, appBot: string | null | undefined): string | null | undefined {
   if (job.issue === undefined || job.queued) return null;
   const found = repoConfig(job.repo);
-  if (!found || levelFor(found.cfg.answers, 'closes') !== 'never' || !unfinished(job.repo, job.issue)) return null;
+  if (!found || answerAt(found.cfg.answers, 'closes', 'critical') === 'ask' || !unfinished(job.repo, job.issue)) return null;
   const item = trackerOf(job.repo).read(job.repo, job.issue, true);
   const trust = issueTrust({ repo: job.repo, home: job.repo, cfg: found.cfg, appBot, writes: writers((login) => repositoryOf(job.repo).permission(job.repo, login)) });
   if (!trust.counts(item)) return trust.waits(item) ? undefined : null;
@@ -157,8 +172,8 @@ export function closeDone(job: Pick<Job, 'repo' | 'issue' | 'queued'> & { ready:
   dropLabel(job.repo, job.issue, 'issue', job.ready);
   // gh prints no link for a close's comment: the issue's stands for it.
   const n = job.issue;
-  defaulted({ repo: job.repo, n, kind: 'close', ask: 'never', reason: `its worker reports every done check passing on ${found.base} at ${sha.slice(0, 7)}` }, (allow) => {
-    trackerOf(job.repo).close(job.repo, n, allow ? { reason: 'completed' } : { reason: 'completed', comment: agentPost(`${TOOK} closing the issue instead of asking: its CedarLoom worker reports that every done check already passes on \`${found.base}\` at ${sha}, so it built nothing. If one does not, reopen the issue.`) });
+  defaulted({ repo: job.repo, n, issue: true, kind: 'close', ask: 'never', reason: `its worker reports every done check passing on ${found.base} at ${sha.slice(0, 7)}` }, (allow) => {
+    trackerOf(job.repo).close(job.repo, n, allow ? { reason: 'completed' } : { reason: 'completed', comment: agentPost(`${TOOK} closing the issue: its CedarLoom worker reports that every done check already passes on \`${found.base}\` at ${sha}, so it built nothing. If one does not, reopen the issue.`) });
     return item.url;
   });
   return `closed as completed at ${sha.slice(0, 7)} by actions.closes`;
@@ -170,19 +185,20 @@ export const RETRY_BRANCH = 'which continues the branch';
 // Whether a comment by author with body is the watcher's (self) retry comment.
 export const retryPost = (author: string | null | undefined, body: string | null, self: string) => self !== '' && author?.toLowerCase() === self.toLowerCase() && byAgent(body) && body?.startsWith(RETRY) === true;
 // The issue of a flow run whose worker failed outside its work (why) gets one retry in place of the owner, as needsHuman ask allows: the
-// issue loses cl:session and gets its ready label again (a queued one stays queued), so the next worker continues the branch this one
-// pushed, or starts afresh where it pushed nothing. False, and nothing changed, when the issue is not unfinished or has the watcher's
+// issue loses cl:session and gets its ready label again (a queued one stays queued), so the next worker continues the branch, to
+// which push puts this one's commits first (pushForRetry), or starts afresh where there are none. False, and nothing changed, when the issue is not unfinished or has the watcher's
 // (self) retry comment already, or is an outside tracker's, whose comments the watcher cannot tell as its own: the failure goes to the
 // owner. The labels go first and the comment last, so a failed call retries whole next poll.
-export function retryOnce(job: Pick<Job, 'repo' | 'branch' | 'issue' | 'tracker' | 'queued'> & { ready: string; risk?: Risk }, why: string, ask: Exclude<NeedsHuman, 'always'>, self: string): boolean {
+export function retryOnce(job: Pick<Job, 'repo' | 'branch' | 'issue' | 'tracker' | 'queued'> & { ready: string; risk?: Risk }, why: string, ask: Exclude<NeedsHuman, 'always'>, self: string, push: () => void): boolean {
   if (job.tracker !== undefined || job.issue === undefined || !unfinished(job.repo, job.issue)) return false;
   const posts = trackerOf(job.repo).comments(job.repo, job.issue, false);
   if (posts.some((p) => retryPost(p.author, p.body, self))) return false;
+  push();
   dropLabel(job.repo, job.issue, 'issue', labelsOf(job.repo).session);
   if (!job.queued) addLabel(job.repo, job.issue, 'issue', job.ready);
   const n = job.issue;
   // Posted at allow too: the comment is how the watcher tells the retry was taken once (retryPost).
-  defaulted({ repo: job.repo, n, kind: 'retry', ask, reason: `its worker ${why} without a pull request`, ...(job.risk ? { risk: job.risk } : {}) }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`needsHuman\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue ${ask === 'never' ? 'stays open with no worker on it' : 'waits for you'}. To stop the retry, add \`${labelsOf(job.repo).needsHuman}\`.`)));
+  defaulted({ repo: job.repo, n, issue: true, kind: 'retry', ask, reason: `its worker ${why} without a pull request`, ...(job.risk ? { risk: job.risk } : {}) }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`needsHuman\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue ${ask === 'never' ? 'stays open with no worker on it' : 'waits for you'}. To stop the retry, add \`${labelsOf(job.repo).needsHuman}\`.`)));
   return true;
 }
 export const waitsOn = (job: Pick<Job, 'waited'>, cause: WaitCause) => job.waited?.some((w) => w.cause === cause && w.to === undefined) ?? false;
@@ -203,20 +219,12 @@ export function setAside(job: Job, jobs: Job[], hours: number) {
   writeJobs(jobs);
   log(`${at}: worker ${job.job} set aside after ${hours} hours of waits (caps.waits); its worktree and branch stay, its slots are free`);
 }
-// Whether job is out of time at now: its active time (activeOf) reached its hours (hoursOf). A worker and a job that ended have no hours.
-export function late(job: Pick<Job, 'schedule' | 'handled' | 'stopped' | 'outOfTime' | 'ended' | 'started' | 'begun' | 'waited'>, now: number, scheduleHours: number): boolean {
-  if (job.handled || job.stopped) return false;
-  if (job.outOfTime) return true;
-  const hours = hoursOf(job, scheduleHours);
-  if (job.ended || hours === null) return false;
-  return activeOf(job, now) >= hours * HOUR;
-}
-// Whether worker job stalled at now, on any agent: it has stall minutes and a worktree, is no scheduled run, and runs (not stopped,
+// Whether worker job stalled at now, on any agent: it has stall minutes and a worktree, and runs (not stopped,
 // out of time, ended or waiting for an answer), and its progress read now (progressed) leaves its stall minutes of active time since
 // its last progress, else since its run's start (quietOf). A git read that fails is logged once per job.
 const unreadGit = new Set<string>();
 export function stalled(job: Job, now: number): boolean {
-  if (job.stall === undefined || !job.worktree || job.schedule !== undefined || job.handled || job.stopped || job.outOfTime || job.ended || waitsOn(job, 'owner')) return false;
+  if (job.stall === undefined || !job.worktree || job.handled || job.stopped || job.outOfTime || job.ended || waitsOn(job, 'owner')) return false;
   progressed(job, progressOf(job.worktree, (e) => {
     if (!unreadGit.has(job.job)) log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: progress read without git, its files' change times alone: ${message(e)}`, 'warn');
     unreadGit.add(job.job);
@@ -363,7 +371,7 @@ export function continueLimited(poll: Poll) {
       }
       // A set-aside conflict follow-up held its repository's turn no more: it waits for a conflict follow-up that runs there.
       if (job.waitedOut && job.conflict && poll.merging.has(job.repo.toLowerCase())) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: a conflict follow-up runs in ${job.repo}`); continue; }
-      // A continued worker keeps off every model server, as every role but a routine start does.
+      // A continued worker keeps off every model server, as every role but a low or medium start does.
       const room = admitted(poll, { ...role, noModelServer: true });
       if (!room.fits || !room.candidate) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: ${room.line}`); continue; }
       if (syncCancelled(job)) continue;
@@ -378,7 +386,7 @@ export function continueLimited(poll: Poll) {
       const now = Date.now();
       const next: Job = { ...job, job: out.job, first: job.first ?? job.job, sandbox: (job.sandbox ?? 'none') === 'none' ? 'none' : sandboxOf(job.sessionProvider, poll.cfg.sandbox), agent: c.agent, model: c.model, begun: new Date(now).toISOString(), waited: (job.waited ?? []).map((w) => ({ ...w })), version: VERSION };
       endWaits(next, now);
-      for (const k of ['limited', 'waitedOut', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used', 'session', 'account', 'stage', 'outOfTime', 'unended', 'capped', 'hours', 'stalled', 'roundGate', 'pauseSpent'] as const) delete next[k];
+      for (const k of ['limited', 'waitedOut', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used', 'session', 'account', 'stage', 'outOfTime', 'unended', 'capped', 'stalled', 'roundGate', 'pauseSpent'] as const) delete next[k];
       if (c.effort !== undefined) next.effort = c.effort;
       if (picked) next.account = picked.id;
       if (typeof out.worktree === 'string' && out.worktree) next.worktree = out.worktree;
@@ -504,7 +512,8 @@ export function uncapped(memory: Memory, jobs: Job[], caps: Caps) {
       const { needsHuman } = labelsOf(job.repo);
       if (capStopped(texts(job.repo, job.pr), memory.self, { labelled: last('labeled', needsHuman), unlabelled: last('unlabeled', needsHuman) }, job.started)) {
         unlabel(job.repo, job.pr, 'pull request');
-        log(`${job.repo}#${job.pr}: ${needsHuman} of its cap stop removed for ${uncap}`);
+        // Noted, as this key holds the pull request's own line: the poll then writes that line again, also where its text stayed the same.
+        note(memory, `${job.repo}#${job.pr}`, `${needsHuman} of its cap stop removed for ${uncap}`);
       }
     } catch (e) { note(memory, at, `not applied: ${message(e)}`, 'warn'); }
   }

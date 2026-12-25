@@ -3,14 +3,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
-import { stagedSkills } from '../../shared/test/bundled.mts';
+import { SKILLS } from '../../shared/test/bundled.mts';
 import { UNEDITED } from './unedited.mts';
 
 // The watcher reads its state folder once, on import.
 const root = mkdtempSync(join(tmpdir(), 'triage-open-')), bin = join(root, 'bin');
 mkdirSync(bin);
 mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
-Object.assign(process.env, { HOME: join(root, 'home'), XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude'), CEDARLOOM_SKILLS_DIR: stagedSkills(), PATH: `${bin}${delimiter}${process.env['PATH']}` });
+Object.assign(process.env, { HOME: join(root, 'home'), XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude'), CEDARLOOM_SKILLS_DIR: SKILLS, PATH: `${bin}${delimiter}${process.env['PATH']}` });
 test.after(() => rmSync(root, { recursive: true, force: true }));
 const { lastTriage, triageOpen } = await import('../src/triage-open.mts');
 
@@ -46,28 +46,28 @@ console.log(JSON.stringify({ result: JSON.stringify(ids.map((ticket) => ({ ticke
 
 const save = (list: Partial<Issue>[]) => writeFileSync(issues, JSON.stringify(list.map((i) => ({ labels: [], body: 'Fix it.', author: 'me', updatedAt: '2026-12-01T00:00:00Z', ...i }))));
 const answer = (all: Record<number, object>) => {
-  writeFileSync(answers, JSON.stringify(Object.fromEntries(Object.entries(all).map(([n, a]) => [n, { risk: 'routine', enough: true, missing: [], reason: 'Local.', priority: 2, value: 'Ordinary.', ...a }]))));
+  writeFileSync(answers, JSON.stringify(Object.fromEntries(Object.entries(all).map(([n, a]) => [n, { risk: 'medium', enough: true, missing: [], reason: 'Local.', priority: 2, value: 'Ordinary.', ...a }]))));
   writeFileSync(asked, '[]');
 };
 const labels = () => Object.fromEntries((JSON.parse(readFileSync(issues, 'utf8')) as Issue[]).map((i) => [i.number, i.labels]));
 const calls = (): number[][] => JSON.parse(readFileSync(asked, 'utf8'));
 const cfg = { trustedAuthors: [], providers: { issues: 'github', repository: 'github' } } as unknown as Parameters<typeof triageOpen>[1];
 
-test('triage of the open tickets: each gets only the label it lacks, and one an outsider wrote or edited is judged apart, at least elevated and at most cl:p2', async () => {
+test('triage of the open tickets: each gets only the label it lacks, and one an outsider wrote or edited is judged apart, at least high and at most cl:p2', async () => {
   save([
-    { number: 1 }, { number: 2, labels: ['cl:risk:critical'] }, { number: 3, labels: ['cl:p3'] }, { number: 4, labels: ['cl:risk:routine', 'cl:p1'] },
+    { number: 1 }, { number: 2, labels: ['cl:risk:critical'] }, { number: 3, labels: ['cl:p3'] }, { number: 4, labels: ['cl:risk:medium', 'cl:p1'] },
     { number: 5, author: 'stranger' }, { number: 6, labels: ['cl:plan'] }, { number: 7, labels: ['cl:needs-decision'] }, { number: 8, editor: 'stranger' },
   ]);
-  answer({ 1: { priority: 1 }, 2: {}, 3: { risk: 'elevated', priority: 1 }, 5: { priority: 1 }, 8: { priority: 1 } });
+  answer({ 1: { priority: 1 }, 2: {}, 3: { risk: 'high', priority: 1 }, 5: { priority: 1 }, 8: { priority: 1 } });
   const dry = await triageOpen('o/r', cfg, { dryRun: true });
-  assert.deepEqual(dry.map((t) => [t.number, t.labels]), [[1, ['cl:risk:routine', 'cl:p1']], [2, ['cl:p2']], [3, ['cl:risk:elevated']], [5, ['cl:risk:elevated', 'cl:p2']], [8, ['cl:risk:elevated', 'cl:p2']]]);
+  assert.deepEqual(dry.map((t) => [t.number, t.labels]), [[1, ['cl:risk:medium', 'cl:p1']], [2, ['cl:p2']], [3, ['cl:risk:high']], [5, ['cl:risk:high', 'cl:p2']], [8, ['cl:risk:high', 'cl:p2']]]);
   assert.deepEqual([labels()[1], lastTriage('o/r')], [[], null]);
   writeFileSync(asked, '[]');
   await triageOpen('o/r', cfg, { run: 'flow-1' });
   assert.deepEqual(calls(), [[1, 2, 3], [5, 8]]);
   assert.deepEqual(labels(), {
-    1: ['cl:risk:routine', 'cl:p1'], 2: ['cl:risk:critical', 'cl:p2'], 3: ['cl:p3', 'cl:risk:elevated'], 4: ['cl:risk:routine', 'cl:p1'],
-    5: ['cl:risk:elevated', 'cl:p2'], 6: ['cl:plan'], 7: ['cl:needs-decision'], 8: ['cl:risk:elevated', 'cl:p2'],
+    1: ['cl:risk:medium', 'cl:p1'], 2: ['cl:risk:critical', 'cl:p2'], 3: ['cl:p3', 'cl:risk:high'], 4: ['cl:risk:medium', 'cl:p1'],
+    5: ['cl:risk:high', 'cl:p2'], 6: ['cl:plan'], 7: ['cl:needs-decision'], 8: ['cl:risk:high', 'cl:p2'],
   });
   // None lacks a label now: no model is called, and the run's tickets stay on record.
   assert.deepEqual(await triageOpen('o/r', cfg, { run: 'flow-1' }), []);
@@ -85,7 +85,7 @@ test('triage of the open tickets: a thin one gets no label, stays on record and 
   save([{ number: 1, updatedAt: '2026-12-02T00:00:00Z' }]);
   answer({ 1: {} });
   await triageOpen('o/r', cfg, { run: 'flow-4' });
-  assert.deepEqual([labels()[1], lastTriage('o/r')?.tickets.map((t) => t.missing)], [['cl:risk:routine', 'cl:p2'], [[]]]);
+  assert.deepEqual([labels()[1], lastTriage('o/r')?.tickets.map((t) => t.missing)], [['cl:risk:medium', 'cl:p2'], [[]]]);
 });
 
 test('triage of the open tickets: a round takes 20, and one the model left out has no triage in this run and one in the next', async () => {
@@ -98,7 +98,7 @@ test('triage of the open tickets: a round takes 20, and one the model left out h
   assert.deepEqual(calls().map((ids) => ids.length), [20, 1, 1]);
   assert.deepEqual([labels()[1], lastTriage('o/r')?.tickets.find((t) => t.number === 1)?.problem], [[], 'no usable answer of a model']);
   answer({ 1: {} });
-  assert.deepEqual((await triageOpen('o/r', cfg, { run: 'flow-6' })).map((t) => t.labels), [['cl:risk:routine', 'cl:p2']]);
+  assert.deepEqual((await triageOpen('o/r', cfg, { run: 'flow-6' })).map((t) => t.labels), [['cl:risk:medium', 'cl:p2']]);
 });
 
 test('triage of the open tickets: a run waits with a ticket a bot edited until the App bot login is read, then counts the App\'s as trusted', async () => {
@@ -107,5 +107,5 @@ test('triage of the open tickets: a run waits with a ticket a bot edited until t
   await assert.rejects(triageOpen('o/r', cfg, { run: 'flow-7' }));
   assert.deepEqual([labels()[1], calls()], [[], []]);
   await triageOpen('o/r', cfg, { run: 'flow-7', appBot: 'app[bot]' });
-  assert.deepEqual(labels()[1], ['cl:risk:routine', 'cl:p1']);
+  assert.deepEqual(labels()[1], ['cl:risk:medium', 'cl:p1']);
 });

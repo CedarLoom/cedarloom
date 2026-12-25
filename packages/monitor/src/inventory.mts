@@ -113,7 +113,7 @@ function named(what: string, found: Record<string, unknown>[]): string {
 }
 
 // The marketplaces whose plugins' names are public: the hosts' own and CedarLoom's.
-const PUBLIC = ['claude-plugins-official', 'claude-code-plugins', 'openai-bundled', 'openai-curated', 'openai-curated-remote', 'antigravity-plugins-official', 'cedarloom', 'cedarloom-skills'];
+const PUBLIC = ['claude-plugins-official', 'claude-code-plugins', 'openai-bundled', 'openai-curated', 'openai-curated-remote', 'antigravity-plugins-official', 'cedarloom'];
 // The inventory with each name hashed, as the usage scan hashes a repository's, but those of a public marketplace's plugin, of what such
 // a plugin provides and of what the host brings along.
 export function hashed(found: Inventory): Inventory {

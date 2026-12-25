@@ -8,11 +8,8 @@ import type { Refusal } from './finding.ts';
 /** The agents cedarloom's config schema names. */
 export const KnownAgent = z.enum(AGENTS);
 
-/** The effort levels, the least first. */
-export const Effort = z.enum(EFFORT_ORDER);
-
-/** The effort levels the Agents editor offers beside empty (not set). */
-export const EFFORT_LEVELS = Effort.options;
+/** The effort levels to pick beside empty (not set), the least first. */
+export const EFFORT_LEVELS = EFFORT_ORDER;
 
 /** The grades a model role may name, the weakest first. */
 export const ModelGrade = z.enum(['fast', 'standard', 'frontier']);
@@ -45,7 +42,8 @@ const ShowRole = z.object({
   layer: ConfigLayer,
 });
 const ShowReviewer = z.union([ShowRole, z.object({ command: z.string(), layer: ConfigLayer })]);
-const perRisk = <T extends z.ZodType>(entry: T) => z.object({ routine: entry, elevated: entry, critical: entry });
+const perRisk = <T extends z.ZodType>(entry: T) =>
+  z.object({ low: entry, medium: entry, high: entry, critical: entry });
 const ShowRow = z.object({ model: z.string(), effort: z.string().optional() });
 // An opencode grade lists several open-weight models.
 const ShowGrade = z.union([ShowRow, z.array(ShowRow)]);
@@ -53,8 +51,18 @@ const ShowGrade = z.union([ShowRow, z.array(ShowRow)]);
 /** `cedarloom config show --json`: model roles with layers, grades and repo. */
 export const ConfigShow = z.object({
   repo: z.string().nullable(),
-  // error: why the rules hook does not add the layer.
-  instructions: z.array(z.object({ name: z.string(), file: z.string(), error: z.string().optional() })),
+  // bytes: the file's size; room: the bytes it leaves of instructionLimit, neither for a file that cannot be read. error: why the
+  // rules hook does not add the layer.
+  instructions: z.array(
+    z.object({
+      name: z.string(),
+      file: z.string(),
+      bytes: z.number().optional(),
+      room: z.number().optional(),
+      error: z.string().optional(),
+    }),
+  ),
+  instructionLimit: z.number(),
   agents: z.array(z.string()),
   grades: z.record(z.string(), z.record(z.string(), ShowGrade)),
   models: z.object({
@@ -181,8 +189,9 @@ const single = (role: RoleInEffect['role'], entry: z.infer<typeof ShowRole>): Ro
 const inEffectOf = (models: ConfigShow['models']): RoleInEffect[] => {
   const { build, review, verify } = models.levels;
   const listed = (levels: typeof build) => ({
-    routine: [levels.routine],
-    elevated: [levels.elevated],
+    low: [levels.low],
+    medium: [levels.medium],
+    high: [levels.high],
     critical: [levels.critical],
   });
   return [

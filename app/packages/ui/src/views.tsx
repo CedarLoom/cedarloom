@@ -12,7 +12,9 @@ import { Failed } from './load.tsx';
 import { text } from './message.ts';
 import { isPluginsTab, type PluginsTab } from './plugins-tab.ts';
 import {
+  benchRunSearch,
   benchSearch,
+  benchTrySearch,
   type ChoicesSearch,
   choicesSearch,
   costSearch,
@@ -34,7 +36,9 @@ import { type Session, useWatched, root } from './shell.tsx';
 // Each view's module loads as its own chunk the first time its route matches.
 const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/' }).lazy(() =>
-    import('./home.tsx').then(({ Home }) => createLazyRoute('/')({ component: () => <Home client={useClient()} /> })),
+    import('./home.tsx').then(({ Home }) =>
+      createLazyRoute('/')({ component: () => <Home client={useClient()} watched={useWatched()} /> }),
+    ),
   ),
   createRoute({ getParentRoute: () => root, path: '/accounts' }).lazy(() =>
     import('./accounts.tsx').then(({ Accounts }) =>
@@ -128,8 +132,8 @@ const routeTree = root.addChildren([
     import('./settings.tsx').then(({ Settings }) => {
       const route = createLazyRoute('/settings')({
         component: () => {
-          const { tab, key } = route.useSearch();
-          return <Settings client={useClient()} tab={tab} field={key} />;
+          const { tab, key, ...guards } = route.useSearch();
+          return <Settings client={useClient()} tab={tab} field={key} guards={guards} />;
         },
       });
       return route;
@@ -247,9 +251,41 @@ const routeTree = root.addChildren([
     }),
   ),
   createRoute({ getParentRoute: () => root, path: '/bench', validateSearch: benchSearch }).lazy(() =>
-    import('./bench.tsx').then(({ Bench }) =>
-      createLazyRoute('/bench')({ component: () => <Bench client={useClient()} watched={useWatched()} /> }),
+    import('./bench.tsx').then(({ Bench }) => {
+      const route = createLazyRoute('/bench')({
+        component: () => <Bench client={useClient()} picked={route.useSearch().with} />,
+      });
+      return route;
+    }),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/bench/start' }).lazy(() =>
+    import('./bench-start.tsx').then(({ BenchStart }) =>
+      createLazyRoute('/bench/start')({
+        component: () => <BenchStart client={useClient()} watched={useWatched()} />,
+      }),
     ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/bench/$run', validateSearch: benchRunSearch }).lazy(() =>
+    import('./bench-show.tsx').then(({ BenchRunPage }) => {
+      const route = createLazyRoute('/bench/$run')({
+        component: () => {
+          const { run } = route.useParams();
+          return <BenchRunPage key={run} client={useClient()} run={run} />;
+        },
+      });
+      return route;
+    }),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/bench/$run/$try', validateSearch: benchTrySearch }).lazy(() =>
+    import('./bench-try.tsx').then(({ BenchTryPage }) => {
+      const route = createLazyRoute('/bench/$run/$try')({
+        component: () => {
+          const { run, try: number } = route.useParams();
+          return <BenchTryPage key={`${run}/${number}`} client={useClient()} run={run} number={number} />;
+        },
+      });
+      return route;
+    }),
   ),
 ]);
 

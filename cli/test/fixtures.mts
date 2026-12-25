@@ -1,12 +1,12 @@
 // The CLI tests' fixtures: a home with this repository's plugin installed, a faked repository and issue provider, and a faked latest release.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Usage } from '../src/arguments.mts';
 import { parse } from '../src/commands.mts';
-import { copyPlugin, stagedSkills } from '../../packages/shared/test/bundled.mts';
+import { copyPlugin, SKILLS } from '../../packages/shared/test/bundled.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 
 export const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
@@ -24,7 +24,7 @@ export function setup(user: string) {
   const file = join(home, 'config', 'cedarloom', 'cedarloom.json');
   mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(file, user);
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data'), CODEX_HOME: join(home, 'codex'), CEDARLOOM_SKILLS_DIR: stagedSkills(), ...released(home, 'v0.0.0') };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data'), CODEX_HOME: join(home, 'codex'), CEDARLOOM_SKILLS_DIR: SKILLS, ...released(home, 'v0.0.0') };
   delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
   const run = (extra: NodeJS.ProcessEnv) => (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { env: { ...env, ...extra }, encoding: 'utf8', maxBuffer: 2 ** 30 });
   return { home, file, env, cli: Object.assign(run({}), { env: run }) };
@@ -132,6 +132,14 @@ export type HostData = {
   owned?: ByRepo<object[]>; permission?: ByRepo<string>; created?: string; questions?: ByRepo<object>; loggedOut?: boolean; unread?: string[]; offline?: boolean;
 };
 
+// Has the host-rules.mts of fakeHost's plugin answer with answers, by repository; one without an answer gets none.
+export function fakeHostRules(home: string, answers: Record<string, object>) {
+  const watcher = join(home, 'host', 'packages', 'watcher'), own = realpathSync(watcher);
+  rmSync(watcher);
+  mkdirSync(join(watcher, 'src'), { recursive: true });
+  for (const entry of readdirSync(join(own, 'src'))) if (entry !== 'host-rules.mts') symlinkSync(join(own, 'src', entry), join(watcher, 'src', entry));
+  writeFileSync(join(watcher, 'src', 'host-rules.mts'), `const answers = ${JSON.stringify(answers)};\nfor (const repo of process.argv.slice(2)) if (answers[repo]) console.log(JSON.stringify({ repo, ...answers[repo] }));\n`);
+}
 // A fakeHost answer from data: the open pull requests by repository (open), with a later state by owner/repo#n (state); each run's
 // head repository (heads); a default branch's file by repo/path (files); the issues a pull request closes (closing) and those an issue
 // blocks (blocking) by owner/repo#n; the open issues of a repository by label (issues) and an issue read alone by owner/repo#n (items);

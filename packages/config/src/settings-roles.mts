@@ -6,7 +6,7 @@ import { AGENTS, type Agent, DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/regis
 import { type Risk, RISKS, SIZES } from '@cedarloom/shared/ranks';
 import { MODEL_ROLES, type ModelFloor, MONITOR_ROLES } from './flow.mts';
 import { onlyInLowerLevel, sameModel } from './model-pick.mts';
-import { COMMAND, type Effect, entries, fields, inCode, isObject, type Layer, type Layers, pattern, Refused, type Schema, unknownKeys } from './values.mts';
+import { COMMAND, type Effect, entries, fields, inCode, isObject, type Layer, type Layers, named, pattern, Refused, type Schema, unknownKeys } from './values.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
@@ -152,8 +152,7 @@ function singleCandidateErrors(value: unknown, path: string, inProject: boolean,
   return modelOnAgent(agent as Agent, value, path, false, ignored);
 }
 
-// The errors of a per-risk-level map or flat value at path: when value is an object, each key must be a risk class (routine,
-// elevated, critical), at least one present, and each entry passes checkEntry. A bare candidate object ({ agent, model }) falls
+// The errors of a per-risk-level map or flat value at path: when value is an object, each key must be a risk class (RISKS), at least one present, and each entry passes checkEntry. A bare candidate object ({ agent, model }) falls
 // through to checkEntry so the error names the expected grade or list form.
 function riskRoleErrors(value: unknown, path: string, ignored: string[] | undefined, checkEntry: (entry: unknown, at: string) => string[]): string[] {
   if (!isObject(value) || isSpec(value)) return checkEntry(value, path);
@@ -339,8 +338,8 @@ export function resolveRoles({ found, user }: Layers, files: Partial<Record<Laye
   const buildFloors: Partial<Record<Risk, Floor>> = {};
   const verifyLevels: Partial<Record<Risk, Role>> = {};
   const verifyFloors: Partial<Record<Risk, Floor>> = {};
-  const reviewLevels: Record<Risk, Reviewer[]> = { routine: [], elevated: [], critical: [] };
-  const reviewDefaults: Record<Risk, Candidate[]> = { routine: [], elevated: [], critical: [] };
+  const reviewLevels: Record<Risk, Reviewer[]> = { low: [], medium: [], high: [], critical: [] };
+  const reviewDefaults: Record<Risk, Candidate[]> = { low: [], medium: [], high: [], critical: [] };
   let fableFallback: 'wait' | Candidate = 'wait';
   let fableFallbackAt: { path: string; at: string; layer: Layer } | null = null;
   const claudeOf = (list: Reviewer[]) => list.flatMap((r) => ('candidates' in r ? r.candidates.filter((c) => ranked(c.agent)).map((c) => ({ c, layer: r.layer })) : []));
@@ -483,6 +482,10 @@ export function resolveRoles({ found, user }: Layers, files: Partial<Record<Laye
   return { settings: { agents, grades, models: { ...models, review: reviewLevels.critical } as RoleSettings['models'], verifier: candidate(verifier) }, errors: keptStricter, emptied };
 }
 
+const MONITOR_TITLES: Record<(typeof MONITOR_ROLES)[number], string> = { judge: 'Model that grades jobs', improve: 'Model for Kaizen', analyze: 'Model for weekly analysis', triage: 'Model that sorts issues' };
+const AGENT_TITLES: Record<Agent, string> = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode', copilot: 'Copilot CLI' };
+const GRADE_TITLES: Record<Grade, string> = { fast: 'Fast grade', standard: 'Standard grade', frontier: 'Frontier grade' };
+
 // shipped: models.json's value of each role. A role a project config takes has its default in cedarloom.schema.json.
 export function roleForms(d: RoleSettings, shipped: Record<string, unknown>): Record<string, Schema> {
   const effortName: Schema = { enum: [...EFFORTS] };
@@ -490,23 +493,23 @@ export function roleForms(d: RoleSettings, shipped: Record<string, unknown>): Re
   const candidate = (extra: Record<string, Schema> = {}): Schema => ({ type: 'object', required: ['agent', 'model'], properties: { agent: { enum: [...AGENTS] }, model: { type: 'string' }, effort: { type: 'string' }, ...extra } });
   const candidates = (extra?: Record<string, Schema>): Schema => ({ type: 'array', minItems: 1, items: candidate(extra) });
   const role: Schema = { anyOf: [grade, candidates()] };
-  const riskMap = (entry: Schema): Schema => fields(Object.fromEntries(RISKS.map((r) => [r, entry])), 'One entry per risk level (routine, elevated, critical).');
+  const riskMap = (entry: Schema): Schema => fields(Object.fromEntries(RISKS.map((r) => [r, entry])), `One entry per risk level (${RISKS.join(', ')}).`);
   const buildEntry: Schema = { anyOf: [grade, candidates({ size: { enum: [...BENCH_SIZES] }, bench: { type: 'string' } })] };
   const reviewEntry: Schema = { anyOf: [grade, { type: 'array', minItems: 1, items: { anyOf: [grade, candidates(), fields({ command: pattern(COMMAND, 'A command line that reads the brief on stdin.') }, 'A command reviewer.')] } }] };
   return {
-    models: inCode('modelErrors holds each model and effort to its agent and names the grade, list or class it reads', fields({
-      build: { anyOf: [buildEntry, riskMap(buildEntry)] },
-      review: { anyOf: [reviewEntry, riskMap(reviewEntry)] },
-      verify: { anyOf: [role, riskMap(role)] },
-      fableFallback: { anyOf: [{ const: 'wait' }, candidate()], default: 'wait', description: 'What runs when every account\'s Fable bucket is full: "wait" (default) or a candidate of the same risk level.' },
-      light: role,
-      ...Object.fromEntries(MONITOR_ROLES.map((r) => [r, { ...role, default: shipped[r] }])),
-    }, 'The model of each role: a grade, candidates { agent, model, effort }, or a per-risk-level map for build, review and verify; a reviewer may also be a command. The loader checks each model and effort for its agent.')),
-    agents: inCode('each agent needs its grades row, and the validators take no contains', { type: 'array', items: { enum: [...AGENTS] }, uniqueItems: true, contains: { const: DEFAULT_AGENT }, default: d.agents, description: 'The agents a graded role runs on, claude among them; each needs a grades row.' }),
-    grades: inCode('as models', fields(Object.fromEntries(AGENTS.map((agent) => [agent, HOSTS[agent].grade === 'openModels'
-      ? fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'array', minItems: 1, items: { type: 'object', required: ['model'], additionalProperties: false, properties: { model: { type: 'string', pattern: OPEN_MODEL.source } } } }])), 'The open models of each grade, each by its Hugging Face repo id, first one first; each runs on the first model provider that takes it.')
+    models: named('Models by role', inCode('modelErrors holds each model and effort to its agent and names the grade, list or class it reads', fields({
+      build: named('Models that build', { anyOf: [buildEntry, riskMap(buildEntry)] }),
+      review: named('Models that review', { anyOf: [reviewEntry, riskMap(reviewEntry)] }),
+      verify: named('Models that verify', { anyOf: [role, riskMap(role)] }),
+      fableFallback: named('When Fable is full', { anyOf: [{ const: 'wait' }, candidate()], default: 'wait', description: 'What runs when every account\'s Fable bucket is full: "wait" (default) or a candidate of the same risk level.' }),
+      light: named('Model for light tasks', role),
+      ...Object.fromEntries(MONITOR_ROLES.map((r) => [r, named(MONITOR_TITLES[r], { ...role, default: shipped[r] })])),
+    }, 'The model of each role: a grade, candidates { agent, model, effort }, or a per-risk-level map for build, review and verify; a reviewer may also be a command. The loader checks each model and effort for its agent.'))),
+    agents: named('Agents for graded roles', inCode('each agent needs its grades row, and the validators take no contains', { type: 'array', items: { enum: [...AGENTS] }, uniqueItems: true, contains: { const: DEFAULT_AGENT }, default: d.agents, description: 'The agents a graded role runs on, claude among them; each needs a grades row.' })),
+    grades: named('Models behind each grade', inCode('as models', fields(Object.fromEntries(AGENTS.map((agent) => [agent, named(`${AGENT_TITLES[agent]} models`, HOSTS[agent].grade === 'openModels'
+      ? fields(Object.fromEntries(GRADES.map((g) => [g, named(GRADE_TITLES[g], { type: 'array', minItems: 1, items: { type: 'object', required: ['model'], additionalProperties: false, properties: { model: { type: 'string', pattern: OPEN_MODEL.source } } } })])), 'The open models of each grade, each by its Hugging Face repo id, first one first; each runs on the first model provider that takes it.')
       : HOSTS[agent].grade === 'models'
-        ? fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'array', minItems: 1, items: { type: 'object', required: ['model'], additionalProperties: false, properties: { model: { type: 'string' } } } }])), 'The antigravity models of each grade, each scored against its own quota group.')
-        : fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'object', required: ['model'], properties: { model: { type: 'string' }, effort: { type: 'string' } } }])), `The ${agent} model and effort of each grade.`)])), 'The model and effort of each grade per agent, over the defaults; Antigravity\'s models and OpenCode\'s open models.')),
+        ? fields(Object.fromEntries(GRADES.map((g) => [g, named(GRADE_TITLES[g], { type: 'array', minItems: 1, items: { type: 'object', required: ['model'], additionalProperties: false, properties: { model: { type: 'string' } } } })])), 'The antigravity models of each grade, each scored against its own quota group.')
+        : fields(Object.fromEntries(GRADES.map((g) => [g, named(GRADE_TITLES[g], { type: 'object', required: ['model'], properties: { model: named('Model name', { type: 'string' }), effort: named('Effort level', { type: 'string' }) } })])), `The ${agent} model and effort of each grade.`))])), 'The model and effort of each grade per agent, over the defaults; Antigravity\'s models and OpenCode\'s open models.'))),
   };
 }

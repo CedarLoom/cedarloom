@@ -36,13 +36,13 @@ export type Resolved = {
 // The keys sources names: each feature and each setting, labels by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...FEATURE_SOURCES,
-  ...REPO_SETTINGS.filter((k) => !['features', 'alerts', 'bench', 'providers', 'labels', 'reviewBots', 'branchRules', 'flow', 'gate', 'decisions'].includes(k)),
+  ...REPO_SETTINGS.filter((k) => !['features', 'guard', 'alerts', 'bench', 'providers', 'labels', 'reviewBots', 'branchRules', 'flow', 'gate', 'decisions'].includes(k)),
   ...DECISION_SOURCES, ...FLOW_SOURCES, ...PROVIDER_SOURCES, ...LABEL_SOURCES, ...REVIEW_BOT_SOURCES, ...BRANCH_RULE_SOURCES, ...BENCH_SOURCES, ...ALERT_SOURCES,
   ...USER_ONLY, 'priority', ...MONITOR_SOURCES,
 ];
 
 // { files, ignored, errors, skipped, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, generated, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
-// containerEngine, worktreesBesideClone, scheduleHours, sessionHours, app, resumeOnReply, priority, needsHuman, answers, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
+// containerEngine, worktreesBesideClone, sessionHours, app, resumeOnReply, priority, needsHuman, answers, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other agents' candidates before it. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
 // layer (local or project) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
@@ -108,7 +108,7 @@ export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSes
     defaultSession: session.defaultSession,
     result: {
       files,
-      sources: Object.fromEntries([...SOURCE_KEYS.map((key): [string, Layer] => [key, sourceOf(key)]), ...watch.sources, ...actions.sources, ...session.sources, ...flow.sources]),
+      sources: Object.fromEntries([...SOURCE_KEYS.map((key): [string, Layer] => [key, sourceOf(key)]), ...watch.sources, ...actions.sources, ...session.sources, ...flow.sources, ...Object.entries(guard.guard.rules).map(([id, { layer }]): [string, Layer] => [`guard.rules.${id}.enabled`, layer])]),
       ignored: repoFile?.ignored ?? [],
       errors: [...roles.errors, ...found.flatMap(({ path, at, settings }) => (isObject(settings['features']) && Object.hasOwn(settings['features'], 'improve') ? [`${path}: ${at.replace(/models$/, '')}features.improve: no such key, ignored; the kaizen skill's switch is features.kaizen`] : [])), ...roles.emptied, ...flow.emptied],
       skipped,

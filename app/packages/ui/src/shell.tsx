@@ -27,6 +27,7 @@ import {
   House,
   Inbox,
   Puzzle,
+  Shield,
   Sparkles,
   SquareKanban,
   TrendingUp,
@@ -68,7 +69,8 @@ import { UsageSwitch } from './usage-shows.tsx';
 import { BrandMark } from './brand-mark.tsx';
 import { AccountsToolbar } from './accounts-slot.tsx';
 import { BoardToolbar } from './extension-slot.tsx';
-import { TopBar, useWatcherState } from './top-bar.tsx';
+import { TopBar } from './top-bar.tsx';
+import { useWatcherLight } from './use-watcher.ts';
 import { listedOf, useWatchedRepos, type WatchedRepos } from './watched-repos.ts';
 import { WatcherEvents } from './watcher-events.tsx';
 import { Clock } from './when.tsx';
@@ -445,6 +447,17 @@ const linkCommands = (bugUrl: string, notesUrl: string): PaletteCommand[] => {
   ];
 };
 
+// The guard's rules, a tab of Settings.
+const guardsCommand = (group: string, run: () => void): PaletteCommand => ({
+  id: 'view:guards',
+  label: text('ui.view', { view: 'guards' }),
+  group,
+  kind: 'view',
+  icon: <Shield size={16} aria-hidden />,
+  navigates: true,
+  run,
+});
+
 // Navigation, actions and external link commands shown in the command palette.
 const usePaletteCommands = (
   extensions: readonly ExtensionLink[],
@@ -466,6 +479,7 @@ const usePaletteCommands = (
         navigates: true,
         run: () => void navigate({ to }),
       })),
+      guardsCommand(viewGroup, () => void navigate({ to: '/settings', search: { tab: 'guards' } })),
       ...extensions.map(({ id, view }) => ({
         id: `ext:${id}/${view}`,
         label: `${view} (${id})`,
@@ -495,7 +509,7 @@ const useFooterLinks = (watched: WatchedRepos): { version: string | null; notesU
   return {
     version: compat?.app ?? null,
     notesUrl: releaseNotesUrl(compat?.app),
-    bugUrl: issueUrl(bugReportInfo(compat, useWatcherState(watched))),
+    bugUrl: issueUrl(bugReportInfo(compat, useWatcherLight(watched, Date.now()) ?? 'unknown')),
   };
 };
 

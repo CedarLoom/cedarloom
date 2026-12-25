@@ -14,7 +14,7 @@ import { type Edit, type SetKey } from '../config-edit.mts';
 import { write } from '../config-write.mts';
 import { extensionFindings } from '../extensions.mts';
 import { HANDED_HOSTS, HANDED_ON } from '../handed-on.mts';
-import { configuredHosts, host, installOf, loaderPath, PLUGIN_AGENTS, type PluginAgent, pluginFolder, pluginScript, readSkillsPin, type Resolved, userFile, VERSION } from '../plugin.mts';
+import { configuredHosts, host, installOf, loaderPath, PLUGIN_AGENTS, type PluginAgent, pluginFolder, pluginScript, type Resolved, userFile, VERSION } from '../plugin.mts';
 import { onPath, run } from '../process.mts';
 import { ownerRepositories } from '../repositories.mts';
 import { SKILLS } from '../skills-bundle.mts';
@@ -93,8 +93,16 @@ async function setupCommand(command: Setup) {
 
   for (const check of await extensionFindings(pluginFolder(), cfg.extensions ?? [])) steps.push(check.text);
 
-  const missing = run(process.execPath, [script('labels.mts'), 'missing', repo], { input: JSON.stringify(await host<string[] | null>('issues', 'labelNames', repo, repo)) });
-  if (missing.status !== 0) throw new Error(missing.stderr || 'the setup labels script failed');
+  const names = JSON.stringify(await host<string[] | null>('issues', 'labelNames', repo, repo));
+  const [missing, old] = ['missing', 'old'].map((read) => {
+    const out = run(process.execPath, [script('labels.mts'), read, repo], { input: names });
+    if (out.status !== 0) throw new Error(out.stderr || 'the setup labels script failed');
+    return out;
+  }) as [ReturnType<typeof run>, ReturnType<typeof run>];
+  for (const pair of old.stdout.split('\n').filter(Boolean)) {
+    const [was, now] = pair.split('\t');
+    steps.push(`label ${was}: it names no risk class any more; rename it to ${now} at the issue host, which keeps it on its issues and pull requests; where ${now} exists already, give them ${now} first, then delete it`);
+  }
   const labels = missing.stdout.split('\n').filter(Boolean);
 
   console.log(`cedarloom setup: ${repo} in ${c.path}; agents: ${agents.join(', ')}`);
@@ -103,13 +111,11 @@ async function setupCommand(command: Setup) {
   if (items.length) console.log([`user config ${userFile()}:`, ...items.map((i) => `  ${itemText(i)}`)].join('\n'));
   if (labels.length) console.log([`labels to create in ${repo}:`, ...labels.map((l) => `  ${l}`)].join('\n'));
   // The selected hosts the agents name, once this plan's agents are set, with no install of this version: a worker loads its host's own
-  // install, which applying brings with the skills bundle, as cedarloom update at this version does.
+  // install, which applying brings with the skills plugin, as cedarloom update at this version does.
   const agentsSet = items.find((i): i is SetKey => i.name === 'config set' && i.key.join('.') === 'agents')?.value;
   const named = Array.isArray(agentsSet) ? (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((h) => agentsSet.includes(h)) : configuredHosts();
   const hosts = named.filter((h) => agents.includes(h) && installOf(h)?.version !== VERSION);
-  const brings = (h: PluginAgent) => hosts.includes(h) && (SKILLS[h].updateAdds || installOf(h) === undefined);
-  const skillsPin = readSkillsPin(pluginFolder());
-  for (const [host, skills] of Object.entries(SKILLS) as [PluginAgent, (typeof SKILLS)[PluginAgent]][]) if (agents.includes(host) && !brings(host) && !skills.installed(skillsPin)) steps.push(`skills plugin (${PLUGIN_AGENTS[host].name}): ${skills.install(skillsPin)}`);
+  for (const [host, skills] of Object.entries(SKILLS) as [PluginAgent, (typeof SKILLS)[PluginAgent]][]) if (agents.includes(host) && !hosts.includes(host) && !skills.installed()) steps.push(`skills plugin (${PLUGIN_AGENTS[host].name}): ${skills.install()}`);
   if (hosts.length) console.log(`plugin to install at ${VERSION} in: ${hosts.map((h) => PLUGIN_AGENTS[h].name).join(', ')}`);
   if (steps.length) console.log(['your steps:', ...steps.map((s) => `  ${s}`)].join('\n'));
   const plan = { path: c.path, agents: c.agents ?? null, items, labels, hosts };

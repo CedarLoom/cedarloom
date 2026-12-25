@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   type AttentionReads,
   attentionItems,
@@ -10,7 +12,8 @@ import {
   uptimeOf,
   valueOf,
 } from '@cedarloom/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { type Exec, type Executed, execIn } from './command-runner.ts';
 import { agentSetup, configCompare, settingSet } from './settings.ts';
 import { benchAdd, benchCandidate, benchSuites } from './bench.ts';
 import {
@@ -58,7 +61,6 @@ import {
   proposalList,
 } from './kaizen.ts';
 import { runList, runShow, taskRuns } from './runs.ts';
-import type { Exec, Executed } from './command-runner.ts';
 
 const recorded = (name: string): string => readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8');
 const printed = (stdout: string, exitCode = 0): Executed => ({ exitCode, stdout, stderr: '' });
@@ -121,8 +123,9 @@ describe('the agent setup of cedarloom config show', () => {
     const read = await agentSetup(exec);
     const build = read.ok ? read.value.inEffect.filter(({ role }) => role === 'build') : [];
     expect(build.map(({ risk, models }) => [risk, models[0]?.grade, models[0]?.effortTo])).toEqual([
-      ['routine', 'standard', 'high'],
-      ['elevated', 'standard', 'high'],
+      ['low', 'standard', 'high'],
+      ['medium', 'standard', 'high'],
+      ['high', 'standard', 'high'],
       ['critical', null, null],
     ]);
     expect(read.ok && read.value.fableFallback).toBeNull();
@@ -131,7 +134,7 @@ describe('the agent setup of cedarloom config show', () => {
 
 // A user config whose build the editor cannot show in full: a candidate for one issue size, and an effort range.
 const BUILD = {
-  routine: { grade: 'standard', effort: ['medium', 'high'] },
+  medium: { grade: 'standard', effort: ['medium', 'high'] },
   critical: [
     { agent: 'claude', model: 'opus', effort: 'high' },
     { agent: 'claude', model: 'sonnet', effort: 'high', size: 'S', bench: 'run 12' },
@@ -146,7 +149,7 @@ const write = async (role: ModelRole, value: JsonValue) => {
     'cedarloom config show --json': printed(recorded('config-show.json')),
     [set]: printed('written\n'),
   });
-  const saved = await settingSet(exec, userConfig, { path: ['models', role], scope: 'user', value });
+  const saved = await settingSet(exec, userConfig, {}, { path: ['models', role], scope: 'user', value });
   expect(saved.ok).toBe(true);
   return ran.filter((line) => line.startsWith('cedarloom config set '));
 };
@@ -167,20 +170,21 @@ describe('a model role write through the settings', () => {
     const classes = valueOf('verify', {
       form: 'classes',
       classes: {
-        routine: { form: 'grade', grade: 'fast', effort: null },
-        elevated: { form: 'unset' },
+        low: { form: 'grade', grade: 'fast', effort: null },
+        medium: { form: 'grade', grade: 'fast', effort: null },
+        high: { form: 'unset' },
         critical: { form: 'models', candidates: [{ agent: 'antigravity', model: 'gemini-4-neon-high', effort: null }] },
       },
     });
     expect(await write('verify', classes)).toEqual([
-      `${SET} models.verify {"routine":"fast","critical":[{"agent":"antigravity","model":"gemini-4-neon-high"}]}`,
+      `${SET} models.verify {"low":"fast","medium":"fast","critical":[{"agent":"antigravity","model":"gemini-4-neon-high"}]}`,
     ]);
     expect(await write('light', null)).toEqual([`${SET} models.light null`]);
   });
 
   it('offers no form for a value it cannot show, and a save of another role leaves that value alone', async () => {
     expect(choiceOf('build', BUILD)).toBeNull();
-    const classes = { routine: 'fast', critical: { grade: 'frontier', effort: 'max' } };
+    const classes = { medium: 'fast', critical: { grade: 'frontier', effort: 'max' } };
     const shown = choiceOf('verify', classes);
     expect(shown === null ? null : valueOf('verify', shown)).toEqual(classes);
     const review = choiceOf('review', REVIEW);
@@ -327,8 +331,22 @@ describe('the projects read', () => {
   });
 });
 
-const filtered: Exec = async (command, args) =>
-  args.includes('config') ? printed('filter.x.clean cmd\n') : dirtyClone(command, args);
+// A real clone under a user config of its own, which names a filter as `git lfs install` does.
+const realClone = async (arrange: (git: (...args: string[]) => Promise<unknown>, dir: string) => Promise<unknown>) => {
+  const dir = mkdtempSync(join(tmpdir(), 'clone-'));
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  vi.stubEnv('GIT_CONFIG_GLOBAL', join(dir, '.git', 'user-config'));
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
+  const exec = execIn(dir);
+  const git = (...args: string[]) => exec('git', args);
+  await git('init', '-q', '-b', 'main');
+  await git('config', '--global', 'filter.lfs.clean', 'cat');
+  await arrange(git, dir);
+  return cloneOf(exec);
+};
 const withoutUpstream = cloneOn('', printed('', 128));
 
 const cloneOf = async (clone: Exec) => {
@@ -338,9 +356,32 @@ const cloneOf = async (clone: Exec) => {
 };
 
 describe('the clone state of a project', () => {
-  it('shows no clone whose configuration runs a clean filter', async () => {
-    expect(await cloneOf(filtered)).toBeNull();
+  it('shows a clone under a filter of the user config', async () => {
+    expect(await realClone(async () => {})).toEqual({ branch: 'main', behind: null, ahead: null, dirty: false });
   });
+
+  it.each([
+    ['local', async (git) => git('config', 'filter.x.clean', 'cat')],
+    [
+      'included',
+      async (git, dir) => {
+        writeFileSync(join(dir, '.git', 'more'), '[filter "x"]\n\tprocess = cat\n');
+        await git('config', 'include.path', 'more');
+      },
+    ],
+    [
+      'worktree',
+      async (git) => {
+        await git('config', 'extensions.worktreeConfig', 'true');
+        await git('config', '--worktree', 'filter.x.clean', 'cat');
+      },
+    ],
+  ] satisfies [string, Parameters<typeof realClone>[0]][])(
+    'shows no clone whose own configuration names a filter: %s',
+    async (_scope, arrange) => {
+      expect(await realClone(arrange)).toBeNull();
+    },
+  );
 
   it('shows no clone where git was stopped at its limit', async () => {
     expect(
@@ -637,25 +678,25 @@ describe('the cap command', () => {
   });
 });
 
-// The suites of bench-list.json and a renamed suite file, by file name, each with its task titles and configurations.
+// The suites of bench-list.json and a renamed suite file, by file name, each with its tasks and configurations.
 const LISTED_SUITES = [
   { name: 'nightly', scope: 'user', tasks: [], configurations: [] },
   {
     name: 'default',
     scope: 'user',
-    tasks: ['acme/site#3'],
+    tasks: [{ title: 'acme/site#3', heading: null, risk: null, size: 'S' }],
     configurations: [{ agent: 'claude', model: 'opus', effort: 'high', variant: 'full' }],
   },
   {
     name: 'smoke',
     scope: 'user',
-    tasks: ['acme/site#5'],
+    tasks: [{ title: 'acme/site#5', heading: null, risk: null, size: null }],
     configurations: [{ agent: 'claude', model: 'sonnet', variant: 'full' }],
   },
   {
     name: 'ui',
     scope: 'project',
-    tasks: ['acme/site#4'],
+    tasks: [{ title: 'acme/site#4', heading: null, risk: null, size: null }],
     configurations: [{ agent: 'claude', model: 'opus', variant: 'no-review' }],
   },
 ];
@@ -1233,7 +1274,7 @@ describe('the choices made for the owner', () => {
         '2026-12-14T14:52:07.311Z',
         'acme/app#45',
         'elevated',
-        'routine',
+        'medium',
         'https://github.com/acme/app/pull/46#issuecomment-3301',
       ],
       [
@@ -1243,7 +1284,7 @@ describe('the choices made for the owner', () => {
         'critical',
         'https://github.com/acme/site/pull/9#issuecomment-3288',
       ],
-      ['2026-12-14T09:03:55.402Z', 'acme/app#89', 'critical', 'elevated', null],
+      ['2026-12-14T09:03:55.402Z', 'acme/app#89', 'critical', 'high', null],
       [
         '2026-12-12T17:41:12.775Z',
         'beta/api#12',
@@ -1542,7 +1583,7 @@ const OPEN_RUNS = [
     issue: null,
     pr: 71,
     template: 'builtin/implement-review',
-    risk: 'elevated',
+    risk: 'high',
     step: 'follow-up',
     status: 'open',
     outcome: null,
@@ -1564,7 +1605,7 @@ const OPEN_RUNS = [
     issue: 12,
     pr: 14,
     template: 'builtin/implement-review',
-    risk: 'routine',
+    risk: 'medium',
     step: null,
     status: 'open',
     outcome: null,
@@ -1630,7 +1671,7 @@ const listed = (runId: string, numbers: { issue?: number; pr?: number }, tracker
   tracker,
   issue: numbers.issue ?? null,
   pr: numbers.pr ?? null,
-  risk: 'elevated',
+  risk: 'high',
   step: null,
   gates: {},
 });

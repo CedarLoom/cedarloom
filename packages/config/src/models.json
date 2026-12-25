@@ -1,8 +1,9 @@
 {
   "models": {
     "build": {
-      "routine": { "grade": "standard", "effort": ["medium", "high"] },
-      "elevated": { "grade": "standard", "effort": ["medium", "high"] },
+      "low": { "grade": "standard", "effort": ["medium", "high"] },
+      "medium": { "grade": "standard", "effort": ["medium", "high"] },
+      "high": { "grade": "standard", "effort": ["medium", "high"] },
       "critical": { "grade": "frontier", "effort": ["medium", "high"] }
     },
     "review": "frontier",

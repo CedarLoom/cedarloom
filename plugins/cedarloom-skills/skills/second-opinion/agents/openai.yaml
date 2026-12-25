@@ -1,0 +1,5 @@
+interface:
+  display_name: "Second Opinion"
+  short_description: "Ask models of several vendors one question and compare the answers"
+policy:
+  allow_implicit_invocation: false

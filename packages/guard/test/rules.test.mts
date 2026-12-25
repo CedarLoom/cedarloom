@@ -46,12 +46,13 @@ function sandbox(config: object = {}) {
   writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify(config));
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\ntouch '${mark}'\n`, { mode: 0o755 });
   const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), CEDARLOOM_STATE_DIR: join(home, 'state', 'cedarloom'), PATH: `${bin}${delimiter}${process.env['PATH']}` };
-  const rules = (...args: string[]) => {
-    const run = spawnSync(process.execPath, [SCRIPT, ...args, '--json'], { cwd: join(home, 'work'), env, encoding: 'utf8' });
+  const ran = (args: string[], input = '') => {
+    const run = spawnSync(process.execPath, [SCRIPT, ...args, '--json'], { cwd: join(home, 'work'), env, encoding: 'utf8', input });
     assert.equal(run.status, 0, run.stderr);
     return JSON.parse(run.stdout);
   };
-  return { home, mark, rules, asked: (...args: string[]) => { const { outcome, otherwise, rule } = rules('test', ...args); return [outcome, otherwise, rule]; } };
+  const rules = (...args: string[]) => ran(args);
+  return { home, mark, ran, rules, asked: (...args: string[]) => { const { outcome, otherwise, rule } = rules('test', ...args); return [outcome, otherwise, rule]; } };
 }
 
 test('guard test: a call is answered by its rule, and neither it nor gh runs and no state is written', () => {
@@ -73,6 +74,12 @@ test('guard test: a call is answered by its rule, and neither it nor gh runs and
   assert.deepEqual([...readdirSync(join(home, 'work')), ...readdirSync(join(home, 'state'))], ['.git']);
 });
 
+test('guard test -: the command comes from stdin, whatever characters it holds', () => {
+  const { rule, reason } = sandbox().ran(['test', '-'], '-x "%PATH%" \'!\'\ngh pr merge 5 --body "a\\"');
+  assert.equal(rule, 'github-merge');
+  assert.match(reason, /`gh pr merge 5 --body/);
+});
+
 test('guard test: a listed dispatch depends on the agent, as not each hook names the folder of the call', () => {
   const { home, asked } = sandbox({ dispatchWorkflows: ['snapshots.yml'] });
   const git = (...args: string[]) => assert.equal(spawnSync('git', ['-C', join(home, 'work'), ...args]).status, 0, args.join(' '));
@@ -85,7 +92,7 @@ test('guard test: a listed dispatch depends on the agent, as not each hook names
 });
 
 test('guard test: the ready label depends on the issue only where actions.ready passes it for some class and its repository', () => {
-  const add = 'gh issue edit 5 -R o/r --add-label cl:ready-for-agent', row = { routine: 'allow', elevated: 'ask', critical: 'ask' };
+  const add = 'gh issue edit 5 -R o/r --add-label cl:ready-for-agent', row = { low: 'allow', medium: 'allow', high: 'ask', critical: 'ask' };
   assert.deepEqual(sandbox({ actions: { ready: 'ask' } }).asked(add), ['refused', null, 'github-ready']);
   const { asked } = sandbox({ actions: { ready: row } });
   assert.deepEqual(asked(add), ['depends', 'logged', 'github-ready']);
@@ -108,12 +115,35 @@ test('guard test --path: a write of an owner file is refused, one of a settings 
   assert.deepEqual(asked('--path', 'README.md'), ['passes', null, null]);
 });
 
-test('guard list: the actions row of the user config decides a rule\'s action, and a rule no setting may change is locked', () => {
-  const row = (rules: Record<string, unknown>[], id: string) => { const rule = rules.find((r) => r['id'] === id)!; return [rule['action'], rule['row'], rule['state']]; };
+test('guard list: the layer that sets an actions row decides a rule\'s action, a refused config file is named, and a rule no setting may change is locked', () => {
+  const row = (rules: Record<string, unknown>[], id: string) => { const rule = rules.find((r) => r['id'] === id)!; return [rule['action'], rule['row'], rule['state'], rule['layer']]; };
   const { rules } = sandbox().rules('list');
-  assert.deepEqual(row(rules, 'github-release'), ['refuse', 'release', 'on']);
-  assert.deepEqual(row(rules, 'guard-files'), ['refuse', null, 'locked']);
+  assert.deepEqual(row(rules, 'github-release'), ['refuse', 'release', 'on', 'default']);
+  assert.deepEqual(row(rules, 'guard-files'), ['refuse', null, 'locked', 'default']);
   const allowed = sandbox({ actions: { release: 'allow' } });
-  assert.deepEqual(row(allowed.rules('list').rules, 'github-release'), ['allow', 'release', 'on']);
+  assert.deepEqual(row(allowed.rules('list').rules, 'github-release'), ['allow', 'release', 'on', 'user']);
   assert.deepEqual(allowed.asked('gh release create v1'), ['passes', null, null]);
+  assert.deepEqual(row(sandbox({ actions: { release: 'ask' } }).rules('list').rules, 'github-release'), ['refuse', 'release', 'on', 'user']);
+  const project = join(allowed.home, 'work', 'cedarloom.json');
+  writeFileSync(project, JSON.stringify({ actions: { release: 'ask', ready: { block: [{ repo: 'o/r' }] } } }));
+  assert.deepEqual(row(allowed.rules('list').rules, 'github-release'), ['refuse', 'release', 'on', 'project']);
+  assert.deepEqual(row(allowed.rules('list').rules, 'github-ready'), ['refuse', 'ready', 'on', 'default']);
+  assert.deepEqual(allowed.rules('list').warnings, []);
+  writeFileSync(project, JSON.stringify({ actions: { release: 'never' } }));
+  const broken = allowed.rules('list');
+  assert.deepEqual(row(broken.rules, 'github-release'), ['refuse', 'release', 'on', 'default']);
+  assert.equal(broken.warnings.length, 1);
+  assert.match(broken.warnings[0], /cedarloom\.json.*actions\.release/);
+});
+
+test('guard list and test: a rule that is off shows as such with its layer, for the repository asked about, and is named where it would refuse', () => {
+  const off = (id: string) => ({ [id]: { enabled: false } }), shown = (rules: Record<string, unknown>[]) => rules.map((r) => [r['id'], r['action'], r['state'], r['layer']]);
+  const { rules } = sandbox({ guard: { rules: { ...off('cedarloom-model'), ...off('shell-unread') } }, repos: { 'o/r': { guard: { rules: { 'cedarloom-model': { enabled: true } } } } } });
+  const model = (...args: string[]) => shown(rules('list', ...args).rules).find(([id]) => id === 'cedarloom-model');
+  assert.deepEqual(model(), ['cedarloom-model', 'allow', 'off', 'user']);
+  assert.deepEqual(model('--repo', 'o/r'), ['cedarloom-model', 'refuse', 'on', 'local']);
+  assert.deepEqual(model('--repo', 'o/other'), ['cedarloom-model', 'allow', 'off', 'user']);
+  const asked = (command: string) => { const { outcome, rule, rules: met } = rules('test', command); return [outcome, rule, shown(met)]; };
+  assert.deepEqual(asked('gh pr "$VERB" 5'), ['passes', null, [['shell-unread', 'allow', 'off', 'user']]]);
+  assert.deepEqual(asked('gh pr merge 5 && cedarloom model set o/r#5 model:frontier'), ['refused', 'github-merge', [['github-merge', 'refuse', 'on', 'default'], ['cedarloom-model', 'allow', 'off', 'user']]]);
 });

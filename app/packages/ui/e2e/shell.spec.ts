@@ -10,13 +10,14 @@ import {
   machine,
   usage,
   dashboards,
+  resources,
   accessibleInBoth,
+  inBothSchemes,
   stubOpen,
   boxOf,
   tasksView,
   usageAccount,
   usageAgent,
-  inBothSchemes,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -98,8 +99,8 @@ const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
   // Without a query each group shows its first four entries and a row for the rest.
   const viewGroup = list.getByRole('group', { name: 'View' });
   await expect(viewGroup.getByRole('option')).toHaveCount(5);
-  await viewGroup.getByRole('option', { name: /Show all \(17\)/ }).click();
-  await expect(viewGroup.getByRole('option')).toHaveCount(17);
+  await viewGroup.getByRole('option', { name: /Show all \(18\)/ }).click();
+  await expect(viewGroup.getByRole('option')).toHaveCount(18);
   await search.fill('> bug');
   expect((await boxOf(palette.locator('.palette-list'))).height).toBe(listBefore.height);
   await expect(list.getByRole('option')).toHaveCount(1);
@@ -253,6 +254,39 @@ test.describe('the usage chip in UTC', () => {
   });
 });
 
+const gate = (id: string, percent: number, limit: number, state = 'ok') => ({ id, percent, limit, state, by: 'use' });
+const machineChip = (page: Page) => page.getByRole('region', { name: 'Status' }).locator('a.top-machine');
+// The width of the computer chip while the server answers with `gates`, once it shows `label` in `tone`.
+const chipWidth = async (page: Page, gates: unknown[], label: string, tone: string) => {
+  await page.unrouteAll();
+  await viewWith(
+    page,
+    { ...machine, ...dashboards, 'GET /api/resources': () => [200, Object.assign({}, resources, { gates })] },
+    '/',
+  );
+  const chip = machineChip(page);
+  await expect(chip).toContainText(label);
+  await expect(chip).toHaveAttribute('data-tone', tone);
+  return (await boxOf(chip)).width;
+};
+
+test('the computer chip names the resource nearest to its limit, keeps its width and opens the resources', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  const cpu = gate('cpu', 40, 85);
+  const width = await chipWidth(page, [gate('cpu', 8, 85), gate('disk', 6, 96), gate('memory', 5, 90)], 'CPU 8%', 'ok');
+  const held = gate('disk', 97, 96, 'hold');
+  expect(await chipWidth(page, [held, gate('memory', 80, 90), cpu], 'Disk 97%', 'warn')).toBe(width);
+  expect(await chipWidth(page, [gate('memory', 100, 90, 'hard'), held, cpu], 'Memory 100%', 'bad')).toBe(width);
+  const chip = machineChip(page);
+  await chip.focus();
+  await expect(page.getByRole('tooltip')).toContainText(/CPU.*Memory.*Disk.*Workers.*Watcher.*Sandbox/);
+  await inBothSchemes(page, 'machine-card');
+  await chip.click();
+  await expect(page).toHaveURL(new URL('/health?tab=resources', target.url).href);
+});
+
 test.describe('in UTC', () => {
   test.use({ timezoneId: 'UTC' });
 
@@ -269,32 +303,26 @@ test.describe('in UTC', () => {
       '/',
     );
     const bar = page.getByRole('region', { name: 'Status' });
-    // The failed disk check of the doctor's read turns the watcher amber; the card names it with its reason.
-    const watcher = bar.locator('a[href="/#overview-watcher"]');
+    // The failed disk check stops new work, so the chip asks for a look and names it in plain words, without an id.
+    const watcher = bar.locator('.top-watcher > a');
     await expect(watcher).toHaveAttribute('data-tone', 'warn');
-    await expect(watcher).toContainText('disk');
+    await expect(watcher).toContainText('Needs a look');
+    await expect(watcher).toContainText('2 tasks running, 3 waiting. The computer is busy.');
+    await expect(watcher).toContainText('To fix: Free disk space');
+    await expect(watcher).not.toContainText(/4242|plain|worker/i);
     await expect(page.locator('#overview-watcher')).toContainText(/disk.*12 GiB.*20 GiB/);
-    const bell = bar.getByRole('button', { name: /^5 / });
+    const bell = bar.getByRole('link', { name: '5 items wait for you, 2 of them problems' });
     await expect(bell).toHaveText('5');
     await expect(page.getByRole('link', { name: 'Inbox 5' })).toBeVisible();
     await accessibleInBoth(page);
     await page.getByRole('link', { name: 'Settings' }).click();
-    // The bell opens the Inbox at a glance on any view, passes axe while open, and focuses main when navigating.
+    // The bell opens the Inbox from any view and focuses main.
     await bell.click();
-    const glance = page.getByRole('dialog', { name: 'Inbox' });
-    await expect(glance.getByRole('link', { name: 'Ready to merge 1' })).toBeVisible();
-    await accessibleInBoth(page);
-    await glance.getByRole('link', { name: 'Open inbox' }).click();
     await expect(page).toHaveURL(new URL('/inbox', target.url).href);
-    await expect(glance).toBeHidden();
     await expect(page.getByRole('main')).toBeFocused();
-    // Opening the drawer on /inbox and clicking Open inbox still closes it.
-    await bell.click();
-    await expect(glance).toBeVisible();
-    await glance.getByRole('link', { name: 'Open inbox' }).click();
-    await expect(glance).toBeHidden();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await watcher.click();
-    await expect(page).toHaveURL(new URL('/#overview-watcher', target.url).href);
+    await expect(page).toHaveURL(new URL('/health', target.url).href);
   });
 });
 
@@ -449,19 +477,19 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
   await accessible(page);
 });
 
-test('never banner: every view shows a compact needsHuman badge in the top bar linking to choices; none without it', async ({
+test('never chip: every view says that CedarLoom decides on its own, linking to the setting; none without it', async ({
   page,
 }) => {
   let never = true;
   await viewWith(page, { 'GET /api/needs-human-never': () => [200, { never }] });
-  const badge = page.getByRole('region', { name: 'Status' }).getByRole('link', { name: 'needsHuman: never' });
+  const badge = page.getByRole('region', { name: 'Status' }).getByRole('link', { name: /^Decides on its own/ });
   await expect(badge).toBeVisible();
   await accessibleInBoth(page);
   await badge.click();
-  await expect(page).toHaveURL(new URL('/kaizen?tab=choices', target.url).href);
+  await expect(page).toHaveURL(new URL('/settings?key=needsHuman', target.url).href);
   await expect(badge).toBeVisible();
   never = false;
   await page.reload();
-  await expect(page.getByRole('main').getByRole('tab', { selected: true })).toHaveText('Choices made for you');
+  await expect(page.getByRole('main').getByRole('tab', { selected: true })).toBeVisible();
   await expect(badge).toHaveCount(0);
 });

@@ -1,0 +1,89 @@
+{
+  "runs": [
+    {
+      "run": "20261209070000000",
+      "suite": "default",
+      "repo": "larkspur-studio/field-notes",
+      "started": "2026-12-09T07:00:00.000Z",
+      "ended": "2026-12-09T10:29:19.536Z",
+      "state": "done",
+      "stopped": null,
+      "setups": [
+        {
+          "setup": "claude/opus/high/full [claude-opus-5-5]",
+          "configuration": {
+            "agent": "claude",
+            "model": "opus",
+            "effort": "high",
+            "variant": "full"
+          }
+        },
+        {
+          "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+          "configuration": {
+            "agent": "claude",
+            "model": "sonnet",
+            "effort": "medium",
+            "variant": "full"
+          }
+        },
+        {
+          "setup": "codex/gpt-6/high/full [gpt-6]",
+          "configuration": {
+            "agent": "codex",
+            "model": "gpt-6",
+            "effort": "high",
+            "variant": "full"
+          }
+        }
+      ],
+      "tasks": 6,
+      "planned": 36,
+      "tries": 36,
+      "solved": 30,
+      "ms": 12559536,
+      "tokens": 11050603,
+      "usd": 97.74999999999999
+    },
+    {
+      "run": "20261208130000000",
+      "suite": "default",
+      "repo": "larkspur-studio/field-notes",
+      "started": "2026-12-08T13:00:00.000Z",
+      "ended": "2026-12-08T13:28:38.684Z",
+      "state": "stopped",
+      "stopped": null,
+      "setups": [
+        {
+          "setup": "claude/opus/high/full [claude-opus-5-5]",
+          "configuration": {
+            "agent": "claude",
+            "model": "opus",
+            "effort": "high",
+            "variant": "full"
+          }
+        },
+        {
+          "setup": "codex/gpt-6/high/full [gpt-6]",
+          "configuration": {
+            "agent": "codex",
+            "model": "gpt-6",
+            "effort": "high",
+            "variant": "full"
+          }
+        }
+      ],
+      "tasks": 2,
+      "planned": 8,
+      "tries": 6,
+      "solved": 6,
+      "ms": 1718684,
+      "tokens": 1574938,
+      "usd": 14.72
+    }
+  ],
+  "changed": {
+    "parts": ["models"],
+    "models": ["claude/claude-opus-5-6"]
+  }
+}

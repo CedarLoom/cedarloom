@@ -61,14 +61,13 @@ const STATIC_FEATURES = {
     scopes: [...USER_SCOPE],
     project: null,
     effects: ['security'],
-    parts: [autoPart('monitor.analyze', USER_SCOPE, null)],
   }),
   schedules: feat(null, {
     on: false,
     default: false,
     scopes: [],
     project: null,
-    parts: ['maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened'].map((n) =>
+    parts: ['maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened', 'analyze'].map((n) =>
       autoPart(`flow.triggers.${n}.enabled`, ALL_SCOPES, 'off-only'),
     ),
   }),
@@ -99,7 +98,7 @@ export const settingsRead = {
   repo: 'acme/app',
   sources: { merge: 'user' },
   inEffect: { merge: false },
-  resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
+  resolved: { actions: { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
   values: {
     user: { merge: false, workerPermissionMode: 'auto', watch: { logDays: 30 } },
     owner: {},

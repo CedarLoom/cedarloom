@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
-import { externalSkillRoots, listDirs, skillsVersion } from '@cedarloom/shared/skills';
+import { externalSkillRoots, listDirs, SKILLS } from '@cedarloom/shared/skills';
 import type { ProposalInput } from '@cedarloom/watcher/proposals';
 import { read as readTasks, tasksFile } from '@cedarloom/watcher/tasks';
 import type { CallRow, Usage } from './scan/usage.mts';
@@ -42,13 +42,11 @@ function tasksOf(since: string) {
   }
 }
 
-// The proposals per repository in scope. Throws where the transcripts do not cover the window, as a read they miss would propose a file
-// in use. A job whose reads were not recorded throws nothing, as one is common: each proposal names their number.
+// The proposals for CedarLoom's repository, where it is in scope. Throws where the transcripts do not cover the window, as a read they
+// miss would propose a file in use. A job whose reads were not recorded throws nothing, as one is common: each proposal names their number.
 export function unreadReferences(inScope: (repo: string) => boolean): [repo: string, items: ProposalInput[]][] {
-  const pin = skillsVersion();
+  if (!inScope(REPOSITORY)) return [];
   const skills = externalSkillRoots().find((root) => listDirs(join(root, 'skills')).length);
-  const plugins = ([[REPOSITORY, PLUGIN], [pin.repo, skills]] as const).filter(([repo, root]) => root !== undefined && inScope(repo));
-  if (!plugins.length) return [];
   const { since, skipped_folders, usage, calls } = scan();
   if (skipped_folders.length) throw new Error(`session profile folders not read: ${[...new Set(skipped_folders)].join(', ')}`);
   const reach = new Date(Date.parse(since) + REACH_DAYS * DAY).toISOString().slice(0, 10);
@@ -59,11 +57,11 @@ export function unreadReferences(inScope: (repo: string) => boolean): [repo: str
   // A failed call counts too: a command that read the file can fail after it.
   const read = new Set([...calls.filter((c) => c.kind === 'reference').map((c) => c.name), ...ended.flatMap((e) => e.references ?? [])]);
   const unrecorded = ended.filter((e) => e.references === undefined).length;
-  return plugins.map(([repo, root]) => [repo, referencesIn(root!).filter((name) => !read.has(name) && !READ_BY_CODE.has(name)).map((name) => {
+  return [[REPOSITORY, [['cedarloom', PLUGIN] as const, ...(skills ? [[SKILLS, skills] as const] : [])].flatMap(([plugin, root]) => referencesIn(root).filter((name) => !read.has(name) && !READ_BY_CODE.has(name)).map((name) => {
     const [skill = '', file = ''] = name.split('/');
     // A skill counts by its folder name and, loaded by a plugin, as <plugin>:<skill>.
     const loads = calls.filter((c) => c.kind === 'skill' && c.name.split(':').at(-1) === skill).reduce((n, c) => n + c.count, 0);
-    const path = `skills/${skill}/references/${file}`;
+    const path = `plugins/${plugin}/skills/${skill}/references/${file}`;
     return {
       key: `reference-prune ${name}`,
       title: `Remove the reference file ${path}: no read in ${UNREAD_DAYS} days`,
@@ -73,5 +71,5 @@ export function unreadReferences(inScope: (repo: string) => boolean): [repo: str
       removal: true,
       body: `The sessions on this machine show no read of ${path} since ${since}, while the skill ${skill} was loaded ${loads} times; ${unrecorded} jobs of the watcher left no record of their reads. Before you remove it, check when it was added, whether a script reads it and whether the skill needs it only in a rare case. Remove it with every link to it. To keep it, dismiss this proposal: as wontfix for good, or, where the file is newer than ${UNREAD_DAYS} days, as wrong, after which the next run that finds no read proposes it again.\n`,
     };
-  })]);
+  }))]];
 }

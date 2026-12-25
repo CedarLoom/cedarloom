@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { stagedSkills } from '../../shared/test/bundled.mts';
+import { AGENT_LINE } from '@cedarloom/shared/thread';
+import { SKILLS } from '../../shared/test/bundled.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 
 const IMPROVE = fileURLToPath(new URL('../src/improve.mts', import.meta.url));
@@ -266,7 +267,7 @@ test('improve groups known causes without a model, and sends the rest to it', ()
   assert.throws(() => m.rows(), /ENOENT/);
 
   // Three failed ends in a row that the mishap log holds; the fourth, a day later, is in no recorded row.
-  const s = setup({ models: { improve: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }, { extraEnv: { CEDARLOOM_SKILLS_DIR: stagedSkills() } });
+  const s = setup({ models: { improve: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }, { extraEnv: { CEDARLOOM_SKILLS_DIR: SKILLS } });
   writeFileSync(join(s.bin, 'gh'), `#!${process.execPath}
 console.log(process.argv[2] === 'api' ? 'owner' : '[]');
 `, { mode: 0o755 });
@@ -281,7 +282,7 @@ console.log(process.argv[2] === 'api' ? 'owner' : '[]');
   };
   const slugs = () => read().failures.map((f) => [f.job, f.mishap]);
   assert.deepEqual(slugs(), [['j-1', undefined], ['j-2', undefined], ['j-3', undefined], ['j-4', undefined]]);
-  const added = spawnSync(process.execPath, [join(stagedSkills(), 'skills', 'kaizen', 'scripts', 'mishap.mts'), 'add', '--slug=worker-ends-failed', '--kind=failure', '--cost=3 ends', '--who=claude sonnet', '--text=Three ends failed.', '--date=2026-11-05', '--once'], { cwd: s.home, env: { ...process.env, XDG_CONFIG_HOME: join(s.home, 'config'), XDG_STATE_HOME: join(s.home, 'state') }, encoding: 'utf8' });
+  const added = spawnSync(process.execPath, [join(SKILLS, 'skills', 'kaizen', 'scripts', 'mishap.mts'), 'add', '--slug=worker-ends-failed', '--kind=failure', '--cost=3 ends', '--who=claude sonnet', '--text=Three ends failed.', '--date=2026-11-05', '--once'], { cwd: s.home, env: { ...process.env, XDG_CONFIG_HOME: join(s.home, 'config'), XDG_STATE_HOME: join(s.home, 'state') }, encoding: 'utf8' });
   assert.equal(added.status, 0, added.stderr);
   assert.deepEqual(slugs(), [['j-1', 'worker-ends-failed'], ['j-2', 'worker-ends-failed'], ['j-3', 'worker-ends-failed'], ['j-4', undefined]]);
   const doc = read();
@@ -290,4 +291,28 @@ console.log(process.argv[2] === 'api' ? 'owner' : '[]');
   assert.equal(known.status, 0, known.stderr);
   assert.deepEqual(JSON.parse(known.stdout), []);
   assert.throws(() => s.rows(), /ENOENT/);
+});
+
+test('kaizen read leaves out a closed pull request whose repository is gone, and fails on a sign-in or rate limit error', () => {
+  const s = setup({});
+  const review = { author: 'owner', association: 'OWNER', body: `1. **Blocking: wrong claim.**\n\n${AGENT_LINE}`, at: '2026-11-05T10:00:00Z', url: 'u1', editors: [] };
+  const reply = { ...review, body: 'That file does exist.', at: '2026-11-05T11:00:00Z', url: 'u2' };
+  writeFileSync(join(s.bin, 'gh'), `#!${process.execPath}
+const all = process.argv.slice(2).join(' ');
+const fail = (why) => { console.error('gh: ' + why); process.exit(1); };
+if (all.startsWith('api user')) console.log('owner');
+else if (all.includes('acme/gone')) fail(require('node:fs').readFileSync(${JSON.stringify(join(s.home, 'why'))}, 'utf8'));
+else if (all.includes('/issues/2/comments')) console.log(${JSON.stringify([review, reply].map((t) => JSON.stringify(t)).join('\n'))});
+`, { mode: 0o755 });
+  const watcherDir = join(s.home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(watcherDir, { recursive: true });
+  const closed = (repo: string, pr: number) => JSON.stringify({ event: 'closed', at: '2026-11-05T12:00:00.000Z', repo, issue: null, pr, state: 'merged', pushed: null, opened: '2026-11-05T09:00:00.000Z', ci: [], reviews: [], questions: 0, owner: [] });
+  writeFileSync(join(watcherDir, 'tasks.jsonl'), `${closed('acme/gone', 1)}\n${closed('acme/widget', 2)}\n`);
+  const read = (why: string) => { writeFileSync(join(s.home, 'why'), why); return s.run('read', '--since', WINDOW.since, '--until', WINDOW.until); };
+
+  const gone = read('Not Found (HTTP 404)');
+  assert.equal(gone.status, 0, gone.stderr);
+  assert.deepEqual(JSON.parse(gone.stdout).failures.map((f: { pr: number; reply: string }) => [f.pr, f.reply]), [[2, 'That file does exist.']]);
+  assert.match(gone.stderr, /acme\/gone#1/);
+  for (const why of ['Bad credentials (HTTP 401)', 'API rate limit exceeded for user ID 1. (HTTP 403)']) assert.notEqual(read(why).status, 0, why);
 });

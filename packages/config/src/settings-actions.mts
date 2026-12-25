@@ -2,8 +2,8 @@
 import { OWNER_KIND_NAMES } from '@cedarloom/contracts/owner-paths';
 import { globMatcher } from '@cedarloom/shared/glob';
 import { actionsOf, needsHumanOf, type Watch as Watched } from '@cedarloom/shared/order';
-import { type Answer, ANSWERS, type Level, NEEDS_HUMAN, type NeedsHuman, rankOf, REPO_LEVELS, type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { type Effect, entries, fields, inCode, isObject, type Layer, type Layers, oneOf, type Schema, shown, type Sources, unknownKeys } from './values.mts';
+import { type Answer, ANSWERS, ASKS_FROM, belowHigh, type Level, NEEDS_HUMAN, type NeedsHuman, rankOf, REPO_LEVELS, type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { type Effect, entries, fields, inCode, isObject, type Layer, type Layers, named, oneOf, type Schema, shown, type Sources, unknownKeys } from './values.mts';
 
 // The errors of a repository's needsHuman at path: one of REPO_LEVELS or, outside the project config, a level of the user config's levels
 // (named); never only at the user config's top level.
@@ -11,13 +11,13 @@ export const askErrors = (value: unknown, path: string, named: string[] = []) =>
   : value === 'every' && !named.includes(value) ? [`${path}: "every" is now "always"`] : oneOf(value, [...REPO_LEVELS, ...named], path));
 
 // The actions a needsHuman level answers for (docs/watcher/config.md#needs-human). Each is judged at the risk class of its check: questions
-// (worker defaults at the class their level lets a worker decide; the retry of a failed build worker at routine; every other stop at
+// (worker defaults at the class their level lets a worker decide; the retry of a failed build worker at medium; every other stop at
 // critical), merge (a high-grade merge and merge.before holds, critical), sensitivePaths (critical), the six kinds of the built-in owner-only list (ciPaths, hookPaths,
 // gatePaths, trustPaths, providerPaths and supplyChainPaths, packages/contracts/src/owner-paths.mts: critical, asked at every built-in level), closes (as completed on passing
-// checks, critical), removals (the guard, critical), cappedStop (routine without a red check, critical with one), release (the guard's
+// checks, critical), removals (the guard, critical), cappedStop (medium without a red check, critical with one), release (the guard's
 // releases and tags and the watcher's merge of a release pull request, critical, asked at every built-in level), dispatch (the guard's workflow and pipeline runs outside dispatchWorkflows, critical), dependencies (a
 // merge that adds a package.json dependency, critical), configEdits (the guard's cedarloom config set of a key that is no owner
-// setting, outside the project scope, critical), ready (the guard's addition of the ready label, at the issue's class) and plans (the watcher's acceptance of a backlog or maintain plan, elevated, asked at every built-in level). Owner labels and owner settings are no action: they stay the owner's at every level.
+// setting, outside the project scope, critical), ready (the guard's addition of the ready label, at the issue's class) and plans (the watcher's acceptance of a backlog or maintain plan, high, asked at every built-in level). Owner labels and owner settings are no action: they stay the owner's at every level.
 export const ACTIONS = ['questions', 'merge', 'sensitivePaths', ...OWNER_KIND_NAMES, 'closes', 'removals', 'cappedStop', 'release', 'dispatch', 'dependencies', 'configEdits', 'ready', 'plans'] as const;
 export type Action = (typeof ACTIONS)[number];
 // The actions the guard decides for a session, which cannot tell the repository a call reaches: each passes only where every context of
@@ -40,8 +40,10 @@ type RowSet = Answer | (Partial<AnswerRow> & Lists);
 export type ActionScope = { allow: Match[][]; block: Match[] };
 const BUILT_IN: readonly string[] = NEEDS_HUMAN;
 const OPT_IN: readonly Action[] = ['release', 'plans', ...OWNER_KIND_NAMES];
+// Whether level asks at risk (ASKS_FROM).
+const asksAt = (level: NeedsHuman, risk: Risk) => { const from = ASKS_FROM[level]; return from !== null && rankOf(risk, RISKS) >= rankOf(from, RISKS); };
 // A built-in level's row: ask from the class it names up, notify below; never notifies at every class.
-const presetRow = (level: NeedsHuman): AnswerRow => Object.fromEntries(RISKS.map((r, i) => [r, i >= rankOf(level) ? 'ask' : 'notify'])) as AnswerRow;
+const presetRow = (level: NeedsHuman): AnswerRow => Object.fromEntries(RISKS.map((r) => [r, asksAt(level, r) ? 'ask' : 'notify'])) as AnswerRow;
 const rowOver = (base: AnswerRow, set: RowSet | undefined): AnswerRow => (set === undefined ? base : typeof set === 'string' ? Object.fromEntries(RISKS.map((r) => [r, set])) as AnswerRow : Object.fromEntries(RISKS.map((r) => [r, set[r] ?? base[r]])) as AnswerRow);
 const ALLOW_ROW = rowOver(presetRow('never'), 'allow');
 const stricter = (a: Answer, b: Answer) => (rankOf(a, ANSWERS) >= rankOf(b, ANSWERS) ? a : b);
@@ -128,8 +130,9 @@ export function inScope(scope: ActionScope, value: string | Thing | undefined, n
   return !scope.block.some((e) => hits(e) || below(e)) && scope.allow.every((list) => list.some(hits));
 }
 // Whether no context of the user config doc asks for action at critical: the guard cannot tell which repository a call reaches.
-const passesEverywhere = (doc: Record<string, unknown>, action: Guarded) =>
-  contextsOf(doc).every(([level, layers]) => mergedRow(level, (doc['levels'] ?? {}) as Record<string, Overrides>, layers.map(([, l]) => l), action).critical !== 'ask');
+const passesIn = (doc: Record<string, unknown>, action: Guarded | 'ready') => ([level, layers]: Context) =>
+  mergedRow(level, (doc['levels'] ?? {}) as Record<string, Overrides>, layers.map(([, l]) => l), action).critical !== 'ask';
+const passesEverywhere = (doc: Record<string, unknown>, action: Guarded | 'ready') => contextsOf(doc).every(passesIn(doc, action));
 // The answers of level, each action's row merged with each layer of overrides (mergedRow), which the user config's validation keeps
 // in order (rowOrderErrors). tighten, the project config's level and actions, only moves a cell toward ask, and each class at least
 // as far as the one below it.
@@ -142,16 +145,23 @@ function answersOf(level: string, levels: Record<string, Overrides>, overrides: 
     return [a, Object.fromEntries(RISKS.map((r) => [r, below = stricter(stricter(stricter(row[r], floor[r]), own[r]), below)]))];
   })) as Answers;
 }
-// The built-in level an action's row reaches: always where routine asks, else elevated where elevated asks, else critical where
-// critical asks, else never. The watcher's checks compare this level as they compare needsHuman.
-export const rowLevel = (row: AnswerRow): NeedsHuman => {
-  const from = RISKS.findIndex((r) => row[r] === 'ask');
-  return NEEDS_HUMAN[from < 0 ? RISKS.length : from]!;
+// Every action asks at every class: the answers of a repository whose config cannot be read.
+export const ASKS_ALL: Answers = answersOf('always', {}, []);
+// What CedarLoom does for action at risk: at the class a check judges, its task's where that is higher. A low
+// task is read as medium, so a row that first asks at medium asks for it too; the merge row alone answers a low one by its own cell.
+export const answerAt = (answers: Answers, action: Action, risk: Risk): Answer => answers[action][risk === 'low' && action !== 'merge' ? 'medium' : risk];
+// The built-in level an action's row reaches: always where low or medium asks, else elevated where high asks, else critical
+// where critical asks, else never: for a text, a log line or a record that names it. What needs no name reads answerAt.
+const rowLevel = (row: AnswerRow): NeedsHuman => {
+  const from = RISKS.find((r) => row[r] === 'ask');
+  return from === undefined ? 'never' : from === 'critical' ? 'critical' : belowHigh(from) ? 'always' : 'elevated';
 };
+// The level a pass of a row is recorded under: elevated too where only low passes, as always takes nothing.
+export const takenAt = (row: AnswerRow): NeedsHuman => { const level = rowLevel(row); return level === 'always' && row.low !== 'ask' ? 'elevated' : level; };
 export const levelFor = (answers: Answers, action: Action): NeedsHuman => rowLevel(answers[action]);
-// The level a check below critical compares for a task of class risk: always where the action's row (level, levelFor) asks at that
-// class, so the check asks, as it reads its row at the higher of its own class and the task's; else level.
-export const levelAt = (level: NeedsHuman, risk: Risk): NeedsHuman => (rankOf(level) <= RISKS.indexOf(risk) ? 'always' : level);
+// The level under which a default for a task of class risk is taken and recorded: always, which takes none, where the action's row
+// (level, levelFor) asks at that class; else level.
+export const levelAt = (level: NeedsHuman, risk: Risk): NeedsHuman => (asksAt(level, risk) ? 'always' : level);
 
 // The shape of an entry of action a as an error names it.
 const shapeOf = (a: Scoped) => `{ ${MATCH_FIELDS[a].map((f) => `"${f}": "<glob>"`).join(', ')} }${MATCH_FIELDS[a].length > 1 ? ' of one or more of these fields' : ''}`;
@@ -199,6 +209,9 @@ export type ActionSettings = {
   // The strictest answer of the ready action per risk class over the resolved row and every context of the user config, as the guard
   // cannot tell which repository a call reaches.
   readyAt: Record<Risk, Answer>;
+  // The layer that decides whether the guard passes each of its actions: the project config where it alone makes the action ask, else the
+  // user config where it passes the action or sets its row, else default.
+  actionLayers: Record<Guarded | 'ready', Layer>;
 };
 export const ACTION_EFFECTS: Record<string, Effect[]> = { levels: ['security', 'merging'], actions: ['security', 'merging'], needsHuman: ['security', 'merging'] };
 
@@ -229,6 +242,14 @@ export function resolveActions({ user, repo, repoFile }: Layers, watch: Watched)
   // Each scoped action's lists: the named level's table, the user config's actions, each watch entry's and the project config's block lists.
   const levelName = top ?? own ?? 'always';
   const scopeLayers = [((user['levels'] ?? {}) as Record<string, Layered>)[levelName], user['actions'] as Layered, ...(repo ? actionsOf(watch, repo) as Layered[] : []), repoFile?.settings['actions'] as Layered | undefined];
+  const rows = [((user['levels'] ?? {}) as Record<string, Overrides>)[top ?? ''], user['actions'] as Overrides | undefined];
+  const tightened = repoFile?.settings['actions'] as Overrides | undefined;
+  const layerOf = (a: Guarded | 'ready'): Layer => {
+    // The answer of ready reads its lists too (hookSettings).
+    const blocked = a === 'ready' && scopeOf(a, [tightened]).block.length > 0;
+    if (passesEverywhere(user, a) && (answers[a].critical === 'ask' || blocked)) return 'project';
+    return passesIn(user, a)(contextsOf(user)[0]!) || rows.some((r) => r?.[a] !== undefined) ? 'user' : 'default';
+  };
   const scopes = Object.fromEntries(SCOPED.map((a) => [a, a === 'dependencies' || a === 'plans' ? scopeOf(a, scopeLayers) : everywhere(user, a, scopeOf(a, scopeLayers))])) as Record<Scoped, ActionScope>;
   return {
     settings: {
@@ -237,11 +258,19 @@ export function resolveActions({ user, repo, repoFile }: Layers, watch: Watched)
       passes: Object.fromEntries(GUARDED.map((a) => [a, answers[a].critical !== 'ask' && passesEverywhere(user, a)])) as Record<Guarded, boolean>,
       scopes,
       readyAt: Object.fromEntries(RISKS.map((r) => [r, [answers.ready[r], ...contextsOf(user).map(([level, layers]) => mergedRow(level, (user['levels'] ?? {}) as Record<string, Overrides>, layers.map(([, l]) => l), 'ready')[r])].reduce(stricter)])) as Record<Risk, Answer>,
+      actionLayers: Object.fromEntries(([...GUARDED, 'ready'] as const).map((a) => [a, layerOf(a)])) as Record<Guarded | 'ready', Layer>,
     },
     sources: askSource,
   };
 }
 
+const ACTION_TITLES: Record<Action, string> = {
+  questions: 'Decide worker questions', merge: 'Merge risky changes', sensitivePaths: 'Merge sensitive paths', ciPaths: 'Merge CI changes',
+  hookPaths: 'Merge hook changes', gatePaths: 'Merge gate changes', trustPaths: 'Merge access changes', providerPaths: 'Merge provider changes',
+  supplyChainPaths: 'Merge update bot changes', closes: 'Close finished issues', removals: 'Remove files and data', cappedStop: 'Continue after a cap',
+  release: 'Publish releases and tags', dispatch: 'Start other workflows', dependencies: 'Add new dependencies', configEdits: 'Change CedarLoom settings',
+  ready: 'Mark issues ready', plans: 'Accept proposed plans',
+};
 // The form of an actions object: a row per action.
 export function actionsForm(description: string): Schema {
   const answer: Schema = { enum: [...ANSWERS] };
@@ -255,10 +284,10 @@ export function actionsForm(description: string): Schema {
   const row: Schema = { anyOf: [answer, fields(risks, ROW)] };
   // One field per map, keyed by action: a Settings view edits it whole, also below a repository name with dots. allOf gives each
   // action its own row, which a validator reads and the Settings view does not.
-  return { type: 'object', propertyNames: { enum: [...ACTIONS] }, additionalProperties: { anyOf: [row, ...SCOPED.map(scopedRow)] }, allOf: [{ type: 'object', properties: Object.fromEntries(ACTIONS.map((a) => [a, a in MATCH_FIELDS ? scopedRow(a as Scoped) : row])) }], description };
+  return { type: 'object', propertyNames: { enum: [...ACTIONS] }, additionalProperties: { anyOf: [row, ...SCOPED.map(scopedRow)] }, allOf: [{ type: 'object', properties: Object.fromEntries(ACTIONS.map((a) => [a, named(ACTION_TITLES[a], a in MATCH_FIELDS ? scopedRow(a as Scoped) : row)])) }], description };
 }
 export const actionForms = (): Record<string, Schema> => ({
-  needsHuman: inCode('it may name a level of the config\'s own levels', { anyOf: [{ enum: ['never'] }, { type: 'string', description: 'A name of levels.' }], description: 'never or a level of levels, which overrides every repository\'s needsHuman level; a repository\'s level goes on its watch entry or in its project config.' }),
-  actions: inCode('a row\'s things and its order over the classes differ per action', actionsForm('What CedarLoom does without you, per action: ask, notify or allow, or one of them per risk class, over the level\'s rows in every repository; a watch entry\'s actions go over these.')),
-  levels: inCode('as actions', { type: 'object', additionalProperties: actionsForm('A level\'s rows per action; a row or class it leaves out asks.'), description: 'Your own needsHuman levels by name: tables of what CedarLoom does without you per action and risk class.' }),
+  needsHuman: named('When you are asked', inCode('it may name a level of the config\'s own levels', { anyOf: [{ enum: ['never'] }, { type: 'string', description: 'A name of levels.' }], description: 'never or a level of levels, which overrides every repository\'s needsHuman level; a repository\'s level goes on its watch entry or in its project config.' })),
+  actions: named('What runs without asking', inCode('a row\'s things and its order over the classes differ per action', actionsForm('What CedarLoom does without you, per action: ask, notify or allow, or one of them per risk class, over the level\'s rows in every repository; a watch entry\'s actions go over these.'))),
+  levels: named('Your own levels', inCode('as actions', { type: 'object', additionalProperties: actionsForm('A level\'s rows per action; a row or class it leaves out asks.'), description: 'Your own needsHuman levels by name: tables of what CedarLoom does without you per action and risk class.' })),
 });

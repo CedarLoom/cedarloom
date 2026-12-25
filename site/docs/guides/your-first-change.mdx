@@ -29,15 +29,14 @@ This guide creates a private repository named `trail-notes` in your GitHub accou
 
 ## Step 1: Install CedarLoom
 
-Run these three lines in a terminal:
+Run these two lines in a terminal:
 
 ```sh
-claude plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.10.0
 claude plugin marketplace add CedarLoom/cedarloom#stable
 claude plugin install cedarloom@cedarloom
 ```
 
-The first two add the places the plugin comes from. The third installs it for every project on this computer.
+The first adds the place the plugin comes from. The second installs it, with the skills it uses, for every project on this computer.
 
 Then check the install:
 
@@ -45,7 +44,7 @@ Then check the install:
 claude plugin list
 ```
 
-You should see `cedarloom-skills@cedarloom-skills` and `cedarloom@cedarloom`, both with the status `enabled`.
+You should see `cedarloom-skills@cedarloom` and `cedarloom@cedarloom`, both with the status `enabled`.
 
 ## Step 2: Create the example project
 
@@ -173,16 +172,17 @@ Type this at its prompt:
 Before the first edit, Claude writes one line. The words in brackets differ each time:
 
 ```text
-Risk: routine (one line of output, easy to undo)
+Risk: medium (one line of output, easy to undo)
 ```
 
 The line answers one question: how bad could a mistake be? The answer sets how much checking the change gets.
 
 | Class | Meaning | Checking |
 |---|---|---|
-| `routine` | stays local, easy to undo | one review |
-| `elevated` | could break the build, a release or another part | one review |
-| `critical` | could harm security, data or money, or cannot be undone | a written spec, a deeper review and a security review |
+| `low` | nothing runs differently, undone in a minute | one review |
+| `medium` | the behavior of one part changes, easy to undo | one review |
+| `high` | could break the build, the release or another part, or changes shared behavior or a dependency | one review |
+| `critical` | could harm people, security, data or money, or cannot be undone | a written spec, a deeper review and a security review |
 
 If the class looks too low to you, say so, for example `Treat this as critical.` Claude may raise a class by itself, but it is told never to lower one you gave.
 
@@ -256,7 +256,7 @@ The last line should now be `Total: 14.1 km`.
 ## If it does not work
 
 - **`/workflow` is unknown.** Type `/reload-plugins`, or close Claude Code and start it again. If another plugin has a command of that name, type `/cedarloom:workflow`.
-- **`claude plugin list` shows `failed to load` and `Requires "cedarloom-skills@cedarloom-skills"`.** The two plugins do not fit each other. Run `npm install --global @cedarloom/cli`, then `cedarloom update`, which brings both to versions that fit.
+- **`claude plugin list` shows `failed to load` and names `cedarloom-skills@cedarloom`.** The skills are missing or turned off. Run `claude plugin install cedarloom-skills@cedarloom`.
 - **GitHub refuses the push and names the `workflow` scope.** Your `gh` login may not add files under `.github/workflows`. Run `gh auth refresh --scopes workflow`, then `git push -u origin main`.
 
 ## Next

@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import type { OwnerPaths } from '@cedarloom/config/config';
 import { BRANCH_SUCCESS_OUTCOMES, type Flow, type FlowStep, type Gate, GATE_FIELDS, type TransitionOutcome } from '@cedarloom/config/flow';
 import type { RunModels } from '@cedarloom/config/model-override';
+import { ANALYZE_FLOW } from '@cedarloom/config/triggers';
 import { blockedPaths } from '@cedarloom/contracts/owner-paths';
 import type { TerminalOutcome, TriggerKind } from '@cedarloom/contracts/trigger-events';
 import { GitFailed } from '@cedarloom/extensions/verify';
@@ -18,14 +19,16 @@ import { type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact,
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { doneItems, size } from '@cedarloom/shared/issue-text';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
-import { type Answer, type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { type Answer, type Risk, RISKS, storedByRisk } from '@cedarloom/shared/ranks';
 import { sizeOfAll } from '../batch.mts';
-import { type Config, message, repositoryOf } from '../common.mts';
+import { type Config, DIR, edited, HOUR, log, message, namesOf, readJson, repositoryOf, writeJson } from '../common.mts';
 import { refOf } from '../queue.mts';
 
 export const ISSUE_BODY = 'issue-body';
-// A step's drafts, its result's drafts list, which the end of a builtin/maintain run files (ended.mts flowEnded).
+// A step's drafts, its result's drafts list, which the end of a run files as a plan or as the weekly analysis's issues (ended.mts flowEnded).
 export const DRAFTS = 'drafts';
+// The flows whose done run files its drafts; one of any other flow files them where it ends with proposals only.
+export const DRAFT_FLOWS: readonly (string | null)[] = ['builtin/maintain', ANALYZE_FLOW];
 // The other issues of a batch run, each with its title and body as the start read them.
 export const BATCH_ISSUES = 'batch-issues';
 // The kind of the record of a head the run's merged gate judged to stand by its verdicts (restand), named after that head.
@@ -49,7 +52,7 @@ const GATE_TYPES: Record<keyof Gate, string> = { review: 'number', fixRounds: 'n
 function reviewOf(review: unknown): ReviewConfig | null {
   const r = review as Partial<Record<keyof ReviewConfig, unknown>> | null;
   if (typeof r !== 'object' || r === null || typeof r.recheckShare !== 'number' || !Array.isArray(r.sensitivePaths) || !r.sensitivePaths.every((p) => typeof p === 'string')) return null;
-  const gates = r.gates as Record<string, Record<string, unknown> | null> | null;
+  const gates = storedByRisk(r.gates) as Record<string, Record<string, unknown> | null> | null;
   if (typeof gates !== 'object' || gates === null || !RISKS.every((k) => typeof gates[k] === 'object' && gates[k] !== null && GATE_FIELDS.every((f) => typeof gates[k]?.[f] === GATE_TYPES[f]))) return null;
   return { gates: gates as unknown as Record<Risk, Gate>, recheckShare: r.recheckShare, sensitivePaths: r.sensitivePaths };
 }
@@ -76,7 +79,7 @@ const decisionGroupField = (v: unknown): DecisionGroup | null => {
 const decisionStartField = (v: unknown): DecisionStart | null => {
   const d = v as { target?: unknown; group?: unknown; existing?: unknown; ask?: unknown } | null;
   if (typeof d !== 'object' || d === null || (d.target !== 'off' && d.target !== 'repo')) return null;
-  const a = d.ask as Partial<Record<Risk, unknown>> | null;
+  const a = storedByRisk(d.ask) as Partial<Record<Risk, unknown>> | null;
   if (typeof a !== 'object' || a === null || !RISKS.every((r) => isAnswer(a[r]))) return null;
   return {
     target: d.target,
@@ -97,6 +100,12 @@ export function runStart(state: RunState): { sandbox: string | null; baseBranch:
 }
 // The pull request a run's pull request stacks on (FlowStart's stack), null for a run that builds on the default branch.
 export const stackParent = (state: RunState) => runStart(state).stack;
+// Whether a run of a pull request built it: one of your own trigger that continued its branch, or whose start cannot be read, did not.
+export function builtPull(r: RunState): boolean {
+  if (r.issue !== null || r.trigger === null) return true;
+  const { clone, continued } = runStart(r);
+  return clone !== null && continued === null;
+}
 // The red default branch commit a red fix's run fixes (red.mts fixRed), null for another run or one whose start was
 // not recorded. A recorded start that cannot be read throws, as alertsOf does, so no caller takes a red fix's run for another.
 export function redOf(state: RunState): { oid: string } | null {
@@ -150,9 +159,11 @@ export function batchIssuesOf(state: RunState): { number: number; title: string;
 // The body the pull request's done rows are checked against: the run's issue body, for a batch its Done when items and those of the other
 // issues in one list, one row each.
 export const checkBodyOf = (state: RunState, body: string) => (state.batch === null ? body : `**Done when:**\n${[body, ...batchIssuesOf(state).map((i) => i.body)].flatMap((b) => doneItems(b).map((item) => item.replace(/^[ \t]+/, ''))).join('\n')}\n`);
-// The line of the run's pull request that names its issue: the repository provider's closing line, or for an outside tracker's issue,
-// which no closing reference reaches, its reference, and the merge closes it (closeOutside).
-export const closingOf = (state: RunState, issue: number) => (state.tracker === null ? repositoryOf(state.repo ?? '').closingLine(state.repo ?? '', issue) : refOf(state.tracker, issue, state.key));
+// Whether the issues of repo live on another host than its code, whose own issue of the same number a closing line would close.
+export const issuesElsewhere = (repo: string) => { const { repository, issues } = namesOf(repo); return repository !== issues; };
+// The line of the run's pull request that names its issue: the repository provider's closing line, or for an issue on another host or
+// an outside tracker, which no closing reference reaches, its reference, and the merge closes it (closeOutside).
+export const closingOf = (state: RunState, issue: number) => (state.tracker === null && !issuesElsewhere(state.repo ?? '') ? repositoryOf(state.repo ?? '').closingLine(state.repo ?? '', issue) : refOf(state.tracker ?? state.repo ?? '', issue, state.key));
 export const run = promisify(execFile);
 
 export const isFlowRun = (runId: string) => runId.startsWith('flow-');
@@ -260,6 +271,21 @@ export const lastPush = (runId: string) => readJournal(runId).events.findLast((e
 // Throws e on where it is a failed git of an extension's store: that says nothing of the run, so no catch takes it for the end of a step.
 export const rethrowGit = (e: unknown): void => { if (e instanceof GitFailed) throw e; };
 export const read = <T,>(what: string, f: () => T): T => { try { return f(); } catch (e) { throw new Unread(`${what} not read: ${message(e)}`); } };
+// run-ends.json: each flow run the watcher ended without success, run id to { outcome, at }, for 90 days: what the run's journal says of
+// such an end counts by it (trust.mts endHolds).
+const RUN_ENDS = join(DIR, 'run-ends.json');
+// Records in run-ends.json that the watcher ends run runId with outcome, one without success; a failed write is logged, and the end goes on.
+export function recordEnd(runId: string, outcome: string): void {
+  try {
+    edited(RUN_ENDS, () => {
+      const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
+      const kept = Object.entries(readJson<Record<string, { outcome: string; at: string }>>(RUN_ENDS, {})).filter(([, end]) => end.at >= since);
+      writeJson(RUN_ENDS, { ...Object.fromEntries(kept), [runId]: { outcome, at: new Date().toISOString() } });
+    });
+  } catch (e) { log(`flow run ${runId}: its end ${outcome} not recorded in run-ends.json: ${message(e)}`, 'error'); }
+}
+// The outcome recordEnd recorded of run runId, null for none.
+export const endedByWatcher = (runId: string): string | null => read('run-ends.json', () => readJson<Record<string, { outcome: string }>>(RUN_ENDS, {})[runId]?.outcome ?? null);
 // Whether the run ended in its review loop, before a gate came after it or once one sent it back there: failed, stopped or escalated. The loop opened the pull request before
 // its reviews were done, so nothing merges it but its owner.
 export function endedInLoop(state: RunState): boolean {
@@ -279,10 +305,15 @@ export const CANCELLED = 'cancelled by the owner';
 export const openFlowRuns = (runs: RunState[] = listRuns({ only: isFlowRun }).runs): RunState[] => runs.filter((r) => isFlowRun(r.runId) && r.status === 'open').sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
 // The files the issue of the run state names, as its start recorded them, which area limits count while it has no pull request.
 export const runFilesOf = (state: RunState): string[] => runStart(state).files;
-// Whether state's run built nothing in tree, its worktree: no pull request pushed, and its head still the commit the run started at, the
-// head of the branch it continues, else its base.
-export function unbuilt(state: RunState, tree: string): boolean {
+// The commit after which a run's own work starts: the head of the branch it continues, else its base. A retry's work holds the commits of the
+// run it retries too, which opened no pull request.
+export function ownFrom(state: RunState): string | null {
   const { base, continued } = runStart(state);
-  if (base === null || lastPush(state.runId)) return false;
-  try { return hookFreeGit(tree)('rev-parse', 'HEAD').trim() === (continued ?? base); } catch { return false; }
+  return state.retry ? base : continued ?? base;
+}
+// Whether state's run built nothing in tree, its worktree: no pull request pushed, and its head still the commit its work starts after.
+export function unbuilt(state: RunState, tree: string): boolean {
+  const from = ownFrom(state);
+  if (from === null || lastPush(state.runId)) return false;
+  try { return hookFreeGit(tree)('rev-parse', 'HEAD').trim() === from; } catch { return false; }
 }

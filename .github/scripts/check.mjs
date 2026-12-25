@@ -1,11 +1,12 @@
 // The repository's check, the one command before a push and the steps ci.yml runs: the `static` steps that need no
 // container, the TypeScript check, the plugin and CLI tests, and the app's gates.
 // It prints one line per step, the tail of a failed step's output (in CI each step's whole output), and exits 1 on a failure.
-// actionlint, REUSE and zizmor run in ci.yml only.
+// actionlint, REUSE and zizmor run in CI only: REUSE in ci.yml, the other two in the shared gates.yml it calls.
 // Usage: node .github/scripts/check.mjs [--changed <base>] [--only core|plugin|cli|contract|app] [--shard <i>/<n>]
-//   --changed <base>  the core group, and the plugin and CLI tests, the CLI contract and the app only when the change since the merge base
-//                     with <base> (commits, uncommitted and untracked files) touches their area; the contract's bump check compares
-//                     with <base>, else with origin/main.
+//   --changed <base>  outside CI, the core group, the plugin and CLI test files among the change since the merge base with <base> (commits,
+//                     uncommitted and untracked files) and, for a change under app/, the app's gates but the packed tarball, with only its
+//                     changed tests; each other group whose area the change touches is named as left to CI. In CI, those groups run in full.
+//                     The contract's bump check compares with <base>, else with origin/main.
 //   --shard <i>/<n>   the plugin tests' i-th of n parts (node --test-shard): what one shard job of ci.yml runs.
 //   --only <group>    one group, run even when --changed finds no change in its area: what one job of ci.yml runs.
 import { spawnSync } from 'node:child_process';
@@ -41,13 +42,18 @@ export const TEST_DIRS = {
 };
 /** The test files in the given folders of base, sorted: readdir order differs by checkout, and the shards must split one list. */
 export const testFiles = (dirs, base = root) => dirs.flatMap(d => (existsSync(join(base, d)) ? readdirSync(join(base, d)).filter(f => f.endsWith('.test.mjs') || f.endsWith('.test.mts')).sort().map(f => `${d}/${f}`) : []));
+/** The test files of the plugin and CLI tests among the changed files; a deleted one is not among them. */
+export const changedTests = files => testFiles(Object.values(TEST_DIRS).flat()).filter(f => files.includes(f));
 // A step with no test file fails rather than passing with no test run.
 function tests(dirs) {
   const files = testFiles(dirs);
   if (!files.length) return { error: `no test files in ${dirs.join(', ')}` };
+  return testRun(files);
+}
+function testRun(files) {
   return { argv: node(...testEnv, '--test-reporter=spec', ...(values.shard ? [`--test-shard=${values.shard}`] : []), ...files), env: { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE ?? join(tmp, 'compile-cache') } };
 }
-/** Whether --changed runs the group for these changed files: always where the group has no area. */
+/** Whether these changed files touch the group's area: always where the group has none. */
 export const reaches = (group, files) => !AREAS[group] || files.some(f => AREAS[group].some(p => f.startsWith(p)));
 
 const { values } = parseArgs({ options: { changed: { type: 'string' }, only: { type: 'string' }, shard: { type: 'string' } } });
@@ -62,22 +68,22 @@ const GROUPS = {
     ['Claude Code version', [noMatch('(?<![\\d.])2\\.1\\.(?!345(?!\\d))\\d+', [':!*CHANGELOG.md', ':!.github/claude-code', ':!*.test.*', ':!*/test/*', ':!.github/workflows', ':!*pnpm-lock.yaml', ':!*package.json', ':!*pnpm-workspace.yaml', ':!app/packages/ui/e2e/showcase-data.ts'])]],
     // The CI pin and the README hold the minimum of release.json.
     ['Claude Code pin', [node('--test', '.github/scripts/claude-code-version.test.mjs'), node('.github/scripts/claude-code-version.mjs')]],
-    // The rules, skills, agents and hook lines every agent loads hold on every agent: an agent's command prefix, tool or built-in command (NAMES in agent-text.mjs) belongs in its notes, packages/hosts/src/agent/<agent>-notes.md. The scope takes in the packages' files the hooks run: the guard, the trackers' guards and the compile cache. The agent hook files are exempt; the generated agent folders lie outside the scope.
-    ['Agent-neutral text', [noMatch(Object.values(AGENT_NAMES).flat().join('|'), [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/antigravity.mts', ':!plugins/*/hooks/copilot.mts', ':!plugins/*/hooks/opencode.mts'], [':(glob)plugins/*/instructions/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/hooks/**', ':(glob)packages/guard/src/**', ':(glob)packages/*/src/guard.mts', 'packages/shared/src/compile-cache.mts'])]],
+    // The rules, skills, agents and hook lines every agent loads hold on every agent: an agent's command prefix, tool or built-in command (NAMES in agent-text.mjs) belongs in its notes, packages/hosts/src/agent/<agent>-notes.md. The scope takes in the packages' files the hooks run: the guard, the trackers' guards and the compile cache. The agent hook files and the skills linter, which checks tool names, are exempt; the generated agent folders lie outside the scope.
+    ['Agent-neutral text', [noMatch(Object.values(AGENT_NAMES).flat().join('|'), [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/antigravity.mts', ':!plugins/*/hooks/copilot.mts', ':!plugins/*/hooks/opencode.mts', ':!plugins/cedarloom-skills/skills/audit/scripts/lint.mts'], [':(glob)plugins/*/instructions/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/hooks/**', ':(glob)packages/guard/src/**', ':(glob)packages/*/src/guard.mts', 'packages/shared/src/compile-cache.mts'])]],
     // The text each agent loads names no other agent's tools or commands (agent-text.mjs).
     ['Agent text', [node('--test', '.github/scripts/agent-text.test.mjs'), node('.github/scripts/agent-text.mjs')]],
     // CI and the dev container install the pnpm that ci/tools/package-lock.json pins by hash; packageManager in package.json, which Dependabot reads, names the same one.
     ['pnpm version', [node('-e', "const r = p => require('./' + p); if (r('package.json').packageManager !== 'pnpm@' + r('ci/tools/package.json').dependencies.pnpm) { console.error('packageManager in package.json and pnpm in ci/tools/package.json differ'); process.exit(1); }")]],
     // tsc type-checks the .mts sources Node runs as they are (noEmit), Oxlint lints the packages, the plugin's .mts sources, the CLI and
-    // these scripts by oxlint.config.mts; a script of the packages, the extensions, the plugin and the CLI is a .mts, never a .mjs; every tsconfig is strict, with
+    // these scripts by oxlint.config.mts; a script of the packages, the extensions, the plugins and the CLI is a .mts, never a .mjs, but for the tests of the skills; every tsconfig is strict, with
     // noUncheckedIndexedAccess, noImplicitOverride and noFallthroughCasesInSwitch (tsconfig-check.mjs). Each package's tests have a
     // tsconfig.json of their own.
     ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'),
       ...['packages', 'extensions'].flatMap(d => readdirSync(join(root, d), { withFileTypes: true }).filter(p => p.isDirectory()).map(p => node('node_modules/typescript/bin/tsc', '-p', `${d}/${p.name}/test`))),
       ...['plugins/cedarloom/test', 'cli/test'].map(d => node('node_modules/typescript/bin/tsc', '-p', d)),
-      ['pnpm', 'exec', 'oxlint', 'packages', 'extensions', 'plugins', 'cli', '.github/scripts'], ...['packages', 'extensions', 'plugins', 'cli'].map(d => noFile(`${d}/*.mjs`)), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
-    // The release's bundle of the plugin's pinned packages builds from the lockfile (plugin-bundle.mjs), and so does each host's plugin (build.mjs); both need the install above and the esbuild of ci/tools. No source branch holds them.
-    ['Plugin bundle', [node('--test', '.github/scripts/plugin-bundle.test.mjs'), node('--test', '.github/scripts/host-bundles.test.mjs'), noMatch('.', [], [':(glob)plugins/*/node_modules/**', ':(glob)dist/**'])]],
+      ['pnpm', 'exec', 'oxlint', 'packages', 'extensions', 'plugins', 'cli', '.github/scripts'], ...['packages', 'extensions', 'plugins/cedarloom', 'plugins/cedarloom-skills/hooks', 'plugins/cedarloom-skills/lib', 'plugins/cedarloom-skills/skills', 'cli'].map(d => noFile(`${d}/*.mjs`)), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
+    // The release's bundle of the plugin's pinned packages builds from the lockfile (plugin-bundle.mjs), and so does each host's plugin (build.mjs); both need the install above and the esbuild of ci/tools, which a new worktree lacks. No source branch holds them.
+    ['Plugin bundle', [...(existsSync(join(root, 'ci/tools/node_modules/esbuild')) ? [] : [['npm', 'ci', '--prefix', 'ci/tools', '--ignore-scripts', '--no-audit', '--no-fund']]), node('--test', '.github/scripts/plugin-bundle.test.mjs'), node('--test', '.github/scripts/host-bundles.test.mjs'), noMatch('.', [], [':(glob)plugins/*/node_modules/**', ':(glob)dist/**'])]],
     // Own skills: front matter, name, quoted description, link targets, Codex policy; then the instruction lint every
     // repository gets (the skills linter, skills-audit.mjs), which fails on an error and prints its warnings.
     ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('.github/scripts/skills-audit.mjs')]],
@@ -99,9 +105,7 @@ const GROUPS = {
     // cli/contract/ publishes the schemas core holds for the capabilities an extension may provide and for the file bench export writes.
     ['Provider contract', [node('.github/scripts/provider-contract.mjs', '--check')]],
     // The plugin's host files are generated from its hooks, agent sources, skills and manifest; git holds only package.json and the Codex manifest of them.
-    ['Agent files', [node('--test', '.github/scripts/agent-files.test.mjs'), node('.github/scripts/agent-files.mjs', '--check')]],
-    // The skills range of the plugin's manifest takes the latest skills release, so a skills marketplace at it still loads the plugin.
-    ['Skills release', [node('--test', '.github/scripts/skills-release.test.mjs', '.github/scripts/skills-pin.test.mjs'), node('.github/scripts/skills-release.mjs')]],
+    ['Agent files', [node('.github/scripts/agent-files.mjs', '--check')]],
     // The site's pages link repository files by relative path, so a release build links them at its tag.
     ['Site links', [node('.github/scripts/site-links.mjs')]],
     // Backticked repository paths, the CLI's commands and the docs pages the docs name exist, and every docs page is linked.
@@ -130,6 +134,20 @@ const GROUPS = {
   // tarball, jscpd, licenses, audit and typos. It needs uv; its end-to-end tests run in ci.yml only.
   app: [['App check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], ['pnpm', '--dir', 'app', 'run', 'check']]]],
 };
+
+/**
+ * What --changed runs outside CI, where CI runs the other groups in full: the core group, and the changed test files of the others.
+ * @returns {typeof GROUPS}
+ */
+function localGroups(files) {
+  const changed = changedTests(files);
+  const appTests = files.filter(f => /^app\/.*\.test\.ts$/.test(f) && existsSync(join(root, f))).map(f => f.slice('app/'.length));
+  return {
+    core: GROUPS.core,
+    changed: changed.length ? [['Changed tests', [node('.github/scripts/agent-files.mjs'), testRun(changed)]]] : [],
+    changedApp: files.some(f => f.startsWith('app/')) ? [['App check of the change', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], ['pnpm', '--dir', 'app', 'run', 'check', '--changed', ...appTests]]]] : [],
+  };
+}
 
 function fail(message) {
   console.error(`check: ${message}`);
@@ -169,12 +187,17 @@ function run(commands, out) {
 if (isMain(import.meta.url)) {
   if (values.only !== undefined && !Object.hasOwn(GROUPS, values.only)) fail(`--only takes one of ${Object.keys(GROUPS).join(', ')}`);
   const files = values.changed === undefined ? null : changedFiles(values.changed);
+  const local = files !== null && values.only === undefined && !CI ? localGroups(files) : null;
   let failed = false;
-  for (const [group, steps] of Object.entries(GROUPS)) {
+  for (const [group, steps] of Object.entries({ ...local, ...GROUPS })) {
     if (values.only !== undefined && group !== values.only) continue;
-    if (group === 'core' && !CI) console.log('SKIP  actionlint, REUSE, zizmor: they run in ci.yml');
+    if (group === 'core' && !CI) console.log('SKIP  actionlint, REUSE, zizmor: they run in CI only');
     if (files && values.only === undefined && !reaches(group, files)) {
       for (const [name] of steps) console.log(`SKIP  ${name}: no change under ${AREAS[group].join(', ')}`);
+      continue;
+    }
+    if (local && !Object.hasOwn(local, group)) {
+      for (const [name] of steps) console.log(`SKIP  ${name}: CI runs it in full`);
       continue;
     }
     for (const [name, commands] of steps) {

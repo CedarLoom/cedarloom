@@ -90,6 +90,7 @@ test('app bot counts as the owner: cycle resolves the App bot from GET /app, mer
   g('checkout', '-q', 'main');
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     merge: true,
+    actions: { merge: 'notify' },
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
     watch: { repos: { 'o/r': { path: clone, workMode: 'build' } } },
   }));
@@ -214,8 +215,8 @@ esac
   //    the same process still merges App PR #12 even though the fake API now fails any second GET /app request.
   failAfterFirst = true;
   writeFileSync(prsFile, JSON.stringify([prObj(10, 'app/cedar-app'), prObj(11, 'app/other-app')]));
-  // The App's pull requests come from ended routine build jobs, which no review gate holds.
-  writeFileSync(join(watcherDir, 'jobs.json'), JSON.stringify([10, 12].map((n) => ({ job: `b${n}`, sessionProvider: provider, repo: 'o/r', pr: n, branch: `feat/${n}`, started: '2026-12-01T00:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'routine' } }))));
+  // The App's pull requests come from ended medium build jobs, which no review gate holds.
+  writeFileSync(join(watcherDir, 'jobs.json'), JSON.stringify([10, 12].map((n) => ({ job: `b${n}`, sessionProvider: provider, repo: 'o/r', pr: n, branch: `feat/${n}`, started: '2026-12-01T00:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'medium' } }))));
   const secondPr = JSON.stringify([prObj(12, 'app/cedar-app')]);
   const first = await runCycle(
     `mem.green.set('o/r#10', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.alerted.set('o/r', Date.now());`,
@@ -261,7 +262,7 @@ esac
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
     watch: { repos: { 'o/r': { path: clone, workMode: 'build' } } },
   }));
-  writeFileSync(join(watcherDir, 'jobs.json'), JSON.stringify([{ job: 'c14', sessionProvider: provider, repo: 'o/r', issue: 33, branch: 'feat/14', started: '2026-12-01T00:00:00Z', agent: 'claude', handled: true, flow: { run: 'r14', step: 'build', occurrence: 1, kind: 'build' }, role: { build: { candidates: [] }, risk: 'routine' } }]));
+  writeFileSync(join(watcherDir, 'jobs.json'), JSON.stringify([{ job: 'c14', sessionProvider: provider, repo: 'o/r', issue: 33, branch: 'feat/14', started: '2026-12-01T00:00:00Z', agent: 'claude', handled: true, flow: { run: 'r14', step: 'build', occurrence: 1, kind: 'build' }, role: { build: { candidates: [] }, risk: 'medium' } }]));
   writeFileSync(prsFile, JSON.stringify([prObj(14, 'app/cedar-app')]));
   const unread = await runCycle(`mem.green.set('o/r#14', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
   assert.equal(unread.status, 0, unread.stderr);

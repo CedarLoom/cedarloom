@@ -1,7 +1,7 @@
 // The measures that decide between the configurations of a bench: what each try gives, and per configuration its value with a likely
 // range, the best one and what a clear answer would take. The report and the runs' JSON read them here, so both say the same.
 import { RISKS, SIZES } from '@cedarloom/shared/ranks';
-import { counts, type Run, rowsOf, SEVERITIES, SIGN_TASKS, t975, taskKey, tokensOf } from '@cedarloom/watcher/bench-lines';
+import { counts, MARGIN, type Run, rowsOf, SEVERITIES, SIGN_TASKS, t975, taskKey, tokensOf } from '@cedarloom/watcher/bench-lines';
 import { median } from '@cedarloom/shared/task-record';
 
 // The owner's score of a try from 0 to 1 by its trial, null where they gave none.
@@ -11,6 +11,10 @@ export type Score = { value: number; by: 'owner' | 'judge' | 'checks'; reason: s
 // What ended a run: solved or not by its checks, stopped at its cap or time limit, crashed, or cut off by its usage limit or the bench.
 // An error of a line without its cause counts for nothing, as one of the bench's.
 export const stateOf = (r: Run) => (r.error !== null ? ({ crash: 'crashed', halt: 'limit', bench: 'failed' } as const)[r.failure ?? 'bench'] : r.capped ? 'capped' as const : r.timedOut ? 'timed out' as const : r.solved ? 'solved' as const : 'unsolved' as const);
+
+// Whether more than one in ten of the runs that count ended by a crash, their time limit or their token cap: such a setup is never advised.
+const FAILS_OFTEN = 0.1;
+export const failsOften = (runs: Run[]) => { const counted = runs.filter(counts); return counted.filter((r) => ['crashed', 'timed out', 'capped'].includes(stateOf(r))).length > FAILS_OFTEN * counted.length; };
 
 // The score of a run: the owner's where they gave one; 0 for one that counts and solved nothing; else the judge's; null for none.
 export function scoreOf(r: Run, owner: Owner): Score | null {
@@ -42,7 +46,7 @@ const severity = (s: (typeof SEVERITIES)[number]) => ({ r }: Tried) => severitie
 // A crashed run may have been stopped before it began its work, so its time says nothing of the configuration's.
 const ms = ({ r }: Tried) => (r.error === null ? r.wallMs : null);
 const m = (group: string, key: string, unit: Unit, better: 'high' | 'low', of: Measure['of'], join: Join = 'mean'): Measure => ({ key, group, unit, better, join, of });
-const MEASURES: Measure[] = [
+export const MEASURES: Measure[] = [
   m('quality', 'solved', 'share', 'high', ({ r }) => (r.solved ? 1 : 0)),
   m('quality', 'score', 'score', 'high', ({ score }) => score?.value ?? null),
   m('quality', 'checksPassed', 'share', 'high', ({ r }) => (r.checks.length ? r.checks.filter((c) => c === 0).length / r.checks.length : null)),
@@ -129,7 +133,8 @@ export type Row = { key: string; group: string; unit: Unit; better: 'high' | 'lo
 
 // The row of measure over the tries of each configuration: each one's value and likely range, the best one (none on a tie at the top, with
 // one configuration to compare, or where another is clearly better on the tasks both have), and whether it is clearly better than every other.
-function rowFor(measure: Measure, tries: Map<string, Tried[]>): Row {
+// A configuration that solved nothing is never the best, so where it reads better, as in time, it is left out of the comparison.
+function rowFor(measure: Measure, tries: Tries): Row {
   const { key, group, unit, better, join } = measure;
   const parts = new Map([...tries].map(([setup, own]) => [setup, sharesOf(measure, own)]));
   const setups = [...tries].map(([setup, own]) => {
@@ -139,16 +144,18 @@ function rowFor(measure: Measure, tries: Map<string, Tried[]>): Row {
     const all = own.map(measure.of).filter((v) => v !== null).toSorted((a, b) => a - b);
     return { setup, value: join === 'median' ? median(all) : all[Math.ceil(all.length * 0.9) - 1]!, low: null, high: null };
   });
-  const ranked = setups.filter((s): s is typeof s & { value: number } => s.value !== null).toSorted((a, b) => (better === 'high' ? b.value - a.value : a.value - b.value));
+  const solves = (setup: string) => tries.get(setup)!.some((t) => t.r.solved);
+  const valued = setups.filter((s): s is typeof s & { value: number } => s.value !== null).toSorted((a, b) => (better === 'high' ? b.value - a.value : a.value - b.value));
+  const first = valued.find((s) => solves(s.setup));
+  const rest = first === undefined ? [] : valued.slice(valued.indexOf(first) + 1).filter((s) => solves(s.setup) || Math.abs(s.value - first.value) >= 1e-9), [second] = rest;
   const base = { key, group, unit, better, setups };
-  const [first, second] = ranked;
   if (first === undefined || second === undefined) return { ...base, best: null, verdict: null, more: null };
   const best = Math.abs(first.value - second.value) < 1e-9 ? null : first.setup;
   if (join === 'median' || join === 'slowest') return { ...base, best, verdict: null, more: null };
-  const others = ranked.slice(1).map((s) => ({ setup: s.setup, ...apart(parts.get(first.setup)!, parts.get(s.setup)!, better) })), open = others.filter((o) => o.result === 'open');
+  const others = rest.map((s) => ({ setup: s.setup, ...apart(parts.get(first.setup)!, parts.get(s.setup)!, better) })), open = others.filter((o) => o.result === 'open');
   if (best === null || others.some((o) => o.result === 'lost')) return { ...base, best: null, verdict: 'close', more: null };
   // A setup that solved a task but has no value may be the better one.
-  if (setups.some((s) => s.value === null && tries.get(s.setup)!.some((t) => t.r.solved))) return { ...base, best, verdict: 'close', more: null };
+  if (setups.some((s) => s.value === null && solves(s.setup))) return { ...base, best, verdict: 'close', more: null };
   if (!open.length) return { ...base, best, verdict: 'clear', more: null };
   const own = tries.get(first.setup)!, tasks = parts.get(first.setup)!.size, k = own.length / tasks;
   const wanted = open.some((o) => o.factor === null) ? null : Math.ceil(k * Math.max(...open.map((o) => o.factor!)));
@@ -159,22 +166,29 @@ function rowFor(measure: Measure, tries: Map<string, Tried[]>): Row {
 }
 
 // One part of runs: all of them, or those of a risk class, size or language. setups: each configuration's tasks, counted tries, those
-// solved, and the tries that count for nothing (counts).
-export type Part = { by: 'all' | 'risk' | 'size' | 'language'; name: string; setups: { setup: string; tasks: number; tries: number; solved: number; uncounted: number }[]; measures: Row[] };
+// solved, and the tries that count for nothing (counts). groups: the measure that stands for each group.
+export type Part = { by: 'all' | 'risk' | 'size' | 'language'; name: string; setups: { setup: string; tasks: number; tries: number; solved: number; uncounted: number }[]; groups: { group: string; key: string }[]; measures: Row[] };
+// The measures that may stand for a group, the first one that each configuration with a solved try has a value of.
+const HEADLINES: Record<string, string[]> = { quality: ['score', 'solved'], reliability: ['solvedEveryTry'], stability: ['scoreSpread', 'timeSpread'], time: ['time'], cost: ['usdPerSolved', 'tokensPerSolved'], independence: ['questions', 'fixRounds', 'repeats'], scope: ['lines'] };
+type Tries = Map<string, Tried[]>;
+const solvers = (tries: Tries): Tries => new Map([...tries].filter(([, own]) => own.some((t) => t.r.solved)));
+const known = (row: Row, tries: Tries) => row.setups.every((s) => s.value !== null || !solvers(tries).has(s.setup));
+const headline = (keys: string[], rows: Row[], tries: Tries) => keys.map((key) => rows.find((row) => row.key === key)!).find((row) => known(row, tries) && row.setups.some((s) => s.value !== null))?.key ?? keys.at(-1)!;
+const triesOf = (runs: Run[], owner: Owner, row: (r: Run) => string): Tries => new Map([...Map.groupBy(runs, row)].map(([setup, own]) => [setup, own.filter(counts).map((r) => ({ r, score: scoreOf(r, owner) }))]));
 export function partOf(by: Part['by'], name: string, runs: Run[], owner: Owner, row: (r: Run) => string): Part {
-  const all = Map.groupBy(runs, row);
-  const tries = new Map([...all].map(([setup, own]) => [setup, own.filter(counts).map((r) => ({ r, score: scoreOf(r, owner) }))]));
+  const all = Map.groupBy(runs, row), tries = triesOf(runs, owner, row);
+  const measures = MEASURES.map((measure) => rowFor(measure, tries));
   return {
     by, name,
     setups: [...all].map(([setup, own]) => { const counted = own.filter(counts); return { setup, tasks: new Set(counted.map(taskKey)).size, tries: counted.length, solved: counted.filter((r) => r.solved).length, uncounted: own.length - counted.length }; }),
-    measures: MEASURES.map((measure) => rowFor(measure, tries)),
+    groups: Object.entries(HEADLINES).map(([group, keys]) => ({ group, key: headline(keys, measures, tries) })),
+    measures,
   };
 }
 
-// The parts of runs: all, then each risk class, size and language with runs; unknown names those without one, and a size or language is
+// The parts of runs: all, also before the first run, then each risk class, size and language with runs; unknown names those without one, and a size or language is
 // left out where no run has one.
 export function partsOf(runs: Run[], owner: Owner): Part[] {
-  if (!runs.length) return [];
   const row = rowsOf(runs);
   const by = (kind: 'risk' | 'size' | 'language', order: (name: string) => number): Part[] => {
     const parts = Map.groupBy(runs, (r) => r[kind] ?? 'unknown');
@@ -183,6 +197,59 @@ export function partsOf(runs: Run[], owner: Owner): Part[] {
   };
   const at = (list: readonly string[]) => (name: string) => (list.includes(name) ? list.indexOf(name) : list.length);
   return [partOf('all', 'all', runs, owner, row), ...by('risk', at(RISKS)), ...by('size', at(SIZES)), ...by('language', at([]))];
+}
+
+// What the numbers of runs advise. use: take setup; keep: setup is the one used today; close: too close to call, setup the one used today
+// where it ran, which stays; alone: fewer than two configurations with a try that counts; unsolved: none solved a task. reason:
+// setup, never one that fails often, is clearly the better one, or solves about as much (at most MARGIN below the best) and is clearly cheaper; measure, value and
+// other say by which measure and against which next best configuration.
+export type Advice = { kind: 'use' | 'keep' | 'close' | 'alone' | 'unsolved'; setup: string | null; reason: 'quality' | 'cost' | null; measure: string | null; value: number | null; other: { setup: string; value: number } | null };
+export function adviceOf(runs: Run[], owner: Owner, today: (r: Run) => boolean): Advice {
+  const row = rowsOf(runs), tries = new Map([...triesOf(runs, owner, row)].filter(([, own]) => own.length)), able = solvers(tries);
+  // The setups used today, two where the model's alias moved during the run: each of their tries ran as one of today, as bench show marks them.
+  const used = [...Map.groupBy(runs, row)].filter(([, own]) => own.every(today)).map(([setup]) => setup), none = { setup: null, reason: null, measure: null, value: null, other: null };
+  if (tries.size < 2) return { kind: 'alone', ...none };
+  if (!able.size) return { kind: 'unsolved', ...none };
+  const rowOf = (key: string, of: Tries) => rowFor(MEASURES.find((measure) => measure.key === key)!, of);
+  const won = (reason: 'quality' | 'cost', found: Row): Advice => {
+    const value = found.setups.find((s) => s.setup === found.best)!.value!;
+    const next = found.setups.filter((s): s is typeof s & { value: number } => s.setup !== found.best && s.value !== null).toSorted((a, b) => (found.better === 'high' ? b.value - a.value : a.value - b.value))[0]!;
+    return { kind: used.includes(found.best!) ? 'keep' : 'use', setup: found.best, reason, measure: found.key, value, other: { setup: next.setup, value: next.value } };
+  };
+  // Those that fail often are left out, unless that leaves none to compare with.
+  const fit = new Map([...tries].filter(([, own]) => !failsOften(own.map(({ r }) => r)))), of = fit.size < 2 ? tries : fit;
+  const keys = HEADLINES['quality']!, quality = rowOf(headline(keys, keys.map((key) => rowOf(key, of)), of), of);
+  if (quality.verdict === 'clear' && fit.has(quality.best!)) return won('quality', quality);
+  const best = Math.max(...quality.setups.map((s) => s.value ?? 0));
+  const near = new Map([...able].filter(([setup]) => fit.has(setup) && quality.setups.find((s) => s.setup === setup)!.value! >= best - MARGIN));
+  const cost = HEADLINES['cost']!.map((key) => rowOf(key, near)).find((r) => known(r, near));
+  if (cost?.verdict === 'clear') return won('cost', cost);
+  // One that solved nothing is not one to keep.
+  return { kind: 'close', ...none, setup: used.find((setup) => able.has(setup)) ?? null };
+}
+
+// The setups to name of a run: the one of the highest quality, and the cheapest and fastest of those as good as it (at most MARGIN below, as
+// adviceOf has it). One that solved nothing or fails often is none of them, and a role whose measure not all of these have is left out.
+// clear: whether it is clearly the better one by its measure.
+export type Named = { as: 'best' | 'cheapest' | 'fastest'; setup: string; measure: string; value: number; clear: boolean };
+export function namedOf(runs: Run[], owner: Owner): Named[] {
+  const able = new Map([...solvers(triesOf(runs, owner, rowsOf(runs)))].filter(([, own]) => !failsOften(own.map(({ r }) => r))));
+  const first = (as: Named['as'], keys: string[], of: Tries): { named: Named; found: Row } | undefined => {
+    const found = keys.map((key) => rowFor(MEASURES.find((measure) => measure.key === key)!, of)).find((row) => row.setups.length > 0 && known(row, of));
+    if (found === undefined) return undefined;
+    const top = found.setups.reduce((a, b) => ((found.better === 'high' ? b.value! > a.value! : b.value! < a.value!) ? b : a));
+    return { found, named: { as, setup: top.setup, measure: found.key, value: top.value!, clear: found.verdict === 'clear' && found.best === top.setup } };
+  };
+  const best = first('best', HEADLINES['quality']!, able);
+  if (best === undefined) return [];
+  const near = new Map([...able].filter(([setup]) => best.found.setups.find((s) => s.setup === setup)!.value! >= best.named.value - MARGIN));
+  return [best, first('cheapest', HEADLINES['cost']!, near), first('fastest', HEADLINES['time']!, near)].flatMap((one) => one?.named ?? []);
+}
+
+// The mean score of a configuration's tries at one task, null while one that counts has none.
+export function cellScore(runs: Run[], owner: Owner): number | null {
+  const scores = runs.filter(counts).map((r) => scoreOf(r, owner)?.value ?? null);
+  return !scores.length || scores.includes(null) ? null : mean(scores as number[]);
 }
 
 // How often the judge's score of a try is the owner's: within a quarter of it, half the way between two of the owner's verdicts. share and

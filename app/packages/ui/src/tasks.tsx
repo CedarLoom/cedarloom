@@ -1,6 +1,6 @@
 import { failureReason, roundsOf, statusOf } from '@cedarloom/core';
-import { Anchor, Button, Stack, Text } from '@mantine/core';
-import { useLocation, useNavigate, useParams, useRouter, useRouterState, useSearch } from '@tanstack/react-router';
+import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
+import { useLocation, useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { Empty, Listing } from './listing.tsx';
@@ -15,6 +15,7 @@ import { ShowAll } from './show-all.tsx';
 import { itemOf } from './starts.tsx';
 import { TaskFilters, valueText } from './task-filters.tsx';
 import { statusText, TaskDetail } from './task.tsx';
+import { TaskMenu } from './task-menu.tsx';
 import { TemplateRuns } from './template-runs.tsx';
 import { durationText, numberText, percentText, tokensText } from './task-format.ts';
 import { StatusBadge } from './badge.tsx';
@@ -22,6 +23,7 @@ import { When } from './when.tsx';
 import { filtered, hoursToMerge, sorted, type Task, taskKey, tasksTiles, tokensOf, weekly } from './task-measures.ts';
 import { Tiles } from './tiles.tsx';
 import { Trends } from './trends.tsx';
+import { useVisit } from './use-visit.ts';
 import type { TasksSearch } from './view-search.ts';
 
 // The rows a long list shows before Show all.
@@ -107,7 +109,7 @@ const taskRow = (
   ];
 };
 
-// The tasks as rows, each finished one with the menu of the owner's own score.
+// The tasks as rows, each finished one with the menu of the owner's own score and that of the row.
 const TaskList = ({
   client,
   listed,
@@ -124,7 +126,14 @@ const TaskList = ({
   const scores = useRecentScores(client);
   const mineOf = (task: Task): ReactNode => {
     const ref = scoredRef(task);
-    return ref === null ? null : <OwnerScoreMenu client={client} task={ref} scores={scores} size="xs" />;
+    if (ref === null) return null;
+    const issue = task.issue === null ? null : `${task.repo}#${String(task.issue)}`;
+    return (
+      <Group gap="xs" wrap="nowrap">
+        <OwnerScoreMenu client={client} task={ref} scores={scores} size="xs" />
+        <TaskMenu client={client} issue={issue} task={ref} />
+      </Group>
+    );
   };
   return (
     <ShowAll items={listed} count={Math.max(FIRST, leftAt + 1)}>
@@ -150,10 +159,6 @@ const TaskList = ({
     </ShowAll>
   );
 };
-
-// The history entry the shown search is of: the location names the next entry before the page follows it.
-const useVisit = (): number =>
-  useRouterState({ select: ({ resolvedLocation, location }) => (resolvedLocation ?? location).state['__TSR_index'] });
 
 // The list, its filters and order from the address, of one read; a task's button opens its detail. The list is last, below `templates`, as
 // a filter changes its length and must move nothing else.

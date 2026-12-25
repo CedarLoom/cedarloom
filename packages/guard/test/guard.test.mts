@@ -48,9 +48,9 @@ test('guard: an owner label any repository section of the user config renames is
   for (const label of ['Groß', 'maß:x', 'straße:none']) assert.match(run(folded, `gh issue edit 5 -R acme/b --add-label ${label}`) ?? '', /refused a change that sets an owner's label/, label);
   // A prefix that ends in a colon makes a GitLab scope, of which an issue keeps one label: a lower class would take the higher one's place.
   const scoped = { labels: { risk: 'risk:' } };
-  assert.match(run(scoped, 'glab issue update 5 --label risk::routine') ?? '', /refused a change that sets an owner's label/);
+  assert.match(run(scoped, 'glab issue update 5 --label risk::medium') ?? '', /refused a change that sets an owner's label/);
   assert.equal(run(scoped, 'glab issue update 5 --label risk::critical'), null);
-  assert.match(run({ labels: { risk: 'cl::risk' } }, 'glab issue update 5 --label cl::risk:routine') ?? '', /refused a change that sets an owner's label/);
+  assert.match(run({ labels: { risk: 'cl::risk' } }, 'glab issue update 5 --label cl::risk:medium') ?? '', /refused a change that sets an owner's label/);
   assert.match(run({ ...renamed, typo: 1 }, 'gh issue edit 5 -R acme/b --add-label bug') ?? '', /refused a label change while the CedarLoom config could not be read/);
 });
 
@@ -701,7 +701,7 @@ test('guard: on GitHub a session adds a risk label and removes none, at needsHum
   for (const command of [
     'gh issue edit 6 --add-label cl:risk:none',
     'gh issue edit 6 --remove-label cl:risk:critical',
-    'gh pr edit 6 --remove-label bug,cl:risk:elevated',
+    'gh pr edit 6 --remove-label bug,cl:risk:high',
     'gh pr edit 6 --remove-label "$LABEL"',
     'gh label delete cl:risk:critical --yes',
     'gh label edit cl:risk:critical --name cl:critical',
@@ -748,9 +748,9 @@ test('guard: on GitHub a session adds a risk label and removes none, at needsHum
   ]) assert.match(await never(command) ?? '', /refused (a write to an API path the shell fills in|a change that sets an owner's label)/, command);
   for (const command of [
     'gh issue edit 6 --add-label cl:risk:critical',
-    'gh issue edit 6 --add-label cl:risk:routine',
-    'gh pr edit 6 --add-label bug,CL:Risk:Elevated',
-    "gh api repos/o/r/issues/6/labels -f 'labels[]=cl:risk:routine'",
+    'gh issue edit 6 --add-label cl:risk:medium',
+    'gh pr edit 6 --add-label bug,CL:Risk:High',
+    "gh api repos/o/r/issues/6/labels -f 'labels[]=cl:risk:medium'",
     'gh pr create -t x -b y -l CL:Risk:Critical',
     'gh issue edit 6 --remove-label bug',
     'gh api -X DELETE repos/o/r/issues/6/labels/bug',
@@ -1199,6 +1199,8 @@ test('guard: a session changes no owner setting: config set of one outside the p
     'cedarloom config set repos.o/r.models.light standard',
     `cedarloom config set flow.triggers.nightly.filter.labels '["bug"]'`,
     'cedarloom config set mode away',
+    'cedarloom config set --scope host cpu.holdPct 90',
+    'cedarloom config set --scope=host maxWorkers 128',
   ]) assert.match(await guard(command) ?? '', /refused a change of a user or local config setting/, command);
   for (const command of [
     `cedarloom config set --scope project sensitivePaths '["docs/"]'`,
@@ -1216,26 +1218,26 @@ test('guard: a session changes no owner setting: config set of one outside the p
 
 test('guard: the ready label passes only where every layer answers other than ask at the issue\'s class, and the pass is recorded', async () => {
   const READY = /refused an addition of the ready label/;
-  const issues = { 5: { labels: ['bug', 'cl:risk:routine'], body: '**Risk:** routine' }, 6: { labels: ['cl:risk:elevated', 'security'], body: 'Risk: elevated' }, 7: { labels: ['cl:risk:critical'] }, 8: { labels: ['bug'], body: 'Risk: routine' }, 9: { labels: ['cl:risk:routine', 'cl:risk:critical'] }, 10: { labels: ['cl:risk:routine'], body: 'Risk: critical' } };
+  const issues = { 5: { labels: ['bug', 'cl:risk:medium'], body: '**Risk:** medium' }, 6: { labels: ['cl:risk:high', 'security'], body: 'Risk: high' }, 7: { labels: ['cl:risk:critical'] }, 8: { labels: ['bug'], body: 'Risk: medium' }, 9: { labels: ['cl:risk:medium', 'cl:risk:critical'] }, 10: { labels: ['cl:risk:medium'], body: 'Risk: critical' } };
   const add = (n: number) => `gh issue edit ${n} -R o/r --add-label cl:ready-for-agent`;
   // Every level asks until the owner sets it: the ready label no longer passes always.
   const strict = removalGuard(issues, {});
   assert.match(await strict(add(5)) ?? '', READY);
   // The user config's top level counts as a layer: a repository's level alone does not pass it, as the guard cannot tell the repository.
   assert.match(await removalGuard(issues, { watch: { repos: { 'o/r': { needsHuman: 'critical' } } } })(add(5)) ?? '', READY);
-  // Routine and elevated issues notify; critical ones, one without a risk label, a new issue and one the guard cannot read ask.
+  // Low, medium and high issues notify; critical ones, one without a risk label, a new issue and one the guard cannot read ask.
   const critical = removalGuard(issues, { needsHuman: 'never', actions: { ready: { critical: 'ask' } } });
   assert.equal(await critical(add(5)), null);
   assert.equal(await critical(add(6)), null);
   for (const command of [add(7), add(8), add(99), 'gh issue create -R o/r -t x -l cl:ready-for-agent']) assert.match(await critical(command) ?? '', READY, command);
   assert.deepEqual(critical.choices().map(({ task, ask, asks, risk, url }) => ({ task, ask, asks, risk, url })), [
-    { task: 'o/r#5', ask: 'critical', asks: 'elevated', risk: 'routine', url: null },
-    { task: 'o/r#6', ask: 'critical', asks: 'elevated', risk: 'elevated', url: null },
+    { task: 'o/r#5', ask: 'critical', asks: 'elevated', risk: 'medium', url: null },
+    { task: 'o/r#6', ask: 'critical', asks: 'elevated', risk: 'high', url: null },
   ]);
   // Of two risk labels the higher is the class, and a class the text names counts for nothing.
   assert.match(await critical(add(9)) ?? '', READY);
   assert.equal(await critical(add(10)), null);
-  assert.deepEqual(critical.choices().slice(2).map(({ task, risk }) => ({ task, risk })), [{ task: 'o/r#10', risk: 'routine' }]);
+  assert.deepEqual(critical.choices().slice(2).map(({ task, risk }) => ({ task, risk })), [{ task: 'o/r#10', risk: 'medium' }]);
   assert.equal(critical.log(), '');
   // The labels of one call are judged together, in every order, and so are the calls of one command for the same issue.
   const ready = 'cl:ready-for-agent', risk = 'cl:risk:critical';
@@ -1247,7 +1249,7 @@ test('guard: the ready label passes only where every layer answers other than as
   }
   for (const command of [`gh issue edit 6 -R o/r --add-label ${risk} && ${add(5)}`, `gh issue create -R o/r -t x -l ${risk} && ${add(5)}`, `gh issue list -R o/r -l ${risk} && ${add(5)}`, `gh issue edit 5 -R o/r --add-label bug,${ready}`, `gh issue edit 5 -R o/r --add-label ${risk}`]) assert.equal(await critical(command), null, command);
   // A first risk label the command adds itself leaves the issue critical, as the guard read it without one.
-  assert.match(await critical(`gh issue edit 8 -R o/r --add-label cl:risk:routine,${ready}`) ?? '', READY);
+  assert.match(await critical(`gh issue edit 8 -R o/r --add-label cl:risk:medium,${ready}`) ?? '', READY);
   for (const call of ['gh issue edit 5', 'gh issue edit "$N" -R o/r', 'cedarloom issue edit 5']) assert.match(await critical(`${call} --add-label ${risk} && ${add(5)}`) ?? '', READY, call);
   // The labels a loop gives count together, in whatever form the call that adds the class stands; a call that only reads one adds none.
   const other = 'https://api.github.com/repos/o/r/issues/6/labels';
@@ -1265,8 +1267,8 @@ test('guard: the ready label passes only where every layer answers other than as
   // An option that takes the next word, even one that starts with -, hides no label option after it.
   for (const command of ['gh issue edit 5 -R o/r -t --add-label --add-label cl:ready-for-agent', 'gh issue edit 5 -R o/r -m -- --add-label cl:ready-for-agent', 'gh issue create -R o/r -t -l -l cl:ready-for-agent']) assert.match(await strict(command) ?? '', /refused an addition of the ready label/, command);
   assert.equal(await critical(forms[0]!), null);
-  assert.equal(await critical('cedarloom ready o/r#5'), null);
-  for (const command of ['cedarloom ready o/r#7', 'cedarloom ready 5', 'cedarloom issue split o/r#5 a.md --label cl:ready-for-agent', 'cedarloom ready o/r#5 --now']) assert.match(await critical(command) ?? '', READY, command);
+  for (const command of ['cedarloom ready o/r#5', 'cedarloom queue add o/r#5', 'cedarloom queue add o/r#5 1', 'cedarloom queue move o/r#7 1', 'cedarloom queue remove o/r#7']) assert.equal(await critical(command), null, command);
+  for (const command of ['cedarloom queue add o/r#7', 'cedarloom queue add KEY-5', 'cedarloom queue "$VERB" o/r#5', 'cedarloom ready o/r#7', 'cedarloom ready 5', 'cedarloom issue split o/r#5 a.md --label cl:ready-for-agent', 'cedarloom ready o/r#5 --now']) assert.match(await critical(command) ?? '', READY, command);
   assert.equal(await critical('cedarloom ready --help'), null);
   // A backlog plan's approved actions name the issues.
   const planned = (...actions: [number, ...string[]][]) => {
@@ -1288,13 +1290,13 @@ test('guard: the ready label passes only where every layer answers other than as
   assert.equal(await once(forms[0]!), null);
   assert.equal(await once('cedarloom issue edit o/r#5 --add-label cl:ready-for-agent'), null);
   assert.equal(once.choices().length, 1);
-  // At never every class notifies, a new issue too; allow records the pass in watcher.log and lists nothing in the choices.
+  // At never every class notifies, a new issue too; allow records the pass in watcher.log too.
   const never = removalGuard(issues, { needsHuman: 'never' });
   for (const command of [add(7), add(8), 'gh issue create -R o/r -t x -l cl:ready-for-agent']) assert.equal(await never(command), null, command);
   assert.equal(never.choices().length, 3);
   const allow = removalGuard(issues, { needsHuman: 'never', actions: { ready: 'allow' } });
   assert.equal(await allow(add(7)), null);
-  assert.deepEqual(allow.choices(), []);
+  assert.deepEqual(allow.choices().map(({ task, row }) => ({ task, row })), [{ task: 'o/r#7', row: { action: 'ready', risk: 'critical', answer: 'allow' } }]);
   assert.match(allow.log(), /o\/r#7: .*gh issue edit 7 -R o\/r --add-label cl:ready-for-agent/);
   // One layer's ask refuses its class in every repository.
   const oneRepo = removalGuard(issues, { needsHuman: 'never', watch: { repos: { 'o/x': { actions: { ready: { critical: 'ask' } } } } } });
@@ -1329,6 +1331,13 @@ test('guard: the ready label passes only where every layer answers other than as
   mkdirSync(join(home, 'cedarloom'));
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ typo: 1 }));
   for (const command of [add(5), 'cedarloom ready o/r#5']) assert.match(await decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), { env: { XDG_CONFIG_HOME: home } }) ?? '', /refused a label change while the CedarLoom config could not be read/, command);
+});
+
+test('guard: without the rule on the owner\'s labels, a ready label beside labels the guard cannot read counts as critical', async () => {
+  const guard = removalGuard({ 5: { labels: ['cl:risk:low'] } }, { needsHuman: 'never', actions: { ready: { critical: 'ask' } }, guard: { rules: { 'github-owner-label': { enabled: false }, 'cedarloom-owner-label': { enabled: false } } } });
+  assert.equal(await guard('gh issue edit 5 -R o/r --add-label cl:ready-for-agent'), null);
+  for (const command of ['gh issue edit 5 -R o/r --add-label "cl:ready-for-agent,$L"', 'gh api repos/o/r/issues/5/labels --input f', 'cedarloom issue edit o/r#5 --add-label "cl:ready-for-agent,$L"'])
+    assert.match(await guard(command) ?? '', /refused an addition of the ready label/, command);
 });
 
 test('guard: a release, a run and a config edit pass only where every layer answers other than ask; owner labels and settings never', async () => {
@@ -1410,12 +1419,12 @@ test('guard: a tag push or a tag ref write is a release, and actions.release sco
   for (const command of [...made, ...pushes.filter((c) => !c.includes('*') && !c.includes('--tags')), ...api.slice(0, 4)]) assert.equal(await tagged(command), null, command);
   // A tag passes only where it is in every context's allow list and in no block list; one the guard cannot read as one tag is refused
   // while a list is set.
-  const listed = withTags(removalGuard({}, { needsHuman: 'never', actions: { release: { routine: 'allow', elevated: 'allow', critical: 'allow', allow: [{ tag: 'v*' }], block: [{ tag: 'v2.*' }] } } }, 'o/r'), 'v1.0.0', 'v2.0.0', 'rc-1');
+  const listed = withTags(removalGuard({}, { needsHuman: 'never', actions: { release: { low: 'allow', medium: 'allow', high: 'allow', critical: 'allow', allow: [{ tag: 'v*' }], block: [{ tag: 'v2.*' }] } } }, 'o/r'), 'v1.0.0', 'v2.0.0', 'rc-1');
   for (const command of ['git push origin refs/tags/v1.0.0', 'git push origin v1.0.0', 'git push origin tag v1.0.0', 'gh release create v1.0.0 --notes x', 'gh release create --title "Big one" v1.0.0', 'gh api repos/o/r/git/refs -f ref=refs/tags/v1.0.0 -f sha=abc', 'gh api repos/o/r/releases -f tag_name=v1.0.0']) assert.equal(await listed(command), null, command);
   for (const command of ['git push origin refs/tags/v2.0.0', 'git push origin v2.0.0', 'git push origin rc-1', 'git push origin refs/tags/v1.0.0 refs/tags/v2.0.0', 'gh release create v2.0.0', 'gh release create rc-1', 'gh release create', 'gh release create "$TAG"', 'gh release delete v2.0.0 --yes', 'gh api -X DELETE repos/o/r/git/refs/tags/v2.0.0', 'gh api repos/o/r/git/refs -f ref=refs/tags/rc-1 -f sha=abc', 'gh api repos/o/r/releases -f tag_name=rc-1', 'git push --tags', 'git push origin refs/tags/"$TAG"', 'git push -f origin HEAD:v2.0.0', 'git push origin tags/v2.0.0', 'gh api -X PATCH repos/o/r/releases/5 -f tag_name=v1.0.0', 'glab release create v1.0.0', 'tea releases create --tag v1.0.0']) assert.match(await listed(command) ?? '', /refused a release/, command);
   // An entry of release pull request fields scopes no tag: a block of one leaves the tag's lists as they are, and an allow list of only
   // pull request entries leaves every tag out.
-  const pulls = (row: object) => withTags(removalGuard({}, { needsHuman: 'never', actions: { release: { routine: 'allow', elevated: 'allow', critical: 'allow', ...row } } }, 'o/r'), 'v1.0.0');
+  const pulls = (row: object) => withTags(removalGuard({}, { needsHuman: 'never', actions: { release: { low: 'allow', medium: 'allow', high: 'allow', critical: 'allow', ...row } } }, 'o/r'), 'v1.0.0');
   assert.equal(await pulls({ block: [{ provider: 'changesets' }] })('git push origin v1.0.0'), null);
   assert.match(await pulls({ block: [{ provider: 'changesets' }, { tag: 'v1.*' }] })('git push origin v1.0.0') ?? '', /refused a release/);
   assert.match(await pulls({ allow: [{ provider: 'changesets' }] })('git push origin v1.0.0') ?? '', /refused a release/);
@@ -1656,54 +1665,54 @@ test('guard: a session adds a risk label and removes none on GitLab, Gitea, Azur
   const linear = (query: string) => `curl -X POST https://api.linear.app/graphql -H 'Content-Type: application/json' -d '${JSON.stringify({ query })}'`;
   for (const command of [
     // GitLab
-    'glab issue update 3 --unlabel cl:risk:routine',
+    'glab issue update 3 --unlabel cl:risk:medium',
     'glab mr update 12 -u CL:Risk:Critical',
     'glab issue note 3 -m "/unlabel"',
-    'glab issue note 3 -m \'/unlabel ~"cl:risk:elevated"\'',
+    'glab issue note 3 -m \'/unlabel ~"cl:risk:high"\'',
     'glab issue note 3 -m "/relabel ~bug"',
     'glab api -X PUT projects/1/issues/3 -f remove_labels=cl:risk:critical',
     'glab api -X PUT projects/1/merge_requests/2 -f labels=bug',
     'glab api -X DELETE projects/1/labels/7',
-    'glab label delete cl:risk:routine',
+    'glab label delete cl:risk:medium',
     `glab api graphql -f query='mutation { updateIssue(input: {projectPath: "g/p", iid: "3", removeLabelIds: ["gid://gitlab/ProjectLabel/9"]}) { errors } }'`,
     // Gitea and Forgejo
-    'gt issue edit 3 --remove-label cl:risk:routine',
+    'gt issue edit 3 --remove-label cl:risk:medium',
     'tea issues edit 3 --remove-labels cl:risk:critical',
-    'fj issue edit 3 labels --rm cl:risk:elevated',
+    'fj issue edit 3 labels --rm cl:risk:high',
     'curl -X DELETE https://codeberg.org/api/v1/repos/o/r/issues/3/labels',
     'gt api -X DELETE repos/o/r/issues/3/labels/5',
     'tea labels delete --id 5',
     // Azure DevOps
     'az boards work-item update --id 3 --fields System.Tags=bug',
     `curl -X PATCH ${ado}/wit/workitems/5 -d '[{"op":"remove","path":"/fields/System.Tags"}]'`,
-    `curl -X DELETE ${ado}/git/repositories/r/pullrequests/4/labels/cl:risk:routine`,
+    `curl -X DELETE ${ado}/git/repositories/r/pullrequests/4/labels/cl:risk:medium`,
     `curl -X DELETE ${ado}/wit/tags/cl:risk:critical`,
     // Jira
-    'acli jira workitem edit --key KEY-1 --remove-labels cl:risk:routine',
+    'acli jira workitem edit --key KEY-1 --remove-labels cl:risk:medium',
     `curl -X PUT ${jira}/issue/KEY-1 -d '{"update":{"labels":[{"remove":"cl:risk:critical"}]}}'`,
     `curl -X PUT ${jira}/issue/KEY-1 -d '{"fields":{"labels":["bug"]}}'`,
     `curl -X POST ${jira}/bulk/issues/fields -d '{"editedFieldsInput":{"labelsFields":[{"labels":[{"name":"bug"}],"bulkEditMultiSelectFieldOption":"REPLACE"}]}}'`,
-    'acli jira workitem edit --key KEY-1 --labels cl:risk:elevated',
+    'acli jira workitem edit --key KEY-1 --labels cl:risk:high',
     // Linear
     linear('mutation { issueUpdate(id: "A-1", input: {removedLabelIds: ["l"]}) { success } }'),
     linear('mutation { issueRemoveLabel(id: "A-1", labelId: "l") { success } }'),
     linear('mutation { issueLabelUpdate(id: "l", input: {name: "x"}) { success } }'),
-    linear('mutation { issueLabelUpdate(id: "l", input: {name: "cl:risk:elevated"}) { success } }'),
+    linear('mutation { issueLabelUpdate(id: "l", input: {name: "cl:risk:high"}) { success } }'),
   ]) assert.match(await guard(command) ?? '', /refused a change that sets an owner's label/, command);
   for (const command of [
-    'glab issue update 3 --label cl:risk:elevated',
+    'glab issue update 3 --label cl:risk:high',
     'glab issue update 3 --unlabel bug',
     'glab issue note 3 -m "/unlabel ~bug"',
     'glab api -X PUT projects/1/issues/3 -f remove_labels=bug',
-    'gt issue edit 3 --add-label cl:risk:routine',
+    'gt issue edit 3 --add-label cl:risk:medium',
     'gt issue edit 3 --remove-label bug',
     'fj issue edit 3 labels --rm bug',
     'gt api -X DELETE repos/o/r/issues/3/labels/bug',
-    'az repos pr create -s f -t main --labels cl:risk:elevated',
+    'az repos pr create -s f -t main --labels cl:risk:high',
     `curl -X DELETE ${ado}/git/repositories/r/pullrequests/4/labels/bug`,
     'acli jira workitem edit --key KEY-1 --labels cl:risk:critical',
     'acli jira workitem edit --key KEY-1 --remove-labels bug',
-    `curl -X PUT ${jira}/issue/KEY-1 -d '{"update":{"labels":[{"remove":"bug"},{"add":"cl:risk:routine"}]}}'`,
+    `curl -X PUT ${jira}/issue/KEY-1 -d '{"update":{"labels":[{"remove":"bug"},{"add":"cl:risk:medium"}]}}'`,
     linear('mutation { issueLabelUpdate(id: "l", input: {color: "#fff"}) { success } }'),
   ]) assert.equal(await guard(command), null, command);
 });

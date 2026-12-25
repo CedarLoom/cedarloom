@@ -5,6 +5,8 @@ import { LABELS } from '@cedarloom/config/config';
 import type { Editor } from '@cedarloom/contracts/tracker';
 import { gh } from './flow-runner-env.mts';
 import { UNEDITED } from './unedited.mts';
+import { answersAt } from './answers.mts';
+import type { NeedsHuman } from '@cedarloom/shared/ranks';
 import type { Pr, Text } from '../src/records/pull-request.mts';
 
 const { decide, questionComment } = await import('../src/watch.mts');
@@ -20,7 +22,8 @@ const pr = (labels: string[] = []): Pr => ({
   labels: labels.map((name) => ({ name })), mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', author: { login: 'me' }, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z',
   checks: [{ name: 'checks', workflow: 'ci', state: 'completed', conclusion: 'SUCCESS', runId: null, startedAt: '2026-12-01T10:00:00Z', completedAt: '2026-12-01T10:05:00Z', url: '', by: null }],
 });
-const context = (texts: Text[], over: Partial<Context> = {}): Context => ({
+const context = (texts: Text[], { needsHuman, ...over }: Partial<Context> & { needsHuman?: NeedsHuman } = {}): Context => ({
+  answers: answersAt({ questions: needsHuman }), risk: 'medium',
   threads: () => [], rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts, trust: { writes: (login) => login === 'collab', trustedAuthors: [], reviewBots: [] }, lastEnd: () => 0, headDate: '2026-12-01T09:00:00Z', sessionEnd: null,
   running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, labels: LABELS, resume: false, merge: true, watchOnly: false, defaultBranch: 'main', defaultHead: null, redFixes: [],
   contains: () => true, self: 'me', codeOwners: [], followUps: 2, ...over,
@@ -85,7 +88,7 @@ test('comment editors: a review bot\'s edited review goes to the owner, and so d
 });
 
 test('comment editors: a follow-up count another account wrote into a comment answers no change request', () => {
-  const count = `CedarLoom follow-up 1 of 2 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.`;
+  const count = `CedarLoom follow-up 1 of 2 at ${'b'.repeat(40)}: CI red: checks. A worker is on it. It got the trusted text up to 2026-12-01T10:00:00Z.`;
   assert.equal(decide(pr(), context([review([]), said(count, '2026-12-01T11:00:00Z')])).action, 'merge');
   assert.equal(decide(pr(), context([review([]), said(count, '2026-12-01T11:00:00Z', stranger)])).action, 'follow-up');
 });

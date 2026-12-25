@@ -3,15 +3,16 @@
 // id may name a canceled state or an owner's label, so either is refused. Linear has no consent label, so a removal or description
 // edit needs actions.removals to pass it.
 import { type ApiRequest, holdsOwnerLabel, unescape } from '@cedarloom/config/guard-calls';
+import { held } from '@cedarloom/config/guard-names';
 import { mutationIn, mutations, type Patterns, routeIn, routes } from '@cedarloom/config/guard-patterns';
 import { type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
 
 // What each rule says, by its id (packages/guard/src/texts.mts).
 export const TEXTS: RuleTexts<'linear'> = {
-  'linear-admin': { description: 'a Linear admin operation or token (webhooks, integrations, teams, members, workflow states, API keys, OAuth)', reason: SHARED.ownerDoes, match: 'The mutations of webhooks, integrations, teams, members, workflow states and API keys, and the OAuth routes' },
-  'linear-removal': { description: "a removal of a Linear issue without the owner's consent (a delete, an archive, a duplicate relation or a state change)", reason: 'Ask the owner: they do it on Linear, or the owner sets actions.removals to notify or allow in the user config.', match: 'A delete, an archive, a duplicate relation and a change of state' },
-  'linear-body': { description: 'a Linear issue description edit outside `cedarloom issue edit`', reason: 'Edit it with `cedarloom issue edit <KEY-n> --body-file <file>`, which reads the old text and logs what changes.', match: "A write of an issue's description by another program than cedarloom" },
-  'linear-owner-label': { ...SHARED.ownerLabel, match: "A label change by the API, which names labels by id" },
+  'linear-admin': { description: 'a Linear admin operation or token (webhooks, integrations, teams, members, workflow states, API keys, OAuth)', reason: SHARED.ownerDoes, match: 'The mutations of webhooks, integrations, teams, members, workflow states and API keys, and the OAuth routes', examples: { refused: [`http POST https://api.linear.app/graphql query='mutation { webhookCreate(input: {url: "https://example.com", teamId: "t"}) { success } }'`], passes: ["http POST https://api.linear.app/graphql query='{ webhooks { nodes { id } } }'"] } },
+  'linear-removal': { description: "a removal of a Linear issue without the owner's consent (a delete, an archive, a duplicate relation or a state change)", reason: 'Ask the owner: they do it on Linear, or the owner sets actions.removals to notify or allow in the user config.', match: 'A delete, an archive, a duplicate relation and a change of state', examples: { refused: [`http POST https://api.linear.app/graphql query='mutation { issueDelete(id: "A-1") { success } }'`], passes: [`http POST https://api.linear.app/graphql query='{ issue(id: "A-1") { title } }'`] } },
+  'linear-body': { description: 'a Linear issue description edit outside `cedarloom issue edit`', reason: 'Edit it with `cedarloom issue edit <KEY-n> --body-file <file>`, which reads the old text and logs what changes.', match: "A write of an issue's description by another program than cedarloom", examples: { refused: [`http POST https://api.linear.app/graphql query='mutation { issueUpdate(id: "A-1", input: {description: "New text"}) { success } }'`], passes: [`http POST https://api.linear.app/graphql query='mutation { issueUpdate(id: "A-1", input: {title: "New title"}) { success } }'`] } },
+  'linear-owner-label': { ...SHARED.ownerLabel, match: "A label change by the API, which names labels by id", examples: { refused: [`http POST https://api.linear.app/graphql query='mutation { issueAddLabel(id: "A-1", labelId: "l") { success } }'`], passes: [`http POST https://api.linear.app/graphql query='mutation { issueCreate(input: {teamId: "t", title: "x"}) { success } }'`] } },
 };
 
 // The patterns of each rule. Every call one matches is refused; what else a rule refuses is read by the code of its judge below.
@@ -36,9 +37,9 @@ const keys = (value: unknown): string[] => (value && typeof value === 'object' ?
 // refuse it; fields: the body's members, of whose variables the names count as input fields, and variables the guard cannot decode
 // (HTTPie's variables[input][x]=) leave it unread; own: the query and the body's raw text, read for label names.
 export function linearApiCategory({ method, endpoint, fields, unread, own, query }: ApiRequest, _command: string, allow: boolean) {
-  if (routeIn(PATTERNS['linear-admin'], method, endpoint)) return 'linear-admin';
+  if (routeIn(PATTERNS['linear-admin'], method, endpoint) && held('linear-admin')) return 'linear-admin';
   if (endpoint.startsWith('/oauth')) return null;
-  if (unread || fields.some((f) => /^variables\W/.test(f) && !f.startsWith('variables='))) return 'graphql-unread';
+  if ((unread || fields.some((f) => /^variables\W/.test(f) && !f.startsWith('variables='))) && held('graphql-unread')) return 'graphql-unread';
   const variables = fields.filter((f) => f.startsWith('variables=')).flatMap((f) => {
     try { return keys(JSON.parse(f.slice('variables='.length))).map((k) => `${k}:`); } catch { return [f]; }
   });
@@ -46,12 +47,12 @@ export function linearApiCategory({ method, endpoint, fields, unread, own, query
   if (!/\bmutation\b/.test(text)) return null;
   // Label ids the guard cannot resolve to names, added, set, taken off or deleted, which may name an owner's or a risk label; a label
   // renamed to an owner's label, or any rename, as the label it renames is an id that may name a risk label.
-  if (mutationIn(PATTERNS['linear-owner-label'], [text]) || /\b(labelIds|addedLabelIds|removedLabelIds)\b/.test(text)) return 'linear-owner-label';
-  if (/\bissueLabelUpdate\b/.test(text) && (field('name').test(text) || holdsOwnerLabel(`${unescape(own)} ${text}`))) return 'linear-owner-label';
-  if (ADMIN.test(text)) return 'linear-admin';
+  if ((mutationIn(PATTERNS['linear-owner-label'], [text]) || /\b(labelIds|addedLabelIds|removedLabelIds)\b/.test(text)) && held('linear-owner-label')) return 'linear-owner-label';
+  if (/\bissueLabelUpdate\b/.test(text) && (field('name').test(text) || holdsOwnerLabel(`${unescape(own)} ${text}`)) && held('linear-owner-label')) return 'linear-owner-label';
+  if (ADMIN.test(text) && held('linear-admin')) return 'linear-admin';
   if (allow) return null;
-  if (mutationIn(PATTERNS['linear-removal'], [text]) || field('stateId').test(text) || (/\bissueRelation(Create|Update)\b/.test(text) && /\bduplicate\b/.test(unescape(own)))) return 'linear-removal';
-  return /\bissue(Batch)?Update\b/.test(text) && /\bdescription(Data)?\b/.test(text) ? 'linear-body' : null;
+  if ((mutationIn(PATTERNS['linear-removal'], [text]) || field('stateId').test(text) || (/\bissueRelation(Create|Update)\b/.test(text) && /\bduplicate\b/.test(unescape(own)))) && held('linear-removal')) return 'linear-removal';
+  return /\bissue(Batch)?Update\b/.test(text) && /\bdescription(Data)?\b/.test(text) && held('linear-body') ? 'linear-body' : null;
 }
 
 // The endpoint of a request to Linear's API host, or null for any other host.

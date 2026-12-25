@@ -23,25 +23,25 @@ It is one free plugin. You install it inside Claude Code; there is no separate a
 2. Start Claude Code in any project (`claude`) and type these lines at its prompt, one at a time:
 
    ```text
-   /plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.10.0
    /plugin marketplace add CedarLoom/cedarloom#stable
    /plugin install cedarloom@cedarloom
    ```
 
-   The first two lines add CedarLoom's plugin marketplaces (`@cedarloom/skills` and `cedarloom`); the third installs `cedarloom` and its `cedarloom-skills` dependency. When the install asks for a scope, "user" turns the plugin on in every project on this computer.
+   The first line adds CedarLoom's plugin marketplace; the second installs `cedarloom` and with it `cedarloom-skills`, the skills its flows use. When the install asks for a scope, "user" turns the plugin on in every project on this computer.
 3. Run `/reload-plugins`, or start a new session. Type `/cedarloom:` or `/cedarloom-skills:` to see the new commands.
 4. Type `/workflow` with a change, for example `/workflow Fix the broken link in the README`. The guide [Your first change with CedarLoom](https://cedarloom.github.io/cedarloom/guides/your-first-change) takes you through one.
 5. Optional, once per repository: run `cedarloom setup` in its folder ([command](docs/cli/setup.md)). It shows one plan for this computer and the repository: the CedarLoom settings your user config lacks, with the suggested model roles for the agents it finds, the repository for the watcher and its labels. It changes nothing until you approve, then warns about unsafe settings. `/setup` runs it as one guided sequence: it finds what is missing on this computer and offers to install it, asks which areas to set up (CedarLoom's settings, sandbox, issue tracker, models, review bots, rules, dev container, `AGENTS.md`, releases) and in which scope (user, project or local, as in Claude Code), then asks only the questions your answers open. `/setup <area>` starts with that area, such as `agents-md`, `devcontainer` or `release`.
 
 ## What happens next
 
-A chat gets a flow only when you type `/workflow` with the task. Claude then classifies the change before it edits anything, and writes one line you can check, such as `Risk: elevated (dependency major)`. The risk class picks how much checking the change gets:
+A chat gets a flow only when you type `/workflow` with the task. Claude then classifies the change before it edits anything, and writes one line you can check, such as `Risk: high (dependency major)`. The risk class picks how much checking the change gets:
 
 | Risk class | Used for | What Claude does |
 |---|---|---|
-| routine | effects stay local and are easy to undo | the default flow: builds the change, has a fresh reviewer check it once, fixes in one round, rechecked when it fixed a Blocking finding or rejected one, opens the pull request and ends there, leaving red CI and review threads to the watcher's follow-ups; a change of plain text files that nothing follows, runs or reads skips the review, comments and renames in code keep it |
-| elevated | a mistake can break the build, a release or another component, or the change adds a dependency | the default flow |
-| critical | a mistake can weaken security, lose data or money, or cannot be undone | the critical flow: a spec with an acceptance table, one completion check against it, up to 2 review rounds and a security pass |
+| low | nothing runs differently, undone in a minute: docs, comments, a test | the default flow: builds the change, has a fresh reviewer check it once, fixes in one round, rechecked when it fixed a Blocking finding or rejected one, opens the pull request and ends there, leaving red CI and review threads to the watcher's follow-ups; a change of plain text files that nothing follows, runs or reads skips the review, comments and renames in code keep it |
+| medium | the behavior of one part changes, easy to undo: a fix in one view | the default flow |
+| high | a mistake can break the build, the release or another part, or the change touches shared behavior or a dependency: a shared module | the default flow |
+| critical | a mistake can harm people, security, data or money, or cannot be undone: the guard, a migration | the critical flow: a spec with an acceptance table, one completion check against it, up to 2 review rounds and a security pass |
 
 These are the defaults: the `flow` key of the config sets the review depth per class, and a repository's `cedarloom.json` may only tighten it.
 
@@ -97,15 +97,16 @@ If something fails:
 
 ## Install
 
-The [quick start](#quick-start) installs `cedarloom`, the one plugin of the marketplace. The same from a shell:
+The [quick start](#quick-start) installs both plugins of the marketplace: `cedarloom`, and `cedarloom-skills`, which it depends on. The same from a shell:
 
 ```sh
-claude plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.10.0
 claude plugin marketplace add CedarLoom/cedarloom#stable
 claude plugin install cedarloom@cedarloom
 ```
 
-`#stable` is the generated branch that moves to each release, with the packages the plugin bundles ([Releasing](docs/releasing.md#plugin-bundle)).
+`#stable` is the generated branch that moves to each release, with the packages the plugins bundle ([Releasing](docs/releasing.md#plugin-bundle)).
+
+The skills also run without CedarLoom: [Install the skills alone](docs/skills.md#install-the-skills-alone).
 
 CedarLoom supports Claude Code, Codex, Antigravity, OpenCode and Copilot CLI. Other agents, and what a new agent needs: [Supported agents](docs/stack.md#supported-agents).
 
@@ -118,7 +119,7 @@ The plugin holds these parts. The [features](docs/plugins/index.md#features) in 
 | Orchestration | The [assistant](docs/skills.md#the-assistant), which reports status and files or starts issues on your word from any session, and the [watcher](docs/watcher/index.md), which starts one worker per ready issue, follows up on and merges your open pull requests, fixes or reports security alerts and cleans up after its workers. | none (runs only when started) |
 | Rules | The working rules for every session. | `features.rules` |
 | Session providers | Run the workers in [Orca](docs/providers/orca.md) instead of the default provider ([Session providers](docs/providers/session.md)). It needs the Orca app. | `session` |
-| Monitor | A mishap log, one file per cause, and `/kaizen` to rank the causes and decide on fixes; a [usage report](docs/monitor.md), `cedarloom report`, of the tools, skills and subagents your Claude Code, Codex and Antigravity sessions use. | `monitor.scripts` (on by default), `monitor.mishaps` (the mishap line, on by default) and `monitor.analyze` (the watcher's weekly analysis, off by default), `monitor.context` (the report's context sections, on by default) in the user config, `features.scores` for the task score's efficiency part |
+| Monitor | A mishap log, one file per cause, and `/kaizen` to rank the causes and decide on fixes; a [usage report](docs/monitor.md), `cedarloom report`, of the tools, skills and subagents your Claude Code, Codex and Antigravity sessions use. | `monitor.scripts` (on by default), `monitor.mishaps` (the mishap line, on by default) and `monitor.context` (the report's context sections, on by default) in the user config, the trigger `analyze` (the weekly analysis, off by default), `features.scores` for the task score's efficiency part |
 
 ### Codex
 
@@ -127,26 +128,25 @@ Codex installs its own build of the plugin from the same marketplace, with limit
 ```sh
 codex plugin marketplace add CedarLoom/cedarloom@stable
 codex plugin add cedarloom@cedarloom
-codex plugin marketplace add CedarLoom/skills@cedarloom-skills--v0.10.0
-codex plugin add cedarloom-skills@cedarloom-skills
+codex plugin add cedarloom-skills@cedarloom
 ```
 
 In Codex you type `$cedarloom:<name>` for `cedarloom` skills (such as `$cedarloom:setup`) and `$cedarloom-skills:<name>` for `@cedarloom/skills` skills (such as `$cedarloom-skills:refine`); Codex 0.174 requires the prefix for plugin skills (not `/cedarloom-skills:` or bare `/<name>`).
 
 ### Antigravity
 
-Google Antigravity (`agy`) installs its plugin folder from the `stable` branch, and the same command again updates the installed copy:
+Google Antigravity (`agy`) installs each plugin's folder from the `stable` branch, and the same command again updates the installed copy:
 
 ```sh
 agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/antigravity
-agy plugin install https://github.com/CedarLoom/skills/tree/cedarloom-skills--v0.10.0
+agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/cedarloom-skills
 ```
 
 You type bare `/<name>`, such as `/setup` or `/spec` (Antigravity lists bare `/<name>` without `/cedarloom-skills:` or `/cedarloom:`). Settings come from `cedarloom.json` (`features`, `mode`) as on the other agents. Away mode refuses the question tool but not plan mode ([Agents](docs/plugins/index.md#agents)).
 
 ### OpenCode
 
-OpenCode 2 loads its plugin folder of a clone of this repository's `stable` branch: the skills, the working rules, the guard and the away switch. Clone the `stable` branch, install the review agents into OpenCode's agents folder, and add the clone's `plugins/opencode` folder to `plugins` in `~/.config/opencode/opencode.json`:
+OpenCode 2 loads its plugin folder of a clone of this repository's `stable` branch: the skills of both plugins, the working rules, the guard and the away switch. Clone the `stable` branch, install the review agents into OpenCode's agents folder, and add the clone's `plugins/opencode` folder to `plugins` in `~/.config/opencode/opencode.json`:
 
 ```sh
 git clone --branch stable https://github.com/CedarLoom/cedarloom.git <folder>/cedarloom
@@ -167,8 +167,7 @@ Copilot CLI 1.0.119 ([changelog](https://github.com/github/copilot-cli/blob/main
 cd ~
 copilot plugin marketplace add CedarLoom/cedarloom#stable
 copilot plugin install cedarloom@cedarloom
-copilot plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.10.0
-copilot plugin install cedarloom-skills@cedarloom-skills
+copilot plugin install cedarloom-skills@cedarloom
 ```
 
 You type `/<name>`, such as `/setup`; where Copilot has a command of that name, such as `/research`, `/cedarloom-skills/<name>`. Away mode refuses the question tool but not plan mode ([Agents](docs/plugins/index.md#agents)).

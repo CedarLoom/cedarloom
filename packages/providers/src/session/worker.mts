@@ -2,7 +2,7 @@
 // state folder, its Claude Code settings, the checks of its reads, its brief and the merge into its worktree. The built-in
 // session providers, the bench and the dev container script import it; it starts no worker and reads no credential.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -29,6 +29,16 @@ export const workerEnv = (): NodeJS.ProcessEnv => {
 
 // A worker shares the repository's git config: no hook, fsmonitor, replace ref or lazy fetch it configured runs here.
 export const git = (dir: string, ...args: string[]) => hookFreeGit(dir)(...args).trim();
+
+// Makes git forget the worktree of repo that was at worktree, whose folder is gone, and no other: `git worktree prune` also drops the
+// record of each one it cannot see now, as on a disk that is not mounted. A folder there is a later start's and stays; a locked record
+// stays too, and one git has forgotten already is no error.
+export function forgetWorktree(repo: string, worktree: string) {
+  if (existsSync(worktree)) return;
+  try { git(repo, 'worktree', 'remove', '--force', worktree); } catch (e) {
+    if (!/is not a working tree|cannot remove a locked working tree/.test(String((e as { stderr?: unknown }).stderr ?? ''))) throw e;
+  }
+}
 
 const STATE = stateFolder();
 // A provider's folder of job folders: session/<provider>.
@@ -134,18 +144,27 @@ export function wrapped(account: WorkerAccount, args: string[], interactive = fa
   }
 }
 
-// The plugins CedarLoom's own manifest names as dependencies, by id: while one is off, Claude Code loads no CedarLoom.
-function dependencies(): string[] {
-  const folder = hostPlugin('claude');
-  if (!folder) return [];
-  const { dependencies: named = [] } = JSON.parse(readFileSync(join(folder, '.claude-plugin', 'plugin.json'), 'utf8')) as { dependencies?: { name: string; marketplace: string }[] };
-  return named.map((d) => `${d.name}@${d.marketplace}`);
+// The plugins CedarLoom's manifest names as dependencies, by id, of its own marketplace where it names none: while one is off, Claude Code
+// loads no CedarLoom. The manifest is that of each install in listed, which can be of another version than this code; where none can be
+// read, this plugin's own.
+function dependencies(listed: Listed[]): string[] {
+  const named = (folder: string) => {
+    const { dependencies: all = [] } = JSON.parse(readFileSync(join(folder, '.claude-plugin', 'plugin.json'), 'utf8')) as { dependencies?: { name: string; marketplace?: string }[] };
+    return all.map((d) => `${d.name}@${d.marketplace ?? 'cedarloom'}`);
+  };
+  const installed = listed.flatMap((p) => {
+    if (p.id !== CEDARLOOM || typeof p.installPath !== 'string') return [];
+    try { return [named(p.installPath)]; } catch { return []; }
+  });
+  if (installed.length) return installed.flat();
+  const own = hostPlugin('claude');
+  return own ? named(own) : [];
 }
 
 // What claude plugin list --json prints in worktree, started with args, a worker's --settings and --plugin-dir options. When account is
 // set, it lists the plugins inside that account's profile through its accounts provider's wrap, never leaking its stderr or emails on
 // failure. A listing that fails fails the start.
-type Listed = { id: string; enabled?: unknown; errors?: unknown };
+type Listed = { id: string; enabled?: unknown; errors?: unknown; installPath?: unknown };
 function pluginList(worktree: string, ms: number, account?: WorkerAccount, args: string[] = [], env = workerEnv()): Listed[] {
   const list = [...args, 'plugin', 'list', '--json'];
   let raw: string;
@@ -178,8 +197,9 @@ function pluginList(worktree: string, ms: number, account?: WorkerAccount, args:
 // (pluginFolders). Claude Code's own plugins (@builtin) stay as they are.
 // reads: the folders of earlier flow steps' outputs (start --read): a Read allow rule and an Edit deny rule of each, and no working folder.
 export function workerSettings(worktree: string, extraEnabled: string[] = [], ms = PLUGIN_LIST_MS, account?: WorkerAccount, reads: string[] = []) {
-  const off = pluginList(worktree, ms, account).map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
-  const on = account !== undefined ? [] : [CEDARLOOM, ...dependencies(), ...extraEnabled];
+  const listed = pluginList(worktree, ms, account);
+  const off = listed.map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
+  const on = account !== undefined ? [] : [CEDARLOOM, ...dependencies(listed), ...extraEnabled];
   return { disableAllHooks: false, ...telemetrySettings(), permissions: { deny: [...DENY, ...reads.map((folder) => `Edit(/${folder}/**)`)], ...(reads.length ? { allow: reads.map((folder) => `Read(/${folder}/**)`) } : {}) }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...on.map((id) => [id, true])]) };
 }
 

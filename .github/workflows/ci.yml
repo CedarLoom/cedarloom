@@ -63,7 +63,7 @@ jobs:
       single-job: true # another job takes longer than all languages one after the other
       queries: security-and-quality
 
-  # The checks that need no test run: the core checks (REUSE, actionlint, zizmor and check.mjs --only core), each plugin as Claude
+  # The checks that need no test run: the core checks (REUSE and check.mjs --only core), each plugin as Claude
   # Code reads it, the CLI's JSON contract and, on a pull request, the contract's breaking mark in its title and the token budget's
   # change in the job summary. Claude Code is pinned by `.github/claude-code/pnpm-lock.yaml` at the minimum in the README's
   # Requirements, which `engines` in each `.claude-plugin/plugin.json` declares; bump it by hand. The whole history: the contract
@@ -162,10 +162,11 @@ jobs:
       matrix:
         # 22.18.0 is the lowest Node.js that strips types by default (README Requirements): its bundled stripper is older than the current one's.
         node: ${{ fromJSON(github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--') && '["26.13.0"]' || '["26.13.0", "22.18.0"]') }}
-        # check.mjs splits the sorted test files over the shards; the slowest file runs about 2 minutes, and every shard is a runner job: the free plan runs 20 at once, so more shards queue under load and the p90 of a run rises.
+        # check.mjs splits the sorted test files over the shards; Node.js takes them by place in that list, so tests that alone take over about 3 minutes are split into two files; every shard is a runner job: the free plan runs 20 at once, so more shards queue under load and the p90 of a run rises.
         shard: [1, 2, 3]
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    # A shard takes about 7 minutes; the rest is room for a slow runner.
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:

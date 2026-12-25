@@ -1,19 +1,16 @@
-// The @cedarloom/skills plugin the installed plugin depends on, in Codex, Antigravity and Copilot CLI.
+// The cedarloom-skills plugin the installed plugin depends on, in Codex, Antigravity and Copilot CLI; Claude Code's own list names it missing.
 import { type Check, type CheckModule, type Machine } from '../doctor.mts';
-import { installOf, PLUGIN, pluginAgent, readSkillsPin } from '../plugin.mts';
+import { installOf, PLUGIN } from '../plugin.mts';
 import { agySkillsInstalled, SKILLS } from '../skills-bundle.mts';
 
 // A line of advice for each of these agents that has the plugin without the skills plugin, with the command that installs it.
 async function missingBundles({ agyPlugins }: Machine): Promise<Check[]> {
-  let pinFolder: string | undefined;
-  try { pinFolder = installOf(pluginAgent())?.folder; } catch { /* invalid pluginAgent */ }
-  const pin = readSkillsPin(pinFolder);
-  const missing = (host: 'codex' | 'antigravity' | 'copilot', name: string): Check => ({ id: `skills:missing-bundle:${host}`, status: 'advice', text: `skills plugin missing in ${name}: run ${SKILLS[host].install(pin)}` });
+  const missing = (host: 'codex' | 'antigravity' | 'copilot', name: string): Check => ({ id: `skills:missing-bundle:${host}`, status: 'advice', text: `skills plugin of this release missing in ${name}: run ${SKILLS[host].install()}` });
   const listed = await agyPlugins();
   return [
-    ...(installOf('codex') && !SKILLS.codex.installed(pin) ? [missing('codex', 'Codex')] : []),
-    ...(listed.some((p) => p['name'] === PLUGIN) && !agySkillsInstalled(pin, listed) ? [missing('antigravity', 'Antigravity')] : []),
-    ...(installOf('copilot') && !SKILLS.copilot.installed(pin) ? [missing('copilot', 'Copilot CLI')] : []),
+    ...(installOf('codex') && !SKILLS.codex.installed() ? [missing('codex', 'Codex')] : []),
+    ...(listed.some((p) => p['name'] === PLUGIN) && !agySkillsInstalled(listed) ? [missing('antigravity', 'Antigravity')] : []),
+    ...(installOf('copilot') && !SKILLS.copilot.installed() ? [missing('copilot', 'Copilot CLI')] : []),
   ];
 }
 
