@@ -99,6 +99,25 @@ export const hosted = (names: Record<Hosted, string>, run?: Run | Partial<Record
     issues: made('issues', HOSTS.issues, names.issues, issueRun),
   };
 };
+// A text as the watcher posts it on an issue of the issue provider name: on GitLab without a line it runs as a quick action (inert), as
+// its merge request texts are; the same text again gives no other.
+export const postedText = (name: string, text: string) => (name === 'gitlab' ? gitlab.repository().inert(text) : text);
+// hosted for what the watcher posts itself: each body and comment the issue provider sends goes through postedText. A command sends its
+// text as given, after the guard's check (tracker/issue.mts checkSentText).
+export const posting = (names: Record<Hosted, string>, run?: Run | Partial<Record<Hosted, Run>>) => {
+  const { repository, issues } = hosted(names, run);
+  const text = (given: string) => postedText(names.issues, given);
+  return {
+    repository,
+    issues: {
+      ...issues,
+      create: (repo, title, labels, body) => issues.create(repo, title, labels, text(body)),
+      edit: (repo, n, change) => { issues.edit(repo, n, change.body === undefined ? change : { ...change, body: text(change.body) }); },
+      comment: (repo, n, body) => issues.comment(repo, n, text(body)),
+      close: (repo, n, how) => { issues.close(repo, n, how.comment === undefined ? how : { ...how, comment: text(how.comment) }); },
+    } satisfies IssueProvider,
+  };
+};
 // The hosted providers' runners: budget, the watcher's API budget that every hosted provider call of its process goes
 // through, paused while a rate limit or a short budget holds calls; calls, its calls this poll by kind; onRateLimit, where its rate
 // limit lines go; runner, a custom runner of the provider's CLI; standalone, the runner of a script run on its own.

@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { LABELS } from '@cedarloom/config/config';
+import { withGitlab } from './fake-gitlab.mts';
 import { acceptOwn, acceptPlan, checkItem, filePlan, type Item, items, ownPlans, planBody, pollPlans } from '../src/plan.mts';
 
 const item = (key: string, fields: Partial<Item> = {}): Item => ({ key, title: `Title ${key}`, why: `why ${key}`, impact: `impact ${key}`, evidence: `evidence ${key}`, removal: false, body: `Body ${key}`, ...fields });
@@ -305,3 +309,18 @@ test('plan poll: the accepted items with a risk class are labelled with it, and 
   assert.equal(off.issues[20]!.state, 'CLOSED');
   assert.match(off.logs[0]!, /^warn .*build one by one.*flow\.batch\.enabled is off/);
 });
+
+test('plan on GitLab: the plan issue shows a line that starts with a quick action escaped, and its item keeps the text as proposed', () => withGitlab({ issues: {} }, async (writes) => {
+  const home = mkdtempSync(join(tmpdir(), 'plan-gitlab-')), kept = process.env['XDG_CONFIG_HOME'];
+  mkdirSync(join(home, 'cedarloom'));
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), '{"providers":{"issues":"gitlab"}}');
+  process.env['XDG_CONFIG_HOME'] = home;
+  try {
+    filePlan({ repo: 'o/r', kind: 'backlog', source: 'fromBacklog', list: [item('a', { body: 'Goal.\n/label ~x' })], gh: () => { throw new Error('no gh call'); }, now: new Date('2026-12-14T04:00:00Z'), apply: true });
+  } finally {
+    if (kept === undefined) delete process.env['XDG_CONFIG_HOME']; else process.env['XDG_CONFIG_HOME'] = kept;
+  }
+  const description = (await writes())[0]?.body['description'] ?? '';
+  assert.match(description, /^ {2}Goal\.\n {2}\\\/label ~x$/m);
+  assert.deepEqual(items(description).map((i) => i.body), ['Goal.\n/label ~x']);
+}));

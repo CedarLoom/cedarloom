@@ -3,10 +3,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { withGitlab } from './fake-gitlab.mts';
 import { advanceFlowRun, appendEvent, configWith, drop, end, gh, jobs, poll, root, skillStep, start, startFlowRun, stateOf, stopFlowRun, template, watcher } from './flow-runner-env.mts';
 const { advanceFlowRuns } = await import('../src/flow-runner.mts');
+const { STEP_PENDING } = await import('@cedarloom/flow/flow-exec');
 const { notes, remember } = await import('../src/common.mts');
-const { closingOf } = await import('../src/runs/facts.mts');
+const { closingOf, recordJson } = await import('../src/runs/facts.mts');
+const { RUN_DRAFT } = await import('../src/runs/draft.mts');
+const { writeTicket } = await import('../src/runs/ticket.mts');
 
 test('flow runner owner gate: a run without a pull request that waits at an owner gate is a step of its owner until it is answered', async () => {
   gh({});
@@ -56,4 +60,29 @@ test('flow runner closing line: a pull request names the issue of another host w
   remember('o/r', { ...config, providers: { ...config.providers, issues: 'gitlab' } });
   assert.equal(closingOf(state, 1), 'o/r#1');
   drop(state.runId);
+});
+
+test('refined ticket on GitLab: a line that starts with a quick action is escaped, and the next poll finds the text written and sends it no more', async () => {
+  const config = configWith(), read = { title: 'Thin', body: 'Fix it.' };
+  const runId = startFlowRun(start('look-once'));
+  remember('o/r', { ...config, providers: { ...config.providers, issues: 'gitlab' } });
+  recordJson(runId, 'ticket-read-look.json', 'ticket-read', 'look', read);
+  recordJson(runId, 'draft.json', RUN_DRAFT, 'look', { ticket: { body: 'Fix the title.\n\n/label ~x\n  /close\nsrc/a.js', risk: 'medium' } });
+  try {
+    // The first poll writes the text, and its comment is refused, so the step runs again.
+    await withGitlab({ issues: { 1: { title: read.title, description: read.body } }, refuse: '/issues/1/notes' }, async (writes) => {
+      const texts = async () => (await writes()).flatMap(({ body }) => body['description'] ?? []);
+      const text = 'Fix the title.\n\n\\/label ~x\n  \\/close\nsrc/a.js';
+      assert.equal(writeTicket(stateOf(runId), 'write'), STEP_PENDING);
+      assert.deepEqual(await texts(), [text]);
+      assert.deepEqual(writeTicket(stateOf(runId), 'write'), { outcome: 'ok' });
+      const sent = await writes();
+      assert.deepEqual(await texts(), [text]);
+      assert.deepEqual(writeTicket(stateOf(runId), 'write'), { outcome: 'ok' });
+      assert.deepEqual(await writes(), sent);
+    });
+  } finally {
+    remember('o/r', config);
+    drop(runId);
+  }
 });
