@@ -1,0 +1,30 @@
+/* A setting's heading and key: one line, and in a narrow column the key below the heading on every row alike. */
+.setting-name {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.setting-name-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--cl-space-xs);
+}
+
+.setting-key {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  max-width: 100%;
+}
+
+.setting-key code {
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 30rem) {
+  .setting-name-line {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

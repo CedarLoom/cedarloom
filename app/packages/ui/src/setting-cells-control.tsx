@@ -1,9 +1,10 @@
 import './setting-cells.css';
-import { Button, Group, NativeSelect, Stack } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { Button, Group, NativeSelect, Stack, Text } from '@mantine/core';
+import { type ReactNode, useId } from 'react';
 import { text } from './message.ts';
 import { type Cell, cellKey, type RowChange, type RowDraft, type RowShape } from './setting-cells.ts';
-import { simpleDraft } from './setting-draft.ts';
+import { type SimpleDraft, simpleDraft } from './setting-draft.ts';
+import { namedBy, SettingName } from './setting-name.tsx';
 import { type Entered, SimpleControl } from './setting-simple-control.tsx';
 
 /** What the control of a setting of several inputs takes, its draft of the form `D`. */
@@ -34,7 +35,32 @@ export const RemoveRow = ({
   </Button>
 );
 
-const fieldOf = ({ path, node }: Cell) => ({ path, node, resolved: undefined });
+// One input of a row; a setting of its own, which the schema titles, is headed as every setting is.
+const CellInput = ({
+  cell: { path, node, required },
+  ...control
+}: {
+  cell: Cell;
+  draft: SimpleDraft;
+  disabled: boolean;
+  onChange: (next: SimpleDraft) => void;
+}): ReactNode => {
+  const id = useId();
+  const field = { path, node, resolved: undefined };
+  if (node.title === undefined) return <SimpleControl field={field} required={required} {...control} />;
+  return (
+    <Stack gap={4}>
+      <SettingName id={id} title={node.title} settingKey={path.join('.')}>
+        {required && (
+          <Text span c="red" aria-hidden>
+            *
+          </Text>
+        )}
+      </SettingName>
+      <SimpleControl field={{ ...field, headedBy: namedBy(id) }} required={required} {...control} />
+    </Stack>
+  );
+};
 
 /** A row's inputs; where its shape has several kinds, the kind is picked first and decides them. */
 export const RowInputs = ({
@@ -63,12 +89,11 @@ export const RowInputs = ({
       />
     )}
     {(kinds.get(row.kind) ?? []).map((cell) => (
-      <SimpleControl
+      <CellInput
         key={cellKey(cell)}
-        field={fieldOf(cell)}
+        cell={cell}
         draft={row.cells[cellKey(cell)] ?? simpleDraft(cell.node, undefined)}
         disabled={disabled}
-        required={cell.required}
         onChange={(next) => edit({ ...row, cells: { ...row.cells, [cellKey(cell)]: next } })}
       />
     ))}

@@ -32,6 +32,7 @@ const featuresTab = async (
     page,
     {
       'GET /api/features': () => [200, current],
+      'GET /api/settings': () => [200, settingsRead],
       'POST /api/features/switch': () => {
         current = next.shift() ?? current;
         return [200, { ...current, findings: [] }];
@@ -232,8 +233,8 @@ test('the features tab of Settings shows each automatic run under its feature an
     '/settings?tab=features',
   );
   const alerts = page
-    .getByRole('group', { name: 'alerts', exact: true })
-    .getByRole('switch', { name: 'alerts', exact: true });
+    .getByRole('group', { name: / alerts\.enabled$/ })
+    .getByRole('switch', { name: / alerts\.enabled$/ });
   await alerts.click();
   await expect(alerts).not.toBeChecked();
   const alertsFix = page
@@ -303,6 +304,28 @@ test('settings: All settings shows the settings of the user config, with its sec
   await expect(page.getByRole('group', { name: 'notify.ntfy' })).toHaveCount(0);
   await page.getByLabel('Search settings').fill('');
   await accessibleInBoth(page);
+});
+
+test('settings: each setting is headed by its title, its key copies, and the search finds both', async ({ page }) => {
+  await viewWith(page, { 'GET /api/settings': () => [200, settingsRead] }, '/settings');
+  // Records what is copied: a browser lets a test read its clipboard only in Chromium.
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async (value) => {
+      document.body.dataset['copied'] = value;
+    };
+  });
+  const search = page.getByLabel('Search settings');
+  const days = page.getByRole('group', { name: 'watch.logDays' });
+  await search.fill('days to keep logs');
+  await expect(days.getByRole('heading')).toHaveText('Days to keep logs');
+  await search.fill('watch.logDays');
+  await days.getByRole('button', { name: 'Copy watch.logDays' }).click();
+  await expect(days.getByRole('button', { name: 'Copied watch.logDays' })).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-copied', 'watch.logDays');
+  // Long keys, on a phone.
+  await page.setViewportSize({ width: 390, height: 900 });
+  await search.fill('flow.');
+  await fits(page);
 });
 
 test('settings: a setting that a project or organization sets itself links to it there', async ({ page }) => {
@@ -535,8 +558,8 @@ test('settings: a watched repository is added by its name and path after asking,
   const repos = page.getByRole('group', { name: 'watch.repos', exact: true });
   await repos.getByRole('textbox', { name: 'New key for watch.repos' }).fill('acme/site.io');
   await repos.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(repos.getByLabel('path')).toBeFocused();
-  await repos.getByLabel('path').fill('/work/site.io');
+  await expect(repos.getByRole('textbox', { name: 'path' })).toBeFocused();
+  await repos.getByRole('textbox', { name: 'path' }).fill('/work/site.io');
   await repos.getByRole('button', { name: 'Save' }).click();
   await repos.getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByRole('group', { name: 'watch.repos.acme/site.io.path' })).toBeVisible();
@@ -652,7 +675,7 @@ test('settings: a limit switched from auto starts empty, and nothing is saved un
 test('settings: the source of a token is saved by its Save button once its fields fit', async ({ page }) => {
   const sent = await settingsWith(page, [[200, settingsRead]]);
   const github = page.getByRole('group', { name: 'workers.tokens.github' });
-  await github.getByLabel('workers.tokens.github').selectOption('App');
+  await github.getByRole('combobox', { name: 'workers.tokens.github' }).selectOption('App');
   await github.getByLabel('Client ID of the app').fill('Iv1.example');
   await github.getByLabel('Private key of the app').selectOption('File');
   await github.getByLabel('Path of the file').fill('ghp_example');
@@ -693,6 +716,7 @@ test('the features tab of Settings: Undo takes a switch out of the config where 
     page,
     {
       'GET /api/features': () => [200, read()],
+      'GET /api/settings': () => [200, settingsRead],
       'POST /api/features/switch': (request) => {
         sent.push(request.postDataJSON());
         state = { on: !state.on, layer: 'user' };
@@ -706,7 +730,7 @@ test('the features tab of Settings: Undo takes a switch out of the config where 
     },
     '/settings?tab=features',
   );
-  const judge = page.getByRole('group', { name: 'judge', exact: true });
+  const judge = page.getByRole('group', { name: / features\.judge$/ });
   const toggle = judge.getByRole('switch', { name: 'judge' });
   const undo = judge.getByRole('button', { name: 'Undo: judge' });
   await toggle.click();
@@ -906,7 +930,7 @@ test('autonomy: a picked cell asks, is written alone and comes back with Undo; a
   await page.setViewportSize({ width: 390, height: 900 });
   const { sent } = await autonomyWith(page, { level: 'medium', actions: { closes: 'ask' } });
   const cell = page.getByRole('combobox', { name: 'Merge risky changes, High' });
-  const table = page.getByRole('table', { name: 'What each action does' });
+  const table = page.getByRole('table', { name: 'What runs without asking' });
   await expect(cell).toHaveValue('ask');
   await expect(cell.getByRole('option', { name: 'Do (change Low first)' })).toBeDisabled();
   await fits(page);
@@ -948,7 +972,7 @@ test('autonomy: a picked level shows its answers before it is saved, moves nothi
   const levels = { careful: { merge: { low: 'allow' } } };
   const { sent } = await autonomyWith(page, { level: 'medium', levels });
   const low = page.getByRole('combobox', { name: 'Merge risky changes, Low' });
-  const table = page.getByRole('table', { name: 'What each action does' });
+  const table = page.getByRole('table', { name: 'What runs without asking' });
   await expect(page.getByRole('radio', { name: 'Medium' })).toBeChecked();
   const before = await placeOf(table);
   await page.getByRole('radio', { name: 'Medium' }).press('ArrowUp');

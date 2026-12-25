@@ -3,7 +3,7 @@ import {usePluginData} from '@docusaurus/useGlobalData';
 import useBrokenLinks from '@docusaurus/useBrokenLinks';
 import CodeBlock from '@theme/CodeBlock';
 import Heading from '@theme/Heading';
-import type {Field, Setting} from '../../settings-plugin';
+import type {Field, Settings} from '../../settings-plugin';
 import styles from './SettingsReference.module.css';
 
 function Facts({field}: {field: Field}): ReactNode {
@@ -42,9 +42,16 @@ function SameAs({field}: {field: Field}): ReactNode {
   );
 }
 
+// The title of a host.json setting, for the hand-written section; a path the form lacks fails the build.
+export function HostTitle({path}: {path: string}): ReactNode {
+  const title = (usePluginData('cedarloom-settings') as Settings).hostTitles[path];
+  if (!title) throw new Error(`host.json has no setting ${path}`);
+  return title;
+}
+
 // An overview table, then one section per cedarloom.json setting with its fields, read from the schema when the site builds. Each id is the setting's dotted path with hyphens, for links.
 export default function SettingsReference(): ReactNode {
-  const settings = usePluginData('cedarloom-settings') as Setting[];
+  const {settings} = usePluginData('cedarloom-settings') as Settings;
   // The build checks links to an id only for ids it is told about.
   const links = useBrokenLinks();
   for (const s of settings) for (const f of [s, ...s.fields]) links.collectAnchor(f.id);

@@ -69,7 +69,7 @@ const paths = (description: string, value: string[]): Schema => ruled('must be a
 const logins = (description: string, value: string[]): Schema => ruled('must be a list of non-empty strings', { type: 'array', items: strings, default: value, description });
 const KIND_TITLES: Record<OwnerKind, string> = {
   ciPaths: 'CI files', hookPaths: 'Hooks and agent settings', gatePaths: 'Merge gate and guard', trustPaths: 'Access and config files',
-  providerPaths: 'Providers that decide trust', supplyChainPaths: 'Update and release files',
+  providerPaths: 'Files that decide who is trusted', supplyChainPaths: 'Update and release files',
 };
 export const mergeForms = (d: MergeSettings): Record<string, Schema> => ({
   merge: named('Merge pull requests', bool('true lets the watcher merge where no layer turns it off.', d.merge)),
