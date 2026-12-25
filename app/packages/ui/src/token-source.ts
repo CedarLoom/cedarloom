@@ -27,19 +27,23 @@ export const NO_TOKEN: TokenDraft = { by: '', file: '', command: '', client: '',
 
 const leaves = (node: SchemaNode): SchemaNode[] => node.anyOf?.flatMap(leaves) ?? [node];
 
+// Whether a schema names no values or forms, which the fields do not check.
+const isPlain = (node: SchemaNode): boolean =>
+  [node.enum, node.const, node.anyOf, node.oneOf].every((keyword) => keyword === undefined);
+
 // Whether a schema is a text that only a pattern and a least length limit, which fitsText checks.
-const isText = (node: SchemaNode | undefined): node is SchemaNode =>
-  node?.type === 'string' && [node.enum, node.const, node.anyOf, node.oneOf].every((keyword) => keyword === undefined);
+const isText = (node: SchemaNode | undefined): node is SchemaNode => node?.type === 'string' && isPlain(node);
 
 // Whether a schema is a list of such texts.
 const isCommand = (node: SchemaNode | undefined): node is SchemaNode =>
-  node?.type === 'array' && [node.items, ...(node.prefixItems ?? [])].every(isText);
+  node?.type === 'array' && isPlain(node) && [node.items, ...(node.prefixItems ?? [])].every(isText);
 
-// The schemas of an app's fields, null for any but a client ID and a key with sources of its own.
-const appOf = ({ properties = {} }: SchemaNode): TokenForms['app'] => {
+// The schemas of an app's fields, null for any but a client ID and a key with sources of its own, both of which it needs.
+const appOf = ({ properties = {}, required = [] }: SchemaNode): TokenForms['app'] => {
   const { client, key, ...others } = properties;
   const forms = key === undefined ? null : tokenOf(key);
-  return isText(client) && forms !== null && Object.keys(others).length === 0 ? { client, key: forms } : null;
+  const isWhole = Object.keys(others).length === 0 && required.includes('client') && required.includes('key');
+  return isText(client) && forms !== null && isWhole ? { client, key: forms } : null;
 };
 
 /** The sources a setting's schema takes where each of its forms is an object of only a file, a command or an app; else null. */

@@ -69,3 +69,8 @@ it('an object whose field "a.b" shares its name with the field b of an object a 
   const b: SchemaNode = { type: 'string' };
   expect(rowShape({ type: 'object', properties: { 'a.b': b, a: { type: 'object', properties: { b } } } })).toBeNull();
 });
+
+it('an object with one in it that may be null has no inputs, as they would turn the null into an object', () => {
+  const options: SchemaNode = { type: ['object', 'null'], properties: { note: { type: 'string' } } };
+  expect(rowShape({ type: 'object', properties: { options, enabled: { type: 'boolean' } } })).toBeNull();
+});
