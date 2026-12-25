@@ -1,6 +1,6 @@
 import type { AttentionThresholds } from './config.ts';
 import type { HealthReport, SetupChecks } from './machine.ts';
-import type { OwnerSteps, WatcherOverview, WatcherRuns } from './watcher-control.ts';
+import type { OwnerSteps, WatcherOverview, RunHistory } from './watcher-control.ts';
 import type { TaskRecords } from './measures.ts';
 import type { AccountsReport } from './capacity.ts';
 import type { KaizenAutoState } from './kaizen-runs.ts';
@@ -22,7 +22,7 @@ export interface AttentionReads {
   usage: AccountsReport | null;
   /** Whether a usage warning says the part used or the part left. */
   usageShows: UsageShows;
-  runs: WatcherRuns | null;
+  runs: RunHistory | null;
   choices: readonly ChoiceMade[] | null;
   kaizen: Pick<KaizenAutoState, 'waits'> | null;
   /** The owner's seen and resolved marks. */
@@ -146,7 +146,7 @@ const usageItems = ({ usage, thresholds, usageShows: shows }: AttentionReads, no
       );
 
 // The watcher's restarts of the last 24 hours, with the cause of the end before the last one.
-const restartItems = (runs: WatcherRuns | null, now: number): Finding[] => {
+const restartItems = (runs: RunHistory | null, now: number): Finding[] => {
   const restart = runs === null ? null : lastRestart(runs, now);
   return restart === null ? [] : [amber('attention.watcher-restarted', restart)];
 };

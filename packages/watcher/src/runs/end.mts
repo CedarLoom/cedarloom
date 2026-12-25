@@ -42,10 +42,12 @@ function clearRun(runId: string) {
   if (failed.length) throw new Error(`flow run ${runId}: worktrees not removed: ${failed.join('; ')}`);
 }
 
-// Clears each ended run whose worktrees or outputs its end left.
+// Clears each ended run whose worktrees or outputs its end left, or which has a worker still running, as one whose start was under way when
+// the run was cancelled.
 export function clearEndedRuns(memory: Memory) {
+  const working = new Set(readJobs().jobs.flatMap((j) => (j.flow && !j.handled && !j.stopped && !j.limited ? [j.flow.run] : [])));
   for (const { runId } of listRuns({ only: isFlowRun }).runs.filter((r) => r.status === 'ended')) {
-    if (![flowWorktree, sideRoot, outputsRoot].some((folder) => existsSync(folder(runId)))) continue;
+    if (!working.has(runId) && ![flowWorktree, sideRoot, outputsRoot].some((folder) => existsSync(folder(runId)))) continue;
     try { clearRun(runId); } catch (e) { note(memory, `flow run ${runId} worktrees`, message(e), 'warn'); }
   }
 }

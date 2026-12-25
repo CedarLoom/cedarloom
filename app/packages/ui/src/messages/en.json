@@ -1028,6 +1028,68 @@
     ],
     "ui.cap.tokens": ["Tokens cap"],
     "ui.chart.week": ["Week of ", ["week"]],
+    "ui.check.many": [["name"], " in ", ["count"], " projects"],
+    "ui.check.name": [
+      [
+        "key",
+        "select",
+        {
+          "plugin": ["CedarLoom plugin"],
+          "login": ["Login to the code host"],
+          "accounts": ["Agent accounts"],
+          "disk": ["Free disk space"],
+          "claude_code": ["Version of Claude Code"],
+          "config": ["Your settings"],
+          "skipped_candidates": ["Models that are left out"],
+          "usage_lines": ["Usage limits"],
+          "otel": ["Telemetry"],
+          "agents": ["Agents in use"],
+          "providers": ["Services CedarLoom works with"],
+          "sandbox": ["Sandbox"],
+          "watcher": ["CedarLoom runs in the background"],
+          "hooks": ["Hooks of the agent"],
+          "guard": ["Guard against risky commands"],
+          "guard_lock": ["Lock on the guard"],
+          "heartbeat": ["Sign of life to your monitor"],
+          "leftovers": ["Leftover files"],
+          "memory_use": ["Memory use"],
+          "extension": ["Extension"],
+          "skills_missing_bundle": ["Skills plugin is missing"],
+          "ruleset": ["Protection of the default branch"],
+          "ruleset_tag": ["Release tags are not protected"],
+          "ruleset_stable": ["The stable branch is not protected"],
+          "required_check": ["Merges need no passing check"],
+          "alerts": ["Security alerts were not read"],
+          "alerts_dependabot": ["Dependency alerts are off or unread"],
+          "alerts_code_scanning": ["Code scanning alerts are off or unread"],
+          "alerts_secret_scanning": ["Secret scanning alerts are off or unread"],
+          "watcher_alive": ["CedarLoom runs"],
+          "watcher_poll_age": ["Time since the last look for work"],
+          "watcher_poll_duration": ["Time a look for work takes"],
+          "merges_per_day": ["Merged tasks"],
+          "ready_to_merge_hours": ["Time from start to merge"],
+          "follow_up_rounds": ["Rounds of rework"],
+          "failed_runs": ["Failed runs"],
+          "oldest_ready_wait": ["Wait of the oldest ready issue"],
+          "stale_claims": ["Old claims"],
+          "branch_red": ["Checks on the default branch"],
+          "release_pr": ["Release"],
+          "cpu_busy": ["Processor use"],
+          "free_memory": ["Free memory"],
+          "leftover_containers": ["Leftover containers"],
+          "orphan_processes": ["Leftover processes"],
+          "log_errors": ["Errors in the log"],
+          "repeated_job_failures": ["Repeated failures of workers"],
+          "tokens_per_task": ["Tokens per task"],
+          "app_startup": ["Start of the app"],
+          "app_render_p95": ["Speed of the pages"],
+          "app_route_p95": ["Speed of the answers"],
+          "app_client_errors": ["Errors in the pages"],
+          "short_answers": ["Answer style"],
+          "other": [["id"]]
+        }
+      ]
+    ],
     "ui.checks": [
       [
         "checks",
@@ -2174,7 +2236,7 @@
       ": ",
       ["cap", "select", { "workers": ["workers"], "other": ["open pull requests"] }]
     ],
-    "ui.health.none": ["No check failed or warned."],
+    "ui.health.none": ["No check failed."],
     "ui.health.reading": [
       ["value", "select", { "null": ["Not read"], "other": [["value"]] }],
       " against ",
@@ -2207,7 +2269,8 @@
         "section",
         "select",
         {
-          "problems": ["Failed and warning checks"],
+          "problems": ["Failed checks"],
+          "advice": ["Advice"],
           "limits": ["Limits per scope"],
           "held": ["Held starts by reason, last 7 days"],
           "checks": ["All checks"],
@@ -2216,6 +2279,7 @@
         }
       ]
     ],
+    "ui.health.session": ["Session provider: ", ["provider"]],
     "ui.health.tab": [
       ["tab", "select", { "overview": ["Overview"], "resources": ["Resources"], "logs": ["Logs"], "other": [["tab"]] }]
     ],
@@ -2276,6 +2340,7 @@
     "ui.home.cap": [["cap", "select", { "auto": ["cap auto"], "other": ["of ", ["cap"]] }]],
     "ui.home.checks": [["passed"], " of ", ["total"], " pass"],
     "ui.home.checks-more": ["+", ["count"], " more"],
+    "ui.home.first": ["Running for ", ["duration"]],
     "ui.home.logs": ["Latest warnings and errors"],
     "ui.home.logs.all": ["All log lines"],
     "ui.home.logs.none": [
@@ -2736,6 +2801,32 @@
         { "1h": ["Last hour"], "6h": ["Last 6 hours"], "24h": ["Last 24 hours"], "other": ["Last 7 days"] }
       ]
     ],
+    "ui.machine.gate": [["id", "select", { "cpu": ["CPU"], "memory": ["Memory"], "other": ["Disk"] }]],
+    "ui.machine.limit": [
+      [
+        "state",
+        "select",
+        {
+          "ok": ["New tasks wait from ", ["limit"]],
+          "compressed": ["New tasks wait once too much memory is compressed"],
+          "alone": ["One task may run although the computer is busy"],
+          "hold": ["New tasks wait: it is at its limit of ", ["limit"]],
+          "compressor": ["New tasks wait: too much memory is compressed"],
+          "free": ["New tasks wait: almost no memory is free"],
+          "pressure": ["New tasks wait: the system reports memory pressure"],
+          "swap": ["New tasks wait: swap use grows fast"],
+          "room": ["New tasks wait: not enough memory for another task"],
+          "other": ["New tasks wait and running follow-ups pause"]
+        }
+      ]
+    ],
+    "ui.machine.room": [
+      "Room for about ",
+      ["more", "plural", { "one": ["#", " more task"], "other": ["#", " more tasks"] }]
+    ],
+    "ui.machine.title": ["This computer"],
+    "ui.machine.use": [["memory"], ", ", ["cores"], " cores"],
+    "ui.machine.uses": ["CedarLoom uses"],
     "ui.merge-state": [
       [
         "state",
@@ -2850,9 +2941,9 @@
       ]
     ],
     "ui.nav.open": ["Open the views"],
-    "ui.never": ["needsHuman: never"],
+    "ui.never": ["Decides on its own"],
     "ui.never.detail": [
-      "needsHuman is never: the watcher asks you nothing and takes a default at every stop, which you review afterwards. To change it, remove needsHuman from your user config with cedarloom config set needsHuman null, or in Commands; a watch entry sets a repository's own level. Opens the choices made for you."
+      "CedarLoom asks you nothing. It decides at every stop, and you can review its choices afterwards. Click to change how much it asks you."
     ],
     "ui.organization.link": ["Settings for all ", ["owner"], " projects"],
     "ui.overview.health": [
@@ -2862,7 +2953,7 @@
         {
           "watcher": ["Watcher"],
           "polled": ["Last poll"],
-          "session": ["Session"],
+          "first": ["First look for work"],
           "workers": ["Worker cap"],
           "ended": ["Last end"],
           "checks": ["Checks"],
@@ -4170,6 +4261,7 @@
       ],
       ["complete", "select", { "true": [], "other": [" in the reads so far; the Inbox reads the rest"] }]
     ],
+    "ui.top.fix": ["To fix: ", ["name"], ["more", "plural", { "0": [], "other": [", and ", "#", " more"] }]],
     "ui.top.free": [
       ["name"],
       " ",
@@ -4186,22 +4278,57 @@
         }
       ]
     ],
+    "ui.top.looked": ["Last looked for work ", ["when"]],
+    "ui.top.looking": ["Looking for work now"],
+    "ui.top.now": [
+      [
+        "workers",
+        "plural",
+        { "0": ["No task running"], "one": ["#", " task running"], "other": ["#", " tasks running"] }
+      ],
+      ["waiting", "plural", { "0": [], "other": [", ", "#", " waiting"] }]
+    ],
+    "ui.top.overdue": ["Looking for work is overdue"],
     "ui.top.start": ["Start"],
     "ui.top.watcher": [
+      [
+        "state",
+        "select",
+        {
+          "working": ["Working"],
+          "waiting": ["Waiting"],
+          "paused": ["Paused"],
+          "look": ["Needs a look"],
+          "other": ["Stopped"]
+        }
+      ]
+    ],
+    "ui.top.what": [
       [
         "light",
         "select",
         {
-          "running": ["Running"],
-          "starting": ["Starting"],
-          "watching": ["Watch only"],
-          "failing": ["Checks failing"],
-          "stale": ["Poll overdue"],
-          "crashed": ["Crashed"],
-          "missing": ["Not installed"],
-          "unread": ["Status unknown"],
-          "offline": ["App offline"],
-          "other": ["Stopped"]
+          "watching": ["CedarLoom only watches your projects, so no new task starts"],
+          "stopped": ["CedarLoom is stopped, so no task starts"],
+          "crashed": ["CedarLoom stopped unexpectedly"],
+          "missing": ["CedarLoom is not installed on this computer"],
+          "offline": ["This page lost its connection to the app"],
+          "other": ["CedarLoom does not say what it does"]
+        }
+      ]
+    ],
+    "ui.top.why": [
+      [
+        "limitedBy",
+        "select",
+        {
+          "ceiling": ["As many tasks run as may run at once"],
+          "memory": ["The computer is short of memory"],
+          "cpu": ["The computer is busy"],
+          "load": ["The computer is busy"],
+          "busy": ["The computer is busy, so only one task runs"],
+          "disk": ["The disk is almost full"],
+          "other": ["The agents have used up their usage for now"]
         }
       ]
     ],

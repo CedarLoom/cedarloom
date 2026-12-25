@@ -22,8 +22,11 @@ const live = (at: string, usedBytes: number, compressedBytes: number | null, fre
     pressure: 'normal' as const,
     load: 1,
     cores: 4,
+    diskFreeBytes: 400,
+    diskTotalBytes: 1000,
   },
   holds: null,
+  gates: null,
   total: { rssBytes: 150, cpuPercent: 12, processes: 3 },
   components: [
     { id: 'sandbox' as const, rssBytes: 100, cpuPercent: 10, processes: 1, vmBytes: null, shared: null },

@@ -18,7 +18,7 @@ import { claudeProjects, copilotSessions } from '@cedarloom/shared/state';
 import { heldBy, roomOf, routed, signedInOnly, unpaused, type Usage } from '@cedarloom/config/account-usage';
 import { busyServers, ensureServer, hostedCandidates, planServer, provisionServer, type AnyCandidate } from './model-servers.mts';
 import { bucketKeyOf, pickModel } from '@cedarloom/config/model-pick';
-import { capacity, measure, readings as hostReadings, reserved, type Measured, type Room } from './capacity.mts';
+import { capacity, DISK_FLOOR, measure, readings as hostReadings, reserved, type Measured, type Room } from './capacity.mts';
 import { escaped } from '@cedarloom/shared/child';
 import { type Level } from '@cedarloom/shared/log';
 import { accountsMap, described, hookSettings, rowsOn, sandboxSessionWhy, type Grade } from '@cedarloom/config/config';
@@ -42,8 +42,6 @@ import { isTaken, type Build, type Candidate, CAPS, commitWaitedOutContinuation,
 export const NO_RESULT_ENDS = 3;
 // The time limit that stopped job, as the texts about its end name it.
 export const limitOf = (job: Pick<Job, 'stalled' | 'capped' | 'hours' | 'stall'>) => (job.capped !== undefined ? `${CAPPED} ${job.capped.cap} ${NAMES[job.capped.metric]}` : job.stalled ? `${job.stall === undefined ? '' : `${job.stall} `}active minutes without progress` : `${job.hours} hours of active time`);
-// The free disk a start leaves, as cleanup.diskFloorGB's default.
-export const DISK_FLOOR = 20 * 2 ** 30;
 // The queue's key in issuesRead, which no owner/repo is.
 export const QUEUE_READ = 'queue';
 // What a continue left behind (packages/providers/src/session/start.mts continueJob): the old run's brief or result file moved aside, and the old job's folder.

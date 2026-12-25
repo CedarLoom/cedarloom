@@ -213,6 +213,8 @@ export const MESSAGE_IDS = [
   'ui.cap.open-task',
   'ui.cap.tokens',
   'ui.chart.week',
+  'ui.check.many',
+  'ui.check.name',
   'ui.checks',
   'ui.checks.bots',
   'ui.choices.filter',
@@ -591,6 +593,7 @@ export const MESSAGE_IDS = [
   'ui.health.reading',
   'ui.health.reason',
   'ui.health.section',
+  'ui.health.session',
   'ui.health.tab',
   'ui.history.actor',
   'ui.history.details',
@@ -608,6 +611,7 @@ export const MESSAGE_IDS = [
   'ui.home.cap',
   'ui.home.checks',
   'ui.home.checks-more',
+  'ui.home.first',
   'ui.home.logs',
   'ui.home.logs.all',
   'ui.home.logs.none',
@@ -676,6 +680,12 @@ export const MESSAGE_IDS = [
   'ui.logs.lines',
   'ui.logs.none',
   'ui.logs.since',
+  'ui.machine.gate',
+  'ui.machine.limit',
+  'ui.machine.room',
+  'ui.machine.title',
+  'ui.machine.use',
+  'ui.machine.uses',
   'ui.merge-state',
   'ui.model.class',
   'ui.model.clear',
@@ -997,9 +1007,16 @@ export const MESSAGE_IDS = [
   'ui.title',
   'ui.top',
   'ui.top.bell',
+  'ui.top.fix',
   'ui.top.free',
+  'ui.top.looked',
+  'ui.top.looking',
+  'ui.top.now',
+  'ui.top.overdue',
   'ui.top.start',
   'ui.top.watcher',
+  'ui.top.what',
+  'ui.top.why',
   'ui.triage.empty',
   'ui.triage.ran',
   'ui.triage.result',
@@ -1385,6 +1402,8 @@ export interface MessagePlaceholders {
   'ui.cap.open-task': 'action' | 'task';
   'ui.cap.tokens': never;
   'ui.chart.week': 'week';
+  'ui.check.many': 'count' | 'name';
+  'ui.check.name': 'id' | 'key';
   'ui.checks': 'checks';
   'ui.checks.bots': 'checks';
   'ui.choices.filter': 'filter';
@@ -1763,6 +1782,7 @@ export interface MessagePlaceholders {
   'ui.health.reading': 'next' | 'threshold' | 'value';
   'ui.health.reason': 'key' | 'reason';
   'ui.health.section': 'section';
+  'ui.health.session': 'provider';
   'ui.health.tab': 'tab';
   'ui.history.actor': 'actor';
   'ui.history.details': never;
@@ -1780,6 +1800,7 @@ export interface MessagePlaceholders {
   'ui.home.cap': 'cap';
   'ui.home.checks': 'passed' | 'total';
   'ui.home.checks-more': 'count';
+  'ui.home.first': 'duration';
   'ui.home.logs': never;
   'ui.home.logs.all': never;
   'ui.home.logs.none': 'filtered';
@@ -1848,6 +1869,12 @@ export interface MessagePlaceholders {
   'ui.logs.lines': never;
   'ui.logs.none': never;
   'ui.logs.since': 'since';
+  'ui.machine.gate': 'id';
+  'ui.machine.limit': 'limit' | 'state';
+  'ui.machine.room': 'more';
+  'ui.machine.title': never;
+  'ui.machine.use': 'cores' | 'memory';
+  'ui.machine.uses': never;
   'ui.merge-state': 'state';
   'ui.model.class': never;
   'ui.model.clear': never;
@@ -2169,9 +2196,16 @@ export interface MessagePlaceholders {
   'ui.title': never;
   'ui.top': never;
   'ui.top.bell': 'complete' | 'count' | 'problems';
+  'ui.top.fix': 'more' | 'name';
   'ui.top.free': 'name' | 'until';
+  'ui.top.looked': 'when';
+  'ui.top.looking': never;
+  'ui.top.now': 'waiting' | 'workers';
+  'ui.top.overdue': never;
   'ui.top.start': never;
-  'ui.top.watcher': 'light';
+  'ui.top.watcher': 'state';
+  'ui.top.what': 'light';
+  'ui.top.why': 'limitedBy';
   'ui.triage.empty': 'ran';
   'ui.triage.ran': 'by';
   'ui.triage.result': 'result';

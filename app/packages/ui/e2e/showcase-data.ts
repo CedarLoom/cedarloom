@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { healthReport, recordedRead } from './fixtures.ts';
+import { healthReport, recordedRead, resources } from './fixtures.ts';
 import { agentsRead } from './view-fixtures.ts';
 import {
   AgentSetup,
@@ -19,6 +19,7 @@ import {
   ProposalList,
   ProjectSettings,
   ProjectStates,
+  Resources,
   RubricScores,
   RunListResult,
   SettingsRead,
@@ -99,6 +100,7 @@ export const ANSWERS: Record<string, unknown> = {
   }),
   'GET /api/thresholds': AttentionThresholds.parse({ stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 }),
   'GET /api/attention': AttentionMarks.parse({ marks: [] }),
+  'GET /api/resources': Resources.parse(resources),
   'GET /api/accounts': UsageResult.parse(usage),
   'GET /api/watcher/runs': WatcherRunsResult.parse(watcherRuns),
   'GET /api/tasks': TaskList.parse({ tasks }),

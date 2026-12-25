@@ -8,6 +8,9 @@
   "running": true,
   "pid": 63310,
   "polled": "2026-12-14T15:03:02.515Z",
+  "began": null,
+  "beat": null,
+  "waiting": 4,
   "scopes": [
     {
       "name": "host",
