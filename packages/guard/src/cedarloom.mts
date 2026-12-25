@@ -35,43 +35,48 @@ const LITERAL = /^[\w./-]+$/;
 // does without the owner or what it spends; merge off, watch remove, mode off and any other mode watch only narrow it. Any other config set, and a trigger's
 // enable, disable or remove, outside the project scope is a config edit, which actions.configEdits passes.
 export function cliCategory(args: string[], _command: string, allow: boolean) {
-  if (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '')) return 'cedarloom-merge';
-  if (args[0] === 'gate' && (['approve', 'reject'].includes(args[1] ?? '') || filled(args[1] ?? ''))) return 'cedarloom-merge';
+  if (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '') && held('cedarloom-merge')) return 'cedarloom-merge';
+  if (args[0] === 'gate' && (['approve', 'reject'].includes(args[1] ?? '') || filled(args[1] ?? '')) && held('cedarloom-merge')) return 'cedarloom-merge';
   if (args[0] === 'backlog' && args[1] === 'apply') return backlogCategory(args.slice(2), allow);
-  if ((args[0] === 'merge' && args[1] === 'on') || (args[0] === 'watch' && args[1] === 'add') || (args[0] === 'mode' && args[2] !== 'off' && !(args[2] === 'watch' && LITERAL.test(args[1] ?? '') && isWatched(args[1] ?? ''))) || args[0] === 'cap') return 'cedarloom-owner-settings';
+  if (((args[0] === 'merge' && args[1] === 'on') || (args[0] === 'watch' && args[1] === 'add') || (args[0] === 'mode' && args[2] !== 'off' && !(args[2] === 'watch' && LITERAL.test(args[1] ?? '') && isWatched(args[1] ?? ''))) || args[0] === 'cap') && held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';
   // A command or a subcommand the shell fills in may be any of them, a config set of the guard's own settings too.
-  if ((args[0] ?? '').includes(FILLED) || (args[0] === 'config' && (args[1] ?? '').includes(FILLED))) return 'guard-settings';
-  if (['merge', 'watch', 'triggers'].includes(args[0] ?? '') && (args[1] ?? '').includes(FILLED)) return 'cedarloom-owner-settings';
-  const edit = (args[0] === 'config' && args[1] === 'set') || (args[0] === 'triggers' && ['enable', 'disable', 'remove'].includes(args[1] ?? ''));
+  if (((args[0] ?? '').includes(FILLED) || (args[0] === 'config' && (args[1] ?? '').includes(FILLED))) && held('guard-settings')) return 'guard-settings';
+  if (['merge', 'watch', 'triggers'].includes(args[0] ?? '') && (args[1] ?? '').includes(FILLED) && held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';
+  const edit = (args[0] === 'config' && args[1] === 'set') || (args[0] === 'triggers' && (['enable', 'disable', 'remove'].includes(args[1] ?? '') || (args[1] ?? '').includes(FILLED)));
   if (edit && !['--help', '-h'].includes(args.slice(2).join(' '))) {
     const [scope, key = ''] = scoped(args.slice(2));
     const guards = args[0] === 'config' && (key === '' || mayGuard(key));
     // A scope or key the shell fills in may name any scope or setting.
-    if (scope?.includes(FILLED) || key.includes(FILLED)) return guards ? 'guard-settings' : 'cedarloom-owner-settings';
+    const unread = scope?.includes(FILLED) || key.includes(FILLED);
     // A trigger's command writes its entry, flow.triggers.<name>.
-    if (scope !== 'project' && ownerSetting(args[0] === 'config' ? key.split('.') : ['flow', 'triggers', key])) return guards ? 'guard-settings' : 'cedarloom-owner-settings';
-    if (scope !== 'project' && held('cedarloom-config-edit', args[0] === 'config' ? key : undefined)) return 'cedarloom-config-edit';
+    if (unread || (scope !== 'project' && ownerSetting(args[0] === 'config' ? key.split('.') : ['flow', 'triggers', key]))) {
+      if (guards && held('guard-settings')) return 'guard-settings';
+      if (held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';
+    }
+    if (scope !== 'project' && held('cedarloom-config-edit', args[0] === 'config' && !unread ? key : undefined)) return 'cedarloom-config-edit';
   }
   // A user template names commands the watcher runs on this machine: only the owner saves or deletes one (project is save's default).
   if (args[0] === 'flow' && (args[1] === 'save' || args[1] === 'delete' || (args[1] ?? '').includes(FILLED))) {
     // Every --scope counts, as a parser may take any of them (Node's the last).
     const rest = args.slice(2);
     const scopes = rest.flatMap((a, i) => (a === '--scope' ? [rest[i + 1]] : a.startsWith('--scope=') ? [a.slice('--scope='.length)] : []));
-    if (scopes.some((scope) => scope === undefined || scope === 'user' || scope.includes(FILLED))) return 'cedarloom-owner-settings';
+    if (scopes.some((scope) => scope === undefined || scope === 'user' || scope.includes(FILLED)) && held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';
   }
-  if (args[0] === 'model' && !['choices', 'list'].includes(args.slice(1).find((a) => a !== '--json') ?? 'list')) return 'cedarloom-model';
-  if (args[0] === 'ext' && args[1] === 'set') return 'cedarloom-owner-settings';
-  if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant' || (args[1] === 'run' && args.slice(2).some((a) => a === '--confirm' || filled(a))) || filled(args[1] ?? ''))) return 'cedarloom-ext-approve';
+  if (args[0] === 'model' && !['choices', 'list'].includes(args.slice(1).find((a) => a !== '--json') ?? 'list') && held('cedarloom-model')) return 'cedarloom-model';
+  if (args[0] === 'ext' && args[1] === 'set' && held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';
+  if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant' || (args[1] === 'run' && args.slice(2).some((a) => a === '--confirm' || filled(a))) || filled(args[1] ?? '')) && held('cedarloom-ext-approve')) return 'cedarloom-ext-approve';
+  // A subcommand the shell fills in may be set too.
+  if (args[0] === 'ext' && filled(args[1] ?? '') && held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';
   // cedarloom ready adds the ready label, as issue edit --add-label and issue split --label may.
-  if (args[0] === 'ready' && !['--help', '-h'].includes(args[1] ?? '')) return 'cedarloom-ready';
+  if (args[0] === 'ready' && !['--help', '-h'].includes(args[1] ?? '') && held('cedarloom-ready')) return 'cedarloom-ready';
   // An issue in the queue starts without the label.
-  if (args[0] === 'queue' && (args[1] === 'add' || filled(args[1] ?? ''))) return 'cedarloom-ready';
+  if (args[0] === 'queue' && (args[1] === 'add' || filled(args[1] ?? '')) && held('cedarloom-ready')) return 'cedarloom-ready';
   if (args[0] === 'issue' && (args[1] === 'edit' || args[1] === 'split')) {
     const flag = args[1] === 'edit' ? 'add-label' : 'label';
     const labels = optionValues(args.slice(2), '', flag).flatMap((v) => v.split(/[;,]/));
-    if (ownerLabel(labels)) return 'cedarloom-owner-label';
-    if (args[1] === 'edit' && riskLabelIn(optionValues(args.slice(2), '', 'remove-label'))) return 'cedarloom-owner-label';
-    if (readyLabel(labels)) return 'cedarloom-ready';
+    if (ownerLabel(labels) && held('cedarloom-owner-label')) return 'cedarloom-owner-label';
+    if (args[1] === 'edit' && riskLabelIn(optionValues(args.slice(2), '', 'remove-label')) && held('cedarloom-owner-label')) return 'cedarloom-owner-label';
+    if (readyLabel(labels) && held('cedarloom-ready')) return 'cedarloom-ready';
   }
   return null;
 }
@@ -87,4 +92,4 @@ function scoped(rest: string[]): [string | undefined, string | undefined] {
 }
 // The rule of a call.mts call, or null: its writes merge, label and file from stdin; its reads change nothing.
 export const callCategory = ([capability = '', operation = '']: string[]) =>
-  (capability === 'repository' || capability === 'issues') && (OPERATIONS[capability].writes as readonly string[]).includes(operation) ? 'cedarloom-host-call' : null;
+  (capability === 'repository' || capability === 'issues') && (OPERATIONS[capability].writes as readonly string[]).includes(operation) && held('cedarloom-host-call') ? 'cedarloom-host-call' : null;

@@ -5,7 +5,7 @@ import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { removalOkFor } from '@cedarloom/config/hook-settings';
 import { gitProgram, program as onPath } from '@cedarloom/shared/git';
-import { type ApiRequest, optionValues, ownerLabel, ownersRead, positionals, readyLabel, riskLabelIn, token } from '@cedarloom/config/guard-calls';
+import { type ApiRequest, filledLabel, optionValues, ownerLabel, ownersRead, positionals, readyLabel, riskLabelIn, token } from '@cedarloom/config/guard-calls';
 import { FILLED, filledWrite, headerMethods, heldEdit, withOverride, held } from '@cedarloom/config/guard-names';
 import { commandIn, commands, mutationIn, mutations, pathOf, type Patterns, routeIn, routes } from '@cedarloom/config/guard-patterns';
 import { type RuleId, RULES, type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
@@ -212,7 +212,7 @@ function tagWrite(parts: string[], raw: string[], fields: string[], input: boole
 export function apiCategory(request: ApiRequest, command: string, allow: boolean) {
   const found = routeCategory(request, command, allow);
   // github-ready passes in some configs, so a route the shell fills in goes first.
-  return found === 'github-ready' || found === null ? (filledWrite(request.method, request.endpoint) && !(request.method === 'POST' && REPLY.test(request.endpoint)) ? 'api-path-unread' : found) : found;
+  return (found === 'github-ready' || found === null) && filledWrite(request.method, request.endpoint) && !(request.method === 'POST' && REPLY.test(request.endpoint)) && held('api-path-unread') ? 'api-path-unread' : found;
 }
 // A reply to a review comment whose id alone a plain variable fills in: every route below that path is a reply.
 export const REPLY = /^\/?repos\/[\w.-]+\/[\w.-]+\/pulls\/\d+\/comments\/\$(?:\w+|\{\w+\})\/replies$/;
@@ -234,13 +234,16 @@ function routeCategory({ method, endpoint, fields, input, unread, own: sentText,
     const own = mutationsOf(sentText);
     const whole = mutationsOf(command);
     const mutation = whole.mutation || own.mutation;
-    if (mutationIn(PATTERNS['github-merge'], [sentText, command])) return 'github-merge';
-    if (mutationIn(PATTERNS['github-admin'], [sentText, command])) return 'github-admin';
-    if (mutation && (whole.label || own.label)) return 'github-owner-label';
-    if (!allow && mutation && (whole.removal || own.removal)) return 'github-removal';
-    if (!allow && mutation && (whole.body || own.body)) return 'github-body';
+    if (mutationIn(PATTERNS['github-merge'], [sentText, command]) && held('github-merge')) return 'github-merge';
+    if (mutationIn(PATTERNS['github-admin'], [sentText, command]) && held('github-admin')) return 'github-admin';
+    const label = mutation && (whole.label || own.label);
+    if (label && held('github-owner-label')) return 'github-owner-label';
+    if (!allow && mutation && (whole.removal || own.removal) && held('github-removal')) return 'github-removal';
+    if (!allow && mutation && (whole.body || own.body) && held('github-body')) return 'github-body';
     if (mutation && (whole.release || own.release) && held('github-release')) return 'github-release';
-    return unread ? 'graphql-unread' : null;
+    if (unread && held('graphql-unread')) return 'graphql-unread';
+    // The label an id names may be the ready label too.
+    return label && held('github-ready') ? 'github-ready' : null;
   }
   if (method === 'GET' || method === 'HEAD') return null;
   // The label name a path names past its parts' first n, decoded, or FILLED where the shell fills any of the path in.
@@ -248,10 +251,10 @@ function routeCategory({ method, endpoint, fields, input, unread, own: sentText,
   // A risk label taken off an issue or pull request, or every label (a DELETE of labels), and labels replaced (a PUT of labels, labels
   // on an issue's write), which may drop one; and a risk label deleted or renamed, which leaves every issue that carries it.
   if (parts[0] === 'repos' && parts[3] === 'issues' && item(parts[4])) {
-    if (parts[5] === 'labels' && (method === 'PUT' || (method === 'DELETE' && (parts.length === 6 || riskLabelIn([nameFrom(6)]))))) return 'github-owner-label';
-    if (parts.length === 5 && fields.some((f) => /^labels(\[|=|$)/.test(f))) return 'github-owner-label';
+    if (parts[5] === 'labels' && (method === 'PUT' || (method === 'DELETE' && (parts.length === 6 || riskLabelIn([nameFrom(6)])))) && held('github-owner-label')) return 'github-owner-label';
+    if (parts.length === 5 && fields.some((f) => /^labels(\[|=|$)/.test(f)) && held('github-owner-label')) return 'github-owner-label';
   }
-  if (parts[0] === 'repos' && parts[3] === 'labels' && parts.length > 4 && riskLabelIn([nameFrom(4)])) return 'github-owner-label';
+  if (parts[0] === 'repos' && parts[3] === 'labels' && parts.length > 4 && riskLabelIn([nameFrom(4)]) && held('github-owner-label')) return 'github-owner-label';
   // The text of an issue or a pull request: -F body=@file names its file, and one in an --input body is not read.
   const itemRef = [{ repo: `${parts[1]}/${parts[2]}`, n: /^[1-9]\d*$/.test(parts[4]!) && !endpoint.includes(FILLED) ? parts[4]! : null }];
   const bodyUnread = input && labelsUnread;
@@ -264,22 +267,26 @@ function routeCategory({ method, endpoint, fields, input, unread, own: sentText,
   if (parts[0] === 'repos' && parts[3] === 'issues' && parts.length <= 6) {
     const sent = fields.map((f) => { const at = f.indexOf('='); return at < 0 ? { key: f, value: '' } : { key: f.slice(0, at), value: f.slice(at + 1) }; });
     const issue = parts.length === 5 && item(parts[4]);
-    if (!allow && issue && sent.some((f) => f.key === 'state_reason' && !['completed', 'reopened'].includes(f.value))) return 'github-removal';
+    if (!allow && issue && sent.some((f) => f.key === 'state_reason' && !['completed', 'reopened'].includes(f.value)) && held('github-removal')) return 'github-removal';
     const body = sent.filter((f) => f.key === 'body').map((f) => f.value);
-    if (issue && (bodyUnread || body.length || bodyFiles.length) && heldEdit({ refs: itemRef, ...text(body) }) && !allow) return 'github-body';
+    if (issue && (bodyUnread || body.length || bodyFiles.length) && heldEdit({ refs: itemRef, ...text(body) }) && !allow && held('github-body')) return 'github-body';
     // A new issue's labels may be in a body the guard cannot read, which may name an owner's label or the ready label: refused as an owner's
     // label is. Closing an issue a session just filed removes nothing of the owner's, so the removals above still pass for it.
-    if ((parts.length === 4 || issue || parts[5] === 'labels') && (labelsUnread || ownerLabel(sent.map((f) => f.value)))) return 'github-owner-label';
-    if ((parts.length === 4 || issue || parts[5] === 'labels') && readyLabel(sent.map((f) => f.value))) return 'github-ready';
+    const labels = parts.length === 4 || issue || parts[5] === 'labels';
+    if (labels && (labelsUnread || ownerLabel(sent.map((f) => f.value))) && held('github-owner-label')) return 'github-owner-label';
+    // A body the guard cannot read may hold a state_reason too.
+    if (!allow && issue && bodyUnread && held('github-removal')) return 'github-removal';
+    if (labels && (labelsUnread || readyLabel(sent.map((f) => f.value))) && held('github-ready')) return 'github-ready';
   }
   const path = pathOf(parts);
-  const admin = routeIn(PATTERNS['github-admin'], method, path) ? 'github-admin' : null;
+  const admin = routeIn(PATTERNS['github-admin'], method, path) && held('github-admin') ? 'github-admin' : null;
   if (parts[0] !== 'repos') return admin;
   const [first, second] = parts.slice(3);
   // A label renamed to an owner's label puts it on every issue and pull request that carries the label.
-  if (first === 'labels' && second !== undefined && (input || ownerLabel(fields.filter((f) => f.startsWith('new_name=')).map((f) => f.slice('new_name='.length))))) return 'github-owner-label';
-  if (first === 'labels' && second !== undefined && readyLabel(fields.filter((f) => f.startsWith('new_name=')).map((f) => f.slice('new_name='.length)))) return 'github-ready';
-  if (routeIn(PATTERNS['github-merge'], method, path) || (first === 'pulls' && parts.includes('dismissals'))) return 'github-merge';
+  const renames = fields.filter((f) => f.startsWith('new_name=')).map((f) => f.slice('new_name='.length));
+  if (first === 'labels' && second !== undefined && (input || ownerLabel(renames)) && held('github-owner-label')) return 'github-owner-label';
+  if (first === 'labels' && second !== undefined && (input || readyLabel(renames)) && held('github-ready')) return 'github-ready';
+  if ((routeIn(PATTERNS['github-merge'], method, path) || (first === 'pulls' && parts.includes('dismissals'))) && held('github-merge')) return 'github-merge';
   // A release names its tag in tag_name where it is created; another write of one, and a body from --input, name none.
   if ((first === 'releases' && second !== 'generate-notes') && held('github-release', parts.length === 4 && method === 'POST' && !input ? plainTag(fieldValue(fields, 'tag_name')) : undefined)) return 'github-release';
   if (first === 'git' && (second === 'refs' || second === 'tags')) {
@@ -287,7 +294,7 @@ function routeCategory({ method, endpoint, fields, input, unread, own: sentText,
     if (write && held('github-release', tag)) return 'github-release';
   }
   if ((first === 'dispatches' || (first === 'actions' && second === 'workflows' && parts.at(-1) === 'dispatches')) && held('github-dispatch')) return 'github-dispatch';
-  return first === 'branches' && parts.includes('protection') ? 'github-admin' : admin;
+  return first === 'branches' && parts.includes('protection') && held('github-admin') ? 'github-admin' : admin;
 }
 
 // The endpoint of a request to a host and a path as written, decoded, where the host serves GitHub's API, else null: api. and uploads. of github.com and of
@@ -314,22 +321,26 @@ function decoded(part: string) {
   }
 }
 
+// Whether a gh create call takes its fields from a file, whose labels the guard cannot read.
+const recovers = (rest: string[]) => rest.some((a) => /^--recover(=|$)/.test(a));
 // Whether a gh issue or pr call adds an owner's label (edit --add-label, create -l/--label, or --recover, whose file may hold labels) or removes a risk label (edit --remove-label).
-const addsOwnerLabel = (sub: string | undefined, rest: string[]) => (sub === 'edit' && (ownerLabel(optionValues(rest, '', 'add-label')) || riskLabelIn(optionValues(rest, '', 'remove-label')))) || (sub === 'create' && (rest.some((a) => /^--recover(=|$)/.test(a)) || ownerLabel(optionValues(rest, 'l', 'label'))));
+const addsOwnerLabel = (sub: string | undefined, rest: string[]) => (sub === 'edit' && (ownerLabel(optionValues(rest, '', 'add-label')) || riskLabelIn(optionValues(rest, '', 'remove-label')))) || (sub === 'create' && (recovers(rest) || ownerLabel(optionValues(rest, 'l', 'label'))));
 
 // The labels a gh issue call adds: edit --add-label, create -l/--label.
 const addedLabels = (sub: string | undefined, rest: string[]) => (sub === 'edit' ? optionValues(rest, '', 'add-label') : sub === 'create' ? optionValues(rest, 'l', 'label') : []);
+// Whether a gh issue call adds labels the guard cannot read.
+export const addsUnread = (sub: string | undefined, rest: string[]) => addedLabels(sub, rest).some(filledLabel) || (sub === 'create' && recovers(rest));
 
 // The rule of a gh issue call, or null: an owner's label added (ownerLabel); unless allow (actions.removals) holds, also a close with
 // a reason other than completed or as a duplicate, a delete and a body edit that stays refused; then the ready label added (readyLabel).
 function issueCategory(sub: string | undefined, rest: string[], allow: boolean) {
-  if (addsOwnerLabel(sub, rest)) return 'github-owner-label';
-  if (!allow) {
+  if (addsOwnerLabel(sub, rest) && held('github-owner-label')) return 'github-owner-label';
+  if (!allow && held('github-removal')) {
     const removal = removalCategory(sub, rest);
     if (removal) return removal;
   }
-  if (editHeld(sub, rest) && !allow) return 'github-body';
-  return readyLabel(addedLabels(sub, rest)) ? 'github-ready' : null;
+  if (editHeld(sub, rest) && !allow && held('github-body')) return 'github-body';
+  return (readyLabel(addedLabels(sub, rest)) || (sub === 'create' && recovers(rest))) && held('github-ready') ? 'github-ready' : null;
 }
 function removalCategory(sub: string | undefined, rest: string[]) {
   if (sub === 'close' && (optionValues(rest, 'r', 'reason').some((r) => r.toLowerCase().replace(/[_-]/g, ' ') !== 'completed') || optionValues(rest, '', 'duplicate-of').length)) return 'github-removal';
@@ -350,17 +361,17 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   if (group === 'api') return firstRefused(withOverride([ghRequest(rest)], headerMethods(rest)).map((request) => apiCategory(request, command, allow)));
   if (group === 'issue') return issueCategory(sub, rest, allow);
   const matches = (id: keyof typeof PATTERNS) => commandIn(PATTERNS[id], ['gh', ...words]);
-  if (matches('github-merge')) return 'github-merge';
-  if (group === 'pr' && addsOwnerLabel(sub, rest)) return 'github-owner-label';
+  if (matches('github-merge') && held('github-merge')) return 'github-merge';
+  if (group === 'pr' && addsOwnerLabel(sub, rest) && held('github-owner-label')) return 'github-owner-label';
   if (group === 'pr') editHeld(sub, rest, true);
-  if (group === 'label' && sub === 'edit' && ownerLabel(optionValues(rest, 'n', 'name'))) return 'github-owner-label';
+  if (group === 'label' && sub === 'edit' && ownerLabel(optionValues(rest, 'n', 'name')) && held('github-owner-label')) return 'github-owner-label';
   // A risk label deleted or renamed leaves every issue and pull request that carries it.
-  if (group === 'label' && ['edit', 'delete'].includes(sub ?? '') && riskLabelIn([third ?? FILLED])) return 'github-owner-label';
-  if (group === 'label' && sub === 'edit' && readyLabel(optionValues(rest, 'n', 'name'))) return 'github-ready';
+  if (group === 'label' && ['edit', 'delete'].includes(sub ?? '') && riskLabelIn([third ?? FILLED]) && held('github-owner-label')) return 'github-owner-label';
+  if (group === 'label' && sub === 'edit' && readyLabel(optionValues(rest, 'n', 'name')) && held('github-ready')) return 'github-ready';
   if (matches('github-release') && held('github-release', releaseTag(sub, rest))) return 'github-release';
   if ((group === 'workflow' && sub === 'run') && held('github-dispatch', WORKFLOW_NAME.test(third ?? '') ? third : undefined)) return 'github-dispatch';
-  if (matches('github-admin')) return 'github-admin';
-  if (matches('github-token') || (group === 'auth' && sub === 'status' && rest.some((a) => token(a.split('=', 1)[0] ?? '') && !/^(-t|--show-token)=(0|f|false)$/i.test(a)))) return 'github-token';
+  if (matches('github-admin') && held('github-admin')) return 'github-admin';
+  if ((matches('github-token') || (group === 'auth' && sub === 'status' && rest.some((a) => token(a.split('=', 1)[0] ?? '') && !/^(-t|--show-token)=(0|f|false)$/i.test(a)))) && held('github-token')) return 'github-token';
   return null;
 }
 
