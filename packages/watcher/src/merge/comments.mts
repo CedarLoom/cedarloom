@@ -113,8 +113,14 @@ export const NO_LABEL = 'It gets no owner label.';
 export const TOOK = 'CedarLoom decided without asking:';
 // The same words in the comments posted before this version, which open pull requests and issues still carry; every reader of TOOK, MORE
 // or OPEN reads a body through currentWords, or it posts the comment and takes its default again.
-const OLD_TOOK = /CedarLoom took \(needsHuman never\): (.+?) instead of asking/g;
-export const currentWords = (body: string) => body.replace(OLD_TOOK, `${TOOK} $1`);
+// Plain string searches, not a regular expression: a body of many repeated headings would take one quadratic time.
+const OLD_TOOK = 'CedarLoom took (needsHuman never): ';
+const OLD_TAIL = ' instead of asking';
+export const currentWords = (body: string) => body.split('\n').map((line) => line.split(OLD_TOOK).map((part, i) => {
+  if (i === 0) return part;
+  const at = part.indexOf(OLD_TAIL, 1);
+  return at < 0 ? `${OLD_TOOK}${part}` : `${TOOK} ${part.slice(0, at)}${part.slice(at + OLD_TAIL.length)}`;
+}).join('')).join('\n');
 export const MORE = `${TOOK} one more follow-up`;
 // The reason of the one more past the conflict workers' cap, with any count: a comment naming more workers marks it taken too.
 export const CAP_MORE = / \(\d+ conflict follow-up workers ran /;
