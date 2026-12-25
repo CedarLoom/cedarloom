@@ -37,6 +37,7 @@
     "settings.spec.ts": ["board-tabs.tsx", "organization.tsx", "project.tsx", "projects.tsx", "settings.tsx"],
     "shell.spec.ts": "all",
     "showcase.spec.ts": "all",
+    "tasks-measured.spec.ts": "all",
     "tasks.spec.ts": ["board-tabs.tsx", "home.tsx", "scored-task-detail.tsx", "tasks.tsx"],
     "triggers.spec.ts": ["triggers.tsx"],
     "update.spec.ts": "all"

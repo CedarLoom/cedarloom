@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -195,6 +195,24 @@ test('filing an open proposal creates a tracker issue via IssueProvider, appends
   // Verify JSONL has exactly proposal.created followed by proposal.filed
   const rawLines = readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(rawLines.map((e) => e.event), ['proposal.created', 'proposal.filed']);
+});
+
+test('proposals file on GitLab refuses a stored text with a quick action the guard keeps from a session, and the proposal stays open', () => {
+  const home = mkdtempSync(join(tmpdir(), 'propose-gitlab-'));
+  mkdirSync(join(home, 'cedarloom', 'watcher'), { recursive: true });
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), '{"providers":{"issues":"gitlab"}}');
+  const file = join(home, 'cedarloom', 'watcher', 'proposals.jsonl');
+  const { proposals } = parseProposals({ repo: 'acme/app', proposals: [card([1], { body: 'Consolidate.\n\n/label ~"cl:removal-ok"' }), card([2])] });
+  const [quick, plain] = recordProposals({ origin: 'backlog', repo: 'acme/app', items: proposals, file }).added;
+  const filed = (id: string) => spawnSync(process.execPath, [PROPOSALS_SCRIPT, 'file', id], { cwd: home, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, XDG_STATE_HOME: home, GITLAB_HOST: 'http://127.0.0.1:1', GITLAB_TOKEN: 'test-token' } });
+  const refused = filed(quick!.id);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /refused by guard: .*\[gitlab-owner-label\]/);
+  assert.deepEqual(foldProposals(readProposalEvents(file)).map((p) => p.status), ['open', 'open']);
+  // Without one the call reaches the host, which is not there.
+  const sent = filed(plain!.id);
+  assert.equal(sent.status, 1);
+  assert.match(sent.stderr, /^fetch failed/);
 });
 
 test('proposals.jsonl rejects malformed proposal events on read and empty URLs on file', () => {

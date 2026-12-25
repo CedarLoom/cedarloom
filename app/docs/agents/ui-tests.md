@@ -8,6 +8,8 @@ The screenshots of README.md and of the CedarLoom site's app and extension pages
 
 A ready pull request gets the before and after pictures of its changed screenshots in its Summary from `node .github/scripts/pr-pictures.mjs fill <number>`, which `pr-pictures.yml` runs on each push; one that changes a view without a changed screenshot needs images of its own or the line `No user-visible change: <why>` there, else `check` fails.
 
+[tasks-measured.spec.ts](../../packages/ui/e2e/tasks-measured.spec.ts) does a user's main tasks from Home with 10 and with 100 agents at work, whose data [showcase-many.ts](../../packages/ui/e2e/showcase-many.ts) makes for any number of agents from the showcase data. It writes the clicks, keys, page changes, window heights scrolled and time of each task to `tasks-<agents>.json`, which CI keeps in its artifacts `tasks-measured-<shard>`. It fails only when a task can no longer be done, never on a time: a change that moves a control updates the task's way in the spec.
+
 The app's documentation lives on the CedarLoom site, in the [site/docs/app](../../../site/docs/app) pages: [Getting started](https://cedarloom.github.io/cedarloom/app/getting-started) and [Web UI](https://cedarloom.github.io/cedarloom/app/web-ui). Its index and Web UI pages show the views from [docs/screenshots](../screenshots), which the site build bundles: a renamed screenshot fails the site build.
 
 ## Specs and the spec map

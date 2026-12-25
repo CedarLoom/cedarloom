@@ -516,6 +516,14 @@ jobs:
           name: blob-report-chromium-${{ matrix.shard }}
           path: app/packages/ui/blob-report
           retention-days: 1
+      # The steps and time of a user's main tasks, from the shard that ran tasks-measured.spec.ts.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tasks-measured-${{ matrix.shard }}
+          path: app/packages/ui/test-results/*/tasks-*.json
+          if-no-files-found: ignore
+          retention-days: 90
       # A changed or new screenshot fails the job: the artifacts (one per shard) hold the new ones, which become the committed baselines.
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
