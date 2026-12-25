@@ -95,7 +95,19 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
     const n = failedOf(a), issue = n === undefined ? null : failedIssue(n);
     return issue === undefined ? null : issue !== null && issue.state === 'OPEN' && issue.body.split(/\s+/).includes(a.url);
   };
-  const issueOf = (a: Alert) => handled[sentKey(a, handled) ?? '']?.issue;
+  // The keys of alerts whose issue could not be read or updated: this poll opens, closes and starts nothing for them.
+  const unsure = new Set<string>();
+  for (const a of alerts) if (linked(a) === null) {
+    for (const k of [a.key, twin(a.key)]) unsure.add(k);
+    note(poll, nameOf(repo, [a]), `left as it is: owner issue #${failedOf(a)} of its failed fix was not read`, 'warn');
+  }
+  // The owner issue that stands for a; for an unsure one, the issue it is in or was leaving, so that issue goes on linking it.
+  const issueOf = (a: Alert) => {
+    const sent = sentKey(a, handled);
+    if (sent !== undefined || !unsure.has(a.key)) return handled[sent ?? '']?.issue;
+    const before = [a.key, twin(a.key)].map((k) => handled[k]).find((e) => e?.job === undefined && (e?.issue ?? e?.left) !== undefined);
+    return before?.issue ?? before?.left;
+  };
   // Gives owner issue n the text of the open alerts it stands for, which it returns.
   const retext = (n: number) => {
     const left = alerts.filter((a) => issueOf(a) === n);
@@ -104,15 +116,9 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
     return left;
   };
   let issuesLeft = ISSUES_PER_POLL;
-  // The keys of alerts whose issue could not be read or updated: this poll opens, closes and starts nothing for them.
-  const unsure = new Set<string>();
   for (const a of alerts) {
     const at = nameOf(repo, [a]), link = linked(a), own = handled[a.key];
-    if (link === null) {
-      for (const k of [a.key, twin(a.key)]) unsure.add(k);
-      note(poll, at, `left as it is: owner issue #${failedOf(a)} of its failed fix was not read`, 'warn');
-      continue;
-    }
+    if (unsure.has(a.key)) continue;
     // The issue was reopened for other alerts while this one was not open: it is a new one.
     if (!link && own?.job !== undefined && own.issue !== undefined) delete handled[a.key];
     // An alert that opened again before it had left its issue stays in it while that is open, else it is a new one.
@@ -206,7 +212,7 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
     const open = openOf(group);
     const listed = group.filter((a) => { const n = issueOf(a); return n === undefined ? fresh.includes(a) : n === open[0] || (!open.includes(n) && !unsure.has(a.key)); });
     const issue = ownerIssue(repo, reportText(listed), false, open[0]);
-    for (const a of listed) handled[sentKey(a, handled) ?? a.key] = { issue };
+    for (const a of listed) if (!unsure.has(a.key)) handled[sentKey(a, handled) ?? a.key] = { issue };
     save();
     note(poll, nameOf(repo, listed), `owner issue #${issue}`);
   };

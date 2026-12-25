@@ -223,6 +223,18 @@ test('owner issues: while the issue of its failed fix cannot be read, an alert k
   }
 });
 
+test('owner issues: an issue shared with an alert whose failed fix cannot be read stays open and links it when its other alert is gone or a new one joins', () => {
+  change((h) => { h.issues = [{ ...failedFix(1, 'OPEN', 1, 2), title: 'Security alert: lodash (npm) in web/package.json' }, failedFix(2, 'CLOSED', 1)]; h.refuses = 'view 2'; });
+  writeFileSync(alertsFile, JSON.stringify({ 'o/r dependabot-1-report': { issue: 1 }, 'o/r dependabot-1-fix': { job: 'flow-1', issue: 2 }, 'o/r dependabot-2-report': { issue: 1 } }));
+  set({ dependabot: [lodash(1, '4.17.21')] });
+  poll();
+  assert.deepEqual(issues()[0], [1, 'OPEN', [1]]);
+  set({ dependabot: [lodash(1, '4.17.21'), lodash(3)] });
+  poll();
+  assert.deepEqual(issues(), [[1, 'OPEN', [1, 3]], [2, 'CLOSED', [1]]]);
+  assert.deepEqual(handled()['o/r dependabot-1-fix'], { job: 'flow-1', issue: 2 });
+});
+
 test('owner issues: an alert that opens again gets an issue where the open issue of its failed fix links it no more', () => {
   for (const patched of [null, '4.17.21']) {
     set({ dependabot: [lodash(1, patched), lodash(2, '4.17.21')] });
