@@ -401,17 +401,17 @@ export const owned = (change: (all: Record<string, Owned>) => boolean | void) =>
   if (change(all) === false) return;
   try { writeJson(OWNED, all); } catch (e) { log(`owner.json not written: ${message(e)}`, 'error'); }
 };
-// A pull request goes to the owner: needs-human, then its reason in owner.json.
+// n goes to the owner: needs-human, then a pull request's reason in owner.json, which holds no issue: on some hosts one has the same number.
 export const ownerLabel = (repo: string, n: number, on: Item, reason: string, cap: Metric | null = null, step: OwnerStep = 'needs-human', gate?: string) => {
   label(repo, n, on, step);
-  owned((all) => { all[key(repo, n)] = { reason, cap, ...(gate ? { gate } : {}) }; });
+  if (on === 'pull request') owned((all) => { all[key(repo, n)] = { reason, cap, ...(gate ? { gate } : {}) }; });
 };
 export const unlabel = (repo: string, n: number, on: Item) => labels(repo, on).remove(n, labelsOf(repo).needsHuman);
 // The watcher lifts needs-human: the label, then its reason in owner.json. The `cap` command's removal leaves owner.json to the
 // watcher, whose next label of that pull request replaces the reason.
 export const ownerLift = (repo: string, n: number, on: Item) => {
   unlabel(repo, n, on);
-  owned((all) => { delete all[key(repo, n)]; });
+  if (on === 'pull request') owned((all) => { delete all[key(repo, n)]; });
 };
 export const addLabel = (repo: string, n: number, on: Item, name: string) => labels(repo, on).add(n, name);
 // Removes label name from n; one it does not have is no error.
