@@ -66,8 +66,8 @@ export {
   ChoiceRisk,
   ChoicesDocument,
   ChoicesMade,
-  ConfigNever,
-  NeedsHumanNever,
+  ConfigFull,
+  AutonomyFull,
 } from './choices.ts';
 export {
   ExtensionActionPath,
