@@ -37,6 +37,7 @@ function github(issues: Record<string, Issue> = {}) {
       const i = issues[sub.split('/').at(-1)!];
       return JSON.stringify({ author: i!.author ?? 'owner', association: i!.association ?? 'OWNER', body: i!.body, at: '2026-12-14T04:00:00Z', url: '', title: i!.title, state: i!.state, labels: i!.labels.map((name: string) => ({ name })), repo: 'acme/app', pullRequest: false });
     }
+    if (group === 'api' && sub === '-X' && args[3]!.endsWith('/labels')) { issues[args[3]!.split('/').at(-2)!]!.labels.push(args.at(-1)!.replace('labels[]=', '')); return ''; }
     if (group === 'api' && sub === 'graphql') return JSON.stringify({ data: { repository: { issueOrPullRequest: { userContentEdits: { pageInfo: { hasNextPage: false }, nodes: (issues[args[args.indexOf('-F') + 1]!.slice(2)]!.editors ?? []).map((login: string) => ({ editor: { __typename: login.endsWith('[bot]') ? 'Bot' : 'User', login: login.replace('[bot]', '') } })) }, timelineItems: { pageInfo: { hasNextPage: false }, nodes: [] } } } } });
     if (group === 'api' && /issues\/\d+\/comments$/.test(sub)) return issues[sub.split('/').at(-2)!]!.comments.map((c) => JSON.stringify({ author: c.user.login, association: c.author_association, body: c.body, at: c.created_at ?? '', url: '' })).join('\n');
     if (group === 'api' && /issues\/\d+\/events$/.test(sub)) return (issues[sub.split('/').at(-2)!]!.events ?? []).map(([actor, at = '2026-12-23T09:00:00Z']) => JSON.stringify({ event: 'labeled', label: 'cl:plan-accepted', actor, at })).join('\n');
@@ -272,7 +273,7 @@ test('plan poll: the owner\'s accepted plans run first, then the plans of the ki
   const poll = (gh: Gh, over: object = {}) => {
     const logs: [string, string][] = [];
     const chosen: [number, string][] = [];
-    pollPlans({ repo: 'acme/app', gh, ready: false, trustedAuthors: [], appBot: null, own: true, inScope: (kind) => kind !== 'maintain', log: (line, level) => logs.push([level ?? 'info', line]), chose: (n, kind) => chosen.push([n, kind]), ...over });
+    pollPlans({ repo: 'acme/app', gh, ready: false, trustedAuthors: [], appBot: null, own: true, inScope: (kind) => kind !== 'maintain', log: (line, level) => logs.push([level ?? 'info', line]), chose: (n, kind) => chosen.push([n, kind]), group: () => assert.fail('no batch'), ...over });
     return { logs, chosen };
   };
   const { gh, issues } = setup();
@@ -284,4 +285,23 @@ test('plan poll: the owner\'s accepted plans run first, then the plans of the ki
   // Where the row asks, the owner's plans still run and the rest wait.
   const asking = setup();
   assert.deepEqual([poll(asking.gh, { own: false }).chosen, asking.issues[20]!.state, asking.issues[21]!.state], [[], 'CLOSED', 'OPEN']);
+});
+
+test('plan poll: the accepted items with a risk class are labelled with it, and the ready ones build as one batch', () => {
+  const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S';
+  const body = planBody([stored(1, undefined, { body: spec, risk: 'low' }), stored(2, undefined, { body: spec, risk: 'high' }), stored(3, undefined, { body: spec, risk: 'high' }), stored(4, undefined, { risk: 'low' })], LABELS);
+  const poll = (group: (issues: number[]) => void) => {
+    const { gh, issues } = github({ 20: { state: 'OPEN', title: 'Plan: acme/audit 2026-12-14', body: body.replace('- [ ] 1.', '- [x] 1.').replace('- [ ] 3.', '- [x] 3.').replace('- [ ] 4.', '- [x] 4.'), labels: ['cl:from-maintain', 'cl:plan-accepted'], comments: [], events: [['owner']] } });
+    const logs: string[] = [];
+    pollPlans({ repo: 'acme/app', gh, ready: true, trustedAuthors: [], appBot: null, own: false, inScope: () => true, log: (line, level) => { if (level) logs.push(`${level} ${line}`); }, chose: () => {}, group });
+    return { issues, logs };
+  };
+  const grouped: number[][] = [];
+  const { issues } = poll((list) => grouped.push(list));
+  assert.deepEqual(grouped, [[101, 102]]);
+  assert.deepEqual([101, 102, 103].map((n) => issues[n]!.labels), [['cl:ready-for-agent', 'cl:risk:low'], ['cl:ready-for-agent', 'cl:risk:high'], ['cl:plan', 'cl:risk:low']]);
+  // Where batches are off the issues are filed all the same.
+  const off = poll(() => { throw new Error('flow.batch.enabled is off'); });
+  assert.equal(off.issues[20]!.state, 'CLOSED');
+  assert.match(off.logs[0]!, /^warn .*build one by one.*flow\.batch\.enabled is off/);
 });
