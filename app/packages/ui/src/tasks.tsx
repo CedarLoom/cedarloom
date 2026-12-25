@@ -16,7 +16,6 @@ import { itemOf } from './starts.tsx';
 import { TaskFilters, valueText } from './task-filters.tsx';
 import { statusText, TaskDetail } from './task.tsx';
 import { TaskMenu } from './task-menu.tsx';
-import { TemplateRuns } from './template-runs.tsx';
 import { durationText, numberText, percentText, tokensText } from './task-format.ts';
 import { StatusBadge } from './badge.tsx';
 import { When } from './when.tsx';
@@ -160,9 +159,9 @@ const TaskList = ({
   );
 };
 
-// The list, its filters and order from the address, of one read; a task's button opens its detail. The list is last, below `templates`, as
+// The list, its filters and order from the address, of one read; a task's button opens its detail. The list is last, as
 // a filter changes its length and must move nothing else.
-const Dashboard = ({ client, tasks, templates }: { client: Api; tasks: Task[]; templates: ReactNode }): ReactNode => {
+const Dashboard = ({ client, tasks }: { client: Api; tasks: Task[] }): ReactNode => {
   // When the read arrived: the shares of a running task are those of that time.
   const [now] = useState(Date.now);
   const search = useSearch({ from: '/tasks' });
@@ -201,7 +200,6 @@ const Dashboard = ({ client, tasks, templates }: { client: Api; tasks: Task[]; t
       />
       <TaskTiles tasks={listed} />
       <Trends weeks={weekly(listed, tasks)} />
-      {templates}
       <TaskList client={client} listed={listed} open={open} left={left} />
     </Stack>
   );
@@ -215,13 +213,7 @@ export const Tasks = ({ client }: { client: Api }): ReactNode => (
   <Load queryKey={['tasks']} request={() => client.GET('/api/tasks')}>
     {({ tasks }) => (
       <Scoped refs={tasks.map(({ repo }) => repo)}>
-        {(keep) => (
-          <Dashboard
-            client={client}
-            tasks={tasks.filter(({ repo }) => keep(repo))}
-            templates={<TemplateRuns client={client} keep={keep} />}
-          />
-        )}
+        {(keep) => <Dashboard client={client} tasks={tasks.filter(({ repo }) => keep(repo))} />}
       </Scoped>
     )}
   </Load>

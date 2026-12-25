@@ -6,6 +6,7 @@ import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
 import { useRefresh } from './refresh.tsx';
+import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import { durationText, percentText } from './task-format.ts';
 import { sortedTemplates, type TemplateColumn, type TemplateSort, templateRows } from './template-stats.ts';
@@ -15,11 +16,19 @@ type Window = keyof typeof WINDOWS;
 const NAMES = ['week', 'month', 'quarter'] as const;
 const COLUMNS = ['template', 'failure_rate', 'average', 'runs'] as const satisfies readonly TemplateColumn[];
 
+const cells = (row: ReturnType<typeof templateRows>[number]): [string, ...ReactNode[]] => [
+  row.template,
+  row.template,
+  percentText(row.failureRate),
+  durationText(row.averageMs),
+  String(row.runs),
+];
+
 /**
- * Each flow template's ended runs of a period: its failure rate, mean run time and run count, sorted by a column; the
+ * The Runs tab of Flows: each flow template's ended runs of a period: its failure rate, mean run time and run count, sorted by a column; the
  * runs are read again as the refresh select says, and a row updates in place.
  */
-export const TemplateRuns = ({ client, keep }: { client: Api; keep: (ref: string | null) => boolean }): ReactNode => {
+export const TemplateRuns = ({ client }: { client: Api }): ReactNode => {
   const [period, setPeriod] = useState<Window>('week');
   const [sort, setSort] = useState<TemplateSort>({ column: 'template', direction: 'asc' });
   const { every, control } = useRefresh();
@@ -44,23 +53,19 @@ export const TemplateRuns = ({ client, keep }: { client: Api; keep: (ref: string
           {...(every !== null && { every })}
         >
           {({ runs }) => (
-            <Listing
-              columns={COLUMNS}
-              numbers={['failure_rate', 'average', 'runs']}
-              sortable={COLUMNS}
-              sort={sort}
-              onSort={sortBy}
-              empty={text('ui.empty')}
-              rows={sortedTemplates(templateRows(runs.filter(({ repo }) => keep(repo))), sort).map(
-                (row): [string, ...ReactNode[]] => [
-                  row.template,
-                  row.template,
-                  percentText(row.failureRate),
-                  durationText(row.averageMs),
-                  String(row.runs),
-                ],
+            <Scoped refs={runs.map(({ repo }) => repo)}>
+              {(keep) => (
+                <Listing
+                  columns={COLUMNS}
+                  numbers={['failure_rate', 'average', 'runs']}
+                  sortable={COLUMNS}
+                  sort={sort}
+                  onSort={sortBy}
+                  empty={text('ui.empty')}
+                  rows={sortedTemplates(templateRows(runs.filter(({ repo }) => keep(repo))), sort).map(cells)}
+                />
               )}
-            />
+            </Scoped>
           )}
         </Load>
       </Stack>
