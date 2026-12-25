@@ -69,6 +69,28 @@ export const MESSAGE_IDS = [
   'ui.attention.restore',
   'ui.attention.restore-picked',
   'ui.attention.show-resolved',
+  'ui.autonomy.action',
+  'ui.autonomy.actions',
+  'ui.autonomy.answer',
+  'ui.autonomy.answers.about',
+  'ui.autonomy.back',
+  'ui.autonomy.cell',
+  'ui.autonomy.cell.hint',
+  'ui.autonomy.cell.said',
+  'ui.autonomy.first',
+  'ui.autonomy.group',
+  'ui.autonomy.level',
+  'ui.autonomy.level.about',
+  'ui.autonomy.level.blocked',
+  'ui.autonomy.level.hint',
+  'ui.autonomy.level.label',
+  'ui.autonomy.level.said',
+  'ui.autonomy.moved',
+  'ui.autonomy.narrowed',
+  'ui.autonomy.read-at',
+  'ui.autonomy.scope',
+  'ui.autonomy.stale',
+  'ui.autonomy.yours',
   'ui.bench.absent',
   'ui.bench.action',
   'ui.bench.action.ask',
@@ -613,6 +635,7 @@ export const MESSAGE_IDS = [
   'ui.guards.part',
   'ui.guards.pick',
   'ui.guards.providers',
+  'ui.guards.refusals',
   'ui.guards.reset',
   'ui.guards.row',
   'ui.guards.rules',
@@ -629,6 +652,7 @@ export const MESSAGE_IDS = [
   'ui.guards.test.others',
   'ui.guards.test.outcome',
   'ui.guards.test.result',
+  'ui.guards.uncounted',
   'ui.guards.unknown',
   'ui.guards.when',
   'ui.guards.write',
@@ -1317,6 +1341,28 @@ export interface MessagePlaceholders {
   'ui.attention.restore': never;
   'ui.attention.restore-picked': 'count';
   'ui.attention.show-resolved': 'count';
+  'ui.autonomy.action': never;
+  'ui.autonomy.actions': never;
+  'ui.autonomy.answer': 'answer';
+  'ui.autonomy.answers.about': never;
+  'ui.autonomy.back': 'action';
+  'ui.autonomy.cell': 'action' | 'own' | 'risk';
+  'ui.autonomy.cell.hint': 'preview';
+  'ui.autonomy.cell.said': 'action' | 'answer' | 'risk' | 'said' | 'to' | 'undo';
+  'ui.autonomy.first': 'answer' | 'at' | 'of' | 'risk';
+  'ui.autonomy.group': 'group';
+  'ui.autonomy.level': 'level';
+  'ui.autonomy.level.about': 'level';
+  'ui.autonomy.level.blocked': 'action' | 'at' | 'higher' | 'lower' | 'of';
+  'ui.autonomy.level.hint': never;
+  'ui.autonomy.level.label': never;
+  'ui.autonomy.level.said': 'level' | 'said' | 'undo';
+  'ui.autonomy.moved': never;
+  'ui.autonomy.narrowed': never;
+  'ui.autonomy.read-at': 'risk';
+  'ui.autonomy.scope': 'allow' | 'block' | 'never' | 'only';
+  'ui.autonomy.stale': never;
+  'ui.autonomy.yours': never;
   'ui.bench.absent': 'setups';
   'ui.bench.action': 'kind';
   'ui.bench.action.ask': 'cost' | 'done' | 'kind' | 'time' | 'tokens' | 'tries';
@@ -1861,6 +1907,7 @@ export interface MessagePlaceholders {
   'ui.guards.part': 'part';
   'ui.guards.pick': never;
   'ui.guards.providers': never;
+  'ui.guards.refusals': 'count';
   'ui.guards.reset': never;
   'ui.guards.row': 'answer' | 'key';
   'ui.guards.rules': never;
@@ -1877,6 +1924,7 @@ export interface MessagePlaceholders {
   'ui.guards.test.others': never;
   'ui.guards.test.outcome': 'otherwise' | 'outcome';
   'ui.guards.test.result': never;
+  'ui.guards.uncounted': 'problem';
   'ui.guards.unknown': 'id';
   'ui.guards.when': 'when';
   'ui.guards.write': 'content' | 'path';

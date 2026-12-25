@@ -7,7 +7,7 @@ import { answerStore } from './answer-store.ts';
 
 const Steps = z.strictObject({ steps: z.array(z.string()) });
 
-// A state folder and a user config, and the store an app of `version` opens on them `minutes` after the first.
+// A state folder and a user config, and the store an app opens on them `minutes` after the first.
 const opened = () => {
   const root = mkdtempSync(join(tmpdir(), 'answers-'));
   onTestFinished(() => rmSync(root, { recursive: true }));
@@ -16,12 +16,11 @@ const opened = () => {
   mkdirSync(join(root, 'cedarloom'));
   writeFileSync(config, '{}');
   const failed: unknown[] = [];
-  const app = ({ version = '1.0.0', minutes = 0 } = {}) =>
+  const app = ({ minutes = 0 } = {}) =>
     answerStore({
       folder,
       env: { XDG_CONFIG_HOME: root },
       home: root,
-      version,
       clock: { now: () => new Date(Date.UTC(2026, 11, 24, 6, minutes)) },
       fail: (error) => failed.push(error),
     });
@@ -42,15 +41,10 @@ describe('answerStore', () => {
     expect(failed).toEqual([]);
   });
 
-  it('gives no answer of another version, another config, another shape or a time to come, nor one dropped', () => {
+  it('gives no answer of another config, another shape or a time to come, nor one dropped', () => {
     const { app, config } = opened();
     app({ minutes: 5 }).of('todo', Steps).begin()({ steps: ['a'] });
     const later = { minutes: 6 };
-    expect(
-      app({ ...later, version: '1.0.1' })
-        .of('todo', Steps)
-        .load(),
-    ).toBeNull();
     expect(
       app(later)
         .of('todo', z.strictObject({ steps: z.array(z.number()) }))

@@ -312,10 +312,10 @@ const readCpu = (): number | null => {
     let to = cpuTimes();
     const seen = cpuSeen.filter((c) => to.at - c.at <= CPU_WINDOW_MS);
     let from = seen.toReversed().find((c) => to.at - c.at >= CPU_MIN_MS) ?? seen[0];
-    if (!from || to.at - from.at < CPU_SAMPLE_MS) {
-      from = to;
-      // The readers run synchronously, so the sample blocks this thread for its window.
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, CPU_SAMPLE_MS);
+    from ??= to;
+    if (to.at - from.at < CPU_SAMPLE_MS) {
+      // The readers run synchronously, so the rest of the sample's window blocks this thread.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, CPU_SAMPLE_MS - (to.at - from.at));
       to = cpuTimes();
     }
     const base = from;

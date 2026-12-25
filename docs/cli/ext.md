@@ -81,7 +81,8 @@ Runs a command or action declared in the approved extension's `cedarloom-extensi
 Prints the data of a view of an approved extension as `ext run` prints its command's output, for the app to draw ([Scheduled refreshes](../../site/docs/extensions/reference.mdx#scheduled-refreshes)).
 
 - For a view with `refresh`, it prints the output the watcher's last refresh kept in `$XDG_STATE_HOME/cedarloom/extension-views/<id>/<view>.json` while that is younger than twice the interval and of the approved commit and settings that are current.
-- Otherwise, and for a view without `refresh`, it runs the view's command at once with the `ext run` checks and limits, holding the store's lock, and waits up to 45 seconds for a change of the store or a refresh to finish; a view with `refresh` keeps that output.
+- Otherwise it runs the view's command at once with the `ext run` checks and limits. For a view with `refresh` it holds the store's lock meanwhile, waits up to 45 seconds for a change of the store or a refresh to finish, and keeps the output.
+- A run of one of the extension's actions drops the outputs kept of its views, which it may have changed.
 
 ## `cedarloom ext remove <id>`
 

@@ -130,6 +130,7 @@ A command with `"repos": true` gets `{"repos": [{"repo", "clone"}]}` as its last
 - The watcher runs the command of a view with `refresh` when its last run is that old. It takes the view that has waited longest first, and spends at most a minute on views per round.
 - `cedarloom ext view <id> <view>` and the app show the kept answer while it is younger than twice the interval, and of the same commit and settings. Otherwise they run the command.
 - A failed run is kept as well, and waits for the next interval.
+- A run of one of the extension's actions drops the kept answers of its views.
 - While a view refreshes, `ext approve`, `ext update`, `ext set` and `ext remove` wait for it, for up to 45 seconds.
 
 ## Providers

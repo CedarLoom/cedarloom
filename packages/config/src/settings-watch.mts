@@ -6,7 +6,8 @@ import { CAPS, type Metric, METRICS, WAIT_HOURS } from '@cedarloom/shared/metric
 import { entryOf, entryValue, HOST_OPEN, type Limits, limitsOf, type Mode, modeOf, MODES, type Priority, PRIORITY, SHARED, type Watch as Watched } from '@cedarloom/shared/order';
 import { formErrors } from './check.mts';
 import { HOURS } from './grade.mts';
-import { autonomyErrors, ownLevels, watchAutonomy } from './settings-actions.mts';
+import { ownLevels } from './action-rows.mts';
+import { autonomyErrors, watchAutonomy } from './settings-actions.mts';
 import { sandboxSessionWhy, SESSION_FORM } from './settings-session.mts';
 import { ABSOLUTE, bool, type Effect, entries, fields, GLOB, inCode, isObject, isStrings, keyed, type Layer, type Layers, named, pattern, REPOSITORY, ruled, type Schema, shown, type Sources, unknownKeys, whole } from './values.mts';
 

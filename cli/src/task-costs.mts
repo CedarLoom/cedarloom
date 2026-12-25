@@ -87,9 +87,9 @@ export function jobCosts(tasks: Task[], later = false): Costs {
   return new Map(Object.entries(kept.jobs));
 }
 
-// The tasks with cost_usd per job and per task: null where a job's tokens are not known or one of its models has no price.
-export function withCosts(tasks: Task[]): (Task & { cost_usd: number | null })[] {
-  const costs = jobCosts(tasks);
+// The tasks with cost_usd per job and per task: null where a job's tokens are not known or one of its models has no price; later: as in jobCosts.
+export function withCosts(tasks: Task[], later = false): (Task & { cost_usd: number | null })[] {
+  const costs = jobCosts(tasks, later);
   const sum = (parts: (number | null)[]) => parts.reduce((n, part) => (n === null || part === null ? null : n + part), 0);
   return tasks.map((t) => {
     const jobs = t.jobs.map((j) => ({ ...j, cost_usd: j.tokens && sum(costs.get(j.job) ?? [null]) }));
