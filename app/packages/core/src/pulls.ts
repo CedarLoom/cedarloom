@@ -29,7 +29,6 @@ const BotThread = z.object({ bot: z.string(), addressed: z.boolean() });
 
 const TaskJob = AttributedTasks.element.shape.jobs.element.extend({
   job: z.string(),
-  start: z.iso.datetime(),
   end: z.iso.datetime(),
   model: z.string().nullable(),
   effort: z.string().nullable(),

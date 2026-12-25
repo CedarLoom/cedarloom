@@ -203,7 +203,12 @@ describe('the cedarloom reads', () => {
   });
 
   it('gives the steps of a todo that exits 1 after a warning, with a warning', async () => {
-    const { exec } = fake({ 'cedarloom todo --json': printed(recorded('todo.json'), 1) });
+    const { exec } = fake({
+      'cedarloom todo --json': {
+        ...printed(recorded('todo.json'), 1),
+        stderr: 'warning: acme/site: only the newest 200 open pull requests are read\n',
+      },
+    });
     const steps = await ownerSteps(exec);
     expect(
       steps.ok && steps.value.steps.map((step) => [step.target, 'page' in step ? step.page : step.command[0]]),
@@ -212,7 +217,15 @@ describe('the cedarloom reads', () => {
       ['acme/docs#7', 'https://github.com/acme/docs/pull/7'],
     ]);
     expect(steps.ok && steps.value.findings).toEqual([
-      { code: 'command.partial', severity: 'warning', params: { command: 'cedarloom todo --json', exitCode: 1 } },
+      {
+        code: 'command.partial',
+        severity: 'warning',
+        params: {
+          command: 'cedarloom todo --json',
+          exitCode: 1,
+          message: 'warning: acme/site: only the newest 200 open pull requests are read',
+        },
+      },
     ]);
   });
 });
@@ -231,7 +244,7 @@ describe('the watcher reads', () => {
           {
             code: 'command.partial',
             severity: 'warning',
-            params: { command: 'cedarloom watch list --json', exitCode: 1 },
+            params: { command: 'cedarloom watch list --json', exitCode: 1, message: null },
           },
         ],
       },
@@ -309,7 +322,7 @@ describe('the projects read', () => {
       ['acme/site', null, null],
     ]);
     expect(read.ok && read.value.findings).toEqual([
-      { code: 'command.partial', severity: 'warning', params: { command: PROJECTS, exitCode: 1 } },
+      { code: 'command.partial', severity: 'warning', params: { command: PROJECTS, exitCode: 1, message: null } },
     ]);
   });
 });
@@ -687,7 +700,7 @@ describe('the bench commands', () => {
           {
             code: 'command.partial',
             severity: 'warning',
-            params: { command: 'cedarloom bench list --json', exitCode: 1 },
+            params: { command: 'cedarloom bench list --json', exitCode: 1, message: null },
           },
         ],
       },
@@ -717,7 +730,7 @@ describe('the watcher overview', () => {
         {
           code: 'command.partial',
           severity: 'warning',
-          params: { command: 'cedarloom overview --json', exitCode: 1 },
+          params: { command: 'cedarloom overview --json', exitCode: 1, message: null },
         },
       ],
     ]);
@@ -1148,7 +1161,11 @@ describe('the runs of the watcher', () => {
   it('watcher runs warned: status --json with exit code 1 gives its runs and a partial warning', async () => {
     const read = await watcherRuns(fake({ 'cedarloom status --json': printed(recorded('status.json'), 1) }).exec);
     expect(read.ok && read.value.findings).toEqual([
-      { code: 'command.partial', severity: 'warning', params: { command: 'cedarloom status --json', exitCode: 1 } },
+      {
+        code: 'command.partial',
+        severity: 'warning',
+        params: { command: 'cedarloom status --json', exitCode: 1, message: null },
+      },
     ]);
     expect(read.ok && read.value.runs).toHaveLength(2);
   });
@@ -1624,6 +1641,7 @@ const shown = (runId: string, startedAt: string) =>
         runId,
         repo: null,
         outcome: null,
+        reason: null,
         startedAt,
         endedAt: null,
         trigger: null,
@@ -1643,6 +1661,7 @@ const show = (runId: string) => `cedarloom run show ${runId} --json`;
 const UNRECORDED = {
   repo: null,
   outcome: null,
+  reason: null,
   endedAt: null,
   trigger: null,
   agent: null,

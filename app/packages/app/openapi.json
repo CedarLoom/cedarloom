@@ -2219,6 +2219,12 @@
               "type": "object",
               "properties": {
                 "kind": { "type": "string" },
+                "step": { "type": "string" },
+                "start": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
                 "agent": { "type": ["string", "null"] },
                 "outcome": { "type": ["string", "null"] },
                 "tokens": {
@@ -2307,7 +2313,6 @@
                 "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
                 "inventory": { "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{12}$" }, { "type": "null" }] },
                 "flow": { "type": ["string", "null"] },
-                "step": { "type": "string" },
                 "risk": { "type": ["string", "null"] },
                 "causes": {
                   "type": "array",
@@ -2339,11 +2344,6 @@
                   }
                 },
                 "job": { "type": "string" },
-                "start": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
                 "end": {
                   "type": "string",
                   "format": "date-time",
@@ -2364,6 +2364,8 @@
               },
               "required": [
                 "kind",
+                "step",
+                "start",
                 "agent",
                 "outcome",
                 "tokens",
@@ -2373,13 +2375,11 @@
                 "cost_usd",
                 "inventory",
                 "flow",
-                "step",
                 "risk",
                 "causes",
                 "causedBy",
                 "reviews",
                 "job",
-                "start",
                 "end",
                 "model",
                 "effort",
@@ -3420,6 +3420,12 @@
                     "type": "object",
                     "properties": {
                       "kind": { "type": "string" },
+                      "step": { "type": "string" },
+                      "start": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
                       "agent": { "type": ["string", "null"] },
                       "outcome": { "type": ["string", "null"] },
                       "tokens": {
@@ -3510,7 +3516,7 @@
                         }
                       }
                     },
-                    "required": ["kind", "agent", "outcome", "tokens", "calls", "reason", "ownerWaits"]
+                    "required": ["kind", "step", "start", "agent", "outcome", "tokens", "calls", "reason", "ownerWaits"]
                   }
                 },
                 "score": { "type": ["number", "null"] },
@@ -4665,6 +4671,7 @@
                     "type": "object",
                     "properties": {
                       "step": { "type": "string" },
+                      "kind": { "type": "string" },
                       "status": { "type": "string" },
                       "startedAt": {
                         "type": "string",
@@ -4684,6 +4691,7 @@
                       "agent": { "type": "string" },
                       "model": { "type": "string" },
                       "effort": { "type": "string" },
+                      "round": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
                       "reason": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"]
@@ -4887,6 +4895,7 @@
                   ]
                 },
                 "outcome": { "type": ["string", "null"] },
+                "reason": { "type": ["string", "null"] },
                 "startedAt": {
                   "anyOf": [
                     {
@@ -5015,6 +5024,7 @@
                     "type": "object",
                     "properties": {
                       "step": { "type": "string" },
+                      "kind": { "type": "string" },
                       "status": { "type": "string" },
                       "startedAt": {
                         "type": "string",
@@ -5034,6 +5044,7 @@
                       "agent": { "type": "string" },
                       "model": { "type": "string" },
                       "effort": { "type": "string" },
+                      "round": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
                       "reason": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"]
@@ -5049,6 +5060,11 @@
                       "verdict": { "type": "string" },
                       "treeSha": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" },
                       "current": { "type": ["boolean", "null"] },
+                      "recordedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
                       "findings": {
                         "type": "object",
                         "properties": {
@@ -5087,7 +5103,7 @@
                         }
                       }
                     },
-                    "required": ["step", "reviewer", "verdict", "treeSha", "current"]
+                    "required": ["step", "reviewer", "verdict", "treeSha", "current", "recordedAt"]
                   }
                 },
                 "artifacts": {
@@ -5109,6 +5125,7 @@
                 "runId",
                 "repo",
                 "outcome",
+                "reason",
                 "startedAt",
                 "endedAt",
                 "trigger",
@@ -11684,6 +11701,12 @@
               "type": "object",
               "properties": {
                 "kind": { "type": "string" },
+                "step": { "type": "string" },
+                "start": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
                 "agent": { "type": ["string", "null"] },
                 "outcome": { "type": ["string", "null"] },
                 "tokens": {
@@ -11776,7 +11799,6 @@
                 "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
                 "inventory": { "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{12}$" }, { "type": "null" }] },
                 "flow": { "type": ["string", "null"] },
-                "step": { "type": "string" },
                 "risk": { "type": ["string", "null"] },
                 "causes": {
                   "type": "array",
@@ -11810,11 +11832,6 @@
                   }
                 },
                 "job": { "type": "string" },
-                "start": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
                 "end": {
                   "type": "string",
                   "format": "date-time",
@@ -11835,6 +11852,8 @@
               },
               "required": [
                 "kind",
+                "step",
+                "start",
                 "agent",
                 "outcome",
                 "tokens",
@@ -11844,13 +11863,11 @@
                 "cost_usd",
                 "inventory",
                 "flow",
-                "step",
                 "risk",
                 "causes",
                 "causedBy",
                 "reviews",
                 "job",
-                "start",
                 "end",
                 "model",
                 "effort",
@@ -12912,6 +12929,12 @@
                     "type": "object",
                     "properties": {
                       "kind": { "type": "string" },
+                      "step": { "type": "string" },
+                      "start": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
                       "agent": { "type": ["string", "null"] },
                       "outcome": { "type": ["string", "null"] },
                       "tokens": {
@@ -13006,7 +13029,17 @@
                         }
                       }
                     },
-                    "required": ["kind", "agent", "outcome", "tokens", "calls", "reason", "ownerWaits"],
+                    "required": [
+                      "kind",
+                      "step",
+                      "start",
+                      "agent",
+                      "outcome",
+                      "tokens",
+                      "calls",
+                      "reason",
+                      "ownerWaits"
+                    ],
                     "additionalProperties": false
                   }
                 },
@@ -14219,6 +14252,7 @@
                     "type": "object",
                     "properties": {
                       "step": { "type": "string" },
+                      "kind": { "type": "string" },
                       "status": { "type": "string" },
                       "startedAt": {
                         "type": "string",
@@ -14238,6 +14272,7 @@
                       "agent": { "type": "string" },
                       "model": { "type": "string" },
                       "effort": { "type": "string" },
+                      "round": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
                       "reason": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"],
@@ -14446,6 +14481,7 @@
                   ]
                 },
                 "outcome": { "type": ["string", "null"] },
+                "reason": { "type": ["string", "null"] },
                 "startedAt": {
                   "anyOf": [
                     {
@@ -14583,6 +14619,7 @@
                     "type": "object",
                     "properties": {
                       "step": { "type": "string" },
+                      "kind": { "type": "string" },
                       "status": { "type": "string" },
                       "startedAt": {
                         "type": "string",
@@ -14602,6 +14639,7 @@
                       "agent": { "type": "string" },
                       "model": { "type": "string" },
                       "effort": { "type": "string" },
+                      "round": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
                       "reason": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"],
@@ -14618,6 +14656,11 @@
                       "verdict": { "type": "string" },
                       "treeSha": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" },
                       "current": { "type": ["boolean", "null"] },
+                      "recordedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
                       "findings": {
                         "type": "object",
                         "properties": {
@@ -14659,7 +14702,7 @@
                         }
                       }
                     },
-                    "required": ["step", "reviewer", "verdict", "treeSha", "current"],
+                    "required": ["step", "reviewer", "verdict", "treeSha", "current", "recordedAt"],
                     "additionalProperties": false
                   }
                 },
@@ -14683,6 +14726,7 @@
                 "runId",
                 "repo",
                 "outcome",
+                "reason",
                 "startedAt",
                 "endedAt",
                 "trigger",

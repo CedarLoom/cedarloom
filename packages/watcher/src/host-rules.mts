@@ -115,7 +115,7 @@ function print(repos: string[]) {
   const asks = (onGithub[0] ?? []).flatMap((_part, i) => onGithub.flatMap((parts) => parts[i] ?? []));
   let slow = new Set<string>();
   try { slow = budget.ahead.read(asks); } catch { budget.ahead.clear(); }
-  // A slow repository last, so it holds back no line of another.
+  // A slow repository last, so it holds back no line of another here.
   for (const { repo, parts } of [...listed.filter((l) => !slow.has(l.repo)), ...listed.filter((l) => slow.has(l.repo))]) {
     let found: object;
     try { found = read(repo, parts()); } catch (e) { found = { why: message(e) }; }

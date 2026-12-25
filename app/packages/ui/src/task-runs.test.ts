@@ -40,6 +40,7 @@ const run = (steps: Run['steps'], verdicts: Run['verdicts'] = []): Run => ({
   startedAt: '2026-12-11T09:02:00.000Z',
   repo: 'acme/app',
   outcome: null,
+  reason: null,
   endedAt: null,
   trigger: null,
   agent: null,
@@ -80,6 +81,7 @@ it('verdict freshness: a current verdict shows the tree it holds at, a stale one
           verdict: 'pass',
           treeSha: '1b78fdb7de17eeba002b8215c1096f96bbfb4dc8',
           current: true,
+          recordedAt: '2026-12-11T09:40:00.000Z',
         },
         {
           step: 'build',
@@ -87,6 +89,7 @@ it('verdict freshness: a current verdict shows the tree it holds at, a stale one
           verdict: 'fail',
           treeSha: 'ebfb02380aca6b67eb7cf9b95aa6afbdd17babba',
           current: false,
+          recordedAt: '2026-12-11T09:40:00.000Z',
         },
       ],
     ),

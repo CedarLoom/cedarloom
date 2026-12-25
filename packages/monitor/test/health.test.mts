@@ -76,7 +76,7 @@ test('health checks: an empty state reads unknown, never an error', () => {
 });
 
 test('health jobs: a run that a merge, a close, a new head or a person ended did not fail; one without a result, at a cap or stalled did', () => {
-  const texts = ['its pull request merged while it ran', 'its pull request closed while it ran', 'its head moved to 8b6ced8b1bd6bf48da1c5321a9b5c6f2b9389a77', 'cancelled by cedarloom cancel', 'stopped by cedarloom stop'];
+  const texts = ['its pull request merged while it ran', 'its pull request closed while it ran', 'its head moved to 8b6ced8b1bd6bf48da1c5321a9b5c6f2b9389a77', 'a session works on its branch', 'cancelled by cedarloom cancel', 'stopped by cedarloom stop'];
   const folder = state();
   const ended = (job: string, outcome: string, reason: { class: string; text: string }) => ({ event: 'ended', at: ago(1), repo: REPO, issue: 9, pr: null, job, kind: 'build', start: ago(2), end: ago(1), outcome, reason });
   const jobs = [...texts.map((text, i) => ended(`s${i}`, 'stopped', { class: 'stopped', text })), ended('n', 'failed', { class: 'no result', text: 'x' }), ended('c', 'capped', { class: 'cap', text: 'x' }), ended('t', 'stalled', { class: 'stalled', text: 'x' })];

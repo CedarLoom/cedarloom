@@ -47,7 +47,7 @@ test('cli: pr <ref> --json joins the pull request with its task, the running wor
   assert.deepEqual([jobs.map((j: { job: string }) => j.job), workers.map((w: { job: string }) => w.job)], [['b1', 'f1', 'f2'], ['f3']]);
 });
 
-test('cli: pr, overview and todo --local print the rows of a poll 20 minutes ago and ask the host for nothing', () => {
+test('cli: pr, overview and todo --local print the rows of a poll 20 minutes ago, say where it read only the newest, and ask the host for nothing', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
@@ -60,7 +60,7 @@ test('cli: pr, overview and todo --local print the rows of a poll 20 minutes ago
   const polled = new Date(Date.now() - 20 * 60_000).toISOString();
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({
     own: { 'repository login []': { at: polled, value: 'me' } },
-    repos: { 'o/r': { polled, merge: false, ...list } },
+    repos: { 'o/r': { polled, merge: false, cut: true, ...list } },
     pulls: { 'o/r#1': pull(1, 'BLOCKED', 'me', ['cl:needs-human']), 'o/r#2': pull(2, 'CLEAN', 'me', []), 'o/r#3': pull(3, 'DIRTY', 'someone', ['cl:needs-human']) },
   }));
   // The head repository of #1's run is not known here, which todo asks the host for.
@@ -81,5 +81,6 @@ test('cli: pr, overview and todo --local print the rows of a poll 20 minutes ago
     ['needs-human', 'o/r#3', 'labelled cl:needs-human: a merge conflict'],
     ['needs-human', 'o/r#1', 'labelled cl:needs-human: blocked'],
   ]);
+  for (const command of ['pr', 'overview', 'todo']) assert.match(cli.env({ PATH: '/usr/bin:/bin' })(command, '--local').stderr, /^warning: o\/r: only the newest 3 open pull requests are read$/m);
   assert.deepEqual(host.calls(), []);
 });
