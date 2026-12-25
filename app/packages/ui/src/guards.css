@@ -1,0 +1,100 @@
+/* The test box, the list and the open rule: each keeps its height and scrolls by itself, so no filter or result moves another. */
+.guards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--cl-space-md);
+}
+
+.guards-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-xs);
+  min-width: 0;
+}
+
+.guards-rows {
+  height: 28rem;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.guards-result {
+  height: 9rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.guards-result[data-old] {
+  opacity: 0.6;
+}
+
+.guards-rule {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.guards-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.guards-result:focus-visible,
+.guards-rule:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: 2px;
+}
+
+/* The open rule's row, marked as the current page is in the navigation. */
+.guards-rows tr:has(a[aria-current="page"]) td:first-child {
+  box-shadow: inset 2px 0 0 var(--cl-accent);
+}
+
+/* Fixed columns but the rule's, so no text or badge moves another. */
+@media (min-width: 48.0625em) {
+  .guards-rows table {
+    table-layout: fixed;
+  }
+
+  .guards-rows th:nth-child(1) {
+    width: 4rem;
+  }
+
+  .guards-rows th:nth-child(3) {
+    width: 5rem;
+  }
+
+  .guards-rows th:nth-child(4) {
+    width: 6rem;
+  }
+
+  .guards-rows th:nth-child(5) {
+    width: 7rem;
+  }
+}
+
+@media (min-width: 75em) {
+  .guards {
+    grid-template: "list test" auto "list rule" minmax(0, 1fr) / minmax(0, 1fr) 21rem;
+    height: max(42rem, calc(100dvh - 11rem));
+  }
+
+  .guards-list {
+    grid-area: list;
+    min-height: 0;
+  }
+
+  .guards-test {
+    grid-area: test;
+  }
+
+  .guards-rows {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
+
+  .guards-rule {
+    grid-area: rule;
+    overflow-y: auto;
+  }
+}

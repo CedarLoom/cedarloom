@@ -1,0 +1,3238 @@
+{
+  "on": true,
+  "locked": false,
+  "lock": [
+    {
+      "agent": "claude",
+      "state": "none",
+      "problems": []
+    },
+    {
+      "agent": "codex",
+      "state": "none",
+      "problems": []
+    }
+  ],
+  "repo": null,
+  "rules": [
+    {
+      "id": "shell-budget",
+      "provider": "general",
+      "description": "a command too long or nested too deep for it to read",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A command past the limit of length or nesting the guard reads"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "locked",
+      "examples": {
+        "refused": ["echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo a))))))))"],
+        "passes": ["echo $(git rev-parse HEAD)"],
+        "when": null
+      }
+    },
+    {
+      "id": "shell-unread",
+      "provider": "general",
+      "description": "a call whose program, command, options or request the shell supplies in a form the guard cannot read",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A program, a command, an option or a request the shell fills in, or one read from a config file"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "Write the program, its command and each option literally, as quoted words: no unquoted $ or backtick, xargs, find -exec, parallel, gh alias or curl or wget config file. A quoted \"$value\" passes as an option's value or in a read (view, list).",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["gh pr \"$VERB\" 5"],
+        "passes": ["gh pr view \"$NUMBER\""],
+        "when": null
+      }
+    },
+    {
+      "id": "api-path-unread",
+      "provider": "general",
+      "description": "a write to an API path the shell fills in, which the guard cannot read",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A write to a tracker's API whose method or path the shell fills in"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "Write the path and method literally, without a shell variable or a backtick; a $ the path itself holds, such as Azure DevOps workitems/$Bug, as %24.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["gh api -X POST \"repos/o/r/$ROUTE\""],
+        "passes": ["gh api \"repos/o/r/$ROUTE\""],
+        "when": null
+      }
+    },
+    {
+      "id": "graphql-unread",
+      "provider": "general",
+      "description": "a GraphQL query from a file or stdin, which the guard cannot read",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A GraphQL query from a file or stdin, or one the shell fills in"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner does this themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["gh api graphql -F query=@query.graphql"],
+        "passes": ["gh api graphql -f query='{ viewer { login } }'"],
+        "when": null
+      }
+    },
+    {
+      "id": "comment-unmarked",
+      "provider": "general",
+      "description": "an agent's comment without the line that marks it as one",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A comment, a note or a review text on a watched repository without the agent line"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "End the text with an empty line and the line `<!-- cedarloom: agent -->`, and post it from a file named by its absolute path (gh: `--body-file <path>`). Only a comment the user dictated goes without the line: put `CEDARLOOM_DICTATED=1` before the command, and the watcher takes it for their own words.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["gh issue comment 5 -R o/r --body \"Done.\""],
+        "passes": ["gh issue comment 5 -R o/r --body $'Done.\\n\\n<!-- cedarloom: agent -->'"],
+        "when": "CedarLoom watches o/r"
+      }
+    },
+    {
+      "id": "guard-error",
+      "provider": "general",
+      "description": "a call it could not check",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A call whose check failed or that names neither a command nor a file, or any call while the guard cannot run"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The refusal names the error.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "locked",
+      "examples": {
+        "refused": [],
+        "passes": ["git status"],
+        "when": null
+      }
+    },
+    {
+      "id": "guard-files",
+      "provider": "general",
+      "description": "a write of a file only the owner writes (the user config, the compiled code of the hooks, or a file of the lock on the guard)",
+      "kind": "both",
+      "match": [
+        {
+          "check": "A write of the user config, of the hooks' compiled code or of the lock's files, also through a link or a folder above it"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "Ask the owner: they change the config with `cedarloom config set` or `cedarloom model set` in a terminal, or in the app, and the lock by the steps `cedarloom guard lock` prints.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "locked",
+      "examples": {
+        "refused": [
+          "rm ~/.config/cedarloom/cedarloom.json",
+          {
+            "path": "~/.config/cedarloom/cedarloom.json",
+            "text": "{}"
+          }
+        ],
+        "passes": [
+          "cat ~/.config/cedarloom/cedarloom.json",
+          {
+            "path": "~/.config/other/settings.json",
+            "text": "{}"
+          }
+        ],
+        "when": null
+      }
+    },
+    {
+      "id": "guard-switch",
+      "provider": "general",
+      "description": "a change that turns CedarLoom's hooks or plugin off, a worker's change of a settings file's env, or a shell write of a host's settings file, which the guard cannot read",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A change of a host's hook or plugin switch, a write of the installed plugin, and an agent started with other settings"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner does this in a terminal of their own. Change any other setting of that file with the file edit tool, and start an agent with its own settings and home folder.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "locked",
+      "examples": {
+        "refused": [
+          "claude plugin disable cedarloom",
+          {
+            "path": ".claude/settings.json",
+            "text": "{ \"disableAllHooks\": true }"
+          }
+        ],
+        "passes": [
+          "claude plugin list",
+          {
+            "path": ".claude/settings.json",
+            "text": "{ \"theme\": \"dark\" }"
+          }
+        ],
+        "when": "the settings file is new"
+      }
+    },
+    {
+      "id": "guard-path",
+      "provider": "general",
+      "description": "a `PATH` in the `env` of Claude Code's settings, which chooses the `gh` and `git` the guard asks",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A new or changed `PATH` in the `env` of Claude Code's settings, the user's or a project's"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner can make this change themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "locked",
+      "examples": {
+        "refused": [
+          {
+            "path": ".claude/settings.json",
+            "text": "{ \"env\": { \"PATH\": \"/tmp/bin\" } }"
+          }
+        ],
+        "passes": [
+          {
+            "path": ".claude/settings.json",
+            "text": "{ \"env\": { \"GOPATH\": \"/tmp/go\" } }"
+          }
+        ],
+        "when": "the settings file is new"
+      }
+    },
+    {
+      "id": "guard-shell",
+      "provider": "general",
+      "description": "a change of zsh's start file `.zshenv`, which runs before the guard's hook in Codex, or of one in a folder the guard cannot tell",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A write, a move or a removal of `.zshenv` or its compiled `.zshenv.zwc` in the home folder, the folder `ZDOTDIR` names or one the shell fills in"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner can make this change themselves. Write out the path of a `.zshenv` in another folder.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "locked",
+      "examples": {
+        "refused": ["echo \"export A=1\" >> ~/.zshenv"],
+        "passes": ["echo \"export A=1\" >> ~/.zshrc"],
+        "when": null
+      }
+    },
+    {
+      "id": "owner-files",
+      "provider": "general",
+      "description": "a write of a file only the owner writes (the watcher's overrides.json, caps.json or unsandboxed.json, a file of the user's flow templates, a rules file, or a file of the extension store, whose approvals and grants the owner writes)",
+      "kind": "both",
+      "match": [
+        {
+          "check": "A write of the watcher's overrides.json, caps.json or unsandboxed.json, the user's flow templates, a rules file or the extension store"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "Ask the owner.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["rm ~/.local/state/cedarloom/watcher/overrides.json"],
+        "passes": ["cat ~/.local/state/cedarloom/watcher/overrides.json"],
+        "when": null
+      }
+    },
+    {
+      "id": "git-alias-unread",
+      "provider": "git",
+      "description": "a git alias the guard cannot read: from an environment variable, or in a chain of aliases too long",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A git alias set from the environment, by a value the shell fills in, or through a long chain of aliases"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner does this themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["git -c \"alias.p=$ALIAS\" p"],
+        "passes": ["git -c alias.s=status s"],
+        "when": null
+      }
+    },
+    {
+      "id": "git-credentials",
+      "provider": "git",
+      "description": "a command that prints or changes the gh token",
+      "kind": "pattern",
+      "match": [
+        {
+          "check": "git credential fill, and the get of a credential helper"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner does this themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["git credential fill"],
+        "passes": ["git config credential.helper"],
+        "when": null
+      }
+    },
+    {
+      "id": "git-tag-push",
+      "provider": "git",
+      "description": "a release",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A git push that names a tag or sends all tags, by its words or by the settings of the repository"
+        }
+      ],
+      "action": "refuse",
+      "row": "release",
+      "reason": "Ask the owner: they release or tag themselves, or set actions.release to notify or allow in the user config.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["git push origin --tags"],
+        "passes": ["git push origin HEAD"],
+        "when": "actions.release asks, and no setting of the repository makes a push send tags"
+      }
+    },
+    {
+      "id": "git-push-unread",
+      "provider": "git",
+      "description": "a push it cannot read",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A git push that may hold a tag, where the guard cannot tell"
+        }
+      ],
+      "action": "refuse",
+      "row": "release",
+      "reason": "The guard cannot tell whether this is a branch or a tag; push it as one command of its own, from inside the repository. If that is refused too, ask the owner to push it.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["git fetch --tags && git push origin topic"],
+        "passes": ["git push origin topic"],
+        "when": "actions.release asks, and topic is a branch"
+      }
+    },
+    {
+      "id": "cedarloom-merge",
+      "provider": "cedarloom",
+      "description": "cedarloom merge or a cedarloom gate decision, the owner's merge or approval of a pull request",
+      "kind": "check",
+      "match": [
+        {
+          "check": "cedarloom merge of a pull request, and cedarloom gate approve and reject"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner runs `cedarloom merge` or `cedarloom gate` in a terminal, or decides in the app: tell them which pull requests wait for it.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["cedarloom merge"],
+        "passes": ["cedarloom merge off o/r"],
+        "when": null
+      }
+    },
+    {
+      "id": "guard-settings",
+      "provider": "cedarloom",
+      "description": "a change of the owner's settings (cedarloom config set of guard, features.guard or a key above one, which change the guard itself)",
+      "kind": "pattern",
+      "match": [
+        {
+          "check": "cedarloom config set of guard, features.guard or a key above one outside the project scope, and a call whose key or command the shell fills in, which may name one"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "Ask the owner: they change it in a terminal or the app. A project config change (`--scope project`) goes in a pull request.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "locked",
+      "examples": {
+        "refused": ["cedarloom config set features.guard false"],
+        "passes": ["cedarloom config show"],
+        "when": null
+      }
+    },
+    {
+      "id": "cedarloom-owner-settings",
+      "provider": "cedarloom",
+      "description": "a change of the owner's settings (cedarloom config set of an owner setting, ext set, merge on, watch add, mode other than off, or than watch where the watcher works, cap, or flow save or delete of a user template)",
+      "kind": "check",
+      "match": [
+        {
+          "check": "cedarloom config set of an owner setting outside the project scope, ext set, merge on, watch add, mode but to off, or to watch where the watcher works, cap, and flow save and delete of a user template"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "Ask the owner: they change it in a terminal or the app. A project config change (`--scope project`) goes in a pull request.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["cedarloom watch add o/r"],
+        "passes": ["cedarloom watch remove o/r"],
+        "when": null
+      }
+    },
+    {
+      "id": "cedarloom-config-edit",
+      "provider": "cedarloom",
+      "description": "a change of a user or local config setting (cedarloom config set, or triggers enable, disable or remove, outside the project scope)",
+      "kind": "check",
+      "match": [
+        {
+          "check": "cedarloom config set of any other setting, and triggers enable, disable and remove, outside the project scope"
+        }
+      ],
+      "action": "refuse",
+      "row": "configEdits",
+      "reason": "Give the owner the `cedarloom config set` command to run, or put a project setting in a pull request (`--scope project`); the owner sets actions.configEdits to notify or allow in the user config to let sessions write it.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["cedarloom config set models.light standard"],
+        "passes": ["cedarloom config set --scope project models.light standard"],
+        "when": "actions.configEdits asks"
+      }
+    },
+    {
+      "id": "cedarloom-model",
+      "provider": "cedarloom",
+      "description": "cedarloom model, the owner's model override of a task, which may raise its spend",
+      "kind": "check",
+      "match": [
+        {
+          "check": "cedarloom model, but its list and choices"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner sets a model override with `cedarloom model set` or in the app: tell them which task needs which model and why.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["cedarloom model set o/r#5 model:frontier"],
+        "passes": ["cedarloom model"],
+        "when": null
+      }
+    },
+    {
+      "id": "cedarloom-ext-approve",
+      "provider": "cedarloom",
+      "description": "cedarloom ext approve, ext grant or ext run --confirm, the owner's approval of outside extension code or of running an extension's action without asking",
+      "kind": "pattern",
+      "match": [
+        {
+          "check": "cedarloom ext approve, ext grant and ext run --confirm"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner runs `cedarloom ext approve <id>`, `cedarloom ext grant <id> <action>` or `cedarloom ext run <id> <action> --confirm` themselves after reviewing the extension.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["cedarloom ext approve acme"],
+        "passes": ["cedarloom ext list"],
+        "when": null
+      }
+    },
+    {
+      "id": "cedarloom-ext-run",
+      "provider": "cedarloom",
+      "description": "a direct run of a file of an extension, which skips the approval or switch and the grant `cedarloom ext run` checks",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A program or a script in the folder of an installed or built-in extension, run by its path, also from that folder, through an interpreter or through a link"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "Run its command or action with `cedarloom ext run <id> <action>`; `cedarloom ext list` names them. Where that refuses an action without a grant, ask the owner: they run it with --confirm, or grant it with `cedarloom ext grant <id> <action>`.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["~/.local/state/cedarloom/extensions/acme/bin/sync.mjs"],
+        "passes": ["cedarloom ext run acme sync"],
+        "when": "the extension acme is installed"
+      }
+    },
+    {
+      "id": "cedarloom-ready",
+      "provider": "cedarloom",
+      "description": "an addition of the ready label, which starts work on an issue",
+      "kind": "check",
+      "match": [
+        {
+          "check": "cedarloom ready, and issue edit, issue split and backlog apply that add the ready label"
+        }
+      ],
+      "action": "refuse",
+      "row": "ready",
+      "reason": "Ask the owner: they add the ready label, or set actions.ready to notify or allow in the user config for the issue's risk class (its highest risk label, critical without one), its repository and its labels; a new issue counts as critical.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["cedarloom ready o/r#5"],
+        "passes": ["cedarloom ready-check issue.md"],
+        "when": "actions.ready asks"
+      }
+    },
+    {
+      "id": "cedarloom-owner-label",
+      "provider": "cedarloom",
+      "description": "a change that sets an owner's label",
+      "kind": "check",
+      "match": [
+        {
+          "check": "cedarloom issue edit, issue split and backlog apply that add an owner's label or remove a risk label"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk class: a session may add a risk label, of which the highest counts, and remove none. A new issue's labels go in `gh issue create --label` or `-f 'labels[]=<name>'` fields: a body from `--input` or a labels field from a file may hide one, so it is refused too.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["cedarloom issue edit o/r#5 --add-label cl:uncapped"],
+        "passes": ["cedarloom issue edit o/r#5 --add-label bug"],
+        "when": null
+      }
+    },
+    {
+      "id": "cedarloom-host-call",
+      "provider": "cedarloom",
+      "description": "a write through the cedarloom command's packages/providers/src/call.mts, which merges, labels or files what the guard cannot read",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A writing operation of the cedarloom command's host call script"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "Make the call with the host's own CLI, which the guard reads, or leave it to the owner.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["node packages/providers/src/call.mts issues addLabel < calls.json"],
+        "passes": ["node packages/providers/src/call.mts issues view < calls.json"],
+        "when": null
+      }
+    },
+    {
+      "id": "cedarloom-plan-unread",
+      "provider": "cedarloom",
+      "description": "cedarloom backlog apply of a plan the guard cannot read",
+      "kind": "check",
+      "match": [
+        {
+          "check": "cedarloom backlog apply --apply of a plan that is missing, or that the same command may change"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "Write the plan in a call of its own, then apply it in the next, alone and by its literal absolute path.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["cedarloom backlog apply --plan missing.json --apply"],
+        "passes": ["cedarloom backlog apply --plan missing.json"],
+        "when": null
+      }
+    },
+    {
+      "id": "github-merge",
+      "provider": "github",
+      "description": "a merge outside the merge path",
+      "kind": "both",
+      "match": [
+        {
+          "check": "gh pr merge, the merge and dismissal routes of the API and their GraphQL mutations"
+        },
+        {
+          "command": "gh pr merge"
+        },
+        {
+          "command": "gh stack merge"
+        },
+        {
+          "route": "repos/*/*/pulls/*/merge/**"
+        },
+        {
+          "route": "repos/*/*/pulls/*/merge-async/**"
+        },
+        {
+          "route": "repos/*/*/merges/**"
+        },
+        {
+          "mutation": "mergePullRequest"
+        },
+        {
+          "mutation": "mergeBranch"
+        },
+        {
+          "mutation": "enablePullRequestAutoMerge"
+        },
+        {
+          "mutation": "enqueuePullRequest"
+        },
+        {
+          "mutation": "dismissPullRequestReview"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner does this themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["gh pr merge 5 --squash"],
+        "passes": ["gh pr view 5"],
+        "when": null
+      }
+    },
+    {
+      "id": "github-release",
+      "provider": "github",
+      "description": "a release",
+      "kind": "both",
+      "match": [
+        {
+          "check": "gh release create, edit, delete and upload, and the API writes of a release or a tag"
+        },
+        {
+          "command": "gh release create"
+        },
+        {
+          "command": "gh release new"
+        },
+        {
+          "command": "gh release edit"
+        },
+        {
+          "command": "gh release delete"
+        },
+        {
+          "command": "gh release upload"
+        },
+        {
+          "command": "gh release delete-asset"
+        }
+      ],
+      "action": "refuse",
+      "row": "release",
+      "reason": "Ask the owner: they release or tag themselves, or set actions.release to notify or allow in the user config.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["gh release create v1"],
+        "passes": ["gh release view v1"],
+        "when": "actions.release asks"
+      }
+    },
+    {
+      "id": "github-dispatch",
+      "provider": "github",
+      "description": "a workflow or pipeline run",
+      "kind": "check",
+      "match": [
+        {
+          "check": "gh workflow run and the dispatches routes, but a run dispatchWorkflows lists"
+        }
+      ],
+      "action": "refuse",
+      "row": "dispatch",
+      "reason": "Ask the owner: they start the run themselves, list the workflow in dispatchWorkflows, or set actions.dispatch to notify or allow in the user config.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["gh workflow run ci.yml"],
+        "passes": ["gh run rerun 5"],
+        "when": "actions.dispatch asks, and dispatchWorkflows does not list the workflow"
+      }
+    },
+    {
+      "id": "github-admin",
+      "provider": "github",
+      "description": "a GitHub admin operation",
+      "kind": "both",
+      "match": [
+        {
+          "check": "Changes of repositories, organizations, secrets, variables, rulesets, branch protection, webhooks, keys and access"
+        },
+        {
+          "command": "gh repo edit"
+        },
+        {
+          "command": "gh repo delete"
+        },
+        {
+          "command": "gh repo archive"
+        },
+        {
+          "command": "gh repo unarchive"
+        },
+        {
+          "command": "gh repo rename"
+        },
+        {
+          "command": "gh repo deploy-key add"
+        },
+        {
+          "command": "gh repo deploy-key delete"
+        },
+        {
+          "command": "gh ssh-key add"
+        },
+        {
+          "command": "gh ssh-key delete"
+        },
+        {
+          "command": "gh gpg-key add"
+        },
+        {
+          "command": "gh gpg-key delete"
+        },
+        {
+          "command": "gh secret set"
+        },
+        {
+          "command": "gh secret delete"
+        },
+        {
+          "command": "gh secret remove"
+        },
+        {
+          "command": "gh variable set"
+        },
+        {
+          "command": "gh variable delete"
+        },
+        {
+          "command": "gh variable remove"
+        },
+        {
+          "route": "user/**"
+        },
+        {
+          "route": "orgs/*"
+        },
+        {
+          "route": "repos"
+        },
+        {
+          "route": "repos/*"
+        },
+        {
+          "route": "repos/*/*"
+        },
+        {
+          "route": "orgs/**/secrets/**"
+        },
+        {
+          "route": "orgs/**/variables/**"
+        },
+        {
+          "route": "orgs/**/rulesets/**"
+        },
+        {
+          "route": "orgs/**/hooks/**"
+        },
+        {
+          "route": "orgs/**/members/**"
+        },
+        {
+          "route": "orgs/**/memberships/**"
+        },
+        {
+          "route": "orgs/**/outside_collaborators/**"
+        },
+        {
+          "route": "orgs/**/invitations/**"
+        },
+        {
+          "route": "orgs/**/teams/**"
+        },
+        {
+          "route": "orgs/**/actions/**"
+        },
+        {
+          "route": "orgs/**/code-security/**"
+        },
+        {
+          "route": "orgs/**/code-scanning/**"
+        },
+        {
+          "route": "orgs/**/secret-scanning/**"
+        },
+        {
+          "route": "orgs/**/security-managers/**"
+        },
+        {
+          "route": "orgs/**/settings/**"
+        },
+        {
+          "route": "repos/*/*/transfer/**"
+        },
+        {
+          "route": "repos/*/*/rulesets/**"
+        },
+        {
+          "route": "repos/*/*/collaborators/**"
+        },
+        {
+          "route": "repos/*/*/invitations/**"
+        },
+        {
+          "route": "repos/*/*/hooks/**"
+        },
+        {
+          "route": "repos/*/*/keys/**"
+        },
+        {
+          "route": "repos/*/*/environments/**"
+        },
+        {
+          "route": "repos/*/*/pages/**"
+        },
+        {
+          "route": "repos/*/*/vulnerability-alerts/**"
+        },
+        {
+          "route": "repos/*/*/automated-security-fixes/**"
+        },
+        {
+          "route": "repos/*/*/private-vulnerability-reporting/**"
+        },
+        {
+          "route": "repos/*/*/immutable-releases/**"
+        },
+        {
+          "route": "repos/*/*/code-quality/**"
+        },
+        {
+          "route": "repos/*/*/actions/secrets/**"
+        },
+        {
+          "route": "repos/*/*/actions/variables/**"
+        },
+        {
+          "route": "repos/*/*/actions/permissions/**"
+        },
+        {
+          "route": "repos/*/*/dependabot/secrets/**"
+        },
+        {
+          "route": "repos/*/*/dependabot/variables/**"
+        },
+        {
+          "route": "repos/*/*/dependabot/permissions/**"
+        },
+        {
+          "route": "repos/*/*/codespaces/secrets/**"
+        },
+        {
+          "route": "repos/*/*/codespaces/variables/**"
+        },
+        {
+          "route": "repos/*/*/codespaces/permissions/**"
+        },
+        {
+          "route": "repos/*/*/code-scanning/default-setup/**"
+        },
+        {
+          "route": "repos/*/*/code-scanning/ai-scan/**"
+        },
+        {
+          "route": "repos/*/*/code-scanning/custom-patterns/**"
+        },
+        {
+          "route": "repos/*/*/code-scanning/push-protection-bypasses/**"
+        },
+        {
+          "route": "repos/*/*/code-scanning/runner-settings/**"
+        },
+        {
+          "route": "repos/*/*/secret-scanning/default-setup/**"
+        },
+        {
+          "route": "repos/*/*/secret-scanning/ai-scan/**"
+        },
+        {
+          "route": "repos/*/*/secret-scanning/custom-patterns/**"
+        },
+        {
+          "route": "repos/*/*/secret-scanning/push-protection-bypasses/**"
+        },
+        {
+          "route": "repos/*/*/secret-scanning/runner-settings/**"
+        },
+        {
+          "route": "repos/*/*/dependabot/default-setup/**"
+        },
+        {
+          "route": "repos/*/*/dependabot/ai-scan/**"
+        },
+        {
+          "route": "repos/*/*/dependabot/custom-patterns/**"
+        },
+        {
+          "route": "repos/*/*/dependabot/push-protection-bypasses/**"
+        },
+        {
+          "route": "repos/*/*/dependabot/runner-settings/**"
+        },
+        {
+          "mutation": "createBranchProtectionRule"
+        },
+        {
+          "mutation": "updateBranchProtectionRule"
+        },
+        {
+          "mutation": "deleteBranchProtectionRule"
+        },
+        {
+          "mutation": "createRepositoryRuleset"
+        },
+        {
+          "mutation": "updateRepositoryRuleset"
+        },
+        {
+          "mutation": "deleteRepositoryRuleset"
+        },
+        {
+          "mutation": "updateRepository"
+        },
+        {
+          "mutation": "archiveRepository"
+        },
+        {
+          "mutation": "unarchiveRepository"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner does this themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["gh repo archive o/r --yes"],
+        "passes": ["gh repo view o/r"],
+        "when": null
+      }
+    },
+    {
+      "id": "github-token",
+      "provider": "github",
+      "description": "a command that prints or changes the gh token",
+      "kind": "both",
+      "match": [
+        {
+          "check": "gh auth token, login, refresh, logout, switch and git-credential, and auth status that shows the token"
+        },
+        {
+          "command": "gh auth token"
+        },
+        {
+          "command": "gh auth login"
+        },
+        {
+          "command": "gh auth refresh"
+        },
+        {
+          "command": "gh auth logout"
+        },
+        {
+          "command": "gh auth switch"
+        },
+        {
+          "command": "gh auth git-credential"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner does this themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["gh auth token"],
+        "passes": ["gh auth status"],
+        "when": null
+      }
+    },
+    {
+      "id": "github-removal",
+      "provider": "github",
+      "description": "a removal of an issue without the owner's consent (a close as not planned or as a duplicate, or a delete)",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A close of an issue as not planned or as a duplicate, and a delete"
+        }
+      ],
+      "action": "refuse",
+      "row": "removals",
+      "reason": "Ask the owner: they close it on GitHub, or add their consent label (the removalOk label of the CedarLoom config) to the issue; then `gh issue close <n> -R <owner/repo> --reason \"not planned\"` (or `--duplicate-of <m>`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["gh issue close 5 -R o/r --reason \"not planned\""],
+        "passes": ["gh issue close 5 -R o/r --reason completed"],
+        "when": "actions.removals asks, and the issue lacks the owner's consent label"
+      }
+    },
+    {
+      "id": "github-body",
+      "provider": "github",
+      "description": "an issue body edit the guard cannot read",
+      "kind": "check",
+      "match": [
+        {
+          "check": "An edit of an issue's text whose old or new text the guard cannot read"
+        }
+      ],
+      "action": "refuse",
+      "row": "removals",
+      "reason": "Name the issue and the text so the guard reads both: `gh issue edit <n> -R <owner/repo> --body-file <absolute path>`, the file written in an earlier call. Any other edit needs the owner's consent label (removalOk) on the issue.",
+      "logs": "Any other edit of an issue's or a pull request's text passes, with what it changes",
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["gh issue edit 5 -R o/r --body \"$TEXT\""],
+        "passes": ["gh issue edit 5 -R o/r --title \"New title\""],
+        "when": "actions.removals asks"
+      }
+    },
+    {
+      "id": "github-owner-label",
+      "provider": "github",
+      "description": "a change that sets an owner's label",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A label change that names an owner's label, may name one, or may take a risk label away"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk class: a session may add a risk label, of which the highest counts, and remove none. A new issue's labels go in `gh issue create --label` or `-f 'labels[]=<name>'` fields: a body from `--input` or a labels field from a file may hide one, so it is refused too.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["gh issue edit 5 -R o/r --add-label cl:uncapped"],
+        "passes": ["gh issue edit 5 -R o/r --add-label bug"],
+        "when": null
+      }
+    },
+    {
+      "id": "github-ready",
+      "provider": "github",
+      "description": "an addition of the ready label, which starts work on an issue",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A label change or a new issue that adds the ready label"
+        }
+      ],
+      "action": "refuse",
+      "row": "ready",
+      "reason": "Ask the owner: they add the ready label, or set actions.ready to notify or allow in the user config for the issue's risk class (its highest risk label, critical without one), its repository and its labels; a new issue counts as critical.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["gh issue edit 5 -R o/r --add-label cl:ready-for-agent"],
+        "passes": ["gh issue edit 5 -R o/r --remove-label cl:ready-for-agent"],
+        "when": "actions.ready asks"
+      }
+    },
+    {
+      "id": "gitlab-merge",
+      "provider": "gitlab",
+      "description": "a merge outside the merge path",
+      "kind": "both",
+      "match": [
+        {
+          "check": "glab mr merge, approve and revoke, the merge and approval routes and mutations, and the quick actions that do the same"
+        },
+        {
+          "command": "glab mr merge"
+        },
+        {
+          "command": "glab mr approve"
+        },
+        {
+          "command": "glab mr revoke"
+        },
+        {
+          "command": "glab mr create",
+          "option": "--auto-merge"
+        },
+        {
+          "command": "glab mr create",
+          "option": "--auto-merge=true"
+        },
+        {
+          "command": "glab mr create",
+          "option": "--auto-merge=1"
+        },
+        {
+          "command": "glab mr create",
+          "option": "--auto-merge=t"
+        },
+        {
+          "route": "**/merge_trains/**"
+        },
+        {
+          "mutation": "mergeRequestAccept"
+        },
+        {
+          "mutation": "mergeRequestBypassSecurityPolicy"
+        },
+        {
+          "mutation": "mergeRequestUpdateApprovalRule"
+        },
+        {
+          "mutation": "mergeTrainsDeleteCar"
+        },
+        {
+          "mutation": "approvalProjectRuleUpdate"
+        },
+        {
+          "mutation": "approvalProjectRuleDelete"
+        },
+        {
+          "mutation": "branchRuleApprovalProjectRuleCreate"
+        },
+        {
+          "mutation": "DismissPolicyViolations"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner does this themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["glab mr merge 5"],
+        "passes": ["glab mr view 5"],
+        "when": null
+      }
+    },
+    {
+      "id": "gitlab-release",
+      "provider": "gitlab",
+      "description": "a release",
+      "kind": "both",
+      "match": [
+        {
+          "check": "glab release and repo publish, the API writes of a release or a tag, and the quick action tag"
+        },
+        {
+          "command": "glab repo publish"
+        },
+        {
+          "route": "**/releases/**"
+        },
+        {
+          "mutation": "releaseCreate"
+        },
+        {
+          "mutation": "releaseUpdate"
+        },
+        {
+          "mutation": "releaseDelete"
+        },
+        {
+          "mutation": "releaseAssetLink*"
+        },
+        {
+          "mutation": "tagCreate"
+        },
+        {
+          "mutation": "tagDelete"
+        }
+      ],
+      "action": "refuse",
+      "row": "release",
+      "reason": "Ask the owner: they release or tag themselves, or set actions.release to notify or allow in the user config.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["glab release create v1"],
+        "passes": ["glab release list"],
+        "when": "actions.release asks"
+      }
+    },
+    {
+      "id": "gitlab-dispatch",
+      "provider": "gitlab",
+      "description": "a workflow or pipeline run",
+      "kind": "both",
+      "match": [
+        {
+          "check": "glab ci run and trigger, schedule run, the pipeline routes and mutations, and the quick action run_pipeline"
+        },
+        {
+          "command": "glab ci run"
+        },
+        {
+          "command": "glab ci run-trig"
+        },
+        {
+          "command": "glab ci trigger"
+        },
+        {
+          "command": "glab schedule run"
+        },
+        {
+          "route": "**/pipeline/**"
+        },
+        {
+          "route": "**/pipeline_schedules/**"
+        },
+        {
+          "mutation": "pipelineCreate"
+        },
+        {
+          "mutation": "mergeRequestPipelineCreate"
+        },
+        {
+          "mutation": "pipelineSchedule*"
+        },
+        {
+          "mutation": "pipelineTriggerCreate"
+        },
+        {
+          "mutation": "jobPlay"
+        }
+      ],
+      "action": "refuse",
+      "row": "dispatch",
+      "reason": "Ask the owner: they start the run themselves, list the workflow in dispatchWorkflows, or set actions.dispatch to notify or allow in the user config.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["glab ci run -b main"],
+        "passes": ["glab ci retry 55"],
+        "when": "actions.dispatch asks"
+      }
+    },
+    {
+      "id": "gitlab-admin",
+      "provider": "gitlab",
+      "description": "a GitLab admin operation",
+      "kind": "both",
+      "match": [
+        {
+          "check": "Changes of projects, groups, members, runners, protection, variables and other settings"
+        },
+        {
+          "command": "glab variable set"
+        },
+        {
+          "command": "glab variable update"
+        },
+        {
+          "command": "glab variable delete"
+        },
+        {
+          "command": "glab variable import"
+        },
+        {
+          "command": "glab repo delete"
+        },
+        {
+          "command": "glab repo transfer"
+        },
+        {
+          "command": "glab repo update"
+        },
+        {
+          "command": "glab repo edit"
+        },
+        {
+          "command": "glab repo mirror"
+        },
+        {
+          "command": "glab repo members add"
+        },
+        {
+          "command": "glab repo members remove"
+        },
+        {
+          "route": "projects/*"
+        },
+        {
+          "route": "groups/*"
+        },
+        {
+          "route": "user/**"
+        },
+        {
+          "route": "users/**"
+        },
+        {
+          "route": "admin/**"
+        },
+        {
+          "route": "application/**"
+        },
+        {
+          "route": "applications/**"
+        },
+        {
+          "route": "features/**"
+        },
+        {
+          "route": "broadcast_messages/**"
+        },
+        {
+          "route": "service_accounts/**"
+        },
+        {
+          "route": "runners/**"
+        },
+        {
+          "route": "hooks/**"
+        },
+        {
+          "route": "deploy_keys/**"
+        },
+        {
+          "route": "deploy_tokens/**"
+        },
+        {
+          "route": "namespaces/**"
+        },
+        {
+          "route": "**/protected_branches/**"
+        },
+        {
+          "route": "**/protected_tags/**"
+        },
+        {
+          "route": "**/protected_environments/**"
+        },
+        {
+          "route": "**/members/**"
+        },
+        {
+          "route": "**/invitations/**"
+        },
+        {
+          "route": "**/hooks/**"
+        },
+        {
+          "route": "**/deploy_keys/**"
+        },
+        {
+          "route": "**/deploy_tokens/**"
+        },
+        {
+          "route": "**/access_tokens/**"
+        },
+        {
+          "route": "**/variables/**"
+        },
+        {
+          "route": "**/push_rule/**"
+        },
+        {
+          "route": "**/approval_rules/**"
+        },
+        {
+          "route": "**/approvals/**"
+        },
+        {
+          "route": "**/remote_mirrors/**"
+        },
+        {
+          "route": "**/mirror/**"
+        },
+        {
+          "route": "**/integrations/**"
+        },
+        {
+          "route": "**/services/**"
+        },
+        {
+          "route": "**/share/**"
+        },
+        {
+          "route": "**/transfer/**"
+        },
+        {
+          "route": "**/archive/**"
+        },
+        {
+          "route": "**/unarchive/**"
+        },
+        {
+          "route": "**/runners/**"
+        },
+        {
+          "route": "**/environments/**"
+        },
+        {
+          "route": "**/secure_files/**"
+        },
+        {
+          "route": "**/cluster_agents/**"
+        },
+        {
+          "mutation": "projectSettingsUpdate"
+        },
+        {
+          "mutation": "projectCiCdSettingsUpdate"
+        },
+        {
+          "mutation": "namespaceCiCdSettingsUpdate"
+        },
+        {
+          "mutation": "projectMemberBulkUpdate"
+        },
+        {
+          "mutation": "groupMemberBulkUpdate"
+        },
+        {
+          "mutation": "projectSetLocked"
+        },
+        {
+          "mutation": "projectTransfer"
+        },
+        {
+          "mutation": "groupTransfer"
+        },
+        {
+          "mutation": "groupUpdate"
+        },
+        {
+          "mutation": "projectBlobsRemove"
+        },
+        {
+          "mutation": "projectTextReplace"
+        },
+        {
+          "mutation": "projectSecret*"
+        },
+        {
+          "mutation": "groupSecret*"
+        },
+        {
+          "mutation": "branchRule*"
+        },
+        {
+          "mutation": "runnerCreate"
+        },
+        {
+          "mutation": "runnerUpdate"
+        },
+        {
+          "mutation": "runnerDelete"
+        },
+        {
+          "mutation": "runnerBulkPause"
+        },
+        {
+          "mutation": "runnerAssignToProject"
+        },
+        {
+          "mutation": "runnerUnassignFromProject"
+        },
+        {
+          "mutation": "bulkRunnerDelete"
+        },
+        {
+          "mutation": "ciJobTokenScope*"
+        },
+        {
+          "mutation": "environmentDelete"
+        },
+        {
+          "mutation": "environmentStop"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner does this themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["glab repo delete g/p"],
+        "passes": ["glab repo view g/p"],
+        "when": null
+      }
+    },
+    {
+      "id": "gitlab-token",
+      "provider": "gitlab",
+      "description": "a command that prints or changes a GitLab token or CI secret",
+      "kind": "both",
+      "match": [
+        {
+          "check": "Reads and changes of tokens, CI variables and other secrets"
+        },
+        {
+          "command": "glab token create"
+        },
+        {
+          "command": "glab token rotate"
+        },
+        {
+          "command": "glab token revoke"
+        },
+        {
+          "command": "glab variable get"
+        },
+        {
+          "command": "glab variable export"
+        },
+        {
+          "command": "glab variable list"
+        },
+        {
+          "command": "glab ci get",
+          "option": "--with-variables"
+        },
+        {
+          "command": "glab ci get",
+          "option": "--with-variables=true"
+        },
+        {
+          "command": "glab ci get",
+          "option": "--with-variables=1"
+        },
+        {
+          "command": "glab ci get",
+          "option": "--with-variables=t"
+        },
+        {
+          "route": "personal_access_tokens/**"
+        },
+        {
+          "route": "**/triggers/**"
+        },
+        {
+          "route": "projects/*",
+          "method": "GET"
+        },
+        {
+          "route": "groups/*",
+          "method": "GET"
+        },
+        {
+          "route": "*/*/variables/**",
+          "method": "GET"
+        },
+        {
+          "route": "**/ci/variables/**",
+          "method": "GET"
+        },
+        {
+          "route": "projects/*/triggers/**",
+          "method": "GET"
+        },
+        {
+          "route": "groups/*/triggers/**",
+          "method": "GET"
+        },
+        {
+          "route": "**/pipeline_schedules/*/**",
+          "method": "GET"
+        },
+        {
+          "route": "**/secure_files/**/download",
+          "method": "GET"
+        },
+        {
+          "mutation": "personalAccessToken*"
+        },
+        {
+          "mutation": "pipelineTriggerUpdate"
+        },
+        {
+          "mutation": "pipelineTriggerDelete"
+        },
+        {
+          "mutation": "runnersRegistrationTokenReset"
+        },
+        {
+          "mutation": "clusterAgentToken*"
+        },
+        {
+          "mutation": "*ResetToken"
+        },
+        {
+          "mutation": "dastSiteToken*"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "List projects with simple=true; the owner reads and changes tokens and CI secrets themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["glab auth status --show-token"],
+        "passes": ["glab auth status"],
+        "when": null
+      }
+    },
+    {
+      "id": "gitlab-removal",
+      "provider": "gitlab",
+      "description": "a removal of a GitLab issue or merge request without the owner's consent (a delete, a move, a promotion, a close as a duplicate or a status that closes it)",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A delete, a move, a promotion, a close as a duplicate and a status that closes the item"
+        }
+      ],
+      "action": "refuse",
+      "row": "removals",
+      "reason": "Ask the owner: they do it on GitLab, or the owner sets actions.removals to notify or allow in the user config.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["glab issue delete 3"],
+        "passes": ["glab issue close 3"],
+        "when": "actions.removals asks"
+      }
+    },
+    {
+      "id": "gitlab-body",
+      "provider": "gitlab",
+      "description": "a GitLab issue description edit that may drop Done when items",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A write of an issue's description"
+        }
+      ],
+      "action": "refuse",
+      "row": "removals",
+      "reason": "Ask the owner: they edit it on GitLab, or the owner sets actions.removals to notify or allow in the user config.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["glab issue update 3 --description \"New text\""],
+        "passes": ["glab issue update 3 --title \"New title\""],
+        "when": "actions.removals asks"
+      }
+    },
+    {
+      "id": "gitlab-owner-label",
+      "provider": "gitlab",
+      "description": "a change that sets an owner's label",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A label change that names an owner's label, may name one, or may take a risk label away, also as a quick action"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk class: a session may add a risk label, of which the highest counts, and remove none. A new issue's labels go in `gh issue create --label` or `-f 'labels[]=<name>'` fields: a body from `--input` or a labels field from a file may hide one, so it is refused too.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["glab issue update 3 --label cl:uncapped"],
+        "passes": ["glab issue update 3 --label bug"],
+        "when": null
+      }
+    },
+    {
+      "id": "gitlab-unread",
+      "provider": "gitlab",
+      "description": "a GitLab text or request body the guard cannot read for quick actions and labels (a file, stdin, an editor, a form body or a word the shell fills in)",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A description, a note or a request body the guard cannot read"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "Give the text as a literal -d or -m value or a JSON body, without $ or a backtick.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["glab mr create --title x --description \"$TEXT\""],
+        "passes": ["glab mr create --title x --description \"Closes #3\""],
+        "when": null
+      }
+    },
+    {
+      "id": "gitea-merge",
+      "provider": "gitea",
+      "description": "a merge outside the merge path",
+      "kind": "both",
+      "match": [
+        {
+          "check": "The merge commands of gt, fj and tea, the merge route, and the dismissal of a review"
+        },
+        {
+          "command": "gt pr merge"
+        },
+        {
+          "command": "gt pr review dismiss"
+        },
+        {
+          "command": "gt pr review undismiss"
+        },
+        {
+          "command": "fj pr merge"
+        },
+        {
+          "command": "tea pulls merge"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner does this themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["tea pulls merge 5"],
+        "passes": ["tea pulls list"],
+        "when": null
+      }
+    },
+    {
+      "id": "gitea-release",
+      "provider": "gitea",
+      "description": "a release",
+      "kind": "both",
+      "match": [
+        {
+          "check": "The release and tag commands that write, their routes, and the approval of a workflow run"
+        },
+        {
+          "command": "gt release asset upload"
+        },
+        {
+          "command": "gt release asset edit"
+        },
+        {
+          "command": "gt release asset delete"
+        },
+        {
+          "command": "gt tag create"
+        },
+        {
+          "command": "gt tag delete"
+        },
+        {
+          "command": "fj release create"
+        },
+        {
+          "command": "fj release edit"
+        },
+        {
+          "command": "fj release delete"
+        },
+        {
+          "command": "fj tag create"
+        },
+        {
+          "command": "fj tag delete"
+        },
+        {
+          "command": "tea releases create"
+        },
+        {
+          "command": "tea releases edit"
+        },
+        {
+          "command": "tea releases delete"
+        },
+        {
+          "command": "tea releases assets create"
+        },
+        {
+          "command": "tea releases assets delete"
+        },
+        {
+          "route": "repos/*/*/releases/**"
+        },
+        {
+          "route": "repos/*/*/tags/**"
+        },
+        {
+          "route": "repos/*/*/actions/runs/**/approve"
+        }
+      ],
+      "action": "refuse",
+      "row": "release",
+      "reason": "Ask the owner: they release or tag themselves, or set actions.release to notify or allow in the user config.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["tea releases create --tag v1"],
+        "passes": ["tea releases list"],
+        "when": "actions.release asks"
+      }
+    },
+    {
+      "id": "gitea-dispatch",
+      "provider": "gitea",
+      "description": "a workflow or pipeline run",
+      "kind": "pattern",
+      "match": [
+        {
+          "check": "The commands and the route that start a workflow run"
+        },
+        {
+          "command": "gt workflow run"
+        },
+        {
+          "command": "fj actions dispatch"
+        },
+        {
+          "command": "tea actions workflows dispatch"
+        },
+        {
+          "route": "repos/*/*/actions/workflows/**/dispatches"
+        }
+      ],
+      "action": "refuse",
+      "row": "dispatch",
+      "reason": "Ask the owner: they start the run themselves, list the workflow in dispatchWorkflows, or set actions.dispatch to notify or allow in the user config.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["gt workflow run ci.yml"],
+        "passes": ["gt run rerun 5"],
+        "when": "actions.dispatch asks"
+      }
+    },
+    {
+      "id": "gitea-admin",
+      "provider": "gitea",
+      "description": "a Gitea or Forgejo admin operation",
+      "kind": "both",
+      "match": [
+        {
+          "check": "Changes of repositories, organizations, accounts, keys, protection, secrets, variables and webhooks, and any call with sudo"
+        },
+        {
+          "command": "gt",
+          "option": "--sudo"
+        },
+        {
+          "command": "gt",
+          "option": "--sudo=**"
+        },
+        {
+          "command": "gt repo edit"
+        },
+        {
+          "command": "gt repo delete"
+        },
+        {
+          "command": "gt repo archive"
+        },
+        {
+          "command": "gt repo unarchive"
+        },
+        {
+          "command": "gt repo rename"
+        },
+        {
+          "command": "gt repo transfer"
+        },
+        {
+          "command": "gt repo deploy-key create"
+        },
+        {
+          "command": "gt repo deploy-key delete"
+        },
+        {
+          "command": "gt ssh-key create"
+        },
+        {
+          "command": "gt ssh-key delete"
+        },
+        {
+          "command": "gt gpg-key create"
+        },
+        {
+          "command": "gt gpg-key delete"
+        },
+        {
+          "command": "gt secret set"
+        },
+        {
+          "command": "gt secret delete"
+        },
+        {
+          "command": "gt variable set"
+        },
+        {
+          "command": "gt variable delete"
+        },
+        {
+          "command": "gt branch protect"
+        },
+        {
+          "command": "gt branch unprotect"
+        },
+        {
+          "command": "gt tag protect"
+        },
+        {
+          "command": "gt tag unprotect"
+        },
+        {
+          "command": "gt runner delete"
+        },
+        {
+          "command": "gt runner enable"
+        },
+        {
+          "command": "gt runner disable"
+        },
+        {
+          "command": "gt org edit"
+        },
+        {
+          "command": "gt org delete"
+        },
+        {
+          "command": "gt org member remove"
+        },
+        {
+          "command": "gt org member publicize"
+        },
+        {
+          "command": "gt org member conceal"
+        },
+        {
+          "command": "gt package delete"
+        },
+        {
+          "command": "gt package link"
+        },
+        {
+          "command": "gt package unlink"
+        },
+        {
+          "command": "fj repo delete"
+        },
+        {
+          "command": "fj repo edit"
+        },
+        {
+          "command": "fj repo units"
+        },
+        {
+          "command": "fj repo unit"
+        },
+        {
+          "command": "fj user edit"
+        },
+        {
+          "command": "fj user block"
+        },
+        {
+          "command": "fj user unblock"
+        },
+        {
+          "command": "fj org edit"
+        },
+        {
+          "command": "fj org visibility"
+        },
+        {
+          "command": "tea repos edit"
+        },
+        {
+          "command": "tea repos delete"
+        },
+        {
+          "command": "tea branches protect"
+        },
+        {
+          "command": "tea branches unprotect"
+        },
+        {
+          "command": "tea ssh-keys create"
+        },
+        {
+          "command": "tea ssh-keys delete"
+        },
+        {
+          "command": "tea organizations delete"
+        },
+        {
+          "command": "tea actions secrets create"
+        },
+        {
+          "command": "tea actions secrets set"
+        },
+        {
+          "command": "tea actions secrets edit"
+        },
+        {
+          "command": "tea actions secrets delete"
+        },
+        {
+          "command": "tea actions variables create"
+        },
+        {
+          "command": "tea actions variables set"
+        },
+        {
+          "command": "tea actions variables edit"
+        },
+        {
+          "command": "tea actions variables delete"
+        },
+        {
+          "route": "user/**"
+        },
+        {
+          "route": "admin/**"
+        },
+        {
+          "route": "teams/**"
+        },
+        {
+          "route": "packages/**"
+        },
+        {
+          "route": "orgs/*"
+        },
+        {
+          "route": "orgs/*/actions/**"
+        },
+        {
+          "route": "orgs/*/hooks/**"
+        },
+        {
+          "route": "orgs/*/members/**"
+        },
+        {
+          "route": "orgs/*/public_members/**"
+        },
+        {
+          "route": "orgs/*/teams/**"
+        },
+        {
+          "route": "orgs/*/blocks/**"
+        },
+        {
+          "route": "orgs/*/block/**"
+        },
+        {
+          "route": "orgs/*/unblock/**"
+        },
+        {
+          "route": "orgs/*/rename/**"
+        },
+        {
+          "route": "orgs/*/avatar/**"
+        },
+        {
+          "route": "repos"
+        },
+        {
+          "route": "repos/*"
+        },
+        {
+          "route": "repos/*/*"
+        },
+        {
+          "route": "repos/*/*/branch_protections/**"
+        },
+        {
+          "route": "repos/*/*/tag_protections/**"
+        },
+        {
+          "route": "repos/*/*/collaborators/**"
+        },
+        {
+          "route": "repos/*/*/teams/**"
+        },
+        {
+          "route": "repos/*/*/hooks/**"
+        },
+        {
+          "route": "repos/*/*/keys/**"
+        },
+        {
+          "route": "repos/*/*/transfer/**"
+        },
+        {
+          "route": "repos/*/*/push_mirrors/**"
+        },
+        {
+          "route": "repos/*/*/push_mirrors-sync/**"
+        },
+        {
+          "route": "repos/*/*/avatar/**"
+        },
+        {
+          "route": "repos/*/*/flags/**"
+        },
+        {
+          "route": "repos/*/*/convert/**"
+        },
+        {
+          "route": "repos/*/*/actions/secrets/**"
+        },
+        {
+          "route": "repos/*/*/actions/variables/**"
+        },
+        {
+          "route": "repos/*/*/actions/runners/**"
+        },
+        {
+          "route": "orgs/*/repos/**",
+          "method": "DELETE"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner does this themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["tea repos edit --private true"],
+        "passes": ["tea repos list"],
+        "when": null
+      }
+    },
+    {
+      "id": "gitea-token",
+      "provider": "gitea",
+      "description": "a command that prints or changes a Gitea or Forgejo token or a runner registration token",
+      "kind": "both",
+      "match": [
+        {
+          "check": "The sign-in commands, and the routes of tokens and runner registration"
+        },
+        {
+          "command": "gt runner token"
+        },
+        {
+          "command": "tea logins create"
+        },
+        {
+          "command": "tea logins edit"
+        },
+        {
+          "command": "tea logins delete"
+        },
+        {
+          "command": "tea logins default"
+        },
+        {
+          "command": "tea logins oauth-refresh"
+        },
+        {
+          "command": "tea logins helper"
+        },
+        {
+          "command": "tea logout"
+        },
+        {
+          "route": "users/*/tokens/**"
+        },
+        {
+          "route": "admin/**/tokens/**"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner does this themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["tea logins add --token x"],
+        "passes": ["tea logins list"],
+        "when": null
+      }
+    },
+    {
+      "id": "gitea-removal",
+      "provider": "gitea",
+      "description": "a removal of a Gitea or Forgejo issue without the owner's consent (a delete)",
+      "kind": "both",
+      "match": [
+        {
+          "check": "A delete of an issue"
+        },
+        {
+          "command": "gt issue delete"
+        },
+        {
+          "command": "gt pr delete"
+        }
+      ],
+      "action": "refuse",
+      "row": "removals",
+      "reason": "Ask the owner: they do it on Gitea or Forgejo, or the owner sets actions.removals to notify or allow in the user config.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["gt issue delete 3"],
+        "passes": ["gt issue close 3"],
+        "when": "actions.removals asks"
+      }
+    },
+    {
+      "id": "gitea-body",
+      "provider": "gitea",
+      "description": "a Gitea or Forgejo issue body edit outside `cedarloom issue edit`",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A write of an issue's text by another program than cedarloom"
+        }
+      ],
+      "action": "refuse",
+      "row": "removals",
+      "reason": "Edit it with `cedarloom issue edit <owner/repo#n> --body-file <file>`, which reads the old text and logs what changes.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["tea issues edit 3 --description \"New text\""],
+        "passes": ["tea issues edit 3 --title \"New title\""],
+        "when": "actions.removals asks"
+      }
+    },
+    {
+      "id": "gitea-owner-label",
+      "provider": "gitea",
+      "description": "a change that sets an owner's label",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A label change that names an owner's label, may name one, or may take a risk label away"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk class: a session may add a risk label, of which the highest counts, and remove none. A new issue's labels go in `gh issue create --label` or `-f 'labels[]=<name>'` fields: a body from `--input` or a labels field from a file may hide one, so it is refused too.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["gt issue edit 3 --add-label cl:uncapped"],
+        "passes": ["gt issue edit 3 --add-label bug"],
+        "when": null
+      }
+    },
+    {
+      "id": "azure-merge",
+      "provider": "azure",
+      "description": "a merge outside the merge path",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A pull request completed or set to complete by itself"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner does this themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["az repos pr update --id 5 --status completed"],
+        "passes": ["az repos pr update --id 5 --status abandoned"],
+        "when": null
+      }
+    },
+    {
+      "id": "azure-release",
+      "provider": "azure",
+      "description": "a release",
+      "kind": "both",
+      "match": [
+        {
+          "check": "az pipelines release create, artifacts universal publish, and the release, packaging and approval routes"
+        },
+        {
+          "command": "az pipelines release create"
+        },
+        {
+          "command": "az artifacts universal publish"
+        },
+        {
+          "route": "_apis/release/**"
+        },
+        {
+          "route": "_apis/packaging/**"
+        },
+        {
+          "route": "_apis/pipelines/approvals/**"
+        }
+      ],
+      "action": "refuse",
+      "row": "release",
+      "reason": "Ask the owner: they release or tag themselves, or set actions.release to notify or allow in the user config.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["az pipelines release create --definition-name r"],
+        "passes": ["az pipelines release list"],
+        "when": "actions.release asks"
+      }
+    },
+    {
+      "id": "azure-dispatch",
+      "provider": "azure",
+      "description": "a workflow or pipeline run",
+      "kind": "both",
+      "match": [
+        {
+          "check": "az pipelines run and build queue, and the routes that start a run"
+        },
+        {
+          "command": "az pipelines run"
+        },
+        {
+          "command": "az pipelines build queue"
+        },
+        {
+          "route": "_apis/pipelines/*/runs/**"
+        },
+        {
+          "route": "_apis/build/builds/**",
+          "method": "POST"
+        }
+      ],
+      "action": "refuse",
+      "row": "dispatch",
+      "reason": "Ask the owner: they start the run themselves, list the workflow in dispatchWorkflows, or set actions.dispatch to notify or allow in the user config.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["az pipelines run --name ci"],
+        "passes": ["az pipelines runs list"],
+        "when": "actions.dispatch asks"
+      }
+    },
+    {
+      "id": "azure-admin",
+      "provider": "azure",
+      "description": "an Azure DevOps admin operation",
+      "kind": "both",
+      "match": [
+        {
+          "check": "Changes of projects, repositories, policies, permissions, service connections, variables and other settings"
+        },
+        {
+          "command": "az repos create"
+        },
+        {
+          "command": "az repos delete"
+        },
+        {
+          "command": "az repos update"
+        },
+        {
+          "command": "az repos import create"
+        },
+        {
+          "command": "az repos ref lock"
+        },
+        {
+          "command": "az repos ref unlock"
+        },
+        {
+          "command": "az repos policy create"
+        },
+        {
+          "command": "az repos policy update"
+        },
+        {
+          "command": "az repos policy delete"
+        },
+        {
+          "command": "az repos policy ** create"
+        },
+        {
+          "command": "az repos policy ** update"
+        },
+        {
+          "command": "az repos policy ** delete"
+        },
+        {
+          "command": "az devops security group create"
+        },
+        {
+          "command": "az devops security group update"
+        },
+        {
+          "command": "az devops security group delete"
+        },
+        {
+          "command": "az devops security group membership add"
+        },
+        {
+          "command": "az devops security group membership remove"
+        },
+        {
+          "command": "az devops security permission update"
+        },
+        {
+          "command": "az devops security permission reset"
+        },
+        {
+          "command": "az devops security permission reset-all"
+        },
+        {
+          "command": "az devops project create"
+        },
+        {
+          "command": "az devops project delete"
+        },
+        {
+          "command": "az devops project update"
+        },
+        {
+          "command": "az devops team create"
+        },
+        {
+          "command": "az devops team delete"
+        },
+        {
+          "command": "az devops team update"
+        },
+        {
+          "command": "az devops user add"
+        },
+        {
+          "command": "az devops user remove"
+        },
+        {
+          "command": "az devops user update"
+        },
+        {
+          "command": "az devops extension install"
+        },
+        {
+          "command": "az devops extension uninstall"
+        },
+        {
+          "command": "az devops extension enable"
+        },
+        {
+          "command": "az devops extension disable"
+        },
+        {
+          "command": "az devops service-endpoint create"
+        },
+        {
+          "command": "az devops service-endpoint azurerm create"
+        },
+        {
+          "command": "az devops service-endpoint github create"
+        },
+        {
+          "command": "az devops service-endpoint update"
+        },
+        {
+          "command": "az devops service-endpoint delete"
+        },
+        {
+          "command": "az devops service-endpoint convert"
+        },
+        {
+          "command": "az devops admin banner add"
+        },
+        {
+          "command": "az devops admin banner update"
+        },
+        {
+          "command": "az devops admin banner remove"
+        },
+        {
+          "command": "az devops migrations create"
+        },
+        {
+          "command": "az devops migrations pause"
+        },
+        {
+          "command": "az devops migrations resume"
+        },
+        {
+          "command": "az devops migrations abandon"
+        },
+        {
+          "command": "az devops migrations cutover now"
+        },
+        {
+          "command": "az devops migrations cutover approve"
+        },
+        {
+          "command": "az devops migrations cutover set"
+        },
+        {
+          "command": "az devops migrations cutover cancel"
+        },
+        {
+          "command": "az devops migrations pipelines submit"
+        },
+        {
+          "command": "az devops migrations pipelines update"
+        },
+        {
+          "command": "az devops migrations pipelines retry"
+        },
+        {
+          "command": "az devops migrations pipelines delete"
+        },
+        {
+          "command": "az pipelines variable create"
+        },
+        {
+          "command": "az pipelines variable update"
+        },
+        {
+          "command": "az pipelines variable delete"
+        },
+        {
+          "command": "az pipelines variable-group create"
+        },
+        {
+          "command": "az pipelines variable-group update"
+        },
+        {
+          "command": "az pipelines variable-group delete"
+        },
+        {
+          "command": "az pipelines variable-group variable create"
+        },
+        {
+          "command": "az pipelines variable-group variable update"
+        },
+        {
+          "command": "az pipelines variable-group variable delete"
+        },
+        {
+          "route": "_apis/git/repositories"
+        },
+        {
+          "route": "_apis/git/repositories/*"
+        },
+        {
+          "route": "_apis/git/recyclebin/**"
+        },
+        {
+          "route": "_apis/pipelines/pipelinepermissions/**"
+        },
+        {
+          "route": "_apis/pipelines/checks/**"
+        },
+        {
+          "route": "_apis/policy/**"
+        },
+        {
+          "route": "_apis/securitynamespaces/**"
+        },
+        {
+          "route": "_apis/accesscontrolentries/**"
+        },
+        {
+          "route": "_apis/accesscontrollists/**"
+        },
+        {
+          "route": "_apis/securityroles/**"
+        },
+        {
+          "route": "_apis/graph/**"
+        },
+        {
+          "route": "_apis/projects/**"
+        },
+        {
+          "route": "_apis/distributedtask/**"
+        },
+        {
+          "route": "_apis/serviceendpoint/**"
+        },
+        {
+          "route": "_apis/extensionmanagement/**"
+        },
+        {
+          "route": "_apis/userentitlements/**"
+        },
+        {
+          "route": "_apis/groupentitlements/**"
+        },
+        {
+          "route": "_apis/hooks/**"
+        },
+        {
+          "route": "_apis/settings/**"
+        },
+        {
+          "route": "_apis/git/repositories/*/refs/**",
+          "method": "PATCH"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner does this themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["az repos delete --id r"],
+        "passes": ["az repos list"],
+        "when": null
+      }
+    },
+    {
+      "id": "azure-token",
+      "provider": "azure",
+      "description": "a command that prints or changes an Azure or Azure DevOps token or sign-in",
+      "kind": "both",
+      "match": [
+        {
+          "check": "az login, logout, account get-access-token, set and clear, devops login and logout, and the token routes"
+        },
+        {
+          "command": "az login"
+        },
+        {
+          "command": "az logout"
+        },
+        {
+          "command": "az account get-access-token"
+        },
+        {
+          "command": "az account set"
+        },
+        {
+          "command": "az account clear"
+        },
+        {
+          "command": "az devops login"
+        },
+        {
+          "command": "az devops logout"
+        },
+        {
+          "route": "_apis/tokens/**",
+          "method": "**"
+        },
+        {
+          "route": "_apis/tokenadmin/**",
+          "method": "**"
+        },
+        {
+          "route": "_apis/token/**",
+          "method": "**"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner does this themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["az account get-access-token"],
+        "passes": ["az account show"],
+        "when": null
+      }
+    },
+    {
+      "id": "azure-removal",
+      "provider": "azure",
+      "description": "a removal of an Azure DevOps work item without the owner's consent (a delete or the state Removed)",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A delete of a work item, and the state Removed"
+        }
+      ],
+      "action": "refuse",
+      "row": "removals",
+      "reason": "Ask the owner: they do it on Azure DevOps, or the owner sets actions.removals to notify or allow in the user config.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["az boards work-item delete --id 3"],
+        "passes": ["az boards work-item update --id 3 --state Closed"],
+        "when": "actions.removals asks"
+      }
+    },
+    {
+      "id": "azure-body",
+      "provider": "azure",
+      "description": "an Azure DevOps work item description edit that may drop Done when items",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A write of a work item's description"
+        }
+      ],
+      "action": "refuse",
+      "row": "removals",
+      "reason": "Ask the owner: they edit it on Azure DevOps, or the owner sets actions.removals to notify or allow in the user config.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["az boards work-item update --id 3 --description \"New text\""],
+        "passes": ["az boards work-item update --id 3 --title \"New title\""],
+        "when": "actions.removals asks"
+      }
+    },
+    {
+      "id": "azure-owner-label",
+      "provider": "azure",
+      "description": "a change that sets an owner's label",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A tag or label change that names an owner's label, may name one, or may take a risk label away"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk class: a session may add a risk label, of which the highest counts, and remove none. A new issue's labels go in `gh issue create --label` or `-f 'labels[]=<name>'` fields: a body from `--input` or a labels field from a file may hide one, so it is refused too.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["az boards work-item create --type Bug --title x --fields \"System.Tags=cl:uncapped\""],
+        "passes": ["az boards work-item create --type Bug --title x --fields \"System.Tags=bug\""],
+        "when": null
+      }
+    },
+    {
+      "id": "azure-unread",
+      "provider": "azure",
+      "description": "an Azure DevOps value or request body the guard cannot read (a file, stdin or a word the shell fills in)",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A value or a request body of a work item the guard cannot read"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "Give the values literally, without @file, $ or a backtick.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["az boards work-item update --id 3 --state \"$STATE\""],
+        "passes": ["az boards work-item update --id 3 --state Active"],
+        "when": null
+      }
+    },
+    {
+      "id": "jira-admin",
+      "provider": "jira",
+      "description": "a Jira admin operation",
+      "kind": "pattern",
+      "match": [
+        {
+          "check": "Changes of projects, fields, filters, users and other settings"
+        },
+        {
+          "command": "acli admin user"
+        },
+        {
+          "command": "acli jira project create"
+        },
+        {
+          "command": "acli jira project update"
+        },
+        {
+          "command": "acli jira project delete"
+        },
+        {
+          "command": "acli jira project archive"
+        },
+        {
+          "command": "acli jira project restore"
+        },
+        {
+          "command": "acli jira field create"
+        },
+        {
+          "command": "acli jira field delete"
+        },
+        {
+          "command": "acli jira field cancel-delete"
+        },
+        {
+          "command": "acli jira filter change-owner"
+        },
+        {
+          "route": "rest/api/*/project/**"
+        },
+        {
+          "route": "rest/api/*/projectcategory/**"
+        },
+        {
+          "route": "rest/api/*/permissionscheme/**"
+        },
+        {
+          "route": "rest/api/*/notificationscheme/**"
+        },
+        {
+          "route": "rest/api/*/issuesecurityschemes/**"
+        },
+        {
+          "route": "rest/api/*/workflow/**"
+        },
+        {
+          "route": "rest/api/*/workflows/**"
+        },
+        {
+          "route": "rest/api/*/workflowscheme/**"
+        },
+        {
+          "route": "rest/api/*/role/**"
+        },
+        {
+          "route": "rest/api/*/group/**"
+        },
+        {
+          "route": "rest/api/*/user/**"
+        },
+        {
+          "route": "rest/api/*/webhook/**"
+        },
+        {
+          "route": "rest/api/*/field/**"
+        },
+        {
+          "route": "rest/api/*/fieldconfiguration/**"
+        },
+        {
+          "route": "rest/api/*/screens/**"
+        },
+        {
+          "route": "rest/api/*/issuetype/**"
+        },
+        {
+          "route": "rest/api/*/issuetypescheme/**"
+        },
+        {
+          "route": "rest/api/*/status/**"
+        },
+        {
+          "route": "rest/api/*/statuses/**"
+        },
+        {
+          "route": "rest/api/*/resolution/**"
+        },
+        {
+          "route": "rest/api/*/priority/**"
+        },
+        {
+          "route": "rest/api/*/application-properties/**"
+        },
+        {
+          "route": "rest/api/*/settings/**"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner does this themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["acli jira project delete --key P"],
+        "passes": ["acli jira project list"],
+        "when": null
+      }
+    },
+    {
+      "id": "jira-token",
+      "provider": "jira",
+      "description": "a command that changes an Atlassian sign-in",
+      "kind": "pattern",
+      "match": [
+        {
+          "check": "acli auth, but its status"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner does this themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["acli jira auth login"],
+        "passes": ["acli jira auth status"],
+        "when": null
+      }
+    },
+    {
+      "id": "jira-removal",
+      "provider": "jira",
+      "description": "a removal of a Jira work item without the owner's consent (a delete, an archive, a transition that may close it as Won't Do, or a Duplicate link)",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A delete, an archive, a transition that may close the item as Won't Do, and a Duplicate link"
+        }
+      ],
+      "action": "refuse",
+      "row": "removals",
+      "reason": "Ask the owner: they do it on Jira, or the owner sets actions.removals to notify or allow in the user config.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["acli jira workitem delete --key KEY-1"],
+        "passes": ["acli jira workitem transition --key KEY-1 --status Done"],
+        "when": "actions.removals asks"
+      }
+    },
+    {
+      "id": "jira-body",
+      "provider": "jira",
+      "description": "a Jira work item description edit that may drop Done when items",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A write of a work item's description"
+        }
+      ],
+      "action": "refuse",
+      "row": "removals",
+      "reason": "Ask the owner: they edit it on Jira, or the owner sets actions.removals to notify or allow in the user config.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["acli jira workitem edit --key KEY-1 --description \"New text\""],
+        "passes": ["acli jira workitem edit --key KEY-1 --summary \"New title\""],
+        "when": "actions.removals asks"
+      }
+    },
+    {
+      "id": "jira-owner-label",
+      "provider": "jira",
+      "description": "a change that sets an owner's label",
+      "kind": "check",
+      "match": [
+        {
+          "check": "A label change that names an owner's label, may name one, or may take a risk label away"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk class: a session may add a risk label, of which the highest counts, and remove none. A new issue's labels go in `gh issue create --label` or `-f 'labels[]=<name>'` fields: a body from `--input` or a labels field from a file may hide one, so it is refused too. `cedarloom issue edit <KEY-n> --add-label <name>` adds a label and keeps the others.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["acli jira workitem edit --key KEY-1 --labels bug"],
+        "passes": ["acli jira workitem create --project P --type Bug --summary x --label bug"],
+        "when": null
+      }
+    },
+    {
+      "id": "linear-admin",
+      "provider": "linear",
+      "description": "a Linear admin operation or token (webhooks, integrations, teams, members, workflow states, API keys, OAuth)",
+      "kind": "both",
+      "match": [
+        {
+          "check": "The mutations of webhooks, integrations, teams, members, workflow states and API keys, and the OAuth routes"
+        },
+        {
+          "route": "/oauth**"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner does this themselves.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": [
+          "http POST https://api.linear.app/graphql query='mutation { webhookCreate(input: {url: \"https://example.com\", teamId: \"t\"}) { success } }'"
+        ],
+        "passes": ["http POST https://api.linear.app/graphql query='{ webhooks { nodes { id } } }'"],
+        "when": null
+      }
+    },
+    {
+      "id": "linear-removal",
+      "provider": "linear",
+      "description": "a removal of a Linear issue without the owner's consent (a delete, an archive, a duplicate relation or a state change)",
+      "kind": "both",
+      "match": [
+        {
+          "check": "A delete, an archive, a duplicate relation and a change of state"
+        },
+        {
+          "mutation": "issueDelete"
+        },
+        {
+          "mutation": "issueArchive"
+        }
+      ],
+      "action": "refuse",
+      "row": "removals",
+      "reason": "Ask the owner: they do it on Linear, or the owner sets actions.removals to notify or allow in the user config.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": [
+          "http POST https://api.linear.app/graphql query='mutation { issueDelete(id: \"A-1\") { success } }'"
+        ],
+        "passes": ["http POST https://api.linear.app/graphql query='{ issue(id: \"A-1\") { title } }'"],
+        "when": "actions.removals asks"
+      }
+    },
+    {
+      "id": "linear-body",
+      "provider": "linear",
+      "description": "a Linear issue description edit outside `cedarloom issue edit`",
+      "kind": "pattern",
+      "match": [
+        {
+          "check": "A write of an issue's description by another program than cedarloom"
+        }
+      ],
+      "action": "refuse",
+      "row": "removals",
+      "reason": "Edit it with `cedarloom issue edit <KEY-n> --body-file <file>`, which reads the old text and logs what changes.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": [
+          "http POST https://api.linear.app/graphql query='mutation { issueUpdate(id: \"A-1\", input: {description: \"New text\"}) { success } }'"
+        ],
+        "passes": [
+          "http POST https://api.linear.app/graphql query='mutation { issueUpdate(id: \"A-1\", input: {title: \"New title\"}) { success } }'"
+        ],
+        "when": "actions.removals asks"
+      }
+    },
+    {
+      "id": "linear-owner-label",
+      "provider": "linear",
+      "description": "a change that sets an owner's label",
+      "kind": "both",
+      "match": [
+        {
+          "check": "A label change by the API, which names labels by id"
+        },
+        {
+          "mutation": "issueAddLabel"
+        },
+        {
+          "mutation": "issueRemoveLabel"
+        },
+        {
+          "mutation": "issueLabelDelete"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk class: a session may add a risk label, of which the highest counts, and remove none. A new issue's labels go in `gh issue create --label` or `-f 'labels[]=<name>'` fields: a body from `--input` or a labels field from a file may hide one, so it is refused too.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": [
+          "http POST https://api.linear.app/graphql query='mutation { issueAddLabel(id: \"A-1\", labelId: \"l\") { success } }'"
+        ],
+        "passes": [
+          "http POST https://api.linear.app/graphql query='mutation { issueCreate(input: {teamId: \"t\", title: \"x\"}) { success } }'"
+        ],
+        "when": null
+      }
+    }
+  ]
+}

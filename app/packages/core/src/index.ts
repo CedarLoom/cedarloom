@@ -41,6 +41,7 @@ export {
   TriggerTestResult,
   TriggerToggleBody,
 } from './triggers.ts';
+export { GuardAnswer, GuardList, GuardRule, GuardTest } from './guard.ts';
 export { History, HistoryDocument, HistoryQuery, HistoryRevert, revertable } from './history.ts';
 export {
   type AttentionReads,

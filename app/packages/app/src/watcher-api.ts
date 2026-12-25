@@ -36,6 +36,7 @@ import { type Machine, watchLists } from './route-context.ts';
 import { BODIES, read } from './route-schema.ts';
 import { benchRoutes, benchRunRoutes } from './bench-api.ts';
 import { flowRoutes } from './flows-api.ts';
+import { guardRulesRoutes } from './guard-rules-api.ts';
 import { inClones, agentRoutes, featureRoutes, settingsRoutes } from './settings-api.ts';
 import { triggerRoutes } from './triggers-api.ts';
 import { extensionRoutes } from './extensions-api.ts';
@@ -306,9 +307,7 @@ export const watcherRoutes = (
   attentionRoutes(app, machine);
   modelRoutes(app, machine);
   journalRoutes(app, machine);
-  flowRoutes(app, machine, lists);
-  benchRoutes(app, machine, lists);
-  benchRunRoutes(app, machine, lists);
+  for (const add of [flowRoutes, benchRoutes, benchRunRoutes, guardRulesRoutes]) add(app, machine, lists);
   featureRoutes(app, machine, clones);
   settingsRoutes(app, machine, { clones, repos, stale: staleRepos, reset });
   usageRoutes(app, machine);

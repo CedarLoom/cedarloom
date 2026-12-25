@@ -8,6 +8,7 @@ import { Display } from './display.tsx';
 import { ExtensionSettings } from './extension-settings.tsx';
 import { ExtensionSlotSection } from './extension-slot.tsx';
 import { Features } from './features.tsx';
+import { GuardRules } from './guards.tsx';
 import { WithFindings } from './findings.tsx';
 import { Answers, type Asked, dataOf, FailedAnswer, useAnswer } from './load.tsx';
 import { text } from './message.ts';
@@ -16,7 +17,7 @@ import { OverridesContext } from './overridden.tsx';
 import { SettingsForm } from './settings-form.tsx';
 import { OneUndo } from './undo.tsx';
 import { ViewTabs } from './view-tabs.tsx';
-import type { SettingsSearch } from './view-search.ts';
+import type { GuardsSearch, SettingsSearch } from './view-search.ts';
 
 interface ConfigTabProps {
   client: Api;
@@ -77,7 +78,7 @@ const AgentsTab = ({ client, overrides }: ConfigTabProps): ReactNode => {
 /**
  * Settings, the tab of `tab` open, which reads and writes the user config alone: every setting of cedarloom's config
  * schema; each CedarLoom feature switch from `cedarloom config show --json` grouped by area with a toggle and description;
- * the model of each role; each agent's config against CedarLoom's suggestions; each installed
+ * the model of each role; the guard's rules; each agent's config against CedarLoom's suggestions; each installed
  * extension's settings; the theme and how usage shows; below the tabs, the approved extensions' `settings.section` slot. What one project or organization
  * sets has its own page in Projects, where the slot shows too.
  */
@@ -85,11 +86,13 @@ export const Settings = ({
   client,
   tab,
   field,
+  guards,
 }: {
   client: Api;
   tab: SettingsSearch['tab'];
   /** The settings key All settings and Features are filtered to, as a link from the command palette names it. */
   field: string | undefined;
+  guards: GuardsSearch;
 }): ReactNode => {
   // Asked for as the view opens, beside the tab's own read.
   const overrides = useAnswer(['overrides'], () => client.GET('/api/settings/overrides'));
@@ -98,6 +101,7 @@ export const Settings = ({
     all: <AllSettings {...config} field={field} />,
     features: <FeaturesTab {...config} field={field} />,
     agents: <AgentsTab {...config} />,
+    guards: <GuardRules client={client} search={guards} />,
     config: <Config client={client} />,
     extensions: <ExtensionSettings client={client} />,
     display: <Display />,
@@ -106,7 +110,7 @@ export const Settings = ({
     <Stack gap="xl">
       <OneUndo>
         <ViewTabs
-          tabs={['all', 'features', 'agents', 'config', 'extensions', 'display']}
+          tabs={['all', 'features', 'agents', 'guards', 'config', 'extensions', 'display']}
           tab={tab}
           name={(view) => text('ui.view', { view })}
           panels={panels}

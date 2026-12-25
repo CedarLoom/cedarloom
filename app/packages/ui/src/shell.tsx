@@ -27,6 +27,7 @@ import {
   House,
   Inbox,
   Puzzle,
+  Shield,
   Sparkles,
   SquareKanban,
   TrendingUp,
@@ -445,6 +446,17 @@ const linkCommands = (bugUrl: string, notesUrl: string): PaletteCommand[] => {
   ];
 };
 
+// The guard's rules, a tab of Settings.
+const guardsCommand = (group: string, run: () => void): PaletteCommand => ({
+  id: 'view:guards',
+  label: text('ui.view', { view: 'guards' }),
+  group,
+  kind: 'view',
+  icon: <Shield size={16} aria-hidden />,
+  navigates: true,
+  run,
+});
+
 // Navigation, actions and external link commands shown in the command palette.
 const usePaletteCommands = (
   extensions: readonly ExtensionLink[],
@@ -466,6 +478,7 @@ const usePaletteCommands = (
         navigates: true,
         run: () => void navigate({ to }),
       })),
+      guardsCommand(viewGroup, () => void navigate({ to: '/settings', search: { tab: 'guards' } })),
       ...extensions.map(({ id, view }) => ({
         id: `ext:${id}/${view}`,
         label: `${view} (${id})`,

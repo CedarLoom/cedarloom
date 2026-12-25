@@ -129,8 +129,8 @@ const routeTree = root.addChildren([
     import('./settings.tsx').then(({ Settings }) => {
       const route = createLazyRoute('/settings')({
         component: () => {
-          const { tab, key } = route.useSearch();
-          return <Settings client={useClient()} tab={tab} field={key} />;
+          const { tab, key, ...guards } = route.useSearch();
+          return <Settings client={useClient()} tab={tab} field={key} guards={guards} />;
         },
       });
       return route;

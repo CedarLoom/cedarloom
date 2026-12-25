@@ -294,6 +294,7 @@ test('settings: All settings shows the settings of the user config, with its sec
     'All settings',
     'Features',
     'Agents',
+    'Guards',
     'Config',
     'Extensions',
     'Display',

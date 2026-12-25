@@ -22,7 +22,7 @@ export default command({
     }
     if (verb === 'lock') { scan(rest, {}, LOCK); return { name: 'guard lock', args: ['print'] }; }
     if (verb !== 'test') throw new Usage(`${LIST}, ${TEST}, or ${LOCK}`);
-    const s = scan(rest, { path: { value: 'text' }, json: {} }, TEST, { max: 1 });
+    const s = scan(rest, { path: { value: 'text' }, json: {} }, TEST, { max: 1, literal: true });
     if ((s.positionals.length === 1) === s.has('path')) throw new Usage(TEST);
     return { name: 'guard test', args: ['test', ...s.forwarded([], true), ...(s.positionals.length ? ['--', ...s.positionals] : [])] };
   },

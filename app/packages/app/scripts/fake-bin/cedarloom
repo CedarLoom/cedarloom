@@ -55,6 +55,7 @@ const answers = {
   'model --json': () => recorded('model.json'),
   'bench list --json': () => recorded('bench-list.json'),
   'bench runs --json': () => recorded('bench-runs.json'),
+  'guard list --json': () => recorded('guard-list.json'),
   'ext list --json': () => recorded('ext-list.json'),
   'flow list --json': () => recorded('flow-list.json'),
   'flow catalog --json': () => recorded('flow-catalog.json'),
@@ -266,6 +267,8 @@ const answer =
   (isExtApprove ? () => `Approved ${args[2]}.\n` : undefined) ??
   (isExtUpdate ? () => `${args[2]}: updated\n` : undefined) ??
   (isExtRemove ? () => `Removed ${args[2]}.\n` : undefined) ??
+  // guard test --json -- <command>, or --path <path>: the recorded answer, whatever the text.
+  (args[0] === 'guard' && args[1] === 'test' && args[2] === '--json' && args.length === 5 ? () => recorded('guard-test.json') : undefined) ??
   // project <owner/repo> --json: the recorded settings, whatever the repository.
   (args[0] === 'project' && args.length === 3 && args[2] === '--json' ? () => recorded('project.json') : undefined) ??
   // pr <ref> --json: the recorded pull request, whatever the reference.
