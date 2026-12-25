@@ -1,13 +1,13 @@
 // What the guard's judges of every forge share: the marks of a word the shell fills in, the passes and edits of the judging under way, and
 // how a program, a method and a path are read.
 import { fold } from '@cedarloom/shared/fold';
-import type { RuleId } from './guard-rules.mts';
+import { type RuleId, RULES } from './guard-rules.mts';
 
 // What a reading of a command throws past its limit of length or nesting: the guard refuses the command.
 export const OVER = new Error('over budget');
-// The rules that hold, every one unless holding is told otherwise.
+// The rules that hold, every one unless holding is told otherwise; a locked rule always does.
 let holds: (id: RuleId) => boolean = () => true;
-export const holding = (which: typeof holds) => { holds = which; };
+export const holding = (which: typeof holds) => { holds = (id) => RULES[id].locked === true || which(id); };
 // The rules with an actions row the judging under way lets through: packages/guard/src/refusal.mts refusal sets it around one judge call (passingFor).
 // thing: the workflow a run starts or the key a config edit sets, where the judge can name it, for the action's allow and block lists.
 let passing: (id: RuleId, thing?: string) => boolean = () => false;
