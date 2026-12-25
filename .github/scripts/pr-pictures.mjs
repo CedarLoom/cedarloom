@@ -43,7 +43,8 @@ export function withPart(text, part) {
 
 /** Whether the pull request needs a picture or a reason that its text lacks. */
 export function lacksPicture(files, text) {
-  const visible = text.replace(/<!--.*?-->/gs, '');
+  // What follows the end of each comment; one without an end hides the rest, as on GitHub.
+  const visible = text.split('<!--').map((piece, i) => (i ? piece.split('-->').slice(1).join('-->') : piece)).join(' ');
   return files.some((f) => VIEW.test(f.filename)) && !/!\[[^\]]*\]\(|<img\s/i.test(visible) && !/^\W*No user-visible change: *[^\s<]/im.test(visible);
 }
 
