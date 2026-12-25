@@ -1,6 +1,6 @@
 // Monitor: the monitor's switches (monitor), kaizen, and what the judge and the bench run (scoring, bench).
 import { HOURS, HOURS_RULE } from './grade.mts';
-import { ABSOLUTE, bool, type Effect, fields, inCode, isObject, isStrings, lastOf, type Layer, type Layers, once, ownerOnly, pattern, REPOSITORY, ruled, type Schema, strings, whole } from './values.mts';
+import { ABSOLUTE, bool, type Effect, fields, inCode, isObject, isStrings, lastOf, type Layer, type Layers, named, once, ownerOnly, pattern, REPOSITORY, ruled, type Schema, strings, whole } from './values.mts';
 
 // The percent of finished jobs the judge grades, by default.
 const SAMPLE = 20;
@@ -69,28 +69,32 @@ export function resolveMonitor({ found, user }: Layers): MonitorSettings {
   return { monitor, kaizen, scoring, bench };
 }
 
+const SWITCH_TITLES: Record<keyof Monitor, string> = {
+  scripts: 'Usage tracking scripts', mishaps: 'Mishap line in sessions', analyze: 'Weekly log analysis', context: 'Context size measurement',
+  issues: 'Issues for health checks', otel: 'Worker telemetry collection',
+};
 export const monitorForms = (d: MonitorSettings): Record<string, Schema> => ({
-  monitor: fields({
-    folder: inCode('mishap-folder.mts reads and checks it alone, and no other key fails for it', pattern(ABSOLUTE, 'The absolute path of the mishap log\'s folder.')),
-    ...Object.fromEntries(Object.keys(MONITOR).map((k) => [k, bool(`The monitor's ${k} switch.`, d.monitor[k as keyof Monitor])])),
-  }, 'The monitor\'s switches and the mishap log\'s folder.'),
-  kaizen: fields({
-    unusedFenceDays: whole(RANGE.unusedFenceDays, 'The days a flow point step runs without a hold before kaizen.mts --propose proposes its removal.', d.kaizen.unusedFenceDays),
-    auto: { ...fields({
-      tokensPerWeek: ruled(TOKENS_RULE, whole(RANGE.tokens, 'The tokens Kaizen may spend by itself in any 7 days; it stops there.')),
-      actions: ruled('must be a non-empty list of score and causes, each once', { type: 'array', items: { type: 'string', enum: [...AUTO_ACTIONS] }, minItems: 1, maxItems: AUTO_ACTIONS.length, uniqueItems: true, default: [...AUTO_ACTIONS], description: 'What it does: score grades finished tasks (with features.judge on), causes finds the causes of a project\'s failures (with features.kaizen on).' }),
-      repos: ruled('must be a non-empty list of owner/repo names, each once', { type: 'array', items: pattern(REPOSITORY, 'A repository as owner/repo.'), minItems: 1, uniqueItems: true, description: 'The repositories it works on; all when unset.' }),
-      hours: ruled(HOURS_RULE, pattern(HOURS, 'The hours it runs in, as HH:MM-HH:MM of this machine\'s time; any time when unset.')),
-    }, 'Lets the watcher do Kaizen\'s paid work by itself, within these rules; nothing runs without a click while it is unset. It never files an issue.'), required: ['tokensPerWeek'] },
-  }, 'Kaizen\'s settings.'),
-  scoring: fields({
-    sample: whole(RANGE.sample, 'The percent of finished jobs the judge grades.', d.scoring.sample),
-    scorers: ruled(SCORERS, { type: 'array', items: strings, minItems: 1, uniqueItems: true, description: 'The rubric scorers the judge runs, by name; all of them when unset.' }),
-  }, 'The judge\'s grading.'),
-  bench: fields({
-    suites: ruled('must be a non-empty list of suite names, each once, of letters, digits, - and _', { type: 'array', items: pattern(SUITE_NAME, 'A suite name.'), minItems: 1, uniqueItems: true, default: d.bench.suites, description: 'The suites a bench run takes.' }),
-    k: whole(RANGE.benchK, 'The runs per task and configuration.', d.bench.k),
-    maxTokens: ruled(TOKENS_RULE, whole(RANGE.tokens, 'The tokens one bench run may spend; no budget when unset.')),
-    retainTrials: whole(RANGE.retainTrials, 'The newest runs per suite whose diff, check output and secret-redacted transcript the bench keeps for diagnosis and cedarloom bench rescore; 0 keeps none. Only the user config sets it.', d.bench.retainTrials),
-  }, 'What a bench run takes.'),
+  monitor: named('Usage and mishap monitoring', fields({
+    folder: named('Mishap log folder', inCode('mishap-folder.mts reads and checks it alone, and no other key fails for it', pattern(ABSOLUTE, 'The absolute path of the mishap log\'s folder.'))),
+    ...Object.fromEntries(Object.keys(MONITOR).map((k) => [k, named(SWITCH_TITLES[k as keyof Monitor], bool(`The monitor's ${k} switch.`, d.monitor[k as keyof Monitor]))])),
+  }, 'The monitor\'s switches and the mishap log\'s folder.')),
+  kaizen: named('Kaizen', fields({
+    unusedFenceDays: named('Days until removal proposed', whole(RANGE.unusedFenceDays, 'The days a flow point step runs without a hold before kaizen.mts --propose proposes its removal.', d.kaizen.unusedFenceDays)),
+    auto: named('Kaizen by itself', { ...fields({
+      tokensPerWeek: named('Weekly token limit', ruled(TOKENS_RULE, whole(RANGE.tokens, 'The tokens Kaizen may spend by itself in any 7 days; it stops there.'))),
+      actions: named('Work it does', ruled('must be a non-empty list of score and causes, each once', { type: 'array', items: { type: 'string', enum: [...AUTO_ACTIONS] }, minItems: 1, maxItems: AUTO_ACTIONS.length, uniqueItems: true, default: [...AUTO_ACTIONS], description: 'What it does: score grades finished tasks (with features.judge on), causes finds the causes of a project\'s failures (with features.kaizen on).' })),
+      repos: named('Repositories it works on', ruled('must be a non-empty list of owner/repo names, each once', { type: 'array', items: pattern(REPOSITORY, 'A repository as owner/repo.'), minItems: 1, uniqueItems: true, description: 'The repositories it works on; all when unset.' })),
+      hours: named('Hours it runs in', ruled(HOURS_RULE, pattern(HOURS, 'The hours it runs in, as HH:MM-HH:MM of this machine\'s time; any time when unset.'))),
+    }, 'Lets the watcher do Kaizen\'s paid work by itself, within these rules; nothing runs without a click while it is unset. It never files an issue.'), required: ['tokensPerWeek'] }),
+  }, 'Kaizen\'s settings.')),
+  scoring: named('Job grading', fields({
+    sample: named('Share of jobs graded', whole(RANGE.sample, 'The percent of finished jobs the judge grades.', d.scoring.sample)),
+    scorers: named('Scorers to run', ruled(SCORERS, { type: 'array', items: strings, minItems: 1, uniqueItems: true, description: 'The rubric scorers the judge runs, by name; all of them when unset.' })),
+  }, 'The judge\'s grading.')),
+  bench: named('Benchmark runs', fields({
+    suites: named('Test suites to run', ruled('must be a non-empty list of suite names, each once, of letters, digits, - and _', { type: 'array', items: pattern(SUITE_NAME, 'A suite name.'), minItems: 1, uniqueItems: true, default: d.bench.suites, description: 'The suites a bench run takes.' })),
+    k: named('Runs per task', whole(RANGE.benchK, 'The runs per task and configuration.', d.bench.k)),
+    maxTokens: named('Token budget per run', ruled(TOKENS_RULE, whole(RANGE.tokens, 'The tokens one bench run may spend; no budget when unset.'))),
+    retainTrials: named('Run transcripts to keep', whole(RANGE.retainTrials, 'The newest runs per suite whose diff, check output and secret-redacted transcript the bench keeps for diagnosis and cedarloom bench rescore; 0 keeps none. Only the user config sets it.', d.bench.retainTrials)),
+  }, 'What a bench run takes.')),
 });

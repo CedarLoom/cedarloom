@@ -2,7 +2,7 @@
 import { BUILT_IN_EXTENSIONS, isBuiltIn } from '@cedarloom/contracts/built-in';
 import { HOSTED, type Hosted, names, parseUrl, status, TRACKER_KEY } from '@cedarloom/contracts/names';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { type Effect, entries, fields, isObject, keyed, type Layers, once, pattern, REPOSITORY, ruled, type Schema, setsField, shown, valueAt } from './values.mts';
+import { type Effect, entries, fields, isObject, keyed, type Layers, named, once, pattern, REPOSITORY, ruled, type Schema, setsField, shown, valueAt } from './values.mts';
 
 // The entry of an outside tracker's key in providers.issueMap (TRACKER_KEY): the issue provider that serves it and the watched repository
 // its issues build in.
@@ -70,9 +70,10 @@ export function resolveProviderSettings({ found, repoFile }: Layers): ProviderSe
   };
 }
 
+const HOST_TITLES: Record<Hosted, string> = { repository: 'Code host', issues: 'Issue tracker' };
 export const providerForms = (d: ProviderSettings): Record<string, Schema> => ({
-  providers: fields({
-    ...Object.fromEntries(HOSTED.map((c) => [c, { enum: [...names(c)], default: d.providers[c], description: `The ${c} provider.` }])),
-    issueMap: ruled(ISSUE_MAP, keyed(TRACKER_KEY, { ...fields({ issues: { enum: [...names('issues')], description: 'The issue provider that serves the tracker.' }, repo: pattern(REPOSITORY, 'The watched repository its issues build in, as owner/repo.') }, 'An outside tracker.'), required: ['issues', 'repo'] }, 'Each key of an outside tracker (a team or project key, as ENG, or a tracker path) with its issue provider and the watched repository its issues build in, each repository once.')),
-  }, 'The repository and issue providers of the repository; the watcher starts no worker on one the guard does not cover.'),
+  providers: named('Code and issue hosts', fields({
+    ...Object.fromEntries(HOSTED.map((c) => [c, named(HOST_TITLES[c], { enum: [...names(c)], default: d.providers[c], description: `The ${c} provider.` })])),
+    issueMap: named('Outside issue trackers', ruled(ISSUE_MAP, keyed(TRACKER_KEY, { ...fields({ issues: named('Tracker service', { enum: [...names('issues')], description: 'The issue provider that serves the tracker.' }), repo: named('Repository that builds them', pattern(REPOSITORY, 'The watched repository its issues build in, as owner/repo.')) }, 'An outside tracker.'), required: ['issues', 'repo'] }, 'Each key of an outside tracker (a team or project key, as ENG, or a tracker path) with its issue provider and the watched repository its issues build in, each repository once.'))),
+  }, 'The repository and issue providers of the repository; the watcher starts no worker on one the guard does not cover.')),
 });

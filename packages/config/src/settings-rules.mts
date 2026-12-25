@@ -5,7 +5,7 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import { userFolder } from '@cedarloom/shared/state';
 import { readFile, userFile } from './files.mts';
 import { RULES } from './hook-config.mts';
-import { ABSOLUTE, codeOf, type Effect, type Env, fields, inCode, isObject, pattern, Refused, type Schema, shown, unknownKeys } from './values.mts';
+import { ABSOLUTE, codeOf, type Effect, type Env, fields, inCode, isObject, named, pattern, Refused, type Schema, shown, unknownKeys } from './values.mts';
 
 export const RULES_EFFECTS: Record<string, Effect[]> = { rules: ['security'] };
 
@@ -24,7 +24,7 @@ export function rulesErrors(rules: unknown, folder?: string): string[] {
 const inFolder = (file: string, folder: string) => { const below = relative(folder, file); return below !== '' && !/^\.\.(?:[/\\]|$)/.test(below) && !isAbsolute(below); };
 
 export const rulesForms = (): Record<string, Schema> => ({
-  rules: inCode('a hook reads and checks it alone (organizationRules), and the platform says what an absolute path is', fields({ extra: pattern(ABSOLUTE, 'The absolute path of a rules file in the folder rules of the CedarLoom config folder: in the user config the organization\'s, added to each session; in a repos section that repository\'s local one, added to its sessions alone.') }, 'The organization\'s or a repository\'s local rules.')),
+  rules: named('Extra rules', inCode('a hook reads and checks it alone (organizationRules), and the platform says what an absolute path is', fields({ extra: named('Rules file to add', pattern(ABSOLUTE, 'The absolute path of a rules file in the folder rules of the CedarLoom config folder: in the user config the organization\'s, added to each session; in a repos section that repository\'s local one, added to its sessions alone.')) }, 'The organization\'s or a repository\'s local rules.'))),
 });
 
 // Claude Code replaces a SessionStart context above 10,000 characters with a preview (https://code.claude.com/docs/en/hooks), so the

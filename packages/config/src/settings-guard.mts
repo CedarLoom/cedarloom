@@ -5,7 +5,7 @@ import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { readJson, userFile } from './files.mts';
 import { labelRisk } from './flow.mts';
 import { REPO_KEYS } from './setting-keys.mts';
-import { addedUp, bool, type Effect, entries, type Env, fields, inCode, isObject, lastOf, type Layer, type Layers, pattern, Refused, ruled, type Schema, unknownKeys } from './values.mts';
+import { addedUp, bool, type Effect, entries, type Env, fields, inCode, isObject, lastOf, type Layer, type Layers, named, pattern, Refused, ruled, type Schema, unknownKeys } from './values.mts';
 
 // The label of each role by default (docs/watcher/config.md#labels): ready marks an issue a build worker may start, session an item a
 // worker holds, needsHuman one that waits for the owner, decision an issue whose question waits for the owner's answer, triage one
@@ -122,16 +122,27 @@ export function resolveGuard({ found, owners }: Layers): GuardSettings {
   return { features, mode: lastOf(found, ['mode'], 'here'), dispatchWorkflows: addedUp(found, ['dispatchWorkflows']), labels };
 }
 
+const FEATURE_TITLES: Record<keyof Features, string> = {
+  rules: 'Working rules in sessions', guard: 'Command guard', away: 'Skill for working away', scores: 'Score each task', judge: 'Grade finished jobs',
+  bench: 'Model benchmarks', kaizen: 'Kaizen improvements', cswap: 'Switch Claude accounts', ponytail: 'Write less code',
+};
+const LABEL_TITLES: Record<LabelRole, string> = {
+  ready: 'Ready for an agent', session: 'A worker holds it', needsHuman: 'Waiting for you', decision: 'Question for you', triage: 'Needs sorting',
+  shape: 'Needs shaping', refine: 'Text may be rewritten', plan: 'Plan without starting', planAccepted: 'Plan you accepted', deferred: 'Parked for later',
+  followUp: 'Found during other work', removalOk: 'Removal allowed', fromBacklog: 'Planned from backlog', fromMaintain: 'Planned from maintenance',
+  fromImprove: 'Planned from Kaizen', uncapped: 'No usage caps', model: 'Model override prefix', effort: 'Effort override prefix',
+  vendor: 'Vendor override prefix', risk: 'Risk level prefix',
+};
 export const guardForms = (d: GuardSettings): Record<string, Schema> => ({
-  features: inCode('the layer that sets a feature decides, and features.improve is named and ignored', fields(Object.fromEntries(Object.entries(FEATURES).map(([name, f]) => [name, {
+  features: named('Hooks and features', inCode('the layer that sets a feature decides, and features.improve is named and ignored', fields(Object.fromEntries(Object.entries(FEATURES).map(([name, f]) => [name, named(FEATURE_TITLES[name as keyof Features], {
     ...bool(`The ${name} feature.`, f.default),
     'x-scopes': ['user', ...('userOnly' in f ? [] : ['owner', 'local', ...(f.model ? [] : ['project'])])],
     ...(f.model || 'userOnly' in f ? {} : { 'x-on-only': true }),
     ...(GUARD_EFFECTS[`features.${name}`] ? { 'x-effect': GUARD_EFFECTS[`features.${name}`] } : {}),
-  }])), 'The hooks and features, each on or off.')),
-  mode: { enum: [...MODES], default: d.mode, description: 'How a session starts: here (you answer its questions) or away.' },
-  labels: fields(Object.fromEntries(LABEL_ROLES.map((r) => [r, ruled(LABEL_RULE, { ...pattern(LABEL, `The name of the ${r} label.`), default: d.labels[r] })])), 'The name of each label role, each unique, case aside; the user and local configs set them.'),
-  dispatchWorkflows: ruled('must be a list of workflow file names as snapshots.yml, without a folder', { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the guard lets a session dispatch; they add up over the layers.' }),
+  })])), 'The hooks and features, each on or off.'))),
+  mode: named('How sessions start', { enum: [...MODES], default: d.mode, description: 'How a session starts: here (you answer its questions) or away.' }),
+  labels: named('Issue label names', fields(Object.fromEntries(LABEL_ROLES.map((r) => [r, named(LABEL_TITLES[r], ruled(LABEL_RULE, { ...pattern(LABEL, `The name of the ${r} label.`), default: d.labels[r] }))])), 'The name of each label role, each unique, case aside; the user and local configs set them.')),
+  dispatchWorkflows: named('Workflows sessions may start', ruled('must be a list of workflow file names as snapshots.yml, without a folder', { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the guard lets a session dispatch; they add up over the layers.' })),
 });
 
 // The owner's labels by role, folded (packages/shared/src/fold.mts): each name the defaults, the user config or any of its owners and repos sections give the
