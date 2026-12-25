@@ -16,7 +16,7 @@ import { text } from './message.ts';
 import { useVisit } from './use-visit.ts';
 import type { GuardsSearch } from './view-search.ts';
 
-const COLUMNS = ['rule', 'action', 'layer', 'state'] as const;
+const COLUMNS = ['rule', 'action', 'layer', 'refused_7', 'state'] as const;
 
 // The providers' own names, the same in every language; one this app does not know shows its id.
 const PROVIDERS = new Map([
@@ -136,12 +136,14 @@ const Rules = ({ rules, search }: { rules: readonly Rule[]; search: GuardsSearch
     <Listing
       cards
       columns={COLUMNS}
+      numbers={['refused_7']}
       empty={text('ui.guards.none')}
       rows={rules.map((rule) => [
         rule.id,
         <RuleCell key="rule" rule={rule} search={search} />,
         text('ui.guards.action', { action: rule.action }),
         text('ui.guards.layer', { layer: rule.layer }),
+        rule.refusals && String(rule.refusals.count),
         <StatusBadge key="state" kind="guard" status={rule.state}>
           {text('ui.guards.state', { state: rule.state })}
         </StatusBadge>,
@@ -175,6 +177,9 @@ export const GuardRules = ({ client, search }: { client: Api; search: GuardsSear
             <section className="guards-list" aria-label={text('ui.guards.rules')}>
               <LeftOut warnings={guard.warnings} />
               <LockLine guard={guard} />
+              {guard.refusals.problem !== null && (
+                <Text size="sm">{text('ui.guards.uncounted', { problem: guard.refusals.problem })}</Text>
+              )}
               {/* Another history entry starts from its address, not from what was typed. */}
               <Filters key={visit} rules={guard.rules} search={search} show={show} />
               {/* No status role, which marks a view that still loads. */}
