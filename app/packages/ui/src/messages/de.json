@@ -2343,16 +2343,7 @@
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Ablehnen"], "ask": ["Fragen"], "allow": ["Erlauben"], "other": [["action"]] }]
     ],
-    "ui.guards.fixed": [
-      [
-        "state",
-        "select",
-        {
-          "locked": ["Diese Regel ist gesperrt: Keine Einstellung kann sie ändern."],
-          "other": ["Keine Einstellung ändert diese Regel."]
-        }
-      ]
-    ],
+    "ui.guards.fixed": ["Diese Regel ist gesperrt: Keine Einstellung kann sie ändern."],
     "ui.guards.general": ["Allgemein"],
     "ui.guards.layer": [
       [
@@ -2369,7 +2360,7 @@
       ]
     ],
     "ui.guards.left-out": [
-      "Der Guard konnte Ihre Konfiguration nicht ganz lesen. Bis das behoben ist, fragt jede Aktion."
+      "Der Guard konnte Ihre Konfiguration nicht ganz lesen. Bis das behoben ist, fragt jede Aktion, und jede Regel ist an."
     ],
     "ui.guards.lock": [
       ["agent"],
@@ -2412,6 +2403,12 @@
     "ui.guards.pick": ["Wählen Sie eine Regel in der Liste, um sie hier zu sehen."],
     "ui.guards.providers": ["Anbieter"],
     "ui.guards.row": [["key"], " entscheidet, was der Guard hier tut. Dieser Befehl setzt es auf ", ["answer"], ":"],
+    "ui.guards.rule-switch": [
+      ["key"],
+      " schaltet diese Regel an oder aus. Eine Organisation, ein Projekt oder eine Sperre kann sie eingeschaltet halten. Dieser Befehl setzt es auf ",
+      ["answer"],
+      ":"
+    ],
     "ui.guards.rules": ["Regeln"],
     "ui.guards.shown": [
       ["all", "plural", { "one": [["shown"], " von ", "#", " Regel"], "other": [["shown"], " von ", "#", " Regeln"] }]
