@@ -1,10 +1,16 @@
-import { existsSync, type FSWatcher, readFileSync, statSync, watch } from 'node:fs';
+import { existsSync, type FSWatcher, readFileSync, type Stats, statSync, unwatchFile, watch, watchFile } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 
-/** A change in the watcher's state folder: a run's folder, the local proposals, or the data its polls store. */
+/**
+ * A change in the watcher's state folder, of a run's folder, the local proposals or the data its polls store, or of a file
+ * that holds settings: a config file, or host.json in that folder.
+ */
 export type WatcherEvent =
-  { type: 'run.changed'; runId: string } | { type: 'proposals.changed' } | { type: 'store.changed' };
+  | { type: 'run.changed'; runId: string }
+  | { type: 'proposals.changed' }
+  | { type: 'store.changed' }
+  | { type: 'settings.changed' };
 
 // The watcher's own state, written last as a poll ends and as the watcher stops.
 const WATCHER = 'watcher.json';
@@ -41,18 +47,25 @@ const UNWATCHED_MS = 60_000;
 // How long changes gather before they go out, so one write that fires several file events sends one event per run.
 const GATHER_MS = 100;
 
+// The event of each file at the top of the watcher's state folder.
+const FILE_EVENTS = new Map<string, WatcherEvent>([
+  ['proposals.jsonl', { type: 'proposals.changed' }],
+  [WATCHER, { type: 'store.changed' }],
+  [CHANGES, { type: 'store.changed' }],
+  ['host.json', { type: 'settings.changed' }],
+]);
+
 // The event of a path below the watcher's state folder, in either separator: runs/<runId>/... is that run's.
 const eventOf = (name: string): WatcherEvent | null => {
-  const [top, runId] = name.split(/[\\/]/);
-  if (top === 'proposals.jsonl' && runId === undefined) return { type: 'proposals.changed' };
-  if ((top === WATCHER || top === CHANGES) && runId === undefined) return { type: 'store.changed' };
-  return top === 'runs' && runId !== undefined && runId !== '' ? { type: 'run.changed', runId } : null;
+  const [top = '', runId] = name.split(/[\\/]/);
+  if (runId === undefined) return FILE_EVENTS.get(top) ?? null;
+  return top === 'runs' && runId !== '' ? { type: 'run.changed', runId } : null;
 };
 
 /**
  * Watches the watcher's state folder and every folder below it, not single files, so a file replaced by a rename and a
  * new run's folder are seen too: a change below runs/<runId> sends `run.changed` for that run, one of proposals.jsonl
- * `proposals.changed`, a poll or a command's write to GitHub `store.changed`, each at most once per GATHER_MS. While no poll is
+ * `proposals.changed`, a poll or a command's write to GitHub `store.changed`, one of host.json `settings.changed`, each at most once per GATHER_MS. While no poll is
  * young enough, `store.changed` goes out every UNWATCHED_MS, as the commands read GitHub then. A watch that fails afterwards calls
  * `failed`. Returns the function that stops the watch, or null for a missing folder.
  */
@@ -90,5 +103,55 @@ export const watchWatcher = (
     clearInterval(unwatched);
     clearTimeout(timer);
     watcher.close();
+  };
+};
+
+// How often a config file is looked at.
+const CONFIG_MS = 1000;
+
+// Calls `changed` once one of `files` holds something else or appears, also by a rename; one that is gone is not told of,
+// so a page keeps what it showed. A file is looked at, not watched, as it and its folder may be missing or linked.
+const watchFiles = (files: readonly string[], changed: () => void, every: number): (() => void) => {
+  const listener = ({ nlink }: Stats): void => {
+    if (nlink > 0) changed();
+  };
+  for (const file of files) watchFile(file, { interval: every }, listener);
+  return () => {
+    for (const file of files) unwatchFile(file, listener);
+  };
+};
+
+/**
+ * Watches the user config and the cedarloom.json of each clone `clones` names, and calls `changed` once one changed. The
+ * user config names the clones, so they are asked for again after its change. Returns the function that stops the watch.
+ */
+export const watchConfigs = (
+  { userConfig, clones }: { userConfig: string; clones: () => Promise<readonly string[]> },
+  changed: () => void,
+  failed: (error: unknown) => void,
+  every = CONFIG_MS,
+): (() => void) => {
+  let stopProjects: (() => void) | undefined;
+  let stopped = false;
+  const follow = (): void =>
+    void clones().then((roots) => {
+      if (stopped) return;
+      stopProjects?.();
+      const files = roots.map((root) => join(root, 'cedarloom.json'));
+      stopProjects = watchFiles(files, changed, every);
+    }, failed);
+  const stopUser = watchFiles(
+    [userConfig],
+    () => {
+      changed();
+      follow();
+    },
+    every,
+  );
+  follow();
+  return () => {
+    stopped = true;
+    stopUser();
+    stopProjects?.();
   };
 };
