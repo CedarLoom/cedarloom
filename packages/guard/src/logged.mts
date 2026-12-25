@@ -18,7 +18,7 @@ export type Met = Pick<RuleHolds, 'answer' | 'layer'> & { rule: RuleId; calls: s
 // takes a token keeps its shape alone too.
 export function actions(calls: string[][], command: string, source: { tool: string; paths: string[] }, refused: boolean, met: Met[]): ActionEntry[] {
   // A question stands before a rule that lets the same call pass.
-  const asks = met.filter(({ answer }) => answer === 'ask'), ranked = [...asks, ...met.filter((m) => !asks.includes(m))];
+  const asks = met.filter(({ answer }) => answer === 'ask'), ranked = [...asks, ...met.filter((m) => !asks.includes(m))].map((m) => ({ ...m, texts: new Set(m.calls.map(logged)) }));
   const as = ({ rule, answer, layer }: Met) => ({ rule, answer, layer });
   const seen = new Set<string>();
   const entries: ActionEntry[] = [];
@@ -29,7 +29,7 @@ export function actions(calls: string[][], command: string, source: { tool: stri
     const judge = () => JUDGES[program(words[0] ?? '')]?.(words.slice(1), command, false) ?? null;
     const judged = everyHeld(judge), found = actionOf(words, judged);
     if (!found) continue;
-    const own = refused ? met[0] : ranked.find((m) => m.calls.some((c) => logged(c) === text) || onlyHeld(m.rule, judge) === m.rule) ?? asks[0];
+    const own = refused ? met[0] : ranked.find((m) => m.texts.has(text) || onlyHeld(m.rule, judge) === m.rule) ?? asks[0];
     entries.push({ ...found, refused, ...(own && as(own)), command: text, ...(judged?.endsWith('-token') && { kind: callKind(words), command: callShape(words) }) });
   }
   for (const m of met) {

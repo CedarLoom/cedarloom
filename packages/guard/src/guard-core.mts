@@ -88,7 +88,10 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
     }
     const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
     const folder = resolve(typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.', ...[input?.tool_input?.workdir, input?.tool_input?.cwd].filter((f) => typeof f === 'string'));
-    decision.origin = () => { try { return 'warning' in loaded ? undefined : loaded.config.originRepo(folder); } catch { return undefined; } };
+    // Read once, a failure too, as each call of a command may ask for it and each reading runs git.
+    let origin: { repo: string | undefined } | undefined;
+    const originRepo = () => { try { return 'warning' in loaded ? undefined : loaded.config.originRepo(folder); } catch { return undefined; } };
+    decision.origin = () => (origin ??= { repo: originRepo() }).repo;
     const allow = (action: Guarded, thing?: string | null) => !('warning' in loaded) && loaded.settings.passes(action, thing);
     // A config it could not load names no owner's label: every label a call names counts as one.
     ownerLabels('warning' in loaded ? null : loaded.settings.owners);
