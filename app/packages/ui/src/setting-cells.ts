@@ -35,9 +35,16 @@ export type RowChange = 'added' | 'removed';
 /** An input's name in its row. */
 export const cellKey = ({ path }: Cell): string => path.join('.');
 
-// Whether a field takes inputs. An optional object with fields it requires does not, as they are needed only once it is there.
+// Whether a field takes one input: null, "" or an object among its choices does not, as an input holds those for nothing or no value.
+const takesInput = (node: SchemaNode): boolean =>
+  draftKind(node) !== 'json' && (node.enum ?? []).every((one) => one !== '' && typeof one !== 'object');
+
+// Whether a field takes inputs. An optional object with fields it requires does not, as they are needed only once it is there, nor does
+// one that may be null, as its fields would make it an object.
 const takesInputs = (node: SchemaNode, required: boolean): boolean =>
-  node.properties === undefined ? draftKind(node) !== 'json' : required || node.required === undefined;
+  node.properties === undefined
+    ? takesInput(node)
+    : node.type === 'object' && (required || node.required === undefined);
 
 // The inputs of an object's fields, those of an object in it included; null where one takes none.
 const cellsOf = (node: SchemaNode, path: readonly string[] = []): Cell[] | null => {
