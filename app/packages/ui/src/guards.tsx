@@ -13,6 +13,7 @@ import { GuardTestBox } from './guard-test-box.tsx';
 import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
+import { useVisit } from './use-visit.ts';
 import type { GuardsSearch } from './view-search.ts';
 
 const COLUMNS = ['switch', 'rule', 'action', 'layer', 'state'] as const;
@@ -151,6 +152,7 @@ const Rules = ({ rules, search }: { rules: readonly Rule[]; search: GuardsSearch
 export const GuardRules = ({ client, search }: { client: Api; search: GuardsSearch }): ReactNode => {
   const { key, query } = useConfigClone('guard');
   const navigate = useNavigate();
+  const visit = useVisit();
   const show = (change: GuardsSearch): void =>
     void navigate({
       to: '/settings',
@@ -167,7 +169,8 @@ export const GuardRules = ({ client, search }: { client: Api; search: GuardsSear
             <GuardTestBox client={client} search={search} />
             <section className="guards-list" aria-label={text('ui.guards.rules')}>
               <LockLine guard={guard} />
-              <Filters rules={guard.rules} search={search} show={show} />
+              {/* Another history entry starts from its address, not from what was typed. */}
+              <Filters key={visit} rules={guard.rules} search={search} show={show} />
               {/* No status role, which marks a view that still loads. */}
               <Text aria-live="polite" size="sm" c="dimmed">
                 {text('ui.guards.shown', { shown: shown.length, all: guard.rules.length })}

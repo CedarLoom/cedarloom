@@ -34,9 +34,9 @@ it('passes the tested text on as one argument, unchanged, and a refused request 
   expect(await ask({ kind: 'command', text: 'a'.repeat(10_001) }, signedIn)).toBe(400);
   expect(calls).toEqual([]);
   expect(await ask({ kind: 'command', text }, signedIn)).toBe(200);
-  expect(await ask({ kind: 'path', text: '-x' }, signedIn)).toBe(200);
+  expect(await ask({ kind: 'path', text: '--notes.txt' }, signedIn)).toBe(200);
   expect(calls).toEqual([
     ['guard', 'test', '--json', '--', text],
-    ['guard', 'test', '--json', '--path', '-x'],
+    ['guard', 'test', '--json', '--path', './--notes.txt'],
   ]);
 });

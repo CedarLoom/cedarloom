@@ -24,7 +24,7 @@
   overflow-wrap: anywhere;
 }
 
-.guards-result[data-old] {
+.guards-answer[data-old] {
   opacity: 0.6;
 }
 

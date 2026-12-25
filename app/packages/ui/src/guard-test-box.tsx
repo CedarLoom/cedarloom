@@ -101,16 +101,12 @@ export const GuardTestBox = ({ client, search }: { client: Api; search: GuardsSe
         value={typed.text}
         onChange={({ currentTarget: { value } }) => setTyped({ ...typed, text: value })}
       />
-      <FeedbackLine feedback={feedbackOf(typed, failureOf(answered), answer)} />
-      <section
-        className="guards-result"
-        tabIndex={0}
-        aria-label={text('ui.guards.test.result')}
-        aria-busy={old}
-        data-old={old || undefined}
-      >
-        {answer !== null && <Result answer={answer} search={search} />}
-      </section>
+      <div className="guards-answer" data-old={(old && !isBlank(typed)) || undefined}>
+        <FeedbackLine feedback={feedbackOf(typed, failureOf(answered), answer)} />
+        <section className="guards-result" tabIndex={0} aria-label={text('ui.guards.test.result')} aria-busy={old}>
+          {answer !== null && <Result answer={answer} search={search} />}
+        </section>
+      </div>
     </section>
   );
 };

@@ -2392,7 +2392,9 @@
         "select",
         {
           "locked": ["gesperrt."],
-          "outdated": ["gesperrt, mit anderem Guard-Code als das installierte Plugin."],
+          "outdated": [
+            "gesperrt, mit anderem Guard-Code als das installierte Plugin, daher kann er anders antworten als der Test hier."
+          ],
           "open": ["gesperrt, aber die Sperre lässt Ihre Benutzerkonfiguration den Guard ausschalten."],
           "faulty": ["die Sperre ist defekt."],
           "other": ["nicht gesperrt."]

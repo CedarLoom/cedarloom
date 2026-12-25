@@ -8,5 +8,8 @@ export const guardList = (exec: Exec): Promise<Opened<GuardList>> =>
   whole(exec, 'cedarloom', ['guard', 'list', '--json'], GuardList);
 
 /** What the guard answers for a command or a write of a path, which it does not run, via `cedarloom guard test --json`. */
-export const guardTest = (exec: Exec, { kind, text }: GuardTest): Promise<Opened<GuardAnswer>> =>
-  whole(exec, 'cedarloom', ['guard', 'test', '--json', kind === 'path' ? '--path' : '--', text], GuardAnswer);
+export const guardTest = (exec: Exec, { kind, text }: GuardTest): Promise<Opened<GuardAnswer>> => {
+  // The command reads a value that starts with -- as a missing one; ./ names the same file.
+  const tested = kind === 'path' ? ['--path', text.startsWith('-') ? `./${text}` : text] : ['--', text];
+  return whole(exec, 'cedarloom', ['guard', 'test', '--json', ...tested], GuardAnswer);
+};

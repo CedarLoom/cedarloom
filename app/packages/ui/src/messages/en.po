@@ -4649,7 +4649,7 @@ msgstr "{on, select, true {The guard is on.} other {The guard is off.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.lock"
-msgstr "{agent}: {state, select, locked {locked.} outdated {locked, with other guard code than the installed plugin.} open {locked, but the lock lets your user config switch the guard off.} faulty {the lock is broken.} other {not locked.}}"
+msgstr "{agent}: {state, select, locked {locked.} outdated {locked, with other guard code than the installed plugin, so it may answer otherwise than the test here.} open {locked, but the lock lets your user config switch the guard off.} faulty {the lock is broken.} other {not locked.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.lock-how"

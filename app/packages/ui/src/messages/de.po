@@ -4649,7 +4649,7 @@ msgstr "{on, select, true {Der Guard ist an.} other {Der Guard ist aus.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.lock"
-msgstr "{agent}: {state, select, locked {gesperrt.} outdated {gesperrt, mit anderem Guard-Code als das installierte Plugin.} open {gesperrt, aber die Sperre lässt Ihre Benutzerkonfiguration den Guard ausschalten.} faulty {die Sperre ist defekt.} other {nicht gesperrt.}}"
+msgstr "{agent}: {state, select, locked {gesperrt.} outdated {gesperrt, mit anderem Guard-Code als das installierte Plugin, daher kann er anders antworten als der Test hier.} open {gesperrt, aber die Sperre lässt Ihre Benutzerkonfiguration den Guard ausschalten.} faulty {die Sperre ist defekt.} other {nicht gesperrt.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.lock-how"

@@ -2249,7 +2249,9 @@
         "select",
         {
           "locked": ["locked."],
-          "outdated": ["locked, with other guard code than the installed plugin."],
+          "outdated": [
+            "locked, with other guard code than the installed plugin, so it may answer otherwise than the test here."
+          ],
           "open": ["locked, but the lock lets your user config switch the guard off."],
           "faulty": ["the lock is broken."],
           "other": ["not locked."]
