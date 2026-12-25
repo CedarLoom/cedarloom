@@ -879,6 +879,7 @@ export const MESSAGE_IDS = [
   'ui.settings.section-count',
   'ui.settings.set-only',
   'ui.settings.source',
+  'ui.settings.triggers-link',
   'ui.settings.unavailable',
   'ui.show-all',
   'ui.sidebar.link',
@@ -2004,6 +2005,7 @@ export interface MessagePlaceholders {
   'ui.settings.section-count': 'set' | 'total';
   'ui.settings.set-only': never;
   'ui.settings.source': 'layer';
+  'ui.settings.triggers-link': never;
   'ui.settings.unavailable': never;
   'ui.show-all': 'count';
   'ui.sidebar.link': 'link';

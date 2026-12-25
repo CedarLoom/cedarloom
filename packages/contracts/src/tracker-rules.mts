@@ -75,6 +75,8 @@ export function rulePattern(pattern: string): RegExp | null {
 
 // What a host's read leaves unread of a branch it does not have yet: an answer that no longer holds once the branch is there.
 export const NO_BRANCH_YET = 'classic branch protection of a branch the host does not have yet';
+// GitHub's answer to a read of the rules of a private repository on a plan that has none.
+export const PLAN_WITHOUT_RULES = /Upgrade to GitHub .*\(HTTP 403\)/;
 
 // A ruleset ref pattern as a test: ~ALL, ~DEFAULT_BRANCH, else Ruby's File.fnmatch with FNM_PATHNAME on the full ref, as GitHub's
 // ruleset docs say: no wildcard or [set] matches /, **/ at the start of a folder is zero or more folders, any other ** is *.

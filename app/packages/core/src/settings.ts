@@ -213,7 +213,7 @@ export interface SettingField {
   /** Whether the scope sets this secret, whose value the view never gets. */
   hidden: boolean;
   effects: SettingEffect[];
-  /** The value `cedarloom config show` resolves where another setting decides its default; undefined for any other setting. */
+  /** The value that applies where no layer sets it, as `cedarloom config show` prints it; undefined where a layer does or it prints none. */
   resolved: JsonValue | undefined;
 }
 
@@ -227,12 +227,16 @@ export const settingSection = (schema: SchemaNode, name: string, scope: ConfigSc
   return top === undefined ? undefined : topNode(schema, top, scope);
 };
 
+// What applies of a key no layer sets.
+const unsetValue = ({ resolved: decided, sources, inEffect }: SettingsRead, key: string): JsonValue | undefined =>
+  own(decided, key) ?? (sources[key] === 'default' ? own(inEffect, key) : undefined);
+
 /**
  * Each setting a scope may set, in schema order. A map of key patterns is listed by the entries the scope holds, and as one
  * field where it holds none; a map of any other keys, such as actions, always as one field.
  */
 export const settingFields = (read: SettingsRead, scope: ConfigScope): SettingField[] => {
-  const { schema, resolved: resolvedValues } = read;
+  const { schema } = read;
   const hidden = read.hidden[scope];
   const fields: SettingField[] = [];
   const walk = (node: SchemaNode, path: string[], value: JsonValue | undefined, effects: SettingEffect[]): void => {
@@ -245,7 +249,7 @@ export const settingFields = (read: SettingsRead, scope: ConfigScope): SettingFi
         value,
         hidden: hidden.includes(key),
         effects,
-        resolved: own(resolvedValues, key),
+        resolved: unsetValue(read, key),
       });
       return;
     }

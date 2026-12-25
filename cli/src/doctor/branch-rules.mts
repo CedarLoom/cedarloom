@@ -1,6 +1,7 @@
 // The host's rules on the default branch and release tag, the settings and the security alerts of each repository the user config names that the watcher polls: a watch entry, or a section of a watched owner's
 // repository; the rest of watch.owners need discovery, which the watcher does.
 import { ALERT_KINDS } from '@cedarloom/contracts/tracker';
+import { PLAN_WITHOUT_RULES } from '@cedarloom/contracts/tracker-rules';
 import { escaped } from '@cedarloom/shared/child';
 import { modeOf } from '@cedarloom/shared/order';
 import { type Check, type CheckModule, line } from '../doctor.mts';
@@ -39,8 +40,8 @@ export async function hostRules(repos: string[]): Promise<Map<string, Read>> {
     return share.map((repo) => [repo, read.get(repo) ?? { why: out.stderr.trim() || 'no answer' }] as const);
   }))).flat());
 }
-// The line of a private repository on a GitHub plan without branch rules, where why says so: GitHub answers 403 with an upgrade message.
-export const withoutRules = (repo: string, why: string) => (/Upgrade to GitHub .*\(HTTP 403\)/.test(why) ? `${repo}: this GitHub plan has no branch rules for a private repository, so CedarLoom's own checks are the only protection there` : null);
+// The line of a private repository on a GitHub plan without branch rules, where why says so.
+export const withoutRules = (repo: string, why: string) => (PLAN_WITHOUT_RULES.test(why) ? `${repo}: this GitHub plan has no branch rules for a private repository, so CedarLoom's own checks are the only protection there` : null);
 function check(repo: string, resolved: Resolved, sections: string[], config: Resolved | Error, read: Read): Check[] {
   const id = `ruleset:${repo}`;
   if ('why' in read) {

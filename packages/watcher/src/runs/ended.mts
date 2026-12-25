@@ -3,18 +3,19 @@ import { levelAt } from '@cedarloom/config/config';
 import { CHAIN_GO_ON } from '@cedarloom/config/flow';
 import { holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
 import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
-import { MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
+import { listRuns, MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
+import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost, byAgent } from '@cedarloom/shared/thread';
 import { type Handled, issueText } from '../alerts.mts';
 import { addLabel, ALERTS, askOf, comment, dropLabel, edited, labelsOf, log, message, ownRepository, readJson, repoConfig, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
 import { defaulted, headOf, ownerAnswer, ownerIssue, retryOnce, toOwner } from '../ends.mts';
 import { fenced, TOOK } from '../merge/comments.mts';
 import { filedPlan } from '../runs.mts';
-import { labelRunOf, takenIn } from '../select/issue-reads.mts';
+import { labelRunOf } from '../select/issue-reads.mts';
 import { redRunEnded } from '../select/red.mts';
 import { keptAt } from './end.mts';
-import { alertsOf, CANCELLED, endedInLoop, issueHome, redOf, runDrafts } from './facts.mts';
-import { unreadyOf } from './scripts.mts';
+import { alertsOf, CANCELLED, endedInLoop, isFlowRun, issueHome, issuesOf, redOf, runDrafts } from './facts.mts';
+import { staleOf, unreadyOf } from './scripts.mts';
 import { rewrittenNote } from './ticket.mts';
 import { triageNote } from './triage.mts';
 
@@ -97,14 +98,19 @@ export function flowEnded(state: RunState, again = false) {
       return;
     }
     // Each issue of a batch run settles as the run's own: a failed run gives every one of them to the owner. Where its ready check refused
-    // some, only those go to the owner: the others get back the ready label their claim took, and start again alone or in another batch.
-    const unready = unreadyOf(state);
-    for (const n of [issue, ...(state.batch?.issues ?? [])]) {
-      const problems = unready?.get(n);
-      if (unready && !problems) addLabel(home, n, 'issue', ready);
+    // some, or its stale check found the work of some done elsewhere, only those settle so: the others get back the ready label their claim
+    // took, and start again alone or in another batch. A branch on origin holds the work of all, and a next run would go on from it: then
+    // every issue goes to the owner.
+    const unready = unreadyOf(state), stale = staleOf(state), held = again ? takenSince(state) : null;
+    const left = unready ?? (stale !== null && headOf({ repo, branch: state.branch ?? '' }) === null ? stale : null);
+    for (const n of issuesOf(state)) {
+      // Another run took it since the first try: its labels are that one's.
+      if (held?.has(n)) continue;
+      const problems = unready?.get(n), stays = left !== null && !left.has(n);
+      if (stays) addLabel(home, n, 'issue', ready);
       dropLabel(home, n, 'issue', labelsOf(home).session);
-      if (unready && !problems) {
-        log(`${home}#${n}: flow run ${state.runId} ended as another issue of its batch is not ready, so it can start again without it`);
+      if (stays) {
+        log(`${home}#${n}: flow run ${state.runId} ended as another issue of its batch is ${unready ? 'not ready' : 'done elsewhere'}, so it can start again without it`);
         continue;
       }
       if (state.tracker === null) dropLabel(home, n, 'issue', label);
@@ -242,9 +248,11 @@ function redEnded(state: RunState, red: { oid: string }, again: boolean) {
   redRunEnded(state, red);
   if (again) unsettled(state.runId, true);
 }
+// The issues of state's home that another flow run holds, or took since state ended; a trigger's run settles no label (triggerRunEnded).
+const takenSince = (state: RunState) => new Set(listRuns({ only: isFlowRun }).runs.filter((r) => r.runId !== state.runId && r.trigger === null && sameRepo(issueHome(r), issueHome(state)) && (r.status === 'open' || Date.parse(r.startedAt ?? '') >= Date.parse(state.endedAt ?? ''))).flatMap(issuesOf));
 // Settles each flow run end that unsettled.json holds again (flowEnded), before the poll reads any issue, so no read starts the issue
-// meanwhile. One whose run's journal is gone is dropped, and so is one whose issue another flow run holds now, whose labels are that
-// one's. One that cannot be read keeps its entry and holds no other, and so does one whose end is not recorded yet (flowEnding).
+// meanwhile. One whose run's journal is gone is dropped, and so is one whose issues other flow runs all took since, whose labels
+// are theirs. One that cannot be read keeps its entry and holds no other, and so does one whose end is not recorded yet (flowEnding).
 export function settleFlowRuns() {
   for (const runId of Object.keys(readJson<Record<string, string>>(UNSETTLED, {}))) try {
     const { events } = readJournal(runId);
@@ -252,7 +260,7 @@ export function settleFlowRuns() {
     if (state !== null && state.status !== 'ended') continue;
     // A chain's run whose next flow is still to start is followChains' to settle.
     if (state !== null && chainGoesOn(state)) continue;
-    if (state !== null && (state.issue === null || !takenIn(issueHome(state)).has(state.issue))) flowEnded(state, true);
+    if (state !== null && (state.issue === null || state.trigger !== null || !issuesOf(state).every((n) => takenSince(state).has(n)))) flowEnded(state, true);
     else unsettled(runId, true);
   } catch (e) { log(`flow run ${runId}: its end not settled, tried again next poll: ${message(e)}`, 'warn'); }
 }
