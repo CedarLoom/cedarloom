@@ -11,7 +11,7 @@ import { validateSchema } from '@cedarloom/contracts/schema';
 import { MODELS } from '@cedarloom/hosts/claude';
 import type { Agent } from '@cedarloom/hosts/registry';
 import { escaped } from '@cedarloom/shared/child';
-import { EFFORT_ORDER, RISKS, SIZES } from '@cedarloom/shared/ranks';
+import { EFFORT_ORDER, RISKS, SIZES, storedRisks } from '@cedarloom/shared/ranks';
 import { redact } from '@cedarloom/shared/redact';
 import { type Configuration, counts, isObject, labelOf, leavesOf, type Reviewer, type Run, rowsOf, tokensOf, type Variant } from '@cedarloom/watcher/bench-lines';
 import { type Owner, type Part, partOf, scoreOf, stateOf, usdOf } from './measures.mts';
@@ -123,7 +123,9 @@ function textOf(path: string | 0, refuse: (why: string) => Error): string {
 function jsonOf(text: string, refuse: (why: string) => Error): unknown {
   try { return JSON.parse(text); } catch { throw refuse('is no JSON'); }
 }
+// A file from before there were four risk classes names them as a stored record of then does.
 function checked(value: unknown, refuse: (why: string) => Error): BenchFile {
+  if (isObject(value) && Array.isArray(value['tasks'])) value['tasks'].forEach(storedRisks);
   const errors = problems(value);
   if (errors.length) throw refuse(`is no file of this version's cedarloom bench export: ${errors.join('; ')}`);
   return value as BenchFile;
