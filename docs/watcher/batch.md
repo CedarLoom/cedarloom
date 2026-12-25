@@ -20,7 +20,7 @@ An issue starts alone, never in a batch, where it is:
 
 Grouping makes no model call. It takes the startable issues in the [start order](start-order.md) and puts each in the first batch it fits, by the first of these that names it:
 
-1. A group you started by hand (`cedarloom batch start`).
+1. A group you started by hand (`cedarloom batch start`), or the issues of a [plan](../plugins/questions.md#plan-issues) you accepted whose items name a risk class.
 2. A label `cl:batch:<name>`: issues with the same name group (the lowest name alphabetically where an issue has several).
 3. A milestone: issues in the same milestone group.
 4. The area its text names: each file path the issue names, which exists in the default branch, falls in a configured watch area, else in its first two folders; an `area:<name>` or `area/<name>` label counts as an area too. Issues that share an area group.
