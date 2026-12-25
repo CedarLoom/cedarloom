@@ -1,0 +1,12 @@
+/* A row of a setting: its fields side by side as far as they fit, one below the other on a narrow screen, then Remove. */
+.setting-cells {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--cl-space-xs) var(--cl-space-md);
+  align-items: start;
+}
+
+.setting-cells-row {
+  padding: var(--cl-space-xs) 0;
+  border-top: 1px solid var(--cl-line);
+}

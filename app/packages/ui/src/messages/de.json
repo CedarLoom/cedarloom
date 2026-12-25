@@ -3973,6 +3973,16 @@
     "ui.settings.list-add": ["Hinzufügen"],
     "ui.settings.list-item": ["Neuer Eintrag für ", ["key"]],
     "ui.settings.map-key": ["Neuer Schlüssel für ", ["key"]],
+    "ui.settings.map-refused": [
+      [
+        "taken",
+        "select",
+        {
+          "true": [["entry"], " steht schon in ", ["key"], "."],
+          "other": [["entry"], " passt nicht in ", ["key"], ": Die Beschreibung sagt, was hierher gehört."]
+        }
+      ]
+    ],
     "ui.settings.map-remove": [["entry"], " aus ", ["key"], " entfernen"],
     "ui.settings.map-value": ["Wert von ", ["entry"], " in ", ["key"]],
     "ui.settings.model": ["Ruft ein Modell auf"],
@@ -4023,6 +4033,11 @@
       ]
     ],
     "ui.settings.remove": ["Entfernen"],
+    "ui.settings.row": ["Zeile ", ["n"], " von ", ["key"]],
+    "ui.settings.row-add": ["Zeile zu ", ["key"], " hinzufügen"],
+    "ui.settings.row-kind": ["Art"],
+    "ui.settings.row-kinds": [["kind", "select", { "run": ["Befehl"], "ext": ["Erweiterung"], "other": [["kind"]] }]],
+    "ui.settings.row-remove": ["Zeile ", ["n"], " aus ", ["key"], " entfernen"],
     "ui.settings.save": ["Speichern"],
     "ui.settings.saved": [
       [
@@ -4058,6 +4073,7 @@
     ],
     "ui.settings.undo": [["key", "select", { "none": ["Rückgängig"], "other": ["Rückgängig: ", ["key"]] }]],
     "ui.settings.undone": [["key"], " ist wieder wie zuvor."],
+    "ui.settings.unfinished": ["Noch nicht gespeichert: Fülle jede Zeile aus, mindestens die Felder mit *."],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
     "ui.sidebar.link": [
       [

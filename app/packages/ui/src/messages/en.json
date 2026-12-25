@@ -3728,6 +3728,16 @@
     "ui.settings.list-add": ["Add"],
     "ui.settings.list-item": ["New item for ", ["key"]],
     "ui.settings.map-key": ["New key for ", ["key"]],
+    "ui.settings.map-refused": [
+      [
+        "taken",
+        "select",
+        {
+          "true": [["entry"], " is already in ", ["key"], "."],
+          "other": [["entry"], " does not fit ", ["key"], ": its description says what goes here."]
+        }
+      ]
+    ],
     "ui.settings.map-remove": ["Remove ", ["entry"], " from ", ["key"]],
     "ui.settings.map-value": ["Value of ", ["entry"], " in ", ["key"]],
     "ui.settings.model": ["Calls a model"],
@@ -3778,6 +3788,11 @@
       ]
     ],
     "ui.settings.remove": ["Remove"],
+    "ui.settings.row": ["Row ", ["n"], " of ", ["key"]],
+    "ui.settings.row-add": ["Add a row to ", ["key"]],
+    "ui.settings.row-kind": ["Kind"],
+    "ui.settings.row-kinds": [["kind", "select", { "run": ["Command"], "ext": ["Extension"], "other": [["kind"]] }]],
+    "ui.settings.row-remove": ["Remove row ", ["n"], " from ", ["key"]],
     "ui.settings.save": ["Save"],
     "ui.settings.saved": [
       [
@@ -3811,6 +3826,7 @@
     "ui.settings.unavailable": ["The local and project configs belong to a watched repository: pick one with a clone."],
     "ui.settings.undo": [["key", "select", { "none": ["Undo"], "other": ["Undo: ", ["key"]] }]],
     "ui.settings.undone": [["key"], " is as it was before."],
+    "ui.settings.unfinished": ["Not saved yet: fill in each row, at least the fields marked with *."],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.sidebar.link": [
       [

@@ -910,6 +910,7 @@ export const MESSAGE_IDS = [
   'ui.settings.list-add',
   'ui.settings.list-item',
   'ui.settings.map-key',
+  'ui.settings.map-refused',
   'ui.settings.map-remove',
   'ui.settings.map-value',
   'ui.settings.model',
@@ -920,6 +921,11 @@ export const MESSAGE_IDS = [
   'ui.settings.overridden',
   'ui.settings.part-description',
   'ui.settings.remove',
+  'ui.settings.row',
+  'ui.settings.row-add',
+  'ui.settings.row-kind',
+  'ui.settings.row-kinds',
+  'ui.settings.row-remove',
   'ui.settings.save',
   'ui.settings.saved',
   'ui.settings.search',
@@ -931,6 +937,7 @@ export const MESSAGE_IDS = [
   'ui.settings.unavailable',
   'ui.settings.undo',
   'ui.settings.undone',
+  'ui.settings.unfinished',
   'ui.show-all',
   'ui.sidebar.link',
   'ui.skip',
@@ -2075,6 +2082,7 @@ export interface MessagePlaceholders {
   'ui.settings.list-add': never;
   'ui.settings.list-item': 'key';
   'ui.settings.map-key': 'key';
+  'ui.settings.map-refused': 'entry' | 'key' | 'taken';
   'ui.settings.map-remove': 'entry' | 'key';
   'ui.settings.map-value': 'entry' | 'key';
   'ui.settings.model': never;
@@ -2085,6 +2093,11 @@ export interface MessagePlaceholders {
   'ui.settings.overridden': never;
   'ui.settings.part-description': 'part';
   'ui.settings.remove': never;
+  'ui.settings.row': 'key' | 'n';
+  'ui.settings.row-add': 'key';
+  'ui.settings.row-kind': never;
+  'ui.settings.row-kinds': 'kind';
+  'ui.settings.row-remove': 'key' | 'n';
   'ui.settings.save': never;
   'ui.settings.saved': 'key' | 'removed' | 'scope';
   'ui.settings.search': never;
@@ -2096,6 +2109,7 @@ export interface MessagePlaceholders {
   'ui.settings.unavailable': never;
   'ui.settings.undo': 'key';
   'ui.settings.undone': 'key';
+  'ui.settings.unfinished': never;
   'ui.show-all': 'count';
   'ui.sidebar.link': 'link';
   'ui.skip': never;
