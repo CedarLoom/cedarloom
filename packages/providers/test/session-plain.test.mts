@@ -919,6 +919,14 @@ test('plain provider: plugin allowlist: a Claude Code worker loads CedarLoom in 
   }
 });
 
+test('plain provider: the dependency the installed CedarLoom names stays on, whatever this version names', async () => {
+  const installPath = mkdtempSync(join(tmpdir(), 'installed-'));
+  mkdirSync(join(installPath, '.claude-plugin'));
+  writeFileSync(join(installPath, '.claude-plugin', 'plugin.json'), '{"dependencies":[{"name":"cedarloom-skills","marketplace":"elsewhere"}]}');
+  const { enabledPlugins } = await withClaude([{ id: 'cedarloom@cedarloom', installPath }, { id: 'cedarloom-skills@elsewhere' }]).settings();
+  assert.deepEqual(enabledPlugins, { 'cedarloom@cedarloom': true, 'cedarloom-skills@elsewhere': true });
+});
+
 test('plain provider: a start is refused where Claude Code would run the worker without CedarLoom', () => {
   const { env, repo, start } = withClaude([]);
   const cases: [checked: string, why: RegExp][] = [[unmet('cedarloom@cedarloom'), /Dependency "cedarloom-skills@cedarloom" is disabled/], ['[{"id":"cedarloom@cedarloom","enabled":false}]', /cedarloom@cedarloom is off/], ['[{"id":"other@x","enabled":true}]', /cedarloom@cedarloom is not installed/]];
