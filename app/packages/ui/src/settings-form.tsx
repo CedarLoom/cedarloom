@@ -1,8 +1,8 @@
 import {
-  ConfigScope,
   isSecretSetting,
   type JsonValue,
   type SettingField,
+  type SettingScope,
   type SettingsRead,
   settingFields,
   settingSection,
@@ -16,6 +16,7 @@ import { BackLink, valueText } from './back-link.tsx';
 import { CloneContext, cloneQuery, configKey } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
 import { FoldSection } from './fold-section.tsx';
+import { HostSection, UserWins } from './host-settings.tsx';
 import { inTurn } from './in-turn.ts';
 import { Failed, focused, type Received, refusalText } from './load.tsx';
 import { text } from './message.ts';
@@ -135,7 +136,7 @@ export const Ask = ({
   cancel,
 }: {
   field: Pick<SettingField, 'path' | 'effects'>;
-  scope: ConfigScope;
+  scope: SettingScope;
   value: JsonValue;
   send: () => void;
   cancel: () => void;
@@ -177,7 +178,7 @@ export const AskWrite = ({
 export const saveSetting = (
   client: Api,
   queries: QueryClient,
-  { path, scope, value, feature = false }: { path: string[]; scope: ConfigScope; value: JsonValue; feature?: boolean },
+  { path, scope, value, feature = false }: { path: string[]; scope: SettingScope; value: JsonValue; feature?: boolean },
   clone?: string,
 ): Promise<string | null> =>
   inTurn('settings', async () => {
@@ -237,7 +238,7 @@ export const Outcome = ({
     'saving' | 'last' | 'undo' | 'moved' | 'cancelled' | 'undoCancelled'
   >;
   field: Pick<SettingField, 'path'>;
-  scope: ConfigScope;
+  scope: SettingScope;
 }): ReactNode => {
   const { error, sending } = saving;
   if (sending) return null;
@@ -587,25 +588,24 @@ interface SettingProps {
   client: Api;
   read: SettingsRead;
   field: SettingField;
+  scope: 'user' | 'host';
 }
 
-// A setting of the user config: its typed control, what the config holds, who sets it for themselves and the link back to the default; security/merging asks first.
-const Setting = ({ client, read, field }: SettingProps): ReactNode => {
+// A setting of the user config or of host.json: its typed control, what the file holds, what sets it over that and the link back to the default; security/merging asks first.
+const Setting = ({ client, read, field, scope }: SettingProps): ReactNode => {
   const queries = useQueryClient();
-  const write = (value: JsonValue) => settingWrite(read, 'user', field, value);
+  const write = (value: JsonValue) => settingWrite(read, scope, field, value);
   const { control, ...change } = useSettingEdit(field, field, (value) =>
-    inOrder(settingWrites(read, 'user', field, value), (one) =>
-      saveSetting(client, queries, { ...one, scope: 'user' }),
-    ),
+    inOrder(settingWrites(read, scope, field, value), (one) => saveSetting(client, queries, { ...one, scope })),
   );
   const { asked, saving, start, confirm, cancel } = change;
   return (
     <Stack gap={4} align="stretch" role="group" aria-label={field.path.join('.')}>
       <SavingControl {...control} />
       <Held field={field} />
-      <Overridden settingKey={field.path.join('.')} />
+      {scope === 'user' ? <Overridden settingKey={field.path.join('.')} /> : <UserWins read={read} field={field} />}
       {asked !== null && (
-        <AskWrite field={field} write={write(asked.value)} scope="user" send={confirm} cancel={cancel} />
+        <AskWrite field={field} write={write(asked.value)} scope={scope} send={confirm} cancel={cancel} />
       )}
       {settingActions(field, undefined).showRemove && !holdsEntries(field) && (
         <Group>
@@ -617,7 +617,7 @@ const Setting = ({ client, read, field }: SettingProps): ReactNode => {
           />
         </Group>
       )}
-      {asked === null && <Outcome change={change} field={field} scope="user" />}
+      {asked === null && <Outcome change={change} field={field} scope={scope} />}
     </Stack>
   );
 };
@@ -676,7 +676,9 @@ const Section = ({ client, read, name, fields, forceOpen }: SectionProps): React
       {name === 'models' ? (
         <ModelsLink />
       ) : (
-        rows.map((field) => <Setting key={field.path.join('.')} client={client} read={read} field={field} />)
+        rows.map((field) => (
+          <Setting key={field.path.join('.')} client={client} read={read} field={field} scope="user" />
+        ))
       )}
       {name === 'flow' && <TriggersLink />}
     </FoldSection>
@@ -693,19 +695,24 @@ interface SettingsFormProps {
 /**
  * The All settings tab, every setting of the user config: schema-driven typed inputs (toggle, enum, number, text, list),
  * searchable and collapsible sections and a set-only filter, saving at once with Undo through `cedarloom config set`, with
- * security/merge confirmations. A setting some project or organization sets itself names them.
+ * security/merge confirmations. A setting some project or organization sets itself names them. The limits of this computer,
+ * which host.json holds, come last.
  */
 export const SettingsForm = ({ client, read, field }: SettingsFormProps): ReactNode => {
   const [query, setQuery] = useState(field ?? '');
   const [setOnly, setSetOnly] = useState(false);
   const lastKey = useLastKey();
-  const all = settingFields(read, 'user');
-  const shown = new Set(filterSettingFields(all, { query, setOnly }));
-  // The setting changed last stays with its Undo, also once it is no longer set.
-  const visible = filterSettingFields(all, { query, setOnly: false }).filter(
-    (one) => shown.has(one) || one.path.join('.') === lastKey,
-  );
-  const sections = settingSections(visible);
+  const visible = (scope: SettingScope): SettingField[] => {
+    const all = settingFields(read, scope);
+    const shown = new Set(filterSettingFields(all, { query, setOnly }));
+    // The setting changed last stays with its Undo, also once it is no longer set.
+    return filterSettingFields(all, { query, setOnly: false }).filter(
+      (one) => shown.has(one) || one.path.join('.') === lastKey,
+    );
+  };
+  const sections = settingSections(visible('user'));
+  const host = visible('host');
+  const forceOpen = query.trim() !== '';
   return (
     <Stack gap="md">
       <Text>{text('ui.settings.all')}</Text>
@@ -718,12 +725,14 @@ export const SettingsForm = ({ client, read, field }: SettingsFormProps): ReactN
           pb={4}
         />
       </Group>
-      {sections.length === 0 ? (
-        <Text c="dimmed">{text('ui.settings.no-matches')}</Text>
-      ) : (
-        sections.map(({ name, fields }) => (
-          <Section key={name} client={client} read={read} name={name} fields={fields} forceOpen={query.trim() !== ''} />
-        ))
+      {sections.length + host.length === 0 && <Text c="dimmed">{text('ui.settings.no-matches')}</Text>}
+      {sections.map(({ name, fields }) => (
+        <Section key={name} client={client} read={read} name={name} fields={fields} forceOpen={forceOpen} />
+      ))}
+      {(host.length > 0 || read.host.error !== null) && (
+        <HostSection read={read} fields={host} forceOpen={forceOpen}>
+          {(limit) => <Setting key={limit.path.join('.')} client={client} read={read} field={limit} scope="host" />}
+        </HostSection>
       )}
     </Stack>
   );

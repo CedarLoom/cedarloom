@@ -18,6 +18,7 @@ import {
   overridesOf,
   SchemaNode,
   type SettingOverrides,
+  type SettingScope,
   type SettingSet,
   type SettingsRead,
   SettingValues,
@@ -60,9 +61,9 @@ export const featureStates = async (exec: Exec): Promise<Opened<FeatureStates>> 
   return { ok: true, value: { ...shown.value, features: Object.fromEntries(features) } };
 };
 
-// Sets a key in a config scope with `cedarloom config set`, which writes only a result its loader accepts, keeps the file
+// Sets a key in a scope with `cedarloom config set`, which writes only a result its loader accepts, keeps the file
 // before as .bak and wakes the watcher; the reason it printed for a refusal, which it exits 1 with.
-export const configSet = async (exec: Exec, scope: ConfigScope, key: string, value: string): Promise<Opened<null>> => {
+export const configSet = async (exec: Exec, scope: SettingScope, key: string, value: string): Promise<Opened<null>> => {
   const args = ['config', 'set', '--scope', scope, key, value];
   const done = await exec('cedarloom', args);
   if (done === null) return { ok: false, refusal: { code: 'command.missing', params: { command: 'cedarloom' } } };
@@ -174,11 +175,23 @@ const valuesInEffect = (schema: SchemaNode, { sources, ...rest }: z.infer<typeof
   );
 };
 
+// What host.json sets, in the form of the file, whose keys are at most one section deep.
+const hostValues = (settings: z.infer<typeof ConfigFiles>['host']['settings']): SettingValues => {
+  const values: SettingValues = {};
+  for (const [key, { value, layer }] of Object.entries(settings)) {
+    if (layer === 'default') continue;
+    const [top = '', name] = key.split('.');
+    const section = values[top];
+    values[top] = name === undefined ? value : { ...(isEntry(section) ? section : {}), [name]: value };
+  }
+  return values;
+};
+
 // The settings as cedarloom has them now, under a schema read before.
 const settingsUnder = async (schema: SchemaNode, exec: Exec, config: ConfigRead): Promise<Opened<SettingsRead>> => {
   const read = await scopeSettings(exec, config);
   if (!read.ok) return read;
-  const { repo, sources, answers } = read.value.shown;
+  const { repo, sources, answers, host } = read.value.shown;
   const { user, owner, local, project } = read.value.scopes;
   const [shownUser, shownOwner, shownLocal, shownProject] = [
     withoutSecrets(user),
@@ -206,6 +219,7 @@ const settingsUnder = async (schema: SchemaNode, exec: Exec, config: ConfigRead)
       resolved: { 'autonomy.actions': answers },
       inEffect: valuesInEffect(schema, read.value.shown),
       repo,
+      host: { file: host.file, values: hostValues(host.settings), error: host.error },
     },
   };
 };
@@ -224,7 +238,8 @@ const schemaRead = async (exec: Exec, kept: KeptSchema): Promise<Opened<SchemaNo
 /**
  * The Settings view's read: cedarloom's config schema, kept in `kept`, and each scope's settings from the files `cedarloom
  * config show` names, read only, with their secrets left out. The user scope is the user config without owners and repos, the owner and local
- * scopes its entries of the owner and of the repository whose folder `exec` runs in, the project scope that folder's cedarloom.json, never through a link.
+ * scopes its entries of the owner and of the repository whose folder `exec` runs in, the project scope that folder's cedarloom.json, never
+ * through a link. What host.json sets is as config show prints it.
  */
 export const settingsRead = async (exec: Exec, config: ConfigRead, kept: KeptSchema): Promise<Opened<SettingsRead>> => {
   const schema = await schemaRead(exec, kept);
@@ -232,7 +247,7 @@ export const settingsRead = async (exec: Exec, config: ConfigRead, kept: KeptSch
 };
 
 /**
- * Sets a setting in a config scope, or removes it with null, through `cedarloom config set` with the value as JSON; the
+ * Sets a setting in a scope, or removes it with null, through `cedarloom config set` with the value as JSON; the
  * settings after it, both under the schema in `kept`, which it reads only where there is none. It refuses a value longer than a
  * setting takes and, by the settings before it, what settingRefusal names.
  */

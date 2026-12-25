@@ -2179,6 +2179,15 @@ const shownFiles = (files: object) =>
     workers: { githubToken: { file: '/home/sam/token' } },
     maxWorkers: 'auto',
     notify: { ntfy: NTFY },
+    host: {
+      file: '/state/host.json',
+      settings: {
+        maxWorkers: { value: 4, layer: 'host' },
+        'cpu.holdPct': { value: 85, layer: 'default' },
+        'cpu.hardPct': { value: 95, layer: 'host' },
+      },
+      error: null,
+    },
   });
 const NTFY = 'https://ntfy.example/secret-topic';
 const configs = {
@@ -2216,6 +2225,23 @@ describe('config routes', () => {
       { code: 'config.scope', params: { key: 'merge', scope: 'project', reason: 'no_repo', layer: null } },
     ]);
     expect(commands(ran)).toEqual(['config schema', 'config show']);
+  });
+});
+
+describe('the limits of this computer', () => {
+  it('reads what host.json sets, and writes a limit of this computer in the scope host, without a clone', async () => {
+    const line = 'cedarloom config set --scope host cpu.holdPct 90';
+    const { send, ran } = await served({ ...settingsAnswers(), [line]: 'written\n' }, configs);
+    const [status, body] = await send('POST', '/api/settings', { path: ['cpu', 'holdPct'], scope: 'host', value: 90 });
+    expect([status, body.host]).toEqual([
+      200,
+      { file: '/state/host.json', values: { maxWorkers: 4, cpu: { hardPct: 95 } }, error: null },
+    ]);
+    expect(commands(ran)).toEqual(['config schema', 'config show', 'config set', 'config show']);
+    expect(await send('POST', '/api/settings', { path: ['merge'], scope: 'host', value: true })).toEqual([
+      409,
+      { code: 'setting.unknown', params: { key: 'merge' } },
+    ]);
   });
 });
 

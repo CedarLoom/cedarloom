@@ -1,7 +1,7 @@
 import { ANSWERS } from '@cedarloom/shared/ranks';
 import { z } from 'zod';
 import { JsonValue } from './canonical-json.ts';
-import { ConfigLayer, ConfigScope, SettingEffect } from './config.ts';
+import { ConfigLayer, type ConfigScope, SettingEffect, SettingScope } from './config.ts';
 import type { Refusal } from './finding.ts';
 
 /** A node of `cedarloom config schema --json` (JSON Schema 2020-12): the keywords the Settings view reads. */
@@ -24,9 +24,11 @@ export interface SchemaNode {
   anyOf?: SchemaNode[] | undefined;
   $ref?: string | undefined;
   $defs?: Record<string, SchemaNode> | undefined;
-  'x-scopes'?: ConfigScope[] | undefined;
+  'x-scopes'?: SettingScope[] | undefined;
   'x-effect'?: SettingEffect[] | undefined;
   'x-project'?: SchemaNode | undefined;
+  /** The form of host.json, whose keys the scope `host` writes. */
+  'x-host'?: SchemaNode | undefined;
   'x-on-only'?: boolean | undefined;
   minimum?: number | undefined;
   maximum?: number | undefined;
@@ -73,9 +75,12 @@ export const SchemaNode: z.ZodType<SchemaNode> = z.object({
   get $defs() {
     return z.record(z.string(), SchemaNode).optional();
   },
-  'x-scopes': z.array(ConfigScope).optional(),
+  'x-scopes': z.array(SettingScope).optional(),
   'x-effect': z.array(SettingEffect).optional(),
   get 'x-project'() {
+    return SchemaNode.optional();
+  },
+  get 'x-host'() {
     return SchemaNode.optional();
   },
   'x-on-only': z.boolean().optional(),
@@ -92,13 +97,22 @@ const Answer = z.enum(ANSWERS);
 /**
  * The config files `cedarloom config show --json` names, each only where it exists, the repository of the local scope (null
  * outside one), the layer that decides each key it lists, by cedarloom's rules, and the answers it resolves per action and risk
- * class, which the needsHuman level, levels and actions set; every other key it prints is a value in effect.
+ * class, which the needsHuman level, levels and actions set; `host` is host.json, each key by its dotted path, or why the watcher
+ * refuses the file; every other key it prints is a value in effect.
  */
 export const ConfigFiles = z.looseObject({
   files: z.object({ user: z.string().optional(), project: z.string().optional() }),
   repo: z.string().nullable(),
   sources: z.record(z.string(), ConfigLayer),
   answers: z.record(z.string(), z.record(z.string(), Answer)),
+  host: z.object({
+    file: z.string(),
+    settings: z.record(
+      z.string(),
+      z.object({ value: z.union([z.number(), z.string(), z.boolean()]), layer: z.enum(['host', 'default']) }),
+    ),
+    error: z.string().nullable(),
+  }),
 });
 
 /** A config file's settings, or a repository's entry of the user config; JsonValue first refuses a "__proto__" member. */
@@ -112,8 +126,8 @@ const PerScope = <T extends z.ZodType>(value: T) =>
  * The Settings view's read: the schema, each scope's settings with the secrets left out, the dotted keys of the secrets each
  * sets, the layer `cedarloom config show` names as deciding each key it lists, the value it resolves for each key whose default
  * other settings decide (actions, each action's answers by the needsHuman level, levels and actions), the value in effect of
- * each key it lists in its config's form, and the watched repository whose clone the read ran in, which the local and project
- * scopes write; null without one.
+ * each key it lists in its config's form, the watched repository whose clone the read ran in, which the local and project
+ * scopes write, null without one, and host.json: its path, what it sets, and why the watcher refuses it, else null.
  */
 export const SettingsRead = z.strictObject({
   schema: SchemaNode,
@@ -123,6 +137,7 @@ export const SettingsRead = z.strictObject({
   resolved: z.record(z.string(), z.json()),
   inEffect: z.record(z.string(), z.json()),
   repo: z.string().nullable(),
+  host: z.strictObject({ file: z.string(), values: SettingValues, error: z.string().nullable() }),
 });
 export type SettingsRead = z.infer<typeof SettingsRead>;
 
@@ -143,8 +158,8 @@ const SettingPath = z
 // The most characters a value takes as JSON, far below the length of a command line argument.
 export const VALUE_MAX = 8192;
 
-/** Sets a setting in a config scope, or removes it with null. */
-export const SettingSet = z.strictObject({ path: SettingPath, scope: ConfigScope, value: JsonValue });
+/** Sets a setting in a scope, or removes it with null. */
+export const SettingSet = z.strictObject({ path: SettingPath, scope: SettingScope, value: JsonValue });
 export type SettingSet = z.infer<typeof SettingSet>;
 
 // The watcher reads these as secrets and config show never prints them: the view shows only whether a scope sets them.
@@ -220,7 +235,7 @@ export interface SettingField {
 }
 
 // The top-level key's node a scope reads: the project config's own form where the schema gives one.
-const topNode = (schema: SchemaNode, top: SchemaNode, scope: ConfigScope): SchemaNode =>
+const topNode = (schema: SchemaNode, top: SchemaNode, scope: SettingScope): SchemaNode =>
   resolved(schema, scope === 'project' && top['x-project'] !== undefined ? top['x-project'] : top);
 
 /** The schema node of a top-level key as a scope reads it, with its description; undefined for a key the schema lacks. */
@@ -228,6 +243,13 @@ export const settingSection = (schema: SchemaNode, name: string, scope: ConfigSc
   const top = own(schema.properties, name);
   return top === undefined ? undefined : topNode(schema, top, scope);
 };
+
+// The form of a scope's settings, what the scope holds and the secrets it sets: host.json has a form of its own.
+const scopeOf = (
+  { schema, values, host }: Pick<SettingsRead, 'schema' | 'values' | 'host'>,
+  scope: SettingScope,
+): { schema: SchemaNode; values: SettingValues } =>
+  scope === 'host' ? { schema: schema['x-host'] ?? {}, values: host.values } : { schema, values: values[scope] };
 
 // What applies of a key no layer sets.
 const unsetValue = ({ resolved: decided, sources, inEffect }: SettingsRead, key: string): JsonValue | undefined =>
@@ -242,9 +264,9 @@ const isRowEntry = ({ type, required, anyOf }: SchemaNode): boolean =>
  * Each setting a scope may set, in schema order. A map is one field, and an entry the scope holds with settings of its own,
  * such as a watched repository, is listed by them after it.
  */
-export const settingFields = (read: SettingsRead, scope: ConfigScope): SettingField[] => {
-  const { schema } = read;
-  const hidden = read.hidden[scope];
+export const settingFields = (read: SettingsRead, scope: SettingScope): SettingField[] => {
+  const { schema, values } = scopeOf(read, scope);
+  const hidden = scope === 'host' ? [] : read.hidden[scope];
   const fields: SettingField[] = [];
   const walk = (node: SchemaNode, path: string[], value: JsonValue | undefined, effects: SettingEffect[]): void => {
     if (isField(node)) {
@@ -255,7 +277,8 @@ export const settingFields = (read: SettingsRead, scope: ConfigScope): SettingFi
         value,
         hidden: hidden.includes(key),
         effects,
-        resolved: unsetValue(read, key),
+        // The user config has keys of the same name.
+        resolved: scope === 'host' ? undefined : unsetValue(read, key),
       });
     }
     for (const [key, child] of Object.entries(node.properties ?? {}))
@@ -267,7 +290,7 @@ export const settingFields = (read: SettingsRead, scope: ConfigScope): SettingFi
   };
   for (const [key, top] of Object.entries(schema.properties ?? {})) {
     if (NOT_SETTINGS.has(key) || !(top['x-scopes'] ?? []).includes(scope)) continue;
-    walk(topNode(schema, top, scope), [key], own(read.values[scope], key), top['x-effect'] ?? []);
+    walk(topNode(schema, top, scope), [key], own(values, key), top['x-effect'] ?? []);
   }
   return fields;
 };
@@ -342,19 +365,22 @@ const isWholeEntry = (schema: SchemaNode, node: SchemaNode, path: string[]): boo
     .map((child) => resolved(schema, child))
     .every((child) => isField(child) && patternsOf(child).length === 0);
 
+/** Whether a scope writes the config of a repository, so only where one is picked. */
+export const needsRepo = (scope: SettingScope): boolean => scope !== 'user' && scope !== 'host';
+
 // Why a scope cannot take a top-level key here: the schema does not allow it there, a local or project scope without a
 // repository; else null.
-const scopeReason = (top: SchemaNode, scope: ConfigScope, repo: string | null): string | null => {
+const scopeReason = (top: SchemaNode, scope: SettingScope, repo: string | null): string | null => {
   if (!(top['x-scopes'] ?? []).includes(scope)) return 'schema';
-  if (scope !== 'user' && repo === null) return 'no_repo';
+  if (needsRepo(scope) && repo === null) return 'no_repo';
   return null;
 };
 
 // Refusal for removing a feature override with null via /api/settings, else null.
 const featureNullRefusal = (
-  { schema, repo }: Omit<SettingsRead, 'hidden' | 'sources' | 'resolved' | 'inEffect' | 'values'>,
+  { schema, repo }: Pick<SettingsRead, 'schema' | 'repo'>,
   path: string[],
-  scope: ConfigScope,
+  scope: SettingScope,
   key: string,
 ): Refusal | null => {
   const feature = path.length === 2 ? own(own(schema.properties, 'features')?.properties, path[1] ?? '') : undefined;
@@ -381,9 +407,10 @@ const takes = (schema: SchemaNode, target: Target, path: string[], value: JsonVa
  * or of a map that holds entries; a scope the schema does not allow it in; a local or project scope without a repository.
  */
 export const settingRefusal = (
-  { schema, values, repo }: Omit<SettingsRead, 'hidden' | 'sources' | 'resolved' | 'inEffect'>,
+  { repo, ...read }: Pick<SettingsRead, 'schema' | 'values' | 'host' | 'repo'>,
   { path, scope, value }: Pick<SettingSet, 'path' | 'scope'> & { value?: JsonValue },
 ): Refusal | null => {
+  const { schema, values } = scopeOf(read, scope);
   const key = path.join('.');
   const name = path[0] ?? '';
   if (name === 'features' && value === null) return featureNullRefusal({ schema, repo }, path, scope, key);
@@ -391,7 +418,7 @@ export const settingRefusal = (
   if (top === undefined) return { code: 'setting.unknown', params: { key } };
   const reason = scopeReason(top, scope, repo);
   if (reason !== null) return { code: 'config.scope', params: { key, scope, reason, layer: null } };
-  const target = targetAt(schema, topNode(schema, top, scope), path, values[scope]);
+  const target = targetAt(schema, topNode(schema, top, scope), path, values);
   return target !== null && takes(schema, target, path, value) ? null : { code: 'setting.unknown', params: { key } };
 };
 

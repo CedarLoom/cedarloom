@@ -33,6 +33,7 @@ const read: SettingsRead = {
   resolved: {},
   inEffect: { stacks: false },
   repo: null,
+  host: { file: '/state/host.json', values: {}, error: null },
 };
 const render = (field: string) => renderView('/', () => createElement(SettingsForm, { client, read, field }), []);
 

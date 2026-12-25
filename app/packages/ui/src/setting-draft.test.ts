@@ -73,6 +73,7 @@ const read: SettingsRead = {
   resolved: { 'autonomy.actions': { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
   inEffect: {},
   repo: 'acme/app',
+  host: { file: '/state/host.json', values: {}, error: null },
 };
 
 describe('settings apply: the value a control sends', () => {

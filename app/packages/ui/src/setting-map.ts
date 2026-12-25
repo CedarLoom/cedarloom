@@ -1,9 +1,9 @@
 import {
-  type ConfigScope,
   type JsonValue,
   type SchemaNode,
   type SettingField,
   settingRefusal,
+  type SettingScope,
   type SettingsRead,
 } from '@cedarloom/core';
 import { compiled, draftOf, draftValue, stringDraftValue } from './setting-draft.ts';
@@ -130,7 +130,7 @@ export const holdsEntries = ({ node, value }: Pick<SettingField, 'node' | 'value
  */
 export const settingWrite = (
   read: SettingsRead,
-  scope: ConfigScope,
+  scope: SettingScope,
   { path, node, value: held }: Pick<SettingField, 'path' | 'node' | 'value'>,
   value: JsonValue,
 ): { path: string[]; value: JsonValue } => {
@@ -154,7 +154,7 @@ export const settingWrite = (
  */
 export const settingWrites = (
   read: SettingsRead,
-  scope: ConfigScope,
+  scope: SettingScope,
   field: Pick<SettingField, 'path' | 'node' | 'value'>,
   value: JsonValue,
 ): { path: string[]; value: JsonValue }[] => {

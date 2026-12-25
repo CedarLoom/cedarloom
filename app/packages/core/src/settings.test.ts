@@ -29,6 +29,7 @@ const { values: shownUser, hidden } = withoutSecrets({ ...user, notify: { ntfy: 
 
 const read: SettingsRead = {
   schema,
+  host: { file: '/state/host.json', values: {}, error: null },
   values: { user: shownUser, owner: {}, local: { daysKept: 14 }, project: { merge: true } },
   hidden: { user: hidden, owner: [], local: [], project: [] },
   sources: { merge: 'user', daysKept: 'local' },

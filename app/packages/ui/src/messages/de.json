@@ -4079,7 +4079,7 @@
       " Es werden keine Daten gelöscht."
     ],
     "ui.settings.all": [
-      "Jede Einstellung, die Ihre Benutzerkonfiguration enthalten darf, für jedes Projekt auf diesem Rechner, mit ihrem Wert und ihrem Standard. Eine Änderung wird sofort mit cedarloom config set gespeichert, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; „Rückgängig“ nimmt die letzte Änderung zurück, und „Standard verwenden“ nimmt den Wert wieder heraus. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Was ein einzelnes Projekt oder eine Organisation setzt, steht auf ihrer Seite unter Projekte. Die Beschreibungen stammen von cedarloom, auf Englisch."
+      "Jede Einstellung, die Ihre Benutzerkonfiguration enthalten darf, für jedes Projekt auf diesem Rechner, mit ihrem Wert und ihrem Standard. Eine Änderung wird sofort mit cedarloom config set gespeichert, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; „Rückgängig“ nimmt die letzte Änderung zurück, und „Standard verwenden“ nimmt den Wert wieder heraus. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Was ein einzelnes Projekt oder eine Organisation setzt, steht auf ihrer Seite unter Projekte. Die Grenzen dieses Computers, die der Watcher in host.json hält, sind der letzte Abschnitt. Die Beschreibungen stammen von cedarloom, auf Englisch."
     ],
     "ui.settings.area": [
       [
@@ -4209,6 +4209,13 @@
         }
       ]
     ],
+    "ui.settings.host-refused": [
+      "Der Watcher lehnt diese Datei ab, daher startet kein Worker: ",
+      ["reason"],
+      ". Sie wird nicht überschrieben. Korrigieren Sie ",
+      ["file"],
+      " von Hand, dann erscheinen ihre Einstellungen wieder hier."
+    ],
     "ui.settings.intro": [
       "Schaltet CedarLoom-Features für jedes Projekt auf diesem Rechner ein oder aus. Ein Schalter schreibt mit cedarloom config set in ",
       ["file"],
@@ -4284,11 +4291,26 @@
     "ui.settings.save": ["Speichern"],
     "ui.settings.saved": [
       [
-        "removed",
+        "scope",
         "select",
         {
-          "true": [["key"], " aus der ", ["scope"], "-Konfiguration entfernt."],
-          "other": [["key"], " in der ", ["scope"], "-Konfiguration gespeichert."]
+          "host": [
+            [
+              "removed",
+              "select",
+              { "true": [["key"], " aus host.json entfernt."], "other": [["key"], " in host.json gespeichert."] }
+            ]
+          ],
+          "other": [
+            [
+              "removed",
+              "select",
+              {
+                "true": [["key"], " aus der ", ["scope"], "-Konfiguration entfernt."],
+                "other": [["key"], " in der ", ["scope"], "-Konfiguration gespeichert."]
+              }
+            ]
+          ]
         }
       ]
     ],
@@ -4343,6 +4365,13 @@
     ],
     "ui.settings.undone": [["key"], " ist wieder wie zuvor."],
     "ui.settings.unfinished": ["Noch nicht gespeichert: Fülle jede Zeile aus, mindestens die Felder mit *."],
+    "ui.settings.user-wins": [
+      "Ihre Benutzerkonfiguration setzt ",
+      ["key"],
+      " auf ",
+      ["value"],
+      "; dieser Wert gilt statt des Werts hier."
+    ],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
     "ui.sidebar.link": [
       [
