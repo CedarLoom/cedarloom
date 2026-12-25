@@ -133,6 +133,7 @@ export const waitsForMerge = (line: string, head: string) => line.endsWith(` ris
 // A daily window of the watcher machine's local time, as of mergeHours, HH:MM-HH:MM, from its start to before its end; an end before the
 // start runs across midnight. Start and end differ.
 export const HOURS = /^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$/;
+export const HOURS_RULE = 'must be a window of time as HH:MM-HH:MM, its start and end different';
 export function inHours(window: string, now: Date): boolean {
   const [, h1, m1, h2, m2] = HOURS.exec(window) ?? [];
   const from = Number(h1) * 60 + Number(m1), to = Number(h2) * 60 + Number(m2), at = now.getHours() * 60 + now.getMinutes();

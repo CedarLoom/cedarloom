@@ -169,6 +169,7 @@
           "usage_near": ["Usage near limit"],
           "watcher_restarted": ["Watcher restarts"],
           "choices_made": ["Choices made for you"],
+          "kaizen_waits": ["Waiting for Kaizen"],
           "other": ["Waiting"]
         }
       ]
@@ -273,6 +274,7 @@
           "usage_near": ["Usage"],
           "watcher_restarted": ["Restarted"],
           "choices_made": ["Choices"],
+          "kaizen_waits": ["Kaizen"],
           "other": ["Waiting"]
         }
       ]
@@ -303,6 +305,141 @@
     "ui.attention.restore": ["Restore"],
     "ui.attention.restore-picked": ["Restore selected (", ["count"], ")"],
     "ui.attention.show-resolved": ["Show resolved (", ["count"], ")"],
+    "ui.autonomy.action": ["Action"],
+    "ui.autonomy.actions": ["What each action does"],
+    "ui.autonomy.answer": [["answer", "select", { "ask": ["Ask"], "notify": ["Tell"], "other": ["Do"] }]],
+    "ui.autonomy.answers.about": [
+      "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. ● marks your own answer, which holds at every level. A dashed cell is never read: that action always counts as the risk under its name. CedarLoom merges only where merge is on."
+    ],
+    "ui.autonomy.back": [["action", "select", { "none": ["Use level"], "other": ["Use level: ", ["action"]] }]],
+    "ui.autonomy.cell": [["action"], ", ", ["risk"], ["own", "select", { "true": [", your own answer"], "other": [] }]],
+    "ui.autonomy.cell.hint": [
+      [
+        "preview",
+        "select",
+        {
+          "true": ["Save or cancel the level above to change a cell."],
+          "other": ["A pick asks first, then saves that one cell."]
+        }
+      ]
+    ],
+    "ui.autonomy.cell.said": [
+      [
+        "said",
+        "select",
+        {
+          "asked": [["undo", "select", { "true": ["Take back: "], "other": [] }]],
+          "other": [["undo", "select", { "true": ["Taken back. "], "other": ["Saved. "] }]]
+        }
+      ],
+      [
+        "to",
+        "select",
+        {
+          "cell": [["action"], " at ", ["risk"], ": ", ["answer"], "."],
+          "cellLevel": [["action"], " at ", ["risk"], " follows the level."],
+          "row": [["action"], " has its own answers."],
+          "other": [["action"], " follows the level."]
+        }
+      ],
+      ["said", "select", { "asked": [" It changes what runs and merges without you."], "other": [] }]
+    ],
+    "ui.autonomy.first": [
+      ["answer"],
+      " (change ",
+      ["risk"],
+      " first",
+      ["at", "select", { "entry": [" in ", ["of"]], "other": [] }],
+      ")"
+    ],
+    "ui.autonomy.group": [
+      [
+        "group",
+        "select",
+        { "merges": ["Merges"], "work": ["Work on issues"], "other": ["Issues, releases and settings"] }
+      ]
+    ],
+    "ui.autonomy.level": [
+      [
+        "level",
+        "select",
+        {
+          "none": ["None"],
+          "low": ["Low"],
+          "medium": ["Medium"],
+          "high": ["High"],
+          "full": ["Full"],
+          "other": [["level"]]
+        }
+      ]
+    ],
+    "ui.autonomy.level.about": [
+      [
+        "level",
+        "select",
+        {
+          "none": ["Asks you about everything."],
+          "low": ["Decides low risk, asks from medium up."],
+          "medium": ["Decides up to medium, asks about high and critical."],
+          "high": ["Decides up to high, asks about critical only."],
+          "full": ["Decides everything and tells you after. A few steps always stay yours."],
+          "other": ["Your own level. The table below shows what it decides and what it asks."]
+        }
+      ]
+    ],
+    "ui.autonomy.level.blocked": [
+      "Not with your own answers: ",
+      ["action"],
+      " would be stricter at ",
+      ["lower"],
+      " than at ",
+      ["higher"],
+      [
+        "at",
+        "select",
+        {
+          "entry": [" in ", ["of"], ". Change that row or the answers of ", ["of"], " first."],
+          "other": [". Change that row first."]
+        }
+      ]
+    ],
+    "ui.autonomy.level.hint": ["Pick a level to see its answers below before you save it."],
+    "ui.autonomy.level.label": ["What CedarLoom decides without you"],
+    "ui.autonomy.level.said": [
+      [
+        "said",
+        "select",
+        {
+          "asked": [
+            [
+              "undo",
+              "select",
+              {
+                "true": ["Go back to ", ["level"], "?"],
+                "other": ["The table shows ", ["level"], ", which is not saved yet."]
+              }
+            ],
+            " It changes what runs and merges without you."
+          ],
+          "other": [
+            [
+              "undo",
+              "select",
+              { "true": ["The level is ", ["level"], " again."], "other": ["Saved. The level is ", ["level"], "."] }
+            ]
+          ]
+        }
+      ]
+    ],
+    "ui.autonomy.moved": ["No Undo: this changed elsewhere since."],
+    "ui.autonomy.narrowed": ["Stricter in every repository, as a project or organization sets it so."],
+    "ui.autonomy.read-at": ["Always counts as ", ["risk"]],
+    "ui.autonomy.scope": [
+      ["only", "select", { "all": [], "other": ["Only ", ["allow"], ". "] }],
+      ["never", "select", { "none": [], "other": ["Always asks about ", ["block"], "."] }]
+    ],
+    "ui.autonomy.stale": ["This changed elsewhere meanwhile, so nothing was saved. Pick again."],
+    "ui.autonomy.yours": ["What always stays yours"],
     "ui.bench.absent": ["Not in the chart, as a value is missing: ", ["setups"]],
     "ui.bench.action": [["kind", "select", { "stop": ["Stop"], "again": ["Run again"], "other": ["Score again"] }]],
     "ui.bench.action.ask": [
@@ -2198,6 +2335,10 @@
     "ui.flows.uses.none": ["No chain, trigger or default uses it."],
     "ui.flows.uses.reading": ["Reading what uses it…"],
     "ui.flows.uses.some": ["These use it and start no run of it after the delete:"],
+    "ui.full": ["Decides on its own"],
+    "ui.full.detail": [
+      "CedarLoom asks you nothing. It decides at every stop, and you can review its choices afterwards. Click to change how much it asks you."
+    ],
     "ui.gates.act": [["decision", "select", { "approve": ["Approve"], "other": ["Reject"] }]],
     "ui.gates.ask": [
       [
@@ -2217,8 +2358,32 @@
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Refuse"], "ask": ["Ask"], "allow": ["Allow"], "other": [["action"]] }]
     ],
-    "ui.guards.fixed": ["This rule is locked: no setting can change it."],
+    "ui.guards.fixed": [
+      [
+        "by",
+        "select",
+        {
+          "lock": [
+            "An administrator's lock decides on this machine which rules are off, so you cannot switch them here."
+          ],
+          "config": ["A config file has an error, so every rule is on. Fix it first, then you can switch rules here."],
+          "other": ["This rule protects the guard itself, so nothing can switch it off."]
+        }
+      ]
+    ],
     "ui.guards.general": ["General"],
+    "ui.guards.kept": [
+      [
+        "scope",
+        "select",
+        {
+          "project": ["The project's config"],
+          "local": ["Your config for this project"],
+          "other": ["Your config for this organization"]
+        }
+      ],
+      " keeps this rule on here, whatever the switch says."
+    ],
     "ui.guards.layer": [
       [
         "layer",
@@ -2235,7 +2400,7 @@
       ]
     ],
     "ui.guards.left-out": [
-      "The guard could not read all of your config, so until it is fixed, every action asks and every rule is on."
+      "The guard could not read all of your config, so until it is fixed, every action asks and every rule is on, except one an administrator's lock switches off."
     ],
     "ui.guards.lock": [
       ["agent"],
@@ -2257,6 +2422,17 @@
     "ui.guards.lock-how": ["An administrator can lock the guard on this machine. This command prints the steps:"],
     "ui.guards.logs": ["Noted in the watcher's log: ", ["logs"]],
     "ui.guards.none": ["No rule matches the search and the filters."],
+    "ui.guards.off": ["Switch the rule off"],
+    "ui.guards.off.ask": [
+      "With this rule off, the guard no longer refuses ",
+      ["description"],
+      ". Every session can then do this without you, unless another rule refuses it."
+    ],
+    "ui.guards.off.passes": ["This rule then no longer refuses, for example"],
+    "ui.guards.off.unread": ["The guard then misses commands it cannot read"],
+    "ui.guards.off.unread.why": [
+      "Part of such a command is hidden from the guard. With this rule off it passes, whatever that part does, even what other rules refuse."
+    ],
     "ui.guards.on": [["on", "select", { "true": ["The guard is on."], "other": ["The guard is off."] }]],
     "ui.guards.open": ["Open rule"],
     "ui.guards.part": [
@@ -2275,14 +2451,22 @@
     ],
     "ui.guards.pick": ["Pick a rule in the list to see it here."],
     "ui.guards.providers": ["Provider"],
+    "ui.guards.reset": ["Reset"],
     "ui.guards.row": [["key"], " decides what the guard does here. This command sets it to ", ["answer"], ":"],
-    "ui.guards.rule-switch": [
-      ["key"],
-      " switches this rule on or off. An organization or a project can keep it on. On a machine with a lock, only the lock decides. This command sets it to ",
-      ["answer"],
-      ":"
-    ],
     "ui.guards.rules": ["Rules"],
+    "ui.guards.said": ["Last change"],
+    "ui.guards.saved": [
+      [
+        "on",
+        "select",
+        {
+          "true": ["Saved: on in your config."],
+          "false": ["Saved: off in your config."],
+          "other": ["Reset: your config no longer sets this rule."]
+        }
+      ]
+    ],
+    "ui.guards.saving": ["Saving"],
     "ui.guards.shown": [
       ["all", "plural", { "one": [["shown"], " of ", "#", " rule"], "other": [["shown"], " of ", "#", " rules"] }]
     ],
@@ -2293,7 +2477,7 @@
         { "on": ["On"], "off": ["Off"], "changed": ["Changed"], "locked": ["Locked"], "other": [["state"]] }
       ]
     ],
-    "ui.guards.switch": ["Rule ", ["id"]],
+    "ui.guards.switch": ["Rule is on"],
     "ui.guards.test": ["Test a command or a path"],
     "ui.guards.test.empty": ["Type to see what the guard answers. Nothing of it runs."],
     "ui.guards.test.kind": [["kind", "select", { "command": ["Command"], "other": ["Path"] }]],
@@ -2565,6 +2749,48 @@
       ["tokens"],
       " input tokens; output tokens are not counted."
     ],
+    "ui.kaizen.auto": ["Kaizen may work by itself"],
+    "ui.kaizen.auto-about": [
+      [
+        "on",
+        "select",
+        {
+          "yes": ["The watcher scores tasks and finds causes by itself within these rules, and never files an issue."],
+          "other": ["Off: nothing paid runs without a click, and once a week the Inbox says what waits."]
+        }
+      ]
+    ],
+    "ui.kaizen.auto-action": [
+      [
+        "action",
+        "select",
+        {
+          "score": ["Score finished tasks (needs the judge feature)"],
+          "causes": ["Find causes (needs the kaizen feature)"],
+          "other": [["action"]]
+        }
+      ]
+    ],
+    "ui.kaizen.auto-field": [
+      [
+        "field",
+        "select",
+        {
+          "tokens": ["Tokens in 7 days"],
+          "actions": ["What it does"],
+          "repos": ["Projects"],
+          "all": ["All projects"],
+          "from": ["From"],
+          "until": ["Until"],
+          "other": [["field"]]
+        }
+      ]
+    ],
+    "ui.kaizen.auto-limited": [
+      "Stopped at the limit. It goes on once enough of this is more than 7 days old, or with a higher limit."
+    ],
+    "ui.kaizen.auto-save": [["on", "select", { "yes": ["Save"], "other": ["Switch on"] }]],
+    "ui.kaizen.auto-spent": [["spent"], " of ", ["limit"], " tokens spent by itself in the last 7 days"],
     "ui.kaizen.card": [
       [
         "card",
@@ -3006,10 +3232,6 @@
       ]
     ],
     "ui.nav.open": ["Open the views"],
-    "ui.never": ["Decides on its own"],
-    "ui.never.detail": [
-      "CedarLoom asks you nothing. It decides at every stop, and you can review its choices afterwards. Click to change how much it asks you."
-    ],
     "ui.organization.link": ["Settings for all ", ["owner"], " projects"],
     "ui.overview.health": [
       [
@@ -3895,7 +4117,7 @@
           ],
           "scores": ["Counts failed and repeated tool calls in each task's efficiency score."],
           "judge": [
-            "Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Automatic batches need scoring.auto."
+            "Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Kaizen can do it by itself: switch that on there."
           ],
           "bench": [
             "Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time."
@@ -3916,6 +4138,7 @@
       ]
     ],
     "ui.settings.effect": [["effect", "select", { "security": ["Affects security"], "other": ["Affects merging"] }]],
+    "ui.settings.first-match": ["The first row that matches wins."],
     "ui.settings.held": [
       [
         "held",
@@ -3964,9 +4187,6 @@
         "part",
         "select",
         {
-          "scoring_auto": [
-            "Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it."
-          ],
           "flow_triggers_alerts_enabled": [
             "Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner issue. Off by default; needs alerts on."
           ],
@@ -3998,9 +4218,11 @@
     "ui.settings.remove": ["Remove"],
     "ui.settings.row": ["Row ", ["n"], " of ", ["key"]],
     "ui.settings.row-add": ["Add a row to ", ["key"]],
+    "ui.settings.row-down": ["Move down row ", ["n"], " of ", ["key"]],
     "ui.settings.row-kind": ["Kind"],
     "ui.settings.row-kinds": [["kind", "select", { "run": ["Command"], "ext": ["Extension"], "other": [["kind"]] }]],
     "ui.settings.row-remove": ["Remove row ", ["n"], " from ", ["key"]],
+    "ui.settings.row-up": ["Move up row ", ["n"], " of ", ["key"]],
     "ui.settings.save": ["Save"],
     "ui.settings.saved": [
       [

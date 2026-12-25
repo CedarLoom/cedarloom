@@ -48,11 +48,11 @@ msgid "ui.choices.link"
 msgstr "Comment"
 
 #. js-lingui-explicit-id
-msgid "ui.never"
+msgid "ui.full"
 msgstr "Decides on its own"
 
 #. js-lingui-explicit-id
-msgid "ui.never.detail"
+msgid "ui.full.detail"
 msgstr "CedarLoom asks you nothing. It decides at every stop, and you can review its choices afterwards. Click to change how much it asks you."
 
 #. js-lingui-explicit-id
@@ -1757,11 +1757,11 @@ msgstr "Review choices"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.group"
-msgstr "{kind, select, merge {Ready to merge} pull_needs_owner {Pull requests needing you} owner_issue {Issues needing you} owner_step {Owner steps} check_warned {Check warnings} health {Health warnings} job_capped {Jobs at usage cap} job_set_aside {Set-aside jobs} usage_near {Usage near limit} watcher_restarted {Watcher restarts} choices_made {Choices made for you} other {Waiting}}"
+msgstr "{kind, select, merge {Ready to merge} pull_needs_owner {Pull requests needing you} owner_issue {Issues needing you} owner_step {Owner steps} check_warned {Check warnings} health {Health warnings} job_capped {Jobs at usage cap} job_set_aside {Set-aside jobs} usage_near {Usage near limit} watcher_restarted {Watcher restarts} choices_made {Choices made for you} kaizen_waits {Waiting for Kaizen} other {Waiting}}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.pill"
-msgstr "{pill, select, needs_owner {Needs owner} needs_human {Needs human} merge_ready {Merge ready} release {Release} plan {Plan} owner_step {Owner step} check_warned {Warning} health {Health} job_capped {Usage cap} job_set_aside {Set aside} usage_near {Usage} watcher_restarted {Restarted} choices_made {Choices} other {Waiting}}"
+msgstr "{pill, select, needs_owner {Needs owner} needs_human {Needs human} merge_ready {Merge ready} release {Release} plan {Plan} owner_step {Owner step} check_warned {Warning} health {Health} job_capped {Usage cap} job_set_aside {Set aside} usage_near {Usage} watcher_restarted {Restarted} choices_made {Choices} kaizen_waits {Kaizen} other {Waiting}}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.pick"
@@ -1968,6 +1968,94 @@ msgid "ui.settings.default"
 msgstr "Default: {value, select, true {on} false {off} other {{value}}}."
 
 #. js-lingui-explicit-id
+msgid "ui.autonomy.level.label"
+msgstr "What CedarLoom decides without you"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level"
+msgstr "{level, select, none {None} low {Low} medium {Medium} high {High} full {Full} other {{level}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level.about"
+msgstr "{level, select, none {Asks you about everything.} low {Decides low risk, asks from medium up.} medium {Decides up to medium, asks about high and critical.} high {Decides up to high, asks about critical only.} full {Decides everything and tells you after. A few steps always stay yours.} other {Your own level. The table below shows what it decides and what it asks.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level.hint"
+msgstr "Pick a level to see its answers below before you save it."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level.said"
+msgstr "{said, select, asked {{undo, select, true {Go back to {level}?} other {The table shows {level}, which is not saved yet.}} It changes what runs and merges without you.} other {{undo, select, true {The level is {level} again.} other {Saved. The level is {level}.}}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level.blocked"
+msgstr "Not with your own answers: {action} would be stricter at {lower} than at {higher}{at, select, entry { in {of}. Change that row or the answers of {of} first.} other {. Change that row first.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.yours"
+msgstr "What always stays yours"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.stale"
+msgstr "This changed elsewhere meanwhile, so nothing was saved. Pick again."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.moved"
+msgstr "No Undo: this changed elsewhere since."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.actions"
+msgstr "What each action does"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.answers.about"
+msgstr "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. ● marks your own answer, which holds at every level. A dashed cell is never read: that action always counts as the risk under its name. CedarLoom merges only where merge is on."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.answer"
+msgstr "{answer, select, ask {Ask} notify {Tell} other {Do}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.first"
+msgstr "{answer} (change {risk} first{at, select, entry { in {of}} other {}})"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.action"
+msgstr "Action"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.group"
+msgstr "{group, select, merges {Merges} work {Work on issues} other {Issues, releases and settings}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.cell"
+msgstr "{action}, {risk}{own, select, true {, your own answer} other {}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.cell.hint"
+msgstr "{preview, select, true {Save or cancel the level above to change a cell.} other {A pick asks first, then saves that one cell.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.cell.said"
+msgstr "{said, select, asked {{undo, select, true {Take back: } other {}}} other {{undo, select, true {Taken back. } other {Saved. }}}}{to, select, cell {{action} at {risk}: {answer}.} cellLevel {{action} at {risk} follows the level.} row {{action} has its own answers.} other {{action} follows the level.}}{said, select, asked { It changes what runs and merges without you.} other {}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.back"
+msgstr "{action, select, none {Use level} other {Use level: {action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.read-at"
+msgstr "Always counts as {risk}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.scope"
+msgstr "{only, select, all {} other {Only {allow}. }}{never, select, none {} other {Always asks about {block}.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.narrowed"
+msgstr "Stricter in every repository, as a project or organization sets it so."
+
+#. js-lingui-explicit-id
 msgid "ui.settings.ask.label"
 msgstr "Confirm the change"
 
@@ -2040,6 +2128,18 @@ msgid "ui.settings.row-remove"
 msgstr "Remove row {n} from {key}"
 
 #. js-lingui-explicit-id
+msgid "ui.settings.row-up"
+msgstr "Move up row {n} of {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.row-down"
+msgstr "Move down row {n} of {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.first-match"
+msgstr "The first row that matches wins."
+
+#. js-lingui-explicit-id
 msgid "ui.settings.row-kind"
 msgstr "Kind"
 
@@ -2089,11 +2189,11 @@ msgstr "{area, select, sessions {Sessions and safety} scoring {Scoring} improvem
 
 #. js-lingui-explicit-id
 msgid "ui.settings.description"
-msgstr "{feature, select, rules {Adds CedarLoom's working rules to each session at start and after compaction.} guard {Refuses owner-only gh commands such as releases, admin settings and unmanaged merges.} away {Enables /away and refuses question prompts and plan mode while away.} alerts {Reads Dependabot, code scanning and secret scanning alerts and opens owner issues. Automatic fixes need the trigger alerts.} scores {Counts failed and repeated tool calls in each task's efficiency score.} judge {Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Automatic batches need scoring.auto.} bench {Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time.} kaizen {Ranks recurring mishap causes and files proposal issues for them.} monitor {Runs the usage scan, task tokens and daily mishap detectors.} schedules {Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below.} cswap {Shows the accounts of cswap on the Accounts page, switches between them and runs workers on them. Needs cswap installed and accounts.claude set to cswap/cswap; while that is set and this is off, no Claude worker starts.} ponytail {Adds the ponytail plugin to worker agents and shows its savings. Needs the ponytail package installed.} other {Feature switch in CedarLoom config.}}"
+msgstr "{feature, select, rules {Adds CedarLoom's working rules to each session at start and after compaction.} guard {Refuses owner-only gh commands such as releases, admin settings and unmanaged merges.} away {Enables /away and refuses question prompts and plan mode while away.} alerts {Reads Dependabot, code scanning and secret scanning alerts and opens owner issues. Automatic fixes need the trigger alerts.} scores {Counts failed and repeated tool calls in each task's efficiency score.} judge {Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Kaizen can do it by itself: switch that on there.} bench {Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time.} kaizen {Ranks recurring mishap causes and files proposal issues for them.} monitor {Runs the usage scan, task tokens and daily mishap detectors.} schedules {Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below.} cswap {Shows the accounts of cswap on the Accounts page, switches between them and runs workers on them. Needs cswap installed and accounts.claude set to cswap/cswap; while that is set and this is off, no Claude worker starts.} ponytail {Adds the ponytail plugin to worker agents and shows its savings. Needs the ponytail package installed.} other {Feature switch in CedarLoom config.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.part-description"
-msgstr "{part, select, scoring_auto {Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it.} flow_triggers_alerts_enabled {Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner issue. Off by default; needs alerts on.} flow_triggers_maintain_enabled {Starts a weekly maintain audit (builtin/maintain, Mon 04:00) when the default branch has new merges. Off by default.} flow_triggers_backlog_enabled {Starts a weekly backlog audit (builtin/backlog, Thu 04:00) when the repository has new changes. Off by default.} flow_triggers_maintain_merges_enabled {Starts a maintain audit (builtin/maintain) after 25 merges to the default branch. Off by default.} flow_triggers_backlog_merges_enabled {Starts a backlog audit (builtin/backlog) after 25 merges to the default branch. Off by default.} flow_triggers_triage_enabled {Labels the open tickets that lack a risk or a priority label, every day at 05:00 (builtin/triage). Off by default.} flow_triggers_triage_opened_enabled {Labels a new ticket that lacks a risk or a priority label as it opens (builtin/triage). Off by default.} flow_triggers_analyze_enabled {Runs the weekly analysis of this machine''s mishaps in this repository (builtin/analyze, Sat 04:00), whose drafts the watcher files as issues to plan. Off by default.} other {Lets the watcher start this feature's runs by itself.}}"
+msgstr "{part, select, flow_triggers_alerts_enabled {Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner issue. Off by default; needs alerts on.} flow_triggers_maintain_enabled {Starts a weekly maintain audit (builtin/maintain, Mon 04:00) when the default branch has new merges. Off by default.} flow_triggers_backlog_enabled {Starts a weekly backlog audit (builtin/backlog, Thu 04:00) when the repository has new changes. Off by default.} flow_triggers_maintain_merges_enabled {Starts a maintain audit (builtin/maintain) after 25 merges to the default branch. Off by default.} flow_triggers_backlog_merges_enabled {Starts a backlog audit (builtin/backlog) after 25 merges to the default branch. Off by default.} flow_triggers_triage_enabled {Labels the open tickets that lack a risk or a priority label, every day at 05:00 (builtin/triage). Off by default.} flow_triggers_triage_opened_enabled {Labels a new ticket that lacks a risk or a priority label as it opens (builtin/triage). Off by default.} flow_triggers_analyze_enabled {Runs the weekly analysis of this machine''s mishaps in this repository (builtin/analyze, Sat 04:00), whose drafts the watcher files as issues to plan. Off by default.} other {Lets the watcher start this feature's runs by itself.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.part-on"
@@ -2234,6 +2334,34 @@ msgstr "No project has a failure in this window."
 #. js-lingui-explicit-id
 msgid "ui.kaizen.proposals"
 msgstr "Show the proposals"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.auto"
+msgstr "Kaizen may work by itself"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.auto-about"
+msgstr "{on, select, yes {The watcher scores tasks and finds causes by itself within these rules, and never files an issue.} other {Off: nothing paid runs without a click, and once a week the Inbox says what waits.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.auto-field"
+msgstr "{field, select, tokens {Tokens in 7 days} actions {What it does} repos {Projects} all {All projects} from {From} until {Until} other {{field}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.auto-action"
+msgstr "{action, select, score {Score finished tasks (needs the judge feature)} causes {Find causes (needs the kaizen feature)} other {{action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.auto-save"
+msgstr "{on, select, yes {Save} other {Switch on}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.auto-spent"
+msgstr "{spent} of {limit} tokens spent by itself in the last 7 days"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.auto-limited"
+msgstr "Stopped at the limit. It goes on once enough of this is more than 7 days old, or with a higher limit."
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.result"
@@ -4713,7 +4841,7 @@ msgstr "{agent}: {state, select, locked {locked.} outdated {locked, with other g
 
 #. js-lingui-explicit-id
 msgid "ui.guards.left-out"
-msgstr "The guard could not read all of your config, so until it is fixed, every action asks and every rule is on."
+msgstr "The guard could not read all of your config, so until it is fixed, every action asks and every rule is on, except one an administrator's lock switches off."
 
 #. js-lingui-explicit-id
 msgid "ui.guards.lock-how"
@@ -4733,7 +4861,47 @@ msgstr "{all, plural, one {{shown} of # rule} other {{shown} of # rules}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.switch"
-msgstr "Rule {id}"
+msgstr "Rule is on"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.reset"
+msgstr "Reset"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.off"
+msgstr "Switch the rule off"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.off.ask"
+msgstr "With this rule off, the guard no longer refuses {description}. Every session can then do this without you, unless another rule refuses it."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.off.passes"
+msgstr "This rule then no longer refuses, for example"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.off.unread"
+msgstr "The guard then misses commands it cannot read"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.off.unread.why"
+msgstr "Part of such a command is hidden from the guard. With this rule off it passes, whatever that part does, even what other rules refuse."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.said"
+msgstr "Last change"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.saving"
+msgstr "Saving"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.saved"
+msgstr "{on, select, true {Saved: on in your config.} false {Saved: off in your config.} other {Reset: your config no longer sets this rule.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.kept"
+msgstr "{scope, select, project {The project's config} local {Your config for this project} other {Your config for this organization}} keeps this rule on here, whatever the switch says."
 
 #. js-lingui-explicit-id
 msgid "ui.guards.providers"
@@ -4785,15 +4953,11 @@ msgstr "Noted in the watcher's log: {logs}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.fixed"
-msgstr "This rule is locked: no setting can change it."
+msgstr "{by, select, lock {An administrator's lock decides on this machine which rules are off, so you cannot switch them here.} config {A config file has an error, so every rule is on. Fix it first, then you can switch rules here.} other {This rule protects the guard itself, so nothing can switch it off.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.row"
 msgstr "{key} decides what the guard does here. This command sets it to {answer}:"
-
-#. js-lingui-explicit-id
-msgid "ui.guards.rule-switch"
-msgstr "{key} switches this rule on or off. An organization or a project can keep it on. On a machine with a lock, only the lock decides. This command sets it to {answer}:"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.test"

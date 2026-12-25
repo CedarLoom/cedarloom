@@ -5,7 +5,7 @@ Gives workers the Ponytail agent plugin, the watcher the flows Ponytail review a
 ## What it adds
 
 - **View `boards`** (`/x/ponytail/boards`): a page of cards, described in [The boards page](#the-boards-page).
-- **Command `boards`**: prints the page's cards as schema-checked JSON. It sets `repos`, so CedarLoom passes it the watched repositories and their clones.
+- **Command `boards`**: prints the page's cards as schema-checked JSON. It sets `repos`, so CedarLoom passes it the watched repositories and their clones. The view refreshes every hour, as dating each shortcut takes seconds, so a card may be up to two hours old.
 - **Action `open-board`**: opens the local board with the system's opener (`open` on macOS, `xdg-open` elsewhere), after you confirm it.
 - **Setting `board-folder`**: the folder that holds `board.html`, as an absolute path or `~/...`; default `~/.config/ponytail/band`.
 - **Flows `ponytail/review` and `ponytail/audit`**: off until you pick them, described in [The flows](#the-flows).

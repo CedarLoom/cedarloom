@@ -35,6 +35,12 @@ function keep({ before, answers, at, seen }: Reading, key: string, of: string, a
   return true;
 }
 const FILE_KEY = (repo: string) => answerKey('repository', 'defaultBranch', [repo, ['cedarloom.json']]);
+// The text of repo's cedarloom.json on its default branch as a poll last read it, null where it has none; undefined where no poll kept it or it is no text.
+export function keptProjectConfig(repo: string): string | null | undefined {
+  const branch = readPulls().answersOf(repo)[FILE_KEY(repo)]?.value as { files?: (string | null | false)[] } | undefined;
+  const file = branch?.files?.[0];
+  return file === false ? undefined : file;
+}
 const HEAD_KEY = (repo: string) => answerKey('repository', 'defaultBranch', [repo, []]);
 const FACTS_KEY = (repo: string) => answerKey('repository', 'projectFacts', [[repo]]);
 

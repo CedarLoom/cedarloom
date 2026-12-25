@@ -69,6 +69,28 @@ export const MESSAGE_IDS = [
   'ui.attention.restore',
   'ui.attention.restore-picked',
   'ui.attention.show-resolved',
+  'ui.autonomy.action',
+  'ui.autonomy.actions',
+  'ui.autonomy.answer',
+  'ui.autonomy.answers.about',
+  'ui.autonomy.back',
+  'ui.autonomy.cell',
+  'ui.autonomy.cell.hint',
+  'ui.autonomy.cell.said',
+  'ui.autonomy.first',
+  'ui.autonomy.group',
+  'ui.autonomy.level',
+  'ui.autonomy.level.about',
+  'ui.autonomy.level.blocked',
+  'ui.autonomy.level.hint',
+  'ui.autonomy.level.label',
+  'ui.autonomy.level.said',
+  'ui.autonomy.moved',
+  'ui.autonomy.narrowed',
+  'ui.autonomy.read-at',
+  'ui.autonomy.scope',
+  'ui.autonomy.stale',
+  'ui.autonomy.yours',
   'ui.bench.absent',
   'ui.bench.action',
   'ui.bench.action.ask',
@@ -586,6 +608,8 @@ export const MESSAGE_IDS = [
   'ui.flows.uses.none',
   'ui.flows.uses.reading',
   'ui.flows.uses.some',
+  'ui.full',
+  'ui.full.detail',
   'ui.gates.act',
   'ui.gates.ask',
   'ui.gates.confirm-title',
@@ -594,20 +618,29 @@ export const MESSAGE_IDS = [
   'ui.guards.action',
   'ui.guards.fixed',
   'ui.guards.general',
+  'ui.guards.kept',
   'ui.guards.layer',
   'ui.guards.left-out',
   'ui.guards.lock',
   'ui.guards.lock-how',
   'ui.guards.logs',
   'ui.guards.none',
+  'ui.guards.off',
+  'ui.guards.off.ask',
+  'ui.guards.off.passes',
+  'ui.guards.off.unread',
+  'ui.guards.off.unread.why',
   'ui.guards.on',
   'ui.guards.open',
   'ui.guards.part',
   'ui.guards.pick',
   'ui.guards.providers',
+  'ui.guards.reset',
   'ui.guards.row',
-  'ui.guards.rule-switch',
   'ui.guards.rules',
+  'ui.guards.said',
+  'ui.guards.saved',
+  'ui.guards.saving',
   'ui.guards.shown',
   'ui.guards.state',
   'ui.guards.switch',
@@ -668,6 +701,13 @@ export const MESSAGE_IDS = [
   'ui.inventory.part',
   'ui.job.status',
   'ui.kaizen.ask',
+  'ui.kaizen.auto',
+  'ui.kaizen.auto-about',
+  'ui.kaizen.auto-action',
+  'ui.kaizen.auto-field',
+  'ui.kaizen.auto-limited',
+  'ui.kaizen.auto-save',
+  'ui.kaizen.auto-spent',
   'ui.kaizen.card',
   'ui.kaizen.chart',
   'ui.kaizen.confirm',
@@ -745,8 +785,6 @@ export const MESSAGE_IDS = [
   'ui.nav.close',
   'ui.nav.group',
   'ui.nav.open',
-  'ui.never',
-  'ui.never.detail',
   'ui.organization.link',
   'ui.overview.health',
   'ui.overview.merged',
@@ -952,6 +990,7 @@ export const MESSAGE_IDS = [
   'ui.settings.default',
   'ui.settings.description',
   'ui.settings.effect',
+  'ui.settings.first-match',
   'ui.settings.held',
   'ui.settings.intro',
   'ui.settings.list-add',
@@ -970,9 +1009,11 @@ export const MESSAGE_IDS = [
   'ui.settings.remove',
   'ui.settings.row',
   'ui.settings.row-add',
+  'ui.settings.row-down',
   'ui.settings.row-kind',
   'ui.settings.row-kinds',
   'ui.settings.row-remove',
+  'ui.settings.row-up',
   'ui.settings.save',
   'ui.settings.saved',
   'ui.settings.search',
@@ -1298,6 +1339,28 @@ export interface MessagePlaceholders {
   'ui.attention.restore': never;
   'ui.attention.restore-picked': 'count';
   'ui.attention.show-resolved': 'count';
+  'ui.autonomy.action': never;
+  'ui.autonomy.actions': never;
+  'ui.autonomy.answer': 'answer';
+  'ui.autonomy.answers.about': never;
+  'ui.autonomy.back': 'action';
+  'ui.autonomy.cell': 'action' | 'own' | 'risk';
+  'ui.autonomy.cell.hint': 'preview';
+  'ui.autonomy.cell.said': 'action' | 'answer' | 'risk' | 'said' | 'to' | 'undo';
+  'ui.autonomy.first': 'answer' | 'at' | 'of' | 'risk';
+  'ui.autonomy.group': 'group';
+  'ui.autonomy.level': 'level';
+  'ui.autonomy.level.about': 'level';
+  'ui.autonomy.level.blocked': 'action' | 'at' | 'higher' | 'lower' | 'of';
+  'ui.autonomy.level.hint': never;
+  'ui.autonomy.level.label': never;
+  'ui.autonomy.level.said': 'level' | 'said' | 'undo';
+  'ui.autonomy.moved': never;
+  'ui.autonomy.narrowed': never;
+  'ui.autonomy.read-at': 'risk';
+  'ui.autonomy.scope': 'allow' | 'block' | 'never' | 'only';
+  'ui.autonomy.stale': never;
+  'ui.autonomy.yours': never;
   'ui.bench.absent': 'setups';
   'ui.bench.action': 'kind';
   'ui.bench.action.ask': 'cost' | 'done' | 'kind' | 'time' | 'tokens' | 'tries';
@@ -1815,31 +1878,42 @@ export interface MessagePlaceholders {
   'ui.flows.uses.none': never;
   'ui.flows.uses.reading': never;
   'ui.flows.uses.some': never;
+  'ui.full': never;
+  'ui.full.detail': never;
   'ui.gates.act': 'decision';
   'ui.gates.ask': 'decision' | 'task';
   'ui.gates.confirm-title': 'decision';
   'ui.gates.decided': 'decision';
   'ui.gates.title': never;
   'ui.guards.action': 'action';
-  'ui.guards.fixed': never;
+  'ui.guards.fixed': 'by';
   'ui.guards.general': never;
+  'ui.guards.kept': 'scope';
   'ui.guards.layer': 'layer';
   'ui.guards.left-out': never;
   'ui.guards.lock': 'agent' | 'state';
   'ui.guards.lock-how': never;
   'ui.guards.logs': 'logs';
   'ui.guards.none': never;
+  'ui.guards.off': never;
+  'ui.guards.off.ask': 'description';
+  'ui.guards.off.passes': never;
+  'ui.guards.off.unread': never;
+  'ui.guards.off.unread.why': never;
   'ui.guards.on': 'on';
   'ui.guards.open': never;
   'ui.guards.part': 'part';
   'ui.guards.pick': never;
   'ui.guards.providers': never;
+  'ui.guards.reset': never;
   'ui.guards.row': 'answer' | 'key';
-  'ui.guards.rule-switch': 'answer' | 'key';
   'ui.guards.rules': never;
+  'ui.guards.said': never;
+  'ui.guards.saved': 'on';
+  'ui.guards.saving': never;
   'ui.guards.shown': 'all' | 'shown';
   'ui.guards.state': 'state';
-  'ui.guards.switch': 'id';
+  'ui.guards.switch': never;
   'ui.guards.test': never;
   'ui.guards.test.empty': never;
   'ui.guards.test.kind': 'kind';
@@ -1897,6 +1971,13 @@ export interface MessagePlaceholders {
   'ui.inventory.part': 'part';
   'ui.job.status': 'key' | 'status';
   'ui.kaizen.ask': 'count' | 'kind' | 'repo' | 'tokens';
+  'ui.kaizen.auto': never;
+  'ui.kaizen.auto-about': 'on';
+  'ui.kaizen.auto-action': 'action';
+  'ui.kaizen.auto-field': 'field';
+  'ui.kaizen.auto-limited': never;
+  'ui.kaizen.auto-save': 'on';
+  'ui.kaizen.auto-spent': 'limit' | 'spent';
   'ui.kaizen.card': 'card';
   'ui.kaizen.chart': 'scorer';
   'ui.kaizen.confirm': never;
@@ -1974,8 +2055,6 @@ export interface MessagePlaceholders {
   'ui.nav.close': never;
   'ui.nav.group': 'group';
   'ui.nav.open': never;
-  'ui.never': never;
-  'ui.never.detail': never;
   'ui.organization.link': 'owner';
   'ui.overview.health': 'item';
   'ui.overview.merged': 'since';
@@ -2181,6 +2260,7 @@ export interface MessagePlaceholders {
   'ui.settings.default': 'value';
   'ui.settings.description': 'feature';
   'ui.settings.effect': 'effect';
+  'ui.settings.first-match': never;
   'ui.settings.held': 'held' | 'value';
   'ui.settings.intro': 'file';
   'ui.settings.list-add': never;
@@ -2199,9 +2279,11 @@ export interface MessagePlaceholders {
   'ui.settings.remove': never;
   'ui.settings.row': 'key' | 'n';
   'ui.settings.row-add': 'key';
+  'ui.settings.row-down': 'key' | 'n';
   'ui.settings.row-kind': never;
   'ui.settings.row-kinds': 'kind';
   'ui.settings.row-remove': 'key' | 'n';
+  'ui.settings.row-up': 'key' | 'n';
   'ui.settings.save': never;
   'ui.settings.saved': 'key' | 'removed' | 'scope';
   'ui.settings.search': never;

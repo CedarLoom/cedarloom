@@ -10,10 +10,10 @@ import { issueRef, type ReadyRef, UNREAD_REF } from './ready.mts';
 
 type Action = { issue?: unknown; approved?: unknown; kind?: unknown; reason?: unknown; body?: unknown; add?: string[]; remove?: string[] };
 
-// Whether the shell may give other words for word than the guard reads: an unquoted fill, a glob or a brace expansion.
-const spreads = (word: string) => word.includes(SPLIT) || /[*?[{]/.test(word);
-// Whether the words after backlog apply may hold --apply: a word the shell fills in may be it, other than the plan's path in quotes.
-const applies = (args: string[]) => args.some((a, i) => a === '--apply' || spreads(a) || (fill(a) && args[i - 1] !== '--plan' && !a.startsWith('--plan=')));
+// Whether the shell may give other words for word than the guard reads: an unquoted fill, "$@", a glob or a brace expansion.
+const spreads = (word: string) => word.includes(SPLIT) || /[*?[{]|\$@/.test(word);
+// Whether the words after backlog apply or setup may hold --apply: a word the shell fills in may be it, other than the plan's path in quotes.
+export const applies = (args: string[]) => args.some((a, i) => a === '--apply' || spreads(a) || (fill(a) && args[i - 1] !== '--plan' && !a.startsWith('--plan=')));
 
 // The words of a runner's call that name the command it runs: the CLI, a subcommand that runs a package, or an option without a value.
 const runs = (word: string) => CLI_FILES.has(program(word)) || CLI_PACKAGE.test(shown(word)) || /^(?:exec|dlx|x|--|--?[a-z][a-z-]*)$/i.test(word);
@@ -57,7 +57,7 @@ export function backlogReadyRefs(args: string[]): ReadyRef[] {
 // The risk labels the approved actions add, each with its issue.
 export const backlogRisks = (args: string[]) => labelled(args).flatMap(({ ref, add }) => risksNamed(add).map((label) => ({ ...ref, label })));
 
-// args: the words after backlog apply; allow: whether actions.removals passes a removal or body edit.
+// args: the words after backlog apply; allow: whether autonomy.actions.removals passes a removal or body edit.
 export function backlogCategory(args: string[], allow: boolean) {
   if (!applies(args)) return null;
   let repo: unknown;

@@ -11,8 +11,16 @@ export interface Executed {
   stderr: string;
 }
 
-/** Runs one of the commands the app reads; null when it is not installed. Optional `input` is written to stdin and closed. */
-export type Exec = (command: 'cedarloom' | 'git', args: readonly string[], input?: string) => Promise<Executed | null>;
+/**
+ * Runs one of the commands the app reads; null when it is not installed. Optional `input` is written to stdin and closed; an abort
+ * of `signal` stops the command, which then failed.
+ */
+export type Exec = (
+  command: 'cedarloom' | 'git',
+  args: readonly string[],
+  input?: string,
+  signal?: AbortSignal,
+) => Promise<Executed | null>;
 
 /**
  * A command that runs while the page follows it: its stdout lines as they come, a line to write to its stdin, a stop of its
@@ -162,7 +170,7 @@ const run = (
   cwd: string,
   command: Parameters<Exec>[0],
   args: readonly string[],
-  input?: string,
+  { input, signal }: { input?: string | undefined; signal?: AbortSignal | undefined } = {},
 ): Promise<{ exitCode: number; stdout: Buffer; stderr: Buffer } | null> =>
   new Promise((resolve, reject) => {
     const how = resolveCommand(command, args);
@@ -187,12 +195,14 @@ const run = (
         windowsHide: true,
         maxBuffer: 16 * 1024 * 1024,
         encoding: 'buffer',
+        ...(signal === undefined ? {} : { signal }),
         ...(env === undefined ? {} : { env }),
       },
       (error, stdout, stderr) => {
         // taskkill makes the command exit with a code, where a kill by signal would reject as one stopped early; a command
         // that exited by itself as the tree ended also counts as stopped.
-        if (ended) reject(Object.assign(error ?? new Error('The command was stopped'), { signal: 'SIGTERM' }));
+        if (signal?.aborted) resolve({ exitCode: 130, stdout, stderr });
+        else if (ended) reject(Object.assign(error ?? new Error('The command was stopped'), { signal: 'SIGTERM' }));
         else if (error === null) resolve({ exitCode: 0, stdout, stderr });
         else if (error.code === 'ENOENT') resolve(null);
         else if (typeof error.code === 'number') resolve({ exitCode: error.code, stdout, stderr });
@@ -211,8 +221,8 @@ const run = (
 /** Runs a command from PATH in cwd as `run` does, and answers what it printed as text. */
 export const execIn =
   (cwd: string): Exec =>
-  async (command, args, input) => {
-    const done = await run(cwd, command, args, input);
+  async (command, args, input, signal) => {
+    const done = await run(cwd, command, args, { input, signal });
     return done === null ? null : { ...done, stdout: done.stdout.toString(), stderr: done.stderr.toString() };
   };
 
@@ -272,9 +282,11 @@ const reads = (args: readonly string[]): boolean => READS.has(args[0] ?? '') || 
  */
 export const sharingReads = (exec: (cwd: string) => Exec): ((cwd: string) => Exec) => {
   const running = new Map<string, ReturnType<Exec>>();
-  return (cwd) => async (command, args, input) => {
-    if (command !== 'cedarloom') return exec(cwd)(command, args, input);
-    if (!reads(args)) return exec(cwd)(command, args, input).finally(() => running.clear());
+  return (cwd) => async (command, args, input, signal) => {
+    if (command !== 'cedarloom') return exec(cwd)(command, args, input, signal);
+    if (!reads(args)) return exec(cwd)(command, args, input, signal).finally(() => running.clear());
+    // An abort must stop the caller's own run, never one that others wait for.
+    if (signal !== undefined) return exec(cwd)(command, args, input, signal);
     const key = JSON.stringify([cwd, args]);
     const under = running.get(key);
     if (under !== undefined) return under;

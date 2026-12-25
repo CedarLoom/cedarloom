@@ -6,6 +6,7 @@ import {
   type SettingsRead,
   settingFields,
   settingSection,
+  sameSaved,
 } from '@cedarloom/core';
 import { Anchor, Button, Code, Group, Paper, Stack, Switch, Text, Title } from '@mantine/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
@@ -26,7 +27,7 @@ import { Overridden } from './overridden.tsx';
 import { type FieldDraft, type OffOrDraft, SettingControl } from './setting-control.tsx';
 import { fieldsDraftOf, fieldsValue, type RowChange, tableDraftOf, tableValue } from './setting-cells.ts';
 import { filterSettingFields, settingActions, settingSections, simpleDraft, simpleValue } from './setting-draft.ts';
-import { holdsEntries, mapDraftOf, mapDraftValue, mapOf, sameSaved, settingWrite } from './setting-map.ts';
+import { holdsEntries, mapDraftOf, mapDraftValue, mapOf, settingWrite, settingWrites } from './setting-map.ts';
 import { riskDraftOf, riskValue } from './setting-risk.ts';
 import { onTriggersPage } from './setting-rows.ts';
 import type { Ending } from './setting-simple-control.tsx';
@@ -183,7 +184,7 @@ export const saveSetting = (
     await queries.cancelQueries({ queryKey: key });
     queries.setQueryData<Received<SettingsRead>>(key, { answer: { data, response }, kept: null });
     void queries.invalidateQueries({ queryKey: ['overrides'] });
-    if (path.join('.') === 'needsHuman') void queries.invalidateQueries({ queryKey: ['needsHumanNever'] });
+    if (path.join('.') === 'autonomy.level') void queries.invalidateQueries({ queryKey: ['autonomyFull'] });
     if (path[0] === 'models') await queries.invalidateQueries({ queryKey: ['agents'] });
     // A feature also switches by a key of another section, as alerts.enabled.
     else {
@@ -192,6 +193,10 @@ export const saveSetting = (
     }
     return null;
   });
+
+/** Makes `writes` one after the other; the refusal of the first that is refused, or null once all are made. */
+export const inOrder = <W,>(writes: readonly W[], make: (write: W) => Promise<string | null>): Promise<string | null> =>
+  writes.reduce<Promise<string | null>>(async (before, write) => (await before) ?? make(write), Promise.resolve(null));
 
 /** A change of a setting: its value, null to remove it, and whether it takes the change before it back. */
 interface SettingChange {
@@ -362,8 +367,8 @@ const isOff = (field: SettingField): boolean => {
   return held.kind === 'offOr' && !held.on;
 };
 
-// Gives the focus back to the control a change came from, which was disabled meanwhile, unless the focus moved on.
-const useFocusBack = (busy: boolean) => {
+/** Gives the focus back to the control a change came from, which was disabled meanwhile, unless the focus moved on. */
+export const useFocusBack = (busy: boolean) => {
   const from = useRef<Element | null>(null);
   useEffect(() => {
     if (busy) return;
@@ -464,8 +469,8 @@ const useEditing = (
 const changedUnder = (field: SettingField, typed: Typed | null, value: JsonValue | undefined): boolean =>
   typed !== null && !field.hidden && !sameSaved(typed.over, field.value) && !sameSaved(value, field.value);
 
-// The setting as a change that is asked about or sent leaves it, so its control shows that change meanwhile.
-const changedBy = (
+/** The setting as a change that is asked about or sent leaves it, so its control shows that change meanwhile. */
+export const changedBy = (
   shown: SettingField,
   { saving, asked }: Pick<ReturnType<typeof useSettingChange>, 'saving' | 'asked'>,
 ): SettingField => {
@@ -582,7 +587,9 @@ const Setting = ({ client, read, field }: SettingProps): ReactNode => {
   const queries = useQueryClient();
   const write = (value: JsonValue) => settingWrite(read, 'user', field, value);
   const { control, ...change } = useSettingEdit(field, field, (value) =>
-    saveSetting(client, queries, { ...write(value), scope: 'user' }),
+    inOrder(settingWrites(read, 'user', field, value), (one) =>
+      saveSetting(client, queries, { ...one, scope: 'user' }),
+    ),
   );
   const { asked, saving, start, confirm, cancel } = change;
   return (
@@ -614,6 +621,8 @@ interface SectionProps {
   name: string;
   fields: SettingField[];
   forceOpen: boolean;
+  /** What edits the group in place of a control per setting. */
+  block?: ReactNode;
 }
 
 // The Agents tab is the one editor of models.
@@ -640,7 +649,7 @@ const countOf = (rows: readonly SettingField[]): string => {
 };
 
 // Collapsible section for one top-level key, with its count, effects, description and fields.
-const Section = ({ client, read, name, fields, forceOpen }: SectionProps): ReactNode => {
+const Section = ({ client, read, name, fields, forceOpen, block }: SectionProps): ReactNode => {
   const id = `settings-${name}`;
   const top = settingSection(read.schema, name, 'user');
   const rows = fields.filter((field) => !onTriggersPage(field));
@@ -659,11 +668,10 @@ const Section = ({ client, read, name, fields, forceOpen }: SectionProps): React
       forceOpen={forceOpen}
     >
       {top?.description !== undefined && fields.length > 1 && <Text size="sm">{top.description}</Text>}
-      {name === 'models' ? (
-        <ModelsLink />
-      ) : (
-        rows.map((field) => <Setting key={field.path.join('.')} client={client} read={read} field={field} />)
-      )}
+      {name === 'models' ? <ModelsLink /> : block}
+      {name !== 'models' &&
+        block === undefined &&
+        rows.map((field) => <Setting key={field.path.join('.')} client={client} read={read} field={field} />)}
       {name === 'flow' && <TriggersLink />}
     </FoldSection>
   );
@@ -674,6 +682,8 @@ interface SettingsFormProps {
   read: SettingsRead;
   /** The key the search starts filtered to. */
   field?: string | undefined;
+  /** What edits a whole group, by its top-level key. */
+  blocks?: Partial<Record<string, ReactNode>>;
 }
 
 /**
@@ -681,7 +691,7 @@ interface SettingsFormProps {
  * searchable and collapsible sections and a set-only filter, saving at once with Undo through `cedarloom config set`, with
  * security/merge confirmations. A setting some project or organization sets itself names them.
  */
-export const SettingsForm = ({ client, read, field }: SettingsFormProps): ReactNode => {
+export const SettingsForm = ({ client, read, field, blocks = {} }: SettingsFormProps): ReactNode => {
   const [query, setQuery] = useState(field ?? '');
   const [setOnly, setSetOnly] = useState(false);
   const lastKey = useLastKey();
@@ -708,7 +718,15 @@ export const SettingsForm = ({ client, read, field }: SettingsFormProps): ReactN
         <Text c="dimmed">{text('ui.settings.no-matches')}</Text>
       ) : (
         sections.map(({ name, fields }) => (
-          <Section key={name} client={client} read={read} name={name} fields={fields} forceOpen={query.trim() !== ''} />
+          <Section
+            key={name}
+            client={client}
+            read={read}
+            name={name}
+            fields={fields}
+            forceOpen={query.trim() !== ''}
+            block={blocks[name]}
+          />
         ))
       )}
     </Stack>

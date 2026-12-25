@@ -1,102 +1,10 @@
 // Actions and answers: what CedarLoom does without the owner (autonomy: its level, own levels and actions).
-import { OWNER_KIND_NAMES } from '@cedarloom/contracts/owner-paths';
 import { globMatcher } from '@cedarloom/shared/glob';
-import { actionsOf, autonomyOf, type Watch as Watched } from '@cedarloom/shared/order';
+import { actionsOf, autonomyOf, entryOf, type Watch as Watched } from '@cedarloom/shared/order';
 import { type Answer, ANSWERS, ASKS_FROM, AUTONOMY, type Autonomy, PROJECT_LEVELS, rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { type Effect, entries, fields, inCode, isObject, type Layer, type Layers, named, oneOf, type Schema, shown, type Sources, unknownKeys } from './values.mts';
+import { type Action, ACTION_TITLES, ACTIONS, type ActionScope, type Answers, type AnswerRow, BUILT_IN, type Context, contextsOf, everywhere, GUARDED, type Guarded, type Match, MATCH_FIELDS, mergedRow, type Overrides, ownLevels, presetRow, rowOrderErrors, rowOver, SCOPED, type Scoped, scopeOf, type Setting, settingOf, stricter } from './action-rows.mts';
+import { type Effect, entries, fields, inCode, isObject, type Layer, type Layers, named, oneOf, Refused, type Schema, shown, type Sources, unknownKeys } from './values.mts';
 
-// The actions a level of autonomy answers for (docs/watcher/config.md#autonomy). Each is judged at the risk class of its check: questions
-// (worker defaults at the class their level lets a worker decide; the retry of a failed build worker at medium; every other stop at
-// critical), merge (a high-grade merge and merge.before holds, critical), sensitivePaths (critical), the six kinds of the built-in owner-only list (ciPaths, hookPaths,
-// gatePaths, trustPaths, providerPaths and supplyChainPaths, packages/contracts/src/owner-paths.mts: critical, asked at every built-in level), closes (as completed on passing
-// checks, critical), removals (the guard, critical), cappedStop (medium without a red check, critical with one), release (the guard's
-// releases and tags and the watcher's merge of a release pull request, critical, asked at every built-in level), dispatch (the guard's workflow and pipeline runs outside dispatchWorkflows, critical), dependencies (a
-// merge that adds a package.json dependency, critical), configEdits (the guard's cedarloom config set of a key that is no owner
-// setting, outside the project scope, critical), ready (the guard's addition of the ready label, at the issue's class) and plans (the watcher's acceptance of a backlog or maintain plan, high, asked at every built-in level). Owner labels and owner settings are no action: they stay the owner's at every level.
-export const ACTIONS = ['questions', 'merge', 'sensitivePaths', ...OWNER_KIND_NAMES, 'closes', 'removals', 'cappedStop', 'release', 'dispatch', 'dependencies', 'configEdits', 'ready', 'plans'] as const;
-export type Action = (typeof ACTIONS)[number];
-// The actions the guard decides for a session, which cannot tell the repository a call reaches: each passes only where every context of
-// the user config passes it (passesEverywhere).
-export const GUARDED = ['removals', 'release', 'dispatch', 'configEdits'] as const;
-export type Guarded = (typeof GUARDED)[number];
-type AnswerRow = Record<Risk, Answer>;
-export type Answers = Record<Action, AnswerRow>;
-// The match fields of each action whose row scopes it by allow and block lists: a list entry is an object of one or more of them, each a
-// glob; it matches a thing that matches every field it names.
-export const MATCH_FIELDS = { dependencies: ['package'], configEdits: ['key'], dispatch: ['workflow'], release: ['tag', 'provider', 'branch', 'label', 'title'], ready: ['repo', 'label'], plans: ['kind'] } as const;
-export type Scoped = keyof typeof MATCH_FIELDS;
-export const SCOPED = Object.keys(MATCH_FIELDS) as Scoped[];
-export type Match = Record<string, string>;
-type Lists = { allow?: Match[]; block?: Match[] };
-// A row as the config writes it: one answer for every class, or some classes' answers over the row below it, with the action's allow
-// and block lists where it has a match field.
-type RowSet = Answer | (Partial<AnswerRow> & Lists);
-// The entries a thing of an action must match: one of each allow list, and none of block.
-export type ActionScope = { allow: Match[][]; block: Match[] };
-const BUILT_IN: readonly string[] = AUTONOMY;
-const OPT_IN: readonly Action[] = ['release', 'plans', ...OWNER_KIND_NAMES];
-// Whether level asks at risk (ASKS_FROM).
-const asksAt = (level: Autonomy, risk: Risk) => { const from = ASKS_FROM[level]; return from !== null && rankOf(risk, RISKS) >= rankOf(from, RISKS); };
-// A built-in level's row: notify up to the class it names, ask above; full notifies at every class.
-const presetRow = (level: Autonomy): AnswerRow => Object.fromEntries(RISKS.map((r) => [r, asksAt(level, r) ? 'ask' : 'notify'])) as AnswerRow;
-const rowOver = (base: AnswerRow, set: RowSet | undefined): AnswerRow => (set === undefined ? base : typeof set === 'string' ? Object.fromEntries(RISKS.map((r) => [r, set])) as AnswerRow : Object.fromEntries(RISKS.map((r) => [r, set[r] ?? base[r]])) as AnswerRow);
-const ALLOW_ROW = rowOver(presetRow('full'), 'allow');
-const stricter = (a: Answer, b: Answer) => (rankOf(a, ANSWERS) >= rankOf(b, ANSWERS) ? a : b);
-type Overrides = Partial<Record<Action, RowSet>>;
-// action's row of level (a built-in one, else a table of levels, whose missing cells take none's), then replaced by each layer of
-// overrides in turn, the most specific last. release, plans and the owner-only kinds ask at every built-in level, full included: only actions passes them.
-const mergedRow = (level: string, levels: Record<string, Overrides>, overrides: (Overrides | undefined)[], a: Action): AnswerRow =>
-  overrides.reduce((r, layer) => rowOver(r, layer?.[a]), BUILT_IN.includes(level) ? presetRow(OPT_IN.includes(a) ? 'none' : level as Autonomy) : rowOver(presetRow('none'), levels[level]?.[a]));
-// The error of a merged row at path in which a higher class answers looser than a lower one, else null.
-const disorder = (row: AnswerRow, path: string) => (RISKS.some((r, i) => i > 0 && ANSWERS.indexOf(row[r]) < ANSWERS.indexOf(row[RISKS[i - 1] as Risk]))
-  ? `${path}: resolves to ${RISKS.map((r) => `${r} ${row[r]}`).join(', ')}, a higher risk class looser than a lower one; set the lower classes too` : null);
-type Context = [level: string, layers: [path: string, Overrides | undefined][]];
-// The autonomy setting of a config file, valid in shape, and its own levels by name.
-type Setting = { level?: string; levels?: Record<string, Overrides>; actions?: Overrides };
-const settingOf = (doc: Record<string, unknown> | undefined): Setting => (doc?.['autonomy'] ?? {});
-// The contexts the user config doc resolves rows in: the top level's actions over its level, then each watch entry's (repositories,
-// owners and owners' repositories) over the level nearest to it, each layer with its path.
-function contextsOf(doc: Record<string, unknown>): Context[] {
-  const { level: top = 'none', actions } = settingOf(doc);
-  const watch: Watched = { owners: {}, repos: {}, ...(doc['watch'] as object | undefined) };
-  const entries: [string, string][] = [
-    ...Object.keys(watch.repos).map((r): [string, string] => [r, `watch.repos[${JSON.stringify(r)}]`]),
-    ...Object.entries(watch.owners).flatMap(([login, o]): [string, string][] => [[`${login}/*`, `watch.owners[${JSON.stringify(login)}]`], ...Object.keys(o.repos ?? {}).map((r): [string, string] => [r, `watch.owners[${JSON.stringify(login)}].repos[${JSON.stringify(r)}]`])]),
-  ];
-  return [[top, [['autonomy.actions', actions]]], ...entries.map(([repo, path]): Context => {
-    const [owner, own] = actionsOf(watch, repo);
-    return [autonomyOf(watch, repo) ?? top, [['autonomy.actions', actions], [`watch.owners[${JSON.stringify(repo.split('/')[0])}].autonomy.actions`, owner], [`${path}.autonomy.actions`, own]]];
-  })];
-}
-// The errors of the user config doc, valid in shape, whose rows merge out of order: each level alone and each context, each named by
-// the most specific layer that sets the action.
-export function rowOrderErrors(doc: Record<string, unknown>): string[] {
-  const { levels = {} } = settingOf(doc);
-  const found = new Set<string>();
-  for (const [level, layers] of [...Object.keys(levels).map((name): Context => [name, []]), ...contextsOf(doc)]) {
-    for (const a of ACTIONS) {
-      const by = layers.findLast(([, l]) => l?.[a] !== undefined)?.[0] ?? `autonomy.levels.${level}`;
-      const error = disorder(mergedRow(level, levels, layers.map(([, l]) => l), a), `${by}.${a}`);
-      if (error) found.add(error);
-    }
-  }
-  return [...found];
-}
-const same = (a: Match, b: Match) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([field, glob]) => b[field] === glob);
-// The scope of action a in one context's layers, the most specific last: their block lists add up, the nearest allow list replaces.
-function scopeOf(a: Scoped, layers: (Overrides | undefined)[]): ActionScope {
-  const rows = layers.map((l) => l?.[a]).filter((r): r is Partial<AnswerRow> & Lists => isObject(r));
-  const allow = rows.findLast((r) => r.allow !== undefined)?.allow;
-  const block = rows.flatMap((r) => r.block ?? []);
-  return { allow: allow === undefined ? [] : [allow], block: block.filter((e, i) => block.findIndex((o) => same(o, e)) === i) };
-}
-// The scope a thing must pass in every context of the user config doc and in the resolved one (current), as the guard cannot tell which
-// repository a call reaches.
-const everywhere = (doc: Record<string, unknown>, a: Scoped, current: ActionScope): ActionScope => {
-  const scopes = [current, ...contextsOf(doc).map(([level, layers]) => scopeOf(a, [settingOf(doc).levels?.[level], ...layers.map(([, l]) => l)]))];
-  const block = scopes.flatMap((s) => s.block);
-  return { allow: scopes.flatMap((s) => s.allow), block: block.filter((e, i) => block.findIndex((o) => same(o, e)) === i) };
-};
 // A thing of a multi-field action by field: a value or several (an issue's labels), null where the call names the field and the guard
 // cannot read it, absent where the thing has no such field. repo, label and provider match case-blind, as GitHub reads the first two.
 export type Thing = Record<string, string | string[] | null>;
@@ -131,6 +39,7 @@ export function inScope(scope: ActionScope, value: string | Thing | undefined, n
 const passesIn = (doc: Record<string, unknown>, action: Guarded | 'ready') => ([level, layers]: Context) =>
   mergedRow(level, settingOf(doc).levels ?? {}, layers.map(([, l]) => l), action).critical !== 'ask';
 const passesEverywhere = (doc: Record<string, unknown>, action: Guarded | 'ready') => contextsOf(doc).every(passesIn(doc, action));
+const ALLOW_ROW = rowOver(presetRow('full'), 'allow');
 // The answers of level, each action's row merged with each layer of overrides (mergedRow), which the user config's validation keeps
 // in order (rowOrderErrors). tighten, the project config's level and actions, only moves a cell toward ask, and each class at least
 // as far as the one below it.
@@ -205,8 +114,6 @@ export function oldAutonomyErrors(doc: Record<string, unknown>): string[] {
   const more = found.length > PLACES ? ` and ${found.length - PLACES} more` : '';
   return found.length ? [`${found.slice(0, PLACES).join(', ')}${more}: autonomy.level, autonomy.levels and autonomy.actions take the place of needsHuman, levels and actions; the level "always" is now "none", "elevated" "medium", "critical" "high" and "never" "full"; a watch entry's level now goes over the top level, so take out each that is looser than you want`] : [];
 }
-// The names of the user config's own levels.
-export const ownLevels = (doc: Record<string, unknown>): string[] => { const levels = isObject(doc['autonomy']) ? doc['autonomy']['levels'] : undefined; return isObject(levels) ? Object.keys(levels).filter((name) => !name.startsWith('//')) : []; };
 // The errors of an autonomy setting at path, in the user config, a watch entry of it (own: its own levels' names) or a project config, which
 // sets no full, names no own level, holds none and adds to block lists alone; ignored takes the project config's unknown keys.
 export function autonomyErrors(value: unknown, path: string, layer: 'user' | 'watch' | 'project', own: string[], ignored?: string[]): string[] {
@@ -240,7 +147,7 @@ export type ActionSettings = {
 };
 export const ACTION_EFFECTS: Record<string, Effect[]> = { autonomy: ['security', 'merging'] };
 
-export function resolveActions({ user, repo, repoFile }: Layers, watch: Watched): { settings: ActionSettings; sources: Sources } {
+export function resolveActions({ user, repo, repoFile }: Pick<Layers, 'user' | 'repo' | 'repoFile'>, watch: Watched): { settings: ActionSettings; sources: Sources } {
   const { level: top, levels = {}, actions } = settingOf(user), tighten = settingOf(repoFile?.settings);
   // The level: the user config's, else none; where repo names it, its watch entry's over that; and a stricter built-in level of the project
   // config in its place. Its source names the layer that sets it.
@@ -272,13 +179,51 @@ export function resolveActions({ user, repo, repoFile }: Layers, watch: Watched)
   };
 }
 
-const ACTION_TITLES: Record<Action, string> = {
-  questions: 'Decide worker questions', merge: 'Merge risky changes', sensitivePaths: 'Merge sensitive paths', ciPaths: 'Merge CI changes',
-  hookPaths: 'Merge hook changes', gatePaths: 'Merge gate changes', trustPaths: 'Merge access changes', providerPaths: 'Merge provider changes',
-  supplyChainPaths: 'Merge update bot changes', closes: 'Close finished issues', removals: 'Remove files and data', cappedStop: 'Continue after a cap',
-  release: 'Publish releases and tags', dispatch: 'Start other workflows', dependencies: 'Add new dependencies', configEdits: 'Change CedarLoom settings',
-  ready: 'Mark issues ready', plans: 'Accept proposed plans',
-};
+// A recorded decision: the repository whose config judged it, null where its line names none, and the row it was judged by, absent in a line
+// that names none.
+type Recorded = { repo: string | null; row?: { action: string; risk: string; answer: string } };
+export type Replayed<L> = { changed: (Omit<L, 'row'> & { action: Action; risk: Risk; answer: Answer; would: Answer })[]; same: number; notReplayable: number };
+// The user config doc with level in place of its top one or, where at names a repository, of that repository's own entry's.
+function withLevel(doc: Record<string, unknown>, level: string, at: string | undefined): Record<string, unknown> & { watch: Watched } {
+  const next = structuredClone(doc);
+  const watch: Watched = { owners: {}, repos: {}, ...(next['watch'] as object | undefined) };
+  const place = at === undefined ? next as { autonomy?: Setting } : entryOf(watch, at) ?? (watch.repos[at] = {});
+  place.autonomy = { ...place.autonomy, level };
+  return { ...next, watch };
+}
+// What each of lines would have been answered had level held in the user config doc (withLevel), each alone and by today's rows: those whose
+// answer differs with it (would), and how many keep theirs. projectOf: a repository's project config, null where it has none, undefined where it
+// is not known. A line counts as not replayable, never guessed, where it names no repository or no row this version knows, and where its row does
+// not ask but something the line does not hold still could: an allow or block list, as no line names its thing, or a project config not known.
+export function replay<L extends Recorded>(lines: L[], doc: Record<string, unknown>, level: string, at: string | undefined, projectOf: (repo: string) => Layers['repoFile'] | null): Replayed<L> {
+  const errors = oneOf(level, [...AUTONOMY, ...ownLevels(doc)], '--as');
+  const user = withLevel(doc, level, at);
+  if (!errors.length) errors.push(...rowOrderErrors(user));
+  if (errors.length) throw new Refused(errors.join('\n'));
+  const resolved = new Map<string, ActionSettings & { known: boolean }>();
+  const settingsOf = (repo: string) => {
+    const key = repo.toLowerCase(), kept = resolved.get(key);
+    if (kept) return kept;
+    const repoFile = projectOf(repo);
+    const read = { ...resolveActions({ user, repo, repoFile: repoFile ?? undefined }, user.watch).settings, known: repoFile !== undefined };
+    resolved.set(key, read);
+    return read;
+  };
+  const result: Replayed<L> = { changed: [], same: 0, notReplayable: 0 };
+  for (const { row, ...line } of lines) {
+    const action = ACTIONS.find((a) => a === row?.action), risk = RISKS.find((r) => r === row?.risk), answer = ANSWERS.find((a) => a === row?.answer);
+    if (line.repo === null || !action || !risk || !answer) { result.notReplayable++; continue; }
+    const { answers, readyAt, scopes, known } = settingsOf(line.repo);
+    // The guard judges the ready label by every context, as it cannot tell which repository a call reaches.
+    const would = action === 'ready' ? readyAt[risk] : answers[action][risk];
+    const scope = (SCOPED as string[]).includes(action) ? scopes[action as Scoped] : null;
+    if (would !== 'ask' && (!known || scope?.allow.length || scope?.block.length)) result.notReplayable++;
+    else if (would === answer) result.same++;
+    else result.changed.push({ ...line, action, risk, answer, would });
+  }
+  return result;
+}
+
 // The form of an actions object: a row per action.
 function actionsForm(description: string): Schema {
   const answer: Schema = { enum: [...ANSWERS] };

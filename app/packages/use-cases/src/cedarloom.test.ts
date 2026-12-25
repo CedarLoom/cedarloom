@@ -22,7 +22,7 @@ import {
   cliUpdate,
   mishapLog,
   logLines,
-  needsHumanNever,
+  autonomyFull,
   resourcesPast,
   runCliFix,
   setupChecks,
@@ -78,7 +78,8 @@ const fake = (answers: Record<string, Executed | null>) => {
   return { exec, ran };
 };
 
-const agents = () => agentSetup(fake({ 'cedarloom config show --json': printed(recorded('config-show.json')) }).exec);
+const agents = () =>
+  agentSetup(fake({ 'cedarloom config show --json --local': printed(recorded('config-show.json')) }).exec);
 
 // The build role both recorded config shows set in the user config.
 const USER_BUILD = [
@@ -119,7 +120,7 @@ describe('the agent setup of cedarloom config show', () => {
   });
 
   it('splits a role by risk class where the classes differ, with the upper end of an effort range', async () => {
-    const { exec } = fake({ 'cedarloom config show --json': printed(recorded('config-show-full.json')) });
+    const { exec } = fake({ 'cedarloom config show --json --local': printed(recorded('config-show-full.json')) });
     const read = await agentSetup(exec);
     const build = read.ok ? read.value.inEffect.filter(({ role }) => role === 'build') : [];
     expect(build.map(({ risk, models }) => [risk, models[0]?.grade, models[0]?.effortTo])).toEqual([
@@ -146,7 +147,7 @@ const write = async (role: ModelRole, value: JsonValue) => {
   const set = `cedarloom config set --scope user models.${role} ${JSON.stringify(value)}`;
   const { exec, ran } = fake({
     'cedarloom config schema --json': printed(recorded('config-schema.json')),
-    'cedarloom config show --json': printed(recorded('config-show.json')),
+    'cedarloom config show --json --local': printed(recorded('config-show.json')),
     [set]: printed('written\n'),
   });
   const saved = await settingSet(exec, userConfig, {}, { path: ['models', role], scope: 'user', value });
@@ -192,6 +193,43 @@ describe('a model role write through the settings', () => {
     expect(review === null ? null : await write('review', valueOf('review', review))).toEqual([
       `${SET} models.review [[{"agent":"codex","model":"gpt-6","effort":"xhigh"}],{"command":"review-bot"}]`,
     ]);
+  });
+});
+
+const ruleConfig = async () => ({
+  ok: true as const,
+  value: { guard: { rules: { 'git-tag-push': { enabled: false } } } },
+});
+// What the write of `value` at `path` ran and answered, over a user config that holds an entry of git-tag-push alone.
+const ruleWrite = async (path: string[], value: JsonValue) => {
+  const reads = ['cedarloom config schema --json', 'cedarloom config show --json --local'];
+  const ran: string[] = [];
+  const exec: Exec = async (command, args) => {
+    const line = [command, ...args].join(' ');
+    if (!reads.includes(line)) ran.push(line);
+    if (line === reads[0]) return printed(recorded('config-schema.json'));
+    return line === reads[1] ? printed(recorded('config-show.json')) : printed('written\n');
+  };
+  const saved = await settingSet(exec, ruleConfig, {}, { path: ['guard', 'rules', ...path], scope: 'user', value });
+  return { ran, refusal: saved.ok ? null : saved.refusal };
+};
+
+describe('a guard rule switched through the settings', () => {
+  const SET = 'cedarloom config set --scope user';
+
+  it('writes a new entry whole, a held one by its key and a reset as a removal', async () => {
+    expect(await ruleWrite(['github-merge'], { enabled: false })).toEqual({
+      ran: [`${SET} guard.rules.github-merge {"enabled":false}`],
+      refusal: null,
+    });
+    expect(await ruleWrite(['git-tag-push', 'enabled'], true)).toEqual({
+      ran: [`${SET} guard.rules.git-tag-push.enabled true`],
+      refusal: null,
+    });
+    expect(await ruleWrite(['git-tag-push'], null)).toEqual({
+      ran: [`${SET} guard.rules.git-tag-push null`],
+      refusal: null,
+    });
   });
 });
 
@@ -426,7 +464,7 @@ describe('a document of another shape', () => {
       'cedarloom measures --json --since 30d --repo acme/hidden': printed(JSON.stringify(measured)),
       'cedarloom measures --json --since 30d --by day --repo acme/hidden': printed('[]'),
       'cedarloom measures --json --since 30d --rows': printed('[]'),
-      'cedarloom tasks --json': printed('[]'),
+      'cedarloom tasks --json --local': printed('[]'),
       'cedarloom capabilities --json': printed('{"version": "0.48.0"}'),
     });
     const read = await flow(exec, '30d', { repos: ['acme/hidden'], owners: [] });
@@ -870,7 +908,7 @@ describe('the hold of a start', () => {
 
 describe('the task records', () => {
   it('gives the task records with their scores, and refuses a tasks that exits 1', async () => {
-    const { exec } = fake({ 'cedarloom tasks --json': printed(recorded('tasks.json')) });
+    const { exec } = fake({ 'cedarloom tasks --json --local': printed(recorded('tasks.json')) });
     const read = await taskList(exec);
     expect(read.ok && read.value.tasks.map(({ repo, issue, outcome, score }) => [repo, issue, outcome, score])).toEqual(
       [
@@ -881,10 +919,13 @@ describe('the task records', () => {
         ['acme/app', 18, null, null],
       ],
     );
-    const failing = fake({ 'cedarloom tasks --json': printed('', 1) });
+    const failing = fake({ 'cedarloom tasks --json --local': printed('', 1) });
     expect(await taskList(failing.exec)).toEqual({
       ok: false,
-      refusal: { code: 'command.failed', params: { command: 'cedarloom tasks --json', exitCode: 1, message: null } },
+      refusal: {
+        code: 'command.failed',
+        params: { command: 'cedarloom tasks --json --local', exitCode: 1, message: null },
+      },
     });
   });
 });
@@ -953,7 +994,7 @@ const flowOf = (
     [`${since}${flags}`]: printed(total),
     [`${since} --by day${flags}`]: printed(JSON.stringify(byDay)),
     [`${since} --rows`]: printed(recorded('measures-rows.json')),
-    'cedarloom tasks --json': printed(tasks),
+    'cedarloom tasks --json --local': printed(tasks),
   });
   return flow(exec, '7d', scope);
 };
@@ -1195,24 +1236,27 @@ const unread: AttentionReads = {
   usageShows: 'used',
   runs: null,
   choices: null,
+  kaizen: null,
   marks: null,
 };
 
 describe('the runs of the watcher', () => {
   it('watcher runs warned: status --json with exit code 1 gives its runs and a partial warning', async () => {
-    const read = await watcherRuns(fake({ 'cedarloom status --json': printed(recorded('status.json'), 1) }).exec);
+    const read = await watcherRuns(
+      fake({ 'cedarloom status --json --local': printed(recorded('status.json'), 1) }).exec,
+    );
     expect(read.ok && read.value.findings).toEqual([
       {
         code: 'command.partial',
         severity: 'warning',
-        params: { command: 'cedarloom status --json', exitCode: 1, message: null },
+        params: { command: 'cedarloom status --json --local', exitCode: 1, message: null },
       },
     ]);
     expect(read.ok && read.value.runs).toHaveLength(2);
   });
 
   it('watcher runs: two runs give their band, the 48 seconds down between them and a restart row', async () => {
-    const read = await watcherRuns(fake({ 'cedarloom status --json': printed(recorded('status.json')) }).exec);
+    const read = await watcherRuns(fake({ 'cedarloom status --json --local': printed(recorded('status.json')) }).exec);
     if (!read.ok) throw new Error('status not read');
     const now = Date.parse('2026-12-14T15:10:00.000Z');
     expect(uptimeOf(read.value, now)).toEqual({
@@ -1260,7 +1304,7 @@ it('resources past: the reading now and the watcher readings of the day, oldest 
 });
 
 const CHOICES = 'cedarloom choices --json --since 7d';
-const neverOf = (config: string) => needsHumanNever(fake({ 'cedarloom config show --json': printed(config) }).exec);
+const fullOf = (config: string) => autonomyFull(fake({ 'cedarloom config show --json --local': printed(config) }).exec);
 const choices = async () => {
   const read = await choicesMade(fake({ [CHOICES]: printed(recorded('choices.json')) }).exec, { since: '7d' });
   if (!read.ok) throw new Error('choices not read');
@@ -1303,13 +1347,13 @@ describe('the choices made for the owner', () => {
     ]);
   });
 
-  it('never banner: on with autonomy full in the config, off without it', async () => {
+  it('full banner: on with autonomy full in the config, off without it', async () => {
     const show = recorded('config-show.json');
-    expect(await neverOf(show.replace(/^\{/, '{"autonomy":{"level":"full"},'))).toEqual({
+    expect(await fullOf(show.replace(/^\{/, '{"autonomy":{"level":"full"},'))).toEqual({
       ok: true,
-      value: { never: true },
+      value: { full: true },
     });
-    expect(await neverOf(show)).toEqual({ ok: true, value: { never: false } });
+    expect(await fullOf(show)).toEqual({ ok: true, value: { full: false } });
   });
 });
 
@@ -1372,9 +1416,9 @@ describe('allowlisted CLI fix commands', () => {
 });
 
 const EXT_LIST = 'cedarloom ext list --json';
-// cedarloom ext list prints `listed` and ext run of the cswap command `command` prints `out`.
-const extensionOf = (listed: string, command: string, out: string) =>
-  fake({ [EXT_LIST]: printed(listed), [`cedarloom ext run cswap ${command} --json`]: printed(out) });
+// cedarloom ext list prints `listed` and ext view of the cswap view `view` prints `out`.
+const extensionOf = (listed: string, view: string, out: string) =>
+  fake({ [EXT_LIST]: printed(listed), [`cedarloom ext view cswap ${view} --json`]: printed(out) });
 const cswapViews = (views: object[]) =>
   JSON.stringify([{ id: 'cswap', version: '1.0.0', approved: true, views, actions: [], settings: [] }]);
 
@@ -1391,7 +1435,7 @@ describe('extension view kinds', () => {
       ok: true,
       value: { kind, data: JSON.parse(out) },
     });
-    expect(ran).toEqual([EXT_LIST, `cedarloom ext run cswap ${view} --json`]);
+    expect(ran).toEqual([EXT_LIST, `cedarloom ext view cswap ${view} --json`]);
   });
 });
 
@@ -1428,7 +1472,7 @@ describe('extension view refuses', () => {
     const views = [{ name: 'accounts', kind: 'table', command: 'switch' }];
     const actions = [{ name: 'switch', description: 'Switch accounts.', view: 'accounts' }];
     const listed = JSON.stringify([{ id: 'cswap', version: '1.0.0', approved: true, views, actions, settings: [] }]);
-    const { exec, ran } = extensionOf(listed, 'switch', '{}');
+    const { exec, ran } = extensionOf(listed, 'accounts', '{}');
     expect(await extensionView(exec, { id: 'cswap', view: 'accounts' })).toEqual({
       ok: false,
       refusal: { code: 'extension.ambiguous', params: { id: 'cswap', view: 'accounts', command: 'switch' } },

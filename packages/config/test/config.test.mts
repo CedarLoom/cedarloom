@@ -11,6 +11,7 @@ import type { Usage } from '../src/account-usage.mts';
 import { buildFor, configFacts, configSchema, inScope, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../src/config.mts';
 import { waitsForMerge } from '../src/grade.mts';
 import type { Resolved } from '../src/resolve.mts';
+import { replay } from '../src/settings-actions.mts';
 import type { Reviewer, Role } from '../src/settings-roles.mts';
 
 const script = fileURLToPath(new URL('../src/config.mts', import.meta.url));
@@ -550,14 +551,19 @@ void test('config: alerts.enabled is on by default, off once any layer turns it 
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-void test('config: scoring.auto, which the watcher reads from the user config, is off by default and refused in a local or project config', () => {
-  const resolved = (user?: object) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' });
-  assert.equal(resolved(undefined).scoring.auto, false);
-  assert.equal(resolved({ scoring: { auto: true } }).scoring.auto, true);
+void test('config: kaizen.auto is off by default, takes a weekly token limit and its rules, and only the user config sets it', () => {
+  const resolved = (user?: object) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' }).kaizen.auto;
+  assert.equal(resolved(undefined), null);
+  assert.deepEqual(resolved({ kaizen: { auto: { tokensPerWeek: 500000 } } }), { tokensPerWeek: 500000, actions: ['score', 'causes'], repos: null, hours: null });
+  assert.deepEqual(resolved({ kaizen: { auto: { tokensPerWeek: 1, actions: ['causes'], repos: ['owner/repo'], hours: '22:00-06:00' } } }), { tokensPerWeek: 1, actions: ['causes'], repos: ['owner/repo'], hours: '22:00-06:00' });
   for (const [files, message] of [
-    [{ user: { repos: { 'owner/repo': { scoring: { auto: true } } } } }, /scoring\.auto: only the user config sets it/],
-    [{ project: { scoring: { auto: true } } }, /scoring\.auto: only the user config sets it/],
-    [{ user: { scoring: { auto: 1 } } }, /scoring\.auto: must be true or false/],
+    [{ user: { kaizen: { auto: {} } } }, /kaizen\.auto\.tokensPerWeek: must be a whole number of tokens above 0/],
+    [{ user: { kaizen: { auto: { tokensPerWeek: 0 } } } }, /kaizen\.auto\.tokensPerWeek: must be a whole number of tokens above 0/],
+    [{ user: { kaizen: { auto: { tokensPerWeek: 1, actions: ['file'] } } } }, /kaizen\.auto\.actions: must be a non-empty list of score and causes, each once/],
+    [{ user: { kaizen: { auto: { tokensPerWeek: 1, hours: '08:00-08:00' } } } }, /kaizen\.auto\.hours: must be a window of time as HH:MM-HH:MM, its start and end different/],
+    [{ user: { repos: { 'owner/repo': { kaizen: { auto: { tokensPerWeek: 1 } } } } } }, /kaizen/],
+    [{ project: { kaizen: { auto: { tokensPerWeek: 1 } } } }, /kaizen: user config only/],
+    [{ user: { scoring: { auto: true } } }, /scoring\.auto: unknown key/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
@@ -837,7 +843,7 @@ void test('config: --json gives sources per key: the layer that decides each fea
     guard: { key: 'features.guard', value: true, default: true, layer: 'default', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', offWins: false, parts: [] },
     away: { key: 'features.away', value: true, default: true, layer: 'default', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', offWins: false, parts: [] },
     scores: { key: 'features.scores', value: false, default: true, layer: 'local', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', offWins: false, parts: [] },
-    judge: { key: 'features.judge', value: true, default: false, layer: 'user', model: true, scopes: ['user', 'owner', 'local'], project: null, offWins: false, parts: [{ key: 'scoring.auto', value: false, default: false, layer: 'default', model: true, scopes: ['user'], project: null, offWins: false }] },
+    judge: { key: 'features.judge', value: true, default: false, layer: 'user', model: true, scopes: ['user', 'owner', 'local'], project: null, offWins: false, parts: [] },
     bench: { key: 'features.bench', value: true, default: false, layer: 'local', model: true, scopes: ['user', 'owner', 'local'], project: null, offWins: false, parts: [] },
     kaizen: { key: 'features.kaizen', value: false, default: false, layer: 'default', model: true, scopes: ['user'], project: null, offWins: false, parts: [] },
     cswap: { key: 'features.cswap', value: false, default: false, layer: 'default', model: false, scopes: ['user'], project: null, offWins: false, parts: [] },
@@ -995,6 +1001,30 @@ void test('config: a risk class name of before is refused with one error that na
   const blocked = (label: string) => ({ user: { labels: { risk: 'sev' } }, project: { autonomy: { actions: { ready: { block: [{ label }] } } } } });
   for (const label of ['cl:risk:elev*', 'sev:routine']) assert.throws(() => resolveConfig(setup(blocked(label))), /actions\.ready\.block\[0\]\.label: /);
   assert.doesNotThrow(() => resolveConfig(setup(blocked('cl:risk:*'))));
+});
+
+void test('config: replay answers each recorded decision by the picked level, own levels and changed rows included, and counts one it cannot tell', () => {
+  const line = (n: number, action: string, risk: string, answer: string, repo: string | null = 'o/a') => ({ n, repo, row: { action, risk, answer } });
+  const lines = [
+    line(1, 'merge', 'medium', 'notify'), line(2, 'merge', 'high', 'ask'), line(3, 'questions', 'critical', 'ask'), line(4, 'closes', 'critical', 'allow'),
+    line(5, 'ciPaths', 'critical', 'ask'), line(6, 'dependencies', 'critical', 'ask'), line(7, 'ready', 'low', 'notify'),
+    line(8, 'merge', 'high', 'ask', null), line(9, 'renamed', 'high', 'ask'), { n: 10, repo: 'o/a' },
+  ];
+  const levels = { careful: { merge: { low: 'allow', medium: 'allow' }, questions: 'notify' } };
+  const user = { autonomy: { level: 'medium', levels, actions: { closes: 'allow', dependencies: { block: [{ package: 'evil' }] } } } };
+  const as = (level: string, doc: object = user, at?: string) => {
+    const { changed, same, notReplayable } = replay(lines, doc as Record<string, unknown>, level, at, () => null);
+    return [changed.map((c) => [c.n, c.answer, c.would]), same, notReplayable];
+  };
+  assert.deepEqual(as('none'), [[[1, 'notify', 'ask'], [7, 'notify', 'ask']], 5, 3]);
+  // The owner-only kinds ask at full too, and a list of dependencies could still ask there.
+  assert.deepEqual(as('full'), [[[2, 'ask', 'notify'], [3, 'ask', 'notify']], 4, 4]);
+  assert.deepEqual(as('careful'), [[[1, 'notify', 'allow'], [3, 'ask', 'notify'], [7, 'notify', 'ask']], 4, 3]);
+  // A repository's own level stays where the top one is picked, and is the one replaced where the repository is named; the ready label asks where any context does.
+  const own = { ...user, watch: { owners: { o: { repos: { 'O/A': { autonomy: { level: 'medium' } } } } } } };
+  assert.deepEqual(as('full', own), [[], 7, 3]);
+  assert.deepEqual(as('full', own, 'o/a'), [[[2, 'ask', 'notify'], [3, 'ask', 'notify']], 4, 4]);
+  assert.throws(() => as('full', { autonomy: { actions: { merge: { low: 'ask' } } } }), /autonomy\.actions\.merge: resolves to low ask, medium notify/);
 });
 
 void test('config: answers: a built-in level asks from its class up and notifies below, levels name tables, actions override rows by layer, and a project config only tightens', () => {

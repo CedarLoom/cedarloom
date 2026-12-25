@@ -4,7 +4,7 @@ import { lockedSettings, lockFile } from './guard-lock.mts';
 import { layers, type Lookup } from './layers.mts';
 import { ADDED_UP, OFF_WINS, REPO_SETTINGS, USER_ONLY } from './setting-keys.mts';
 import { type AccountSettings, resolveAccounts } from './settings-accounts.mts';
-import { type ActionSettings, resolveActions } from './settings-actions.mts';
+import { type ActionSettings, replay, type Replayed, resolveActions } from './settings-actions.mts';
 import { ALERT_SOURCES, type AlertSettings, resolveAlerts } from './settings-alerts.mts';
 import { BRANCH_RULE_SOURCES, type BranchRuleSettings, resolveBranchRules } from './settings-branch-rules.mts';
 import { FLOW_SOURCES, type FlowSettings, resolveFlow } from './settings-flow.mts';
@@ -128,4 +128,15 @@ export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSes
       ...actions.settings,
     },
   };
+}
+
+// replay (settings-actions.mts) over this machine's user config. textOf: the text of a repository's project config, null where it has none,
+// undefined where it is not known, as one the loader refuses is.
+export function replayAs<L extends Parameters<typeof replay>[0][number]>(lines: L[], level: string, at: string | undefined, textOf: (repo: string) => string | null | undefined, env: Lookup['env']): Replayed<L> {
+  const user = layers({ project: null, env }).find(({ layer }) => layer === 'user')?.settings ?? {};
+  return replay(lines, user, level, at, (repo) => {
+    const text = textOf(repo);
+    if (typeof text !== 'string') return text;
+    try { return layers({ project: null, repo, repository: '-', text, env }).find(({ layer }) => layer === 'project'); } catch (e) { if (e instanceof Refused) return undefined; throw e; }
+  });
 }

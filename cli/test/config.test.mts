@@ -8,8 +8,9 @@ import { CLI, codexPlugin, inRepository, parses, PLUGINS, released, setup } from
 
 test('config: its arguments, and the wrong ones refused', async () => {
   await parses([
-    [['config', 'show'], { name: 'config show', json: false }],
-    [['config', 'show', '--json'], { name: 'config show', json: true }],
+    [['config', 'show'], { name: 'config show', json: false, local: false }],
+    [['config', 'show', '--json'], { name: 'config show', json: true, local: false }],
+    [['config', 'show', '--json', '--local'], { name: 'config show', json: true, local: true }],
     [['config', 'set', 'maxWorkers', '2'], { name: 'config set', scope: 'user', key: ['maxWorkers'], value: 2 }],
     [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', scope: 'user', key: ['watch', 'cleanupTime'], value: '04:30' }],
     [['config', 'set', 'session', 'null'], { name: 'config set', scope: 'user', key: ['session'], value: null }],
@@ -25,6 +26,19 @@ test('config: its arguments, and the wrong ones refused', async () => {
     ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'],
     ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope']
   ]);
+});
+
+test('cli: config show --local starts no other agent\'s program', () => {
+  const { home, cli } = setup(JSON.stringify({ agents: ['claude', 'antigravity'] }));
+  const bin = join(home, 'bin'), started = join(home, 'started');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh\ntouch '${started}'\nexit 1\n`, { mode: 0o755 });
+  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  const local = run('config', 'show', '--json', '--local');
+  assert.equal(local.status, 0, local.stderr);
+  assert.equal(existsSync(started), false);
+  assert.equal(run('config', 'show', '--json').status, 0);
+  assert.equal(existsSync(started), true);
 });
 
 test('cli: config set writes only what the loader accepts, and names the user config in a refusal', () => {
@@ -192,6 +206,25 @@ test('cli: config set --scope project follows no link the repository holds, and 
   assert.equal(readFileSync(outside, 'utf8'), '{}\n');
   rmSync(project);
   assert.deepEqual(readdirSync(folder).filter((f) => f.startsWith('cedarloom')), []);
+});
+
+test('cli: config set --scope project writes no user config whose folder, or the one it links to, is a repository', () => {
+  const { home, file, env } = setup('{}\n');
+  const dotfiles = join(home, 'dotfiles');
+  const set = (cwd: string) => {
+    mkdirSync(join(cwd, '.git'), { recursive: true });
+    return spawnSync(process.execPath, [CLI, 'config', 'set', '--scope', 'project', 'merge', 'true'], { cwd, env, encoding: 'utf8' });
+  };
+  assert.match(set(dirname(file)).stderr, /the cedarloom\.json here is the user config/);
+  assert.equal(readFileSync(file, 'utf8'), '{}\n');
+  mkdirSync(dotfiles);
+  rmSync(file);
+  symlinkSync(join(dotfiles, 'cedarloom.json'), file);
+  assert.match(set(dotfiles).stderr, /links to a file that does not exist/);
+  assert.ok(!existsSync(file));
+  writeFileSync(join(dotfiles, 'cedarloom.json'), '{}\n');
+  assert.match(set(dotfiles).stderr, /the cedarloom\.json here is the user config/);
+  assert.equal(readFileSync(file, 'utf8'), '{}\n');
 });
 
 test('cli: config compare finds a Codex install from a branch checkout with untrusted hooks, and names a missing agent in one row', () => {

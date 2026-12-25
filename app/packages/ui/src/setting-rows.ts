@@ -76,7 +76,8 @@ export interface SettingRow {
   back: Back;
 }
 
-const isObject = (value: unknown): value is Record<string, JsonValue> =>
+/** Whether a value is an object of keys, so neither null nor a list. */
+export const isObject = (value: unknown): value is Record<string, JsonValue> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The value at `path`, undefined where `from` holds none. */

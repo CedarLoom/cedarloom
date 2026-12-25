@@ -1,6 +1,6 @@
 // The guard's rules by id, each table of a provider in guard-rules/: the config loader knows them here, as it imports no forge. What a rule
 // says stands beside its judge (RuleText).
-import type { Guarded } from './settings-actions.mts';
+import type { Guarded } from './action-rows.mts';
 import type { Layer as ConfigLayer } from './values.mts';
 import { azure } from './guard-rules/azure.mts';
 import { cedarloom } from './guard-rules/cedarloom.mts';

@@ -6328,12 +6328,6 @@
                   "minItems": 1,
                   "uniqueItems": true,
                   "description": "The rubric scorers the judge runs, by name; all of them when unset."
-                },
-                "auto": {
-                  "title": "Grade leftover jobs automatically",
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true lets the watcher start leftover scoring batches by itself, with features.judge on; cedarloom score runs either way. Only the user config sets it."
                 }
               },
               "description": "The judge's grading."
@@ -9965,12 +9959,6 @@
                   "minItems": 1,
                   "uniqueItems": true,
                   "description": "The rubric scorers the judge runs, by name; all of them when unset."
-                },
-                "auto": {
-                  "title": "Grade leftover jobs automatically",
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true lets the watcher start leftover scoring batches by itself, with features.judge on; cedarloom score runs either way. Only the user config sets it."
                 }
               },
               "description": "The judge's grading."
@@ -14139,7 +14127,7 @@
       }
     },
     "kaizen": {
-      "title": "Kaizen proposals",
+      "title": "Kaizen",
       "type": "object",
       "additionalProperties": false,
       "patternProperties": {
@@ -14153,9 +14141,59 @@
           "maximum": 365,
           "default": 30,
           "description": "The days a flow point step runs without a hold before kaizen.mts --propose proposes its removal."
+        },
+        "auto": {
+          "title": "Kaizen by itself",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "tokensPerWeek": {
+              "title": "Weekly token limit",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991,
+              "description": "The tokens Kaizen may spend by itself in any 7 days; it stops there."
+            },
+            "actions": {
+              "title": "Work it does",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": ["score", "causes"]
+              },
+              "minItems": 1,
+              "maxItems": 2,
+              "uniqueItems": true,
+              "default": ["score", "causes"],
+              "description": "What it does: score grades finished tasks (with features.judge on), causes finds the causes of a project's failures (with features.kaizen on)."
+            },
+            "repos": {
+              "title": "Repositories it works on",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$",
+                "description": "A repository as owner/repo."
+              },
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "The repositories it works on; all when unset."
+            },
+            "hours": {
+              "title": "Hours it runs in",
+              "type": "string",
+              "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$",
+              "description": "The hours it runs in, as HH:MM-HH:MM of this machine's time; any time when unset."
+            }
+          },
+          "description": "Lets the watcher do Kaizen's paid work by itself, within these rules; nothing runs without a click while it is unset. It never files an issue.",
+          "required": ["tokensPerWeek"]
         }
       },
-      "description": "kaizen.mts's settings.",
+      "description": "Kaizen's settings.",
       "x-scopes": ["user"]
     },
     "features": {
@@ -14936,12 +14974,6 @@
           "minItems": 1,
           "uniqueItems": true,
           "description": "The rubric scorers the judge runs, by name; all of them when unset."
-        },
-        "auto": {
-          "title": "Grade leftover jobs automatically",
-          "type": "boolean",
-          "default": false,
-          "description": "true lets the watcher start leftover scoring batches by itself, with features.judge on; cedarloom score runs either way. Only the user config sets it."
         }
       },
       "description": "The judge's grading.",
@@ -20536,6 +20568,67 @@
                         "areas": {
                           "title": "Code areas",
                           "type": "object",
+                          "additionalProperties": false,
+                          "patternProperties": {
+                            "^//": {},
+                            "^(?![Ss][Hh][Aa][Rr][Ee][Dd]$)[A-Za-z0-9][A-Za-z0-9_-]{0,49}$": {
+                              "anyOf": [
+                                {
+                                  "type": "array",
+                                  "minItems": 1,
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^(?!\\/)(?!.*\\/$)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/\\/)[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$"
+                                  },
+                                  "description": "Path globs from the repository root, such as apps/web/**."
+                                },
+                                {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "patternProperties": {
+                                    "^//": {}
+                                  },
+                                  "properties": {
+                                    "paths": {
+                                      "title": "Paths",
+                                      "type": "array",
+                                      "minItems": 1,
+                                      "items": {
+                                        "type": "string",
+                                        "pattern": "^(?!\\/)(?!.*\\/$)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/\\/)[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$"
+                                      },
+                                      "description": "Path globs from the repository root, such as apps/web/**."
+                                    },
+                                    "maxWorkers": {
+                                      "title": "Most workers at once",
+                                      "anyOf": [
+                                        {
+                                          "const": "auto"
+                                        },
+                                        {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 128,
+                                          "description": "Workers"
+                                        }
+                                      ],
+                                      "default": "auto",
+                                      "description": "The most workers the watcher runs at once there. auto: no limit of its own, this machine's decides."
+                                    },
+                                    "maxOpenPullRequests": {
+                                      "title": "Most open pull requests",
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 1000,
+                                      "description": "The most open pull requests there at which the watcher still starts a build; without it, this machine's maxOpenPullRequests holds."
+                                    }
+                                  },
+                                  "description": "An area with limits of its own.",
+                                  "required": ["paths"]
+                                }
+                              ]
+                            }
+                          },
                           "description": "Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }."
                         }
                       },
@@ -22012,6 +22105,67 @@
                 "areas": {
                   "title": "Code areas",
                   "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {},
+                    "^(?![Ss][Hh][Aa][Rr][Ee][Dd]$)[A-Za-z0-9][A-Za-z0-9_-]{0,49}$": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^(?!\\/)(?!.*\\/$)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/\\/)[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$"
+                          },
+                          "description": "Path globs from the repository root, such as apps/web/**."
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "patternProperties": {
+                            "^//": {}
+                          },
+                          "properties": {
+                            "paths": {
+                              "title": "Paths",
+                              "type": "array",
+                              "minItems": 1,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^(?!\\/)(?!.*\\/$)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/\\/)[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$"
+                              },
+                              "description": "Path globs from the repository root, such as apps/web/**."
+                            },
+                            "maxWorkers": {
+                              "title": "Most workers at once",
+                              "anyOf": [
+                                {
+                                  "const": "auto"
+                                },
+                                {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 128,
+                                  "description": "Workers"
+                                }
+                              ],
+                              "default": "auto",
+                              "description": "The most workers the watcher runs at once there. auto: no limit of its own, this machine's decides."
+                            },
+                            "maxOpenPullRequests": {
+                              "title": "Most open pull requests",
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 1000,
+                              "description": "The most open pull requests there at which the watcher still starts a build; without it, this machine's maxOpenPullRequests holds."
+                            }
+                          },
+                          "description": "An area with limits of its own.",
+                          "required": ["paths"]
+                        }
+                      ]
+                    }
+                  },
                   "description": "Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }."
                 }
               },

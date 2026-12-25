@@ -2,12 +2,12 @@ import {
   AnonymousReport,
   type CliCompat,
   cliCompat,
-  type NeedsHumanNever,
+  type AutonomyFull,
   type CliFix,
   ChoiceQuery,
   ChoicesDocument,
   ChoicesMade,
-  ConfigNever,
+  ConfigFull,
   LastTriage,
   LogDocument,
   type LogQuery,
@@ -85,9 +85,9 @@ export const lastTriage = async (exec: Exec, { repo }: TriageQuery): Promise<Ope
   return read.ok ? { ok: true, value: { last: read.value } } : read;
 };
 
-/** Whether `cedarloom config show --json` gives needsHuman never. */
-export const needsHumanNever = (exec: Exec): Promise<Opened<NeedsHumanNever>> =>
-  whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigNever);
+/** Whether `cedarloom config show --json --local` gives the level of autonomy full. */
+export const autonomyFull = (exec: Exec): Promise<Opened<AutonomyFull>> =>
+  whole(exec, 'cedarloom', ['config', 'show', '--json', '--local'], ConfigFull);
 
 /** Compares the version of the installed `cedarloom` with this app's. */
 export const cliCompatibility = async (exec: Exec, app: string): Promise<CliCompat> => {

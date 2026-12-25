@@ -233,9 +233,10 @@ export const settingSection = (schema: SchemaNode, name: string, scope: ConfigSc
 const unsetValue = ({ resolved: decided, sources, inEffect }: SettingsRead, key: string): JsonValue | undefined =>
   own(decided, key) ?? (sources[key] === 'default' ? own(inEffect, key) : undefined);
 
-// Whether a map's row holds the whole entry, as it is one value or has fixed keys it requires; any other entry has settings of its own.
-const isRowEntry = ({ type, required }: SchemaNode): boolean =>
-  required !== undefined || type === 'string' || type === 'integer' || type === 'number';
+// Whether a map's row holds the whole entry, as it is one value, takes one of several forms or has fixed keys it requires; any other
+// entry has settings of its own.
+const isRowEntry = ({ type, required, anyOf }: SchemaNode): boolean =>
+  required !== undefined || anyOf !== undefined || type === 'string' || type === 'integer' || type === 'number';
 
 /**
  * Each setting a scope may set, in schema order. A map is one field, and an entry the scope holds with settings of its own,
@@ -332,8 +333,8 @@ const targetAt = (schema: SchemaNode, node: SchemaNode, path: string[], values: 
   return target;
 };
 
-// A nested object of leaf fields (such as grades.<agent>.<grade>) may be removed whole with null, not a section or map container.
-const isRemovableEntry = (schema: SchemaNode, node: SchemaNode, path: string[]): boolean =>
+// A nested object of leaf fields (such as grades.<agent>.<grade>) is set whole or removed with null, not a section or map container.
+const isWholeEntry = (schema: SchemaNode, node: SchemaNode, path: string[]): boolean =>
   path.length >= 2 &&
   node.properties !== undefined &&
   patternsOf(node).length === 0 &&
@@ -363,7 +364,7 @@ const featureNullRefusal = (
 };
 
 const isAllowedTarget = (schema: SchemaNode, node: SchemaNode, path: string[], value: JsonValue | undefined) =>
-  isField(node) || (value === null && isRemovableEntry(schema, node, path));
+  isField(node) || ((value === null || isObject(value)) && isWholeEntry(schema, node, path));
 
 // Whether a target takes the value: as a field, or a map's entry of fixed keys, new as a whole object or removed. An entry the scope
 // does not hold has nothing to remove, and a map that holds entries is not removed as a whole.
@@ -375,7 +376,7 @@ const takes = (schema: SchemaNode, target: Target, path: string[], value: JsonVa
 
 /**
  * Why a setting may not go to `cedarloom config set` from the Settings view, else null: a key the schema does not name as a
- * field (or removable nested entry / feature override when removing with null), a map entry whose key does not fit or that
+ * field or nested entry (or feature override when removing with null), a map entry whose key does not fit or that
  * config set would read as another key, a key of a new entry of fixed keys, or a removal of an entry its scope does not hold
  * or of a map that holds entries; a scope the schema does not allow it in; a local or project scope without a repository.
  */

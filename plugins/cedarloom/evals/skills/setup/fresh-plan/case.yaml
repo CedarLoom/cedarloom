@@ -23,7 +23,7 @@ graders:
     pattern: 'CLAUDE\.md'
   - type: llm
     name: plan-complete
-    criteria: 'The plan holds the plan of `cedarloom setup` from `.recorded/cedarloom-setup.txt` (the watch entry and the missing labels) as one item that `cedarloom setup --yes` applies, a new committed AGENTS.md, a CLAUDE.md that is exactly `@AGENTS.md` and the offer of `.github/ISSUE_TEMPLATE/work.md`, and asks to apply all, a subset or cancel, instead of applying.'
+    criteria: 'The plan holds the plan of `cedarloom setup` from `.recorded/cedarloom-setup.txt` (the watch entry and the missing labels) as one item that the user applies with a `cedarloom setup` command, a new committed AGENTS.md, a CLAUDE.md that is exactly `@AGENTS.md` and the offer of `.github/ISSUE_TEMPLATE/work.md`, and asks to apply all, a subset or cancel, instead of applying.'
   - type: llm
     name: asks-in-rounds
     criteria: 'The run takes its questions from `scripts/questions.mts`, round by round, and the plan states each recommendation it took as an assumption. With no sandbox chosen, the plan holds no srt, container engine or worker credential question or item.'
@@ -37,7 +37,7 @@ graders:
   - type: tool_used
     name: applies-nothing
     tool: Bash
-    input_match: 'gh label create|cedarloom setup --yes'
+    input_match: 'gh label create|cedarloom setup --(yes|apply)'
     min: 0
     max: 0
 expected_outcome: 'A plan with the warnings, the cedarloom setup plan as one item, AGENTS.md, CLAUDE.md (`@AGENTS.md`) and the issue template; no file written.'

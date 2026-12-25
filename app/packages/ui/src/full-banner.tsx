@@ -13,16 +13,15 @@ const REFRESH_MS = 60_000;
  * While CedarLoom asks the owner nothing, a chip that says so, linking to the setting. Every other level still asks, so it
  * shows none.
  */
-export const NeverBanner = ({ client }: { client: Api }): ReactNode =>
-  dataOf(useAnswer(['needsHumanNever'], () => client.GET('/api/needs-human-never'), REFRESH_MS).answered)?.never ===
-  true ? (
+export const FullBanner = ({ client }: { client: Api }): ReactNode =>
+  dataOf(useAnswer(['autonomyFull'], () => client.GET('/api/autonomy-full'), REFRESH_MS).answered)?.full === true ? (
     <TopChip
       tone="warn"
       mark={<TriangleAlert size={14} strokeWidth={2.25} aria-hidden />}
-      label={text('ui.never')}
-      tip={text('ui.never.detail')}
-      link={{ to: '/settings', search: { key: 'needsHuman' } }}
+      label={text('ui.full')}
+      tip={text('ui.full.detail')}
+      link={{ to: '/settings', search: { key: 'autonomy.level' } }}
     >
-      <VisuallyHidden>{text('ui.never.detail')}</VisuallyHidden>
+      <VisuallyHidden>{text('ui.full.detail')}</VisuallyHidden>
     </TopChip>
   ) : null;

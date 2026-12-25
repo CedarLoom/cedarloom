@@ -230,7 +230,7 @@ const HOST_OFF: Record<Agent, (args: string[], settingsText: (path: string) => s
   },
 };
 // A variable of VARIABLES the command sets, or takes from the call's environment.
-const OTHER_CONFIG = new RegExp(`(?:^|[\\s;&|("'])(?:(?:${VARIABLES})\\+?=|(?:-u\\s*|--unset[= ]|unset\\s+)(?:${VARIABLES})\\b)`);
+export const OTHER_CONFIG = new RegExp(`(?:^|[\\s;&|("'])(?:(?:${VARIABLES})\\+?=|(?:-u\\s*|--unset[= ]|unset\\s+)(?:${VARIABLES})\\b)`);
 
 // A variable of BARE the command sets to a value, or one that changes how the Node.js or the shell that runs the hooks starts.
 const STARTS_BARE = new RegExp(`(?:^|[\\s;&|("'])(?:${BARE}|NODE_OPTIONS|SHELLOPTS|BASH_ENV|ZDOTDIR|${LOADERS})\\+?=(?![\\s;&|)]|$)`);

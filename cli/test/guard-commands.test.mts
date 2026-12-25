@@ -39,13 +39,12 @@ const OWNER: Record<string, [call: string, refusal: RegExp]> = {
   'backlog apply': ['backlog apply --plan missing.json --apply', /refused cedarloom backlog apply of a plan the guard cannot read/],
 };
 // A session's: they read, narrow what CedarLoom does, run or order work the owner already let start, or write what a session may
-// write by other means. The away skill runs answer and attention with the owner's reply, the setup skill setup once the owner approved
-// its plan.
+// write by other means. The away skill runs answer and attention with the owner's reply, the setup skill setup --plan.
 const SESSION = [
   'start', 'stop', 'status', 'statusline', 'logs', 'list', 'resources', 'take', 'handback', 'cancel', 'poll', 'clean', 'hold', 'release', 'answer', 'ready-check',
   'issue new', 'issue view', 'issue edit', 'issue split', 'issue block', 'claim', 'claim release', 'watch list', 'project', 'merge off', 'update',
   'config show', 'config compare', 'config schema', 'capabilities', 'setup', 'lint', 'doctor', 'accounts', 'usage', 'health', 'mishaps', 'todo', 'report', 'tasks', 'task', 'pr', 'inventory', 'inventory diff', 'export',
-  'choices', 'history', 'measures', 'scores', 'score', 'triage', 'improvements', 'kaizen improve', 'overview', 'batch', 'batch start', 'batch drop', 'queue',
+  'choices', 'history', 'measures', 'scores', 'score', 'triage', 'improvements', 'kaizen auto', 'kaizen improve', 'overview', 'batch', 'batch start', 'batch drop', 'queue',
   'queue move', 'queue remove', 'model', 'model choices', 'attention list', 'attention seen', 'attention resolve', 'attention restore', 'bench init', 'bench run',
   'bench add', 'bench remove', 'bench list', 'bench suggest', 'bench rescore', 'bench runs', 'bench show', 'bench export', 'bench compare', 'bench stop', 'bench screen', 'bench clean', 'bench report', 'bench promote', 'bench today', 'bench use', 'ext add', 'ext list',
   'ext update', 'ext revoke', 'ext view', 'ext remove', 'backlog fetch', 'backlog propose', 'proposals list', 'proposals file', 'proposals dismiss',
@@ -65,6 +64,15 @@ test('cli: each subcommand is listed here as the owner\'s, which the guard refus
   assert.deepEqual({ unlisted: [...commands].filter((name) => !listed.includes(name)), gone: listed.filter((name) => !commands.has(name)) }, { unlisted: [], gone: [] });
   for (const [call, refusal] of Object.values(OWNER)) assert.match(await guardCommand(`cedarloom ${call}`) ?? '', refusal, call);
   for (const call of SESSION) assert.equal(await guardCommand(`cedarloom ${call}`), null, call);
+});
+
+test('cli: a session plans a setup, and the owner applies it', async () => {
+  for (const call of ['setup --yes', 'setup /r --agents claude --yes', 'setup --apply /tmp/plan.json', 'setup "$MORE"', 'setup --plan "$@"', 'setup {--yes,--agents} claude']) assert.match(await guardCommand(`cedarloom ${call}`) ?? '', /refused a change of the owner's settings/, call);
+  for (const command of ['cedarloom setup --plan $F', 'npx @cedarloom/cli setup --plan $(cat f)', 'echo --yes | xargs cedarloom setup']) assert.match(await guardCommand(command) ?? '', /refused/, command);
+  // Under another config folder the CLI cannot tell the user config from a repository's file.
+  assert.match(await guardCommand('XDG_CONFIG_HOME=/tmp/x cedarloom config set --scope project merge true') ?? '', /refused a change of the owner's settings/);
+  assert.equal(await guardCommand('cedarloom config set --scope project merge true'), null);
+  for (const plan of ['"$(mktemp -d)/plan.json"', '"${TMPDIR}/plan.json"', '/tmp/plan.json']) assert.equal(await guardCommand(`cedarloom setup --agents claude --plan ${plan} < /dev/null`), null, plan);
 });
 
 test('cli: each subcommand of the watcher script is listed here too', async () => {

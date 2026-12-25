@@ -66,8 +66,8 @@ export {
   ChoiceRisk,
   ChoicesDocument,
   ChoicesMade,
-  ConfigNever,
-  NeedsHumanNever,
+  ConfigFull,
+  AutonomyFull,
 } from './choices.ts';
 export {
   ExtensionActionPath,
@@ -244,6 +244,7 @@ export {
 export {
   CausesFind,
   CausesPlan,
+  KaizenAutoState,
   type KaizenRunKind,
   KaizenRunLine,
   KaizenRunPath,
@@ -289,6 +290,22 @@ export { restartedAt, type Uptime, uptimeOf } from './watcher-runs.ts';
 export { shellLine } from './shell-line.ts';
 export { failureReason } from './task-reason.ts';
 export { endedInQueue } from '@cedarloom/shared/task-record';
+export {
+  ACTION_GROUPS,
+  type ActionChange,
+  actionChange,
+  type ActionRow,
+  actionRows,
+  autonomyLevel,
+  autonomyLevels,
+  cellAnswers,
+  isBuiltInLevel,
+  levelDisorder,
+  withAutonomy,
+  withCell,
+  withoutCells,
+} from './autonomy.ts';
+export { isComment, sameSaved } from './same-saved.ts';
 export {
   ConfigFiles,
   featureEffects,

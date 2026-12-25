@@ -292,6 +292,10 @@ msgid "attention.choices-critical"
 msgstr "{count, plural, one {# kritische Entscheidung wurde} other {# kritische Entscheidungen wurden}} am letzten Tag für Sie getroffen."
 
 #. js-lingui-explicit-id
+msgid "attention.kaizen-waits"
+msgstr "{score, plural, =0 {} one {# beendete Aufgabe wartet auf eine Bewertung.} other {# beendete Aufgaben warten auf eine Bewertung.}} {causes, plural, =0 {} one {# Fehlschlag wartet auf die Suche nach seiner Ursache.} other {# Fehlschläge warten auf die Suche nach ihren Ursachen.}}"
+
+#. js-lingui-explicit-id
 msgid "attention.choices-made"
 msgstr "{count, plural, one {# Entscheidung mit niedrigem, mittlerem oder hohem Risiko wurde} other {# Entscheidungen mit niedrigem, mittlerem oder hohem Risiko wurden}} am letzten Tag für Sie getroffen."
 
