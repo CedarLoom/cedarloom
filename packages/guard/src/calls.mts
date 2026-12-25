@@ -1,7 +1,7 @@
 // The calls a shell command makes, each as the words the judges read: behind wrappers, in sh -c, eval, substitutions, git aliases and
 // package runners.
-import { CLI_FILES, CLI_PACKAGE, FILLED, OVER, program, RUNNERS, SCRIPT_EXTENSIONS, shown, SPLIT } from '@cedarloom/config/guard-names';
-import { commands, forgetRedirects, GIT_VALUES, READINGS, redirects, SHELLS, type Sub, written } from './commands.mts';
+import { CLI_FILES, CLI_PACKAGE, FILLED, OVER, program, RUNNERS, SCRIPT_EXTENSIONS, scriptCommand, shown, SPLIT } from '@cedarloom/config/guard-names';
+import { charge, commands, forgetRedirects, GIT_VALUES, READINGS, redirects, SHELLS, type Sub, written } from './commands.mts';
 import { shellTexts } from './shell-text.mts';
 import { filled, IN_FOLDER, option, RUN_FILL, unwrap, type Valued } from './unwrap.mts';
 
@@ -9,9 +9,9 @@ import { filled, IN_FOLDER, option, RUN_FILL, unwrap, type Valued } from './unwr
 const EVALS = new Set(['eval', 'iex', 'invoke-expression']);
 // The cedarloom command's host call script, which a runner runs by its path (callCategory).
 export const CALL_FILES = SCRIPT_EXTENSIONS.map((e) => `call${e}`);
-const EXT_FILES = new Set(SCRIPT_EXTENSIONS.map((e) => `ext${e}`));
 // npm/npx boolean flags that take no following value word when npm strips its own options before --.
 const NPM_BOOL = new Set(['-y', '--yes', '--no', '-s', '--silent', '-q', '--quiet', '--verbose', '--offline', '--prefer-offline', '--prefer-online', '--ws', '--workspaces', '--include-workspace-root']);
+const alone = (option: string) => option.includes('=') || option.startsWith('--no-') || NPM_BOOL.has(option) || /^-[ysqdvgl]+$/.test(option);
 // The options by which a package runner (pnpm, yarn, bun) names the folder a command runs in, and its filters, which take a value too.
 const RUN_IN: Valued = { C: 'folder', '--dir': 'folder', '--prefix': 'folder', '--cwd': 'folder', F: 'other', '--filter': 'other', '--filter-prod': 'other' };
 // The call aliased gives for an alias past its depth limit, which gitCategory refuses as git-alias-unread.
@@ -42,20 +42,37 @@ const runFolders = (words: string[], wide = false) => words.flatMap((word, k) =>
 // Where the command a runner runs may start, with or without exec: a program of the PATH like any other, but not a package it fetches. An
 // option the guard does not know may take the word after it, so the command is read from there and from behind it, up to MOST_READ times.
 const MOST_READ = 16;
+// Runners of a project's environment, which run a command behind run or exec alone.
+const IN_ENVIRONMENT = /^(?:direnv|pipenv)$/;
 function runs(words: string[]): number[] {
-  const starts: number[] = [];
+  const starts: number[] = [], name = program(words[0]!);
+  let running = !IN_ENVIRONMENT.test(name);
   for (let k = 1; k < words.length; ) {
     const word = words[k]!;
     if (word.startsWith('-')) k += option(word, words[k + 1], RUN_IN).take;
     else {
       const verb = /^(?:exec|run|recursive|multi|m)$/.test(word);
-      if (!verb && !filled(word) && !/^(?:dlx|x|create)$/.test(word)) starts.push(k);
+      // yarn workspace names a package and direnv exec a folder before the command.
+      if (name === 'yarn' ? word === 'workspace' : name === 'direnv' && word === 'exec') { running = true; k += 2; continue; }
+      running ||= verb;
+      if (running && !verb && !filled(word) && !/^(?:dlx|x|create)$/.test(word)) starts.push(k);
       if (starts.length > MOST_READ) throw OVER;
       if (!verb && !/^-[^=]*$/.test(words[k - 1]!)) break;
       k++;
     }
   }
   return starts;
+}
+// The calls of the command a runner runs, those its readings share once; one that leads to a folder stays, as its place counts.
+function started(words: string[], depth: number): string[][] {
+  const starts = runs(words), read = new Set<string>();
+  if (starts.length && depth > 6) throw OVER;
+  return starts.flatMap((k) => {
+    charge(words.length - k);
+    const calls = inside(runFolders(words.slice(0, k)), () => guarded(words.slice(k), depth + 1));
+    // Without exec it may be a package script named like a wrapper, and what the shell fills in an argument of it.
+    return words.lastIndexOf('exec', k) > 0 || SHELLS.has(program(words[k]!)) ? calls : calls.filter(([run = '']) => !filled(run));
+  }).filter((call) => { const key = call.join('\n'); return /^(?:cd|pushd)$/.test(program(call[0] ?? '')) || call[0] === IN_FOLDER || (!read.has(key) && read.add(key)); });
 }
 const gitFolders = (options: string[]) => options.flatMap((w, k) => (w === '-C' ? [options[k + 1] ?? ''] : []));
 const inFolder = (folder: string) => [IN_FOLDER, folder];
@@ -88,7 +105,7 @@ const RUNS = /^(?:-(?!F$|-(?:filter|check|test)$).*|exec|x|dlx|run|tsx)$/s;
 const SEARCH = /^(?:[ef]?grep|rg)$/;
 // The words of a call a judge reads (JUDGES) after its keywords, wrappers and assignments, the text of sh -c, env -S, eval or
 // npx/npm -c/--call read again; [] for any other program. A RUNNERS call reads every word that names cedarloom (CLI_FILES or
-// @cedarloom/cli) or ext.mts (EXT_FILES) as a candidate cedarloom call, skipping runner options (including npm/npx options placed
+// @cedarloom/cli) or a script of its commands (scriptCommand) as a candidate cedarloom call, skipping runner options (including npm/npx options placed
 // before --). A credential helper run as git-credential[-<name>] reads as git credential[-<name>]. A text read again reads every
 // here-document body as commands, since its output may run. find -exec, parallel and gh alias set read the command they run or
 // store too, a program the shell fills in also the call after it, as a wrapper's.
@@ -103,6 +120,7 @@ function ran(rest: string[] | string, depth: number): string[][] {
   if (name === 'find') return [rest, ...rest.flatMap((w, k) => {
     if (!/^-(?:exec|execdir|ok|okdir)$/.test(w)) return [];
     const end = rest.findIndex((e, j) => j > k && (e === ';' || e === '+'));
+    charge((end < 0 ? rest.length : end) - k);
     return guarded(rest.slice(k + 1, end < 0 ? rest.length : end).map((e) => (e.includes('{}') ? e.replaceAll('{}', '$') + SPLIT : e)), depth + 1);
   })];
   // parallel runs its command up to ::: through a shell, an input in place of each {...} or after it, or the input itself without
@@ -135,7 +153,9 @@ function ran(rest: string[] | string, depth: number): string[][] {
   if (SHELLS.has(name)) return shellCalls(rest, depth, true);
   if (/^git-credential(-|$)/.test(name)) return [['git', name.slice(4), ...rest.slice(1)]];
   if (CLI_FILES.has(name)) return [['cedarloom', ...marked(rest, 1).slice(1)]];
-  if (EXT_FILES.has(name)) return [['cedarloom', 'ext', ...rest.slice(1)]];
+  const called = scriptCommand(rest[0] ?? '');
+  if (called) return [marked(['cedarloom', called, ...rest.slice(1)], 1), rest];
+  if (IN_ENVIRONMENT.test(name)) return [rest, ...started(rest, depth)];
   if (RUNNERS.has(name)) {
     const out: string[][] = [];
     const npmLike = name === 'npm' || name === 'npx';
@@ -151,12 +171,12 @@ function ran(rest: string[] | string, depth: number): string[][] {
       let variants: string[][] = [[]];
       for (let j = 0; j < head.length; j++) {
         const w = head[j]!;
+        charge(variants.length);
         if (!w.startsWith('-')) {
-          variants = variants.map((v) => [...v, w]);
+          for (const v of variants) v.push(w);
           continue;
         }
-        const unambiguousBool = w.includes('=') || w.startsWith('--no-') || NPM_BOOL.has(w) || /^-[ysqdvgl]+$/.test(w);
-        if (unambiguousBool || j + 1 >= head.length || head[j + 1]!.startsWith('-')) continue;
+        if (alone(w) || j + 1 >= head.length || head[j + 1]!.startsWith('-')) continue;
         // Ambiguous npm flag without '=': emit both 0-arg (keep next word) and 1-arg (consume next word), capped at 16.
         const nextWord = head[j + 1]!;
         const expanded: string[][] = [];
@@ -167,7 +187,10 @@ function ran(rest: string[] | string, depth: number): string[][] {
         variants = expanded;
         j += 1;
       }
-      for (const v of variants) out.push([...prefix, ...v, ...after]);
+      for (const v of variants) {
+        charge(v.length + after.length);
+        out.push([...prefix, ...v, ...after]);
+      }
     };
     if (npmLike) {
       for (let k = 1; k < npmEnd; k++) {
@@ -188,11 +211,12 @@ function ran(rest: string[] | string, depth: number): string[][] {
       if (script > 0 && k > script && !runner && w === 'CedarLoom') continue;
       // A word that names a call script (CALL_FILES) hides neither the script the runner runs nor a cedarloom command (node --title call.mts <call.mts>
       // ..., node --import <call.mts> cedarloom.mts merge): each reading is judged.
-      if (CALL_FILES.includes(program(w))) out.push(rest.slice(k));
-      // A package given by -p or --package names no command: the command is the later word that names cedarloom or ext.mts.
+      if (CALL_FILES.includes(program(w))) { charge(rest.length); out.push(rest.slice(k)); }
+      // A package given by -p or --package names no command: the command is the later word that names cedarloom or one of its scripts.
       // A package given as the command, as in npx @cedarloom/cli merge, runs with the words after it.
       const isPkg = CLI_PACKAGE.test(shown(w)) && !/^(-p|--package)$/.test(rest[k - 1] ?? '');
       if (CLI_FILES.has(program(w)) || isPkg) {
+        charge(rest.length);
         let next = k + 1;
         while (rest[next]?.startsWith('-') || CLI_FILES.has(program(rest[next] ?? ''))) next += 1;
         // Behind another program (npx eslint cedarloom.mts) the word is an argument of that one, and what follows it no command. Behind a search
@@ -202,24 +226,19 @@ function ran(rest: string[] | string, depth: number): string[][] {
         pushWithNpmVariants(['cedarloom'], call.slice(next), npmEnd - next);
         if (npmLike && k < npmEnd && next > k + 1) pushWithNpmVariants(['cedarloom'], call.slice(k + 1), npmEnd - (k + 1));
       }
-      if (EXT_FILES.has(program(w))) {
+      const command = scriptCommand(w);
+      if (command) charge(rest.length);
+      // Behind another program (npx oxlint .../backlog.mts, node --test .../flows.mts) the script is a file that one reads.
+      if (command && (command === 'ext' || rest.slice(1, k).every((p, i) => RUNS.test(p) || RUNNERS.has(program(p.replace(/(?<=.)@[^/@]*$/, ''))) || (!p.startsWith('-') && rest[i]!.startsWith('-') && !alone(rest[i]!))))) {
         let next = k + 1;
         while (rest[next]?.startsWith('-')) next += 1;
-        pushWithNpmVariants(['cedarloom', 'ext'], rest.slice(next), npmEnd - next);
-        if (npmLike && k < npmEnd && next > k + 1) pushWithNpmVariants(['cedarloom', 'ext'], rest.slice(k + 1), npmEnd - (k + 1));
+        const from = (at: number) => pushWithNpmVariants(['cedarloom', command], marked(['cedarloom', command, ...rest.slice(at)], 1).slice(2), npmEnd - at);
+        from(next);
+        if (npmLike && k < npmEnd && next > k + 1) from(k + 1);
       }
     }
     // The runner call itself too: node -e or npx may write a file the owner's-file check looks for.
-    const starts = /^(?:pnpm|yarn|bun)$/.test(name) ? runs(rest) : [];
-    if (starts.length && depth > 6) throw OVER;
-    const read = new Set<string>();
-    const commands = starts.flatMap((k) => {
-      const calls = inside(runFolders(rest.slice(0, k)), () => guarded(rest.slice(k), depth + 1));
-      // Without exec it may be a package script named like a wrapper, and what the shell fills in an argument of it.
-      return rest.lastIndexOf('exec', k) > 0 || SHELLS.has(program(rest[k]!)) ? calls : calls.filter(([run = '']) => !filled(run));
-      // The readings share most calls, and each is judged once; one that leads to a folder stays, as its place counts.
-    }).filter((call) => { const key = call.join('\n'); return /^(?:cd|pushd)$/.test(program(call[0] ?? '')) || call[0] === IN_FOLDER || (!read.has(key) && read.add(key)); });
-    return [...runFolders(rest, true).map(inFolder), rest, ...commands, ...out];
+    return [...runFolders(rest, true).map(inFolder), rest, ...(/^(?:pnpm|yarn|bun)$/.test(name) ? started(rest, depth) : []), ...out];
   }
   // Every call returns, judged or not: the owner's-file check asks whether each one only reads.
   if (name !== 'git') return [rest];

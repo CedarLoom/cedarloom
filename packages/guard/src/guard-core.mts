@@ -59,9 +59,9 @@ export type Decision = {
 };
 // The hosts' tools that run a command, each host's own in packages/hosts: a file such a call names does not stand for its command.
 const SHELL_TOOLS = new Set<unknown>(['Bash', 'Monitor', 'PowerShell', ...Object.values(HOSTS).flatMap(({ hooks }) => hooks.tools['hooks/guard/guard.mts Bash|Monitor|PowerShell'])]);
-// Fails closed: a call the guard could not check is refused.
+// Fails closed: a call the guard could not check is refused, one that fills the stack as one too long to read.
 const failed = (error: unknown): Pick<Decision, 'refused' | 'question' | 'met'> => {
-  const refused: Refused = error === OVER ? refuse('shell-budget') : { rule: 'guard-error', text: `CedarLoom guard could not check this command (${(error as Error).message}), so it is refused.` };
+  const refused: Refused = error === OVER || error instanceof RangeError ? refuse('shell-budget') : { rule: 'guard-error', text: `CedarLoom guard could not check this command (${(error as Error).message}), so it is refused.` };
   return { refused, question: null, met: [{ rule: refused.rule, answer: 'refuse', layer: 'default', calls: [] }] };
 };
 // The text of a refusal, with the owner's reason in place of the rule's. stopped: why a rule that asks or lets a call pass refuses this one.

@@ -20,10 +20,12 @@ const INSTALLED = /^(?:\/|~\/)(?:[^/]+\/)*\.?bin\/[^/]+$|(?:^|\/)(?:node_modules
 const PROJECT = /(?:^|\/)(?:node_modules\/\.|\.?venv\/)bin\//;
 const INSTALLERS = new Set(['npm', 'npx', 'pnpm', 'yarn', 'bun', 'bunx', 'corepack', 'uv', 'uvx', 'pip', 'pip3', 'poetry', 'tar', 'unzip']);
 function installed(path: string, before: string[][]) {
+  if (!INSTALLED.test(path)) return false;
+  charge(before.length);
   const above = (w: string) => { const named = w.replace(/^-+[\w-]*=?/, ''); return named.length > 1 && (path.startsWith(named) || named.includes(path)); };
   const writers = before.filter((c) => !reads(c) && c[0] !== path && !c.every((w) => ASSIGNMENT.test(w)));
   const names = (c: string[]) => (INSTALLERS.has(program(c[0] ?? '')) && PROJECT.test(path)) || c.some((w, i) => filled(w) || /(?:^|\/)\.?bin\/?$/.test(w) || (i > 0 && (program(w) === program(path) || above(w))));
-  return INSTALLED.test(path) && !redirects.some((to) => filled(to) || program(to) === program(path)) && !writers.some(names)
+  return !redirects.some((to) => filled(to) || program(to) === program(path)) && !writers.some(names)
     && !(writers.length && before.some((c) => program(c[0] ?? '') === 'cd' && above(c[1] ?? '')));
 }
 // An assignment that chooses which program a name runs, how a shell splits a word or what a program loads or runs beside its work.
@@ -58,7 +60,7 @@ export const freshBudget = () => { scanned = 0; };
 // The targets of the command's redirections, which its calls do not hold (namesOwnerFile); written: those an operator with > may write.
 export let redirects: string[] = [];
 export let written: string[] = [];
-const charge = (n: number) => {
+export const charge = (n: number) => {
   if ((scanned += n) > BUDGET) throw OVER;
 };
 
@@ -145,6 +147,9 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
   const out: string[][] = [];
   let words: string[] = [];
   let word = '';
+  // cli: one of the first seen words names the CLI. Each word is looked at once, as a call may have thousands the shell fills in.
+  let cli = false;
+  let seen = 0;
   // quoted: the word has a quoted or escaped part. dollar: it has a $'...' or $"..." part. operator: the word's length after its
   // last unquoted redirection character. delimiter: the target is a here-document delimiter; strip: its operator is <<-.
   let quoted = false;
@@ -215,8 +220,9 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
       if (!target) redirect(word.slice(operator));
     } else if (word || quoted) {
       const kept = word.includes(CUT) ? word.slice(0, word.indexOf(CUT)) : word;
+      while (!cli && seen < words.length) cli = CLI_FILES.has(program(words[seen]!)) || CLI_PACKAGE.test(shown(words[seen++]!));
       // Only a query field (query=, HTTPie's query:=) or a JSON body's query member ("query") carries the mark: the judges read it there alone.
-      if (!target) words.push((filled && (/query:?=|"query"/.test(kept) || words.some((w) => CLI_FILES.has(program(w)) || CLI_PACKAGE.test(shown(w)))) ? kept + FILLED : kept) + (split ? SPLIT : ''));
+      if (!target) words.push((filled && (/query:?=|"query"/.test(kept) || cli) ? kept + FILLED : kept) + (split ? SPLIT : ''));
       else if (delimiter) heredoc(word, strip);
       else redirect(kept);
       target = false;
@@ -247,6 +253,8 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
       out.push(words);
     }
     words = [];
+    cli = false;
+    seen = 0;
   };
   // The word is a redirection that ends in an operator character matching last, with no quoted part (an empty quote adds none).
   const open = (last: RegExp) => redirection && !quoted && operator === word.length && last.test(tail);

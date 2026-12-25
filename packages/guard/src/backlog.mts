@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { resolveConfig } from '@cedarloom/config/resolve';
 import { optionValues, ownerLabel, quickCategory, readyLabel, riskLabelIn, risksNamed } from '@cedarloom/config/guard-calls';
-import { CLI_FILES, CLI_PACKAGE, fill, held, heldEdit, program, RUNNERS, shown, SPLIT } from '@cedarloom/config/guard-names';
+import { CLI_FILES, CLI_PACKAGE, fill, held, heldEdit, program, RUNNERS, scriptCommand, shown, SPLIT } from '@cedarloom/config/guard-names';
 import { sessionFolder } from './git-push.mts';
 import { issueRef, type ReadyRef, UNREAD_REF } from './ready.mts';
 
@@ -26,8 +26,13 @@ export function unreadPlan(command: string, calls: string[][], reads: (words: st
   const backlog = calls.filter((words) => program(words[0] ?? '') === 'cedarloom' && words[1] === 'backlog' && (words[2] === 'apply' || fill(words[2] ?? '')));
   const applying = backlog.filter((words) => words[2] !== 'apply' || applies(words.slice(3)));
   if (!applying.length) return undefined;
-  // The call itself, also as its runner's (npx @cedarloom/cli backlog apply ...).
-  const same = (words: string[]) => backlog.some((b) => words === b || (RUNNERS.has(program(words[0] ?? '')) && words.slice(1 - b.length).join('\n') === b.slice(1).join('\n') && words.slice(1, 1 - b.length).every(runs)));
+  // The call itself, also as its runner's (npx @cedarloom/cli backlog apply ..., node .../backlog.mts apply ...).
+  const own = new Set(backlog), said = new Set(backlog.map((words) => words.slice(2).join('\n')));
+  const same = (words: string[]) => {
+    if (own.has(words)) return true;
+    const at = scriptCommand(words[0] ?? '') ? 0 : RUNNERS.has(program(words[0] ?? '')) ? words.findIndex((word, k) => k > 0 && !runs(word)) : -1;
+    return at >= 0 && (words[at] === 'backlog' || scriptCommand(words[at]!) === 'backlog') && said.has(words.slice(at + 1).join('\n'));
+  };
   const alone = !writes && calls.every((words) => same(words) || (reads(words) && program(words[0] ?? '') !== 'cd'));
   const moved = /\s-/.test(command.slice(0, command.indexOf('backlog')));
   return applying.find((words) => !alone || words[2] !== 'apply' || words.some(spreads) || /^[~=]/.test(planOf(words)) || (moved && !isAbsolute(planOf(words))));
