@@ -137,9 +137,9 @@ test('flow run pull request to owner: a run that ended escalated after its pull 
   assert.deepEqual(readFileSync(prLabels, 'utf8').trim().split('\n'), ['labels[]=cl:needs-human']);
 });
 
-test('flow run at needsHuman never: a run without a pull request leaves its queued issue open, out of the queue and without needs-human, with one comment; an escalated one leaves its pull request open without needs-human', (t) => {
+test('flow run at autonomy full: a run without a pull request leaves its queued issue open, out of the queue and without needs-human, with one comment; an escalated one leaves its pull request open without needs-human', (t) => {
   const config = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
-  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), needsHuman: 'never' }));
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), autonomy: { level: 'full' } }));
   t.after(() => writeFileSync(config, before));
   writeFileSync(labels, JSON.stringify(['cl:session', 'cl:ready-for-agent']));
   rmSync(posted, { force: true });
@@ -181,7 +181,7 @@ test('flow run of a reopened issue: a failed run goes to its owner though a pull
 
 test('flow run of a chain: one whose worker stalled goes to its owner, as a retry would start the default flow; one of no chain is retried', (t) => {
   const config = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
-  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), watch: { repos: { 'o/a': { needsHuman: 'elevated' } } } }));
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), watch: { repos: { 'o/a': { autonomy: { level: 'medium' } } } } }));
   t.after(() => writeFileSync(config, before));
   const stalled = [{ event: 'step.started', step: 'build', kind: 'skill' }, { event: 'step.ended', step: 'build', outcome: 'failed', transition: 'fail', failure: 'stalled' }] as Parameters<typeof appendEvent>[1][];
   flowEnded(ended('flow-alone-7', 'failed', { before: stalled }));

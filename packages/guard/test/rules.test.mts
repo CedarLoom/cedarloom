@@ -93,12 +93,12 @@ test('guard test: a listed dispatch depends on the agent, as not each hook names
 
 test('guard test: the ready label depends on the issue only where actions.ready passes it for some class and its repository', () => {
   const add = 'gh issue edit 5 -R o/r --add-label cl:ready-for-agent', row = { low: 'allow', medium: 'allow', high: 'ask', critical: 'ask' };
-  assert.deepEqual(sandbox({ actions: { ready: 'ask' } }).asked(add), ['refused', null, 'github-ready']);
-  const { asked } = sandbox({ actions: { ready: row } });
+  assert.deepEqual(sandbox({ autonomy: { actions: { ready: 'ask' } } }).asked(add), ['refused', null, 'github-ready']);
+  const { asked } = sandbox({ autonomy: { actions: { ready: row } } });
   assert.deepEqual(asked(add), ['depends', 'logged', 'github-ready']);
   assert.deepEqual(asked(`${add} --add-label cl:risk:critical`), ['refused', null, 'github-ready']);
   assert.deepEqual(asked(`${add} && cedarloom ready o/r#5`), ['depends', 'logged', 'github-ready']);
-  assert.deepEqual(sandbox({ actions: { ready: { ...row, allow: [{ repo: 'a/b' }] } } }).asked(add), ['refused', null, 'github-ready']);
+  assert.deepEqual(sandbox({ autonomy: { actions: { ready: { ...row, allow: [{ repo: 'a/b' }] } } } }).asked(add), ['refused', null, 'github-ready']);
 });
 
 test('guard test: a relative path depends on the agent, as the shell of Copilot CLI keeps its folder', () => {
@@ -120,20 +120,20 @@ test('guard list: the layer that sets an actions row decides a rule\'s action, a
   const { rules } = sandbox().rules('list');
   assert.deepEqual(row(rules, 'github-release'), ['refuse', 'release', 'on', 'default']);
   assert.deepEqual(row(rules, 'guard-files'), ['refuse', null, 'locked', 'default']);
-  const allowed = sandbox({ actions: { release: 'allow' } });
+  const allowed = sandbox({ autonomy: { actions: { release: 'allow' } } });
   assert.deepEqual(row(allowed.rules('list').rules, 'github-release'), ['allow', 'release', 'on', 'user']);
   assert.deepEqual(allowed.asked('gh release create v1'), ['passes', null, null]);
-  assert.deepEqual(row(sandbox({ actions: { release: 'ask' } }).rules('list').rules, 'github-release'), ['refuse', 'release', 'on', 'user']);
+  assert.deepEqual(row(sandbox({ autonomy: { actions: { release: 'ask' } } }).rules('list').rules, 'github-release'), ['refuse', 'release', 'on', 'user']);
   const project = join(allowed.home, 'work', 'cedarloom.json');
-  writeFileSync(project, JSON.stringify({ actions: { release: 'ask', ready: { block: [{ repo: 'o/r' }] } } }));
+  writeFileSync(project, JSON.stringify({ autonomy: { actions: { release: 'ask', ready: { block: [{ repo: 'o/r' }] } } } }));
   assert.deepEqual(row(allowed.rules('list').rules, 'github-release'), ['refuse', 'release', 'on', 'project']);
   assert.deepEqual(row(allowed.rules('list').rules, 'github-ready'), ['refuse', 'ready', 'on', 'default']);
   assert.deepEqual(allowed.rules('list').warnings, []);
-  writeFileSync(project, JSON.stringify({ actions: { release: 'never' } }));
+  writeFileSync(project, JSON.stringify({ autonomy: { actions: { release: 'never' } } }));
   const broken = allowed.rules('list');
   assert.deepEqual(row(broken.rules, 'github-release'), ['refuse', 'release', 'on', 'default']);
   assert.equal(broken.warnings.length, 1);
-  assert.match(broken.warnings[0], /cedarloom\.json.*actions\.release/);
+  assert.match(broken.warnings[0], /cedarloom\.json.*autonomy\.actions\.release/);
 });
 
 test('guard list and test: a rule that is off shows as such with its layer, for the repository asked about, and is named where it would refuse', () => {

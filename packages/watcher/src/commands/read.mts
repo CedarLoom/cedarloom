@@ -22,8 +22,8 @@ import { since as sinceOf } from '../tasks.mts';
 
 // Whether the watcher runs, the process `start` started (its supervisor), when its last poll ended, whether one runs now, each scope's use against its
 // limits after it and, once it ran, the end line of its last run; when the running watcher and its supervisor started, and the runs of
-// the last 7 days in the log (runsOf), and needsHuman while the user config sets never. A log that cannot be read gives no runs, and
-// a config that cannot be read gives no needsHuman; either writes a warning to stderr and exits 1 with the rest of the document.
+// the last 7 days in the log (runsOf), and autonomy while the user config sets full. A log that cannot be read gives no runs, and
+// a config that cannot be read gives no autonomy; either writes a warning to stderr and exits 1 with the rest of the document.
 export function status() {
   const w = readJson<Watcher | null>(WATCHER, null);
   const ended = w ? w.ended ?? null : undefined;
@@ -36,15 +36,15 @@ export function status() {
   // shortcut: reads the log from that time whole for the runs on each status, 0.2 s with a 3.4 MB log; read its tail from the end once logs grow far past that.
   try { text = readLog(DIR, since); } catch (e) { process.exitCode = 1; console.error(`warning: ${log} not read, no runs: ${message(e)}`); }
   const sup = w?.supervisor;
-  let atNever = false;
+  let full = false;
   // The user config alone: a refused project config of the folder status runs in must not hide it.
-  try { atNever = loader(undefined, '{}').needsHuman === 'never'; } catch (e) { process.exitCode = 1; console.error(`warning: config not read, no needsHuman: ${message(e)}`); }
+  try { full = loader(undefined, '{}').autonomy.level === 'full'; } catch (e) { process.exitCode = 1; console.error(`warning: config not read, no autonomy: ${message(e)}`); }
   const machine = w?.machine ?? readMachine();
   return {
     running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, began: running ? w?.began ?? null : null, beat: running ? w?.beat ?? null : null, // A watcher that ended leaves its last room check behind, which says nothing now.
     scopes: (w?.scopes ?? []).map((s) => (running === null && 'room' in s ? { ...s, room: null } : s)), machine, log,
     started: isUp(w) ? w.at ?? null : null, supervisor: isUp(sup) ? { pid: sup.pid, started: sup.at ?? null } : null, runs: runsOf(text, Date.now(), isUp(w) && w.level !== 'off'),
-    ...(atNever ? { needsHuman: 'never' } : {}),
+    ...(full ? { autonomy: 'full' } : {}),
     // Null before the first cleanup.
     leftovers: readDisk(),
   };

@@ -292,7 +292,7 @@ const fixedAt = (schema: SchemaNode, node: SchemaNode, key: string, isEntry: boo
 const isReadBack = (path: string[], index: number, entry: SchemaNode): boolean => {
   const key = path[index] ?? '';
   if (path[0] !== 'watch' || !/^[^./]+\//.test(key)) return !key.includes('.');
-  if (index === path.length - 2) return true;
+  if (index === path.length - 2 || path[index + 1] === 'autonomy') return true;
   return index === path.length - 1 && own(entry.properties, key.slice(key.lastIndexOf('.') + 1)) === undefined;
 };
 

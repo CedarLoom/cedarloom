@@ -21,7 +21,7 @@ export const NeverBanner = ({ client }: { client: Api }): ReactNode =>
       mark={<TriangleAlert size={14} strokeWidth={2.25} aria-hidden />}
       label={text('ui.never')}
       tip={text('ui.never.detail')}
-      link={{ to: '/settings', search: { key: 'needsHuman' } }}
+      link={{ to: '/settings', search: { key: 'autonomy.level' } }}
     >
       <VisuallyHidden>{text('ui.never.detail')}</VisuallyHidden>
     </TopChip>

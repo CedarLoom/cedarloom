@@ -26,8 +26,8 @@ import { unsureRepos, type WatchedRepos } from './watched-repos.ts';
 /** Features and settings each take a command to read: opening the palette again within this reads them no more. */
 export const REREAD_MS = 60_000;
 
-// The settings whose values the palette sets: the levels of needsHuman.
-const NEEDS_HUMAN = 'needsHuman';
+// The setting whose values the palette sets: the level of autonomy.
+const LEVEL = 'autonomy.level';
 
 const groupOf = (group: 'actions' | 'repos' | 'features' | 'settings'): string => text('ui.palette.group', { group });
 
@@ -150,24 +150,25 @@ const featureActions = (
     ];
   });
 
-// Each level of needsHuman a scope may hold but does not, and its removal where it holds one, asked first where the
+// Each level of autonomy a scope may hold but does not, and its removal where it holds one, asked first where the
 // setting affects security or merging, as in Settings.
-const needsHumanActions = (client: Api, read: SettingsRead | null, queries: QueryClient): PaletteCommand[] =>
+const levelActions = (client: Api, read: SettingsRead | null, queries: QueryClient): PaletteCommand[] =>
   ConfigScope.options.flatMap((scope) => {
-    const field =
-      read === null ? undefined : settingFields(read, scope).find(({ path }) => path.join('.') === NEEDS_HUMAN);
+    const field = read === null ? undefined : settingFields(read, scope).find(({ path }) => path.join('.') === LEVEL);
     // A scope the server would refuse here, as the local and project scopes of the user config alone, offers nothing.
     if (read === null || field === undefined || settingRefusal(read, { path: field.path, scope }) !== null) return [];
     const values: JsonValue[] = [
-      ...(field.node.enum ?? []).filter((value) => value !== field.value),
+      ...(field.node.enum ?? field.node.anyOf?.flatMap((form) => form.enum ?? []) ?? []).filter(
+        (value) => value !== field.value,
+      ),
       ...(field.value === undefined ? [] : [null]),
     ];
     return values.map((value) => {
       const removed = String(value === null);
       return {
-        id: `action:setting:${scope}:${NEEDS_HUMAN}:${JSON.stringify(value)}`,
+        id: `action:setting:${scope}:${LEVEL}:${JSON.stringify(value)}`,
         label: text('ui.palette.setting', {
-          key: NEEDS_HUMAN,
+          key: LEVEL,
           value: typeof value === 'string' ? value : JSON.stringify(value),
           removed,
           scope,
@@ -180,7 +181,7 @@ const needsHumanActions = (client: Api, read: SettingsRead | null, queries: Quer
             field.effects.length === 0
               ? null
               : text('ui.settings.ask', {
-                  key: NEEDS_HUMAN,
+                  key: LEVEL,
                   value: JSON.stringify(value),
                   removed,
                   scope,
@@ -188,9 +189,7 @@ const needsHumanActions = (client: Api, read: SettingsRead | null, queries: Quer
                 }),
           run: async (): Promise<Outcome> => {
             const failed = await saveSetting(client, queries, { path: field.path, scope, value });
-            return failed === null
-              ? { shown: text('ui.settings.saved', { key: NEEDS_HUMAN, scope, removed }) }
-              : { failed };
+            return failed === null ? { shown: text('ui.settings.saved', { key: LEVEL, scope, removed }) } : { failed };
           },
         },
       };
@@ -198,7 +197,7 @@ const needsHumanActions = (client: Api, read: SettingsRead | null, queries: Quer
   });
 
 /**
- * The palette's actions that change the watcher, its repositories, features and needsHuman, read while the palette is open,
+ * The palette's actions that change the watcher, its repositories, features and level of autonomy, read while the palette is open,
  * and those of them that fit now: Start while the watcher is stopped and a feature's switch on its own view.
  */
 export const usePaletteActions = (
@@ -226,7 +225,7 @@ export const usePaletteActions = (
     ...watcherActions(client, doctor),
     ...repoActions(client, watched),
     ...featureActions(features, switchFeature),
-    ...needsHumanActions(client, settings, queries),
+    ...levelActions(client, settings, queries),
   ];
   // The view of a feature that is off offers to turn it on.
   const off = ShownFeature.options.find(

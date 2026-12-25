@@ -1735,10 +1735,15 @@
     {
       "type": "object",
       "properties": {
-        "needsHuman": {
-          "type": [
-            "string",
-            "null"
+        "autonomy": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "level"
           ]
         }
       }

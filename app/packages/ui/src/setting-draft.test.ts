@@ -70,7 +70,7 @@ const read: SettingsRead = {
   },
   hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
   sources: { merge: 'user', daysKept: 'user' },
-  resolved: { actions: { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
+  resolved: { 'autonomy.actions': { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
   inEffect: {},
   repo: 'acme/app',
 };

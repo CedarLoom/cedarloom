@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import type { AgentUsage, Windows } from '@cedarloom/hosts/agent/contract';
 import type { Agent } from '@cedarloom/hosts/registry';
 import type { Usage } from '../src/account-usage.mts';
-import { buildFor, configFacts, configSchema, answerAt, ASKS_ALL, inScope, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../src/config.mts';
+import { buildFor, configFacts, configSchema, inScope, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../src/config.mts';
 import { waitsForMerge } from '../src/grade.mts';
 import type { Resolved } from '../src/resolve.mts';
 import type { Reviewer, Role } from '../src/settings-roles.mts';
@@ -770,39 +770,36 @@ void test('config: a project config may set priority to high, normal or low, and
   assert.throws(() => priority({ priority: 'urgent' }), /cedarloom\.json: priority: must be one of high, normal, low/);
 });
 
-void test('config: needsHuman only tightens: the watch entry sets it, else its owner, else always, and a project config only makes it stricter', () => {
-  const ask = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).needsHuman;
-  const owner = (o: object, r: object) => ({ watch: { owners: { owner: { ...o, repos: { 'owner/repo': r } } } } });
-  assert.equal(ask(undefined, undefined), 'always');
-  assert.equal(ask(undefined, { needsHuman: 'critical' }), 'always');
-  assert.equal(ask(owner({ needsHuman: 'elevated' }, {}), undefined), 'elevated');
-  assert.equal(ask(owner({ needsHuman: 'always' }, { needsHuman: 'critical' }), { needsHuman: 'elevated' }), 'elevated');
-  assert.equal(ask(owner({}, { needsHuman: 'elevated' }), { needsHuman: 'critical' }), 'elevated');
-  assert.equal(ask(owner({}, { needsHuman: 'elevated' }), { needsHuman: 'always' }), 'always');
-  assert.equal(resolveConfig(setup({ project: { needsHuman: 'always' } })).needsHuman, null);
-  assert.throws(() => ask(undefined, { needsHuman: 'loose' }), /cedarloom\.json: needsHuman: must be one of always, elevated, critical/);
-  assert.throws(() => ask({ watch: { repos: { 'owner/repo': { needsHuman: 'autonomous' } } } }), /watch\.repos\["owner\/repo"\]\.needsHuman: must be one of always, elevated, critical/);
+void test('config: autonomy.level is the user config\'s, the watch entry\'s goes over it, and a project config only makes it stricter', () => {
+  const resolved = (user?: object, project?: object, repo: string | null = 'owner/repo') => resolveConfig({ ...setup({ user, project }), ...(repo ? { repo } : {}) });
+  const level = (user?: object, project?: object, repo?: string | null) => { const { autonomy, sources } = resolved(user, project, repo); return [autonomy.level, sources['autonomy.level']]; };
+  const at = (name: string) => ({ autonomy: { level: name } });
+  const owner = (o: object, r: object, top: object = {}) => ({ ...top, watch: { owners: { owner: { ...o, repos: { 'owner/repo': r } } } } });
+  assert.deepEqual(level(), ['none', 'default']);
+  assert.deepEqual(level(at('high')), ['high', 'user']);
+  assert.deepEqual(level(owner(at('medium'), {}, at('full'))), ['medium', 'user']);
+  assert.deepEqual(level(owner(at('none'), at('high'), at('low'))), ['high', 'user']);
+  assert.deepEqual(level(owner({}, at('medium')), at('high')), ['medium', 'user']);
+  assert.deepEqual(level(owner({}, at('medium')), at('none')), ['none', 'project']);
+  // The user config's own level holds only until the project config asks more, and without a repository no watch entry counts.
+  assert.deepEqual(level(at('full'), at('low')), ['low', 'project']);
+  assert.equal(resolved(at('full'), at('low')).answers.merge.medium, 'ask');
+  assert.deepEqual(level(owner({}, at('full'), at('low')), undefined, null), ['low', 'user']);
+  // A worker's brief names the resolved level.
+  const facts = (config: Resolved) => configFacts(config, 'claude', { state: 'off', why: 'not read in this test' });
+  assert.match(facts(resolved(at('full'))), /^- autonomy: full: ask nothing/m);
+  assert.match(facts(resolved()), /^- autonomy: none: a question goes in/m);
+  assert.throws(() => resolved(undefined, at('full')), /cedarloom\.json: autonomy\.level: "full" is set only in the user config/);
+  assert.throws(() => resolved({ repos: { 'owner/repo': at('low') } }), /repos\["owner\/repo"\]\.autonomy: unknown key/);
+  for (const [user, project, error] of [[at('loose'), undefined, /autonomy\.level: must be one of none, low, medium, high, full/], [owner({}, at('always')), undefined, /watch\.owners\["owner"\]\.repos\["owner\/repo"\]\.autonomy\.level: must be one of/], [undefined, at('strict'), /cedarloom\.json: autonomy\.level: must be one of none, low, medium, high(?!,)/]] as const) assert.throws(() => resolved(user, project), error);
 });
 
-void test('config: needsHuman never only global: the user config\'s top level sets it for every repository, any other place refuses it; config facts name the level', () => {
-  const resolved = (user?: object, project?: object, repo: string | null = 'owner/repo') => resolveConfig({ ...setup({ user, project }), ...(repo ? { repo } : {}) });
-  const on = resolved({ needsHuman: 'never', watch: { repos: { 'owner/repo': { needsHuman: 'always' } } } }, { needsHuman: 'always' });
-  assert.deepEqual([on.needsHuman, on.sources['needsHuman']], ['never', 'user']);
-  assert.equal(resolved({ needsHuman: 'never' }, undefined, null).needsHuman, 'never');
-  // A worker's brief names the resolved level, always without one.
-  const facts = (config: Resolved) => configFacts(config, 'claude', { state: 'off', why: 'not read in this test' });
-  assert.match(facts(on), /^- needsHuman: never: /m);
-  assert.match(facts(resolved({ watch: { repos: { 'owner/repo': { needsHuman: 'critical' } } } })), /^- needsHuman: critical: /m);
-  assert.match(facts(resolved(undefined, undefined, null)), /^- needsHuman: always: /m);
-  assert.throws(() => resolved({ needsHuman: 'elevated' }), /needsHuman: the user config takes only "never" or a level of levels here/);
-  assert.throws(() => resolved({ watch: { repos: { 'owner/repo': { needsHuman: 'never' } } } }), /watch\.repos\["owner\/repo"\]\.needsHuman: "never" is set only as the user config's top-level needsHuman/);
-  assert.throws(() => resolved({ watch: { owners: { owner: { needsHuman: 'never' } } } }), /watch\.owners\["owner"\]\.needsHuman: "never" is set only/);
-  assert.throws(() => resolved({ repos: { 'owner/repo': { needsHuman: 'never' } } }), /repos\["owner\/repo"\]\.needsHuman: unknown key/);
-  assert.throws(() => resolved(undefined, { needsHuman: 'never' }), /cedarloom\.json: needsHuman: "never" is set only/);
-  assert.throws(() => resolved({ needsHuman: 'bypass' }), /needsHuman: the user config takes only "never" or a level of levels here/);
-  assert.throws(() => resolved(undefined, { needsHuman: 'strict' }), /cedarloom\.json: needsHuman: must be one of always, elevated, critical/);
-  assert.throws(() => resolved(undefined, { needsHuman: 'every' }), /cedarloom\.json: needsHuman: "every" is now "always"/);
-  assert.throws(() => resolved({ watch: { repos: { 'owner/repo': { needsHuman: 'every' } } } }), /watch\.repos\["owner\/repo"\]\.needsHuman: "every" is now "always"/);
+void test('config: the keys autonomy took the place of are refused with one error that names each place, in the project config too', () => {
+  const load = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
+  assert.throws(() => load({ needsHuman: 'never', levels: {}, watch: { owners: { owner: { actions: {}, repos: { repo: { needsHuman: 'elevated' } } } }, repos: { 'owner/repo': { needsHuman: 'always' } } } }),
+    /needsHuman, levels, watch\.repos\["owner\/repo"\]\.needsHuman, watch\.owners\["owner"\]\.actions, watch\.owners\["owner"\]\.repos\["repo"\]\.needsHuman: autonomy\.level, autonomy\.levels and autonomy\.actions take the place of/);
+  assert.throws(() => load(undefined, { needsHuman: 'always', newer: 1 }), /cedarloom\.json: needsHuman: autonomy\.level/);
+  assert.throws(() => load(undefined, { actions: { merge: 'ask' } }), /cedarloom\.json: actions: autonomy\.level/);
 });
 
 void test('config: the command prints each role with its layer, and exits 1 on a refused file', () => {
@@ -981,22 +978,21 @@ void test('config: the project config from stdin at a commit, so a working-tree 
 void test('config: a risk class name of before is refused with one error that names each place that holds it, in the user config and in a project config', () => {
   const user = {
     models: { build: { routine: 'standard' } },
-    levels: { careful: { merge: { elevated: 'ask', critical: 'ask' } } },
+    autonomy: { levels: { careful: { merge: { elevated: 'ask', critical: 'ask' } } }, actions: { ready: { block: [{ label: 'CL:risk:routine' }] } } },
     repos: { 'owner/repo': { flow: { gates: { elevated: { spec: true } }, select: [{ when: { risk: ['routine', 'critical'] }, template: 'builtin/implement' }] } } },
     watch: { owners: { owner: { repos: { app: { flow: { batch: { flow: { routine: 'builtin/implement' } } } } } } } },
     // A risk label in a rule or a block list would match no issue under its new name.
     flow: { select: [{ when: { labels: ['bug', 'cl:risk:elevated'] }, template: 'builtin/implement' }] },
-    actions: { ready: { block: [{ label: 'CL:risk:routine' }] } },
   };
   assert.throws(() => resolveConfig(setup({ user })), (e) => {
     const said = refusal(e).message;
-    for (const place of ['models.build.routine', 'levels["careful"].merge.elevated', 'repos["owner/repo"].flow.gates.elevated', 'repos["owner/repo"].flow.select[0].when.risk: routine', 'watch.owners["owner"].repos["app"].flow.batch.flow.routine', 'flow.select[0].when.labels[1]: cl:risk:elevated', 'actions.ready.block[0].label: CL:risk:routine']) assert.ok(said.includes(place), `${place} in ${said}`);
+    for (const place of ['models.build.routine', 'autonomy.levels["careful"].merge.elevated', 'repos["owner/repo"].flow.gates.elevated', 'repos["owner/repo"].flow.select[0].when.risk: routine', 'watch.owners["owner"].repos["app"].flow.batch.flow.routine', 'flow.select[0].when.labels[1]: cl:risk:elevated', 'actions.ready.block[0].label: CL:risk:routine']) assert.ok(said.includes(place), `${place} in ${said}`);
     assert.equal(said.split('"routine" is now "medium", the risk class "elevated" is now "high"').length, 2, said);
     return true;
   });
   assert.throws(() => resolveConfig(setup({ project: { flow: { gates: { elevated: { spec: true } } } } })), /flow\.gates\.elevated: .*"elevated" is now "high"/);
   // A project's block list by a glob, and by the prefix the user config gives risk labels; a glob that holds the new name too stays.
-  const blocked = (label: string) => ({ user: { labels: { risk: 'sev' } }, project: { actions: { ready: { block: [{ label }] } } } });
+  const blocked = (label: string) => ({ user: { labels: { risk: 'sev' } }, project: { autonomy: { actions: { ready: { block: [{ label }] } } } } });
   for (const label of ['cl:risk:elev*', 'sev:routine']) assert.throws(() => resolveConfig(setup(blocked(label))), /actions\.ready\.block\[0\]\.label: /);
   assert.doesNotThrow(() => resolveConfig(setup(blocked('cl:risk:*'))));
 });
@@ -1004,40 +1000,40 @@ void test('config: a risk class name of before is refused with one error that na
 void test('config: answers: a built-in level asks from its class up and notifies below, levels name tables, actions override rows by layer, and a project config only tightens', () => {
   const answers = (user?: object, project?: object, repo = 'owner/repo') => resolveConfig({ ...setup({ user, project }), repo }).answers;
   const row = (medium: string, high: string, critical: string, low = medium) => ({ low, medium, high, critical });
-  assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { needsHuman: 'elevated' } } } }).merge, row('notify', 'ask', 'ask'));
-  assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { needsHuman: 'critical' } } } }).removals, row('notify', 'notify', 'ask'));
-  assert.deepEqual(answers({ needsHuman: 'never' }).closes, row('notify', 'notify', 'notify'));
+  assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { autonomy: { level: 'medium' } } } } }).merge, row('notify', 'ask', 'ask'));
+  assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { autonomy: { level: 'high' } } } } }).removals, row('notify', 'notify', 'ask'));
+  assert.deepEqual(answers({ autonomy: { level: 'full' } }).closes, row('notify', 'notify', 'notify'));
   assert.deepEqual(answers(undefined).questions, row('ask', 'ask', 'ask'));
-  // A level of levels: its cells, the missing ones always's; a watch entry names it as well as the top level.
+  // A level of levels: its cells, the missing ones ask; a watch entry names it as well as the top level.
   const levels = { careful: { merge: { low: 'allow', medium: 'allow' }, removals: 'notify' } };
-  const named = answers({ levels, watch: { repos: { 'owner/repo': { needsHuman: 'careful' } } } });
+  const named = answers({ autonomy: { levels }, watch: { repos: { 'owner/repo': { autonomy: { level: 'careful' } } } } });
   assert.deepEqual([named.merge, named.removals, named.closes], [row('allow', 'ask', 'ask'), row('notify', 'notify', 'notify'), row('ask', 'ask', 'ask')]);
-  assert.equal(resolveConfig({ ...setup({ user: { levels, needsHuman: 'careful' } }), repo: 'owner/repo' }).needsHuman, 'careful');
+  assert.equal(resolveConfig({ ...setup({ user: { autonomy: { level: 'careful', levels } } }), repo: 'owner/repo' }).autonomy.level, 'careful');
   // actions: the top level's, then the owner's entry's, then the repository's, each a row over the one before.
-  const layered = answers({ needsHuman: 'never', actions: { merge: 'ask', closes: { critical: 'ask' } }, watch: { owners: { owner: { actions: { merge: 'allow' }, repos: { 'owner/repo': { actions: { merge: { critical: 'ask' } } } } } } } });
+  const layered = answers({ autonomy: { level: 'full', actions: { merge: 'ask', closes: { critical: 'ask' } } }, watch: { owners: { owner: { autonomy: { actions: { merge: 'allow' } }, repos: { 'owner/repo': { autonomy: { actions: { merge: { critical: 'ask' } } } } } } } } });
   assert.deepEqual([layered.merge, layered.closes, layered.sensitivePaths], [row('allow', 'allow', 'ask'), row('notify', 'notify', 'ask'), row('notify', 'notify', 'notify')]);
-  // The project config's needsHuman and actions only move cells toward ask; its needsHuman counts only below a top-level level.
-  const tightened = answers({ watch: { repos: { 'owner/repo': { needsHuman: 'critical', actions: { merge: 'allow' } } } } }, { needsHuman: 'elevated', actions: { merge: { critical: 'ask' }, closes: 'allow' } });
+  // The project config's level and actions only move cells toward ask, whichever layer sets the user config's.
+  const tightened = answers({ watch: { repos: { 'owner/repo': { autonomy: { level: 'high', actions: { merge: 'allow' } } } } } }, { autonomy: { level: 'medium', actions: { merge: { critical: 'ask' }, closes: 'allow' } } });
   assert.deepEqual([tightened.merge, tightened.closes], [row('notify', 'ask', 'ask'), row('notify', 'ask', 'ask')]);
-  assert.deepEqual(answers({ needsHuman: 'never' }, { needsHuman: 'always' }).merge, row('notify', 'notify', 'notify'));
-  assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { actions: { merge: 'allow' } } } } }, { actions: { merge: { medium: 'notify' } } }).merge, row('notify', 'notify', 'notify', 'allow'));
-  // Each kind of the built-in owner-only list asks at every built-in level, never included, until actions sets its row; the project config only tightens it.
+  assert.deepEqual(answers({ autonomy: { level: 'full' } }, { autonomy: { level: 'none' } }).merge, row('ask', 'ask', 'ask'));
+  assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { autonomy: { actions: { merge: 'allow' } } } } } }, { autonomy: { actions: { merge: { medium: 'notify' } } } }).merge, row('notify', 'notify', 'notify', 'allow'));
+  // Each kind of the built-in owner-only list asks at every built-in level, full included, until actions sets its row; the project config only tightens it.
   const KINDS = ['ciPaths', 'hookPaths', 'gatePaths', 'trustPaths', 'providerPaths', 'supplyChainPaths'] as const;
-  assert.deepEqual(KINDS.map((k) => [answers({ needsHuman: 'never' })[k], answers(undefined)[k]]), KINDS.map(() => [row('ask', 'ask', 'ask'), row('ask', 'ask', 'ask')]));
-  assert.deepEqual(answers({ needsHuman: 'never', actions: { ciPaths: 'notify' } }).ciPaths, row('notify', 'notify', 'notify'));
-  assert.deepEqual(answers({ needsHuman: 'never', actions: { ciPaths: 'notify' } }).hookPaths, row('ask', 'ask', 'ask'));
-  assert.deepEqual(answers({ needsHuman: 'never', actions: { gatePaths: 'notify' }, watch: { owners: { owner: { actions: { gatePaths: 'allow' } } } } }).gatePaths, row('allow', 'allow', 'allow'));
-  assert.deepEqual(answers({ needsHuman: 'never', actions: { trustPaths: 'allow' }, watch: { repos: { 'owner/repo': { actions: { trustPaths: { critical: 'ask' } } } } } }).trustPaths, row('allow', 'allow', 'ask'));
-  assert.deepEqual(answers({ needsHuman: 'never', actions: { providerPaths: 'allow' } }, { actions: { providerPaths: { critical: 'notify' } } }).providerPaths, row('allow', 'allow', 'notify'));
-  assert.deepEqual(answers({ needsHuman: 'never', actions: { supplyChainPaths: 'allow' } }, { actions: { supplyChainPaths: 'ask' } }).supplyChainPaths, row('ask', 'ask', 'ask'));
-  // plans asks at every built-in level, never included, until actions sets its row; its block list names the kinds the owner keeps.
-  assert.deepEqual([answers({ needsHuman: 'never' }).plans, answers(undefined).plans, answers({ watch: { repos: { 'owner/repo': { needsHuman: 'critical' } } } }).plans], [0, 1, 2].map(() => row('ask', 'ask', 'ask')));
-  assert.deepEqual(answers({ needsHuman: 'never', actions: { plans: 'notify' } }).plans, row('notify', 'notify', 'notify'));
-  assert.deepEqual(answers({ needsHuman: 'never', actions: { plans: { low: 'allow', medium: 'allow', high: 'allow', critical: 'allow', block: [{ kind: 'maintain' }] } } }).plans, row('allow', 'allow', 'allow'));
-  const kinds = resolveConfig({ ...setup({ user: { actions: { plans: { block: [{ kind: 'maintain' }] } } }, project: { actions: { plans: { block: [{ kind: 'backlog' }] } } } }), repo: 'owner/repo' }).scopes.plans;
+  assert.deepEqual(KINDS.map((k) => [answers({ autonomy: { level: 'full' } })[k], answers(undefined)[k]]), KINDS.map(() => [row('ask', 'ask', 'ask'), row('ask', 'ask', 'ask')]));
+  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { ciPaths: 'notify' } } }).ciPaths, row('notify', 'notify', 'notify'));
+  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { ciPaths: 'notify' } } }).hookPaths, row('ask', 'ask', 'ask'));
+  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { gatePaths: 'notify' } }, watch: { owners: { owner: { autonomy: { actions: { gatePaths: 'allow' } } } } } }).gatePaths, row('allow', 'allow', 'allow'));
+  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { trustPaths: 'allow' } }, watch: { repos: { 'owner/repo': { autonomy: { actions: { trustPaths: { critical: 'ask' } } } } } } }).trustPaths, row('allow', 'allow', 'ask'));
+  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { providerPaths: 'allow' } } }, { autonomy: { actions: { providerPaths: { critical: 'notify' } } } }).providerPaths, row('allow', 'allow', 'notify'));
+  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { supplyChainPaths: 'allow' } } }, { autonomy: { actions: { supplyChainPaths: 'ask' } } }).supplyChainPaths, row('ask', 'ask', 'ask'));
+  // plans asks at every built-in level, full included, until actions sets its row; its block list names the kinds the owner keeps.
+  assert.deepEqual([answers({ autonomy: { level: 'full' } }).plans, answers(undefined).plans, answers({ watch: { repos: { 'owner/repo': { autonomy: { level: 'high' } } } } }).plans], [0, 1, 2].map(() => row('ask', 'ask', 'ask')));
+  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { plans: 'notify' } } }).plans, row('notify', 'notify', 'notify'));
+  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { plans: { low: 'allow', medium: 'allow', high: 'allow', critical: 'allow', block: [{ kind: 'maintain' }] } } } }).plans, row('allow', 'allow', 'allow'));
+  const kinds = resolveConfig({ ...setup({ user: { autonomy: { actions: { plans: { block: [{ kind: 'maintain' }] } } } }, project: { autonomy: { actions: { plans: { block: [{ kind: 'backlog' }] } } } } }), repo: 'owner/repo' }).scopes.plans;
   assert.deepEqual(['backlog', 'maintain', 'improve'].map((kind) => inScope(kinds, kind)), [false, false, true]);
-  assert.throws(() => resolveConfig({ ...setup({ user: { actions: { plans: { block: [{ package: 'x' }] } } } }), repo: 'owner/repo' }), /actions\.plans\.block: must be a list of objects \{ "kind": "<glob>" \}/);
-  assert.throws(() => resolveConfig({ ...setup({ user: { actions: { plans: { block: [{ kind: 'Backlog' }] } } } }), repo: 'owner/repo' }), /actions\.plans\.block: must be a list of objects.*each glob in lower case/);
+  assert.throws(() => resolveConfig({ ...setup({ user: { autonomy: { actions: { plans: { block: [{ package: 'x' }] } } } } }), repo: 'owner/repo' }), /actions\.plans\.block: must be a list of objects \{ "kind": "<glob>" \}/);
+  assert.throws(() => resolveConfig({ ...setup({ user: { autonomy: { actions: { plans: { block: [{ kind: 'Backlog' }] } } } } }), repo: 'owner/repo' }), /actions\.plans\.block: must be a list of objects.*each glob in lower case/);
   // The ownerPaths lists add up over the layers; a project config adds to block and may not set allow.
   const lists = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).ownerPaths.ciPaths;
   assert.deepEqual(lists({ ownerPaths: { ciPaths: { allow: ['.github/workflows/docs.yml'], block: ['deploy'] } }, repos: { 'owner/repo': { ownerPaths: { ciPaths: { block: ['ops'] } } } } }, { ownerPaths: { ciPaths: { block: ['infra', 'deploy'] } } }), { allow: ['.github/workflows/docs.yml'], block: ['deploy', 'ops', 'infra'] });
@@ -1047,63 +1043,63 @@ void test('config: answers: a built-in level asks from its class up and notifies
   // actions lists: block lists add up over the layers, the nearest allow replaces; a project config adds block entries only.
   const scopes = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).scopes;
   const pkg = (...names: string[]) => names.map((name) => ({ package: name }));
-  const deps = scopes({ actions: { dependencies: { allow: pkg('@types/*', 'left-pad'), block: pkg('evil-*') } }, watch: { owners: { owner: { actions: { dependencies: { allow: pkg('lodash') } }, repos: { 'owner/repo': { actions: { dependencies: { block: pkg('lodash-es') } } } } } } } }, { actions: { dependencies: { block: pkg('event-stream') } } }).dependencies;
+  const deps = scopes({ autonomy: { actions: { dependencies: { allow: pkg('@types/*', 'left-pad'), block: pkg('evil-*') } } }, watch: { owners: { owner: { autonomy: { actions: { dependencies: { allow: pkg('lodash') } } }, repos: { 'owner/repo': { autonomy: { actions: { dependencies: { block: pkg('lodash-es') } } } } } } } } }, { autonomy: { actions: { dependencies: { block: pkg('event-stream') } } } }).dependencies;
   assert.deepEqual(deps, { allow: [pkg('lodash')], block: pkg('evil-*', 'lodash-es', 'event-stream') });
   // A thing the allow list leaves out, or a block entry matches, is out of scope; block wins; an unnamed thing passes only without lists.
   assert.deepEqual(['lodash', 'left-pad', 'event-stream', undefined].map((n) => inScope(deps, n)), [true, false, false, false]);
   assert.equal(inScope({ allow: [pkg('a*')], block: pkg('ab') }, 'ab'), false);
   assert.equal(inScope({ allow: [], block: [] }, undefined), true);
   // The guard's actions take every context's lists, as it cannot tell the repository a call reaches.
-  const runs = scopes({ actions: { dispatch: { allow: [{ workflow: 'docs*.yml' }] } }, watch: { repos: { 'o/x': { actions: { dispatch: { allow: [{ workflow: '*.yml' }], block: [{ workflow: 'release.yml' }] } } } } } }).dispatch;
+  const runs = scopes({ autonomy: { actions: { dispatch: { allow: [{ workflow: 'docs*.yml' }] } } }, watch: { repos: { 'o/x': { autonomy: { actions: { dispatch: { allow: [{ workflow: '*.yml' }], block: [{ workflow: 'release.yml' }] } } } } } } }).dispatch;
   assert.deepEqual(runs, { allow: [[{ workflow: 'docs*.yml' }], [{ workflow: 'docs*.yml' }], [{ workflow: '*.yml' }]], block: [{ workflow: 'release.yml' }] });
   // release: its entries name a tag, a glob matched in the tag's case, or a release pull request's provider, branch, label or title; a row without a class answer asks, as release is opt-in.
-  const tags = scopes({ actions: { release: { allow: [{ tag: 'v*' }], block: [{ tag: 'v2.*' }] } } }).release;
+  const tags = scopes({ autonomy: { actions: { release: { allow: [{ tag: 'v*' }], block: [{ tag: 'v2.*' }] } } } }).release;
   assert.deepEqual(['v1.0.0', 'v2.0.0', 'V1.0.0', 'rc-1', undefined].map((n) => inScope(tags, n === undefined ? undefined : { tag: n })), [true, false, false, false, false]);
-  const pulls = scopes({ actions: { release: { allow: [{ provider: 'changesets' }, { provider: 'release-please', label: 'release' }], block: [{ title: 'chore!: *' }] } } }).release;
+  const pulls = scopes({ autonomy: { actions: { release: { allow: [{ provider: 'changesets' }, { provider: 'release-please', label: 'release' }], block: [{ title: 'chore!: *' }] } } } }).release;
   const pull = (provider: string, label: string, title: string) => ({ provider, branch: 'b/x', label: [label], title });
   assert.deepEqual([pull('changesets', 'x', 'chore: v1'), pull('release-please', 'Release', 'chore: v1'), pull('release-please', 'x', 'chore: v1'), pull('changesets', 'x', 'chore!: v2'), { tag: 'v1.0.0' }].map((t) => inScope(pulls, t)), [true, true, false, false, false]);
-  assert.throws(() => resolveConfig({ ...setup({ user: { actions: { release: { block: [{ tag: 'v*', provider: 'changesets' }] } } } }), repo: 'owner/repo' }), /actions\.release\.block: must be a list of objects.*an entry of tag naming no other field/);
-  assert.throws(() => resolveConfig({ ...setup({ user: { actions: { release: { block: [{ workflow: 'x' }] } } } }), repo: 'owner/repo' }), /actions\.release\.block: must be a list of objects \{ "tag": "<glob>", "provider": "<glob>", "branch": "<glob>", "label": "<glob>", "title": "<glob>" \} of one or more of these fields/);
+  assert.throws(() => resolveConfig({ ...setup({ user: { autonomy: { actions: { release: { block: [{ tag: 'v*', provider: 'changesets' }] } } } } }), repo: 'owner/repo' }), /actions\.release\.block: must be a list of objects.*an entry of tag naming no other field/);
+  assert.throws(() => resolveConfig({ ...setup({ user: { autonomy: { actions: { release: { block: [{ workflow: 'x' }] } } } } }), repo: 'owner/repo' }), /actions\.release\.block: must be a list of objects \{ "tag": "<glob>", "provider": "<glob>", "branch": "<glob>", "label": "<glob>", "title": "<glob>" \} of one or more of these fields/);
   // A config key is matched with the keys above it, and blocked where a block glob may match a key below it.
   const keys = { allow: [[{ key: 'models' }]], block: [{ key: 'models.build.*' }] };
   assert.deepEqual(['models.light', 'models', 'models.build', 'models.build.agent', 'notify'].map((k) => inScope(keys, k, true)), [true, false, false, false, false]);
   for (const [files, message] of [
-    [{ project: { actions: { dependencies: { allow: pkg('x') } } } }, /actions\.dependencies\.allow: a project config may only add to the block list/],
-    [{ user: { actions: { merge: { allow: pkg('x') } } } }, /actions\.merge\.allow: unknown key/],
-    [{ user: { actions: { dispatch: { block: pkg('x') } } } }, /actions\.dispatch\.block: must be a list of objects \{ "workflow": "<glob>" \}/],
-    [{ user: { actions: { configEdits: { allow: [{ key: '' }] } } } }, /actions\.configEdits\.allow: must be a list of objects \{ "key": "<glob>" \}/],
-    [{ user: { actions: { dispatch: { allow: [{ workflow: 'Deploy.yml' }] } } } }, /actions\.dispatch\.allow: must be a list of objects \{ "workflow": "<glob>" \}, each glob in lower case/],
+    [{ project: { autonomy: { actions: { dependencies: { allow: pkg('x') } } } } }, /actions\.dependencies\.allow: a project config may only add to the block list/],
+    [{ user: { autonomy: { actions: { merge: { allow: pkg('x') } } } } }, /actions\.merge\.allow: unknown key/],
+    [{ user: { autonomy: { actions: { dispatch: { block: pkg('x') } } } } }, /actions\.dispatch\.block: must be a list of objects \{ "workflow": "<glob>" \}/],
+    [{ user: { autonomy: { actions: { configEdits: { allow: [{ key: '' }] } } } } }, /actions\.configEdits\.allow: must be a list of objects \{ "key": "<glob>" \}/],
+    [{ user: { autonomy: { actions: { dispatch: { allow: [{ workflow: 'Deploy.yml' }] } } } } }, /actions\.dispatch\.allow: must be a list of objects \{ "workflow": "<glob>" \}, each glob in lower case/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
   // ready: its row follows the level like any action; its entries name repo and label, each a glob, and match a thing that matches every field they name.
-  assert.deepEqual(['always', 'elevated', 'critical', 'never'].map((needsHuman) => Object.values((needsHuman === 'never' ? answers({ needsHuman }) : answers({ watch: { repos: { 'owner/repo': { needsHuman } } } })).ready)), [['ask', 'ask', 'ask', 'ask'], ['notify', 'notify', 'ask', 'ask'], ['notify', 'notify', 'notify', 'ask'], ['notify', 'notify', 'notify', 'notify']]);
-  const ready = scopes({ actions: { ready: { block: [{ repo: 'o/secret-*' }, { label: 'security', repo: 'o/*' }], allow: [{ repo: 'o/*' }] } } }).ready;
+  assert.deepEqual(['none', 'low', 'medium', 'high', 'full'].map((level) => Object.values(answers({ autonomy: { level } }).ready)), [['ask', 'ask', 'ask', 'ask'], ['notify', 'ask', 'ask', 'ask'], ['notify', 'notify', 'ask', 'ask'], ['notify', 'notify', 'notify', 'ask'], ['notify', 'notify', 'notify', 'notify']]);
+  const ready = scopes({ autonomy: { actions: { ready: { block: [{ repo: 'o/secret-*' }, { label: 'security', repo: 'o/*' }], allow: [{ repo: 'o/*' }] } } } }).ready;
   assert.deepEqual(ready.block, [{ repo: 'o/secret-*' }, { label: 'security', repo: 'o/*' }]);
   const thing = (repo: string, ...label: string[]) => ({ repo, label });
   assert.deepEqual([thing('o/a', 'bug'), thing('O/A', 'bug'), thing('o/secret-x', 'bug'), thing('o/a', 'bug', 'Security'), thing('p/a', 'bug'), { repo: null, label: ['bug'] }, { repo: 'o/a', label: null }].map((t) => inScope(ready, t)), [true, true, false, false, false, false, false]);
   assert.equal(inScope({ allow: [], block: [{ label: 'security' }] }, { repo: 'o/a', label: null }), false);
   assert.equal(inScope({ allow: [], block: [] }, { repo: null, label: null }), true);
-  assert.throws(() => resolveConfig({ ...setup({ user: { actions: { ready: { block: [{ branch: 'x' }] } } } }), repo: 'owner/repo' }), /actions\.ready\.block: must be a list of objects \{ "repo": "<glob>", "label": "<glob>" \} of one or more of these fields/);
-  assert.throws(() => resolveConfig({ ...setup({ user: { actions: { ready: { allow: [{}] } } } }), repo: 'owner/repo' }), /actions\.ready\.allow: must be a list of objects/);
+  assert.throws(() => resolveConfig({ ...setup({ user: { autonomy: { actions: { ready: { block: [{ branch: 'x' }] } } } } }), repo: 'owner/repo' }), /actions\.ready\.block: must be a list of objects \{ "repo": "<glob>", "label": "<glob>" \} of one or more of these fields/);
+  assert.throws(() => resolveConfig({ ...setup({ user: { autonomy: { actions: { ready: { allow: [{}] } } } } }), repo: 'owner/repo' }), /actions\.ready\.allow: must be a list of objects/);
   // The guard's answer for the ready label is the strictest of every context at the issue's class.
   const readyAt = (user: object) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' }).readyAt;
-  assert.deepEqual(readyAt({ needsHuman: 'never', watch: { repos: { 'o/x': { actions: { ready: { high: 'ask', critical: 'ask' } } } } } }), { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' });
+  assert.deepEqual(readyAt({ autonomy: { level: 'full' }, watch: { repos: { 'o/x': { autonomy: { actions: { ready: { high: 'ask', critical: 'ask' } } } } } } }), { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' });
   // The brief says removals are on only where the guard passes them: no watch entry asks, whatever this repository answers.
-  const brief = (user: object) => configFacts(resolveConfig({ ...setup({ user }), repo: 'owner/repo' }), 'claude', { state: 'off', why: 'not read in this test' }).split('\n').find((l) => l.startsWith('- actions.removals: '));
-  assert.match(brief({ needsHuman: 'never', watch: { repos: { 'owner/repo': {} } } }) ?? '', /^- actions\.removals: on: /);
-  assert.match(brief({ needsHuman: 'never', watch: { repos: { 'owner/repo': {}, 'o/x': { actions: { removals: 'ask' } } } } }) ?? '', /^- actions\.removals: off: /);
+  const brief = (user: object) => configFacts(resolveConfig({ ...setup({ user }), repo: 'owner/repo' }), 'claude', { state: 'off', why: 'not read in this test' }).split('\n').find((l) => l.startsWith('- autonomy.actions.removals: '));
+  assert.match(brief({ autonomy: { level: 'full' }, watch: { repos: { 'owner/repo': {} } } }) ?? '', /^- autonomy\.actions\.removals: on: /);
+  assert.match(brief({ autonomy: { level: 'full' }, watch: { repos: { 'owner/repo': {}, 'o/x': { autonomy: { actions: { removals: 'ask' } } } } } }) ?? '', /^- autonomy\.actions\.removals: off: /);
   for (const [files, message] of [
-    [{ user: { actions: { merge: 'maybe' } } }, /actions\.merge: must be one of allow, notify, ask/],
-    [{ user: { actions: { deploy: 'ask' } } }, /actions\.deploy: unknown key/],
-    [{ user: { actions: { merge: { medium: 'ask', critical: 'allow' } } } }, /actions\.merge: a higher risk class may not answer looser than a lower one/],
-    [{ user: { actions: { merge: { critical: 'notify' } } } }, /actions\.merge: resolves to low ask, medium ask, high ask, critical notify, a higher risk class looser than a lower one; set the lower classes too/],
-    [{ user: { needsHuman: 'mine', levels: { mine: { merge: { critical: 'allow' } } } } }, /levels\.mine\.merge: resolves to low ask, medium ask, high ask, critical allow, a higher risk class looser than a lower one; set the lower classes too/],
-    [{ user: { needsHuman: 'never', watch: { repos: { 'owner/repo': { actions: { removals: { medium: 'ask' } } } } } } }, /watch\.repos\["owner\/repo"\]\.actions\.removals: resolves to low notify, medium ask, high notify, critical notify/],
-    [{ user: { levels: { never: { merge: 'ask' } } } }, /levels\["never"\]: must be a name/],
-    [{ user: { needsHuman: 'careful' } }, /needsHuman: the user config takes only "never" or a level of levels here/],
-    [{ user: { watch: { repos: { 'owner/repo': { needsHuman: 'careful' } } } } }, /watch\.repos\["owner\/repo"\]\.needsHuman: must be one of always, elevated, critical/],
-    [{ project: { needsHuman: 'careful' } }, /cedarloom\.json: needsHuman: must be one of always, elevated, critical/],
-    [{ project: { levels } }, /cedarloom\.json: levels: user-only/],
-    [{ user: { repos: { 'owner/repo': { actions: { merge: 'ask' } } } } }, /repos\["owner\/repo"\]\.actions: unknown key/],
+    [{ user: { autonomy: { actions: { merge: 'maybe' } } } }, /actions\.merge: must be one of allow, notify, ask/],
+    [{ user: { autonomy: { actions: { deploy: 'ask' } } } }, /actions\.deploy: unknown key/],
+    [{ user: { autonomy: { actions: { merge: { medium: 'ask', critical: 'allow' } } } } }, /actions\.merge: a higher risk class may not answer looser than a lower one/],
+    [{ user: { autonomy: { actions: { merge: { critical: 'notify' } } } } }, /actions\.merge: resolves to low ask, medium ask, high ask, critical notify, a higher risk class looser than a lower one; set the lower classes too/],
+    [{ user: { autonomy: { level: 'mine', levels: { mine: { merge: { critical: 'allow' } } } } } }, /levels\.mine\.merge: resolves to low ask, medium ask, high ask, critical allow, a higher risk class looser than a lower one; set the lower classes too/],
+    [{ user: { autonomy: { level: 'full' }, watch: { repos: { 'owner/repo': { autonomy: { actions: { removals: { medium: 'ask' } } } } } } } }, /watch\.repos\["owner\/repo"\]\.autonomy\.actions\.removals: resolves to low notify, medium ask, high notify, critical notify/],
+    [{ user: { autonomy: { levels: { full: { merge: 'ask' } } } } }, /levels\["full"\]: must be a name/],
+    [{ user: { autonomy: { level: 'careful' } } }, /autonomy\.level: must be one of none, low, medium, high, full/],
+    [{ user: { watch: { repos: { 'owner/repo': { autonomy: { level: 'careful' } } } } } }, /watch\.repos\["owner\/repo"\]\.autonomy\.level: must be one of none, low, medium, high, full/],
+    [{ project: { autonomy: { level: 'careful' } } }, /cedarloom\.json: autonomy\.level: must be one of none, low, medium, high/],
+    [{ project: { autonomy: { levels } } }, /cedarloom\.json: autonomy\.levels: user config only/],
+    [{ user: { repos: { 'owner/repo': { autonomy: { actions: { merge: 'ask' } } } } } }, /repos\["owner\/repo"\]\.autonomy: unknown key/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
@@ -1713,13 +1709,6 @@ void test('waitsForMerge: cedarloom merge takes a labelled pull request only at 
   assert.equal(waitsForMerge(`${line}, at the host alone`, 'abc'), false);
 });
 
-void test('answerAt: a low task asks where its row first asks at medium, but for its merge', () => {
-  const row = { low: 'notify', medium: 'ask', high: 'ask', critical: 'ask' } as const;
-  assert.equal(answerAt({ ...ASKS_ALL, questions: row }, 'questions', 'low'), 'ask');
-  assert.equal(answerAt({ ...ASKS_ALL, questions: { ...row, medium: 'notify' } }, 'questions', 'low'), 'notify');
-  assert.equal(answerAt({ ...ASKS_ALL, merge: row }, 'merge', 'low'), 'notify');
-});
-
 void test('resolveProviders warns on a refused user config and applies the default providers, and a refused project config still throws', () => {
   const lines: string[] = [];
   mock.method(console, 'error', (line: string) => lines.push(line));
@@ -1727,7 +1716,7 @@ void test('resolveProviders warns on a refused user config and applies the defau
     const refused = { providers: { repository: 'gitlab' }, ownerAsk: true };
     assert.equal(resolveProviders(setup({ user: refused })).repository, 'github');
     assert.match(lines.join('\n'), /^warning: user config refused, the default providers apply: .*cedarloom\.json: ownerAsk: unknown key/);
-    assert.throws(() => resolveProviders(setup({ project: { needsHuman: 'strict' } })), /cedarloom\.json: needsHuman/);
+    assert.throws(() => resolveProviders(setup({ project: { autonomy: { level: 'strict' } } })), /cedarloom\.json: autonomy/);
   } finally { mock.restoreAll(); }
 });
 

@@ -1,16 +1,11 @@
-// Actions and answers: what CedarLoom does without the owner (needsHuman, levels, actions).
+// Actions and answers: what CedarLoom does without the owner (autonomy: its level, own levels and actions).
 import { OWNER_KIND_NAMES } from '@cedarloom/contracts/owner-paths';
 import { globMatcher } from '@cedarloom/shared/glob';
-import { actionsOf, needsHumanOf, type Watch as Watched } from '@cedarloom/shared/order';
-import { type Answer, ANSWERS, ASKS_FROM, belowHigh, type Level, NEEDS_HUMAN, type NeedsHuman, rankOf, REPO_LEVELS, type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { actionsOf, autonomyOf, type Watch as Watched } from '@cedarloom/shared/order';
+import { type Answer, ANSWERS, ASKS_FROM, AUTONOMY, type Autonomy, PROJECT_LEVELS, rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { type Effect, entries, fields, inCode, isObject, type Layer, type Layers, named, oneOf, type Schema, shown, type Sources, unknownKeys } from './values.mts';
 
-// The errors of a repository's needsHuman at path: one of REPO_LEVELS or, outside the project config, a level of the user config's levels
-// (named); never only at the user config's top level.
-export const askErrors = (value: unknown, path: string, named: string[] = []) => (value === 'never' ? [`${path}: "never" is set only as the user config's top-level needsHuman`]
-  : value === 'every' && !named.includes(value) ? [`${path}: "every" is now "always"`] : oneOf(value, [...REPO_LEVELS, ...named], path));
-
-// The actions a needsHuman level answers for (docs/watcher/config.md#needs-human). Each is judged at the risk class of its check: questions
+// The actions a level of autonomy answers for (docs/watcher/config.md#autonomy). Each is judged at the risk class of its check: questions
 // (worker defaults at the class their level lets a worker decide; the retry of a failed build worker at medium; every other stop at
 // critical), merge (a high-grade merge and merge.before holds, critical), sensitivePaths (critical), the six kinds of the built-in owner-only list (ciPaths, hookPaths,
 // gatePaths, trustPaths, providerPaths and supplyChainPaths, packages/contracts/src/owner-paths.mts: critical, asked at every built-in level), closes (as completed on passing
@@ -38,46 +33,49 @@ type Lists = { allow?: Match[]; block?: Match[] };
 type RowSet = Answer | (Partial<AnswerRow> & Lists);
 // The entries a thing of an action must match: one of each allow list, and none of block.
 export type ActionScope = { allow: Match[][]; block: Match[] };
-const BUILT_IN: readonly string[] = NEEDS_HUMAN;
+const BUILT_IN: readonly string[] = AUTONOMY;
 const OPT_IN: readonly Action[] = ['release', 'plans', ...OWNER_KIND_NAMES];
 // Whether level asks at risk (ASKS_FROM).
-const asksAt = (level: NeedsHuman, risk: Risk) => { const from = ASKS_FROM[level]; return from !== null && rankOf(risk, RISKS) >= rankOf(from, RISKS); };
-// A built-in level's row: ask from the class it names up, notify below; never notifies at every class.
-const presetRow = (level: NeedsHuman): AnswerRow => Object.fromEntries(RISKS.map((r) => [r, asksAt(level, r) ? 'ask' : 'notify'])) as AnswerRow;
+const asksAt = (level: Autonomy, risk: Risk) => { const from = ASKS_FROM[level]; return from !== null && rankOf(risk, RISKS) >= rankOf(from, RISKS); };
+// A built-in level's row: notify up to the class it names, ask above; full notifies at every class.
+const presetRow = (level: Autonomy): AnswerRow => Object.fromEntries(RISKS.map((r) => [r, asksAt(level, r) ? 'ask' : 'notify'])) as AnswerRow;
 const rowOver = (base: AnswerRow, set: RowSet | undefined): AnswerRow => (set === undefined ? base : typeof set === 'string' ? Object.fromEntries(RISKS.map((r) => [r, set])) as AnswerRow : Object.fromEntries(RISKS.map((r) => [r, set[r] ?? base[r]])) as AnswerRow);
-const ALLOW_ROW = rowOver(presetRow('never'), 'allow');
+const ALLOW_ROW = rowOver(presetRow('full'), 'allow');
 const stricter = (a: Answer, b: Answer) => (rankOf(a, ANSWERS) >= rankOf(b, ANSWERS) ? a : b);
 type Overrides = Partial<Record<Action, RowSet>>;
-// action's row of level (a built-in one, else a table of levels, whose missing cells take always's), then replaced by each layer of
-// overrides in turn, the most specific last. release, plans and the owner-only kinds ask at every built-in level, never included: only actions passes them.
+// action's row of level (a built-in one, else a table of levels, whose missing cells take none's), then replaced by each layer of
+// overrides in turn, the most specific last. release, plans and the owner-only kinds ask at every built-in level, full included: only actions passes them.
 const mergedRow = (level: string, levels: Record<string, Overrides>, overrides: (Overrides | undefined)[], a: Action): AnswerRow =>
-  overrides.reduce((r, layer) => rowOver(r, layer?.[a]), BUILT_IN.includes(level) ? presetRow(OPT_IN.includes(a) ? 'always' : level as NeedsHuman) : rowOver(presetRow('always'), levels[level]?.[a]));
+  overrides.reduce((r, layer) => rowOver(r, layer?.[a]), BUILT_IN.includes(level) ? presetRow(OPT_IN.includes(a) ? 'none' : level as Autonomy) : rowOver(presetRow('none'), levels[level]?.[a]));
 // The error of a merged row at path in which a higher class answers looser than a lower one, else null.
 const disorder = (row: AnswerRow, path: string) => (RISKS.some((r, i) => i > 0 && ANSWERS.indexOf(row[r]) < ANSWERS.indexOf(row[RISKS[i - 1] as Risk]))
   ? `${path}: resolves to ${RISKS.map((r) => `${r} ${row[r]}`).join(', ')}, a higher risk class looser than a lower one; set the lower classes too` : null);
 type Context = [level: string, layers: [path: string, Overrides | undefined][]];
+// The autonomy setting of a config file, valid in shape, and its own levels by name.
+type Setting = { level?: string; levels?: Record<string, Overrides>; actions?: Overrides };
+const settingOf = (doc: Record<string, unknown> | undefined): Setting => (doc?.['autonomy'] ?? {});
 // The contexts the user config doc resolves rows in: the top level's actions over its level, then each watch entry's (repositories,
-// owners and owners' repositories) over its own level, each layer with its path.
+// owners and owners' repositories) over the level nearest to it, each layer with its path.
 function contextsOf(doc: Record<string, unknown>): Context[] {
-  const top = doc['needsHuman'] as string | undefined;
+  const { level: top = 'none', actions } = settingOf(doc);
   const watch: Watched = { owners: {}, repos: {}, ...(doc['watch'] as object | undefined) };
   const entries: [string, string][] = [
     ...Object.keys(watch.repos).map((r): [string, string] => [r, `watch.repos[${JSON.stringify(r)}]`]),
     ...Object.entries(watch.owners).flatMap(([login, o]): [string, string][] => [[`${login}/*`, `watch.owners[${JSON.stringify(login)}]`], ...Object.keys(o.repos ?? {}).map((r): [string, string] => [r, `watch.owners[${JSON.stringify(login)}].repos[${JSON.stringify(r)}]`])]),
   ];
-  return [[top ?? 'always', [['actions', doc['actions'] as Overrides]]], ...entries.map(([repo, path]): Context => {
+  return [[top, [['autonomy.actions', actions]]], ...entries.map(([repo, path]): Context => {
     const [owner, own] = actionsOf(watch, repo);
-    return [top ?? needsHumanOf(watch, repo), [['actions', doc['actions'] as Overrides], [`watch.owners[${JSON.stringify(repo.split('/')[0])}].actions`, owner], [`${path}.actions`, own]]];
+    return [autonomyOf(watch, repo) ?? top, [['autonomy.actions', actions], [`watch.owners[${JSON.stringify(repo.split('/')[0])}].autonomy.actions`, owner], [`${path}.autonomy.actions`, own]]];
   })];
 }
 // The errors of the user config doc, valid in shape, whose rows merge out of order: each level alone and each context, each named by
 // the most specific layer that sets the action.
 export function rowOrderErrors(doc: Record<string, unknown>): string[] {
-  const levels = (doc['levels'] ?? {}) as Record<string, Overrides>;
+  const { levels = {} } = settingOf(doc);
   const found = new Set<string>();
   for (const [level, layers] of [...Object.keys(levels).map((name): Context => [name, []]), ...contextsOf(doc)]) {
     for (const a of ACTIONS) {
-      const by = layers.findLast(([, l]) => l?.[a] !== undefined)?.[0] ?? `levels.${level}`;
+      const by = layers.findLast(([, l]) => l?.[a] !== undefined)?.[0] ?? `autonomy.levels.${level}`;
       const error = disorder(mergedRow(level, levels, layers.map(([, l]) => l), a), `${by}.${a}`);
       if (error) found.add(error);
     }
@@ -95,7 +93,7 @@ function scopeOf(a: Scoped, layers: (Overrides | undefined)[]): ActionScope {
 // The scope a thing must pass in every context of the user config doc and in the resolved one (current), as the guard cannot tell which
 // repository a call reaches.
 const everywhere = (doc: Record<string, unknown>, a: Scoped, current: ActionScope): ActionScope => {
-  const scopes = [current, ...contextsOf(doc).map(([level, layers]) => scopeOf(a, [((doc['levels'] ?? {}) as Record<string, Overrides>)[level], ...layers.map(([, l]) => l)]))];
+  const scopes = [current, ...contextsOf(doc).map(([level, layers]) => scopeOf(a, [settingOf(doc).levels?.[level], ...layers.map(([, l]) => l)]))];
   const block = scopes.flatMap((s) => s.block);
   return { allow: scopes.flatMap((s) => s.allow), block: block.filter((e, i) => block.findIndex((o) => same(o, e)) === i) };
 };
@@ -131,37 +129,29 @@ export function inScope(scope: ActionScope, value: string | Thing | undefined, n
 }
 // Whether no context of the user config doc asks for action at critical: the guard cannot tell which repository a call reaches.
 const passesIn = (doc: Record<string, unknown>, action: Guarded | 'ready') => ([level, layers]: Context) =>
-  mergedRow(level, (doc['levels'] ?? {}) as Record<string, Overrides>, layers.map(([, l]) => l), action).critical !== 'ask';
+  mergedRow(level, settingOf(doc).levels ?? {}, layers.map(([, l]) => l), action).critical !== 'ask';
 const passesEverywhere = (doc: Record<string, unknown>, action: Guarded | 'ready') => contextsOf(doc).every(passesIn(doc, action));
 // The answers of level, each action's row merged with each layer of overrides (mergedRow), which the user config's validation keeps
 // in order (rowOrderErrors). tighten, the project config's level and actions, only moves a cell toward ask, and each class at least
 // as far as the one below it.
-function answersOf(level: string, levels: Record<string, Overrides>, overrides: (Overrides | undefined)[], tighten: { needsHuman?: string; actions?: Overrides } = {}): Answers {
+function answersOf(level: string, levels: Record<string, Overrides>, overrides: (Overrides | undefined)[], tighten: Setting = {}): Answers {
   return Object.fromEntries(ACTIONS.map((a) => {
     const row = mergedRow(level, levels, overrides, a);
-    const floor = tighten.needsHuman === undefined ? ALLOW_ROW : presetRow(tighten.needsHuman as NeedsHuman);
+    const floor = tighten.level === undefined ? ALLOW_ROW : presetRow(tighten.level as Autonomy);
     const own = rowOver(ALLOW_ROW, tighten.actions?.[a]);
     let below: Answer = 'allow';
     return [a, Object.fromEntries(RISKS.map((r) => [r, below = stricter(stricter(stricter(row[r], floor[r]), own[r]), below)]))];
   })) as Answers;
 }
 // Every action asks at every class: the answers of a repository whose config cannot be read.
-export const ASKS_ALL: Answers = answersOf('always', {}, []);
-// What CedarLoom does for action at risk: at the class a check judges, its task's where that is higher. A low
-// task is read as medium, so a row that first asks at medium asks for it too; the merge row alone answers a low one by its own cell.
-export const answerAt = (answers: Answers, action: Action, risk: Risk): Answer => answers[action][risk === 'low' && action !== 'merge' ? 'medium' : risk];
-// The built-in level an action's row reaches: always where low or medium asks, else elevated where high asks, else critical
-// where critical asks, else never: for a text, a log line or a record that names it. What needs no name reads answerAt.
-const rowLevel = (row: AnswerRow): NeedsHuman => {
-  const from = RISKS.find((r) => row[r] === 'ask');
-  return from === undefined ? 'never' : from === 'critical' ? 'critical' : belowHigh(from) ? 'always' : 'elevated';
-};
-// The level a pass of a row is recorded under: elevated too where only low passes, as always takes nothing.
-export type Taking = Exclude<NeedsHuman, 'always'>;
-export const passedAt = (row: AnswerRow): Taking => { const level = rowLevel(row); return level === 'always' ? 'elevated' : level; };
-export const levelFor = (answers: Answers, action: Action): NeedsHuman => rowLevel(answers[action]);
-// The level under which a default of action at risk is taken in place of the owner and recorded; null where the row asks there.
-export const takenAt = (answers: Answers, action: Action, risk: Risk): Taking | null => (answerAt(answers, action, risk) === 'ask' ? null : passedAt(answers[action]));
+export const ASKS_ALL: Answers = answersOf('none', {}, []);
+// What CedarLoom does for action at risk: at the class a check judges, its task's where that is higher.
+export const answerAt = (answers: Answers, action: Action, risk: Risk): Answer => answers[action][risk];
+// The built-in level row reaches, for a text, a log line or a record that names it: the highest class it decides without the owner.
+export const levelOf = (row: AnswerRow): Autonomy => AUTONOMY.find((l) => ASKS_FROM[l] === (RISKS.find((r) => row[r] === 'ask') ?? null))!;
+// The level under which a default of action at risk is taken in place of the owner, its row's; null where the row asks there.
+export type Taking = Exclude<Autonomy, 'none'>;
+export const takenAt = (answers: Answers, action: Action, risk: Risk): Taking | null => (answerAt(answers, action, risk) === 'ask' ? null : levelOf(answers[action]) as Taking);
 
 // The shape of an entry of action a as an error names it.
 const shapeOf = (a: Scoped) => `{ ${MATCH_FIELDS[a].map((f) => `"${f}": "<glob>"`).join(', ')} }${MATCH_FIELDS[a].length > 1 ? ' of one or more of these fields' : ''}`;
@@ -184,21 +174,37 @@ function rowErrors(value: unknown, path: string, a: string, project = false): st
   return set.some((r, i) => i > 0 && ANSWERS.indexOf(value[r] as Answer) < ANSWERS.indexOf(value[set[i - 1] as Risk] as Answer)) ? [`${path}: a higher risk class may not answer looser than a lower one`] : [];
 }
 // The errors of an actions object at path: its keys ACTIONS, each a row; project: the project config's.
-export const actionsErrors = (value: unknown, path: string, project = false): string[] => {
+const actionsErrors = (value: unknown, path: string, project = false): string[] => {
   if (value === undefined) return [];
   const bad = unknownKeys(value, path, [...ACTIONS]);
   return bad.length || !isObject(value) ? bad : entries(value).flatMap(([a, row]) => rowErrors(row, `${path}.${a}`, a, project));
 };
-// The errors of the user config's levels: each a name no built-in level holds, with an actions object.
-const levelsErrors = (value: unknown): string[] => {
+// The errors of the user config's own levels at path: each a name no built-in level holds, with an actions object.
+const levelsErrors = (value: unknown, path: string): string[] => {
   if (value === undefined) return [];
-  if (!isObject(value)) return ['levels: must be an object of level names to their actions'];
-  return entries(value).flatMap(([name, table]) => (BUILT_IN.includes(name) || !/^[a-z][A-Za-z0-9-]{0,31}$/.test(name) ? [`levels[${JSON.stringify(shown(name))}]: must be a name of letters, digits and - that starts with a lowercase letter and is not ${BUILT_IN.join(', ')}`] : actionsErrors(table, `levels.${name}`)));
+  if (!isObject(value)) return [`${path}: must be an object of level names to their actions`];
+  return entries(value).flatMap(([name, table]) => (BUILT_IN.includes(name) || !/^[a-z][A-Za-z0-9-]{0,31}$/.test(name) ? [`${path}[${JSON.stringify(shown(name))}]: must be a name of letters, digits and - that starts with a lowercase letter and is not ${BUILT_IN.join(', ')}`] : actionsErrors(table, `${path}.${name}`)));
 };
 
+// The names of the user config's own levels.
+export const ownLevels = (doc: Record<string, unknown>): string[] => { const levels = isObject(doc['autonomy']) ? doc['autonomy']['levels'] : undefined; return isObject(levels) ? Object.keys(levels).filter((name) => !name.startsWith('//')) : []; };
+// The errors of an autonomy setting at path, in the user config, a watch entry of it (own: its own levels' names) or a project config, which
+// sets no full, names no own level, holds none and adds to block lists alone; ignored takes the project config's unknown keys.
+export function autonomyErrors(value: unknown, path: string, layer: 'user' | 'watch' | 'project', own: string[], ignored?: string[]): string[] {
+  if (value === undefined) return [];
+  const bad = unknownKeys(value, path, ['level', 'actions', ...(layer === 'watch' ? [] : ['levels'])], ignored);
+  if (bad.length || !isObject(value)) return bad.length ? bad : [`${path}: must be an object`];
+  const project = layer === 'project';
+  return [
+    ...(project && value['level'] === 'full' ? [`${path}.level: "full" is set only in the user config`] : oneOf(value['level'], project ? PROJECT_LEVELS : [...AUTONOMY, ...own], `${path}.level`)),
+    ...(project && value['levels'] !== undefined ? [`${path}.levels: user config only, set it there`] : levelsErrors(value['levels'], `${path}.levels`)),
+    ...actionsErrors(value['actions'], `${path}.actions`, project),
+  ];
+}
+
 export type ActionSettings = {
-  // The user config's top-level needsHuman, else the repository's level, null where neither is set and no repository is named.
-  needsHuman: string | null;
+  // The level that holds: the repository's where one is named, else the user config's.
+  autonomy: { level: string };
   // What each action does without the owner, by risk class (answersOf): the repository's where one is named.
   answers: Answers;
   // Whether the guard passes each of its actions for a session: these answers and every context of the user config pass it at critical.
@@ -213,54 +219,37 @@ export type ActionSettings = {
   // user config where it passes the action or sets its row, else default.
   actionLayers: Record<Guarded | 'ready', Layer>;
 };
-export const ACTION_EFFECTS: Record<string, Effect[]> = { levels: ['security', 'merging'], actions: ['security', 'merging'], needsHuman: ['security', 'merging'] };
-
-// The errors of the user config's levels, actions and needsHuman.
-export function actionErrors(doc: Record<string, unknown>): string[] {
-  const found = [...levelsErrors(doc['levels']), ...actionsErrors(doc['actions'], 'actions')];
-  const named = isObject(doc['levels']) ? Object.keys(doc['levels']) : [];
-  if (doc['needsHuman'] !== undefined && doc['needsHuman'] !== 'never' && !named.includes(doc['needsHuman'] as string)) found.push('needsHuman: the user config takes only "never" or a level of levels here; set a repository\'s level on its watch entry');
-  return found;
-}
+export const ACTION_EFFECTS: Record<string, Effect[]> = { autonomy: ['security', 'merging'] };
 
 export function resolveActions({ user, repo, repoFile }: Layers, watch: Watched): { settings: ActionSettings; sources: Sources } {
-  const none = { owners: {}, repos: {} };
-  // needsHuman: the user config's top-level level, which overrides every repository's; else, where repo names it, its watch entry's, which
-  // a stricter built-in level of the project config replaces. Its source names the user config wherever the top level sets it; else the
-  // project config where its level is stricter than the watch entry's, else the user config where the entry's level differs from the
-  // default, else default.
-  const asked = repoFile?.settings['needsHuman'] as Level | undefined;
-  const top = user['needsHuman'] as string | undefined;
-  const own = repo ? needsHumanOf(watch, repo) : null;
-  const level = top ?? (own !== null && asked !== undefined && (REPO_LEVELS as readonly string[]).includes(own) && rankOf(asked) < rankOf(own as Level) ? asked : own);
-  const askSource: [string, Layer][] = top !== undefined ? [['needsHuman', 'user']] : own !== null ? [['needsHuman', level !== own ? 'project' : own !== needsHumanOf(none, repo ?? '') ? 'user' : 'default']] : [];
+  const { level: top, levels = {}, actions } = settingOf(user), tighten = settingOf(repoFile?.settings);
+  // The level: the user config's, else none; where repo names it, its watch entry's over that; and a stricter built-in level of the project
+  // config in its place. Its source names the layer that sets it.
+  const entry = repo ? autonomyOf(watch, repo) : undefined, own = entry ?? top ?? 'none';
+  const tighter = tighten.level !== undefined && BUILT_IN.includes(own) && rankOf(tighten.level, AUTONOMY) < rankOf(own, AUTONOMY) ? tighten.level : undefined;
   // What each action does without the owner: the level's table, the user config's actions over it, each watch entry's over those, and
-  // the project config's needsHuman (where the top level sets none) and actions, which only move a cell toward ask.
-  type Layered = NonNullable<Parameters<typeof answersOf>[2][number]>;
-  const answers = answersOf(top ?? own ?? 'always', (user['levels'] ?? {}) as Parameters<typeof answersOf>[1], [user['actions'] as Layered, ...(repo ? actionsOf(watch, repo) as Layered[] : [])],
-    { ...(top === undefined && asked !== undefined ? { needsHuman: asked } : {}), ...(repoFile?.settings['actions'] === undefined ? {} : { actions: repoFile.settings['actions'] as Layered }) });
+  // the project config's level and actions, which only move a cell toward ask.
+  const layers = [actions, ...(repo ? actionsOf(watch, repo) as (Overrides | undefined)[] : [])];
+  const answers = answersOf(own, levels, layers, tighten);
   // Each scoped action's lists: the named level's table, the user config's actions, each watch entry's and the project config's block lists.
-  const levelName = top ?? own ?? 'always';
-  const scopeLayers = [((user['levels'] ?? {}) as Record<string, Layered>)[levelName], user['actions'] as Layered, ...(repo ? actionsOf(watch, repo) as Layered[] : []), repoFile?.settings['actions'] as Layered | undefined];
-  const rows = [((user['levels'] ?? {}) as Record<string, Overrides>)[top ?? ''], user['actions'] as Overrides | undefined];
-  const tightened = repoFile?.settings['actions'] as Overrides | undefined;
+  const scopeLayers = [levels[own], ...layers, tighten.actions];
   const layerOf = (a: Guarded | 'ready'): Layer => {
     // The answer of ready reads its lists too (hookSettings).
-    const blocked = a === 'ready' && scopeOf(a, [tightened]).block.length > 0;
+    const blocked = a === 'ready' && scopeOf(a, [tighten.actions]).block.length > 0;
     if (passesEverywhere(user, a) && (answers[a].critical === 'ask' || blocked)) return 'project';
-    return passesIn(user, a)(contextsOf(user)[0]!) || rows.some((r) => r?.[a] !== undefined) ? 'user' : 'default';
+    return passesIn(user, a)(contextsOf(user)[0]!) || [levels[top ?? ''], actions].some((r) => r?.[a] !== undefined) ? 'user' : 'default';
   };
   const scopes = Object.fromEntries(SCOPED.map((a) => [a, a === 'dependencies' || a === 'plans' ? scopeOf(a, scopeLayers) : everywhere(user, a, scopeOf(a, scopeLayers))])) as Record<Scoped, ActionScope>;
   return {
     settings: {
-      needsHuman: level,
+      autonomy: { level: tighter ?? own },
       answers,
       passes: Object.fromEntries(GUARDED.map((a) => [a, answers[a].critical !== 'ask' && passesEverywhere(user, a)])) as Record<Guarded, boolean>,
       scopes,
-      readyAt: Object.fromEntries(RISKS.map((r) => [r, [answers.ready[r], ...contextsOf(user).map(([level, layers]) => mergedRow(level, (user['levels'] ?? {}) as Record<string, Overrides>, layers.map(([, l]) => l), 'ready')[r])].reduce(stricter)])) as Record<Risk, Answer>,
+      readyAt: Object.fromEntries(RISKS.map((r) => [r, [answers.ready[r], ...contextsOf(user).map(([level, layers]) => mergedRow(level, levels, layers.map(([, l]) => l), 'ready')[r])].reduce(stricter)])) as Record<Risk, Answer>,
       actionLayers: Object.fromEntries(([...GUARDED, 'ready'] as const).map((a) => [a, layerOf(a)])) as Record<Guarded | 'ready', Layer>,
     },
-    sources: askSource,
+    sources: [['autonomy.level', tighter !== undefined ? 'project' : own === top || entry !== undefined ? 'user' : 'default']],
   };
 }
 
@@ -272,7 +261,7 @@ const ACTION_TITLES: Record<Action, string> = {
   ready: 'Mark issues ready', plans: 'Accept proposed plans',
 };
 // The form of an actions object: a row per action.
-export function actionsForm(description: string): Schema {
+function actionsForm(description: string): Schema {
   const answer: Schema = { enum: [...ANSWERS] };
   const risks = Object.fromEntries(RISKS.map((r) => [r, { ...answer, description: `The answer for ${r} work.` }]));
   const ROW = 'Answers by risk class; a higher class may not answer looser than a lower one.';
@@ -286,8 +275,16 @@ export function actionsForm(description: string): Schema {
   // action its own row, which a validator reads and the Settings view does not.
   return { type: 'object', propertyNames: { enum: [...ACTIONS] }, additionalProperties: { anyOf: [row, ...SCOPED.map(scopedRow)] }, allOf: [{ type: 'object', properties: Object.fromEntries(ACTIONS.map((a) => [a, named(ACTION_TITLES[a], a in MATCH_FIELDS ? scopedRow(a as Scoped) : row)])) }], description };
 }
+const LEVEL_FORM = named('How much runs without you', { anyOf: [{ enum: [...AUTONOMY] }, { type: 'string', description: 'A name of levels.' }], description: 'The highest risk CedarLoom decides without you: none, low, medium, high, or full for every risk; or a level of levels.' });
+// The form of a watch entry's autonomy.
+export const watchAutonomy = (): Schema => named('What runs without you', inCode('it may name a level of the config\'s own levels, and settings-actions.mts checks the rows of every layer', fields({
+  level: LEVEL_FORM,
+  actions: named('What runs without asking', actionsForm('Rows over its level\'s, per action; the repository\'s entry\'s over its owner\'s.')),
+}, 'What CedarLoom does there without you, over the user config\'s autonomy.')));
 export const actionForms = (): Record<string, Schema> => ({
-  needsHuman: named('When you are asked', inCode('it may name a level of the config\'s own levels', { anyOf: [{ enum: ['never'] }, { type: 'string', description: 'A name of levels.' }], description: 'never or a level of levels, which overrides every repository\'s needsHuman level; a repository\'s level goes on its watch entry or in its project config.' })),
-  actions: named('What runs without asking', inCode('a row\'s things and its order over the classes differ per action', actionsForm('What CedarLoom does without you, per action: ask, notify or allow, or one of them per risk class, over the level\'s rows in every repository; a watch entry\'s actions go over these.'))),
-  levels: named('Your own levels', inCode('as actions', { type: 'object', additionalProperties: actionsForm('A level\'s rows per action; a row or class it leaves out asks.'), description: 'Your own needsHuman levels by name: tables of what CedarLoom does without you per action and risk class.' })),
+  autonomy: named('What runs without you', inCode('it may name a level of its own levels, and a row\'s things and its order over the classes differ per action', fields({
+    level: LEVEL_FORM,
+    actions: named('What runs without asking', actionsForm('What CedarLoom does without you, per action: ask, notify or allow, or one of them per risk class, over the level\'s rows in every repository; a watch entry\'s actions go over these.')),
+    levels: named('Your own levels', { type: 'object', additionalProperties: actionsForm('A level\'s rows per action; a row or class it leaves out asks.'), description: 'Your own levels by name: tables of what CedarLoom does without you per action and risk class.' }),
+  }, 'How much CedarLoom does without you, in every repository; a watch entry\'s goes over it, and a project config only asks more.'))),
 });

@@ -8,7 +8,8 @@ import type { PointLayer } from './flow.mts';
 import { checkedForms } from './forms.mts';
 import { originOnce } from './origin.mts';
 import { NOT_PROJECT, OWNER_KEYS, PROJECT_KEYS, REPO_KEYS, REPO_SETTINGS, USER_KEYS, USER_ONLY } from './setting-keys.mts';
-import { actionErrors, actionsErrors, askErrors, rowOrderErrors } from './settings-actions.mts';
+import { autonomyErrors, ownLevels, rowOrderErrors } from './settings-actions.mts';
+import { oldAutonomyErrors } from './autonomy-names.mts';
 import { alertErrors, notifyErrors } from './settings-alerts.mts';
 import { branchRuleErrors } from './settings-branch-rules.mts';
 import { flowErrors } from './settings-flow.mts';
@@ -57,7 +58,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
 // and watch.repos keyed by owner/repo.
 export function userErrors(doc: unknown, rulesIn?: string): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
-  const old = oldRiskErrors(doc, riskPrefixes(doc));
+  const old = [...oldAutonomyErrors(doc), ...oldRiskErrors(doc, riskPrefixes(doc))];
   if (old.length) return old;
   return [
     ...entries(doc).filter(([k]) => !USER_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${USER_KEYS.join(', ')}`),
@@ -69,7 +70,7 @@ export function userErrors(doc: unknown, rulesIn?: string): string[] {
     ...(doc['rules'] === undefined ? [] : rulesErrors(doc['rules'], rulesIn)),
     ...mergeHoursErrors(doc['mergeHours']),
     ...sandboxErrors(doc),
-    ...actionErrors(doc),
+    ...autonomyErrors(doc['autonomy'], 'autonomy', 'user', ownLevels(doc)),
     ...modelServerErrors(doc['modelServers']),
     ...notifyErrors(doc['notify']),
     ...watchErrors(doc),
@@ -102,11 +103,11 @@ function ownerKeyErrors(owners: unknown, value: (entry: unknown, at: string) => 
 // does not know, at any depth, go to ignored by their paths: a newer version's settings, which this one never reads, so they are
 // named instead of refusing the file. A user config key the project config may not hold is known and refused. prefixes: the user config's of risk labels.
 function projectErrors(doc: Record<string, unknown>, ignored: string[], prefixes: string[]): string[] {
-  const old = oldRiskErrors(doc, prefixes);
+  const old = [...oldAutonomyErrors(doc), ...oldRiskErrors(doc, prefixes)];
   if (old.length) return old;
   for (const [k] of entries(doc)) if (!PROJECT_KEYS.includes(k) && !USER_KEYS.includes(k)) ignored.push(shown(k));
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
-  return [...userOnly, ...askErrors(doc['needsHuman'], 'needsHuman'), ...actionsErrors(doc['actions'], 'actions', true), ...extensionsErrors(doc['extensions']), ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  return [...userOnly, ...autonomyErrors(doc['autonomy'], 'autonomy', 'project', [], ignored), ...extensionsErrors(doc['extensions']), ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
 }
 
 // The parsed project config and its ignored keys, or undefined when it does not exist; every refusal is marked as the project config's.
