@@ -101,7 +101,11 @@ export const Settings = ({
     all: <AllSettings {...config} field={field} />,
     features: <FeaturesTab {...config} field={field} />,
     agents: <AgentsTab {...config} />,
-    guards: <GuardRules client={client} search={guards} />,
+    guards: (
+      <WithOverrides overrides={overrides} asked={[]}>
+        <GuardRules client={client} search={guards} />
+      </WithOverrides>
+    ),
     config: <Config client={client} />,
     extensions: <ExtensionSettings client={client} />,
     display: <Display />,

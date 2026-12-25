@@ -2341,8 +2341,32 @@
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Ablehnen"], "ask": ["Fragen"], "allow": ["Erlauben"], "other": [["action"]] }]
     ],
-    "ui.guards.fixed": ["Diese Regel ist gesperrt: Keine Einstellung kann sie ändern."],
+    "ui.guards.fixed": [
+      [
+        "by",
+        "select",
+        {
+          "lock": ["Ein Administrator hat den Guard auf diesem Rechner gesperrt, daher bleibt jede Regel an."],
+          "config": [
+            "Eine Konfigurationsdatei hat einen Fehler, daher ist jede Regel an. Beheben Sie ihn zuerst, dann können Sie hier Regeln schalten."
+          ],
+          "other": ["Diese Regel schützt den Guard selbst, daher kann nichts sie ausschalten."]
+        }
+      ]
+    ],
     "ui.guards.general": ["Allgemein"],
+    "ui.guards.kept": [
+      [
+        "scope",
+        "select",
+        {
+          "project": ["Die Konfiguration des Projekts"],
+          "local": ["Ihre Konfiguration für dieses Projekt"],
+          "other": ["Ihre Konfiguration für diese Organisation"]
+        }
+      ],
+      " hält diese Regel hier an, was der Schalter auch sagt."
+    ],
     "ui.guards.layer": [
       [
         "layer",
@@ -2382,6 +2406,17 @@
     ],
     "ui.guards.logs": ["Im Log des Watchers vermerkt: ", ["logs"]],
     "ui.guards.none": ["Keine Regel passt zur Suche und zu den Filtern."],
+    "ui.guards.off": ["Regel ausschalten"],
+    "ui.guards.off.ask": [
+      "Ist diese Regel aus, lehnt der Guard Folgendes nicht mehr ab: ",
+      ["description"],
+      ". Jede Sitzung kann das dann ohne Sie tun, außer eine andere Regel lehnt es ab."
+    ],
+    "ui.guards.off.passes": ["Das geht dann zum Beispiel durch"],
+    "ui.guards.off.unread": ["Der Guard übersieht dann Befehle, die er nicht lesen kann"],
+    "ui.guards.off.unread.why": [
+      "Ein Teil eines solchen Befehls ist für den Guard verborgen. Ist diese Regel aus, geht er durch, was dieser Teil auch tut, selbst was andere Regeln ablehnen, etwa ein Merge."
+    ],
     "ui.guards.on": [["on", "select", { "true": ["Der Guard ist an."], "other": ["Der Guard ist aus."] }]],
     "ui.guards.open": ["Geöffnete Regel"],
     "ui.guards.part": [
@@ -2400,14 +2435,22 @@
     ],
     "ui.guards.pick": ["Wählen Sie eine Regel in der Liste, um sie hier zu sehen."],
     "ui.guards.providers": ["Anbieter"],
+    "ui.guards.reset": ["Zurücksetzen"],
     "ui.guards.row": [["key"], " entscheidet, was der Guard hier tut. Dieser Befehl setzt es auf ", ["answer"], ":"],
-    "ui.guards.rule-switch": [
-      ["key"],
-      " schaltet diese Regel an oder aus. Eine Organisation, ein Projekt oder eine Sperre kann sie eingeschaltet halten. Dieser Befehl setzt es auf ",
-      ["answer"],
-      ":"
-    ],
     "ui.guards.rules": ["Regeln"],
+    "ui.guards.said": ["Letzte Änderung"],
+    "ui.guards.saved": [
+      [
+        "on",
+        "select",
+        {
+          "true": ["Gespeichert: in Ihrer Konfiguration an."],
+          "false": ["Gespeichert: in Ihrer Konfiguration aus."],
+          "other": ["Zurückgesetzt: Ihre Konfiguration setzt diese Regel nicht mehr."]
+        }
+      ]
+    ],
+    "ui.guards.saving": ["Wird gespeichert"],
     "ui.guards.shown": [
       ["all", "plural", { "one": [["shown"], " von ", "#", " Regel"], "other": [["shown"], " von ", "#", " Regeln"] }]
     ],
@@ -2418,7 +2461,7 @@
         { "on": ["An"], "off": ["Aus"], "changed": ["Geändert"], "locked": ["Gesperrt"], "other": [["state"]] }
       ]
     ],
-    "ui.guards.switch": ["Regel ", ["id"]],
+    "ui.guards.switch": ["Regel ist an"],
     "ui.guards.test": ["Einen Befehl oder Pfad testen"],
     "ui.guards.test.empty": ["Tippen Sie, um die Antwort des Guards zu sehen. Nichts davon wird ausgeführt."],
     "ui.guards.test.kind": [["kind", "select", { "command": ["Befehl"], "other": ["Pfad"] }]],
