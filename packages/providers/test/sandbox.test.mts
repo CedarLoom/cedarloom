@@ -1339,10 +1339,10 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
   const claude = installed('claude', join(userInfo().homedir, '.local', 'bin', 'claude'), '/opt/homebrew/bin/claude', '/usr/local/bin/claude');
   await t.test('Claude Code loads the cedarloom plugin inside', { skip: !claude && !LIVE && 'claude is not installed' }, () => {
     assert.ok(claude, 'CEDARLOOM_SRT_LIVE=1 is set and Claude Code is not installed');
-    // Provide a stub cedarloom-skills plugin beside PLUGIN so Claude Code satisfies cedarloom's cross-marketplace dependency inside the isolated sandbox home.
+    // Provide a stub cedarloom-skills plugin beside PLUGIN so Claude Code satisfies cedarloom's dependency inside the isolated sandbox home.
     const skillsStub = join(root, 'cedarloom-skills-stub');
     mkdirSync(join(skillsStub, '.claude-plugin'), { recursive: true });
-    writeFileSync(join(skillsStub, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'cedarloom-skills', version: JSON.parse(readFileSync(join(PLUGIN, 'skills-version.json'), 'utf8')).version, description: 'sandbox test stub' }));
+    writeFileSync(join(skillsStub, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'cedarloom-skills', version: '1.0.0', description: 'sandbox test stub' }));
     // The test token: its model call fails, after the init event.
     const c = srt.wrap({ file: claude, args: ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '1', 'Reply OK.'], env: { PATH: `${SYSTEM}:/opt/homebrew/bin:/usr/local/bin` } }, { ...job, plugins: [...job.plugins, skillsStub], port: proxy.port }, WRAP_TOKENS);
     const r = spawnSync(c.file, c.args, { cwd: worktree, env: c.env, encoding: 'utf8', timeout: 120_000 });

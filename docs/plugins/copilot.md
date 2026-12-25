@@ -14,11 +14,12 @@ Run the commands in your home folder, as Copilot also reads the settings of the 
 cd ~
 copilot plugin marketplace add CedarLoom/cedarloom#stable
 copilot plugin install cedarloom@cedarloom
+copilot plugin install cedarloom-skills@cedarloom
 ```
 
-The skills of `@cedarloom/skills`, such as `/refine`, are a second plugin: run the two `cedarloom-skills` commands of the [README](../../README.md#github-copilot-cli) there too.
+The second plugin holds skills such as `/refine`.
 
-Copilot reads `.github/plugin/marketplace.json` of the generated branch, which names the Copilot build in `plugins/copilot` ([plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference)). The `cedarloom` command moves the install to each new release ([cedarloom update](../cli/update.md)).
+Copilot reads `.github/plugin/marketplace.json` of the generated branch, which names the Copilot build in `plugins/copilot` and the skills in `plugins/cedarloom-skills` ([plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference)). The `cedarloom` command moves the install to each new release ([cedarloom update](../cli/update.md)).
 
 ## What loads
 

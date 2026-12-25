@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Status } from '@cedarloom/contracts/session';
-import { stagedSkills } from '../../shared/test/bundled.mts';
+import { SKILLS } from '../../shared/test/bundled.mts';
 import { jobContainers, removeContainers, removeFolderImages } from '@cedarloom/providers/session/containers';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, cleanupDue, heldPaths, jobsAt, mergedLookup, projectGone, pruneDependencies, pruneUnlisted, retain, retire, salvageDue, staleContainers, sweepCompileCache, sweepConversations, sweepSessions, unlisted, walk } from '../src/cleanup.mts';
@@ -1050,7 +1050,7 @@ test('watcher cleanup: the daily detect records the mishaps of the watcher\'s fi
   const keys = ['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'PATH', 'HOME', 'CLAUDE_CODE_TMPDIR', 'CEDARLOOM_SKILLS_DIR'];
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   t.after(() => { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
-  Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: join(root, 'bin'), HOME: root, CLAUDE_CODE_TMPDIR: join(root, 'scratch'), CEDARLOOM_SKILLS_DIR: stagedSkills() });
+  Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: join(root, 'bin'), HOME: root, CLAUDE_CODE_TMPDIR: join(root, 'scratch'), CEDARLOOM_SKILLS_DIR: SKILLS });
   const { cleanup } = await import('../src/poll/daily-cleanup.mts');
   await cleanup([], 7, false, null, 'daily');
   // The run of a low disk leaves the detectors to the daily one, and its log says what it freed.

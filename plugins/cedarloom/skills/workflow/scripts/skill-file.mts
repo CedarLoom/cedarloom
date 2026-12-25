@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Prints the path of an installed @cedarloom/skills skill's text, or of one of its scripts: only the user starts those skills, so an
-// agent whose work needs one reads its file. Exit 2 when the package holds no such file.
+// Prints the path of a skill's text of the cedarloom-skills plugin, or of one of its scripts: only the user starts those skills, so an
+// agent whose work needs one reads its file. Exit 2 when the plugin holds no such file.
 // Usage: node skill-file.mts <skill> [<script>] [--help]
 import { resolveSkillFile, skillScript } from '@cedarloom/shared/skills';
 import { help } from '@cedarloom/shared/help';

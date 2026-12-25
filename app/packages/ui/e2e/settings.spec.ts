@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
+  fits,
   target,
   accessible,
   type Reply,
@@ -421,6 +422,99 @@ test('settings: a change is saved as its field is left, and Undo writes the form
   await expect(input).toHaveValue('30');
   await accessible(page);
   expect(sent).toEqual([30, null, 30, 7, 30].map((value) => ({ path: ['daysKept'], scope: 'user', value })));
+});
+
+// All settings over a user config that holds what is written to it, with the bodies of the writes.
+const editedSettings = async (page: Page): Promise<unknown[]> => {
+  const sent: unknown[] = [];
+  let user: Record<string, unknown> = settingsRead.values.user;
+  const read = (): Reply => [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
+  const put = (at: Record<string, unknown>, [key = '', ...rest]: string[], value: unknown): Record<string, unknown> => {
+    const { [key]: held, ...others } = at;
+    const under = typeof held === 'object' ? { ...held } : {};
+    const next = rest.length === 0 ? value : put(under, rest, value);
+    return next === null ? others : { ...others, [key]: next };
+  };
+  await viewWith(
+    page,
+    {
+      'GET /api/settings': read,
+      'POST /api/settings': (request) => {
+        const body: { path: string[]; value: unknown } = request.postDataJSON();
+        sent.push(body);
+        user = put(user, body.path, body.value);
+        return read();
+      },
+    },
+    '/settings',
+  );
+  return sent;
+};
+
+test('settings: an entry is added to an empty map and undone, and a key that does not fit is refused unsent', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const sent = await editedSettings(page);
+  const servers = page.getByRole('group', { name: 'modelServers', exact: true }).last();
+  const key = servers.getByRole('textbox', { name: 'New key for modelServers' });
+  await key.fill('Not a key');
+  await key.press('Enter');
+  await expect(servers).toContainText('Not a key does not fit modelServers');
+  await key.fill('local');
+  await key.press('Enter');
+  const value = servers.getByRole('textbox', { name: 'Value of local in modelServers' });
+  await expect(value).toBeFocused();
+  await value.fill('llama/server');
+  await servers.getByRole('button', { name: 'Save' }).click();
+  await servers.getByRole('button', { name: 'Undo: modelServers' }).click();
+  await expect(value).toHaveCount(0);
+  const path = ['modelServers', 'local'];
+  await expect
+    .poll(() => sent)
+    .toEqual([
+      { path, scope: 'user', value: 'llama/server' },
+      { path, scope: 'user', value: null },
+    ]);
+});
+
+test('settings: a watched repository is added by its name after asking, then has settings of its own', async ({
+  page,
+}) => {
+  const sent = await editedSettings(page);
+  const repos = page.getByRole('group', { name: 'watch.repos', exact: true });
+  await repos.getByRole('textbox', { name: 'New key for watch.repos' }).fill('acme/site.io');
+  await repos.getByRole('button', { name: 'Add', exact: true }).click();
+  await repos.getByRole('button', { name: 'Make the change' }).click();
+  await expect(page.getByRole('group', { name: 'watch.repos.acme/site.io.path' })).toBeVisible();
+  await repos.getByRole('button', { name: 'Remove acme/site.io from watch.repos' }).click();
+  await repos.getByRole('button', { name: 'Make the change' }).click();
+  await expect(page.getByRole('group', { name: 'watch.repos.acme/site.io.path' })).toHaveCount(0);
+  const path = ['watch', 'repos', 'acme/site.io'];
+  expect(sent).toEqual([
+    { path, scope: 'user', value: {} },
+    { path, scope: 'user', value: null },
+  ]);
+});
+
+test('settings: a row of a table picks its kind first, which decides its fields', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const sent = await editedSettings(page);
+  const checks = page.getByRole('group', { name: 'flow.points.ready.before', exact: true });
+  await checks.getByRole('button', { name: 'Add a row to flow.points.ready.before' }).click();
+  const row = checks.getByRole('group', { name: 'Row 1 of flow.points.ready.before' });
+  await expect(row.getByLabel('ext')).toHaveCount(0);
+  await row.getByLabel('Kind').selectOption('ext');
+  await expect(row.getByLabel('New item for run')).toHaveCount(0);
+  await row.getByLabel('ext').fill('acme/check');
+  await fits(page);
+  await accessible(page);
+  await checks.getByRole('button', { name: 'Save' }).click();
+  await checks.getByRole('button', { name: 'Make the change' }).click();
+  await expect(checks.getByRole('status')).toBeVisible();
+  expect(sent).toEqual([
+    { path: ['flow', 'points', 'ready', 'before'], scope: 'user', value: [{ ext: 'acme/check' }] },
+  ]);
 });
 
 test('settings: a secret list is saved whole by its Save button', async ({ page }) => {

@@ -19,6 +19,15 @@
       "error": {
         "type": "string"
       },
+      "risk": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high",
+          "critical"
+        ]
+      },
       "tasks": {
         "default": [],
         "type": "array",
@@ -27,6 +36,16 @@
           "properties": {
             "title": {
               "type": "string"
+            },
+            "heading": {
+              "type": "string"
+            },
+            "tags": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [

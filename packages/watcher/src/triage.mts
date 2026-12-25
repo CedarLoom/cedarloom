@@ -33,7 +33,7 @@ const lineOf = (value: unknown): string | null => {
 // The prompt for tickets, each of which stands between two marks its text cannot know.
 export function triagePrompt(tickets: Ticket[], mark = `TICKET-${randomBytes(16).toString('hex')}`): string {
   const rules = loadRiskClasses();
-  if (!rules) throw new Error('the risk-class rules of @cedarloom/skills were not found');
+  if (!rules) throw new Error('the risk-class rules of the cedarloom-skills plugin were not found');
   const most = Math.min(MAX_TICKET, Math.floor(MAX_TEXT / tickets.length));
   return [
     'Triage tickets before a worker builds them. Judge three things of each, on its own: the risk class of the change it asks for, whether its text is enough to build from, and its priority.',

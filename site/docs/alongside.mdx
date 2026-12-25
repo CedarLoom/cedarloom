@@ -30,7 +30,7 @@ The other forges have their own form of most rows: GitLab protected branches and
 
 Not sure where to start? [A recommended setup](/recommended-setup) walks through one that works well for a small team: settings as code, a ruleset for the default branch, one required CI check, CodeQL, dependency updates and automated releases. It is one example. Bring your own setup, or keep the one you have: CedarLoom works with whatever your forge enforces.
 
-The `maintain` skill of `@cedarloom/skills` can help you get there. Its `forge` category compares a repository or a whole organization with the recommended setup, tells you what it would change and why, and on your yes writes the change as code in a pull request ([maintain](https://github.com/CedarLoom/skills/tree/main/skills/maintain)). It changes no live setting by itself.
+The `maintain` skill of `@cedarloom/skills` can help you get there. Its `forge` category compares a repository or a whole organization with the recommended setup, tells you what it would change and why, and on your yes writes the change as code in a pull request ([maintain](../../plugins/cedarloom-skills/skills/maintain/SKILL.md)). It changes no live setting by itself.
 
 ## Several agents in one chat
 
@@ -99,4 +99,4 @@ It adds general skills you can use without the watcher: `audit`, `backlog`, `kai
 | The mishap line | `cedarloom config set monitor.mishaps false`; without the `cedarloom` command, set `"monitor": { "mishaps": false }` in `~/.config/cedarloom/cedarloom.json`, or `CEDARLOOM_MISHAPS=0` in the environment |
 | Every part | uninstall the plugin ([Uninstall](/reference#uninstall)) |
 
-Your own instructions sit beside these, or replace them: your `AGENTS.md` or `CLAUDE.md`, and an organization rules file that every session loads ([Organization rules](/reference/plugins/rules#working-rules)). The `cedarloom` plugin installs `@cedarloom/skills` with it, since its flows use those skills. Installed on its own, `@cedarloom/skills` needs nothing else, and you can use any skills of your own instead.
+Your own instructions sit beside these, or replace them: your `AGENTS.md` or `CLAUDE.md`, and an organization rules file that every session loads ([Organization rules](/reference/plugins/rules#working-rules)). The `cedarloom` plugin installs `@cedarloom/skills` with it, since its flows use those skills. [Installed on its own](/reference/skills#install-the-skills-alone), `@cedarloom/skills` needs nothing else, and you can use any skills of your own instead.

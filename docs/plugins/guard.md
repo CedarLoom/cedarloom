@@ -32,7 +32,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `cedarloom-model` | cedarloom | cedarloom model, but its list and choices | none | `cedarloom model set o/r#5 model:frontier` |
 | `cedarloom-ext-approve` | cedarloom | cedarloom ext approve, ext grant and ext run --confirm | none | `cedarloom ext approve acme` |
 | `cedarloom-ext-run` | cedarloom | A program or a script in the folder of an installed or built-in extension, run by its path, also from that folder, through an interpreter or through a link | none | `~/.local/state/cedarloom/extensions/acme/bin/sync.mjs` |
-| `cedarloom-ready` | cedarloom | cedarloom ready, and issue edit, issue split and backlog apply that add the ready label | `actions.ready` | `cedarloom ready o/r#5` |
+| `cedarloom-ready` | cedarloom | cedarloom ready, queue add, and issue edit, issue split and backlog apply that add the ready label | `actions.ready` | `cedarloom ready o/r#5` |
 | `cedarloom-owner-label` | cedarloom | cedarloom issue edit, issue split and backlog apply that add an owner's label or remove a risk label | none | `cedarloom issue edit o/r#5 --add-label cl:uncapped` |
 | `cedarloom-host-call` | cedarloom | A writing operation of the cedarloom command's host call script | none | `node packages/providers/src/call.mts issues addLabel < calls.json` |
 | `cedarloom-plan-unread` | cedarloom | cedarloom backlog apply --apply of a plan that is missing, or that the same command may change | none | `cedarloom backlog apply --plan missing.json --apply` |

@@ -7,11 +7,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { build } from './build.mjs';
 
-const source = fileURLToPath(new URL('../..', import.meta.url));
-const skillsPin = JSON.parse(readFileSync(join(source, 'plugins/cedarloom/skills-version.json'), 'utf8'));
 const hasClaude = spawnSync('claude', ['--version'], { stdio: 'ignore' }).status === 0;
 const skip = !hasClaude && !process.env.CI;
 const root = mkdtempSync(join(tmpdir(), 'plugin-install-ref-'));
@@ -22,9 +19,10 @@ const marketplace = skip ? null : JSON.parse(readFileSync(join(root, '.claude-pl
 
 const EXPECTED = {
   cedarloom: [
-    'cedarloom-skills@cedarloom-skills',
+    'cedarloom-skills@cedarloom',
     'cedarloom@cedarloom',
   ],
+  'cedarloom-skills': ['cedarloom-skills@cedarloom'],
 };
 
 for (const name of marketplace ? marketplace.plugins.map((p) => p.name) : Object.keys(EXPECTED)) {
@@ -39,15 +37,12 @@ for (const name of marketplace ? marketplace.plugins.map((p) => p.name) : Object
       return out.stdout;
     };
     try {
-      claude('marketplace', 'add', `${skillsPin.repo}#${skillsPin.bundle}--v${skillsPin.version}`);
       claude('marketplace', 'add', root);
       claude('install', `${name}@${marketplace.name}`);
       // The array starts on its own line; a notice a fresh config prints first stays out of the parse.
       const out = claude('list', '--json');
-      // A plugin the calling session loads inline shows up too; only these marketplaces' plugins are under test.
-      const list = JSON.parse(out.slice(out.search(/^\[/m))).filter(
-        (p) => p.id.endsWith(`@${marketplace.name}`) || p.id.endsWith(`@${skillsPin.marketplace}`),
-      );
+      // A plugin the calling session loads inline shows up too; only this marketplace's plugins are under test.
+      const list = JSON.parse(out.slice(out.search(/^\[/m))).filter((p) => p.id.endsWith(`@${marketplace.name}`));
       assert.deepEqual(list.map((p) => p.id).sort(), installed);
       for (const p of list) assert.equal(p.enabled, true, p.id);
     } finally {

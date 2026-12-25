@@ -190,9 +190,6 @@ importers:
         specifier: 2.9.1
         version: 2.9.1
     devDependencies:
-      '@cedarloom/skills':
-        specifier: 0.10.0
-        version: 0.10.0
       '@dietrichgebert/ponytail':
         specifier: 5.4.0
         version: 5.4.0
@@ -602,10 +599,6 @@ packages:
 
   '@cedarloom/brand@1.0.0':
     resolution: {integrity: sha512-z7bVC5ZAnyBaSX+09h48t43jALMjHK8JpVhM/POSJieSErC0oGGHG+rpOYAbhTvIkojyCzJJwNnno+cjGQi5/Q==}
-
-  '@cedarloom/skills@0.10.0':
-    resolution: {integrity: sha512-KMAReeiUvPsJSLyab9pr1nkzfGm/vr9diIsjNdum5wR7ofCLuHChp1NwlSXKJ+n5IWi8aLr3DRvFMwgy5QyK4w==}
-    engines: {node: '>=22.18.0 <23 || >=24.3.0'}
 
   '@dagrejs/dagre@3.1.5':
     resolution: {integrity: sha512-KPbJ8C3/hnevW2itK2B9+xXd8lL6Z6zYqQiMWQ1syhSPSpjP//JOAGPz+jK2aJpfdc6JFAF8gAXIZEohacVJrw==}
@@ -2582,8 +2575,6 @@ snapshots:
     optional: true
 
   '@cedarloom/brand@1.0.0': {}
-
-  '@cedarloom/skills@0.10.0': {}
 
   '@dagrejs/dagre@3.1.5':
     dependencies:

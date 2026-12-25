@@ -34,13 +34,13 @@ const SHOTS: {
   {
     name: 'task',
     path: '/tasks',
-    open: (page) => page.getByRole('main').getByRole('button', { name: SHOWN.task }).click(),
+    open: (page) => page.getByRole('main').getByRole('button', { name: SHOWN.task, exact: true }).click(),
   },
   {
     name: 'task-runs',
     path: '/tasks',
     open: async (page) => {
-      await page.getByRole('main').getByRole('button', { name: SHOWN.task }).click();
+      await page.getByRole('main').getByRole('button', { name: SHOWN.task, exact: true }).click();
       await page.getByRole('main').getByRole('tab', { name: 'Runs' }).click();
     },
   },
@@ -48,7 +48,7 @@ const SHOTS: {
     name: 'task-artifact',
     path: '/tasks',
     open: async (page) => {
-      await page.getByRole('main').getByRole('button', { name: SHOWN.task }).click();
+      await page.getByRole('main').getByRole('button', { name: SHOWN.task, exact: true }).click();
       await page.getByRole('main').getByRole('tab', { name: 'Artifacts' }).click();
       await page.getByRole('main').getByRole('button', { name: 'Open' }).first().click();
     },
@@ -56,6 +56,7 @@ const SHOTS: {
   { name: 'cost', path: '/cost' },
   { name: 'metrics', path: '/metrics' },
   { name: 'bench', path: '/bench' },
+  { name: 'bench-start', path: '/bench/start' },
   { name: 'bench-run', path: `/bench/${SHOWN.benchRun}` },
   { name: 'bench-try', path: `/bench/${SHOWN.benchRun}/1` },
   { name: 'health', path: '/health' },

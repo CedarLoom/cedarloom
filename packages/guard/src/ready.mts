@@ -52,11 +52,12 @@ export const issueRef = (word: string | undefined): ReadyRef => {
   const [, repo, n] = HASH.exec(word ?? '') ?? [];
   return repo && n ? { repo: repo.toLowerCase(), n, created: false, unread: false } : UNREAD_REF;
 };
-// The targets of one cedarloom call: ready <ref>, issue edit <ref> --add-label, and issue split <ref> <file>... --label, whose new
+// The targets of one cedarloom call: ready <ref>, queue add <ref> [<position>], issue edit <ref> --add-label, and issue split <ref> <file>... --label, whose new
 // issues belong to the parent's repository.
 export function cedarloomReadyRefs(args: string[]): ReadyRef[] {
   const [group, sub] = args;
   if (group === 'ready') return [issueRef(operandsOf(args.slice(1), [], [])?.[0])];
+  if (group === 'queue') return [sub === 'add' ? issueRef(operandsOf(args.slice(2), [], [])?.[0]) : UNREAD_REF];
   if (group === 'issue' && sub === 'edit') {
     const operands = operandsOf(args.slice(2), ['--title', '--body', '--body-file', '--add-label', '--remove-label', '--milestone'], ['--clear-milestone', '--json']);
     return [operands?.length === 1 ? issueRef(operands[0]) : UNREAD_REF];

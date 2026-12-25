@@ -5,16 +5,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { stagedSkills } from '../../shared/test/bundled.mts';
+import { SKILLS } from '../../shared/test/bundled.mts';
 
 const SCRIPT = fileURLToPath(new URL('../src/mishap.mts', import.meta.url));
-// The log's one writer, the pinned skills' own script.
-const skills = stagedSkills();
-const LOG = join(skills, 'skills', 'kaizen', 'scripts', 'mishap.mts');
+// The log's one writer, the kaizen skill's own script.
+const LOG = join(SKILLS, 'skills', 'kaizen', 'scripts', 'mishap.mts');
 
 test('mishap detect: the detectors record three failed ends in a row of one agent and model, one job red on three pull requests within 7 days and held starts of no reason class, each once under its own date', () => {
   const root = mkdtempSync(join(tmpdir(), 'mishap-'));
-  const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), CEDARLOOM_SKILLS_DIR: skills };
+  const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), CEDARLOOM_SKILLS_DIR: SKILLS };
   const watcher = join(root, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
   const end = (at: string, agent: string, model: string, outcome: string | null, issue: number) => JSON.stringify({ event: 'ended', at, repo: 'o/r', issue, pr: null, agent, model, outcome });
@@ -65,7 +64,7 @@ test('mishap detect: the detectors record three failed ends in a row of one agen
 
 test('health mishap once: a failing health check records one mishap a day however often detect reads it', () => {
   const root = mkdtempSync(join(tmpdir(), 'mishap-'));
-  const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), CEDARLOOM_SKILLS_DIR: skills };
+  const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), CEDARLOOM_SKILLS_DIR: SKILLS };
   mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
   const run = (script: string, ...args: string[]) => {
     const r = spawnSync(process.execPath, [script, ...args], { env, encoding: 'utf8' });

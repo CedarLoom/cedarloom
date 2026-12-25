@@ -286,7 +286,7 @@ test('slot: approved extensions mount their slot parts on Home, the Board toolba
       },
     ],
   });
-  await main.getByRole('button', { name: 'acme/site#7' }).click();
+  await main.getByRole('button', { name: 'acme/site#7', exact: true }).click();
   await expect(main.getByRole('button', { name: 'escalate' })).toBeVisible();
 });
 
@@ -659,7 +659,8 @@ test('extension settings form: each setting by its schema, Save sends the value 
   await expect(page.getByRole('status')).toBeVisible();
   const newKey = limits.getByRole('textbox', { name: 'New key for account-thresholds' });
   await newKey.fill('0');
-  await expect(limits.getByRole('button', { name: 'Add' })).toBeDisabled();
+  await limits.getByRole('button', { name: 'Add' }).click();
+  await expect(limits).toContainText('0 does not fit account-thresholds');
   await newKey.fill('4');
   await limits.getByRole('button', { name: 'Add' }).click();
   await limits.getByRole('spinbutton', { name: 'Value of 4 in account-thresholds' }).fill('75');

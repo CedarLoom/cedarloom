@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { decideHook } from './guard-helper.mts';
 
-const folder = mkdtempSync(join(tmpdir(), 'guard-calls-read-'));
-const ask = (tool_name: string, tool_input: unknown) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd: folder, tool_input }), { env: { XDG_CONFIG_HOME: folder, XDG_STATE_HOME: folder } });
+const folder = mkdtempSync(join(tmpdir(), 'guard-calls-read-')), config = mkdtempSync(join(tmpdir(), 'guard-calls-read-config-'));
+const ask = (tool_name: string, tool_input: unknown) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd: folder, tool_input }), { env: { XDG_CONFIG_HOME: config, XDG_STATE_HOME: config } });
 
 test('guard: a hooked call that names neither a command nor a file is refused', async () => {
   const unread = /could not check this command \(the call names no command and no file\), so it is refused/;

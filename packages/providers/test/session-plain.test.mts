@@ -887,13 +887,13 @@ test('plain provider: worker environment: a project\'s settings env is pinned ov
 });
 
 test('plain provider: plugin allowlist: a Claude Code worker loads CedarLoom in settings and extension --plugins folders via --plugin-dir, every other plugin claude lists is off, Claude Code\'s own stay as set, and invalid or missing --plugins values are refused', async () => {
-  const at = withClaude([{ id: 'cedarloom@cedarloom' }, { id: 'cedarloom-skills@cedarloom-skills' }, { id: 'other@x' }, { id: 'core@builtin' }]);
+  const at = withClaude([{ id: 'cedarloom@cedarloom' }, { id: 'cedarloom-skills@cedarloom' }, { id: 'other@x' }, { id: 'core@builtin' }]);
   const pluginDir = join(at.root, 'ext-plugin');
   mkdirSync(pluginDir, { recursive: true });
   const realPlugin = realpathSync(pluginDir);
   const { enabledPlugins } = await at.settings('--plugins', JSON.stringify([pluginDir]));
   // CedarLoom's manifest names cedarloom-skills as a dependency.
-  assert.deepEqual(enabledPlugins, { 'cedarloom@cedarloom': true, 'cedarloom-skills@cedarloom-skills': true, 'other@x': false });
+  assert.deepEqual(enabledPlugins, { 'cedarloom@cedarloom': true, 'cedarloom-skills@cedarloom': true, 'other@x': false });
   const jobId = JSON.parse(at.start('--plugins', JSON.stringify([pluginDir])).stdout).job;
   const outputPath = join(at.env.XDG_STATE_HOME, 'cedarloom', 'session', 'plain', jobId, 'output.jsonl');
   for (let i = 0; i < 60 && !existsSync(outputPath); i++) await sleep(50);
@@ -921,7 +921,7 @@ test('plain provider: plugin allowlist: a Claude Code worker loads CedarLoom in 
 
 test('plain provider: a start is refused where Claude Code would run the worker without CedarLoom', () => {
   const { env, repo, start } = withClaude([]);
-  const cases: [checked: string, why: RegExp][] = [[unmet('cedarloom@cedarloom'), /Dependency "cedarloom-skills@cedarloom-skills" is disabled/], ['[{"id":"cedarloom@cedarloom","enabled":false}]', /cedarloom@cedarloom is off/], ['[{"id":"other@x","enabled":true}]', /cedarloom@cedarloom is not installed/]];
+  const cases: [checked: string, why: RegExp][] = [[unmet('cedarloom@cedarloom'), /Dependency "cedarloom-skills@cedarloom" is disabled/], ['[{"id":"cedarloom@cedarloom","enabled":false}]', /cedarloom@cedarloom is off/], ['[{"id":"other@x","enabled":true}]', /cedarloom@cedarloom is not installed/]];
   for (const [checked, why] of cases) {
     env['FAKE_CHECKED'] = checked;
     const r = start();

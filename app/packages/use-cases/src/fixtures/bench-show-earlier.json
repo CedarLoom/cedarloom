@@ -46,6 +46,29 @@
       "value": 3.106666666666667
     }
   },
+  "named": [
+    {
+      "as": "best",
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "measure": "solved",
+      "value": 1,
+      "clear": false
+    },
+    {
+      "as": "cheapest",
+      "setup": "codex/gpt-6/high/full [gpt-6]",
+      "measure": "usdPerSolved",
+      "value": 1.8,
+      "clear": true
+    },
+    {
+      "as": "fastest",
+      "setup": "codex/gpt-6/high/full [gpt-6]",
+      "measure": "time",
+      "value": 757416,
+      "clear": true
+    }
+  ],
   "setups": [
     {
       "setup": "claude/opus/high/full [claude-opus-5-5]",

@@ -40,10 +40,10 @@ export function logReady({ repo, issue, command, answer, level, risk }: ReadyPas
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const task = issue === null ? repo : `${repo}#${issue}`;
   if (answer === 'allow') {
-    appendFileSync(join(dir, 'watcher.log'), `${stamp('info', escaped(`${task}: ready label passed by actions.ready allow: ${redact(command).slice(0, 500)}`))}\n`, { mode: 0o600 });
+    appendFileSync(join(dir, 'watcher.log'), `${stamp('info', escaped(`${task}: ready label or queue entry passed by actions.ready allow: ${redact(command).slice(0, 500)}`))}\n`, { mode: 0o600 });
     return;
   }
   // The level that took it asks nothing at this class; the one before it is the loosest that still asks.
-  const choice = { at: new Date().toISOString(), task, reason: 'a session added the ready label', ask: level, asks: NEEDS_HUMAN[rankOf(level) - 1] as Level, choice: 'the ready label added', url: null, risk };
+  const choice = { at: new Date().toISOString(), task, reason: 'a session added the ready label or queued the issue', ask: level, asks: NEEDS_HUMAN[rankOf(level) - 1] as Level, choice: 'the issue may start', url: null, risk };
   appendFileSync(join(dir, 'choices.jsonl'), `\n${JSON.stringify(choice)}`, { mode: 0o600 });
 }
