@@ -22,6 +22,7 @@ import { byAgent } from '@cedarloom/shared/thread';
 import { checkItem, filePlan, items, plans, publicProblem, type Item } from '@cedarloom/watcher/plan';
 import { childEnv } from '@cedarloom/shared/child';
 import { hosted, runner, standalone } from '@cedarloom/providers/registry';
+import { firstErrorLine, isNotFound } from '@cedarloom/providers/tracker/http';
 import type { Run } from '@cedarloom/contracts/tracker';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { recordProposals } from '@cedarloom/watcher/proposals';
@@ -94,14 +95,22 @@ export function feedback(texts: Text[], self: string): { review: string; reply: 
   return out;
 }
 
-// The texts of pull request n, as the watcher reads them (packages/watcher/src/ends.mts texts).
+// The texts of pull request n, as the watcher reads them (packages/watcher/src/ends.mts texts); none, with a line on stderr, where the
+// host answers a signed-in user that it is not there, as for a deleted repository. Any other failed read throws.
 function texts(run: Run, repo: string, n: number): Text[] {
   const { repository } = hosted(resolveConfig({ project: null, repo }).providers, run);
-  return [
-    ...repository.pullRequestComments(repo, n, false).map((t) => ({ ...t, kind: 'comment' as const })),
-    ...repository.reviews(repo, n, false).map((t) => ({ ...t, kind: 'review' as const })),
-    ...repository.reviewComments(repo, n, false).map((t) => ({ ...t, kind: 'review comment' as const })),
-  ];
+  try {
+    return [
+      ...repository.pullRequestComments(repo, n, false).map((t) => ({ ...t, kind: 'comment' as const })),
+      ...repository.reviews(repo, n, false).map((t) => ({ ...t, kind: 'review' as const })),
+      ...repository.reviewComments(repo, n, false).map((t) => ({ ...t, kind: 'review comment' as const })),
+    ];
+  } catch (e) {
+    // Without a login every private repository looks missing.
+    if (!isNotFound(e) || !repository.login()) throw e;
+    console.error(`${repo}#${n}: replies left out: ${firstErrorLine(e)}`);
+    return [];
+  }
 }
 
 // The failed jobs whose row of failed ends the mishap log holds, seen on the day of the row's last end; none without the skills' script.

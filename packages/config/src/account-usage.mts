@@ -31,8 +31,8 @@ const pct = (w: Window | null) => (w ? `${Math.round(w.pct)}` : '-');
 
 // The accounts whose reading counts: status ok and read at most STALE_S ago.
 export const counted = (accounts: Account[]) => accounts.filter((a) => a.status === 'ok' && a.age <= STALE_S);
-// The accounts a start can reach: the signed-in one, or one the switcher has enabled.
-const reachable = (accounts: Account[]) => counted(accounts).filter((a) => !a.held && (a.active || !a.disabled));
+// The accounts a start can reach: the signed-in one, or one the switcher has enabled, but none held at its limit.
+export const reachable = (accounts: Account[]) => counted(accounts).filter((a) => !a.held && (a.active || !a.disabled));
 // The windows by the line that holds them: those shorter than a day the 5-hour line (short), the longer ones the weekly line (long).
 export function byLine(w: Windows | undefined): { short: TimedWindow[]; long: TimedWindow[] } {
   const all = [...(w?.five ? [{ ...w.five, minutes: 300 }] : []), ...(w?.seven ? [{ ...w.seven, minutes: 10_080 }] : []), ...(w?.others ?? [])];

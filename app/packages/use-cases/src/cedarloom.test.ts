@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   type AttentionReads,
   attentionItems,
@@ -10,7 +12,8 @@ import {
   uptimeOf,
   valueOf,
 } from '@cedarloom/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { type Exec, type Executed, execIn } from './command-runner.ts';
 import { agentSetup, configCompare, settingSet } from './settings.ts';
 import { benchAdd, benchCandidate, benchSuites } from './bench.ts';
 import {
@@ -58,7 +61,6 @@ import {
   proposalList,
 } from './kaizen.ts';
 import { runList, runShow, taskRuns } from './runs.ts';
-import type { Exec, Executed } from './command-runner.ts';
 
 const recorded = (name: string): string => readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8');
 const printed = (stdout: string, exitCode = 0): Executed => ({ exitCode, stdout, stderr: '' });
@@ -329,8 +331,22 @@ describe('the projects read', () => {
   });
 });
 
-const filtered: Exec = async (command, args) =>
-  args.includes('config') ? printed('filter.x.clean cmd\n') : dirtyClone(command, args);
+// A real clone under a user config of its own, which names a filter as `git lfs install` does.
+const realClone = async (arrange: (git: (...args: string[]) => Promise<unknown>, dir: string) => Promise<unknown>) => {
+  const dir = mkdtempSync(join(tmpdir(), 'clone-'));
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  vi.stubEnv('GIT_CONFIG_GLOBAL', join(dir, '.git', 'user-config'));
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
+  const exec = execIn(dir);
+  const git = (...args: string[]) => exec('git', args);
+  await git('init', '-q', '-b', 'main');
+  await git('config', '--global', 'filter.lfs.clean', 'cat');
+  await arrange(git, dir);
+  return cloneOf(exec);
+};
 const withoutUpstream = cloneOn('', printed('', 128));
 
 const cloneOf = async (clone: Exec) => {
@@ -340,9 +356,32 @@ const cloneOf = async (clone: Exec) => {
 };
 
 describe('the clone state of a project', () => {
-  it('shows no clone whose configuration runs a clean filter', async () => {
-    expect(await cloneOf(filtered)).toBeNull();
+  it('shows a clone under a filter of the user config', async () => {
+    expect(await realClone(async () => {})).toEqual({ branch: 'main', behind: null, ahead: null, dirty: false });
   });
+
+  it.each([
+    ['local', async (git) => git('config', 'filter.x.clean', 'cat')],
+    [
+      'included',
+      async (git, dir) => {
+        writeFileSync(join(dir, '.git', 'more'), '[filter "x"]\n\tprocess = cat\n');
+        await git('config', 'include.path', 'more');
+      },
+    ],
+    [
+      'worktree',
+      async (git) => {
+        await git('config', 'extensions.worktreeConfig', 'true');
+        await git('config', '--worktree', 'filter.x.clean', 'cat');
+      },
+    ],
+  ] satisfies [string, Parameters<typeof realClone>[0]][])(
+    'shows no clone whose own configuration names a filter: %s',
+    async (_scope, arrange) => {
+      expect(await realClone(arrange)).toBeNull();
+    },
+  );
 
   it('shows no clone where git was stopped at its limit', async () => {
     expect(
