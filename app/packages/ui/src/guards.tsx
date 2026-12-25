@@ -1,6 +1,6 @@
 import './guards.css';
 import { GuardRule, type GuardList } from '@cedarloom/core';
-import { SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core';
+import { Alert, SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core';
 import { useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -63,6 +63,18 @@ const LockLine = ({ guard: { on, lock } }: { guard: GuardList }): ReactNode => (
     )}
   </Stack>
 );
+
+// The config files the guard leaves out, each with its error as the command words it, and what that means for the rules below.
+const LeftOut = ({ warnings }: { warnings: GuardList['warnings'] }): ReactNode =>
+  warnings.length > 0 && (
+    <Alert color="yellow" title={text('ui.guards.left-out')}>
+      {warnings.map((warning) => (
+        <Text key={warning} size="sm">
+          {warning}
+        </Text>
+      ))}
+    </Alert>
+  );
 
 type FilterProps = { rules: readonly Rule[]; search: GuardsSearch; show: (change: GuardsSearch) => void };
 
@@ -168,6 +180,7 @@ export const GuardRules = ({ client, search }: { client: Api; search: GuardsSear
           <div className="guards">
             <GuardTestBox client={client} search={search} />
             <section className="guards-list" aria-label={text('ui.guards.rules')}>
+              <LeftOut warnings={guard.warnings} />
               <LockLine guard={guard} />
               {/* Another history entry starts from its address, not from what was typed. */}
               <Filters key={visit} rules={guard.rules} search={search} show={show} />
