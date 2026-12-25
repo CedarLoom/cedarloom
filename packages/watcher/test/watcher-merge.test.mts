@@ -587,6 +587,11 @@ test('watcher merge: where a flow run holds the pull request the ask opens its o
     assert.ok(rose.lines.includes(asksAt('high')), rose.lines.join('\n'));
     // The approval took off the label its gate had set; one set since, for the higher risk or by you, holds the head.
     assert.deepEqual(gate([10], { ...waits, labels: [owner], m: seen() }).gh.filter((c) => c.startsWith('pr merge')), []);
+    // So does one you set again after you took the gate's off yourself: a poll without a green head saw it off.
+    const file = join(dir, 'owner.json');
+    writeFileSync(file, JSON.stringify({ 'o/a#10': { reason: 'x', cap: null, gate: head } }));
+    gate([10], { ...waits, conclusion: '' });
+    assert.deepEqual(gate([10], { ...waits, labels: [owner], m: seen() }).gh.filter((c) => c.startsWith('pr merge')), []);
     const merged = gate([10], { ...waits, m: seen() });
     assert.ok(merged.lines.includes(`o/a#10: merged ${head}; the owner approved its gate at ${head}`), merged.lines.join('\n'));
   } finally {

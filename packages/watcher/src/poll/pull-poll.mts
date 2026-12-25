@@ -3,7 +3,7 @@ import type { Thread } from '@cedarloom/contracts/tracker';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { CareHeld } from '../care.mts';
-import { type Job, key, log, message, OWNED, type Owned, ownerLabel, ownerLift, type OwnerStep, readJson, sameLabel } from '../common.mts';
+import { type Job, key, owned, ownerLabel, ownerLift, type OwnerStep, sameLabel } from '../common.mts';
 import type { QueueState } from '../merge/merge-queue.mts';
 import type { Release } from '../merge/release.mts';
 import type { flowRunsOf } from '../records/flow-runs.mts';
@@ -59,12 +59,18 @@ export function ownerTakes({ r: { repo, names }, pr }: PullPoll, reason: string,
   pr.labels = [...pr.labels, { name: names.needsHuman }];
 }
 // Takes needs-human off a pull request that waits for the owner gate of its head alone (Owned.gate) once that gate is approved, before the
-// poll judges it: true then. A label set for anything else, or set again since, stays, whatever is approved.
-export function liftApproved({ r: { repo, names }, pr, approved }: PullPoll): boolean {
-  if (!hasLabel(pr, names.needsHuman)) return false;
+// poll judges it, where may: true then. A label set for anything else, or set again once a poll saw the pull request without it, stays,
+// whatever is approved.
+export function liftApproved({ r: { repo, names }, pr, approved }: PullPoll, may: boolean): boolean {
+  const at = key(repo, pr.number), on = hasLabel(pr, names.needsHuman);
   let gate: string | undefined;
-  try { gate = readJson<Record<string, Owned>>(OWNED, {})[key(repo, pr.number)]?.gate; } catch (e) { log(`owner.json not read, ${names.needsHuman} stays on ${key(repo, pr.number)}: ${message(e)}`, 'error'); }
-  if (gate !== pr.headRefOid || !approved(gate)) return false;
+  owned((all) => {
+    gate = all[at]?.gate;
+    if (gate === undefined || on) return false;
+    delete all[at];
+    return true;
+  });
+  if (!may || !on || gate !== pr.headRefOid || !approved(gate)) return false;
   ownerLift(repo, pr.number, 'pull request');
   pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
   return true;

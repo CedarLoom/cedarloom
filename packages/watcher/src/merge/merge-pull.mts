@@ -140,10 +140,12 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   const risk = own && !kaizen.length ? mergeRisk(poll, repo, pr, own, flowRuns, riskOf) : 'critical', rowAsks = own !== null && answerAt(cfg.answers, 'merge', risk) === 'ask';
   const holding = high || rows.length || rowAsks ? holder() : null, asked = holding ? gateSummary(holding.runId, pr.headRefOid) : '';
   // The rows it names stand last, after what may quote the body's own text.
-  const askedRows = asked.slice(asked.lastIndexOf(ROWS_ASKED)), coversRows = asked.includes(ROWS_ASKED) && rows.every((row) => askedRows.includes(row)), ok = asked !== '' && approved(pr.headRefOid);
-  const approvedHigh = high && ok && asked.startsWith('merge grade high'), accepted = unmet !== '' && ok && coversRows, owed = unmet !== '' && !accepted;
+  const namesRows = (text: string) => rows.every((row) => text.includes(ROWS_ASKED) && text.slice(text.lastIndexOf(ROWS_ASKED)).includes(row)), namesHigh = (text: string) => text.startsWith('merge grade high');
+  const namesMerge = (text: string) => namesHigh(text) || RISKS.slice(RISKS.indexOf(risk)).some((r) => text.startsWith(mergeAsks(r)));
+  const coversRows = namesRows(asked), ok = asked !== '' && approved(pr.headRefOid);
+  const approvedHigh = high && ok && namesHigh(asked), accepted = unmet !== '' && ok && coversRows, owed = unmet !== '' && !accepted;
   // The merge row at the merge's risk: an approval covers it where the gate named a high grade, or this risk or a higher one.
-  const approvedMerge = rowAsks && ok && (asked.startsWith('merge grade high') || RISKS.slice(RISKS.indexOf(risk)).some((r) => asked.startsWith(mergeAsks(r))));
+  const approvedMerge = rowAsks && ok && namesMerge(asked);
   // The owner gate of the head, in the run that holds it, where one does and waits at no gate of its own: one decision at a time.
   const gate = holding && !holding.waits ? holding : null;
   const asksHigh = high && (asksCritical || kaizen.length > 0) && !approvedHigh;
@@ -152,7 +154,7 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   // A long grade beside rows is cut, so that the rows an approval is to cover fit the gate's summary.
   const summary = reasons(owed ? why.slice(0, GRADE_SHOWN) : why).slice(0, MAX_SUMMARY);
   // The label waits for that gate alone where the gate, not decided yet, asks all of it.
-  const waitsAt = gate && !ok && (asked === '' || asked === summary) ? pr.headRefOid : undefined;
+  const asks = asked || summary, waitsAt = gate && !ok && (!high || namesHigh(asks)) && (!asksMerge || namesMerge(asks)) && namesRows(asks) ? pr.headRefOid : undefined;
   if (owed && !lastPost(all, poll.self ?? '', `${ROWS_HELD} ${pr.headRefOid}:`)) {
     const open = !asksCritical && hold.owner === null && !asksHigh;
     const say = () => comment(repo, pr.number, rowsComment(pr.headRefOid, firstRows, rows.length - firstRows.length, open ? null : names.needsHuman, gate && hold.owner === null && rows.length <= ROWS_SHOWN && (asked === '' || coversRows) ? at : null));

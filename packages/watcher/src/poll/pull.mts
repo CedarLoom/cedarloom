@@ -188,7 +188,7 @@ function pullHold(p: PullPoll): PullHold {
   const unpushed = asked?.head === undefined || asked.head !== (asked.left?.[0] ?? pr.headRefOid) ? undefined : asked.left ? 'done' : 'cut';
   let threads: Thread[] | undefined;
   const openThreads = () => (threads ??= reviewThreads(repo, pr.number));
-  const lifted = !taken && !watchOnly && cfg.merge && liftApproved(p);
+  const lifted = liftApproved(p, !taken && !watchOnly && cfg.merge);
   const lead = running ? null : leadAt(pr);
   const heldBy = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? (lead ? `a session works on its branch in ${lead}; no follow-up or merge until no process has worked there for ${WORKTREE_MINUTES} minutes` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names, release);
   // An approval changes nothing GitHub showed on the pull request, so it is part of the state a cached skip holds for.
