@@ -49,7 +49,7 @@ export function lastEnd(repo: string, head: string, checks: Check[], bots: strin
 }
 
 // What the forge says of the checks of push's head; a required check missing, or none reported, for FIRST_CHECK_MS throws.
-function checksAt(state: RunState, push: Pick<Pushed, 'headSha' | 'at'>, login: string, landing: string | null): 'green' | 'pending' | 'red' {
+function checksAt(state: RunState, push: Pick<Pushed, 'headSha' | 'at'>, draft: boolean, login: string, landing: string | null): 'green' | 'pending' | 'red' {
   const repo = state.repo ?? '', { baseBranch } = runStart(state), provider = repositoryOf(repo);
   // A review bot's check holds no run once reported (withoutBots), nor does a check bound to a review bot's own app.
   let botLogins: string[] | undefined;
@@ -68,7 +68,8 @@ function checksAt(state: RunState, push: Pick<Pushed, 'headSha' | 'at'>, login: 
   const judged = [...checks, ...bound.flatMap((b) => checkStates(all.filter((c) => c.name === b.check && c.appId === b.app && !bots().includes(authorLogin(c.by)))))];
   if (!reported.length || missing.length) {
     const fresh = (since: number) => Date.now() - since < FIRST_CHECK_MS;
-    if (fresh(Date.parse(push.at)) || fresh(read(`the workflow runs of ${push.headSha}`, () => lastEnd(repo, push.headSha, all, bots())))) return 'pending';
+    // A draft's workflows may run only once it is ready again.
+    if (draft || fresh(Date.parse(push.at)) || fresh(read(`the workflow runs of ${push.headSha}`, () => lastEnd(repo, push.headSha, all, bots())))) return 'pending';
     throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were not` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push and the end of its last check and workflow run`);
   }
   if (judged.some((c) => c.state === 'pending')) return 'pending';
@@ -108,7 +109,7 @@ export function forgePasses(state: RunState, gate: Pick<GateFlowStep, 'gateKind'
   }
   if (pr.state !== 'OPEN') throw new Error(`pull request #${push.pr} closed unmerged`);
   if (gate.gateKind === 'review') return approvedAt(repo, push.pr, pr.headRefOid);
-  return gate.gateKind === 'checks' && checksAt(state, { headSha: pr.headRefOid, at: new Date().toISOString() }, login, landing) === 'green';
+  return gate.gateKind === 'checks' && checksAt(state, { headSha: pr.headRefOid, at: new Date().toISOString() }, pr.isDraft, login, landing) === 'green';
 }
 
 // A checks, review or merged gate, on the run's pull request (pushPullRequest), which must be open, by the watcher's login, from the run's branch
@@ -143,7 +144,7 @@ export function pullRequestGate(runId: string, state: RunState, step: Extract<Le
   }
   if (pr.state !== 'OPEN' || !ours || pr.headRefOid !== push.headSha) throw new Error(`pull request #${push.pr} is no longer the run's: open, by ${login}, from ${state.branch} at ${push.headSha} into ${baseBranch}`);
   if (step.gateKind === 'checks') {
-    const checks = checksAt(state, push, login, landing);
+    const checks = checksAt(state, push, pr.isDraft, login, landing);
     if (checks === 'pending') return STEP_PENDING;
     if (checks === 'green') return restand(state, step, push.headSha) ?? { outcome: 'approved' };
     // A failed check is the pull request follow-ups' (poll.mts) until the poll hands the pull request to the owner.

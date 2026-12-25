@@ -46,14 +46,15 @@ function checksOf({ repo, cfg, poll }: RepoPoll, pr: Pr): { checks: Check[]; los
     return { checks, all, lost: null };
   }
 }
-// waiting: the lost jobs that run again without the owner. objected: the objections that make it a draft first, none where it stays as it is.
+// waiting: the lost jobs that run again without the owner. objected: the objections that make it a draft first or, on the watcher's own
+// draft, that its record lacks; none where nothing changes.
 type Decided = { d: Decision; runHeld: boolean; all: Text[]; waiting: Lost | null; objected: Text[] };
 // What the watcher does with the pull request (watch.mts decide), and its texts.
 // queueOf: its standing to its base's merge queue, read once.
 export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState): Decided {
   const { r, pr, at, flowRuns, riskOf, ours, reviewAfter, drafted } = p;
   const { repo, poll, cfg, names, base, defaultHead, clone, writes, owners, repoBot, watchOnly, red, adoptedRed, redFixes, rulesOf } = r;
-  const { running, waits, release, newest, stage, capRaised, redo, unpushed, openThreads, skipped } = h;
+  const { running, waits, release, newest, stage, capRaised, redo, unpushed, cut, openThreads, skipped } = h;
   let d: Decision;
   // A skip for the run that holds the pull request, which lasts only as long as the run: never kept for a later poll.
   let runHeld = false;
@@ -137,14 +138,16 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     if (d.action !== 'skip' && inLoop && left.prHead === pr.headRefOid && !(Date.parse(ownerAnswered().unlabelled ?? '') > Date.parse(left.endedAt ?? ''))) d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} in its review loop at this head, left to its owner` };
     if (d.action !== 'skip' && left?.status === 'ended' && left.prHead === pr.headRefOid && (left.outcome === 'escalated' || (left.outcome === 'failed' && (left.verdicts.at(-1)?.verdict === 'fail' || holdsHuman(ownerCleared(left.verdicts.filter((v) => v.headSha === left.prHead), ownerAnswered().labelled, ownerAnswered().unlabelled))))) && answerAt(answersOf(repo), 'questions', 'critical') !== 'ask') d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} at this head, left open without asking` };
     // The watcher's own draft is ready again once its objections are settled, whatever comes next, a run that waits for its checks too: a
-    // workflow may run only then. One answered without a push stays, as nothing changed what was objected to.
+    // workflow may run only then. One answered without a push stays, as nothing changed what was objected to, and one whose worker was
+    // stopped (cut) until the owner took needs-human off since.
     if (drafted && !running && !waits) {
-      const c = contextOf();
+      const c = contextOf(), unlabelled = c.needsOwner.unlabelled;
       if (!objections(c).length) {
-        if (settled(drafted, pr.headRefOid, c.texts, c.needsOwner.unlabelled)) {
+        const unfinished = cut !== null && !(Date.parse(unlabelled ?? '') > Date.parse(cut));
+        if (!unfinished && settled(drafted, pr.headRefOid, c.texts, unlabelled)) {
           runHeld = false;
           d = { action: 'ready', reason: 'the text that asked for changes is settled' };
-        } else if (d.action === 'wait') d = { action: 'wait', reason: 'a draft: the text that asked for changes was answered without a push; push, or mark it ready yourself' };
+        } else if (d.action === 'wait' || d.action === 'merge') d = { action: 'wait', reason: unfinished ? 'a draft: the worker on the text that asked for changes was stopped; mark it ready yourself' : 'a draft: the text that asked for changes was answered without a push; push, or mark it ready yourself' };
       }
     }
     // A take that landed while decide read GitHub holds the pull request from here: no push, comment, label or start.
@@ -152,11 +155,11 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
   }
   // A finding at the head of a queued pull request takes it out of the queue, before its follow-up starts and also while a worker, a
   // session, a pause or the owner's label holds it, as the queue would merge it: an unanswered text that asks for changes, or a failed
-  // verdict that stands at the head. Not one a person took, nor one the watcher leaves alone whoever works on it (a draft, an outsider's).
+  // verdict that stands at the head. Not one a person took, nor one the watcher leaves alone whoever works on it (a person's draft, an outsider's).
   // One queued again by hand after the watcher took it out at this head stays, until a newer finding. A read of these that fails keeps
   // the decision made without them.
-  const mine = !prTaken(poll, repo, pr.number, pr.headRefName) && held({ ...pr, labels: pr.labels.filter((l) => !sameLabel(l.name, names.session)) }, false, false, false, r.mergers, names, release) === null;
-  if (mine && COMMIT.test(pr.headRefOid) && mayQueue(r, pr)) try {
+  const mine = !prTaken(poll, repo, pr.number, pr.headRefName) && held({ ...pr, isDraft: pr.isDraft && !drafted, labels: pr.labels.filter((l) => !sameLabel(l.name, names.session)) }, false, false, false, r.mergers, names, release) === null;
+  if (mine && !drafted && COMMIT.test(pr.headRefOid) && mayQueue(r, pr)) try {
     const { queued } = queueOf();
     const left = poll.left?.get(at);
     const since = left?.head === pr.headRefOid ? left : { texts: -Infinity, verdicts: -Infinity };
@@ -171,12 +174,12 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     if (budget.paused()) throw e;
     note(poll, `${at} queue`, `not checked for a finding in the merge queue: ${message(e)}`, 'warn');
   }
-  // An objection makes it a draft, whatever holds it, as a merge queue, an auto-merge or a person could merge it meanwhile. A pull request
-  // left alone is read again only once it changed.
+  // An objection makes it a draft, whatever holds it, as a merge queue, an auto-merge or a person could merge it meanwhile; not in the work
+  // mode watch, which changes nothing. A pull request left alone is read again only once it changed.
   let objected: Text[] = [];
-  if (mine && COMMIT.test(pr.headRefOid) && (read || poll.unobjected?.get(at) !== pr.updatedAt)) try {
+  if (mine && (drafted || !watchOnly) && COMMIT.test(pr.headRefOid) && (read || poll.unobjected?.get(at) !== pr.updatedAt)) try {
     const standing = objections(contextOf());
-    if (newObjection(repo, pr.number, standing)) objected = standing;
+    if (newObjection(repo, pr.number, standing, drafted ? [] : poll.undrafted?.get(at))) objected = standing;
     else (poll.unobjected ??= new Map()).set(at, pr.updatedAt);
   } catch (e) {
     if (budget.paused()) throw e;

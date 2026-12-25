@@ -111,13 +111,15 @@ export const azurePulls = (api: AzureApi, self: () => RepositoryProvider) => {
     };
   };
 
-  // The comments of pull request n's threads, apart from system ones: those of threads on a file (onFile), else of general threads.
+  // Azure writes an identity's id with dashes and without.
+  const idKey = (id: unknown) => String(id ?? '').replaceAll('-', '').toLowerCase();
   // The first comment of each system thread, with the thread's properties.
   const systemPosts = (repo: string, n: number, cached: boolean) =>
     (reqCachedJson<{ value?: AzureThread[] }>(`${targetOf(repo).gitApi}/pullrequests/${validateId(n, 'pull request')}/threads?api-version=${API_VERSION}`, cached).value ?? []).flatMap((th) => {
       const first = th.comments?.[0];
-      return !th.isDeleted && first && isSystemComment(first) && first.publishedDate ? [{ text: first.content ?? '', at: first.publishedDate, by: identityLogin(first.author), properties: th.properties }] : [];
+      return !th.isDeleted && first && isSystemComment(first) && first.publishedDate ? [{ text: first.content ?? '', at: first.publishedDate, properties: th.properties }] : [];
     });
+  // The comments of pull request n's threads, apart from system ones: those of threads on a file (onFile), else of general threads.
   const threadPosts = (repo: string, n: number, cached: boolean, onFile: boolean): ReviewComment[] => {
     const t = targetOf(repo);
     const id = validateId(n, 'pull request');
@@ -347,7 +349,8 @@ export const azurePulls = (api: AzureApi, self: () => RepositoryProvider) => {
         if (!r || r.isContainer || !r.vote) return [];
         const state = r.vote >= 5 ? 'APPROVED' : r.vote <= -5 ? 'CHANGES_REQUESTED' : 'COMMENTED';
         const author = identityLogin(r);
-        const at = (state === 'CHANGES_REQUESTED' && asked.filter((p) => p.by === author).map((p) => p.at).sort().at(-1)) || created;
+        // A system comment's author is a service account; the voter is in the thread's properties.
+        const at = (state === 'CHANGES_REQUESTED' && asked.filter((p) => idKey(p.properties?.['CodeReviewVotedByTfId']?.$value) === idKey(r.id)).map((p) => p.at).sort().at(-1)) || created;
         return [{ author, association: 'NONE', body: '', at, url, state, editors: [] }];
       });
     },

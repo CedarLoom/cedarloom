@@ -543,7 +543,7 @@ export const github = (run: Run): RepositoryProvider => {
     removePullRequestLabel: (repo, n, name) => { gh('api', '-X', 'DELETE', `repos/${repo}/issues/${n}/labels/${encodeURIComponent(name)}`); },
     commentPullRequest: (repo, n, body) => run(['pr', 'comment', String(n), '-R', repo, '--body-file', '-'], body).trim(),
     setPullRequestDraft: (repo, n, draft) => { gh('pr', 'ready', String(n), '-R', repo, ...(draft ? ['--undo'] : [])); },
-    pullRequestDraftedAt: (repo, n) => texts<{ at: string }>(ISSUE_TEXTS(repo, n, 'events'), '.[] | select(.event == "convert_to_draft") | {at: .created_at}', false).at(-1)?.at ?? null,
+    pullRequestDraftedAt: (repo, n) => texts<{ at: string }>(ISSUE_TEXTS(repo, n, 'events'), '.[] | select(.event == "convert_to_draft") | {at: .created_at}', true).at(-1)?.at ?? null,
     mergeQueue: (repo, n) => {
       const [required, queued, removed] = graphql(QUEUE, { ...ownerName(repo), n }, { jq: '.data.repository.pullRequest | .isMergeQueueEnabled, .isInMergeQueue, (.timelineItems.nodes[0] | if . == null then null else {reason, at: .createdAt, commit: (.beforeCommit.oid // null)} end | tojson)' }).split('\n');
       return { required: required === 'true', queued: queued === 'true', removed: queued !== 'true' && removed ? JSON.parse(removed) as QueueRemoval | null : null };

@@ -19,7 +19,7 @@ import { NextPoll } from '../merge/land.mts';
 import { mergePull } from '../merge/merge-pull.mts';
 import { leaveQueue, type QueueState, queueState } from '../merge/merge-queue.mts';
 import { labelsAddedBy, type Release, releaseCause, releaseOf, releasePasses } from '../merge/release.mts';
-import { makeDraft, makeReady, ownDraft } from '../merge/objection.mts';
+import { keepDraft, makeDraft, makeReady, ownDraft } from '../merge/objection.mts';
 import { postFindings } from '../merge/review-gate.mts';
 import { requestReviews } from '../merge/reviewers.mts';
 import { flowRunsOf, listedOf, runsOf } from '../records/flow-runs.mts';
@@ -189,15 +189,17 @@ function pullHold(p: PullPoll): PullHold {
   // request's, is the one it started on.
   const asked = poll.jobs.findLast((j) => isJobOf(repo, pr, j) && j.requested === true && j.handled === true && !j.quick && !j.moved);
   const unpushed = asked?.head === undefined || asked.head !== (asked.left?.[0] ?? pr.headRefOid) ? undefined : asked.left ? 'done' : 'cut';
+  // The newest that got trusted text was stopped before it ended, when it started.
+  const cut = asked && (asked.outOfTime || asked.stopped) ? asked.started : null;
   let threads: Thread[] | undefined;
   const openThreads = () => (threads ??= reviewThreads(repo, pr.number));
   const lifted = liftApproved(p, !taken && !watchOnly && cfg.merge);
   const lead = running ? null : leadAt(pr);
   const heldBy = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? (lead ? `a session works on its branch in ${lead}; no follow-up or merge until no process has worked there for ${WORKTREE_MINUTES} minutes` : null) ?? held({ ...shown, labels: pr.labels }, running, waits, cfg.resumeOnReply, mergers, names, release);
   // An approval changes nothing GitHub showed on the pull request, so it is part of the state a cached skip holds for.
-  const state = JSON.stringify([capRaised, redo, unpushed, lifted, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.branchRules, cfg.flow.followUps, careHeld?.why, cfg.flow.triggers[CARE_TRIGGER]?.flow, running, waits, repoBot, release && [release.provider.name, release.passes], watchOnly, pr.headRefOid, cfg.answers.questions]);
+  const state = JSON.stringify([capRaised, redo, unpushed, cut, drafted !== null, lifted, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.branchRules, cfg.flow.followUps, careHeld?.why, cfg.flow.triggers[CARE_TRIGGER]?.flow, running, waits, repoBot, release && [release.provider.name, release.passes], watchOnly, pr.headRefOid, cfg.answers.questions]);
   const skipped = heldBy ?? (quiet?.state === state ? quiet.reason : null);
-  return { running, waiting, waits, releaseFor, release, newest, stage, capRaised, redo, unpushed, openThreads, state, skipped };
+  return { running, waiting, waits, releaseFor, release, newest, stage, capRaised, redo, unpushed, cut, openThreads, state, skipped };
 }
 // Acts on the decision: the line it logs, or null where the start order logs it (startAll).
 function actOn(a: PullAct, decided: Decision, wait: ReturnType<typeof greenWait>): string | null {
@@ -273,7 +275,8 @@ export function pollPull(r: RepoPoll, pr: Pr) {
     const act = { ...p, ...h, all, queueOf, takenNow, fence };
     // An objection makes it a draft first, once it left the queue, and what d starts comes on a later poll.
     const out = objected.length && d.action === 'dequeue' ? actOn(act, d, wait) : null;
-    const made = objected.length ? makeDraft(act, objected) : null;
+    if (p.drafted) keepDraft(act, p.drafted, objected);
+    const made = objected.length && !p.drafted ? makeDraft(act, objected) : null;
     const line = [out, made].filter((l) => l !== null).join('; ') || actOn(act, d, wait);
     keep(poll.green, at, wait.green);
     if (d.action !== 'skip' && !line?.startsWith('merged ')) poll.handled.push({ repo, number: pr.number });

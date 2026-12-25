@@ -408,12 +408,14 @@ function unanswered(c: Context) {
 export const asksChanges = (t: Text) => t.kind === 'review comment' || t.state === 'CHANGES_REQUESTED';
 // Whether a trusted text after since (ms) that no follow-up has answered asks for changes.
 export const changesAsked = (c: Context, since: number) => [unanswered(c)].flatMap((u) => [...u.requested(), ...u.edited()]).some((t) => Date.parse(t.at) > since && asksChanges(t));
-// The objections to a pull request (merge/objection.mts): the texts that ask for changes and no follow-up or session has answered. A bot's
-// count only where trustedAuthors names it: reviewBots names those whose findings get fixed.
+// Whether the author of t, one of texts, approved the pull request after it.
+export const approvedSince = (t: Text, texts: Text[]) => texts.some((x) => x.kind === 'review' && x.state === 'APPROVED' && authorLogin(x.author) === authorLogin(t.author) && Date.parse(x.at) > Date.parse(t.at));
+// The objections to a pull request (merge/objection.mts): the texts that ask for changes, that no follow-up or session has answered and
+// whose author has not approved it since. A bot's count only where trustedAuthors names it: reviewBots names those whose findings get fixed.
 export function objections(c: Context): Text[] {
   const { requested, edited, listed } = unanswered(c), named = c.trust.trustedAuthors.map(authorLogin);
   const bot = (t: Text) => listed(t.author) || authorLogin(t.author).endsWith('[bot]');
-  return [...new Set([...requested(), ...edited()])].filter((t) => asksChanges(t) && (!bot(t) || named.includes(authorLogin(t.author))));
+  return [...new Set([...requested(), ...edited()])].filter((t) => asksChanges(t) && !approvedSince(t, c.texts) && (!bot(t) || named.includes(authorLogin(t.author))));
 }
 // decide's rules, before what a release pull request takes of them (decide).
 function decided(pr: Pr, c: Context): Decision {
