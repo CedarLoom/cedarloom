@@ -118,7 +118,7 @@ export function backedOff(spec: TriggerSpec, at: string, { row, last }: { row: n
 function backgroundHold(repo: string, cfg: Config, now: Date, runs: RunState[], room: () => { fits: boolean; line: string; room: number | null }): string | null {
   const open = backgroundRun(repo, cfg, now, runs);
   if (open) return open;
-  // Read only now: a room that does not fit holds the machine's leftover runs (starts.mts admitted).
+  // Read only now: a room that does not fit holds Kaizen's own runs (starts.mts admitted).
   const { fits, line, room: left } = room();
   if (!fits) return line;
   return left !== null && left <= MIN_ROOM ? `the usage room is not above ${MIN_ROOM}%` : null;
