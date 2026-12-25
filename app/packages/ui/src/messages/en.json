@@ -4175,11 +4175,11 @@
     "ui.settings.remove": ["Remove"],
     "ui.settings.row": ["Row ", ["n"], " of ", ["key"]],
     "ui.settings.row-add": ["Add a row to ", ["key"]],
-    "ui.settings.row-down": ["Move row ", ["n"], " of ", ["key"], " down"],
+    "ui.settings.row-down": ["Move down row ", ["n"], " of ", ["key"]],
     "ui.settings.row-kind": ["Kind"],
     "ui.settings.row-kinds": [["kind", "select", { "run": ["Command"], "ext": ["Extension"], "other": [["kind"]] }]],
     "ui.settings.row-remove": ["Remove row ", ["n"], " from ", ["key"]],
-    "ui.settings.row-up": ["Move row ", ["n"], " of ", ["key"], " up"],
+    "ui.settings.row-up": ["Move up row ", ["n"], " of ", ["key"]],
     "ui.settings.save": ["Save"],
     "ui.settings.saved": [
       [

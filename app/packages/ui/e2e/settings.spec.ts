@@ -592,8 +592,8 @@ test('settings: a rule moves by keyboard and is saved in its new place, and an i
   await fits(page);
   await accessible(page);
   await row(2).getByRole('button', { name: 'Remove docs from when.labels' }).press('Enter');
-  await row(2).getByRole('button', { name: 'Move row 2 of flow.select up' }).press('Enter');
-  await expect(row(1).getByRole('button', { name: 'Move row 1 of flow.select up' })).toBeFocused();
+  await row(2).getByRole('button', { name: 'Move up row 2 of flow.select' }).press('Enter');
+  await expect(row(1).getByRole('button', { name: 'Move up row 1 of flow.select' })).toBeFocused();
   await rules.getByRole('button', { name: 'Save' }).click();
   await rules.getByRole('button', { name: 'Make the change' }).click();
   await expect(rules.getByRole('status')).toBeVisible();
@@ -636,7 +636,7 @@ test('settings: a limit switched from auto starts empty, and nothing is saved un
   page,
 }) => {
   const sent = await editedSettings(page);
-  const workers = page.getByRole('group', { name: 'maxWorkers', exact: true });
+  const workers = page.getByRole('group', { name: 'maxWorkers', exact: true }).first();
   const limit = workers.getByRole('spinbutton');
   await expect(limit).toHaveCount(0);
   await workers.getByRole('switch').press('Space');
