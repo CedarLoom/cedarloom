@@ -3,9 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { claude } from '@cedarloom/hosts/claude';
-import { runOf, scriptOf } from '../../packages/guard/src/lock.mts';
 import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 import { installSessionProvider, linkGit } from '../../packages/shared/test/ext-provider.mts';
 import { CLI, codexPlugin, fakeHost, parses, PLUGINS, setup, VERSION } from './fixtures.mts';
@@ -176,7 +175,7 @@ test('cli: doctor and status say where no administrator locked the guard, and wh
 });
 
 // The lock's files have one place, so each run sees a /etc of its own, which only an administrator can mount, and then gives up those rights.
-test('cli: doctor and status on a machine with a lock say whether it holds, and which rules its settings switch off, whatever the user config is', { skip: process.platform !== 'linux' || (!process.env['CI'] && spawnSync('sudo', ['-n', 'unshare', '-m', 'true']).status !== 0) }, () => {
+test('cli: doctor and status on a machine with a lock say whether it holds, and which rules its settings switch off, whatever the user config is', { skip: process.platform !== 'linux' || (!process.env['CI'] && spawnSync('sudo', ['-n', 'unshare', '-m', 'true']).status !== 0) }, async () => {
   const { home, file, env } = setup('{}');
   // The plugin as a release builds it, which Claude Code has installed and the lock holds a copy of.
   const built = join(home, 'built'), plugin = join(built, 'plugins', 'claude-code'), etc = join(home, 'etc'), folder = '/etc/cedarloom';
@@ -184,6 +183,8 @@ test('cli: doctor and status on a machine with a lock say whether it holds, and 
   assert.equal(build.status, 0, build.stderr);
   const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
   writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(plugin)));
+  // The build's own module, as the lock's script names the build's files.
+  const { runOf, scriptOf } = await import(pathToFileURL(join(plugin, 'node_modules', '@cedarloom', 'guard', 'src', 'lock.mjs')).href) as typeof import('../../packages/guard/src/lock.mts');
   const uid = process.getuid!(), gid = process.getgid!();
   const places = ['XDG_CONFIG_HOME', 'XDG_STATE_HOME'].map((name): [string, string] => [name, env[name]!]);
   const hook = join(home, claude.lock.file('linux'));
