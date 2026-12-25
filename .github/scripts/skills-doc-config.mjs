@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkedPart, formHash } from '../../packages/config/src/check.mts';
 import { FEATURES, MAX_WORKERS } from '../../packages/config/src/config.mts';
-import { checkedForms } from '../../packages/config/src/forms.mts';
+import { checkedForms, namedForms } from '../../packages/config/src/forms.mts';
 import { schemaErrors } from '../../packages/contracts/src/schema.mts';
 import { REPO_LEVELS } from '../../packages/shared/src/ranks.mts';
 import { featureErrors } from './skills-doc.mjs';
@@ -55,6 +55,21 @@ function assemble(parts) {
   };
   return { ...frame, $defs: merged('$defs'), properties: merged('properties') };
 }
+// The settings of an object schema: its properties and those of its allOf.
+const settingsOf = (node) => Object.assign({}, ...(node.allOf ?? []).map((part) => part.properties), node.properties);
+/** Gives each setting of the project config's node the title of the form's of the same key, so a setting's name is written once. */
+function nameSettings(node, form, defs) {
+  const target = node.$ref ? defs[node.$ref.replace('#/$defs/', '')] : node;
+  const forms = settingsOf(form);
+  for (const [key, setting] of Object.entries(settingsOf(target))) {
+    if (!forms[key]) continue;
+    if (forms[key].title) setting.title = forms[key].title;
+    nameSettings(setting, forms[key], defs);
+  }
+  // A map's entries have the same settings in both.
+  const entry = (map) => Object.entries(map.patternProperties ?? {}).find(([pattern]) => pattern !== '^//')?.[1] ?? map.additionalProperties;
+  if (typeof entry(target) === 'object' && typeof entry(form) === 'object') nameSettings(entry(target), entry(form), defs);
+}
 function projectSchema() {
   const files = readdirSync(`${root}/${CONFIG}/schema`).map((file) => file.replace(/\.json$/, ''));
   const stray = files.filter((name) => !PARTS.includes(name));
@@ -63,6 +78,7 @@ function projectSchema() {
   // The loader's own maximum, so no second place states it.
   const { minimum, description, ...form } = schema.properties.limits.properties.maxWorkers;
   schema.properties.limits.properties.maxWorkers = { ...form, minimum, maximum: MAX_WORKERS, description };
+  nameSettings(schema, { properties: namedForms() }, schema.$defs);
   return pretty(schema);
 }
 

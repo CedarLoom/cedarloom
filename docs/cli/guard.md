@@ -4,7 +4,7 @@ Shows the [guard](../plugins/github.md#guard)'s rules ([Guard rules](../plugins/
 
 ## `cedarloom guard list [--repo <owner/repo>] [--json]`
 
-Prints whether the guard is on, and each rule with its id, what the guard does with a match (`refuse` or `allow`), the row of `actions` that decides it, and what it matches. The action is the one that holds in the current folder. With `--repo`, whether the guard is on is read for that repository.
+Prints whether the guard is on, and each rule with its id, what the guard does with a match (`refuse` or `allow`), the row of `actions` that decides it, what it matches, and calls it refuses and lets pass. The action is the one that holds in the current folder. With `--repo`, whether the guard is on is read for that repository.
 
 `--json` prints `{"on", "locked", "lock", "repo", "rules"}`. `locked` says whether an administrator [locked the guard](../plugins/guard.md#lock-the-guard) for some agent on this machine; `on` is then true also where the config switches the guard off. `lock` lists each agent that has a lock as `{"agent", "state", "problems"}`: `state` is `locked`, `outdated` (it holds, with other guard code than the installed plugin), `open` (`guard.json` lets the user config switch the guard off), `faulty` or `none`. Each rule holds:
 
@@ -13,6 +13,7 @@ Prints whether the guard is on, and each rule with its id, what the guard does w
 - `action`: `refuse` or `allow`. `row`: the row of `actions` that decides it, or null.
 - `reason`: what the refusal tells the session to do. `logs`: which passing calls it logs, or null.
 - `lifts`: the rules an `allow` lifts. `layer`: the config layer that sets the rule. `state`: `on`, `off`, `changed` or `locked`.
+- `examples`: `refused`, calls the rule refuses, and `passes`, the nearest ordinary calls it lets through, with the default config. Each is a shell command, or `{"path", "text"}` for a write of a file with the file tool. `when`: what else must hold for them, or null. `refused` is empty for `guard-error` alone, which stands for a failure of the guard, not for a call.
 
 ## `cedarloom guard test (<command> | --path <path>) [--json]`
 
