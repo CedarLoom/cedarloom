@@ -1,7 +1,7 @@
 // The follow-up and the review follow-up a decision starts on a pull request, in code where that is enough.
 import { sessionOf } from '@cedarloom/shared/order';
 import type { Risk } from '@cedarloom/shared/ranks';
-import { comment, type Job, key, log, message, note, ownerLift, type Role, sameLabel } from '../common.mts';
+import { comment, type Job, key, log, message, note, type Role, sameLabel } from '../common.mts';
 import { conflicted, countLine, reviewLine, startedLine } from '../merge/comments.mts';
 import { buildOf } from '../merge/grade.mts';
 import { mergeBase, NextPoll } from '../merge/land.mts';
@@ -122,14 +122,13 @@ function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], confli
     if (said) comment(repo, pr.number, said);
     return hold(`follow-up held: ${resolvedRoom?.line ?? room.line}`);
   }
-  // A reply to a question: the worker that still waits for its answer goes, and so does the label.
+  // A reply to a question: the worker that still waits for its answer goes; the label goes once the new one has started (countJob).
   if (f.resume) {
     if (waiting) { provider(waiting.sessionProvider, 'stop', waiting.job); endWaits(waiting, Date.now(), 'owner'); }
     if (takenNow()) return hold('skip: taken');
-    ownerLift(repo, pr.number, 'pull request');
-    pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
   }
   if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: reviewAfter(), noReviews: noReviews(), causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll);
+  if (f.resume) pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
   poll.running.add(key(repo, pr.number));
   if (merges) poll.merging.add(repo.toLowerCase());
   note(poll, at, regenerating ? `conflict follow-up: regenerate job ${regenerating.job} started for ${regenerating.regenerate?.files.join(', ')}, no worker` : startedLine(f, conflicts));

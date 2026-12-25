@@ -2,6 +2,9 @@
 // Plain syntax only, so an old Node.js reaches the version check before the import loads code it cannot run.
 import { createRequire } from 'node:module';
 
+// Without a listener Node opens a debugger on this signal, through which any program of the user could drive the app.
+process.on('SIGUSR1', function () {});
+
 const require = createRequire(import.meta.url);
 const manifest = require('../package.json');
 const required = manifest.engines.node;
