@@ -25,7 +25,7 @@ export const passedBy = (id: RuleId): Guarded | undefined => { const { action } 
 // What guard.rules of the config sets of each rule, each field with the layer that decides it (settings-guard.mts resolveGuard).
 export const RULE_ACTIONS = ['refuse', 'ask', 'allow'] as const;
 export type RuleAction = (typeof RULE_ACTIONS)[number];
-export type RuleFields = { enabled?: boolean; action?: RuleAction; reason?: string; layers: { enabled?: Layer; action?: Layer; reason?: Layer } };
+type RuleFields = { enabled?: boolean; action?: RuleAction; reason?: string; layers: { enabled?: Layer; action?: Layer; reason?: Layer } };
 export type GuardRules = Partial<Record<RuleId, RuleFields>>;
 // What holds of a rule, the one reading of its entry. answer: off, or what the guard does with a call the rule matches; layer: what decides that;
 // reason: the owner's own, null where the rule's holds. A locked rule reads no entry.
