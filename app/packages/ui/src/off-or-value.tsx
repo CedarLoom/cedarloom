@@ -1,6 +1,7 @@
 import type { SettingField } from '@cedarloom/core';
-import { Code, Stack, Switch } from '@mantine/core';
+import { Stack, Switch } from '@mantine/core';
 import type { ReactNode } from 'react';
+import { type Entered, naming } from './setting-simple-control.tsx';
 
 /** The switch of a setting that is off or a value, and while on the control of its value, `children`. */
 export const OffOrValue = ({
@@ -10,7 +11,7 @@ export const OffOrValue = ({
   flip,
   children,
 }: {
-  field: SettingField;
+  field: SettingField & Pick<Entered, 'headedBy'>;
   on: boolean;
   disabled: boolean;
   flip: (on: boolean) => void;
@@ -18,7 +19,7 @@ export const OffOrValue = ({
 }): ReactNode => (
   <Stack gap="xs">
     <Switch
-      label={<Code fz="inherit">{field.path.join('.')}</Code>}
+      {...naming(field)}
       description={field.node.description}
       disabled={disabled}
       checked={on}

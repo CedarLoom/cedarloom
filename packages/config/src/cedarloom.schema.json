@@ -467,7 +467,7 @@
           "enum": [true],
           "default": true,
           "description": "true keeps the away hook: the away command, and the question tool and plan mode refused while away or where nobody answers, as far as the agent lets a hook refuse them (none on Codex).",
-          "title": "Skill for working away"
+          "title": "Away mode"
         },
         "scores": {
           "type": "boolean",
@@ -643,7 +643,7 @@
               "title": "More paths to hold"
             }
           },
-          "title": "Providers that decide trust"
+          "title": "Files that decide who is trusted"
         },
         "supplyChainPaths": {
           "type": "object",
