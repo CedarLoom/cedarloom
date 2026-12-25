@@ -21,7 +21,7 @@ export type StepRole = (typeof STEP_ROLES)[number];
 
 // The config's model roles (packages/config/src/models.json) a step may name: the grade or candidates that role resolves to run the step.
 // The roles CedarLoom's own calls run on: judge (the rubric scorers of score.mts), improve (the kaizen skill's improvement step), analyze (the
-// watcher's weekly analysis) and triage (a ticket's risk class, triage.mts). Each spends this machine's usage, so only the defaults, the
+// weekly analysis, builtin/analyze) and triage (a ticket's risk class, triage.mts). Each spends this machine's usage, so only the defaults, the
 // user or the local config set one.
 export const MONITOR_ROLES = ['judge', 'improve', 'analyze', 'triage'] as const;
 export const MODEL_ROLES = ['build', 'review', 'verify', 'light', ...MONITOR_ROLES] as const;
@@ -69,6 +69,7 @@ function validateProposalsListArgs(args: readonly string[]): string | null {
 // Child processes: this package never imports the watcher's.
 const BACKLOG = fileURLToPath(new URL('../../watcher/src/backlog.mts', import.meta.url));
 const PROPOSALS = fileURLToPath(new URL('../../watcher/src/proposals.mts', import.meta.url));
+const MISHAP_DATA = fileURLToPath(new URL('../../watcher/src/mishap-data.mts', import.meta.url));
 // Static allowlist of executable plugin CLI scripts: every entry pins its subcommand via fixedArgs, requires an exact
 // writeAccess matching its real capability, and validates any template-supplied args.
 export const STATIC_SCRIPTS = Object.freeze({
@@ -86,6 +87,8 @@ export const STATIC_SCRIPTS = Object.freeze({
   triage: Object.freeze({ scriptPath: null, fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: null, exits: Object.freeze({ 0: 'ok' }) }),
   // Writes the ticket of the run's shared draft to the tracker: rejected where someone changed the ticket since the run read it.
   'write-ticket': Object.freeze({ scriptPath: null, fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'issue', exits: Object.freeze({ 0: 'ok', 1: 'rejected' }) }),
+  // This machine's mishap causes no decision or open issue of the repository covers, with its measures: rejected where none is left.
+  'mishap-data': Object.freeze({ scriptPath: MISHAP_DATA, fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'repo', exits: Object.freeze({ 0: 'ok', 3: 'rejected' }) }),
   'proposals-list': Object.freeze({ scriptPath: PROPOSALS, fixedArgs: Object.freeze(['list']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: validateProposalsListArgs, context: null, exits: Object.freeze({ 0: 'ok' }) }),
 } satisfies Record<string, StaticScriptDescriptor>);
 
@@ -249,7 +252,7 @@ export class FlowValidationError extends Error {
 }
 
 // The shipped flow templates flow.default may name (skills/workflow/assets/flows/<name>.flow.json): not builtin/maintain,
-// builtin/backlog, builtin/triage or builtin/fix-pull-request, which build nothing for an issue.
+// builtin/backlog, builtin/triage, builtin/analyze or builtin/fix-pull-request, which build nothing for an issue.
 export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/implement-review', 'builtin/implement', 'builtin/refine', 'builtin/shape'];
 // A template's id: builtin/<name> of one that ships with CedarLoom, <extension id>/<name> of an extension's, a name alone of the user's or a project's.
 export const TEMPLATE_ID = /^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;

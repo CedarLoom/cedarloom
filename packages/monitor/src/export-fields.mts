@@ -16,6 +16,7 @@ export const AGENT_NAMES = [...AGENTS, OTHER] as const;
 const IMPLEMENT_REVIEW = ['ready', 'classify', 'spec', 'build', 'stale', 'behavior', 'review', 'security', 'security-findings', 'fix', 'recheck', 'gate', 'merge', 'merged', 'stopped', 'failed', 'escalated', 'not-ready', 'already-done'] as const;
 const SHAPE = ['plan', 'refine', 'split', 'ready', 'approve', 'file', 'done', 'stopped', 'failed', 'unready'] as const;
 export const FLOW_STEPS = {
+  'builtin/analyze': ['collect', 'analyze', 'done', 'failed'],
   'builtin/backlog': ['groom', 'done', 'failed'],
   'builtin/fix-pull-request': ['fix', 'checks', 'done', 'failed'],
   'builtin/full': [...SHAPE, ...IMPLEMENT_REVIEW],

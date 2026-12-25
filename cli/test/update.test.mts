@@ -21,7 +21,7 @@ test('cli: update names the refused keys of repos entries last, though the confi
   assert.match(out.stderr, /repos\["o\/r"\]\.flow\.triggers\.ready\./);
 });
 
-test('cli: update names a worker or scheduled run that runs or waits for an answer as kept running, not one that stopped or ended', () => {
+test('cli: update names a worker that runs or waits for an answer as kept running, not one that stopped or ended', () => {
   const job = (job: string, status: string) => ({ job, repo: 'o/r', sessionProvider: 'plain', status }) as Job;
   assert.deepEqual(inProgress([job('a', 'running'), job('b', 'needs-you'), job('c', 'stopped'), job('d', 'out of time'), job('e', 'ended')]).map((j) => j.job), ['a', 'b']);
 });

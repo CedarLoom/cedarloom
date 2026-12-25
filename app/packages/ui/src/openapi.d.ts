@@ -7868,7 +7868,6 @@ export interface components {
         repo: string;
         numbers: number[];
         titles: string[];
-        schedule?: string;
         sessionProvider: string;
         started: string;
         status: string;
@@ -8576,6 +8575,7 @@ export interface components {
         week: string;
         flow:
           | (
+              | 'builtin/analyze'
               | 'builtin/backlog'
               | 'builtin/fix-pull-request'
               | 'builtin/full'
@@ -8590,9 +8590,11 @@ export interface components {
           | null;
         /** @enum {string} */
         step:
-          | 'groom'
+          | 'collect'
+          | 'analyze'
           | 'done'
           | 'failed'
+          | 'groom'
           | 'fix'
           | 'checks'
           | 'plan'
@@ -12979,7 +12981,6 @@ export interface components {
         repo: string;
         numbers: number[];
         titles: string[];
-        schedule?: string;
         sessionProvider: string;
         started: string;
         status: string;
@@ -13687,6 +13688,7 @@ export interface components {
         week: string;
         flow:
           | (
+              | 'builtin/analyze'
               | 'builtin/backlog'
               | 'builtin/fix-pull-request'
               | 'builtin/full'
@@ -13701,9 +13703,11 @@ export interface components {
           | null;
         /** @enum {string} */
         step:
-          | 'groom'
+          | 'collect'
+          | 'analyze'
           | 'done'
           | 'failed'
+          | 'groom'
           | 'fix'
           | 'checks'
           | 'plan'

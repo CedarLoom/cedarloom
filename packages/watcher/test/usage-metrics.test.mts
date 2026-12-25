@@ -33,8 +33,8 @@ test('metrics off: an off metric gets no cap, stops no job under the owner\'s ca
   assert.deepEqual(capsOf(runs(10, 'build', usual), 'build', ['outputTokens']), { outputTokens: 800 });
   assert.deepEqual(capsOf(runs(10, 'build', usual), 'build', []), {});
   assert.deepEqual(applied({ at: '2026-12-01T10:00:00Z', tokens: 5000 }, { tokens: 30_000, outputTokens: 800 }, ['outputTokens']), { outputTokens: 800 });
-  assert.doesNotMatch(limitsBlock({}, Date.parse('2026-12-01T10:00:00Z'), 8, {}), /Usage cap/);
-  const block = limitsBlock({}, Date.parse('2026-12-01T10:00:00Z'), 8, { outputTokens: 800 });
+  assert.doesNotMatch(limitsBlock({}, Date.parse('2026-12-01T10:00:00Z'), {}), /Usage cap/);
+  const block = limitsBlock({}, Date.parse('2026-12-01T10:00:00Z'), { outputTokens: 800 });
   assert.match(block, /Usage cap, output tokens: .* pass 800,/);
   assert.doesNotMatch(block, /Usage cap, tokens/);
 });

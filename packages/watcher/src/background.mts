@@ -1,5 +1,5 @@
-// Background work: a schedule or merges trigger's run (trigger-runner.mts) and the weekly analysis (runs.mts), which wait for the
-// repository's ready issues and run one at a time there.
+// Background work: a schedule or merges trigger's run (trigger-runner.mts), which waits for the repository's ready issues and runs one at
+// a time there.
 import type { RunState } from '@cedarloom/flow/journal';
 import { TRIGGER_EVENTS } from '@cedarloom/contracts/trigger-events';
 import type { TriggerSpec } from '@cedarloom/config/triggers';

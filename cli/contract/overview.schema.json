@@ -259,9 +259,6 @@
                   "type": "string"
                 }
               },
-              "schedule": {
-                "type": "string"
-              },
               "sessionProvider": {
                 "type": "string"
               },
