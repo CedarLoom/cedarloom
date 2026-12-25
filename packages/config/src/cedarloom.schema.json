@@ -516,17 +516,19 @@
             }
           },
           "description": "The guard rules that stay on in this repository, by id. A locked rule takes no entry.",
-          "examples": [
-            {
-              "github-admin": {
-                "enabled": true
-              }
-            }
-          ],
           "title": "Built-in guard rules"
         }
       },
       "description": "The rules of the guard. This file may only switch a rule on that your user config switches off.",
+      "examples": [
+        {
+          "rules": {
+            "github-admin": {
+              "enabled": true
+            }
+          }
+        }
+      ],
       "title": "Guard rules"
     },
     "merge": {
