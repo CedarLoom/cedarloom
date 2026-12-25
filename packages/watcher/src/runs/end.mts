@@ -43,11 +43,11 @@ const removing = (runId: string) => `${flowWorktree(runId)}.kept`;
 function clearRun(runId: string, stopped = new Set<string>()) {
   stopWorkers(runId, stopped);
   const state = reduceRun(runId, readJournal(runId).events), mark = removing(runId);
-  if (!existsSync(mark)) {
+  try {
     keepCommits(state, state.outcome);
     // A full disk may refuse the mark, and the removal is what frees it.
     try { writeFileSync(mark, ''); } catch { /* only a removal broken off halfway misses it */ }
-  }
+  } catch (e) { if (!existsSync(mark)) throw e; }
   dropHandOff(state, handOffBranch(runId));
   // The side worktrees first: under no sandbox they are linked worktrees beside the run's.
   const sides = sideRoot(runId), failed: string[] = [];
