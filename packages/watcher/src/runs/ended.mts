@@ -1,6 +1,7 @@
 // What the end of a flow run does to its issue, pull request, alert or trigger, and the ends still to settle.
 import { answerAt, levelAt, levelFor } from '@cedarloom/config/config';
 import { CHAIN_GO_ON } from '@cedarloom/config/flow';
+import { ANALYZE_FLOW } from '@cedarloom/config/triggers';
 import { holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
 import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
 import { listRuns, MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
@@ -10,11 +11,11 @@ import { type Handled, issueText } from '../alerts.mts';
 import { addLabel, ALERTS, answersOf, comment, dropLabel, edited, labelsOf, log, message, ownerLabel, ownRepository, readJson, repoConfig, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
 import { defaulted, headOf, ownerAnswer, ownerIssue, recordAsk, retryOnce, toOwner } from '../ends.mts';
 import { currentWords, fenced, TOOK } from '../merge/comments.mts';
-import { filedPlan } from '../runs.mts';
+import { filedAnalysis, filedPlan } from '../runs.mts';
 import { labelRunOf } from '../select/issue-reads.mts';
 import { redRunEnded } from '../select/red.mts';
 import { keptAt } from './end.mts';
-import { alertsOf, CANCELLED, DRAFTS, endedInLoop, isFlowRun, issueHome, issuesOf, redOf, runDrafts } from './facts.mts';
+import { alertsOf, CANCELLED, DRAFT_FLOWS, DRAFTS, endedInLoop, isFlowRun, issueHome, issuesOf, redOf, runDrafts } from './facts.mts';
 import { staleOf, unreadyOf } from './scripts.mts';
 import { rewrittenNote } from './ticket.mts';
 import { triageNote } from './triage.mts';
@@ -23,23 +24,24 @@ import { pushForRetry } from './push.mts';
 // The issue of a flow run, once the run ends (flow-runner.mts): it loses cl:session and the label that
 // started the run, the refine or shape label for a run that label started (labelRunOf, whatever its template) and else the ready label, and goes to the
 // owner unless the run ended done, merged or with proposals only. The comment names the run, whose journal says why: a reason can hold
-// this machine's paths. A done builtin/maintain run, and one that ends with proposals only, first files its drafts as its plan issue.
+// this machine's paths. A done builtin/maintain or builtin/analyze run, and one that ends with proposals only, first files its drafts.
 // again: a later poll's settlement of an end whose tracker call failed (settleFlowRuns). It takes no retry, as the first try settled that,
 // and posts no second owner comment where the first try posted it before its label failed.
 export function flowEnded(state: RunState, again = false) {
   const { repo, issue } = state;
   if (repo === null) return;
-  // Its drafts go to the owner as its plan issue, that of a flow other than builtin/maintain titled by the flow's id; filed again, an
-  // item its open plan holds is skipped.
-  const maintain = state.template === 'builtin/maintain';
-  if (maintain ? state.outcome === 'done' : state.outcome === 'proposals-only' && state.artifacts.some((a) => a.kind === DRAFTS)) {
-    // Drafts that cannot be read are read no better on a later poll: the end settles without a plan. A filing that fails on the
-    // tracker leaves the end unsettled, so a later poll files again.
+  // Its drafts go to the owner as its plan issue, that of a flow other than builtin/maintain titled by the flow's id, or a
+  // builtin/analyze run's as issues to plan; filed again, an item its open plan holds, or a cause an open issue names, is skipped.
+  const analysis = state.template === ANALYZE_FLOW;
+  if (DRAFT_FLOWS.includes(state.template) ? state.outcome === 'done' : state.outcome === 'proposals-only' && state.artifacts.some((a) => a.kind === DRAFTS)) {
+    // Drafts that cannot be read are read no better on a later poll: the end settles with none filed. A filing that fails on the
+    // tracker leaves the end unsettled, so a later poll files again,
+    // the weekly analysis's after a day (settleFlowRuns).
     let drafts: unknown[] | null = null;
-    try { drafts = runDrafts(state); } catch (e) { log(`${repo} flow run ${state.runId}: its drafts not read, so no plan filed: ${message(e)}`, 'warn'); }
-    if (drafts !== null) try { log(`${repo} flow run ${state.runId}: ${filedPlan(repo, maintain ? 'maintain' : state.template ?? 'flow', state.runId, drafts)}`); } catch (e) {
-      log(`${repo} flow run ${state.runId}: its plan not filed, tried again next poll: ${message(e)}`, 'warn');
-      if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${repo} flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
+    try { drafts = runDrafts(state); } catch (e) { log(`${repo} flow run ${state.runId}: its drafts not read, so none filed: ${message(e)}`, 'warn'); }
+    if (drafts !== null) try { log(`${repo} flow run ${state.runId}: ${analysis ? filedAnalysis(repo, drafts) : filedPlan(repo, state.template === 'builtin/maintain' ? 'maintain' : state.template ?? 'flow', state.runId, drafts)}`); } catch (e) {
+      log(`${repo} flow run ${state.runId}: its drafts not filed, tried again ${analysis ? 'in a day' : 'next poll'}: ${message(e)}`, 'warn');
+      if (!again || analysis) try { unsettled(state.runId, false); } catch (f) { log(`${repo} flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
       return;
     }
   } else if (state.outcome === 'proposals-only') log(`${repo} flow run ${state.runId}: it left no drafts list, so no plan is filed`);
@@ -268,14 +270,16 @@ function redEnded(state: RunState, red: { oid: string }) {
 const takenSince = (state: RunState) => new Set(listRuns({ only: isFlowRun }).runs.filter((r) => r.runId !== state.runId && r.trigger === null && sameRepo(issueHome(r), issueHome(state)) && (r.status === 'open' || Date.parse(r.startedAt ?? '') >= Date.parse(state.endedAt ?? ''))).flatMap(issuesOf));
 // Settles each flow run end that unsettled.json holds again (flowEnded), before the poll reads any issue, so no read starts the issue
 // meanwhile. One whose run's journal is gone is dropped, and so is one whose issues other flow runs all took since, whose labels
-// are theirs. One that cannot be read keeps its entry and holds no other, and so does one whose end is not recorded yet (flowEnding).
+// are theirs. One that cannot be read keeps its entry and holds no other, and so does one whose end is not recorded yet (flowEnding). A done
+// analysis is settled a day after its last try: an owner whose repositories are never listed fails each one.
 export function settleFlowRuns() {
-  for (const runId of Object.keys(readJson<Record<string, string>>(UNSETTLED, {}))) try {
+  for (const [runId, tried] of Object.entries(readJson<Record<string, string>>(UNSETTLED, {}))) try {
     const { events } = readJournal(runId);
     const state = events.length ? reduceRun(runId, events) : null;
     if (state !== null && state.status !== 'ended') continue;
     // A chain's run whose next flow is still to start is followChains' to settle.
     if (state !== null && chainGoesOn(state)) continue;
+    if (state?.template === ANALYZE_FLOW && state.outcome === 'done' && Date.now() - Date.parse(tried) < 24 * 60 * 60_000) continue;
     if (state !== null && (state.issue === null || state.trigger !== null || !issuesOf(state).every((n) => takenSince(state).has(n)))) flowEnded(state, true);
     else unsettled(runId, true);
   } catch (e) { log(`flow run ${runId}: its end not settled, tried again next poll: ${message(e)}`, 'warn'); }

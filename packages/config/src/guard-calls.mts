@@ -71,16 +71,17 @@ let owners: OwnerLabels | null = null;
 export const ownerLabels = (names: OwnerLabels | null) => { owners = names; };
 // Whether the guard read the owner's labels: else every label counts as one (ownerLabel).
 export const ownersRead = () => owners !== null;
-// Whether label values (each a comma-separated list) name a label a session may not set at any needsHuman level (ownerOnlyLabel), or one
-// the shell fills in.
-export const ownerLabel = (values: string[]) => values.some((v) => fold(v.replaceAll(FILLED, '')).split(',').some((name) => {
+// Whether a label the shell fills in stands in a label value: it may be any label.
+export const filledLabel = (value: string) => /[$`]/.test(value);
+// Whether a name in label values (each a comma-separated list) is one of which: one the shell fills in counts, and every name does while no config was loaded.
+const labelIn = (values: string[], which: (names: OwnerLabels, label: string) => boolean) => values.some((v) => fold(v).split(',').some((name) => {
   const n = name.trim();
-  // A name the shell fills in may be any label.
-  return /[$`]/.test(n) || (owners === null ? n !== '' : ownerOnlyLabel(owners, n));
+  return filledLabel(n) || (owners === null ? n.replaceAll(FILLED, '').trim() !== '' : which(owners, n));
 }));
-// Whether label values (each a comma-separated list) name the ready label, which a session adds only where actions.ready passes it. The
-// owner's labels are read here: while they are not, every label counts as one (ownerLabel) and the call is refused before.
-export const readyLabel = (values: string[]) => owners !== null && values.some((v) => fold(v).split(',').some((name) => owners!.ready.includes(name.trim())));
+// Whether label values name a label a session may not set at any needsHuman level.
+export const ownerLabel = (values: string[]) => labelIn(values.map((v) => v.replaceAll(FILLED, '')), ownerOnlyLabel);
+// Whether label values name the ready label, which a session adds only where actions.ready passes it.
+export const readyLabel = (values: string[]) => labelIn(values, ({ ready }, label) => ready.includes(label));
 // The risk labels a session may add that words name, each as a value of its own or in a list or a field.
 export const risksNamed = (words: string[]) => {
   const names = new Set(words.flatMap((w) => fold(w).split(/[;,="'[\]]/).map((name) => name.trim())));
@@ -151,13 +152,13 @@ const QUICK_NAMES = /"([^"]*)"|([^\s,()~"]+)/g;
 export function quickCategory(text: string, allow: boolean, quoted = false) {
   for (const [, raw = '', args = ''] of text.matchAll(quoted ? QUOTED : QUICK)) {
     const name = raw.toLowerCase();
-    if (QUICK_MERGE.has(name) || (name === 'submit_review' && /\bapprove\b/i.test(args))) return 'gitlab-merge';
+    if ((QUICK_MERGE.has(name) || (name === 'submit_review' && /\bapprove\b/i.test(args))) && held('gitlab-merge')) return 'gitlab-merge';
     if (QUICK_RELEASE.has(name) && held('gitlab-release')) return 'gitlab-release';
     if (QUICK_DISPATCH.has(name) && held('gitlab-dispatch')) return 'gitlab-dispatch';
-    if (!allow && QUICK_REMOVAL.has(name)) return 'gitlab-removal';
-    if (name === 'copy_metadata') return 'gitlab-owner-label';
+    if (!allow && QUICK_REMOVAL.has(name) && held('gitlab-removal')) return 'gitlab-removal';
+    if (name === 'copy_metadata' && held('gitlab-owner-label')) return 'gitlab-owner-label';
     const unlabel = QUICK_UNLABEL.has(name);
-    if (!QUICK_LABEL.has(name) && !unlabel) continue;
+    if ((!QUICK_LABEL.has(name) && !unlabel) || !held('gitlab-owner-label')) continue;
     if (quoted || filled(args) || name === 'relabel' || name === 'board_move') return 'gitlab-owner-label';
     const names = [...args.matchAll(QUICK_NAMES)].map(([, quoted, bare]) => quoted ?? bare ?? '');
     if (names.some((n) => /^\d+$/.test(n)) || (unlabel ? !names.length || riskLabelIn(names) : ownerLabel(names))) return 'gitlab-owner-label';

@@ -4004,12 +4004,6 @@
           "default": true,
           "description": "The monitor's mishaps switch."
         },
-        "analyze": {
-          "title": "Weekly log analysis",
-          "type": "boolean",
-          "default": false,
-          "description": "The monitor's analyze switch."
-        },
         "context": {
           "title": "Context size measurement",
           "type": "boolean",
@@ -17389,15 +17383,6 @@
       "description": "Your own needsHuman levels by name: tables of what CedarLoom does without you per action and risk class.",
       "x-scopes": ["user"],
       "x-effect": ["security", "merging"]
-    },
-    "scheduleHours": {
-      "title": "Longest scheduled run",
-      "type": "integer",
-      "minimum": 1,
-      "maximum": 168,
-      "default": 8,
-      "description": "The hours a scheduled run runs before the watcher stops it.",
-      "x-scopes": ["user"]
     },
     "sessionHours": {
       "title": "Hours before releasing claims",

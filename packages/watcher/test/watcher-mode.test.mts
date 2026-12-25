@@ -15,7 +15,7 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 
-// CedarLoom/cedarloom, the one repository the weekly analysis runs for: pull request #1 has a red check, issue #2 is ready, issue #3 queued,
+// CedarLoom/cedarloom: pull request #1 has a red check, issue #2 is ready, issue #3 queued,
 // the default branch is red, and Dependabot brings no fix of its alert. Each call is logged.
 const REPO = 'CedarLoom/cedarloom', oid = 'd'.repeat(40);
 const issue = (n: number) => JSON.stringify({ number: n, title: `Issue ${n}`, labels: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', body: SPEC });
@@ -59,12 +59,12 @@ const { logAt } = await import('../src/common.mts');
 // What the log says of the repository after one poll in mode, its owner in another one, with every kind of start due and the one worker of maxWorkers running elsewhere.
 const poll = (mode: string, owner: string) => {
   writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({
-    maxWorkers: 1, monitor: { analyze: true }, flow: { triggers: { alerts: { enabled: true } } },
+    maxWorkers: 1, flow: { triggers: { alerts: { enabled: true }, analyze: { enabled: true } } },
     watch: { owners: { CedarLoom: { workMode: owner, repos: { [REPO]: { path: join(root, 'clone'), workMode: mode } } } } },
   }));
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', sessionProvider: provider, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() }]));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify([`${REPO}#3`]));
-  writeFileSync(join(dir, 'schedules.json'), JSON.stringify({ [`${REPO.toLowerCase()} analyze`]: { last: '2026-11-01T00:00:00.000Z' } }));
+  writeFileSync(join(dir, 'triggers.json'), JSON.stringify({ repos: { [REPO.toLowerCase()]: { analyze: { cursor: '2026-11-01T00:00:00.000Z', event: 'schedule', seen: {} } } } }));
   writeFileSync(calls, '');
   const lines: string[] = [], { log } = console;
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
@@ -73,12 +73,12 @@ const poll = (mode: string, owner: string) => {
   return lines.filter((l) => l.startsWith(REPO)).map((l) => l.slice(REPO.length));
 };
 // What each kind of start does by mode: due waits for room alone, held for the mode; none is not read at all.
-const STARTS = [' main: ', '#1: ', ' dependabot alert #7: ', '#3: ', '#2: ', ' analyze run: '];
+const STARTS = [' main: ', '#1: ', ' dependabot alert #7: ', '#3: ', '#2: ', ' trigger analyze: '];
 const TABLE = {
   //        red default branch, follow-up, alert fix, queued issue, ready issue, weekly analysis
   build: ['due', 'due', 'due', 'due', 'due', 'due'],
-  fix: ['due', 'due', 'due', 'none', 'none', 'held'],
-  watch: ['held', 'held', 'held', 'none', 'none', 'held'],
+  fix: ['due', 'due', 'due', 'none', 'none', 'none'],
+  watch: ['held', 'held', 'held', 'none', 'none', 'none'],
   off: ['none', 'none', 'none', 'none', 'none', 'none'],
 };
 
@@ -87,7 +87,7 @@ test('mode: build starts everything, fix only what exists, watch and off nothing
     const lines = poll(mode, mode === 'off' ? 'build' : 'off');
     const outcome = (start: string) => {
       const line = lines.find((l) => l.startsWith(start));
-      return line === undefined ? 'none' : line.includes(`the repository is in work mode ${mode}`) ? 'held' : /ceiling|worker cap|goes first|a ready issue waits/.test(line) ? 'due' : line;
+      return line === undefined ? 'none' : line.includes(`the repository is in work mode ${mode}`) ? 'held' : /ceiling|worker cap|goes first|a ready issue of the repository waits/.test(line) ? 'due' : line;
     };
     assert.deepEqual(STARTS.map(outcome), starts, `${mode}\n${lines.join('\n')}`);
     // The issues say in one line that they wait for the mode.

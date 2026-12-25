@@ -137,18 +137,7 @@ const sample = {
     project: null,
     offWins: false,
     effects: ['security'],
-    parts: [
-      {
-        key: 'monitor.analyze',
-        on: false,
-        default: false,
-        layer: 'default',
-        model: true,
-        scopes: [...USER],
-        project: null,
-        offWins: false,
-      },
-    ],
+    parts: [],
   },
   schedules: {
     key: null,
@@ -278,7 +267,7 @@ const grouped = [
         model: false,
         effects: ['security'],
         confirmOff: true,
-        parts: [{ key: 'monitor.analyze', on: false, source: null, model: true }],
+        parts: [],
       },
       {
         feature: 'schedules',
