@@ -27,6 +27,7 @@ import {
   taskRuns,
   choicesMade,
   choicesReplayed,
+  oneAtATime,
   lastTriage,
   autonomyFull,
   report,
@@ -46,7 +47,7 @@ import { type Machine } from './route-context.ts';
 import { BODIES, read } from './route-schema.ts';
 
 // GET /api/choices: the defaults CedarLoom took in place of asking the owner in a window of the fixed list, newest first.
-// GET /api/choices/as: the decisions of the last 30 days another level of autonomy would have answered otherwise.
+// GET /api/choices/as: the decisions of the last 30 days another level of autonomy would have answered otherwise, one replay at a time.
 // GET /api/triage: the last triage of a repository's open tickets.
 // GET /api/autonomy-full: whether the level of autonomy is full, under which the watcher asks the owner nothing.
 export const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
@@ -55,7 +56,14 @@ export const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): 
   const choices = { schema: { querystring: ChoiceQuery, response: { 200: BODIES.choices, ...ERRORS } } };
   routes.get('/api/choices', choices, async ({ query }, reply) => answer(reply, await choicesMade(exec, query)));
   const replay = { schema: { querystring: ReplayQuery, response: { 200: BODIES.replayed, ...ERRORS } } };
-  routes.get('/api/choices/as', replay, async ({ query }, reply) => answer(reply, await choicesReplayed(exec, query)));
+  // Each replay reads the whole record of decisions, so they take turns, beside the app's other commands.
+  const replaying = oneAtATime(exec);
+  routes.get('/api/choices/as', replay, async ({ query }, reply) => {
+    // The page cancels a replay once another level is picked, which then gives up its turn.
+    const left = new AbortController();
+    reply.raw.once('close', () => left.abort());
+    return answer(reply, await choicesReplayed(replaying, query, left.signal));
+  });
   const triage = { schema: { querystring: TriageQuery, response: { 200: BODIES.triage, ...ERRORS } } };
   routes.get('/api/triage', triage, async ({ query }, reply) => answer(reply, await lastTriage(exec, query)));
   routes.get('/api/autonomy-full', read(BODIES.autonomyFull), async (_req, reply) =>

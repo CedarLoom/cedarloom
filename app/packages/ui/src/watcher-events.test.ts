@@ -1,5 +1,5 @@
-import { QueryClient, QueryObserver } from '@tanstack/react-query';
-import { describe, expect, it, vi } from 'vitest';
+import { focusManager, QueryClient, QueryObserver } from '@tanstack/react-query';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { taskRunsKey } from './task-runs.tsx';
 import { followEvents, sharedEvents } from './watcher-events.tsx';
 
@@ -10,6 +10,7 @@ const KEYS: Record<string, (string | null)[]> = {
   'task-runs': taskRunsKey({ repo: 'acme/site', issue: null, pr: 71, start: '2026-12-09T09:00:00.000Z', end: null }),
   overview: ['overview'],
   config: ['config'],
+  replay: ['replay'],
 };
 const READS = Object.keys(KEYS);
 
@@ -17,9 +18,10 @@ describe('following the watcher events', () => {
   it.each([
     ['open', ['proposals', 'journal', 'task-runs']],
     ['proposals.changed', ['proposals']],
+    ['choices.changed', ['replay']],
     ['run.changed', ['journal', 'task-runs']],
     ['store.changed', ['overview']],
-    ['settings.changed', ['config']],
+    ['settings.changed', ['config', 'replay']],
   ])('%s reads %j again, also where the first read is still in flight', async (type, changed) => {
     const queries = new QueryClient();
     const held = Promise.withResolvers<void>();
@@ -44,6 +46,30 @@ describe('following the watcher events', () => {
     );
     stop();
     for (const unsubscribe of unwatch) unsubscribe();
+  });
+});
+
+describe('following an open replay', () => {
+  it('keeps it while it is read again for a new decision, and drops it at once for other settings, in a hidden page too', async () => {
+    const queries = new QueryClient();
+    const next = Promise.withResolvers<string>();
+    const read = vi.fn(() => next.promise).mockResolvedValueOnce('first');
+    const unwatch = new QueryObserver(queries, { queryKey: ['replay'], queryFn: read }).subscribe(() => {});
+    const events = new EventTarget();
+    const stop = followEvents(events, queries);
+    onTestFinished(() => {
+      focusManager.setFocused(undefined);
+      stop();
+      unwatch();
+    });
+    await vi.waitFor(() => expect(queries.getQueryData(['replay'])).toBe('first'));
+    events.dispatchEvent(new Event('choices.changed'));
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(queries.getQueryData(['replay'])).toBe('first');
+    focusManager.setFocused(false);
+    events.dispatchEvent(new Event('settings.changed'));
+    await vi.waitFor(() => expect(queries.getQueryData(['replay'])).toBeUndefined());
+    expect(queries.isFetching()).toBe(0);
   });
 });
 

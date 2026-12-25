@@ -7112,7 +7112,13 @@ export interface paths {
           content: {
             'text/event-stream': {
               /** @enum {string} */
-              event: 'run.changed' | 'proposals.changed' | 'store.changed' | 'settings.changed' | 'answers.changed';
+              event:
+                | 'run.changed'
+                | 'proposals.changed'
+                | 'choices.changed'
+                | 'store.changed'
+                | 'settings.changed'
+                | 'answers.changed';
               data: string;
             };
           };

@@ -1,7 +1,7 @@
 import './autonomy-replay.css';
 import { actionTitle } from '@cedarloom/core';
 import { Anchor, Stack, Text, Title } from '@mantine/core';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useId } from 'react';
 import type { Api } from './api.ts';
 import { type Asked, answeredOf, dataOf, received, Shown } from './load.tsx';
@@ -17,17 +17,22 @@ interface Query {
 
 const answerText = (answer: string): string => text('ui.autonomy.answer', { answer });
 
-// The replay of `query`, none without one. One that is read again shows as not there yet: the answer before it may be of other settings.
+// The replay of `query`, none without one. It stays while it is read again for a new decision, and goes once the settings changed (watcher-events.tsx).
 const useReplay = (client: Api, query: Query | null): Asked<Replayed> => {
+  const queries = useQueryClient();
+  const queryKey = ['replay', query];
   const read = useQuery({
-    queryKey: ['replay', query],
+    queryKey,
     enabled: query !== null,
     ...(query !== null && {
-      queryFn: async () => received(await client.GET('/api/choices/as', { params: { query } })),
+      // The signal cancels the request once another level is picked, so the server drops it.
+      queryFn: async ({ signal }) => received(await client.GET('/api/choices/as', { params: { query }, signal })),
     }),
+    // A level picked again right after a save must not show the answer of before it.
+    gcTime: 0,
     refetchOnWindowFocus: ({ state }) => state.isInvalidated,
   });
-  return { answered: read.isFetching ? null : answeredOf(read), again: () => void read.refetch() };
+  return { answered: answeredOf(read), again: () => void queries.resetQueries({ queryKey, exact: true }) };
 };
 
 // A decision the level would answer otherwise: when, what and at which risk, both answers, and the way to its page.
@@ -50,6 +55,18 @@ const Changed = ({
     </Text>
   </li>
 );
+
+// The rows, newest first, each under a key that stays as newer ones come: two of one command can share time, task and action.
+const keyed = (changed: Replayed['changed']): { key: string; made: Replayed['changed'][number] }[] => {
+  const seen = new Map<string, number>();
+  const rows = changed.toReversed().map((made) => {
+    const name = `${made.at} ${made.task} ${made.action}`;
+    const count = (seen.get(name) ?? 0) + 1;
+    seen.set(name, count);
+    return { key: `${name} ${count}`, made };
+  });
+  return rows.toReversed();
+};
 
 // What there is to say: no record, none that can be compared, no difference, or some.
 const foundIn = ({ changed, same, notReplayable }: Replayed): 'none' | 'unknown' | 'same' | 'changed' => {
@@ -114,8 +131,8 @@ export const AutonomyReplay = ({
               <>
                 {changed.length > 0 && (
                   <ul>
-                    {changed.map((made, index) => (
-                      <Changed key={`${made.at} ${made.task} ${made.action} ${String(index)}`} made={made} />
+                    {keyed(changed).map(({ key, made }) => (
+                      <Changed key={key} made={made} />
                     ))}
                   </ul>
                 )}

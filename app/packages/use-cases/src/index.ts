@@ -110,6 +110,7 @@ export {
   execBytesIn,
   execIn,
   type Spawn,
+  oneAtATime,
   sharingReads,
   spawnIn,
   type Start,

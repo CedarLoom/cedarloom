@@ -81,10 +81,14 @@ export const choicesMade = async (exec: Exec, { since }: ChoiceQuery): Promise<O
   return read.ok ? { ok: true, value: { choices: read.value } } : read;
 };
 
-/** The decisions of the last 30 days another level would have answered otherwise, from `cedarloom choices --as <level> --json`. */
-export const choicesReplayed = (exec: Exec, { as, repo }: ReplayQuery): Promise<Opened<ChoicesReplayed>> =>
+/** The decisions of the last 30 days another level would have answered otherwise, from `cedarloom choices --as <level> --json`; `signal` aborts once nobody waits for them. */
+export const choicesReplayed = (
+  exec: Exec,
+  { as, repo }: ReplayQuery,
+  signal: AbortSignal,
+): Promise<Opened<ChoicesReplayed>> =>
   whole(
-    exec,
+    (command, args) => exec(command, args, undefined, signal),
     'cedarloom',
     ['choices', '--as', as, '--json', '--since', '30d', ...(repo === undefined ? [] : ['--repo', repo])],
     ChoicesReplayed,

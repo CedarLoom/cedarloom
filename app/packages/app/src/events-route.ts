@@ -11,12 +11,19 @@ const RETRY_MS = 60_000;
 // One event of the stream, as OpenAPI describes a stream before 3.2.
 const STREAM = z
   .object({
-    event: z.enum(['run.changed', 'proposals.changed', 'store.changed', 'settings.changed', 'answers.changed']),
+    event: z.enum([
+      'run.changed',
+      'proposals.changed',
+      'choices.changed',
+      'store.changed',
+      'settings.changed',
+      'answers.changed',
+    ]),
     data: z.string().meta({ contentMediaType: 'application/json' }),
   })
   .meta({
     description:
-      'Server-sent events: `run.changed` with `{"runId"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `store.changed` with `{}` when a poll stored its data, `settings.changed` with `{}` when a config file or host.json changed, `answers.changed` with `{}` when this app read a kept answer anew.',
+      'Server-sent events: `run.changed` with `{"runId"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `choices.changed` with `{}` when it recorded a decision, `store.changed` with `{}` when a poll stored its data, `settings.changed` with `{}` when a config file or host.json changed, `answers.changed` with `{}` when this app read a kept answer anew.',
   });
 const eventFrame = ({ event, data }: z.infer<typeof STREAM>): string => `event: ${event}\ndata: ${data}\n\n`;
 
