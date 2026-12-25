@@ -21,7 +21,7 @@ describe('rankEntries', () => {
 
   it('ranks one run above letters strewn over words, and starts each word of the query at a word start', () => {
     const actions = [
-      entry('owner', 'Set needsHuman to always in the project config', 'Settings'),
+      entry('owner', 'Set autonomy.level to none in the project config', 'Settings'),
       entry('stop', 'Stop the watcher', 'Actions'),
     ];
     expect(rankEntries(actions, 'stop', {}, NOW).map(({ id }) => id)).toEqual(['stop', 'owner']);

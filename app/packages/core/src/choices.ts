@@ -40,10 +40,10 @@ export const ChoicesMade = z.strictObject({ choices: z.array(ChoiceMade) });
 export type ChoicesMade = z.infer<typeof ChoicesMade>;
 
 /** Whether the user config sets autonomy.level to full, under which the watcher asks the owner nothing. */
-export const NeedsHumanNever = z.strictObject({ never: z.boolean() });
-export type NeedsHumanNever = z.infer<typeof NeedsHumanNever>;
+export const AutonomyFull = z.strictObject({ full: z.boolean() });
+export type AutonomyFull = z.infer<typeof AutonomyFull>;
 
 /** `cedarloom config show --json`: its level of autonomy, full or another. */
-export const ConfigNever = z
+export const ConfigFull = z
   .object({ autonomy: z.object({ level: z.string() }).optional() })
-  .transform(({ autonomy }): NeedsHumanNever => ({ never: autonomy?.level === 'full' }));
+  .transform(({ autonomy }): AutonomyFull => ({ full: autonomy?.level === 'full' }));
