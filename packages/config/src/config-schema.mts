@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { readJson } from './files.mts';
 import { settingForms } from './forms.mts';
+import { hostForm } from './host.mts';
 import { DEFAULTS } from './layers.mts';
 import { resolveConfig } from './resolve.mts';
 import { OWNER_KEYS, PROJECT_KEYS, REPO_KEYS, USER_KEYS } from './setting-keys.mts';
@@ -49,7 +50,7 @@ function checkTitles(schema: Schema, node: Schema, at: string): void {
 // only turn it on; x-effect from EFFECTS; and, where the project config takes it in another form, x-project, a reference to that form
 // in cedarloom.schema.json, which $defs.project holds whole. Each key's own form is the user and local config's: never narrower than
 // the loader's checks, it leaves some to them (a model and effort per agent, a scorer's name), and a write the form takes may still be
-// refused. Defaults come from the loader's resolved defaults.
+// refused. Defaults come from the loader's resolved defaults. x-host is the form of host.json, whose keys the scope host writes.
 export function configSchema(): Schema {
   const d = resolveConfig({ project: null, skipUser: true });
   const defaults = readJson(DEFAULTS) as { models: Record<string, unknown>; grades: Grades };
@@ -80,9 +81,11 @@ export function configSchema(): Schema {
   }));
   for (const key of Object.keys(forms)) if (!keys.includes(key)) throw new Refused(`--schema: a definition of ${key}, which no layer takes`);
   const defs = Object.fromEntries(Object.entries(project).filter(([k]) => !['$schema', '$id', 'title'].includes(k)));
-  const schema: Schema = { $schema: project['$schema'], title: 'CedarLoom config', description: 'Every key of the user config, an owner\'s and a repository\'s section in it (owner, local) and the project config.', type: 'object', 'x-agents': agentModelsOf(defaults.grades), $defs: { project: defs }, properties };
-  // The user config's forms, and the project config's own.
+  const host = hostForm();
+  const schema: Schema = { $schema: project['$schema'], title: 'CedarLoom config', description: 'Every key of the user config, an owner\'s and a repository\'s section in it (owner, local) and the project config.', type: 'object', 'x-agents': agentModelsOf(defaults.grades), 'x-host': host, $defs: { project: defs }, properties };
+  // The user config's forms, the project config's own and host.json's.
   checkTitles(schema, schema, '');
   checkTitles(schema, { $ref: '#/$defs/project' }, 'project config: ');
+  checkTitles(schema, host, 'host.json: ');
   return schema;
 }

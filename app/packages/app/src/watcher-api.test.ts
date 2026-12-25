@@ -1828,7 +1828,7 @@ const STATIC_FEATURE_DETAILS = {
     scopes: USER_SCOPE,
     project: null,
     offWins: false,
-    parts: [detailPart('monitor.analyze', USER_SCOPE, null)],
+    parts: [],
   },
   schedules: {
     key: null,

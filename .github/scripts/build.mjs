@@ -15,7 +15,7 @@ import { dirname, join, posix, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { HOSTS as FACTS } from '../../packages/hosts/src/registry.mts';
-import { digests, files as generatedFiles } from './agent-files.mjs';
+import { ANTIGRAVITY_TIERS, digests, files as generatedFiles } from './agent-files.mjs';
 import { isMain } from './main.mjs';
 import { bundle, licenseFiles, packageOf, workspacePackages } from './plugin-bundle.mjs';
 
@@ -244,7 +244,7 @@ const RELATIVE = /(['"`])(\.{1,2}\/[^'"`$\s]*?\.(?:mjs|json|md|cjs))\1/g;
 const SKILL_PATH = /<(?:this skill's folder|skill[ -]folder)>\/([^\s`)'"]+?\.mjs)\b/g;
 const ROOT_PATH = /(?:\$\{CLAUDE_PLUGIN_ROOT\}|\$PLUGIN_ROOT|<plugin folder>)\/([^\s`)'"]+?\.mjs)\b|(?<=["\s])\.\/([\w./-]+?\.mjs)\b/g;
 
-/** Why the bundle in dir is no complete plugin of host alone (without host, of every host): another host's file, a .mts left, or a path that names no file. */
+/** Why the bundle in dir is no complete plugin of host alone (without host, of every host): another host's file, a .mts left, a path that names no file, or an agent Antigravity skips for its model. */
 export function bundleProblems(dir, host) {
   const problems = [];
   for (const path of filesOf(dir)) {
@@ -253,6 +253,8 @@ export function bundleProblems(dir, host) {
     if (path.endsWith('.mts') || path.endsWith('.map')) problems.push(`${path}: no bundle holds .mts sources or source maps`);
     if (!/\.(?:mjs|md|json|toml)$/.test(path)) continue;
     const text = readFileSync(join(dir, path), 'utf8');
+    const tier = host === 'antigravity' && /^agents\/[^/]+\.md$/.test(path) ? /^model: (.*)$/m.exec(text)?.[1] : undefined;
+    if (tier !== undefined && !ANTIGRAVITY_TIERS.includes(tier)) problems.push(`${path}: ${tier} is no model tier of Antigravity, which skips the agent`);
     for (const name of new Set(leftovers(text))) problems.push(`${path}: names ${name}, a source script no bundle holds`);
     const missing = (target) => !existsSync(target) || !statSync(target).isFile();
     if (path.endsWith('.mjs')) {

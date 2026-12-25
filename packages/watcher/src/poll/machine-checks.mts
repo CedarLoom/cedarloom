@@ -1,6 +1,7 @@
 // The machine and the guard before and during a poll: the container engine, the hooks' guard, and follow-ups paused under pressure.
 import { execFile, execFileSync } from 'node:child_process';
 import { join } from 'node:path';
+import { HOST_DEFAULTS, type HostConfig } from '@cedarloom/config/host';
 import { extensionNotify } from '@cedarloom/extensions/notify';
 import { guardProblem } from '@cedarloom/guard/probe';
 import { HOSTS, isAgent } from '@cedarloom/hosts/registry';
@@ -8,7 +9,7 @@ import { notice } from '@cedarloom/contracts/notify';
 import { notify } from '@cedarloom/providers/notify/registry';
 import { escaped, watcherEnv } from '@cedarloom/shared/child';
 import { requireProgram } from '@cedarloom/shared/lock';
-import { DEFAULTS as HOST_DEFAULTS, endContainers, followUpThrottle, type HostConfig, idleJobs, type Machine, measureMachine } from '../capacity.mts';
+import { endContainers, followUpThrottle, idleJobs, type Machine, measureMachine } from '../capacity.mts';
 import { isTaken, DIR, HOUR, type Job, live, loader, log, message, readJson, removals, writeJobs, writeJson } from '../common.mts';
 import { wait, waitsOn } from '../ends.mts';
 import { ANSWERS, dockerReadings, type Incident, readings, step } from '../machine.mts';

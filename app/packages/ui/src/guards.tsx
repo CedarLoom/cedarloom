@@ -45,7 +45,7 @@ const picked = (rules: readonly Rule[], { search = '', provider, action, state }
   );
 
 // Whether the guard is on and locked for each agent, with what is wrong with a lock, and the command that prints how to lock it.
-const LockLine = ({ guard: { on, locked, lock } }: { guard: GuardList }): ReactNode => (
+const LockLine = ({ guard: { on, lock } }: { guard: GuardList }): ReactNode => (
   <Stack gap={4}>
     <Text size="sm">
       {[
@@ -53,7 +53,7 @@ const LockLine = ({ guard: { on, locked, lock } }: { guard: GuardList }): ReactN
         ...lock.map(({ agent, state, problems }) => [text('ui.guards.lock', { agent, state }), ...problems].join(' ')),
       ].join(' ')}
     </Text>
-    {!locked && (
+    {lock.some(({ state }) => state !== 'locked') && (
       <>
         <Text size="sm" c="dimmed">
           {text('ui.guards.lock-how')}

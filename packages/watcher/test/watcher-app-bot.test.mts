@@ -90,6 +90,7 @@ test('app bot counts as the owner: cycle resolves the App bot from GET /app, mer
   g('checkout', '-q', 'main');
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     merge: true,
+    actions: { merge: 'notify' },
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
     watch: { repos: { 'o/r': { path: clone, workMode: 'build' } } },
   }));

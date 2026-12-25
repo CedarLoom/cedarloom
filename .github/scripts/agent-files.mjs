@@ -196,10 +196,14 @@ function codexAgent({ name, description, body, role }, models) {
   return `${lines.join('\n')}\n`;
 }
 
-// Each agent as an Antigravity subagent, on its role's first Antigravity candidate where the defaults name one, else the agent default.
-function antigravityAgent({ name, description, tools, body, role }, models) {
+// The model tiers an Antigravity agent file may name (https://antigravity.google/docs/build-plugins, Subagents). Antigravity skips an agent
+// whose file names a model.
+export const ANTIGRAVITY_TIERS = ['inherit', 'flash_lite', 'flash', 'pro'];
+const TIER_OF = { frontier: 'pro', standard: 'flash', fast: 'flash_lite' };
+// Each agent as an Antigravity subagent, on the tier of its role's first grade in the defaults, else on the model of the session that starts it.
+function antigravityAgent({ name, description, tools, body, role }, { models }) {
   const mapped = [...new Set(tools.flatMap((t) => HOSTS.antigravity.agents.tools[t] ?? []))];
-  const tier = firstOn(models, role, 'antigravity')?.model ?? 'inherit';
+  const tier = TIER_OF[[models[role]].flat().find((e) => typeof e === 'string')] ?? 'inherit';
   return `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\ntools: [${mapped.join(', ')}]\nmodel: ${tier}\nmainAgent: false\nsubagent: true\n---\n\n${body}`;
 }
 

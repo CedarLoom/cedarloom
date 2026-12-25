@@ -82,7 +82,7 @@
         "review-prep",
         "backlog-fetch",
         "backlog-propose",
-        "triage", "write-ticket", "proposals-list"
+        "mishap-data", "triage", "write-ticket", "proposals-list"
       ]
     },
     "partialGate": {

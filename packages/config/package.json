@@ -15,6 +15,7 @@
     "./guard-names": "./src/guard-names.mts",
     "./guard-patterns": "./src/guard-patterns.mts",
     "./guard-rules": "./src/guard-rules.mts",
+    "./host": "./src/host.mts",
     "./hook-config": "./src/hook-config.mts",
     "./hook-settings": "./src/hook-settings.mts",
     "./merge": "./src/merge.mts",

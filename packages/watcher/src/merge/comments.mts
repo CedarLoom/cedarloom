@@ -1,7 +1,7 @@
 // The lines the watcher's comments on a pull request open with, which later polls read back and count (watch.mts decide).
 import { FLOW } from '@cedarloom/config/flow';
 import { formatQuestion, type Question, QUESTION, quote } from '@cedarloom/shared/question';
-import type { NeedsHuman } from '@cedarloom/shared/ranks';
+import type { NeedsHuman, Risk } from '@cedarloom/shared/ranks';
 import type { Decision, FollowUp } from '../records/pull-request.mts';
 
 // Text quoted in a post or a brief, fenced by more backticks than any line holds, so no line ends the fence or mentions anyone.
@@ -105,6 +105,11 @@ export const EDITED_LEFT = 'CedarLoom leaves these edited texts to you at';
 // The heading of the comment that names the Done when rows of a head's pull request that are not met or not checked, once per head.
 export const ROWS_HELD = 'CedarLoom holds the merge for unmet Done when rows at';
 export const rowsComment = (head: string, rows: string[], more: number, needsHuman: string | null, gate: string | null) => `${ROWS_HELD} ${head}: the pull request says that these are not met or not checked.\n\n${fenced([...rows, ...(more ? [`and ${more} more`] : [])].join('\n'))}\n\nFix or check them and bring the pull request's text up to date${needsHuman === null ? '; it stays open until then, also where nobody is asked' : `, then remove \`${needsHuman}\``}. Or accept them as they are: ${gate === null ? '' : `run \`cedarloom gate approve ${gate}\`, which covers these rows and none written later, or `}merge it yourself.`;
+// The heading of the comment that says a merge waits for the owner as the merge row asks at its risk, once per pull request.
+export const MERGE_WAITS = 'CedarLoom waits for you to merge this:';
+// gate: the pull request as cedarloom gate takes it where its flow run just got a gate the owner can approve, else null. byHost: only the
+// host merges it, as its base has a merge queue or it is part of a stack.
+export const mergeComment = (risk: Risk, needsHuman: string, gate: string | null, byHost: boolean) => `${MERGE_WAITS} its checks hold nothing against it, and a merge at ${risk} risk asks you first. ${gate === null ? 'Merge it' : `Run \`cedarloom gate approve ${gate}\`, which lets the watcher merge this head, or merge it yourself`} ${byHost ? 'at the host' : 'with `cedarloom merge` or at the host'}; a review does not approve it. After a new push, or once your settings let it merge, remove \`${needsHuman}\` and the watcher judges it again.`;
 // The line that marks such a comment posted at never, which sets no needsHuman label.
 export const NO_LABEL = 'It gets no owner label.';
 // The heading of each comment with which the watcher takes a default at needsHuman never in place of asking the owner; the choice

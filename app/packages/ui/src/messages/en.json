@@ -3887,9 +3887,7 @@
             "Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time."
           ],
           "kaizen": ["Ranks recurring mishap causes and files proposal issues for them."],
-          "monitor": [
-            "Runs the usage scan, task tokens and daily mishap detectors. Automatic weekly analysis needs monitor.analyze."
-          ],
+          "monitor": ["Runs the usage scan, task tokens and daily mishap detectors."],
           "schedules": [
             "Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below."
           ],
@@ -3955,9 +3953,6 @@
           "scoring_auto": [
             "Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it."
           ],
-          "monitor_analyze": [
-            "Lets the watcher run the weekly mishap analysis on CedarLoom/cedarloom and file draft plan issues. Off by default; only your user config sets it."
-          ],
           "flow_triggers_alerts_enabled": [
             "Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner issue. Off by default; needs alerts on."
           ],
@@ -3978,6 +3973,9 @@
           ],
           "flow_triggers_triage_opened_enabled": [
             "Labels a new ticket that lacks a risk or a priority label as it opens (builtin/triage). Off by default."
+          ],
+          "flow_triggers_analyze_enabled": [
+            "Runs the weekly analysis of this machine's mishaps in this repository (builtin/analyze, Sat 04:00), whose drafts the watcher files as issues to plan. Off by default."
           ],
           "other": ["Lets the watcher start this feature's runs by itself."]
         }
