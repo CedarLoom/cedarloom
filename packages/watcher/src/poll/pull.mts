@@ -19,7 +19,7 @@ import { NextPoll } from '../merge/land.mts';
 import { mergePull } from '../merge/merge-pull.mts';
 import { leaveQueue, type QueueState, queueState } from '../merge/merge-queue.mts';
 import { labelsAddedBy, type Release, releaseCause, releaseOf, releasePasses } from '../merge/release.mts';
-import { keepDraft, makeDraft, makeReady, ownDraft } from '../merge/objection.mts';
+import { keepDraft, makeDraft, makeReady, ownDraft, tellDraft } from '../merge/objection.mts';
 import { postFindings } from '../merge/review-gate.mts';
 import { requestReviews } from '../merge/reviewers.mts';
 import { flowRunsOf, listedOf, runsOf } from '../records/flow-runs.mts';
@@ -189,8 +189,7 @@ function pullHold(p: PullPoll): PullHold {
   // request's, is the one it started on.
   const asked = poll.jobs.findLast((j) => isJobOf(repo, pr, j) && j.requested === true && j.handled === true && !j.quick && !j.moved);
   const unpushed = asked?.head === undefined || asked.head !== (asked.left?.[0] ?? pr.headRefOid) ? undefined : asked.left ? 'done' : 'cut';
-  // The newest that got trusted text was stopped before it ended, when it started.
-  const cut = asked && (asked.outOfTime || asked.stopped) ? asked.started : null;
+  const cut = asked?.cut ?? null;
   let threads: Thread[] | undefined;
   const openThreads = () => (threads ??= reviewThreads(repo, pr.number));
   const lifted = liftApproved(p, !taken && !watchOnly && cfg.merge);
@@ -275,9 +274,10 @@ export function pollPull(r: RepoPoll, pr: Pr) {
     const act = { ...p, ...h, all, queueOf, takenNow, fence };
     // An objection makes it a draft first, once it left the queue, and what d starts comes on a later poll.
     const out = objected.length && d.action === 'dequeue' ? actOn(act, d, wait) : null;
-    if (p.drafted) keepDraft(act, p.drafted, objected);
+    const own = p.drafted && keepDraft(act, p.drafted, objected);
     const made = objected.length && !p.drafted ? makeDraft(act, objected) : null;
     const line = [out, made].filter((l) => l !== null).join('; ') || actOn(act, d, wait);
+    if (own && !own.told && d.action !== 'ready' && !watchOnly && !prTaken(poll, repo, pr.number, pr.headRefName)) tellDraft(act, own);
     keep(poll.green, at, wait.green);
     if (d.action !== 'skip' && !line?.startsWith('merged ')) poll.handled.push({ repo, number: pr.number });
     // A fenced take's skip is no answer to wait for: the next poll reads the take itself.

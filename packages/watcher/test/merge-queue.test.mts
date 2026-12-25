@@ -389,7 +389,7 @@ test('merge queue finding: a session on the branch holds the fix, not the remova
 
 // The watcher's record of its draft of #10 for the change request the stand-in gives, made at the head from.
 const ASKED = 'https://github.com/o/a/pull/10#pullrequestreview-1 w 2026-12-09T00:01:00Z';
-const record = (from: string, more = {}) => writeFileSync(DRAFTS, JSON.stringify({ 'o/a#10': { at: new Date(Date.now() - 600_000).toISOString(), head: from, asked: [ASKED], told: true, ...more } }));
+const record = (from: string, more = {}) => writeFileSync(DRAFTS, JSON.stringify({ 'o/a#10': { at: new Date(Date.now() - 600_000).toISOString(), head: from, asked: { [ASKED]: from }, told: true, ...more } }));
 const made = () => new Date(Date.now() - 600_000).toISOString();
 // The follow-up that got the change request.
 const ANSWERED = { ...comment(`CedarLoom follow-up 1 of 2 at ${OLD}: 1 trusted review text(s) asking for changes. A worker is on it. It got the trusted text up to 2026-12-09T00:01:00Z.`, '2026-12-09T00:02:00Z'), association: 'OWNER' };
@@ -412,7 +412,7 @@ test('objection: a change request makes a ready pull request a draft once, its f
 test('objection: an answer without a push leaves the draft, and a change request its author took back makes it ready', () => {
   record(HEADS[10]);
   const answered = poll([10], { asks: true, state: 'DRAFT', draft: made(), comments: [ANSWERED] });
-  assert.ok(answered.lines.includes('o/a#10: wait: a draft: the text that asked for changes was answered without a push; push, or mark it ready yourself'), answered.lines.join('\n'));
+  assert.ok(answered.lines.includes('o/a#10: wait: a draft: the text that asked for changes was answered without a push, or its worker did not finish; push, or mark it ready yourself'), answered.lines.join('\n'));
   assert.deepEqual(drafting(answered.gh), [], answered.lines.join('\n'));
   const back = poll([10], { state: 'DRAFT', draft: made() });
   assert.deepEqual(drafting(back.gh), [READY], back.lines.join('\n'));
@@ -420,7 +420,7 @@ test('objection: an answer without a push leaves the draft, and a change request
 
 test('objection: a draft a person made is left alone, also where the watcher made an earlier one, and one a person made ready stays ready', () => {
   const settledNow = { asks: true, state: 'DRAFT', comments: [ANSWERED] };
-  for (const [set, draft] of [[() => rmSync(DRAFTS, { force: true }), true], [() => record(OLD), new Date().toISOString()], [() => record(OLD, { ready: true }), made()]] as const) {
+  for (const [set, draft] of [[() => rmSync(DRAFTS, { force: true }), true], [() => record(OLD), new Date().toISOString()], [() => record(OLD, { ready: made() }), made()]] as const) {
     set();
     const { lines, gh, briefs } = poll([10], { ...settledNow, draft });
     assert.ok(lines.includes('o/a#10: skip: a draft'), lines.join('\n'));
@@ -445,10 +445,12 @@ test('objection: a review bot\'s change request makes a draft only where trusted
 
 test('objection: where the host makes no draft, the follow-up starts at once', () => {
   rmSync(DRAFTS, { force: true });
-  const { lines, gh } = poll([10], { asks: true, drafts: false });
+  const { lines, gh, memory } = poll([10], { asks: true, drafts: false });
   assert.ok(lines.some((l) => l.startsWith('o/a#10 draft: not made a draft, though a trusted text asks for changes: ')), lines.join('\n'));
   assert.ok(lines.includes('o/a#10: follow-up 1 started: 1 trusted review text(s) asking for changes'), lines.join('\n'));
   assert.deepEqual(gh.filter((c) => c.startsWith('pr comment') && c.includes('draft')), []);
+  const next = poll([10], { asks: true, drafts: false, labels: ['cl:session'], kept: memory });
+  assert.deepEqual([drafting(gh), drafting(next.gh)], [[DRAFT], []], next.lines.join('\n'));
 });
 
 test('objection: a lost connection during the call, or a comment that failed, is made up for on the next poll', () => {
@@ -464,7 +466,7 @@ test('objection: a lost connection during the call, or a comment that failed, is
 });
 
 test('objection: one that came while the pull request was the watcher\'s draft makes no new draft once a person marked it ready', () => {
-  record(OLD, { asked: [] });
+  record(OLD, { asked: {} });
   poll([10], { asks: true, state: 'DRAFT', draft: made(), labels: ['cl:session'] });
   const { gh, lines } = poll([10], { asks: true });
   assert.deepEqual(drafting(gh), [], lines.join('\n'));
@@ -479,9 +481,11 @@ test('objection: a change request whose author approved since makes no draft, an
   assert.deepEqual(drafting(back.gh), [READY], back.lines.join('\n'));
 });
 
-test('objection: a fix whose worker was stopped at its cap after a push leaves the draft', () => {
-  record(OLD);
-  const jobs = [{ job: 'fix-10', sessionProvider: session, repo: 'o/a', pr: 10, branch: 'feat/10-x', followUp: true, requested: true, head: OLD, started: '2026-12-09T00:02:00Z', handled: true, outOfTime: true }];
-  const { gh, lines } = poll([10], { asks: true, state: 'DRAFT', draft: made(), comments: [ANSWERED], jobs });
-  assert.deepEqual(drafting(gh), [], lines.join('\n'));
+test('objection: a push of a worker that did not finish leaves the draft, one of a worker that ended before it or that finished does not', () => {
+  const job = { job: 'fix-10', sessionProvider: session, repo: 'o/a', pr: 10, branch: 'feat/10-x', followUp: true, requested: true, head: OLD, started: '2026-12-09T00:02:00Z', handled: true };
+  for (const [ends, calls] of [[{ cut: new Date().toISOString() }, []], [{ cut: '2026-12-01T00:00:00Z' }, [READY]], [{ left: [HEADS[10]] }, [READY]]] as const) {
+    record(OLD);
+    const { gh, lines } = poll([10], { asks: true, state: 'DRAFT', draft: made(), comments: [ANSWERED], jobs: [{ ...job, ...ends }] });
+    assert.deepEqual(drafting(gh), calls, lines.join('\n'));
+  }
 });

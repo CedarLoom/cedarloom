@@ -358,7 +358,7 @@ export const azurePulls = (api: AzureApi, self: () => RepositoryProvider) => {
     reviewComments: (repo, n, cached) => threadPosts(repo, n, cached, true),
     // A general thread, on no file, holds the pull request's comments.
     pullRequestComments: (repo, n, cached) => threadPosts(repo, n, cached, false).map(({ author, association, body, at, url, editors, thread }) => ({ author, association, body, at, url, editors, thread })),
-    pullRequestDraftedAt: (repo, n) => systemPosts(repo, n, false).filter((p) => /\bpull request\b.*\bdraft\b/i.test(p.text)).map((p) => p.at).sort().at(-1) ?? null,
+    pullRequestDraftedAt: (repo, n) => systemPosts(repo, n, true).filter((p) => /\bpull request\b.*\bdraft\b/i.test(p.text)).map((p) => p.at).sort().at(-1) ?? null,
     // A pull request label keeps no history.
     pullRequestLabelEvents: () => [],
 

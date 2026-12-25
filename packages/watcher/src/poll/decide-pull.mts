@@ -138,16 +138,14 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     if (d.action !== 'skip' && inLoop && left.prHead === pr.headRefOid && !(Date.parse(ownerAnswered().unlabelled ?? '') > Date.parse(left.endedAt ?? ''))) d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} in its review loop at this head, left to its owner` };
     if (d.action !== 'skip' && left?.status === 'ended' && left.prHead === pr.headRefOid && (left.outcome === 'escalated' || (left.outcome === 'failed' && (left.verdicts.at(-1)?.verdict === 'fail' || holdsHuman(ownerCleared(left.verdicts.filter((v) => v.headSha === left.prHead), ownerAnswered().labelled, ownerAnswered().unlabelled))))) && answerAt(answersOf(repo), 'questions', 'critical') !== 'ask') d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} at this head, left open without asking` };
     // The watcher's own draft is ready again once its objections are settled, whatever comes next, a run that waits for its checks too: a
-    // workflow may run only then. One answered without a push stays, as nothing changed what was objected to, and one whose worker was
-    // stopped (cut) until the owner took needs-human off since.
+    // workflow may run only then.
     if (drafted && !running && !waits) {
-      const c = contextOf(), unlabelled = c.needsOwner.unlabelled;
+      const c = contextOf();
       if (!objections(c).length) {
-        const unfinished = cut !== null && !(Date.parse(unlabelled ?? '') > Date.parse(cut));
-        if (!unfinished && settled(drafted, pr.headRefOid, c.texts, unlabelled)) {
+        if (settled(drafted, pr.headRefOid, c.texts, c.needsOwner.unlabelled, cut)) {
           runHeld = false;
           d = { action: 'ready', reason: 'the text that asked for changes is settled' };
-        } else if (d.action === 'wait' || d.action === 'merge') d = { action: 'wait', reason: unfinished ? 'a draft: the worker on the text that asked for changes was stopped; mark it ready yourself' : 'a draft: the text that asked for changes was answered without a push; push, or mark it ready yourself' };
+        } else if (d.action === 'wait' || d.action === 'merge') d = { action: 'wait', reason: 'a draft: the text that asked for changes was answered without a push, or its worker did not finish; push, or mark it ready yourself' };
       }
     }
     // A take that landed while decide read GitHub holds the pull request from here: no push, comment, label or start.
