@@ -439,7 +439,7 @@ function documents(command: string): string {
     if (end === undefined) continue;
     read++;
     do i++; while (i < lines.length && (tabs ? lines[i]!.replace(/^\t+/, '') : lines[i]) !== end);
-    texts.push(...lines.slice(from, i));
+    texts.push(lines.slice(from, i).join('\n'));
   }
   return read === command.match(/(?<!<)<<(?!<)/g)?.length ? texts.join('\n') : command;
 }
