@@ -112,9 +112,9 @@ export const pullView = (exec: Exec, ref: string): Promise<Opened<PullView & { f
 export const startQueue = (exec: Exec): Promise<Opened<StartQueue & { findings: Finding[] }>> =>
   partial(exec, ['queue', '--json'], StartQueue);
 
-/** The watcher's task records with their scores and phase shares, from `cedarloom tasks --json`, which reads only local files. */
+/** The watcher's task records with their scores and phase shares, from `cedarloom tasks --json --local`, which reads only local files. */
 export const taskList = async (exec: Exec): Promise<Opened<TaskList>> => {
-  const read = await whole(exec, 'cedarloom', ['tasks', '--json'], TaskRecords);
+  const read = await whole(exec, 'cedarloom', ['tasks', '--json', '--local'], TaskRecords);
   return read.ok ? { ok: true, value: { tasks: read.value } } : read;
 };
 
@@ -137,11 +137,11 @@ export const attentionMark = (
 ): Promise<Opened<AttentionMarks>> => whole(exec, 'cedarloom', ['attention', action, ...ids, '--json'], AttentionMarks);
 
 /**
- * Whether the watcher runs, since when, and its runs of the last 7 days, from `cedarloom status --json`; a warning when
+ * Whether the watcher runs, since when, and its runs of the last 7 days, from `cedarloom status --json --local`; a warning when
  * it could not read a part.
  */
 export const watcherRuns = (exec: Exec): Promise<Opened<WatcherRuns & { findings: Finding[] }>> =>
-  partial(exec, ['status', '--json'], WatcherRuns);
+  partial(exec, ['status', '--json', '--local'], WatcherRuns);
 
 // The largest position cedarloom queue move takes; it moves an entry past the end to the end.
 const BOTTOM = '999999';

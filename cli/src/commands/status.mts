@@ -1,5 +1,5 @@
 // cedarloom status: whether the watcher runs, its counts and what it uses.
-import { scan } from '../arguments.mts';
+import { scan, Usage } from '../arguments.mts';
 import { attentionMarks } from '../attention-marks.mts';
 import { command } from '../command.mts';
 import { settingChecks } from '../doctor/guard.mts';
@@ -8,7 +8,7 @@ import { installOf, PLUGIN, PLUGIN_AGENTS, pluginAgent, VERSION, watcher } from 
 import { type Limits, type MemoryUse, resourceMachineLine, type Resources, roomLine, sandboxNote, size, totalLine } from '../resource-lines.mts';
 import { startOrder, startOrderWritten } from '../starts.mts';
 import { type Counts, liveCounts, storedCounts, storedLine, type Watched } from '../status-counts.mts';
-import { gib, isObject, printable, warn } from '../values.mts';
+import { type Doc, gib, isObject, printable, warn } from '../values.mts';
 import { endedByUpdate } from '../watcher-state.mts';
 
 const shown = (value: unknown) => (value === null || value === undefined ? 'never' : String(value));
@@ -40,19 +40,21 @@ function attentionCounts(): { seen: number; resolved: number } | null {
   } catch (e) { warn(`attention: ${(e as Error).message}`); return null; }
 }
 
-async function status(json: boolean, refresh: boolean) {
+type Full = { resources: Resources | null; memory: MemoryUse | null; runningWorkers: number | null };
+// local: no program lists processes or containers and no step is read, so what needs them is null.
+async function status({ json, refresh, local }: { json: boolean; refresh: boolean; local: boolean }) {
   // One process for all of it; a part it could not read is null, with its warning printed.
-  const { resources: r, memory, runningWorkers, ...s } = watcher<Watched & { resources: Resources | null; memory: MemoryUse | null }>('status', '--full');
+  const { resources: r = null, memory = null, runningWorkers = null, ...s } = watcher<Doc & Partial<Full>>('status', ...(local ? [] : ['--full']));
   const watched: Watched = { ...s, runningWorkers };
   if (json) {
     let counts: Counts | null = null;
-    try { counts = (refresh ? null : storedCounts(watched)) ?? await liveCounts(false, watched); } catch (e) { warn(`counts: ${(e as Error).message}`); }
+    try { counts = (refresh ? null : storedCounts(watched)) ?? (local ? null : await liveCounts(false, watched)); } catch (e) { warn(`counts: ${(e as Error).message}`); }
     let waiting: number | null = null;
     try { waiting = startOrderWritten() ? startOrder().filter((row) => row.held !== null).length : null; } catch (e) { warn(`waiting: ${(e as Error).message}`); }
     const agent = pluginAgent();
     return console.log(JSON.stringify({ counts, waiting, ...s, attention: attentionCounts(), resources: r, memory, version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
   }
-  try { if (refresh || !storedLine(watched)) await liveCounts(true, watched); } catch (e) { warn(`count line: ${(e as Error).message}`); }
+  try { if (refresh || (!storedLine(watched) && !local)) await liveCounts(true, watched); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${String(s['pid'])}` : 'watcher: not running');
   if (endedByUpdate(s)) console.log('an update ended the watcher and did not start it again: cedarloom start');
   // Absent before a first start; null after a SIGKILL or a power loss.
@@ -81,10 +83,14 @@ async function status(json: boolean, refresh: boolean) {
 }
 
 export default command({
-  help: { order: 20, text: `  stop | status [--json] [--refresh]
+  help: { order: 20, text: `  stop | status [--json] [--refresh | --local]
                                    stop or check the watcher (stop also stops its workers); status also counts running jobs, owner steps and your attention marks and names the next start,
-                                   with a stopped watcher as last counted, unless --refresh counts again;
+                                   with a stopped watcher as last counted, unless --refresh counts again; --local leaves out what CedarLoom uses and counts nothing;
                                    --json adds when the watcher and its supervisor started and its runs of the last 7 days` },
-  parse(args) { const given = scan(args, { json: {}, refresh: {} }, 'status [--json] [--refresh]'); return { name: 'status', json: given.has('json'), refresh: given.has('refresh') }; },
-  run: (c) => status(c.json, c.refresh),
+  parse(args) {
+    const usage = 'status [--json] [--refresh | --local]', given = scan(args, { json: {}, refresh: {}, local: {} }, usage);
+    if (given.has('refresh') && given.has('local')) throw new Usage(usage);
+    return { name: 'status', json: given.has('json'), refresh: given.has('refresh'), local: given.has('local') };
+  },
+  run: status,
 });

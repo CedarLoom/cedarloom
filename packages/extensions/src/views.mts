@@ -32,6 +32,12 @@ const keptFile = (env: NodeJS.ProcessEnv, id: string, view: string) => join(kept
 const own = (o: unknown, key: string): unknown => (isObject(o) && Object.hasOwn(o, key) ? o[key] : undefined);
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+// Whether name is an action of extension id's manifest.
+export function hasAction(env: NodeJS.ProcessEnv, id: string, name: string): boolean {
+  const actions = own(own(own(recordsIn(env), id), 'manifest'), 'actions');
+  return Array.isArray(actions) && actions.some((a) => own(a, 'name') === name);
+}
+
 // The views of extension id's manifest whose names can name a file.
 function viewsOf(env: NodeJS.ProcessEnv, id: string): View[] {
   const views = own(own(own(recordsIn(env), id), 'manifest'), 'views');
@@ -117,12 +123,14 @@ export async function refreshViews(env: NodeJS.ProcessEnv, now: number, log: (li
 }
 
 // What view `view` of extension id shows: the output its last refresh kept, while younger than twice its interval and of the
-// current approval, else its command's output now, which a view with `refresh` keeps; a failed keep goes to warn.
+// current approval, else its command's output now, which a view with `refresh` keeps; a failed keep goes to warn. A view without
+// `refresh` keeps nothing, so it takes no lock and the views of a page run beside each other.
 export async function viewData(env: NodeJS.ProcessEnv, id: string, view: string, now: number, warn: (line: string) => void): Promise<unknown> {
   const declared = viewsOf(env, id).find((v) => v.name === view);
   if (declared === undefined) throw new Error(`${escaped(id)} has no view ${escaped(view)}`);
+  if (declared.refresh === undefined) return runExtensionCommand(storeOf(env), id, declared.command, { env });
   const approval = approvalOf(id, env);
-  if (declared.refresh !== undefined && approval !== null) {
+  if (approval !== null) {
     const kept = readKept(keptFile(env, id, view));
     if (kept !== null && 'data' in kept && kept.approval === approval && fresh(kept, now, 2 * declared.refresh * MINUTE)) return kept.data;
   }
@@ -134,5 +142,6 @@ export async function viewData(env: NodeJS.ProcessEnv, id: string, view: string,
 // Whether outputs of extension id's views are kept.
 export const hasKeptViews = (env: NodeJS.ProcessEnv, id: string) => existsSync(keptFolder(env, id));
 
-// Deletes the outputs kept of extension id's views, as removing the extension does.
+// Deletes the outputs kept of extension id's views, as removing the extension does, and a run of its action, which may change what they show.
+// shortcut: a refresh under way as an action ends may keep what it read before it, until the next one; take the store lock once that misleads.
 export const forgetViews = (env: NodeJS.ProcessEnv, id: string) => rmSync(keptFolder(env, id), { recursive: true, force: true });

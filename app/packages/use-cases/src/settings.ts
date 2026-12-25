@@ -40,7 +40,7 @@ export const configCompare = (exec: Exec): Promise<Opened<ConfigCompare>> =>
 
 /** Each model role, from `cedarloom config show --json`. */
 export const agentSetup = async (exec: Exec): Promise<Opened<AgentSetup>> => {
-  const read = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigShow);
+  const read = await whole(exec, 'cedarloom', ['config', 'show', '--json', '--local'], ConfigShow);
   return read.ok ? { ok: true, value: agentSetupOf(read.value) } : read;
 };
 
@@ -49,9 +49,11 @@ export const agentSetup = async (exec: Exec): Promise<Opened<AgentSetup>> => {
  * config and the repository whose folder `exec` runs in, from `cedarloom config show --json` and `cedarloom config schema --json`.
  */
 export const featureStates = async (exec: Exec): Promise<Opened<FeatureStates>> => {
-  const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigFeatures);
+  const [shown, schema] = await Promise.all([
+    whole(exec, 'cedarloom', ['config', 'show', '--json', '--local'], ConfigFeatures),
+    whole(exec, 'cedarloom', ['config', 'schema', '--json'], SchemaNode),
+  ]);
   if (!shown.ok) return shown;
-  const schema = await whole(exec, 'cedarloom', ['config', 'schema', '--json'], SchemaNode);
   if (!schema.ok) return schema;
   const features = Object.entries(shown.value.features).map(([name, state]) => [
     name,
@@ -144,7 +146,7 @@ export const scopeSettings = async (
   exec: Exec,
   config: ConfigRead,
 ): Promise<Opened<{ shown: z.infer<typeof ConfigFiles>; scopes: Record<ConfigScope, SettingValues> }>> => {
-  const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigFiles);
+  const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json', '--local'], ConfigFiles);
   if (!shown.ok) return shown;
   const { files, repo } = shown.value;
   const user = await settingsAt(config, files.user, true);
@@ -264,7 +266,7 @@ export const settingOverrides = async (
   config: ConfigRead,
   { repos, roots }: { repos: readonly string[]; roots: readonly ChangeRoot[] },
 ): Promise<Opened<SettingOverrides>> => {
-  const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigFiles);
+  const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json', '--local'], ConfigFiles);
   if (!shown.ok) return shown;
   const user = await settingsAt(config, shown.value.files.user, true);
   if (!user.ok) return user;
@@ -282,4 +284,4 @@ export const settingOverrides = async (
 
 /** Home's thresholds as `cedarloom config show --json` prints them under `app`. */
 export const attentionThresholds = (exec: Exec): Promise<Opened<AttentionThresholds>> =>
-  whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigThresholds);
+  whole(exec, 'cedarloom', ['config', 'show', '--json', '--local'], ConfigThresholds);

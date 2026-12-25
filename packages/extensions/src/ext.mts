@@ -28,7 +28,7 @@ import { fetchAndValidate } from './fetch.mts';
 import { escapeLines, runExtensionCommand, safeJson } from './run.mts';
 import { CliError, dropGrants, type ExtensionRecord, fail, folderOf, isApproved, LOCK_WAIT_MS, nextFolder, orFail, outsideOnly, own, readMap, readRecords, recordOf, storeDir, storeWith, swapFolder, usage, writeMap, writeRecords } from './store.mts';
 import { storeLock, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
-import { forgetViews, hasKeptViews, viewData } from './views.mts';
+import { forgetViews, hasAction, hasKeptViews, viewData } from './views.mts';
 const USAGE = 'usage: cedarloom ext add <git url> [--id <id>] [--commit <sha>] [--json] | list [--json] | approve <id> [--commit <sha>] [--confirm <id> | --dry-run] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
 const VIEW_USAGE = 'ext view <id> <view> [--json]';
 
@@ -461,6 +461,7 @@ async function runExtension(args: string[], rt: Runtime): Promise<void> {
     fail(escapeLines(msg));
   } finally {
     replies?.close();
+    if (point === undefined && hasAction(rt.env, id, command)) forgetViews(rt.env, id);
   }
   if (!lines) rt.stdout(`${safeJson(result, 2)}\n`);
 }

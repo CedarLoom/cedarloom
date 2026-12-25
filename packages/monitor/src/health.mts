@@ -16,7 +16,7 @@ import { stateFolder } from '@cedarloom/shared/state';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { parsed, readLog } from '@cedarloom/shared/log';
 import { releaseOf, type Pr } from '@cedarloom/watcher/watch';
-import { type Machine, readHost, readMachine } from '@cedarloom/watcher/capacity';
+import { keepCpu, type Machine, readHost, readMachine } from '@cedarloom/watcher/capacity';
 import { readResources } from '@cedarloom/watcher/resources';
 import { rounds } from '@cedarloom/shared/task-filters';
 import { fold, hoursToMerge, read, tokensKnown } from '@cedarloom/watcher/tasks';
@@ -191,6 +191,10 @@ export function health(src: Sources = defaults()): Health {
   });
 
   guard('resources', ['cpu-busy', 'free-memory', 'leftover-containers', 'orphan-processes'], () => {
+    // The CPU use window spans the two slow listings, so the machine's reading after them need not wait for one.
+    keepCpu();
+    const containers = src.containers();
+    const orphans = src.orphans();
     const m = src.machine();
     const host = readHost(folder);
     const busy = m?.cpu == null ? null : round(m.cpu * 100);
@@ -203,8 +207,6 @@ export function health(src: Sources = defaults()): Health {
     const hard = (x: Machine) => (x.cpu == null ? x.load >= (host?.hardLoadPerCore ?? 2) * x.cores : x.cpu * 100 > hardPct);
     const lasting = m && before ? hard(m) && hard(before) : false;
     const free = m ? round(m.available / 2 ** 20) : null;
-    const containers = src.containers();
-    const orphans = src.orphans();
     return [
       one('cpu-busy', 'resources', (busy ?? load) === null ? 'unknown' : lasting ? 'fail' : 'ok', busy ?? load, busy === null && load !== null ? `${(host?.hardLoadPerCore ?? 2) * 100}% load` : `${hardPct}% busy`, 'cedarloom resources'),
       one('free-memory', 'resources', free === null ? 'unknown' : free < LIMITS.freeMiB[1] ? 'fail' : free < LIMITS.freeMiB[0] ? 'warn' : 'ok', free, `${LIMITS.freeMiB[0]} MiB`, 'cedarloom resources'),
