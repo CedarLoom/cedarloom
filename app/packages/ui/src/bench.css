@@ -261,3 +261,9 @@ a.bench-cell:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Today's setup is fixed, and still what the others are read against. */
+.bench-setup :is(input, select):disabled {
+  opacity: 1;
+  color: var(--cl-ink-2);
+}

@@ -61,6 +61,9 @@ const startAnswers = () => {
   } satisfies Answers;
 };
 
+const RUN_FACTS = ['Start', 'End', 'Duration', 'Cost (estimate)', 'Tasks', 'Tries'];
+const NAMED = ['Best', 'Cheapest that is as good', 'Fastest that is as good'];
+
 test('the bench view lists every run, and one opens its page: what to use, how clear each measure is, and its place in the chart', async ({
   page,
 }) => {
@@ -79,7 +82,7 @@ test('the bench view lists every run, and one opens its page: what to use, how c
   await rows.first().getByRole('link').click();
   await expect(page).toHaveURL(new RegExp(`${RUN}$`));
   await expect(panel.getByRole('region', { name: 'Recommendation' })).toContainText('Use claude sonnet (medium)');
-  await expect(panel.getByRole('term')).toHaveText(['Start', 'End', 'Duration', 'Cost (estimate)', 'Tasks', 'Tries']);
+  await expect(panel.getByRole('term')).toHaveText([...RUN_FACTS, ...NAMED]);
   const table = panel.getByRole('table').first();
   const headings = table.getByRole('columnheader');
   await expect(headings.nth(1)).toContainText('Today');
@@ -306,7 +309,7 @@ test('Add to bench picks a suite and scope, shows why the task is a candidate, a
     const { pathname, search } = new URL(request.url());
     if (pathname === '/api/bench/candidate') asked.push(new URLSearchParams(search).toString());
   });
-  await panel.getByRole('button', { name: 'acme/site#7' }).click();
+  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).click();
   await panel.getByRole('button', { name: 'Add to bench' }).click();
   const suite = panel.getByLabel('Suite', { exact: true });
   await expect(suite.locator('option')).toHaveText(['default', 'smoke', 'ui', 'New suite']);
@@ -493,7 +496,7 @@ test('Add to bench takes a new suite once its name is valid', async ({ page }) =
   page.on('request', (request) => {
     if (request.method() === 'POST') sent = request.postDataJSON();
   });
-  await panel.getByRole('button', { name: 'acme/site#7' }).click();
+  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).click();
   await panel.getByRole('button', { name: 'Add to bench' }).click();
   await panel.getByLabel('Suite', { exact: true }).selectOption({ label: 'New suite' });
   const add = panel.getByRole('button', { name: 'Add', exact: true });
@@ -526,7 +529,7 @@ test('Score action shows the estimated tokens and starts nothing until confirmed
       estimated.push(new URLSearchParams(search).toString());
     if (request.method() === 'POST' && pathname === '/api/score') posted.push(request.postDataJSON());
   });
-  await panel.getByRole('button', { name: 'acme/site#7' }).click();
+  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).click();
   const score = panel.getByRole('button', { name: 'Score', exact: true });
   await score.click();
   await expect(
@@ -562,7 +565,7 @@ test('Score action disables confirmation when no job is due for scoring', async 
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/score')
       posted.push(request.postDataJSON());
   });
-  await panel.getByRole('button', { name: 'acme/site#7' }).click();
+  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).click();
   await panel.getByRole('button', { name: 'Score', exact: true }).click();
   await expect(panel.getByText('Nothing to grade for acme/site#7: no due job needs scoring.')).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Run score', exact: true })).toBeDisabled();

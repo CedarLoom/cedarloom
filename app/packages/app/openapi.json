@@ -6332,7 +6332,8 @@
                     "model": { "type": "string" },
                     "effort": { "type": "string" }
                   },
-                  "required": ["agent", "model"]
+                  "required": ["agent", "model"],
+                  "additionalProperties": false
                 },
                 "flow": { "type": "string" },
                 "tokenCap": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },

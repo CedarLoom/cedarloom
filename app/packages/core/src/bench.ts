@@ -47,7 +47,10 @@ export const BenchRunPicks = z.strictObject({
   repo: RepoName,
   suite: BenchSuiteName,
   tasks: z.array(Pick).min(1).max(100),
-  configs: z.array(z.strictObject(Setup)).min(1).max(20),
+  configs: z
+    .array(z.strictObject({ ...Setup, review: z.strictObject(Model).optional() }))
+    .min(1)
+    .max(20),
   k: z.int().min(1).max(99),
 });
 export type BenchRunPicks = z.infer<typeof BenchRunPicks>;
