@@ -8,10 +8,17 @@ import type { Machine } from './route-context.ts';
 // How long until a client asks again for a stream without the watcher's changes: its folder is missing or its watch failed.
 const RETRY_MS = 60_000;
 
-const STREAM = z.string().meta({
-  description:
-    'Server-sent events: `run.changed` with `{"runId"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `store.changed` with `{}` when a poll stored its data, `settings.changed` with `{}` when a config file or host.json changed, `answers.changed` with `{}` when this app read a kept answer anew.',
-});
+// One event of the stream, as OpenAPI describes a stream before 3.2.
+const STREAM = z
+  .object({
+    event: z.enum(['run.changed', 'proposals.changed', 'store.changed', 'settings.changed', 'answers.changed']),
+    data: z.string().meta({ contentMediaType: 'application/json' }),
+  })
+  .meta({
+    description:
+      'Server-sent events: `run.changed` with `{"runId"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `store.changed` with `{}` when a poll stored its data, `settings.changed` with `{}` when a config file or host.json changed, `answers.changed` with `{}` when this app read a kept answer anew.',
+  });
+const eventFrame = ({ event, data }: z.infer<typeof STREAM>): string => `event: ${event}\ndata: ${data}\n\n`;
 
 // The top of each watched repository's clone, whose cedarloom.json sets its settings.
 const clonesOf = async (exec: Machine['exec']): Promise<string[]> => {
@@ -33,7 +40,7 @@ export const eventRoutes = (
   app.get('/api/events', { schema }, (_req, reply) => {
     const stream = new PassThrough();
     const send = ({ type, ...data }: WatcherEvent | { type: 'answers.changed' }): void =>
-      void stream.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
+      void stream.write(eventFrame({ event: type, data: JSON.stringify(data) }));
     const renewed = (): void => send({ type: 'answers.changed' });
     let retry: NodeJS.Timeout | undefined;
     const endLater = (): void => {
