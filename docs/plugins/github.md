@@ -183,6 +183,7 @@ node plugins/cedarloom/skills/workflow/scripts/text.mts ready <file> [--red-firs
   - a missing or unknown field, a list outside its item range, a value over its word limit;
   - AI attribution, an em dash, an emoji or emoticon;
   - a `#number` without `owner/repo` before it;
+  - in a pull request, a closing word (`close`, `fix` or `resolve` in any form) before an issue reference, as in "does not fix owner/repo#9": GitHub closes that issue on the merge. A line of closing references alone passes, as a list item too, and so do code and the template's own lines; the `pr` kind takes them in `closes` only;
   - a sentence of at least 6 content words said again word for word (case, spacing and closing punctuation aside).
 - The lint warns, on a `warning:` line that changes no exit code, about two sentences of at least 6 content words that share 80% of them: the same fact twice, or two opposite facts ("grants", "denies").
 - Word counts skip code blocks; a code span or a URL counts as one word.
