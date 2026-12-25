@@ -2,7 +2,7 @@
 language: en-US
 reviews:
   profile: chill
-  # In the walkthrough comment: an edit of the description can leave a green pull request blocked (docs/development.md).
+  # In the walkthrough comment, as the text of a pull request is its author's.
   high_level_summary_in_walkthrough: true
   poem: false
   sequence_diagrams: false
