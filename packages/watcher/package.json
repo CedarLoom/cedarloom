@@ -12,6 +12,7 @@
     "./capacity": "./src/capacity.mts",
     "./cleanup": "./src/cleanup.mts",
     "./common": "./src/common.mts",
+    "./conflicts": "./src/merge/conflicts.mts",
     "./day-readings": "./src/day-readings.mts",
     "./flow-runner": "./src/flow-runner.mts",
     "./footprint": "./src/footprint.mts",
