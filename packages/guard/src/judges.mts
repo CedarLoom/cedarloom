@@ -41,6 +41,8 @@ export async function loadForges(calls: string[][]) {
     const [first = '', ...args] = words.map((w) => w.replaceAll(SPLIT, ''));
     const own = FORGE_OF[program(first)];
     if (own) await load([own]);
+    // A backlog plan's texts may hold GitLab's quick actions.
+    if (program(first) === 'cedarloom' && args[0] === 'backlog') await load(['gitlab']);
     await load(forgesOf(program(first), args));
   }
 }

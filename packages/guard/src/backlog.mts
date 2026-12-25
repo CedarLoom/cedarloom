@@ -3,12 +3,12 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { resolveConfig } from '@cedarloom/config/resolve';
-import { optionValues, ownerLabel, readyLabel, riskLabelIn, risksNamed } from '@cedarloom/config/guard-calls';
+import { optionValues, ownerLabel, quickCategory, readyLabel, riskLabelIn, risksNamed } from '@cedarloom/config/guard-calls';
 import { CLI_FILES, CLI_PACKAGE, fill, held, heldEdit, program, RUNNERS, shown, SPLIT } from '@cedarloom/config/guard-names';
 import { sessionFolder } from './git-push.mts';
 import { issueRef, type ReadyRef, UNREAD_REF } from './ready.mts';
 
-type Action = { issue?: unknown; approved?: unknown; kind?: unknown; reason?: unknown; body?: unknown; add?: string[]; remove?: string[] };
+type Action = { issue?: unknown; approved?: unknown; kind?: unknown; reason?: unknown; body?: unknown; note?: unknown; add?: string[]; remove?: string[] };
 
 // Whether the shell may give other words for word than the guard reads: an unquoted fill, "$@", a glob or a brace expansion.
 const spreads = (word: string) => word.includes(SPLIT) || /[*?[{]|\$@/.test(word);
@@ -74,6 +74,14 @@ export function backlogCategory(args: string[], allow: boolean) {
   // Another tracker's plan edits stay refused, as its own calls do.
   for (const a of actions.filter((a) => a.kind === 'edit' && a.body !== undefined)) {
     if ((resolveConfig({ project: null, repo: String(repo) }).providers.issues !== 'github' || heldEdit({ refs: [issueRef(`${String(repo)}#${String(a.issue)}`)], exact: [String(a.body)] })) && !allow && held('github-body')) return 'github-body';
+  }
+  // GitLab runs the quick actions of each text the plan posts.
+  const texts = actions.flatMap((a) => [a.body, a.note]).filter((t) => t !== undefined);
+  if (texts.length && resolveConfig({ project: null, repo: String(repo) }).providers.issues === 'gitlab') {
+    for (const text of texts) {
+      const quick = quickCategory(String(text), allow);
+      if (quick) return quick;
+    }
   }
   return readyLabel(added) && held('cedarloom-ready') ? 'cedarloom-ready' : null;
 }

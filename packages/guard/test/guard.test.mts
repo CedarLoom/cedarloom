@@ -608,6 +608,24 @@ function removalGuard(issues: Record<string, { labels?: string[]; body?: string;
   run.choices = () => { try { return readFileSync(join(state, 'cedarloom', 'watcher', 'choices.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   return run;
 }
+
+test('guard: a backlog plan is refused on GitLab for a quick action in a text it posts', async () => {
+  const plan = (action: object) => {
+    const file = join(mkdtempSync(join(tmpdir(), 'guard-plan-')), 'plan.json');
+    writeFileSync(file, JSON.stringify({ id: 'p', repo: 'o/r', actions: [{ id: 'a', issue: 5, approved: true, ...action }] }));
+    return `cedarloom backlog apply --plan ${file} --apply`;
+  };
+  const gitlab = removalGuard({}, { providers: { issues: 'gitlab' } });
+  assert.match(await gitlab(plan({ kind: 'comment', body: 'Done.\n/merge' })) ?? '', /\[gitlab-merge\]/);
+  assert.match(await gitlab(plan({ kind: 'close', reason: 'completed', note: 'Done.\n/label ~"cl:removal-ok"' })) ?? '', /\[gitlab-owner-label\]/);
+  assert.equal(await gitlab(plan({ kind: 'comment', body: 'Done.' })), null);
+  // With removals passed a body edit is let through, but not its merge.
+  const removals = removalGuard({}, { providers: { issues: 'gitlab' }, autonomy: { actions: { removals: 'allow' } } });
+  assert.equal(await removals(plan({ kind: 'edit', body: 'New' })), null);
+  assert.match(await removals(plan({ kind: 'edit', body: 'New\n/merge' })) ?? '', /\[gitlab-merge\]/);
+  // Another host runs none.
+  assert.equal(await removalGuard()(plan({ kind: 'comment', body: 'Done.\n/merge' })), null);
+});
 const REMOVED = /refused a removal of an issue without the owner's consent/;
 const done = (...items: string[]) => `**Goal:** x\n\n**Done when:**\n${items.map((i) => `- ${i}`).join('\n')}\n\n**Size:** S\n`;
 
