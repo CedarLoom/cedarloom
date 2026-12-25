@@ -1391,6 +1391,33 @@ test('guard: a release, a run and a config edit pass only where every layer answ
   assert.equal(await watched('gh workflow run docs.yml --ref main'), null);
 });
 
+test('guard: a config key, scope or command another command fills in counts as a setting of the guard, also where config edits pass', async () => {
+  for (const machine of [{ actions: { configEdits: 'allow' } }, { guard: { rules: { 'cedarloom-config-edit': { enabled: false } } } }]) {
+    const ask = removalGuard({}, machine);
+    for (const command of [
+      'cat keys | xargs -I{} cedarloom config set {} false',
+      'cat keys | xargs cedarloom config set',
+      'cat keys | xargs -I% cedarloom config set features.%uard false',
+      "cat keys | xargs -I% sh -c 'cedarloom config set % false && ls'",
+      "cat keys | xargs -I% sh -c 'cedarloom con% set features.guard false'",
+      'cat keys | xargs cedarloom config set --scope',
+      'cat keys | xargs npx cedarloom config',
+      'cat keys | xargs cedarloom',
+      'cat keys | xargs npx -q cedarloom',
+      'find . -exec cedarloom config set {} false ;',
+    ]) assert.match(await ask(command) ?? '', / \[guard-settings\]$/, command);
+    for (const command of [
+      'echo standard | xargs cedarloom config set models.light',
+      'cat issues | xargs -I{} cedarloom issue view {}',
+      "pnpm exec grep -rn cedarloom 'config$' docs",
+      'git ls-files | xargs pnpm exec grep -n cedarloom',
+      '"$PNPM" config set "$KEY" "$VALUE"',
+    ]) assert.equal(await ask(command), null, command);
+  }
+  // A command that writes no key of the guard's own keeps its rule.
+  assert.match(await guard('cat names | xargs cedarloom triggers disable') ?? '', / \[cedarloom-owner-settings\]$/);
+});
+
 test('guard: a tag push or a tag ref write is a release, and actions.release scopes tags by allow and block lists', async () => {
   const withTags = (guard: ReturnType<typeof removalGuard>, ...tags: string[]) => {
     const git = (...args: string[]) => execFileSync('git', ['-C', guard.folder, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false', ...args]);

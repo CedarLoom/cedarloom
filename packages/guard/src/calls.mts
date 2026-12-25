@@ -1,6 +1,6 @@
 // The calls a shell command makes, each as the words the judges read: behind wrappers, in sh -c, eval, substitutions, git aliases and
 // package runners.
-import { CLI_FILES, CLI_PACKAGE, OVER, program, RUNNERS, SCRIPT_EXTENSIONS, shown, SPLIT } from '@cedarloom/config/guard-names';
+import { CLI_FILES, CLI_PACKAGE, FILLED, OVER, program, RUNNERS, SCRIPT_EXTENSIONS, shown, SPLIT } from '@cedarloom/config/guard-names';
 import { commands, forgetRedirects, GIT_VALUES, READINGS, redirects, SHELLS, type Sub, written } from './commands.mts';
 import { shellTexts } from './shell-text.mts';
 import { filled, IN_FOLDER, option, RUN_FILL, unwrap, type Valued } from './unwrap.mts';
@@ -75,6 +75,10 @@ function guarded(words: string[], depth: number): string[][] {
   if (within.length && /^(?:cd|pushd)$/.test(program(rest[0] ?? ''))) within.push((rest.slice(1) as string[]).find((w) => !w.startsWith('-')) ?? '~');
   return [...folders.map(inFolder), ...inside(folders, () => ran(rest, depth))];
 }
+// The words of a cedarloom call, its command (words[at]) with the mark FILLED where a wrapper fills it in too, as where an expansion does.
+const filledCommand = (words: string[], at: number) => words.map((w, k) => (k === at && filled(w) ? w + FILLED : w));
+// An option of a runner, or a word by which it runs a command; behind --filter (-F) and node's --check and --test stands a package or a file instead.
+const RUNS = /^(?:-(?!F$|-(?:filter|check|test)$).*|exec|x|dlx|run|tsx)$/s;
 // The words of a call a judge reads (JUDGES) after its keywords, wrappers and assignments, the text of sh -c, env -S, eval or
 // npx/npm -c/--call read again; [] for any other program. A RUNNERS call reads every word that names cedarloom (CLI_FILES or
 // @cedarloom/cli) or ext.mts (EXT_FILES) as a candidate cedarloom call, skipping runner options (including npm/npx options placed
@@ -123,7 +127,7 @@ function ran(rest: string[] | string, depth: number): string[][] {
   }
   if (SHELLS.has(name)) return shellCalls(rest, depth, true);
   if (/^git-credential(-|$)/.test(name)) return [['git', name.slice(4), ...rest.slice(1)]];
-  if (CLI_FILES.has(name)) return [['cedarloom', ...rest.slice(1)]];
+  if (CLI_FILES.has(name)) return [['cedarloom', ...filledCommand(rest, 1).slice(1)]];
   if (EXT_FILES.has(name)) return [['cedarloom', 'ext', ...rest.slice(1)]];
   if (RUNNERS.has(name)) {
     const out: string[][] = [];
@@ -184,8 +188,10 @@ function ran(rest: string[] | string, depth: number): string[][] {
       if (CLI_FILES.has(program(w)) || isPkg) {
         let next = k + 1;
         while (rest[next]?.startsWith('-') || CLI_FILES.has(program(rest[next] ?? ''))) next += 1;
-        pushWithNpmVariants(['cedarloom'], rest.slice(next), npmEnd - next);
-        if (npmLike && k < npmEnd && next > k + 1) pushWithNpmVariants(['cedarloom'], rest.slice(k + 1), npmEnd - (k + 1));
+        // Behind another program (npx eslint cedarloom.mts) the word is an argument of that one, and what follows it no command.
+        const call = rest.slice(1, k).every((p) => RUNS.test(p) || CLI_PACKAGE.test(p)) ? filledCommand(rest, next) : rest;
+        pushWithNpmVariants(['cedarloom'], call.slice(next), npmEnd - next);
+        if (npmLike && k < npmEnd && next > k + 1) pushWithNpmVariants(['cedarloom'], call.slice(k + 1), npmEnd - (k + 1));
       }
       if (EXT_FILES.has(program(w))) {
         let next = k + 1;
