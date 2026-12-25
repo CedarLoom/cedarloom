@@ -39,7 +39,7 @@ labels to create in tally-org/tally:
   cl:from-maintain	A maintain run's plan: nothing changed. The owner accepts its items or closes it.
   cl:plan-accepted	The owner accepts the plan: its accepted items are filed as issues.
   cl:needs-human	Waits for the owner
-nothing applied: no terminal to ask; run it again with --yes to apply this plan
+nothing applied: no terminal to ask; to apply this plan, the user runs in their own terminal: cedarloom setup '/work/tally'
 warnings:
   Your gh login is an admin of tally-org/tally: a session under it can change settings, rulesets and protected refs that the guard does not recognize. Give agents a login with write access.
   On a machine other people use too, run agents in a sandbox or under a separate OS user.
