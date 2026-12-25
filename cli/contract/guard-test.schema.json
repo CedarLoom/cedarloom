@@ -148,6 +148,72 @@
               "changed",
               "locked"
             ]
+          },
+          "examples": {
+            "type": "object",
+            "properties": {
+              "refused": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "text"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "passes": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "text"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "when": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "refused",
+              "passes",
+              "when"
+            ]
           }
         },
         "required": [
@@ -162,7 +228,8 @@
           "logs",
           "lifts",
           "layer",
-          "state"
+          "state",
+          "examples"
         ]
       }
     }

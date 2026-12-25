@@ -1,6 +1,6 @@
 // How an issue's text is read (docs/decisions/0007-specs-checked-once-when-written.md): its goal, size, done items and start
 // conditions, and the ready check, without I/O. The workflow's text.mts, the watcher, the bench and the trackers read an issue here.
-import { SIZES } from './ranks.mts';
+import { RISKS, type Risk, SIZES } from './ranks.mts';
 import { brief, prose, shown, uncommented, words } from './prose.mts';
 
 // The most words of a ready spec.
@@ -125,6 +125,16 @@ export const goal = (body: string) => {
   return /^[*_ \t]*Goal[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(code)?.[1] ?? formFields(code, 'Goal').find((lines) => lines.length)?.[0] ?? null;
 };
 
+// The value of an issue body's Risk line (`**Risk:** high (shared module)`) outside code, else the first line of its Risk form field, with
+// the level it starts with, null for none; null without one.
+export const risk = (body: string): { level: Risk | null; raw: string } | null => {
+  const code = outsideCode(body);
+  const raw = /^[*_ \t]*Risk[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(code)?.[1] ?? formFields(code, 'Risk').find((lines) => lines.length)?.[0];
+  if (raw === undefined) return null;
+  const word = /^[*_`]*([a-z]+)(?=$|[\s(:,*_`-])/i.exec(raw)?.[1]?.toLowerCase();
+  return { level: RISKS.find((level) => level === word) ?? null, raw };
+};
+
 // The first line of each Done when item, without its list marker, checkbox and Check: command.
 export const doneLines = (body: string) => doneItems(body).map((item) => (item.split('\n')[0] ?? '').replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/, '').replace(/[ \t]*Check:.*$/, '').trim());
 
@@ -165,7 +175,7 @@ export const ready = (body: string): string[] => {
   if (count > MAX_WORDS) problems.push(`body: ${count} words, over ${MAX_WORDS}`);
   const done = doneItems(text);
   const mostDone = given === 'L' ? MAX_DONE_L : MAX_DONE;
-  if (done.length < 1 || done.length > mostDone) problems.push(`done: ${done.length} items, not 1 to ${mostDone}`);
+  if (done.length < 1 || done.length > mostDone) problems.push(`done: ${done.length} items, not 1 to ${mostDone}${done.length <= mostDone ? '' : given === 'L' ? ' (cut along independent deliverables or risk classes)' : ` (size L takes up to ${MAX_DONE_L})`}`);
   done.forEach((item, i) => { if (!CHECK.test(item)) problems.push(`done[${i}]: no Check: with the command in a code span`); });
   // An unclosed comment hides the text after it on GitHub, where the worker still reads it.
   if (code.replace(/`[^`\n]*`/g, ' ').includes('<!--')) problems.push('an unclosed HTML comment (<!--) hides the text after it: close it or delete it');

@@ -23,9 +23,8 @@ import { parseArgs } from 'node:util';
 import { resolveProviders } from '@cedarloom/config/config';
 import { hookFreeGit, program } from '@cedarloom/shared/git';
 import { runGroupLine } from '@cedarloom/shared/process-group';
-import { ATTRIBUTION, brief, EM_DASH, EMOJI, EMOTICON, prose, shown, uncommented, words } from '@cedarloom/shared/prose';
+import { brief, prose, publicProblems, shown, uncommented, words } from '@cedarloom/shared/prose';
 import { CHECK, doneItems, ready, statesStatus } from '@cedarloom/shared/issue-text';
-import { REPO_NAME } from '@cedarloom/contracts/names';
 import { hosted, hostProgram, links, runner } from '@cedarloom/providers/registry';
 import type { RepositoryLinks } from '@cedarloom/contracts/tracker';
 import { closingLines, KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds.mts';
@@ -47,12 +46,6 @@ const STOP = new Set('a an the and or but if then than so of to in on at by for 
 const sentences = (value: string) => prose(value).split(/\n+|(?<=[.!?])\s+(?=\S)/).map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s));
 const contentWords = (sentence: string) => new Set(sentence.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}_./-]*/gu)?.filter((w) => !STOP.has(w)) ?? []);
 
-// A #number needs owner/repo before it: the script cannot tell which repository a bare one points to.
-// Not one: an HTML entity (&#8212;) or the text of a link ([#12](url)), whose URL names the repository.
-const bareNumbers = (value: string) => [...prose(value).matchAll(/([\w./-]*)(?<!&)#(\d+)\b(?!\]\()/g)]
-  .filter(([, before]) => !REPO_NAME.test(before ?? ''))
-  .map(([found]) => found);
-
 type Piece = { where: string; value: string };
 
 // A sentence as it compares to another: case, spacing and the closing punctuation left out.
@@ -65,11 +58,7 @@ function lint(pieces: Piece[]): { problems: string[]; warnings: string[] } {
   const warnings: string[] = [];
   const seen: { where: string; normal: string; content: Set<string>; negated: boolean }[] = [];
   for (const { where, value } of pieces) {
-    if (ATTRIBUTION.some((pattern) => pattern.test(value))) problems.push(`${where}: AI attribution`);
-    const plain = prose(value);
-    if (EM_DASH.test(plain)) problems.push(`${where}: an em dash (use a comma, colon, parentheses or two sentences)`);
-    if (EMOJI.test(plain) || EMOTICON.test(plain)) problems.push(`${where}: an emoji or emoticon`);
-    for (const found of bareNumbers(value)) problems.push(`${where}: ${found} names no repository (write owner/repo#number or a URL)`);
+    problems.push(...publicProblems(where, value));
     for (const sentence of sentences(value)) {
       const content = contentWords(sentence);
       if (content.size < SAME_WORDS) continue;

@@ -13,6 +13,9 @@ const Match = z.object({
   setting: z.string().optional(),
 });
 
+// A shell command, or a file tool's write of text to the file at path.
+const Example = z.union([z.string(), z.object({ path: z.string(), text: z.string() })]);
+
 // A rule of the guard, as guard list and guard test print it.
 export const GuardRule = z.object({
   id: z.string(),
@@ -29,6 +32,8 @@ export const GuardRule = z.object({
   lifts: z.array(z.string()),
   layer: z.string(),
   state: z.enum(['on', 'off', 'changed', 'locked']),
+  // Calls the rule refuses and the nearest ordinary ones it lets pass, with the default config; when: what else must hold for them, or null.
+  examples: z.object({ refused: z.array(Example), passes: z.array(Example), when: z.string().nullable() }),
 });
 
 // An administrator's lock on the guard for one agent. outdated: it holds, with other guard code than the installed plugin; open: its settings let the user config switch the guard off.

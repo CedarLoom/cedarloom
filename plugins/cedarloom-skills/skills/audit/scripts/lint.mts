@@ -9,7 +9,8 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, posix, resolve } from 'node:path';
 import { repoFiles } from '../../../lib/git.mts';
-import { help, isMain } from '../../../lib/help.mts';
+import { help } from '@cedarloom/shared/help';
+import { isMain } from '../../../lib/main.mts';
 import { AGENT, COMMAND, deadRefs, importsOf, inRepo, linesOf, links, loadConfig, PLUGIN_ROOT, prose, RULE, scope, SKILL, type Config } from './token-budget.mts';
 
 const USAGE = `node lint.mts [<repository folder>] [--json]

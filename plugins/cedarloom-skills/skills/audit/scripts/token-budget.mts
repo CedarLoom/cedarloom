@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto';
 import { closeSync, constants, ftruncateSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { isIgnored, openNoFollow, repoFiles } from '../../../lib/git.mts';
-import { help, isMain } from '../../../lib/help.mts';
+import { help } from '@cedarloom/shared/help';
+import { isMain } from '../../../lib/main.mts';
 
 const USAGE = `node token-budget.mts <command> [--root <dir>]
   measure [files...] [--json]        lines, bytes, estimated, always-loaded and listed tokens and sha256 per file
