@@ -6,8 +6,8 @@ This page states the repository's workflows, required checks, token budget, site
 
 Every workflow:
 
-- Has `permissions: {}` at the top and per job, `timeout-minutes` on every job and a `concurrency` group that cancels superseded pull request runs.
-- Runs its jobs only in `CedarLoom/cedarloom` (`if: github.repository == 'CedarLoom/cedarloom'`), so a fork or a copy runs none. `dependency-review` also skips in a private repository, CodeQL and Scorecard in one that is not public.
+- Has `permissions: {}` at the top and per job, and `timeout-minutes` on every job. In `ci.yml`, a `concurrency` group cancels superseded pull request runs.
+- Except `ci.yml`, runs its jobs only for `CedarLoom/cedarloom`, so a fork or a copy runs none of them. Scorecard also skips in a repository that is not public.
 - Pins its actions to commit SHAs with a version comment. Dependabot (`.github/dependabot.yml`) updates the `uses:` pins of the workflows, of `.github/actions/` and of the npm template of the setup skill, the root `package.json` with the workspace catalog, `site/package.json`, `ci/tools`, `ci/srt`, the Python image of `.devcontainer/Dockerfile` and the Python tools of `app/tools` weekly; the comment at its top lists the pins that move by hand.
 - Installs pnpm, the dev container CLI and esbuild (the [plugin bundle](releasing.md#plugin-bundle)) with `npm ci` from `ci/tools`, whose `package-lock.json` pins each by hash; `packageManager` in the root `package.json` names the same pnpm (the `pnpm version` step of `check.mjs`). Installs packages with that pnpm, by `pnpm install --frozen-lockfile --ignore-scripts`. The root, `site/`, `.github/claude-code` and `ci/srt` each have their own `pnpm-lock.yaml`.
 - Sets up Node.js, the tools and the workspace's packages through the action `.github/actions/setup` in every job of `ci.yml` that needs them, and in the jobs `plugin-bundle`, `cli-pack` and `app-pack` of `release.yml`, which pass `cache: 'false'`. The other jobs of `release.yml` set up Node.js themselves: `release-please`, `npm` and `app-npm` hold credentials, `stable-install` checks out `stable`, and `app-smoke` checks out nothing.
@@ -47,7 +47,7 @@ The live sandbox tests in `packages/providers/test/sandbox.test.mts` run on macO
 
 `static` runs:
 
-- `actionlint`, REUSE and `zizmor` (a checkout keeps its credentials only with a `zizmor: ignore[artipacked]` reason).
+- REUSE. `actionlint` and `zizmor` run in the shared `gates.yml` (a checkout keeps its credentials only with a `zizmor: ignore[artipacked]` reason).
 - No em dash or emoji in text files (lockfiles, PNG files and changelogs apart).
 - No `2.1.x` version other than `2.1.345`, the Claude Code minimum in the README's Requirements, written into `check.mjs` (other version lines pass; changelogs, tests, package manifests, lockfiles, workflows and the `static` pin apart).
 - The `static` pin of Claude Code and every version of its major in the README equal `claudeCode` in `plugins/cedarloom/release.json` (`claude-code-version.mjs`).
