@@ -93,7 +93,7 @@ const Outcome = ({
   role,
   scope,
 }: {
-  saving: { error: string | null; data: JsonValue | undefined; submittedAt: number };
+  saving: { error: string | null; data: { value: JsonValue } | undefined; submittedAt: number };
   role: string;
   scope: ConfigScope;
 }): ReactNode => {
@@ -101,7 +101,7 @@ const Outcome = ({
   if (saving.data === undefined) return null;
   return (
     <Text key={saving.submittedAt} size="sm" role="status" tabIndex={-1} ref={focused}>
-      {text('ui.agents.role-saved', { role, scope, removed: String(saving.data === null) })}
+      {text('ui.agents.role-saved', { role, scope, removed: String(saving.data.value === null) })}
     </Text>
   );
 };
@@ -172,7 +172,12 @@ const useLayerDraft = ({ client, settings, role, scope }: EditorProps) => {
   const [draft, setDraft] = useState<ModelChoice | null>(null);
   const queries = useQueryClient();
   const clone = use(CloneContext);
-  const field = { path: ['models', role], effects: settings.schema.properties?.['models']?.['x-effect'] ?? [] };
+  const field = {
+    path: ['models', role],
+    effects: settings.schema.properties?.['models']?.['x-effect'] ?? [],
+    value: heldIn(settings, scope, role),
+    hidden: false,
+  };
   const change = useSettingChange(
     field,
     (value) => saveSetting(client, queries, { path: field.path, scope, value }, clone),
@@ -219,7 +224,7 @@ const Choice = ({
 const LayerEditor = (props: EditorProps): ReactNode => {
   const { setup, settings, role, scope } = props;
   const held = heldIn(settings, scope, role);
-  const { draft, setDraft, field, saving, asked, cancelled, start, send, cancel } = useLayerDraft(props);
+  const { draft, setDraft, field, saving, asked, cancelled, start, confirm, cancel } = useLayerDraft(props);
   const issue = agentScopeRefusal(setup.repo, scope, `models.${role}`, roleAllowedInProject(role));
   const refused = issue !== null;
   // A draft over nothing held counts even while it sets nothing yet, so Reset leads back.
@@ -244,7 +249,7 @@ const LayerEditor = (props: EditorProps): ReactNode => {
           }}
         />
       ) : (
-        <Ask field={field} scope={scope} value={asked.value} send={() => void send(asked.value)} cancel={cancel} />
+        <Ask field={field} scope={scope} value={asked.value} send={confirm} cancel={cancel} />
       )}
       {issue !== null && (
         <Text size="sm" c="dimmed">

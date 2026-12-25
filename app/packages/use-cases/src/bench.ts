@@ -1,6 +1,9 @@
 import {
   type BenchAdd,
   type BenchCandidate,
+  type BenchCompare,
+  BenchComparison,
+  BenchExport,
   BenchPlan,
   BenchPromote,
   type BenchPromoteApply,
@@ -127,6 +130,17 @@ export const benchShow = (exec: Exec, run: string): Promise<Opened<BenchShow>> =
 /** One try of a bench run in full, from `cedarloom bench show <run> <try> --json`. */
 export const benchShowTry = (exec: Exec, run: string, number: string): Promise<Opened<BenchShowTry>> =>
   whole(exec, 'cedarloom', ['bench', 'show', run, number, '--json'], BenchShowTry);
+
+/** One ended bench run as the file made to be shared, from `cedarloom bench export --dry-run`, which writes none. */
+export const benchExport = (exec: Exec, run: string, titles: boolean): Promise<Opened<BenchExport>> =>
+  whole(exec, 'cedarloom', ['bench', 'export', run, ...(titles ? ['--with-titles'] : []), '--dry-run'], BenchExport);
+
+/** Own runs, then exported files, side by side, from `cedarloom bench compare --json` with the files on stdin. */
+export const benchCompare = (exec: Exec, { runs, files }: BenchCompare): Promise<Opened<BenchComparison>> => {
+  const args = ['bench', 'compare', ...runs, ...(files.length === 0 ? [] : ['-']), '--json'];
+  const input = JSON.stringify(files);
+  return whole((command, a) => exec(command, a, a === args ? input : undefined), 'cedarloom', args, BenchComparison);
+};
 
 // The bench run that runs now, null for none.
 const runningNow = async (exec: Exec): Promise<Opened<BenchRunSummary | null>> => {
