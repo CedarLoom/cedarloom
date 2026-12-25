@@ -68,7 +68,8 @@ import { UsageSwitch } from './usage-shows.tsx';
 import { BrandMark } from './brand-mark.tsx';
 import { AccountsToolbar } from './accounts-slot.tsx';
 import { BoardToolbar } from './extension-slot.tsx';
-import { TopBar, useWatcherState } from './top-bar.tsx';
+import { TopBar } from './top-bar.tsx';
+import { useWatcherLight } from './use-watcher.ts';
 import { listedOf, useWatchedRepos, type WatchedRepos } from './watched-repos.ts';
 import { WatcherEvents } from './watcher-events.tsx';
 import { Clock } from './when.tsx';
@@ -495,7 +496,7 @@ const useFooterLinks = (watched: WatchedRepos): { version: string | null; notesU
   return {
     version: compat?.app ?? null,
     notesUrl: releaseNotesUrl(compat?.app),
-    bugUrl: issueUrl(bugReportInfo(compat, useWatcherState(watched))),
+    bugUrl: issueUrl(bugReportInfo(compat, useWatcherLight(watched, Date.now()) ?? 'unknown')),
   };
 };
 

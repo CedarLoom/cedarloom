@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// Entrypoint for `cedarloom ext run ponytail boards` and `open-board`.
+// Entrypoint for `cedarloom ext run ponytail boards` and `open-board`, and of `skill <name>`, which the flows' skills run to print a skill of the
+// pinned release.
 import { isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { boardPath, buildBoardsView, DEFAULT_BOARD_FOLDER, isBoardFolder, isRegularFile, type Repo } from '../lib/boards.mts';
 import { openFile, opener } from '../lib/open.mts';
+import { pinnedSkill } from '../plugin/hooks/resolve.mts';
 
 const MAX_STDIN_BYTES = 64 * 1024;
 
@@ -74,8 +76,12 @@ async function openBoard(folder: string): Promise<{ opened: string }> {
 
 async function main(): Promise<number> {
   const command = process.argv[2] ?? '';
+  if (command === 'skill') {
+    process.stdout.write(pinnedSkill(process.argv[3] ?? ''));
+    return 0;
+  }
   if (command !== 'boards' && command !== 'open-board') {
-    process.stderr.write('usage: ponytail.mts boards [<json>] | open-board\n');
+    process.stderr.write('usage: ponytail.mts boards [<json>] | open-board | skill <name>\n');
     return 2;
   }
   const folder = boardFolderFromStdin(await readBoundedStdin());

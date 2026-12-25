@@ -2127,14 +2127,28 @@ const resourceSnapshot = (at: string, usedBytes: number, past: unknown[] = []) =
       pressure: 'normal',
       load: 1,
       cores: 4,
+      diskFreeBytes: 400,
+      diskTotalBytes: 1000,
     },
     holds: null,
+    gates: null,
     total: { rssBytes: 100, cpuPercent: 10, processes: 2 },
     components: [{ id: 'app', rssBytes: 100, cpuPercent: 10, processes: 2 }],
     past,
   });
 
 describe('the resources route', () => {
+  it('answers a second request within 30 seconds from the same process scan', async () => {
+    const { send } = await served({
+      'cedarloom resources --json': [
+        resourceSnapshot('2026-12-15T10:00:00.000Z', 400),
+        resourceSnapshot('2026-12-15T10:00:10.000Z', 450),
+      ],
+    });
+    const answers = [await send('GET', '/api/resources'), await send('GET', '/api/resources')];
+    expect(answers.map(([, { at }]) => at)).toEqual(['2026-12-15T10:00:00.000Z', '2026-12-15T10:00:00.000Z']);
+  });
+
   it('resources history line keeps server readings across polls when the watcher stops recording', async () => {
     const { send } = await served({
       'cedarloom resources --json': [resourceSnapshot('2026-12-15T10:00:00.000Z', 400)],

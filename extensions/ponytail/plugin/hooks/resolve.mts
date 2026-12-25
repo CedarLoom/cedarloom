@@ -13,10 +13,12 @@ export const ALLOWED_HOOKS = [
   'ponytail-mode-tracker.js',
 ] as const;
 
-// SHA-256 of each file of the pinned release that the hooks read, require, spawn or copy; update with the version.
+// SHA-256 of each file of the pinned release that the hooks and the flows' skills read, require, spawn or copy; update with the version.
 const RELEASE_SHA256: Readonly<Record<string, string>> = {
   'package.json': '51a36d713f417556a2bddd8352ae29f45e5c9c08fe6eb2f0e9acc2d73501c2df',
   'skills/ponytail/SKILL.md': '9badd22a32e19cb884e46dfa8d3aae82bb81dfa5484105b8b4f0262df823a509',
+  'skills/ponytail-audit/SKILL.md': '2b3223a02c386d1263e1b08343cb8eb3a53e444cdafb1d79e26c8ec2a8fcad28',
+  'skills/ponytail-review/SKILL.md': 'd8cd6b9566e0c92907a6fd9a503860a4e332548f4a2c078aba63ab213d5a89da',
   'hooks/ponytail-activate.js': 'f1a40822d33d7fe816f4607ecbc8dba15ed66cd75d7c1efa65defc65b8f306a6',
   'hooks/ponytail-subagent.js': 'e2cef430619aff95ca26379ef736e16766b26358b69828cc74bc8c78abc70860',
   'hooks/ponytail-mode-tracker.js': 'e0c8648e4f0ea58566e705282750f0195f1f4a9a5751edc48faf603d86c6069c',
@@ -185,6 +187,15 @@ export function resolvePonytailPackage(opts: ResolvePackageOptions = {}): Resolv
     if (matched !== null) return { root: matched, version: PINNED_PONYTAIL_VERSION };
   }
   return null;
+}
+
+/** The text of a skill of the pinned release, for the flows' workers; a skill the release does not pin, or no release, throws. */
+export function pinnedSkill(name: string, opts: ResolvePackageOptions = {}): string {
+  const file = `skills/${name}/SKILL.md`;
+  if (!Object.hasOwn(RELEASE_SHA256, file)) throw new Error(`no pinned skill ${JSON.stringify(name)}`);
+  const found = resolvePonytailPackage(opts);
+  if (found === null) throw new Error(`${PONYTAIL_PACKAGE_NAME} ${PINNED_PONYTAIL_VERSION} was not found: install that version, or set PONYTAIL_PACKAGE_DIR to its folder`);
+  return readFileSync(join(found.root, file), 'utf8');
 }
 
 export function resolvePonytailHook(pkgRoot: string, hookName: PonytailHook): string {

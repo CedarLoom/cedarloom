@@ -1,6 +1,6 @@
 // The watcher's helpers of its own runs, with I/O only through the gh it is given: the merges to the default branch since a head and
-// whether issues changed (the triggers count them, trigger-runner.mts), and the plan issue a done builtin/maintain flow run files from
-// its drafts (plan.mts).
+// whether issues changed (the triggers count them, trigger-runner.mts), and the plan issue a flow run files from its drafts
+// (plan.mts).
 import type { Labels } from '@cedarloom/config/config';
 import type { Run as Runner } from '@cedarloom/contracts/tracker';
 import { checkItem, filePlan, publicProblem, type Item } from './plan.mts';
@@ -29,13 +29,24 @@ export function issueChange(items: { title: string; user: { login: string | null
   return items.length >= CHANGE_PAGE || items.some((i) => !isOwnAuthor(i.user?.login, self, appBot) || !(i.title.startsWith(PLAN_TITLE) && i.labels.some((l) => own.includes(l.toLowerCase()))));
 }
 
-// Files the first MAX_DRAFTS drafts of a done maintain run's result as one plan issue labelled fromMaintain in repo, or adds them to
-// its open plan (filePlan). A draft that fails checkItem, names a local path or mentions a login (publicProblem) is not filed: dropped
-// gives why.
-export function fileRunPlan({ repo, drafts, gh, now }: { repo: string; drafts: unknown[]; gh: Runner; now: Date }) {
+// The item that stands for the security findings of flow run run, by their number alone, as a plan is as public as its repository.
+const securityItem = (count: number, run: string): Item => ({
+  key: `security:${run}`, title: `${count} security ${count === 1 ? 'finding' : 'findings'}, kept out of this plan`, removal: false,
+  why: 'A plan is as public as its repository, so it names security findings by their number alone.',
+  impact: 'They stay open until you read them.',
+  evidence: `\`cedarloom run show ${run} --json\` on the watcher's machine names the run's \`drafts\` artifact, which holds them.`,
+  body: `Read the security findings of flow run ${run} on the watcher's machine, and fix them without naming them in public: \`cedarloom run show ${run} --json\` gives the id of the run's \`drafts\` artifact, and \`cedarloom run artifact ${run} <id>\` prints it.`,
+});
+// Files the first MAX_DRAFTS drafts of flow run run's result as one plan issue of kind labelled fromMaintain in repo, or adds them to
+// the kind's open plan (filePlan). A draft with security, the number of findings it holds (true for one), is filed as that number alone
+// (securityItem). A draft that fails checkItem, names a local path or mentions a login (publicProblem) is not filed: dropped gives why.
+export function fileRunPlan({ repo, kind, run, drafts, gh, now }: { repo: string; kind: string; run: string; drafts: unknown[]; gh: Runner; now: Date }) {
   const list: Item[] = [], dropped: string[] = [];
+  let security = 0;
   for (const [i, draft] of drafts.entries()) {
     if (i >= MAX_DRAFTS) { dropped.push(`draft ${i + 1}: over the cap of ${MAX_DRAFTS} drafts`); continue; }
+    const held = (draft as { security?: unknown } | null)?.security;
+    if (held) { security += Number.isSafeInteger(held) && (held as number) > 0 ? held as number : 1; continue; }
     try {
       const item = checkItem((typeof draft === 'object' && draft ? draft : {}) as Item, `draft ${i + 1}`);
       const unfit = publicProblem([item.key, item.title, item.why, item.impact, item.evidence, item.body].join('\n'), []);
@@ -43,5 +54,6 @@ export function fileRunPlan({ repo, drafts, gh, now }: { repo: string; drafts: u
       else list.push(item);
     } catch (e) { dropped.push((e as Error).message); }
   }
-  return { ...filePlan({ repo, kind: 'maintain', source: 'fromMaintain', list, gh, now, apply: true }), dropped };
+  if (security) list.push(securityItem(security, run));
+  return { ...filePlan({ repo, kind, source: 'fromMaintain', list, gh, now, apply: true }), dropped };
 }

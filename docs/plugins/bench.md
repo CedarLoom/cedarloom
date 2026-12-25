@@ -109,7 +109,7 @@ The judge that confirms the findings also scores the final diff of each solved r
 - A text is written only where a fixed list holds it. A model, size or language outside CedarLoom's lists reads `other`, a flow of your own `own`, and a changed setting keeps the part of its name the config schema holds (`flow.triggers`, never a trigger's name), without its value. The judge's reasons and the suite's name stay out.
 - `title` is empty without `--with-titles`. With it, a title from the suite is written as it is, so read the printed text before you share the file: a repository or a machine named in plain words cannot be told from any other word. A title with a slash, an `@`, a `#` or a dot or colon within a word, such as `owner/repo#5` as `bench add` writes it, a path, a full host name, an IP address, also one written with dashes or underscores, or an email address, stays a number, and an issue's title is never written.
 - `tasksKey` is one hash over the start commit, merge commit, prompt, install commands and checks of all tasks together. Two files compare only with the same key. Someone who can read the repository and guesses the exact set of tasks can confirm it by the key; nobody can read a task from it. A run recorded without these hashes has no key, so its numbers compare with no other file.
-- A file from someone else is untrusted: it is read up to 8 MiB, must fit the schema, and is printed without control characters. Its numbers are its author's claim.
+- A file from someone else is untrusted: it is read up to 8 MiB, must fit the schema, and is printed without control characters. In one from before there were four risk classes, `routine` reads as `medium` and `elevated` as `high`. Its numbers are its author's claim.
 
 ### Bench promote
 

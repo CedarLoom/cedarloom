@@ -116,12 +116,12 @@ test('flow run at needsHuman never: a run without a pull request leaves its queu
   flowEnded(state);
   flowEnded(state);
   const comments = readFileSync(posted, 'utf8').trim().split('\n').map((l) => JSON.parse(l).body);
-  assert.deepEqual([JSON.parse(readFileSync(labels, 'utf8')), JSON.parse(readFileSync(join(dir, 'queue.json'), 'utf8')), comments.length, comments[0].startsWith('CedarLoom took (needsHuman never):')], [[], ['o/a#9'], 1, true]);
+  assert.deepEqual([JSON.parse(readFileSync(labels, 'utf8')), JSON.parse(readFileSync(join(dir, 'queue.json'), 'utf8')), comments.length, comments[0].startsWith('CedarLoom decided without asking:')], [[], ['o/a#9'], 1, true]);
 
   const escalated = 'flow-never-8';
   appendEvent(escalated, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'medium', issue: 7, pr: null, branch: 'feat/7-w', taskKeys: ['o/a#7'] });
   appendEvent(escalated, { event: 'pr.pushed', pr: 8, headSha: 'c'.repeat(40) });
   appendEvent(escalated, { event: 'run.ended', outcome: 'escalated', reason: 'fix rounds spent' });
   flowEnded(reduceRun(escalated, readJournal(escalated).events));
-  assert.deepEqual([existsSync(prLabels), readFileSync(prPosted, 'utf8').startsWith('CedarLoom took (needsHuman never):')], [false, true]);
+  assert.deepEqual([existsSync(prLabels), readFileSync(prPosted, 'utf8').startsWith('CedarLoom decided without asking:')], [false, true]);
 });

@@ -7,12 +7,19 @@
     "freeBytes": 1610612736,
     "pressure": "normal",
     "load": 9.7,
-    "cores": 18
+    "cores": 18,
+    "diskFreeBytes": 95563022336,
+    "diskTotalBytes": 494384795648
   },
   "holds": {
     "compressedBytes": 9663676416,
     "freeBytes": 67108864
   },
+  "gates": [
+    { "id": "cpu", "percent": 81.5, "limit": 85, "state": "ok", "by": "use" },
+    { "id": "disk", "percent": 80.7, "limit": 95.7, "state": "ok", "by": "use" },
+    { "id": "memory", "percent": 63.3, "limit": 90, "state": "ok", "by": "use" }
+  ],
   "total": { "rssBytes": 12257460224, "cpuPercent": 48.2, "processes": 37 },
   "components": [
     {

@@ -7,7 +7,16 @@ import { StatusBadge } from './badge.tsx';
 import { CapBar } from './cap-bar.tsx';
 import { ExportReport } from './export-report.tsx';
 import { WithFindings } from './findings.tsx';
-import { type CheckList, checkList, type Gauge, heldBars, hostRoom, scopeLimits } from './health-measures.ts';
+import { checkName } from './check-name.ts';
+import {
+  adviceGroups,
+  type CheckList,
+  checkList,
+  type Gauge,
+  heldBars,
+  hostRoom,
+  scopeLimits,
+} from './health-measures.ts';
 import { Empty, Listing } from './listing.tsx';
 import { type Answered, dataOf, type Renewed, Shown, useAnswer, useKeptNote } from './load.tsx';
 import { text } from './message.ts';
@@ -22,13 +31,13 @@ import { UsageLines } from './usage-lines.tsx';
 import { LastPoll, WatcherState } from './watcher-state.tsx';
 
 type Schemas = components['schemas'];
-// A check of cedarloom doctor or cedarloom health: its row key, its name, its status and what it found.
-type Check = { key: string; name: string; status: string; detail: string };
+// A check of cedarloom doctor or cedarloom health: its row key, its id, its name, its status and what it found.
+type Check = { key: string; id: string; name: string; status: string; detail: string };
 
 const PLUGIN = 'https://cedarloom.github.io/cedarloom/';
 
 const cliChecks = ({ checks }: Schemas['SetupChecks']): Check[] =>
-  checks.map(({ id, status, text: detail }) => ({ key: id, name: id, status, detail }));
+  checks.map(({ id, status, text: detail }) => ({ key: id, id, name: checkName(id), status, detail }));
 
 const HEALTH_STATUS: Record<string, string> = { ok: 'pass', unknown: 'skipped' };
 
@@ -36,7 +45,8 @@ const HEALTH_STATUS: Record<string, string> = { ok: 'pass', unknown: 'skipped' }
 const healthChecks = ({ checks }: Schemas['HealthReport']): Check[] =>
   checks.map(({ id, status, value, threshold, fix, command }) => ({
     key: `health ${id}`,
-    name: id,
+    id,
+    name: checkName(id),
     status: HEALTH_STATUS[status] ?? status,
     detail: text('ui.health.reading', { value: String(value), threshold: String(threshold), next: fix ?? command }),
   }));
@@ -61,6 +71,35 @@ const checkRows = (checks: readonly Check[], client: Api): [string, ...ReactNode
     <RowAction client={client} fix={checkFix({ id: key, status, detail })} />,
   ]);
 
+// The advice, which stops no work: one line for the same advice in several projects, which names them.
+const Advice = ({ checks, client }: { checks: readonly Check[]; client: Api }): ReactNode => {
+  const groups = adviceGroups(checks.filter(({ status }) => status === 'warn' || status === 'advice'));
+  if (groups.length === 0) return null;
+  return (
+    <Section title={text('ui.health.section', { section: 'advice' })}>
+      <Listing
+        columns={['check', 'detail', 'action']}
+        rows={groups.flatMap(([first, ...others]): [string, ...ReactNode[]][] => {
+          if (first === undefined) return [];
+          const { key, id, name, status, detail } = first;
+          if (others.length === 0)
+            // Two checks of one id differ in what they found.
+            return [
+              [
+                `${key} ${detail}`,
+                name,
+                detail,
+                <RowAction client={client} fix={checkFix({ id: key, status, detail })} />,
+              ],
+            ];
+          const projects = [first, ...others].map((check) => check.id.split(':')[1]);
+          return [[key, checkName(id, projects.length), projects.join(', '), null]];
+        })}
+      />
+    </Section>
+  );
+};
+
 // A tile without its value: a loader while its read is pending, a dash once it failed, which its section explains.
 const unanswered = (pending: boolean): ReactNode =>
   pending ? <Loader size="sm" role="status" aria-label={text('ui.loading')} /> : '-';
@@ -81,6 +120,7 @@ const HealthTiles = ({
   pending: boolean;
 }): ReactNode => {
   const kept = useKeptNote(overview);
+  const provider = dataOf(overview)?.health.sessionProvider;
   const count = (status: string): number => checks?.problems.filter((check) => check.status === status).length ?? 0;
   return (
     <Tiles
@@ -88,6 +128,7 @@ const HealthTiles = ({
         {
           name: text('ui.overview.health', { item: 'watcher' }),
           value: tileOf(overview, ({ health: { running, pid } }) => <WatcherState running={running} pid={pid} />),
+          ...(provider !== undefined && { detail: text('ui.health.session', { provider }) }),
         },
         {
           name: text('ui.overview.health', { item: 'polled' }),
@@ -221,8 +262,8 @@ const CheckReads = ({
 );
 
 /**
- * The watcher's health: tiles of the watcher, its last poll and the checks that pass; the failed and warning checks;
- * each scope's limits as meters against their caps from `cedarloom overview`; the watcher's runs of the last 7 days and
+ * The watcher's health: tiles of the watcher, its last poll and the checks that pass; the failed checks, then the
+ * advice; each scope's limits as meters against their caps from `cedarloom overview`; the watcher's runs of the last 7 days and
  * each account's usage against its lines; the held starts of the last 7 days by the class of their reason; the guard's action counts per day from `cedarloom overview`; then every check, the passed ones and the advice folded, the anonymous report to save, and where the cedarloom plugin lives.
  * The checks are those of `cedarloom doctor` and `cedarloom health`, shown as each answers. Each read loads on its own.
  */
@@ -236,6 +277,7 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
   const cli = dataOf(setup.answered);
   const health = dataOf(healthRead.answered);
   const checks = checksOf(cli, health);
+  const failed = checks?.problems.filter(({ status }) => status === 'fail') ?? [];
   return (
     <Stack gap="xl">
       <HealthTiles
@@ -245,12 +287,13 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
       />
       <Section title={text('ui.health.section', { section: 'problems' })}>
         <CheckReads setup={setup} health={healthRead} />
-        {checks !== null && checks.problems.length > 0 ? (
-          <Listing columns={['check', 'status', 'detail', 'action']} rows={checkRows(checks.problems, client)} />
+        {failed.length > 0 ? (
+          <Listing columns={['check', 'status', 'detail', 'action']} rows={checkRows(failed, client)} />
         ) : (
           cli !== null && health !== null && <Empty>{text('ui.health.none')}</Empty>
         )}
       </Section>
+      {checks !== null && <Advice checks={[...checks.problems, ...checks.folded]} client={client} />}
       <Section title={text('ui.health.section', { section: 'limits' })}>
         <Shown {...overview} reads="pulls">
           {(watched) => (
