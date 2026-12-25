@@ -1,10 +1,10 @@
 // Guard-related settings: the features and the mode a hook reads first (features, mode), the workflows a session may dispatch
-// (dispatchWorkflows), the label names (labels), the guard rules switched off (guard.rules), and which labels and settings are the owner's.
+// (dispatchWorkflows), the label names (labels), what is set of each guard rule (guard.rules), and which labels and settings are the owner's.
 import { fold } from '@cedarloom/shared/fold';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { readJson, userFile } from './files.mts';
 import { labelRisk } from './flow.mts';
-import { type RuleId, RULES } from './guard-rules.mts';
+import { type GuardRules, RULE_ACTIONS, type RuleAction, type RuleId, RULES } from './guard-rules.mts';
 import { REPO_KEYS } from './setting-keys.mts';
 import { addedUp, bool, type Effect, entries, type Env, fields, inCode, isObject, keyed, lastOf, type Layer, type Layers, named, pattern, Refused, ruled, type Schema, shown, unknownKeys } from './values.mts';
 
@@ -66,6 +66,9 @@ const WORKFLOW_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]*\.ya?ml$/;
 // read an option), no control or format character.
 const LABEL = /^(?![\s-])(?!.*\s$)[^,\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,50}$/u;
 const LABEL_RULE = 'must be a label name of 1 to 50 characters, without a comma, a control character, a leading - or a space at either end';
+// The owner's own reason of a guard rule, a line an agent reads.
+const REASON = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,500}$/u;
+const REASON_RULE = 'must be one line of 1 to 500 characters';
 // The roles of labels that share a name, case aside, in pairs.
 // A name that is no string is the label rule's to refuse.
 const sharedLabels = (labels: Partial<Record<LabelRole, unknown>>) => LABEL_ROLES.flatMap((a, i) => LABEL_ROLES.slice(i + 1).flatMap((b) => {
@@ -74,8 +77,6 @@ const sharedLabels = (labels: Partial<Record<LabelRole, unknown>>) => LABEL_ROLE
 }));
 export type Features = Record<keyof typeof FEATURES, boolean>;
 export const featureDefaults = () => Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, f.default])) as Features;
-// The guard rules a layer names, each as the last layer that sets it switches it, and that layer: lock, the locked settings (guard-lock.mts).
-export type GuardRules = Partial<Record<RuleId, { enabled: boolean; layer: Layer | 'lock' }>>;
 export type GuardSettings = {
   features: Features;
   mode: string;
@@ -121,8 +122,9 @@ function editsTo(a: string, b: string): number {
   }
   return row[b.length]!;
 }
-// What the form of guard cannot state: an entry names a rule a setting may change, and only the user config switches one off, as a layer
-// after it may only make the guard stricter. A rule the project config names and this version does not know goes to ignored (unknownKeys).
+// What the form of guard cannot state: an entry names a rule a setting may change; only the user config's top level switches one off or lets its
+// calls pass, as a layer after it may only make the guard stricter; and a project config, the repository's text, words no refusal. A rule the
+// project config names and this version does not know goes to ignored (unknownKeys).
 export function guardRuleErrors(guard: unknown, prefix: string, layer: Layer, ignored?: string[]): string[] {
   const rules = isObject(guard) ? guard['rules'] : undefined;
   return !isObject(rules) ? [] : entries(rules).flatMap(([id, entry]) => {
@@ -132,8 +134,16 @@ export function guardRuleErrors(guard: unknown, prefix: string, layer: Layer, ig
       const closest = Object.keys(RULES).map((known) => ({ known, edits: editsTo(id, known) })).sort((a, b) => a.edits - b.edits).slice(0, 3);
       return [`${at}: no guard rule has this id, the closest are ${closest.map(({ known }) => known).join(', ')}; cedarloom guard list prints them all`];
     }
-    if (RULES[id as RuleId].locked) return [`${at}: this guard rule guards the guard itself, so no setting changes it`];
-    return layer !== 'user' && isObject(entry) && entry['enabled'] === false ? [`${at}.enabled: only the user config's top level switches a guard rule off; here it may only be true`] : [];
+    const { locked, action: row } = RULES[id as RuleId];
+    if (locked) return [`${at}: this guard rule guards the guard itself, so no setting changes it`];
+    if (!isObject(entry)) return [];
+    const { enabled, action, reason } = entry;
+    return [
+      ...(layer !== 'user' && enabled === false ? [`${at}.enabled: only the user config's top level switches a guard rule off; here it may only be true`] : []),
+      ...(row && action !== undefined ? [`${at}.action: autonomy.actions.${row} decides what this guard rule does, set it there`] : []),
+      ...(layer !== 'user' && !row && action === 'allow' ? [`${at}.action: only the user config's top level lets the calls of a guard rule pass; here it may be refuse or ask`] : []),
+      ...(layer === 'project' && reason !== undefined ? [`${at}.reason: only the user config words the refusal of a guard rule`] : []),
+    ];
   });
 }
 
@@ -154,9 +164,23 @@ export function resolveGuard({ found, owners }: Layers, lock?: { guard?: unknown
     if (on) features[key] = on[key];
   }
   const rules: GuardRules = {};
+  // The top of its layers, whose word may loosen a rule: the user config's top level, or the locked settings alone.
+  const top = lock ? 'lock' : 'user';
   for (const { layer, settings } of lock ? [{ layer: 'lock' as const, settings: lock }] : found) {
-    const { rules: set = {} } = (knownRules(settings['guard']) ?? {}) as { rules?: Record<string, { enabled?: boolean }> };
-    for (const [id, { enabled }] of Object.entries(set)) if (enabled !== undefined) rules[id as RuleId] = { enabled, layer };
+    const { rules: set = {} } = (knownRules(settings['guard']) ?? {}) as { rules?: Record<string, { enabled?: boolean; action?: RuleAction; reason?: string }> };
+    for (const [id, { enabled, action, reason }] of Object.entries(set)) {
+      const rule = rules[id as RuleId] ?? { layers: {} }, { layers } = rule;
+      if (enabled !== undefined) { rule.enabled = enabled; layers.enabled = layer; }
+      // After the top an action only tightens: one looser than what holds changes nothing, and any is stricter than off.
+      const off = layer !== top && rule.enabled === false;
+      if (action !== undefined && (layer === top || off || RULE_ACTIONS.indexOf(action) <= RULE_ACTIONS.indexOf(rule.action ?? 'refuse'))) {
+        rule.action = action;
+        layers.action = layer;
+        if (off) { delete rule.enabled; delete layers.enabled; }
+      }
+      if (reason !== undefined) { rule.reason = reason; layers.reason = layer; }
+      if (Object.keys(layers).length) rules[id as RuleId] = rule;
+    }
   }
   return { features, mode: lastOf(found, ['mode'], 'here'), dispatchWorkflows: addedUp(found, ['dispatchWorkflows']), labels, guard: { rules } };
 }
@@ -184,7 +208,9 @@ export const guardForms = (d: GuardSettings): Record<string, Schema> => ({
   guard: named('Guard rules', fields({
     rules: named('Built-in guard rules', keyed(/^(?!\/\/)/, fields({
       enabled: named('Rule is on', { ...bool('false: the guard no longer refuses what this rule matches. Only the top level of the user config sets false.', true), 'x-on-only': true }),
-    }, 'A guard rule by its id, as cedarloom guard list prints it.'), 'The guard rules switched on or off, by id. A locked rule takes no entry.')),
+      action: named('What the rule does', { enum: [...RULE_ACTIONS], default: 'refuse', description: 'What the guard does with a call this rule matches. refuse: the call does not run. ask: Claude Code asks you in its permission prompt; a session that cannot ask you, and every other agent, refuses the call. allow: the call runs, and the action log names the rule. Only the top level of the user config sets allow. After it, a stricter action counts and a looser one changes nothing. A rule that a row of autonomy.actions decides takes no action here.' }),
+      reason: named('Your reason', ruled(REASON_RULE, pattern(REASON, 'What a refusal by this rule tells the agent as your reason, in place of the reason of the rule. Only the user config sets it.'))),
+    }, 'A guard rule by its id, as cedarloom guard list prints it.'), 'What you change of the guard rules, by id. A locked rule takes no entry.')),
   }, 'What the guard refuses; features.guard switches the whole guard.')),
   dispatchWorkflows: named('Workflows sessions may start', ruled('must be a list of workflow file names as snapshots.yml, without a folder', { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the guard lets a session dispatch; they add up over the layers.' })),
 });

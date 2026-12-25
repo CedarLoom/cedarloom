@@ -49,6 +49,7 @@ export const claude = {
       'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': true,
     },
     folder: true,
+    asks: true,
   },
   agents: { file: (agent) => `claude-code/agents/${agent}.md`, tools: null },
   install: (ref) => [`claude plugin marketplace add ${REPOSITORY}#${ref}`, `claude plugin install ${PLUGIN_ID} --scope user`],

@@ -9,6 +9,7 @@
     "./attended": "./src/attended.mts",
     "./guard-core": "./src/guard-core.mts",
     "./locked": "./src/locked.mts",
-    "./probe": "./src/probe.mts"
+    "./probe": "./src/probe.mts",
+    "./window-file": "./src/window-file.mts"
   }
 }

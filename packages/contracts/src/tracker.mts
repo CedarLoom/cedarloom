@@ -111,6 +111,7 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
   stacks: STACKS,
 });
 
+const WIP_TITLE = { level: 'emulated', note: 'the title prefix `WIP:`; a server whose own prefixes lack it refuses' } as const;
 const ONE_COMMENT = { level: 'emulated', note: "one comment holds the review's text and its line comments" } as const;
 // The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables
 // of its CLI, the trigger events it reports and the matrix rows it does not support natively.
@@ -121,6 +122,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   } },
   gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     reviewPullRequest: ONE_COMMENT,
+    setPullRequestDraft: { level: 'emulated', note: 'the title prefix `Draft:`', source: 'https://docs.gitlab.com/user/project/merge_requests/drafts/' },
     requiredChecks: { level: 'emulated', note: 'a required pipeline shows in the merge state, not as named checks' },
     repositorySettings: { level: 'emulated', note: 'Pipelines must succeed alone' },
     linearHistory: { level: 'emulated', note: "the project's fast-forward merge method" },
@@ -142,6 +144,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(GITEA_API),
     reviewPullRequest: ONE_COMMENT,
+    setPullRequestDraft: WIP_TITLE,
     enqueuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
     dequeuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
     mergeQueue: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
@@ -152,6 +155,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(FORGEJO_API),
     reviewPullRequest: ONE_COMMENT,
+    setPullRequestDraft: WIP_TITLE,
     activeWorkflows: { level: 'emulated', note: "the workflow files of the default branch; a disabled one counts too", source: FORGEJO_API },
     runJobs: { level: 'host', note: "Forgejo 15 has no API that lists a run's jobs; 16 lists them without steps, so a failed one is one failed step, and 17 gives each failed job's steps", source: FORGEJO_API },
     jobLog: { level: 'host', note: 'Forgejo 15 has no API that reads a job log; 16 and later have one', source: FORGEJO_API },
@@ -164,6 +168,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   } },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: AZURE_EVENTS, support: {
     reviewPullRequest: ONE_COMMENT,
+    pullRequestDraftedAt: { level: 'emulated', note: "the text of the pull request's system thread (unverified)" },
     'release.published': { level: 'host', note: 'Azure Repos has no releases' },
     alertTool: NO_ALERT_TOOL,
     alertUpdates: NO_ALERT_TOOL,
@@ -471,6 +476,10 @@ export type RepositoryProvider = RepositoryLinks & {
   addPullRequestLabel(repo: string, n: number, name: string): void;
   removePullRequestLabel(repo: string, n: number, name: string): void;
   commentPullRequest(repo: string, n: number, body: string): string;
+  // Makes pull request n a draft, or ready for review again; and when it last became a draft, null where it never did after its opening or
+  // the host does not say.
+  setPullRequestDraft(repo: string, n: number, draft: boolean): void;
+  pullRequestDraftedAt(repo: string, n: number): string | null;
   // Whether pull request n's base requires a merge queue, whether n is in it, and the last time the queue or a person took n out, null
   // where n is in it or never was (QueueRemoval); enqueues it, pinned to head, and returns the pull
   // request's head after the enqueue, or null for no queue entry (the queue then merges it by its own merge method); takes it out of
