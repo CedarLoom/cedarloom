@@ -147,8 +147,8 @@ function answersOf(level: string, levels: Record<string, Overrides>, overrides: 
 // Every action asks at every class: the answers of a repository whose config cannot be read.
 export const ASKS_ALL: Answers = answersOf('always', {}, []);
 // What CedarLoom does for action at risk: at the class a check judges, its task's where that is higher. A low
-// task is read as medium, so a row that first asks at medium asks for it too.
-export const answerAt = (answers: Answers, action: Action, risk: Risk): Answer => answers[action][risk === 'low' ? 'medium' : risk];
+// task is read as medium, so a row that first asks at medium asks for it too; the merge row alone answers a low one by its own cell.
+export const answerAt = (answers: Answers, action: Action, risk: Risk): Answer => answers[action][risk === 'low' && action !== 'merge' ? 'medium' : risk];
 // The built-in level an action's row reaches: always where low or medium asks, else elevated where high asks, else critical
 // where critical asks, else never: for a text, a log line or a record that names it. What needs no name reads answerAt.
 const rowLevel = (row: AnswerRow): NeedsHuman => {

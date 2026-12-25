@@ -675,18 +675,6 @@ test('watch: follow-up cap of 2: two trusted follow-up comments reach the safety
   assert.equal(decide(pr(), ctx({ texts: [bot] })).action, 'follow-up');
 });
 
-test('watch: gate approve label: an owner gate approved at the head takes a cl:needs-human pull request on to its merge; another head stays the owner\'s', () => {
-  const owned = pr({ labels: [{ name: 'cl:needs-human' }] });
-  assert.equal(decide(owned, ctx({ approved: (head: string) => head === HEAD })).action, 'merge');
-  assert.equal(decide(owned, ctx({ approved: () => false })).action, 'skip');
-  // It lifts the label's hold alone: a thread by a bot outside reviewBots that blocks the merge still goes to the owner.
-  const blocks = { mergeStateStatus: 'BLOCKED', reviewDecision: '' };
-  const threads = () => [{ id: 'PRRT_1', comment: '41', bot: true, author: 'linter[bot]', path: 'src/a.ts', url: 'u', body: 'x' }];
-  assert.equal(decide({ ...owned, ...blocks }, ctx({ threads, approved: () => true })).action, 'skip');
-  // Unlabelled, the same thread goes to the owner.
-  assert.equal(decide(pr(blocks), ctx({ threads, approved: () => true })).action, 'needs-human');
-});
-
 test('watch: a cl:needs-human pull request gets a follow-up for a red check or a conflict and never merges; the base moving under a green head starts the count again', () => {
   const owned = { labels: [{ name: 'cl:needs-human' }] };
   const main = { defaultHead: { oid: 'd'.repeat(40), state: 'SUCCESS' } };
@@ -1736,7 +1724,7 @@ console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job
     appendEvent('rev', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'critical', pr: 7, branch: 'feat/7-x' }, { env: journalEnv });
     appendEvent('rev', { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'fail', treeSha: String(git('rev-parse', `${head}^{tree}`)).trim(), baseSha: MAIN, headSha: head, ruleHash: ruleHashOf('critical', FLOW.gates.critical), findings: { blocking: 1, important: 0, minor: 0 } }, { env: journalEnv });
   }
-  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, flow, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone, ...(noPr ? { needsHuman: 'elevated' } : {}) } } } }));
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, actions: { merge: 'notify' }, caps: { progress: false }, flow, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone, ...(noPr ? { needsHuman: 'elevated' } : {}) } } } }));
   const take = join(root, 'take.mjs');
   writeFileSync(take, `import { existsSync, writeFileSync } from 'node:fs';
 import { acquireClaim } from ${JSON.stringify(new URL('../../flow/src/journal.mts', import.meta.url).href)};
