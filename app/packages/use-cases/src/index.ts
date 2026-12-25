@@ -37,7 +37,7 @@ export {
   lastTriage,
   mishapLog,
   logLines,
-  needsHumanNever,
+  autonomyFull,
   resources,
   resourcesPast,
   runCliFix,
@@ -86,6 +86,7 @@ export {
 } from './extensions.ts';
 export {
   causesPlan,
+  kaizenAuto,
   improvements,
   proposalDismiss,
   proposalRestore,

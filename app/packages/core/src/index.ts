@@ -66,8 +66,8 @@ export {
   ChoiceRisk,
   ChoicesDocument,
   ChoicesMade,
-  ConfigNever,
-  NeedsHumanNever,
+  ConfigFull,
+  AutonomyFull,
 } from './choices.ts';
 export {
   ExtensionActionPath,
@@ -244,6 +244,7 @@ export {
 export {
   CausesFind,
   CausesPlan,
+  KaizenAutoState,
   type KaizenRunKind,
   KaizenRunLine,
   KaizenRunPath,

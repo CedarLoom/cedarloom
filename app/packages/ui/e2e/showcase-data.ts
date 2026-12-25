@@ -14,7 +14,7 @@ import {
   LogRead,
   MergeCosts,
   MishapLog,
-  NeedsHumanNever,
+  AutonomyFull,
   OwnerStepsResult,
   ProposalList,
   ProjectSettings,
@@ -40,6 +40,7 @@ import {
   BenchToday,
   BenchUse,
   CausesPlan,
+  KaizenAutoState,
   ScoreUnscored,
 } from '@cedarloom/core';
 import {
@@ -163,6 +164,12 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/scores': RubricScores.parse(scores),
   'GET /api/score/unscored': ScoreUnscored.parse(unscored),
   'GET /api/causes/plan': CausesPlan.parse(causesPlan),
+  'GET /api/kaizen-auto': KaizenAutoState.parse({
+    auto: { tokensPerWeek: 2_000_000, actions: ['score', 'causes'], repos: null, hours: '20:00-06:00' },
+    spent: 640_000,
+    limited: false,
+    waits: null,
+  }),
   'GET /api/kaizen-runs/score': { running: false, of: [], lines: [] },
   'GET /api/kaizen-runs/causes': { running: false, of: [], lines: [] },
   'GET /api/improvements': Improvements.parse(improvements),
@@ -170,7 +177,7 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/proposals': ProposalList.parse({ proposals }),
   'GET /api/logs': LogRead.parse(logs),
   'GET /api/choices': ChoicesMade.parse({ choices: [] }),
-  'GET /api/needs-human-never': NeedsHumanNever.parse({ never: false }),
+  'GET /api/autonomy-full': AutonomyFull.parse({ full: false }),
   'GET /api/cli/compat': CliCompat.parse({ status: 'ok', version: '0.12.0', app: '0.12.0' }),
   'GET /api/bench/runs': BenchRunList.parse(recordedRead('bench-runs.json')),
   [`GET /api/bench/runs/${benchRun}`]: BenchShow.parse(recordedRead('bench-show.json')),
@@ -362,18 +369,7 @@ export const ANSWERS: Record<string, unknown> = {
         project: null,
         offWins: false,
         effects: [],
-        parts: [
-          {
-            key: 'scoring.auto',
-            on: false,
-            default: false,
-            layer: 'default',
-            model: true,
-            scopes: ['user'],
-            project: null,
-            offWins: false,
-          },
-        ],
+        parts: [],
       },
       bench: {
         key: 'features.bench',

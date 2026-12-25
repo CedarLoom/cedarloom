@@ -586,6 +586,8 @@ export const MESSAGE_IDS = [
   'ui.flows.uses.none',
   'ui.flows.uses.reading',
   'ui.flows.uses.some',
+  'ui.full',
+  'ui.full.detail',
   'ui.gates.act',
   'ui.gates.ask',
   'ui.gates.confirm-title',
@@ -668,6 +670,13 @@ export const MESSAGE_IDS = [
   'ui.inventory.part',
   'ui.job.status',
   'ui.kaizen.ask',
+  'ui.kaizen.auto',
+  'ui.kaizen.auto-about',
+  'ui.kaizen.auto-action',
+  'ui.kaizen.auto-field',
+  'ui.kaizen.auto-limited',
+  'ui.kaizen.auto-save',
+  'ui.kaizen.auto-spent',
   'ui.kaizen.card',
   'ui.kaizen.chart',
   'ui.kaizen.confirm',
@@ -745,8 +754,6 @@ export const MESSAGE_IDS = [
   'ui.nav.close',
   'ui.nav.group',
   'ui.nav.open',
-  'ui.never',
-  'ui.never.detail',
   'ui.organization.link',
   'ui.overview.health',
   'ui.overview.merged',
@@ -1815,6 +1822,8 @@ export interface MessagePlaceholders {
   'ui.flows.uses.none': never;
   'ui.flows.uses.reading': never;
   'ui.flows.uses.some': never;
+  'ui.full': never;
+  'ui.full.detail': never;
   'ui.gates.act': 'decision';
   'ui.gates.ask': 'decision' | 'task';
   'ui.gates.confirm-title': 'decision';
@@ -1897,6 +1906,13 @@ export interface MessagePlaceholders {
   'ui.inventory.part': 'part';
   'ui.job.status': 'key' | 'status';
   'ui.kaizen.ask': 'count' | 'kind' | 'repo' | 'tokens';
+  'ui.kaizen.auto': never;
+  'ui.kaizen.auto-about': 'on';
+  'ui.kaizen.auto-action': 'action';
+  'ui.kaizen.auto-field': 'field';
+  'ui.kaizen.auto-limited': never;
+  'ui.kaizen.auto-save': 'on';
+  'ui.kaizen.auto-spent': 'limit' | 'spent';
   'ui.kaizen.card': 'card';
   'ui.kaizen.chart': 'scorer';
   'ui.kaizen.confirm': never;
@@ -1974,8 +1990,6 @@ export interface MessagePlaceholders {
   'ui.nav.close': never;
   'ui.nav.group': 'group';
   'ui.nav.open': never;
-  'ui.never': never;
-  'ui.never.detail': never;
   'ui.organization.link': 'owner';
   'ui.overview.health': 'item';
   'ui.overview.merged': 'since';

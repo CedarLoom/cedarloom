@@ -43,8 +43,7 @@ export type Labels = Record<LabelRole, string>;
 export const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
 // The features each hook (scores: the usage scan and the task score; judge: the rubric scorers of score.mts; bench: bench.mts;
 // kaizen: the kaizen skill's improvement step) checks first, with their defaults and whether they call a model, as config show's
-// featureDetails gives them; parts: the sub switches of what the watcher starts by itself with the feature on, each off by default
-// (scoring.auto: its leftover scoring batches); the schema's features are the ones that call none (.github/scripts/skills-doc.mjs checks it). A project
+// featureDetails gives them; the schema's features are the ones that call none (.github/scripts/skills-doc.mjs checks it). A project
 // config may turn a feature on, never off: a cloned repository must not weaken a check or what the owner set on this machine. A feature
 // that calls a model spends this machine's usage: only the user or local config sets it; one with userOnly, what it does on this
 // machine, only the user config. cswap and ponytail switch the extensions that ship with CedarLoom (packages/extensions/src/built-in.mts).
@@ -53,7 +52,7 @@ export const FEATURES = {
   guard: { default: true, model: false },
   away: { default: true, model: false },
   scores: { default: true, model: false },
-  judge: { default: false, model: true, parts: ['scoring.auto'] },
+  judge: { default: false, model: true },
   bench: { default: false, model: true },
   kaizen: { default: false, model: true, userOnly: 'files issues' },
   cswap: { default: false, model: false, userOnly: 'runs an extension' },
@@ -75,8 +74,8 @@ const sharedLabels = (labels: Partial<Record<LabelRole, unknown>>) => LABEL_ROLE
 }));
 export type Features = Record<keyof typeof FEATURES, boolean>;
 export const featureDefaults = () => Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, f.default])) as Features;
-// The guard rules a layer names, each as the last layer that sets it switches it, and that layer.
-export type GuardRules = Partial<Record<RuleId, { enabled: boolean; layer: Layer }>>;
+// The guard rules a layer names, each as the last layer that sets it switches it, and that layer: lock, the locked settings (guard-lock.mts).
+export type GuardRules = Partial<Record<RuleId, { enabled: boolean; layer: Layer | 'lock' }>>;
 export type GuardSettings = {
   features: Features;
   mode: string;
@@ -141,7 +140,8 @@ export function guardRuleErrors(guard: unknown, prefix: string, layer: Layer, ig
 // The section without the entries of rules this version does not know, whose form a newer version may have changed.
 export const knownRules = (guard: unknown): unknown => (isObject(guard) && isObject(guard['rules']) ? { ...guard, rules: Object.fromEntries(Object.entries(guard['rules']).filter(([id]) => Object.hasOwn(RULES, id))) } : guard);
 
-export function resolveGuard({ found, owners }: Layers): GuardSettings {
+// lock: the locked settings of the guard, which alone say what holds of its rules on a machine that has them.
+export function resolveGuard({ found, owners }: Layers, lock?: { guard?: unknown }): GuardSettings {
   const labels = Object.fromEntries(LABEL_ROLES.map((r) => [r, lastOf<string>(owners, ['labels', r], LABELS[r])])) as Labels;
   // A role holds a name when it is the name, or model or effort holds a prefix of it: the vendor's longer prefix would else take the labels that role's prefix took before.
   const named = (name: string, prefixed = true) => LABEL_ROLES.some((r) => r !== 'vendor' && typeof labels[r] === 'string' && (labels[r].toLowerCase() === name || (prefixed && ['model', 'effort'].includes(r) && name.startsWith(`${labels[r].toLowerCase()}:`))));
@@ -154,7 +154,7 @@ export function resolveGuard({ found, owners }: Layers): GuardSettings {
     if (on) features[key] = on[key];
   }
   const rules: GuardRules = {};
-  for (const { layer, settings } of found) {
+  for (const { layer, settings } of lock ? [{ layer: 'lock' as const, settings: lock }] : found) {
     const { rules: set = {} } = (knownRules(settings['guard']) ?? {}) as { rules?: Record<string, { enabled?: boolean }> };
     for (const [id, { enabled }] of Object.entries(set)) if (enabled !== undefined) rules[id as RuleId] = { enabled, layer };
   }

@@ -477,18 +477,18 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
   await accessible(page);
 });
 
-test('never chip: every view says that CedarLoom decides on its own, linking to the setting; none without it', async ({
+test('full chip: every view says that CedarLoom decides on its own, linking to the setting; none without it', async ({
   page,
 }) => {
-  let never = true;
-  await viewWith(page, { 'GET /api/needs-human-never': () => [200, { never }] });
+  let full = true;
+  await viewWith(page, { 'GET /api/autonomy-full': () => [200, { full }] });
   const badge = page.getByRole('region', { name: 'Status' }).getByRole('link', { name: /^Decides on its own/ });
   await expect(badge).toBeVisible();
   await accessibleInBoth(page);
   await badge.click();
   await expect(page).toHaveURL(new URL('/settings?key=autonomy.level', target.url).href);
   await expect(badge).toBeVisible();
-  never = false;
+  full = false;
   await page.reload();
   await expect(page.getByRole('main').getByRole('tab', { selected: true })).toBeVisible();
   await expect(badge).toHaveCount(0);

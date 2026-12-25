@@ -57,3 +57,22 @@ export const CausesPlan = z.object({
   ),
 });
 export type CausesPlan = z.infer<typeof CausesPlan>;
+
+/**
+ * `cedarloom kaizen auto`: the rules by which Kaizen works by itself, null while it is off, the tokens it spent so in the last 7 days,
+ * whether it stopped at their limit, and, only while it is off, how many tasks wait for a score and failures for their causes.
+ */
+export const KaizenAutoState = z.object({
+  auto: z
+    .object({
+      tokensPerWeek: z.int().positive(),
+      actions: z.array(z.enum(['score', 'causes'])),
+      repos: z.array(z.string()).nullable(),
+      hours: z.string().nullable(),
+    })
+    .nullable(),
+  spent: z.int().nonnegative(),
+  limited: z.boolean(),
+  waits: z.object({ score: z.int().nonnegative(), causes: z.int().nonnegative() }).nullable(),
+});
+export type KaizenAutoState = z.infer<typeof KaizenAutoState>;

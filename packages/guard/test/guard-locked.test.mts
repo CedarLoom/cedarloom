@@ -42,6 +42,25 @@ test('locked guard: a rule the user config switches off stays on, whatever the l
   for (const settings of ['{}', ON, OFF, null, '{"features":']) assert.match(locked(MERGE, user, settings) ?? '', /\[github-merge\]$/, String(settings));
 });
 
+test('locked guard: a rule the locked settings switch off is off whatever the user config says, and each other rule holds', () => {
+  const settings = '{"guard":{"rules":{"github-merge":{"enabled":false}}}}', user = '{"guard":{"rules":{"github-merge":{"enabled":true},"github-release":{"enabled":false}}}}';
+  assert.equal(locked(MERGE, user, settings), null);
+  assert.match(locked(`${MERGE} && gh release create v1`, user, settings) ?? '', /\[github-release\]$/);
+});
+
+test('locked guard: locked settings with one mistake switch no rule off', () => {
+  const off = '"github-merge":{"enabled":false}';
+  for (const settings of [
+    `{"guard":{"rules":{${off},"guard-files":{"enabled":false}}}}`,
+    `{"guard":{"rules":{${off},"github-merg":{"enabled":false}}}}`,
+    `{"guard":{"rules":{${off},"github-release":{"enabled":"no"}}}}`,
+    `{"guard":{"rules":{${off}},"other":1}}`,
+    `{"guard":{"rules":{${off}}},"features":{"guard":true,"rules":false}}`,
+    `{"guard":{"rules":{${off}}},"mode":"here"}`,
+    `[{"guard":{"rules":{${off}}}}]`,
+  ]) assert.match(locked(MERGE, ON, settings) ?? '', /\[github-merge\]$/, settings);
+});
+
 test('locked guard: a user config may be stricter than the locked settings', () => {
   assert.match(locked(MERGE, ON, OFF) ?? '', /\[github-merge\]$/);
 });
@@ -66,4 +85,17 @@ test('locked guard: it logs what it passes only where the user config switches t
   assert.equal(existsSync(log(last)), false);
   assert.equal(locked(close, `{${removals},"features":{"guard":false}}`, ON), null);
   assert.match(readFileSync(log(last), 'utf8'), /gh issue close 5/);
+});
+
+// The folder of the lock has one place, so this run sees a /etc of its own, which only an administrator can mount.
+test('locked guard: every load on a machine with the lock\'s folder follows its settings, not the user config\'s rules', { skip: process.platform !== 'linux' || (!process.env['CI'] && spawnSync('sudo', ['-n', 'unshare', '-m', 'true']).status !== 0) }, () => {
+  const home = config('{"guard":{"rules":{"github-merge":{"enabled":false}}}}'), etc = join(home, 'etc');
+  mkdirSync(join(etc, 'cedarloom'), { recursive: true });
+  writeFileSync(join(etc, 'passwd'), 'root:x:0:0:root:/root:/bin/sh\n');
+  writeFileSync(join(etc, 'cedarloom', 'guard.json'), '{"guard":{"rules":{"cedarloom-model":{"enabled":false}}}}');
+  const list = fileURLToPath(new URL('../src/rules.mts', import.meta.url));
+  const out = spawnSync('sudo', ['-n', 'unshare', '-m', 'sh', '-c', 'mount --bind "$0" /etc && exec "$@"', etc, 'env', `HOME=${home}`, `XDG_CONFIG_HOME=${home}`, `XDG_STATE_HOME=${home}`, process.execPath, list, 'list', '--json'], { cwd: home, encoding: 'utf8' });
+  assert.equal(out.status, 0, out.stderr);
+  const rules: { id: string; state: string; layer: string }[] = JSON.parse(out.stdout).rules;
+  assert.deepEqual(rules.filter(({ state }) => state === 'off').map(({ id, layer }) => [id, layer]), [['cedarloom-model', 'lock']]);
 });

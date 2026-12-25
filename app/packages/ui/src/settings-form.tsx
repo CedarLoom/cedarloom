@@ -183,7 +183,7 @@ export const saveSetting = (
     await queries.cancelQueries({ queryKey: key });
     queries.setQueryData<Received<SettingsRead>>(key, { answer: { data, response }, kept: null });
     void queries.invalidateQueries({ queryKey: ['overrides'] });
-    if (path.join('.') === 'autonomy.level') void queries.invalidateQueries({ queryKey: ['needsHumanNever'] });
+    if (path.join('.') === 'autonomy.level') void queries.invalidateQueries({ queryKey: ['autonomyFull'] });
     if (path[0] === 'models') await queries.invalidateQueries({ queryKey: ['agents'] });
     // A feature also switches by a key of another section, as alerts.enabled.
     else {

@@ -169,6 +169,7 @@
           "usage_near": ["Usage near limit"],
           "watcher_restarted": ["Watcher restarts"],
           "choices_made": ["Choices made for you"],
+          "kaizen_waits": ["Waiting for Kaizen"],
           "other": ["Waiting"]
         }
       ]
@@ -273,6 +274,7 @@
           "usage_near": ["Usage"],
           "watcher_restarted": ["Restarted"],
           "choices_made": ["Choices"],
+          "kaizen_waits": ["Kaizen"],
           "other": ["Waiting"]
         }
       ]
@@ -2198,6 +2200,10 @@
     "ui.flows.uses.none": ["No chain, trigger or default uses it."],
     "ui.flows.uses.reading": ["Reading what uses it…"],
     "ui.flows.uses.some": ["These use it and start no run of it after the delete:"],
+    "ui.full": ["Decides on its own"],
+    "ui.full.detail": [
+      "CedarLoom asks you nothing. It decides at every stop, and you can review its choices afterwards. Click to change how much it asks you."
+    ],
     "ui.gates.act": [["decision", "select", { "approve": ["Approve"], "other": ["Reject"] }]],
     "ui.gates.ask": [
       [
@@ -2229,6 +2235,7 @@
           "owner": ["Organization"],
           "local": ["Local"],
           "project": ["Project"],
+          "lock": ["Lock"],
           "other": [["layer"]]
         }
       ]
@@ -2277,7 +2284,7 @@
     "ui.guards.row": [["key"], " decides what the guard does here. This command sets it to ", ["answer"], ":"],
     "ui.guards.rule-switch": [
       ["key"],
-      " switches this rule on or off. An organization, a project or a lock can keep it on. This command sets it to ",
+      " switches this rule on or off. An organization or a project can keep it on. On a machine with a lock, only the lock decides. This command sets it to ",
       ["answer"],
       ":"
     ],
@@ -2564,6 +2571,48 @@
       ["tokens"],
       " input tokens; output tokens are not counted."
     ],
+    "ui.kaizen.auto": ["Kaizen may work by itself"],
+    "ui.kaizen.auto-about": [
+      [
+        "on",
+        "select",
+        {
+          "yes": ["The watcher scores tasks and finds causes by itself within these rules, and never files an issue."],
+          "other": ["Off: nothing paid runs without a click, and once a week the Inbox says what waits."]
+        }
+      ]
+    ],
+    "ui.kaizen.auto-action": [
+      [
+        "action",
+        "select",
+        {
+          "score": ["Score finished tasks (needs the judge feature)"],
+          "causes": ["Find causes (needs the kaizen feature)"],
+          "other": [["action"]]
+        }
+      ]
+    ],
+    "ui.kaizen.auto-field": [
+      [
+        "field",
+        "select",
+        {
+          "tokens": ["Tokens in 7 days"],
+          "actions": ["What it does"],
+          "repos": ["Projects"],
+          "all": ["All projects"],
+          "from": ["From"],
+          "until": ["Until"],
+          "other": [["field"]]
+        }
+      ]
+    ],
+    "ui.kaizen.auto-limited": [
+      "Stopped at the limit. It goes on once enough of this is more than 7 days old, or with a higher limit."
+    ],
+    "ui.kaizen.auto-save": [["on", "select", { "yes": ["Save"], "other": ["Switch on"] }]],
+    "ui.kaizen.auto-spent": [["spent"], " of ", ["limit"], " tokens spent by itself in the last 7 days"],
     "ui.kaizen.card": [
       [
         "card",
@@ -3005,10 +3054,6 @@
       ]
     ],
     "ui.nav.open": ["Open the views"],
-    "ui.never": ["Decides on its own"],
-    "ui.never.detail": [
-      "CedarLoom asks you nothing. It decides at every stop, and you can review its choices afterwards. Click to change how much it asks you."
-    ],
     "ui.organization.link": ["Settings for all ", ["owner"], " projects"],
     "ui.overview.health": [
       [
@@ -3894,7 +3939,7 @@
           ],
           "scores": ["Counts failed and repeated tool calls in each task's efficiency score."],
           "judge": [
-            "Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Automatic batches need scoring.auto."
+            "Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Kaizen can do it by itself: switch that on there."
           ],
           "bench": [
             "Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time."
@@ -3963,9 +4008,6 @@
         "part",
         "select",
         {
-          "scoring_auto": [
-            "Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it."
-          ],
           "flow_triggers_alerts_enabled": [
             "Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner issue. Off by default; needs alerts on."
           ],

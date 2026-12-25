@@ -12,6 +12,7 @@
     "./flow-select": "./src/flow-select.mts",
     "./grade": "./src/grade.mts",
     "./guard-calls": "./src/guard-calls.mts",
+    "./guard-lock": "./src/guard-lock.mts",
     "./guard-names": "./src/guard-names.mts",
     "./guard-patterns": "./src/guard-patterns.mts",
     "./guard-rules": "./src/guard-rules.mts",
