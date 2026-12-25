@@ -21,7 +21,7 @@ function machine() {
   writeFileSync(join(acme, 'sync.mjs'), '');
   writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/r': {} } } }));
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-  const env = { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined, CEDARLOOM_STATE_DIR: undefined, PATH: `${bin}${delimiter}${process.env['PATH']}` };
+  const env = { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined, CEDARLOOM_STATE_DIR: undefined, CEDARLOOM_WORKER: undefined, PATH: `${bin}${delimiter}${process.env['PATH']}` };
   return (example: RuleExample) => {
     const call = typeof example === 'string' ? { tool_name: 'Bash', tool_input: { command: example } } : { tool_name: 'Write', tool_input: { file_path: example.path, content: example.text } };
     return decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', cwd, ...call }), { env, cwd });

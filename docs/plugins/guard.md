@@ -29,7 +29,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `guard-settings` | cedarloom | cedarloom config set of guard, features.guard or a key above one outside the project scope, and a call whose key or command the shell fills in, which may name one | none, locked | `cedarloom config set features.guard false` |
 | `cedarloom-owner-settings` | cedarloom | cedarloom config set of an owner setting outside the project scope, ext set, merge on, watch add, mode but to off, or to watch where the watcher works, cap, and flow save and delete of a user template | none | `cedarloom watch add o/r` |
 | `cedarloom-config-edit` | cedarloom | cedarloom config set of any other setting, and triggers enable, disable and remove, outside the project scope | `actions.configEdits` | `cedarloom config set models.light standard` |
-| `cedarloom-model` | cedarloom | cedarloom model, but its list and choices | none | `cedarloom model set o/r#5 model:opus` |
+| `cedarloom-model` | cedarloom | cedarloom model, but its list and choices | none | `cedarloom model set o/r#5 model:frontier` |
 | `cedarloom-ext-approve` | cedarloom | cedarloom ext approve, ext grant and ext run --confirm | none | `cedarloom ext approve acme` |
 | `cedarloom-ext-run` | cedarloom | A program or a script in the folder of an installed or built-in extension, run by its path, also from that folder, through an interpreter or through a link | none | `~/.local/state/cedarloom/extensions/acme/bin/sync.mjs` |
 | `cedarloom-ready` | cedarloom | cedarloom ready, and issue edit, issue split and backlog apply that add the ready label | `actions.ready` | `cedarloom ready o/r#5` |
