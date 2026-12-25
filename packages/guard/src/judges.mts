@@ -1,5 +1,5 @@
 // The judge of each program the guard reads, and the forges whose guard modules a command needs.
-import { FILLED, program, SPLIT } from '@cedarloom/config/guard-names';
+import { program, SPLIT } from '@cedarloom/config/guard-names';
 import type { RuleId } from '@cedarloom/config/guard-rules';
 import { CALL_FILES } from './calls.mts';
 import { callCategory, cliCategory } from './cedarloom.mts';
@@ -22,13 +22,12 @@ export const JUDGES: Record<string, Judge> = {
   az: (args, command, allow) => forge('azure').azCategory(args, command, allow) ?? azRestCategory(args, command, allow),
   acli: (args, command, allow) => forge('jira').acliCategory(args, command, allow),
   git: gitCategory,
-  // Marks each word after the command that a wrapper fills in with FILLED, as one an expansion fills in is; calls.mts marks the command.
-  cedarloom: (args, command, allow) => cliCategory(args.map((w, k) => (k > 0 && filled(w) ? w + FILLED : w)), command, allow),
+  cedarloom: cliCategory,
   ...Object.fromEntries(CALL_FILES.map((name): [string, Judge] => [name, callCategory])),
   ...Object.fromEntries(Object.keys(CLIENTS).map((name): [string, Judge] => [name, (args, command, allow) => httpCategory(name, args, command, allow)])),
 };
-// The judge of a program the shell fills in, which may be any program: the first rule of any program's judge, cedarloom's for the words as read.
-const PROGRAMS = Object.entries(JUDGES).filter(([name]) => !CALL_FILES.includes(name)).map(([name, judge]) => (name === 'cedarloom' ? cliCategory : judge));
+// The judge of a program the shell fills in, which may be any program: the first rule of any program's judge.
+const PROGRAMS = Object.entries(JUDGES).filter(([name]) => !CALL_FILES.includes(name)).map(([, judge]) => judge);
 const anyJudge: Judge = (args, command, allow) => firstRefused(PROGRAMS.map((judge) => judge(args, command, allow)));
 /** The judge of a call (its words with the SPLIT marks), or undefined for a program none reads. */
 export const judgeOf = ([first = '']: string[]) => JUDGES[program(first)] ?? (filled(first) ? anyJudge : undefined);

@@ -1411,6 +1411,8 @@ test('guard: a config key, scope or command another command fills in counts as a
       'cat issues | xargs -I{} cedarloom issue view {}',
       "pnpm exec grep -rn cedarloom 'config$' docs",
       'git ls-files | xargs pnpm exec grep -n cedarloom',
+      'git ls-files | xargs pnpm exec grep -e cedarloom -e config',
+      'git ls-files | xargs npx -y rg cedarloom config',
       '"$PNPM" config set "$KEY" "$VALUE"',
     ]) assert.equal(await ask(command), null, command);
   }
