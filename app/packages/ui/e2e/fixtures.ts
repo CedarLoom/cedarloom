@@ -76,6 +76,7 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
     'GET /api/attention': () => [200, { marks: [] }],
     'GET /api/cli/compat': () => [200, { status: 'ok', version: '0.12.0', app: '0.12.0' }],
     'GET /api/runs': () => [200, { runs: [], findings: [] }],
+    'GET /api/flows': () => [200, { templates: [] }],
     'GET /api/settings/overrides': () => [200, { overrides: [], findings: [] }],
     ...answers,
   };
@@ -332,16 +333,22 @@ export const dashboards: Answers = {
 
 // Neither the page nor a table in it scrolls sideways.
 export const fits = async (page: Page): Promise<void> => {
-  const wide = await page
-    .getByRole('main')
-    .evaluate(
-      (main) =>
-        document.documentElement.scrollWidth > document.documentElement.clientWidth ||
-        [main, ...main.querySelectorAll('*')].some(
-          (box) => box.scrollWidth > box.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(box).overflowX),
-        ),
-    );
-  expect(wide).toBe(false);
+  // What scrolls, and with the page what reaches past its edge, by its text.
+  const wide = await page.getByRole('main').evaluate((main) => {
+    const { scrollWidth, clientWidth } = document.documentElement;
+    const boxes = [main, ...main.querySelectorAll('*')].filter((box) => {
+      const { display, overflowX } = getComputedStyle(box);
+      // Inline text never scrolls, but Firefox gives it a scroll width beside a client width of 0.
+      const scrolls = display !== 'inline' && ['auto', 'scroll'].includes(overflowX);
+      return (
+        (scrolls && box.scrollWidth > box.clientWidth) ||
+        (scrollWidth > clientWidth && box.getBoundingClientRect().right > clientWidth)
+      );
+    });
+    const found = boxes.map((box) => `${box.tagName} ${box.textContent.slice(0, 80)}`);
+    return scrollWidth > clientWidth ? ['the page', ...found] : found;
+  });
+  expect(wide).toEqual([]);
 };
 
 // The page in a color scheme passes axe.
