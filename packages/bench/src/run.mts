@@ -260,7 +260,7 @@ export async function runSuite(suite: Suite, options: Options): Promise<{ runs: 
   });
 }
 
-type FlowSession = Session & { rounds: number; halted?: string; reviewModels: string[]; steps: StepSpend[]; questions: number };
+type FlowSession = Session & { rounds: number; halted?: string; reviewModels: string[]; steps: StepSpend[]; questions: number; escalated?: string };
 // A flow run of c on prompt in clone: the watcher's flow runner runs c's flow template there with no forge, in the run's own
 // environment env (so no watcher on the machine sees it) and under config, the run's, its build steps on c's model and its reviews on c's review where it names one. Each agent step runs
 // as one session (session, on cap tokens and the time left of timeoutMs); a pull request step passes, as the task's checks grade the
@@ -288,8 +288,9 @@ async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: str
       if (state.status === 'ended') {
         // A run that ended with work to grade (merged past its gates, done, or escalated as a reviewer gave up) is graded; any other
         // ends with an error naming the step that failed it: no session or no finished work stands behind it.
-        const last = state.steps.findLast((s) => s.status === 'failed');
+        const last = state.steps.findLast((s) => s.status === 'failed' || s.transition === 'fail' || s.transition === 'escalated');
         const why = state.reason ?? (last === undefined ? null : `${last.step}: ${last.reason ?? 'failed'}`);
+        if (state.outcome === 'escalated') out.escalated = why ?? 'no step named';
         if (!['merged', 'done', 'escalated'].includes(state.outcome ?? '')) out.error ??= `the flow run ended ${state.outcome}${why === null ? '' : ` at ${why}`}`;
         break;
       }
@@ -483,9 +484,9 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
           let facts: Awaited<ReturnType<typeof factsOf>> = {};
           try { facts = await factsOf(dir, new Date(begun).toISOString(), wallMs, runEnv, ccusage); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its cost, waiting time and repeated calls were not read: ${said(e)}`); }
           const questions = ran.questions === undefined ? ran.asked : ran.questions + (ran.asked ?? 0);
-          const run: Run = { ...about(), ...(ran.models.length ? { models: ran.models.toSorted() } : {}), ...(ran.reviewModels?.length ? { reviewModels: ran.reviewModels.toSorted() } : {}), solved, capped: ran.capped, timedOut: ran.timedOut, error: ran.error, ...(ran.error === null ? {} : { failure: ran.halt ? 'halt' : ran.unmeasured ? 'bench' : 'crash' }), checks, ...(checks.length ? { before: before[t]! } : {}), account: ran.account, tokens: ran.tokens, wallMs, findings: findings?.length ?? null, ...(findings === null ? {} : { defects: findings }), ...(score === null ? {} : { judge: score }), ...facts, ...(questions === null ? {} : { questions }), ...(ran.refused === null ? {} : { refused: ran.refused }), ...(scope === undefined ? {} : { scope }), ...(readsAnswer(ran.calls, task.title) ? { contaminated: true as const } : {}), ...(trial === undefined ? {} : { trial }), ...(ran.rounds === undefined ? {} : { rounds: ran.rounds }), ...(ran.steps?.length ? { steps: ran.steps } : {}), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(findings === null ? {} : { findings: scoreKey('findings', task, reviewer, judge) }), ...(score === null ? {} : { judge: scoreKey('judge', task, reviewer, judge) }) } };
+          const run: Run = { ...about(), ...(ran.models.length ? { models: ran.models.toSorted() } : {}), ...(ran.reviewModels?.length ? { reviewModels: ran.reviewModels.toSorted() } : {}), solved, capped: ran.capped, timedOut: ran.timedOut, error: ran.error, ...(ran.error === null ? {} : { failure: ran.halt ? 'halt' : ran.unmeasured ? 'bench' : 'crash' }), checks, ...(checks.length ? { before: before[t]! } : {}), account: ran.account, tokens: ran.tokens, wallMs, findings: findings?.length ?? null, ...(findings === null ? {} : { defects: findings }), ...(score === null ? {} : { judge: score }), ...facts, ...(questions === null ? {} : { questions }), ...(ran.refused === null ? {} : { refused: ran.refused }), ...(scope === undefined ? {} : { scope }), ...(readsAnswer(ran.calls, task.title) ? { contaminated: true as const } : {}), ...(trial === undefined ? {} : { trial }), ...(ran.rounds === undefined ? {} : { rounds: ran.rounds }), ...(ran.steps?.length ? { steps: ran.steps } : {}), ...(ran.escalated === undefined ? {} : { escalated: ran.escalated }), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(findings === null ? {} : { findings: scoreKey('findings', task, reviewer, judge) }), ...(score === null ? {} : { judge: scoreKey('judge', task, reviewer, judge) }) } };
           record(run);
-          log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error ?? (run.capped ? 'capped' : run.timedOut ? 'timed out' : run.solved ? 'solved' : 'unsolved')}${run.contaminated ? ', contaminated' : ''}, ${spent(run.tokens)} tokens, ${Math.round(wallMs / 1000)}s`);
+          log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error ?? (run.capped ? 'capped' : run.timedOut ? 'timed out' : run.solved ? 'solved' : 'unsolved')}${run.contaminated ? ', contaminated' : ''}${run.escalated === undefined ? '' : `, its flow escalated at ${escaped(run.escalated)}`}, ${spent(run.tokens)} tokens, ${Math.round(wallMs / 1000)}s`);
           if (ran.halt) {
             const limited = ran.halted ?? c.agent;
             out.set(limited, `${task.title} ${labelOf(c)} run ${i}: ${run.error}`);
