@@ -305,8 +305,8 @@ function diskOf({ start, env, disk }: Place): Disk {
 
 // A shell word as a path: what env gives a variable, and ANY_TEXT or ANY_NAME for what else the shell fills in or matches. wild: what a * stands for.
 const pathWord = (word: string, env: NodeJS.ProcessEnv, wild = ANY_NAME) => open(expand(word, env)).replace(/\*\*|\{[^{}]*\}/g, ANY_TEXT).replace(/[*?]|\[[^\]/]*\]/g, wild);
-// What a * of a word stands for in a call of a program.
-type Wild = (word: string, name: string) => string;
+// What a * of a word stands for in a call of a program that may stand in each of folders.
+type Wild = (word: string, name: string, folders: string[]) => string;
 // A command whose shell is told that a * matches a leading dot.
 const DOTS = /dotglob|glob_?dots|GLOB_?DOTS|[*?]\([^()|\s]{0,9}D[^()|\s]{0,9}\)/;
 // Programs that run code of their own, whose text may name the files it writes, and the options that give it.
@@ -319,7 +319,7 @@ const TEST = /^test(?::[\w:-]+)?$/, TRIES = /^--(?:test|check|dry-run|noEmit)$/,
 const PACKAGES = /^(?:p?npm|yarn|bun|make)$/, ELSEWHERE = /^(?:-[CFw]|--(?:dir|filter|prefix|workspace|cwd|directory))$/;
 // Those that send files elsewhere, but for the commands that bring some here. copied: the words behind a cp of theirs.
 const SENDS = /^(?:docker|podman|kubectl|helm)$/, BRINGS = /^(?:pull|fetch|create|package)$/;
-const copied = (args: string[]) => { const k = args.indexOf('cp'); return k < 0 || args.slice(0, k).some((w, i) => /^(?:run|exec)$/.test(w) && !args[i - 1]?.startsWith('-')) ? null : args.slice(k + 1); };
+const copied = (args: string[]) => { const k = args.indexOf('cp'); return k < 0 || args.slice(0, k).some((w, i) => /^(?:run|exec)$/.test(w) && !/^-[^=]*$/.test(args[i - 1] ?? '')) ? null : args.slice(k + 1); };
 const OUTPUT = /^(?:-o|--?(?:out|junit|dest|declarationDir)[\w-]*)(?:=(.+))?$/i;
 // git's commands that write files of the work tree by their names, and those that write none.
 const GIT_WRITES = new Set(['checkout', 'restore', 'clean', 'stash']);
@@ -357,7 +357,7 @@ function writes(call: string[], folders: string[], env: NodeJS.ProcessEnv, wild:
   })];
 }
 function written(call: string[], folders: string[], env: NodeJS.ProcessEnv, wild: Wild): Target[] {
-  const words = call.flatMap(braced).map((w) => pathWord(w, env, wild(w, program(call[0]!))));
+  const words = call.flatMap(braced).map((w) => pathWord(w, env, wild(w, program(call[0]!), folders)));
   const name = program(words[0] ?? ''), args = words.slice(1);
   // A word that starts with what the shell fills in may be an absolute path.
   const joined = (path: string) => { const folder = folders.find((one) => path.startsWith(`${one}/${ANY_TEXT}`)); return folder === undefined ? path : path.slice(folder.length + 1); };
@@ -377,7 +377,7 @@ function written(call: string[], folders: string[], env: NodeJS.ProcessEnv, wild
     if (sub === 'rm' || sub === 'mv') return placed(words);
     const dashes = args.indexOf('--');
     // A new branch, or one word that names no file: neither one there nor one that may have been, by its folder and a dot in its name that is no version's.
-    const [branch = '', ...more] = args.slice(k + 1), file = (path: string) => existsSync(path) || (basename(path).includes('.') && !/(?:^|[-_])v?\d+(?:\.\d+)+$/.test(basename(path)) && existsSync(dirname(path)));
+    const [branch = '', ...more] = args.slice(k + 1), file = (path: string) => existsSync(path) || (basename(path).includes('.') && !/(?:^|[-_@])v?\d+(?:\.\d+)+(?:-[a-z]+(?:\.\d+)?)?$/.test(basename(path)) && existsSync(dirname(path)));
     if (sub === 'checkout' && (args.some((w) => /^(?:-[bB]|--orphan)$/.test(w)) || (branch !== '--' && !more.length && !OPEN.test(branch) && !folders.some((folder) => file(from(folder, branch)))))) return [];
     // A name alone, at the end, is read.
     const names = args.slice(k + 1).filter((w, i, all) => !w.startsWith('-') && !/^(?:-f|--file)$/.test(all[i - 1] ?? ''));
@@ -385,7 +385,7 @@ function written(call: string[], folders: string[], env: NodeJS.ProcessEnv, wild
     if (sub === 'config' && !asked && !args.some((w) => /^(?:--get\S*|--list|-l)$/.test(w)) && !/^(?:get|list)$/.test(names[0] ?? '')) return args.flatMap((w, i) => (/^(?:-f|--file)$/.test(args[i - 1] ?? '') ? at(w, {}) : w.startsWith('--file=') ? at(w.slice(7), {}) : []));
     if (sub === 'restore' && args.some((w) => /^(?:-S|--staged)$/.test(w)) && !args.some((w) => /^(?:-W|--worktree)$/.test(w))) return [];
     // No branch has a * in its name.
-    const globs = new Set(call.flatMap(braced).filter((w) => /[*?]/.test(w) && !/[$`]/.test(w)).map((w) => pathWord(w, env, wild(w, name))));
+    const globs = new Set(call.flatMap(braced).filter((w) => /[*?]/.test(w) && !/[$`]/.test(w)).map((w) => pathWord(w, env, wild(w, name, folders))));
     if (GIT_WRITES.has(sub)) return args.slice(k + 1).flatMap((w, i) => (w.startsWith('-') ? [] : at(w, { tree: true, named: !globs.has(w) && (dashes < 0 || k + 1 + i < dashes) })));
     return GIT_KEEPS.has(sub) ? args.flatMap((w) => (w.startsWith('--output=') ? at(w.slice(9), {}) : [])) : named();
   }
@@ -445,12 +445,15 @@ function documents(command: string): string {
 const TOP = '$(git rev-parse --show-toplevel)', TEMP = /\$\(mktemp(?: -d)?\)/g;
 function readCommand(given: string, place: Place, others: () => string[]): Read[] {
   const { start, env } = place, disk = diskOf(place);
-  // The root behind the cds before, each from the folder of any before it, as one may stand in a subshell or a text: read where all are one.
+  // The root behind the cds before, read where it is one for all the folders they lead to. A cd starts at the one before it in a plain chain of calls, and else
+  // at any before it, as one may stand in a subshell or a text.
   const rootBehind = (before: string): string | null => {
-    const at = new Set([start]);
-    for (const [, to = ''] of before.replaceAll(TOP, '.').replace(/\b(?:cd|pushd)\s+["']?$/, '').matchAll(/\b(?:cd|pushd)\b\s*["']?([^\s;&|"'()]*)/g)) {
+    const at = new Set([start]), text = before.replaceAll(`"${TOP}"`, '.').replaceAll(TOP, '.').replace(/(?:\b(?:cd|pushd)\s+)?["']?$/, ''), plain = !/[()`'"|{}\\]|\b(?:do|then)\b|(?<!&)&(?!&)/.test(text);
+    let last = start;
+    for (const [, to = ''] of text.matchAll(/\b(?:cd|pushd)\b\s*["']?([^\s;&|"'()]*)/g)) {
       if (!/^(?!-)[\w@%+=:,./-]+$/.test(to) || at.size > 50) return null;
-      for (const folder of [...at]) at.add(from(folder, to));
+      if (plain && !isFolder(from(last, to))) return null;
+      for (const folder of plain ? [last] : [...at]) at.add(last = from(folder, to));
     }
     const roots = new Set([...at].map(disk.rootOf)), [root = ''] = roots;
     return roots.size === 1 && /^[\w@%+=:,./-]+$/.test(root) ? root : null;
@@ -465,10 +468,17 @@ function readCommand(given: string, place: Place, others: () => string[]): Read[
   const named = (by: RegExp) => Array.from(command.matchAll(by), ([, name = '']) => name);
   const loops = Map.groupBy(named(/\bfor ([A-Za-z_]\w*) in\b/g), (name) => name), other = new Set([...named(/\b([A-Za-z_]\w*)\+?=/g), ...named(/\$\{([A-Za-z_]\w*)[^}\w]/g)]);
   if (!/\bread\b|\bprintf\s+-v/.test(command)) for (const [, name = '', list = ''] of command.matchAll(/\bfor ([A-Za-z_]\w*) in ([\w./*?-]+)\s*[;\n]\s*do\b/g)) if (loops.get(name)?.length === 1 && !other.has(name)) kept[name] = list;
-  // git reads a quoted * itself, which a dot and a slash fit too.
-  const dots = DOTS.test(command), bare = new Set(command.split(/[\s;&|()<>]+/));
-  const quoted = (word: string) => { charge(command.length >> 3); return !bare.has(word) || command.includes(word + "'") || command.includes(word + '"'); };
-  const wild: Wild = (word, name) => (dots || (name === 'git' && /[*?[]/.test(word) && quoted(word)) ? ANY_TEXT : ANY_NAME);
+  // git reads a quoted * itself, which a dot and a slash fit too, and one the shell leaves as it stands, as no name in the folder fits it.
+  const dots = DOTS.test(command), literal = /\bset\s+-\w*f|noglob/.test(command), bare = new Set(command.split(/[\s;&|()<>]+/));
+  const met = (word: string, folders: string[]) => {
+    const at = word.lastIndexOf('/') + 1, folder = word.slice(0, at), fits = globMatcher(word.slice(at));
+    return !place.disk || (!/[*?[$`~]/.test(folder) && !word.includes('[', at) && folders.every((one) => {
+      charge(LOOK);
+      try { const names = readdirSync(from(one, folder || '.')); charge(names.length); return names.some((name) => !name.startsWith('.') && fits(name)); } catch { return false; }
+    }));
+  };
+  const quoted = (word: string) => { charge(command.length >> 3); return literal || !bare.has(word) || command.includes(word + "'") || command.includes(word + '"'); };
+  const wild: Wild = (word, name, folders) => (dots || (name === 'git' && /[*?[]/.test(word) && (quoted(word) || !met(word, folders))) ? ANY_TEXT : ANY_NAME);
   const paths = new Map<string, (glob: string) => boolean>();
   const once = (read: () => Target[]): Paths => {
     let found: ReturnType<Paths> | undefined;
