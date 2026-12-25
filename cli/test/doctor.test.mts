@@ -186,7 +186,7 @@ test('cli: doctor and status on a machine with a lock say whether it holds, and 
   writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(plugin)));
   const uid = process.getuid!(), gid = process.getgid!();
   const places = ['XDG_CONFIG_HOME', 'XDG_STATE_HOME'].map((name): [string, string] => [name, env[name]!]);
-  const hook = join(etc, claude.lock.file('linux'));
+  const hook = join(home, claude.lock.file('linux'));
   for (const path of [join(etc, 'cedarloom'), dirname(hook)]) mkdirSync(path, { recursive: true });
   writeFileSync(join(etc, 'passwd'), `root:x:0:0:root:/root:/bin/sh\n${uid ? `user:x:${uid}:${gid}:user:${home}:/bin/sh\n` : ''}`);
   writeFileSync(join(etc, 'cedarloom', 'guard.sh'), scriptOf(folder, `${folder}/node`, places));
