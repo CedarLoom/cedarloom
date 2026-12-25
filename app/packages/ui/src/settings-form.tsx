@@ -74,6 +74,10 @@ const offOrValue = (field: SettingField, { form, on, inner, by }: OffOrDraft): J
   return Array.isArray(value) && value.length < (form.value.minItems ?? 0) ? undefined : value;
 };
 
+// Whether the last row of a table went that takes no empty list.
+const isEmptied = ({ node }: SettingField, draft: FieldDraft): boolean =>
+  draft.kind === 'table' && draft.rows?.length === 0 && (node.minItems ?? 0) > 0;
+
 /** The value a setting's control holds, undefined while it holds none of its kind. */
 export const currentDraftValue = (field: SettingField, draft: FieldDraft): JsonValue | undefined => {
   if (draft.kind === 'map') return mapDraftValue(draft.map, draft.entries);

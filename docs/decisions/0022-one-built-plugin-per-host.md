@@ -14,6 +14,7 @@
   - Script names in code, skill texts and hook maps name the `.mjs` files; a path from the repository root keeps `.mts`, as it names a checkout of this repository.
   - Each bundle holds its npm packages from the lockfile with their licenses (esbuild legal comments and `THIRD_PARTY_LICENSES.md`), `LICENSE` and a README; source maps stay outside every bundle.
   - The build fails on a bundle that holds another host's file, a source or a map, names a file it lacks, or keeps a `.mts` script name.
+- The skills plugin, `plugins/cedarloom-skills/`, is one folder for every host: its manifests and hook files do not collide, and its scripts, which find no files by the modules they import, are bundled with the shared code, so it runs without CedarLoom.
 - Only the release builds what users get: the generated ref (`stable`, `plugin-v<x.y.z>`) holds the bundles in place of the source, attested, with a marketplace file per host that names its bundle under the plugin's one name. No source branch holds a build.
 - A worker loads its own host's install of the plugin at the watcher's version; `cedarloom setup` and `cedarloom update` install it in every host the user config's `agents` name.
 

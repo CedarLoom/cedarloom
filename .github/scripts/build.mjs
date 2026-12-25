@@ -5,6 +5,8 @@
 // (files in packages/hosts), the host files agent-files.mjs generates, each workspace package and npm package (plugin-bundle.mjs, with
 // their license texts) in node_modules, LICENSE, THIRD_PARTY_LICENSES.md and a README. Source maps go to <out>/sourcemaps/<host>/,
 // outside every bundle and the ref, so no agent loads them. Script paths in skill texts, hook maps and code name the .mjs files.
+// Beside them <out>/plugins/cedarloom-skills/, one folder for every host and the npm package @cedarloom/skills, whose scripts are bundled:
+// each runs without CedarLoom and without a node_modules folder.
 // Usage: node .github/scripts/build.mjs [--out <empty or missing folder>]; without --out it replaces dist.
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -15,10 +17,10 @@ import { fileURLToPath } from 'node:url';
 import { HOSTS as FACTS } from '../../packages/hosts/src/registry.mts';
 import { digests, files as generatedFiles } from './agent-files.mjs';
 import { isMain } from './main.mjs';
-import { bundle, workspacePackages } from './plugin-bundle.mjs';
+import { bundle, licenseFiles, packageOf, workspacePackages } from './plugin-bundle.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const SOURCE = 'plugins/cedarloom';
+const SOURCE = 'plugins/cedarloom', SKILLS = 'plugins/cedarloom-skills';
 // The default output, which each build replaces.
 const DIST = join(root, 'dist');
 
@@ -57,7 +59,7 @@ function walk(folder, base = '') {
 
 // The files of the bundle in dir, those of the npm packages in its node_modules left out.
 const PACKAGES = 'node_modules/@cedarloom';
-const filesOf = (dir) => [...walk(dir), ...walk(join(dir, PACKAGES)).map((path) => `${PACKAGES}/${path}`)];
+const filesOf = (dir) => [...walk(dir), ...(existsSync(join(dir, PACKAGES)) ? walk(join(dir, PACKAGES)).map((path) => `${PACKAGES}/${path}`) : [])];
 
 function esbuildOf() {
   try { return createRequire(new URL('../../ci/tools/package.json', import.meta.url))('esbuild'); } catch (error) {
@@ -67,6 +69,9 @@ function esbuildOf() {
 
 // The opening comment of a script whose --help prints it (packages/shared/src/help.mts), else none: esbuild drops comments.
 const helpText = (text) => (/\bhelp\(import\.meta\.url/.test(text) ? /^(?:#!.*\n)?((?:\/\/.*\n)+)/.exec(text)?.[1] ?? '' : '');
+
+// text with head after its shebang line.
+const withHead = (text, head) => text.replace(/^(?:#!.*\n)?/, (shebang) => shebang + head);
 
 // Writes the files at paths below from into to: each .mts module alone as .mjs, with its specifiers and path strings renamed and its
 // source map in maps, and every other file, the text of made in place of the file's own.
@@ -87,8 +92,13 @@ async function put({ from, paths, to, maps, made = new Map() }) {
       const map = JSON.parse(file.text);
       // One semicolon per line above the code.
       writeFileSync(target, JSON.stringify({ ...map, mappings: ';'.repeat(head.split('\n').length - 1) + map.mappings }));
-    } else writeFileSync(target, file.text.replace(/^(?:#!.*\n)?/, (shebang) => shebang + head));
+    } else writeFileSync(target, withHead(file.text, head));
   }
+  copyFiles({ from, paths, to, made });
+}
+
+// Writes the files at paths that are no .mts module.
+function copyFiles({ from, paths, to, made = new Map() }) {
   for (const path of paths.filter((p) => !p.endsWith('.mts'))) {
     const target = join(to, path);
     mkdirSync(dirname(target), { recursive: true });
@@ -129,6 +139,7 @@ export async function build({ out = DIST } = {}) {
     if (problems.length) throw new Error(`${host}:\n${problems.join('\n')}`);
   }
   rmSync(vendored, { recursive: true });
+  await buildSkills(join(out, SKILLS));
   for (const [path, doc] of marketplaces()) {
     mkdirSync(dirname(join(out, path)), { recursive: true });
     writeFileSync(join(out, path), `${JSON.stringify(doc, null, 2)}\n`);
@@ -136,24 +147,67 @@ export async function build({ out = DIST } = {}) {
   return written;
 }
 
+// Builds the skills plugin into dir. Each script and hook is bundled at its own path with the code it shares; an import of another
+// script stays an import, since a script that is bundled into another would run as the main module there.
+async function buildSkills(dir) {
+  const from = join(root, SKILLS);
+  const paths = tracked(SKILLS).filter((p) => !p.startsWith('lib/') && p !== 'package.json');
+  const entries = paths.filter((p) => p.endsWith('.mts')).map((p) => join(from, p));
+  const result = await esbuildOf().build({
+    entryPoints: entries, outbase: from, outdir: dir, outExtension: { '.js': '.mjs' }, bundle: true, absWorkingDir: root,
+    platform: 'node', format: 'esm', target: 'node22', legalComments: 'none', metafile: true, write: false, logLevel: 'silent',
+    plugins: [{
+      name: 'scripts', setup: (b) => b.onResolve({ filter: /^\.{1,2}\/.*\.mts$/ }, ({ kind, path, resolveDir }) =>
+        (kind !== 'entry-point' && entries.includes(join(resolveDir, path)) ? { path: path.replace(/\.mts$/, '.mjs'), external: true } : null)),
+    }],
+  });
+  for (const file of result.outputFiles) {
+    const source = readFileSync(join(from, relative(dir, file.path).replace(/\.mjs$/, '.mts')), 'utf8');
+    mkdirSync(dirname(file.path), { recursive: true });
+    // The blank line ends the help text: esbuild starts the code with a comment that names its file.
+    writeFileSync(file.path, toMjs(withHead(file.text, `${helpText(source)}\n`)));
+  }
+  copyFiles({ from, paths, to: dir });
+
+  const json = (path, doc) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), `${JSON.stringify(doc, null, 2)}\n`);
+  };
+  const { dependencies: _, ...npm } = JSON.parse(readFileSync(join(from, 'package.json'), 'utf8'));
+  const { displayName, hooks: _hooks, ...manifest } = JSON.parse(readFileSync(join(from, '.claude-plugin/plugin.json'), 'utf8'));
+  json('package.json', npm);
+  json('.codex-plugin/plugin.json', { ...manifest, skills: './skills/', hooks: './hooks/codex.json' });
+  json('plugin.json', { $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', ...manifest, keywords: npm.keywords });
+  copyFileSync(join(root, 'LICENSE'), join(dir, 'LICENSE'));
+  writeFileSync(join(dir, 'README.md'), `# ${displayName}\n\n${manifest.description}\n\nVersion ${manifest.version}, built from [CedarLoom/cedarloom](${manifest.repository}) by its release. [How to install and use them](${manifest.homepage}). The licenses of the packages the scripts bundle are in THIRD_PARTY_LICENSES.md.\n`);
+  const folders = new Set(Object.keys(result.metafile.inputs).flatMap((input) => packageOf(input)?.folder ?? []));
+  writeFileSync(join(dir, 'THIRD_PARTY_LICENSES.md'), licensesText([...folders].map((folder) => join(root, folder)).map((folder) => {
+    const { name, version, license } = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
+    return { name, version, license, texts: licenseFiles(folder).map((file) => join(folder, file)) };
+  })));
+  const problems = bundleProblems(dir);
+  if (problems.length) throw new Error(`cedarloom-skills:\n${problems.join('\n')}`);
+}
+
 // The repository's marketplace as each host reads it from the generated ref, the only tree that has one: Claude Code's
 // .claude-plugin/marketplace.json names its bundle; Codex reads .agents/plugins/marketplace.json before that file (checked with
 // codex-cli 0.174.0), which names its own, and Copilot CLI .github/plugin/marketplace.json before Claude Code's
 // (https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference). Each keeps the plugin's name, so
-// cedarloom@cedarloom installs each host's bundle; the plugin's description and its skills dependency's marketplace come from the plugin's manifest.
+// cedarloom@cedarloom installs each host's bundle, and cedarloom-skills@cedarloom the skills; each description comes from the plugin's manifest.
 function marketplaces() {
-  const manifest = JSON.parse(readFileSync(join(root, SOURCE, '.claude-plugin/plugin.json'), 'utf8'));
+  const [manifest, skills] = [SOURCE, SKILLS].map((folder) => JSON.parse(readFileSync(join(root, folder, '.claude-plugin/plugin.json'), 'utf8')));
   const shared = { name: manifest.name, owner: manifest.author };
   const claude = {
     ...shared,
     description: MARKETPLACE_DESCRIPTION,
-    allowCrossMarketplaceDependenciesOn: manifest.dependencies.map((d) => d.marketplace),
-    plugins: [{ name: manifest.name, source: './plugins/claude-code', description: manifest.description, category: 'development' }],
+    plugins: [[manifest, './plugins/claude-code'], [skills, `./${SKILLS}`]].map(([{ name, description }, source]) => ({ name, source, description, category: 'development' })),
   };
+  const codex = ({ name, description }, path) => ({ name, source: { source: 'local', path }, policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' }, category: 'Coding', description });
+  const copilot = ({ name, description, version }, source) => ({ name, source, description, version });
   return [
     ['.claude-plugin/marketplace.json', claude],
-    ['.agents/plugins/marketplace.json', { name: manifest.name, interface: { displayName: manifest.displayName }, plugins: [{ name: manifest.name, source: { source: 'local', path: './plugins/codex' }, policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' }, category: 'Coding', description: manifest.description }] }],
-    ['.github/plugin/marketplace.json', { ...shared, metadata: { description: MARKETPLACE_DESCRIPTION, version: manifest.version }, plugins: [{ name: manifest.name, source: './plugins/copilot', description: manifest.description, version: manifest.version }] }],
+    ['.agents/plugins/marketplace.json', { name: manifest.name, interface: { displayName: manifest.displayName }, plugins: [codex(manifest, './plugins/codex'), codex(skills, `./${SKILLS}`)] }],
+    ['.github/plugin/marketplace.json', { ...shared, metadata: { description: MARKETPLACE_DESCRIPTION, version: manifest.version }, plugins: [copilot(manifest, './plugins/copilot'), copilot(skills, `./${SKILLS}`)] }],
   ];
 }
 const MARKETPLACE_DESCRIPTION = 'CedarLoom: one plugin for Claude Code, Codex, Antigravity, OpenCode and Copilot CLI with the workflow, repository, orchestration, rules and monitor features and the session provider for Orca.';
@@ -171,26 +225,31 @@ function copyVendored(from, to) {
 // One file with every vendored package's name, version and license texts, beside the per-package licenses/ folders.
 function thirdParty(vendored) {
   const { packages } = JSON.parse(readFileSync(join(vendored, 'bundle.json'), 'utf8'));
-  const parts = packages.map(({ name, version, license, bundledIn }) => {
+  return licensesText(packages.map(({ name, version, license, bundledIn }) => {
     const folder = join(vendored, bundledIn, 'licenses', `${name}@${version}`);
-    const texts = readdirSync(folder).sort().map((f) => readFileSync(join(folder, f), 'utf8').trim());
-    return `## ${name}@${version} (${license ?? 'see the text'})\n\n${texts.map((t) => `\`\`\`text\n${t}\n\`\`\``).join('\n\n')}`;
-  });
+    return { name, version, license, texts: readdirSync(folder).sort().map((file) => join(folder, file)) };
+  }));
+}
+
+// texts: the files that hold a package's license texts.
+function licensesText(packages) {
+  const parts = packages.map(({ name, version, license, texts }) =>
+    `## ${name}@${version} (${license ?? 'see the text'})\n\n${texts.map((file) => `\`\`\`text\n${readFileSync(file, 'utf8').trim()}\n\`\`\``).join('\n\n')}`);
   return `# Third-party licenses\n\nThe npm packages this plugin bundles, as pnpm-lock.yaml pins them.\n\n${parts.join('\n\n')}\n`;
 }
 
 // A relative path a module imports or reads, as its code names it in a string.
 const RELATIVE = /(['"`])(\.{1,2}\/[^'"`$\s]*?\.(?:mjs|json|md|cjs))\1/g;
 // A script path in a skill text: <this skill's folder>/..., <skill folder>/..., or a plugin root variable in a hook map.
-const SKILL_PATH = /<(?:this skill's folder|skill folder)>\/([^\s`)'"]+?\.mjs)\b/g;
+const SKILL_PATH = /<(?:this skill's folder|skill[ -]folder)>\/([^\s`)'"]+?\.mjs)\b/g;
 const ROOT_PATH = /(?:\$\{CLAUDE_PLUGIN_ROOT\}|\$PLUGIN_ROOT|<plugin folder>)\/([^\s`)'"]+?\.mjs)\b|(?<=["\s])\.\/([\w./-]+?\.mjs)\b/g;
 
-/** Why the bundle in dir is no complete plugin of host alone: another host's file, a .mts left, or a path that names no file. */
+/** Why the bundle in dir is no complete plugin of host alone (without host, of every host): another host's file, a .mts left, or a path that names no file. */
 export function bundleProblems(dir, host) {
   const problems = [];
   for (const path of filesOf(dir)) {
     const owner = ownerOf(toMtsName(path));
-    if (owner !== null && owner !== host) problems.push(`${path}: a file of ${owner}`);
+    if (host !== undefined && owner !== null && owner !== host) problems.push(`${path}: a file of ${owner}`);
     if (path.endsWith('.mts') || path.endsWith('.map')) problems.push(`${path}: no bundle holds .mts sources or source maps`);
     if (!/\.(?:mjs|md|json|toml)$/.test(path)) continue;
     const text = readFileSync(join(dir, path), 'utf8');

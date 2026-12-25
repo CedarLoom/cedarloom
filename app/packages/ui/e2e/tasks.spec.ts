@@ -112,7 +112,7 @@ test('the Tasks view sorts and filters the tasks and shows weekly trends', async
   await expect(listed.getByRole('button')).toHaveText(['acme/app#18']);
   await panel.getByLabel('Status').selectOption({ label: 'All statuses' });
   await panel.getByLabel('Model').selectOption('gpt-6');
-  await expect(listed.getByRole('button')).toHaveText(['acme/site#7', 'Your score']);
+  await expect(listed.getByRole('button')).toHaveText(['acme/site#7', 'Your score', '']);
 });
 
 for (const width of [1280, 390]) {
@@ -234,7 +234,7 @@ test('the runs of a task show each round of a review loop with its findings and 
   const panel = await tasksView(page, {
     'GET /api/task-runs': () => [200, { runs: [RunShow.parse({ state: run }).state], findings: [] }],
   });
-  await panel.getByRole('button', { name: 'acme/site#7' }).click();
+  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).click();
   await panel.getByRole('tab', { name: 'Runs' }).click();
   await expect(panel.getByText('is still there after its fix in round 1')).toBeVisible();
   const rounds = panel
@@ -247,6 +247,8 @@ test('the runs of a task show each round of a review loop with its findings and 
 });
 
 test("the owner's score of a task is kept in two taps from its row, then its reasons and note", async ({ page }) => {
+  // Tall enough that nothing scrolls: scrolled to the row, a heading of the list lies half under the bar that stays on top.
+  await page.setViewportSize({ width: 1280, height: 2000 });
   const sent: unknown[] = [];
   const panel = await tasksView(page, {
     'GET /api/scores': () => [200, recordedRead('scores.json')],
@@ -284,7 +286,7 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
     'GET /api/task-runs': () => [200, { runs: [RunShow.parse(recordedRead('run-show.json')).state], findings: [] }],
   });
   await panel.getByLabel('Model').selectOption('gpt-6');
-  await panel.getByRole('button', { name: 'acme/site#7' }).click();
+  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).click();
   await expect(page).toHaveURL(/\/tasks\/acme%2Fsite%207%209%20.*\?model=gpt-6$/);
   await expect(panel.getByRole('tabpanel').getByRole('row')).toHaveText([
     'PhaseTimeTimeline',
@@ -319,12 +321,12 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
   ]);
   await accessible(page);
   await panel.getByRole('button', { name: 'All tasks' }).click();
-  await expect(panel.getByRole('button', { name: 'acme/site#7' })).toBeFocused();
+  await expect(panel.getByRole('button', { name: 'acme/site#7', exact: true })).toBeFocused();
   // The browser's Back returns to the list with its filter as well.
-  await panel.getByRole('button', { name: 'acme/site#7' }).click();
+  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).click();
   await page.goBack();
   await expect(panel.getByLabel('Model')).toHaveValue('gpt-6');
-  await expect(panel.getByRole('button', { name: 'acme/site#7' })).toBeFocused();
+  await expect(panel.getByRole('button', { name: 'acme/site#7', exact: true })).toBeFocused();
 });
 
 test('long lists show their first 50 tasks, 10 merged and held rows and 10 done and blocked cards, then Show all', async ({
@@ -344,9 +346,9 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
   // A task opened past the first 50 shows again on the way back, its button focused.
   await page.reload();
   await panel.getByRole('button', { name: 'Show all (60)' }).click();
-  await panel.getByRole('button', { name: 'acme/app#100' }).click();
+  await panel.getByRole('button', { name: 'acme/app#100', exact: true }).click();
   await panel.getByRole('button', { name: 'All tasks' }).click();
-  await expect(panel.getByRole('button', { name: 'acme/app#100' })).toBeFocused();
+  await expect(panel.getByRole('button', { name: 'acme/app#100', exact: true })).toBeFocused();
 
   await page.clock.setFixedTime(new Date('2026-11-19T06:10:00.000Z'));
   await viewWith(page, { ...machine, ...dashboards, 'GET /api/overview': () => [200, longOverview] }, '/');

@@ -1,6 +1,5 @@
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, symlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BUILT_IN_EXTENSIONS } from '@cedarloom/contracts/built-in';
@@ -22,13 +21,5 @@ export function copyPlugin(root: string) {
   return join(root, 'plugins', 'cedarloom');
 }
 
-let staged: string | undefined;
-// The pinned @cedarloom/skills outside node_modules, where Node runs its .mts scripts: a folder for CEDARLOOM_SKILLS_DIR, copied once per test process.
-export function stagedSkills() {
-  if (staged) return staged;
-  staged = mkdtempSync(join(tmpdir(), 'cl-skills-'));
-  const folder = staged;
-  process.on('exit', () => rmSync(folder, { recursive: true, force: true }));
-  cpSync(dirname(createRequire(import.meta.url).resolve('@cedarloom/skills/package.json')), staged, { recursive: true, dereference: true });
-  return staged;
-}
+/** This checkout's skills plugin, for CEDARLOOM_SKILLS_DIR. */
+export const SKILLS = join(ROOT, 'plugins/cedarloom-skills');

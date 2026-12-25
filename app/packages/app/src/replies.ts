@@ -34,7 +34,7 @@ const STATUS: Partial<Record<Code, number>> = {
   'kaizen.running': 409,
   'bench.running': 409,
   'bench.not-running': 409,
-  'bench.no-suggestion': 409,
+  'bench.use-changed': 409,
   'extension.setting-unknown': 404,
   'extension.not-installed': 404,
   'extension.installed': 409,

@@ -48,7 +48,7 @@ const plan = process.env.FAKE_PLAN.split(',')[n - 1];
 const SAYS = { error: 'boom', limit: "You've hit your limit · resets 3pm", signedout: 'Not logged in · Please run /login' };
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 const usage = { input_tokens: 100, output_tokens: 50, cache_creation_input_tokens: 50, cache_read_input_tokens: 1000 };
-out({ type: 'system', subtype: 'init', session_id: 'bench-' + n, ...(plan === 'unloaded' ? { plugins: [], plugin_errors: [{ plugin: 'cedarloom@cedarloom', type: 'dependency-unsatisfied', message: 'Dependency "cedarloom-skills@cedarloom-skills" is disabled' }] } : { plugins: [{ name: 'cedarloom' }] }) });
+out({ type: 'system', subtype: 'init', session_id: 'bench-' + n, ...(plan === 'unloaded' ? { plugins: [], plugin_errors: [{ plugin: 'cedarloom@cedarloom', type: 'dependency-unsatisfied', message: 'Dependency "cedarloom-skills@cedarloom" is disabled' }] } : { plugins: [{ name: 'cedarloom' }] }) });
 if (process.env.FAKE_SEEN) writeFileSync(process.env.FAKE_SEEN, JSON.stringify({ forge: Object.keys(process.env).filter((k) => /^(GH|GITHUB|GITLAB|GITEA)_/.test(k)), memory: readdirSync(JSON.parse(readFileSync(process.argv[process.argv.indexOf('--settings') + 1], 'utf8')).autoMemoryDirectory), git: process.env.GIT_CONFIG_GLOBAL, stateDir: 'CEDARLOOM_STATE_DIR' in process.env, config: readdirSync(process.env.XDG_CONFIG_HOME).sort(), folders: ['CONFIG', 'STATE', 'DATA', 'CACHE'].map((k) => process.env['XDG_' + k + '_HOME']), user: JSON.parse(readFileSync(process.env.XDG_CONFIG_HOME + '/cedarloom/cedarloom.json', 'utf8')) }));
 if (plan === 'held') { mkdirSync(process.env.FAKE_WATCHER, { recursive: true }); writeFileSync(process.env.FAKE_WATCHER + '/limits.json', JSON.stringify({ 'claude:opus': '2999-01-01T00:00:00.000Z' })); }
 if (plan === 'peek') out({ type: 'assistant', message: { id: 'peek' + n, content: [{ type: 'tool_use', name: 'Bash', input: { command: 'gh pr view 101 --repo acme/widget' } }] } });
@@ -147,7 +147,7 @@ test('bench: cell metrics of a fake worker that solves 2 of 3 runs', async () =>
 
 test('bench flow configuration: two configurations that differ in their flow each run the task as a flow run in the task\'s clone, apart from the machine\'s watcher, fail at the step that fails, and the matrix labels them by flow', async () => {
   const { repo, suite } = machine('pass,pass,pass,pass,pass,pass,pass,pass');
-  // The flow's classify step reads the risk classes of @cedarloom/skills.
+  // The flow's classify step reads the risk classes of the cedarloom-skills plugin.
   const skills = mkdtempSync(join(tmpdir(), 'bench-skills-'));
   writeFileSync(join(skills, 'package.json'), JSON.stringify({ name: '@cedarloom/skills', version: '0.1.0' }));
   mkdirSync(join(skills, 'skills', 'spec', 'references'), { recursive: true });
@@ -229,7 +229,7 @@ test('bench: a Claude run\'s tokens are the result\'s modelUsage over all its mo
 test('bench: a Claude Code run that did not load CedarLoom is an error, not a result', async () => {
   const { repo, suite, lines } = machine('unloaded,pass');
   await runSuite(suite, { repo, k: 2, log: () => {} });
-  assert.deepEqual(lines().map((l) => [l.error, l.solved, l.checks]), [['Claude Code ran without CedarLoom: Dependency "cedarloom-skills@cedarloom-skills" is disabled', false, []], [null, true, [0]]]);
+  assert.deepEqual(lines().map((l) => [l.error, l.solved, l.checks]), [['Claude Code ran without CedarLoom: Dependency "cedarloom-skills@cedarloom" is disabled', false, []], [null, true, [0]]]);
 });
 
 test('bench: a run stops at its configuration\'s token cap unsolved, without its checks', async () => {
@@ -488,10 +488,10 @@ test('bench: a task names its repository, and bench run refuses one of another r
 
 test('bench: a version Claude Code loads with an error is refused', async () => {
   const { repo, suite } = machine('pass');
-  process.env['FAKE_UNMET'] = 'Dependency "cedarloom-skills@cedarloom-skills" is disabled';
+  process.env['FAKE_UNMET'] = 'Dependency "cedarloom-skills@cedarloom" is disabled';
   try {
     const { runs, refused } = await runSuite({ ...suite, configurations: [{ ...CLAUDE, version: 'v1' }] }, { repo, k: 1, log: () => {}, source: cedarloom() });
-    assert.match(refused.get('claude/opus/high/full@v1')!, /"cedarloom-skills@cedarloom-skills" is disabled/);
+    assert.match(refused.get('claude/opus/high/full@v1')!, /"cedarloom-skills@cedarloom" is disabled/);
     assert.deepEqual(runs, []);
   } finally { delete process.env['FAKE_UNMET']; }
 });
@@ -853,6 +853,13 @@ test('bench: suggest picks kinds and sizes in proportion, several tries first, t
   const cover = uneven('suggest', '--pick', '2');
   assert.equal(cover.status, 0, cover.stderr);
   assert.deepEqual(cover.stdout.trim().split('\n').slice(1).map((l) => l.split(/ {2,}/).slice(0, 3)), [['feat', 'M', 'acme/widget#4'], ['fix', 'S', 'acme/widget#6']]);
+});
+
+test('bench: suggest picks a task of each risk class while there is room', () => {
+  const { bench } = widgetHome({ issues: { 1: widget('fix: one', 'S', 'critical'), 2: widget('fix: two', 'S'), 3: widget('fix: three', 'S'), 4: widget('fix: four', 'S') }, events: ['01', '02', '03', '04'].flatMap((day, i) => merged(i + 1, day, 1)) });
+  const out = bench('suggest', '--pick', '2', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual((JSON.parse(out.stdout) as { task: string; risk: string }[]).map((s) => [s.task, s.risk]), [['acme/widget#4', 'medium'], ['acme/widget#1', 'critical']]);
 });
 
 test('bench: suggest skips a task a suite holds and a title alike without its conventional prefix', () => {
@@ -1250,6 +1257,9 @@ test('bench run picks', () => {
   assert.deepEqual(one.tasks.map((t) => t.title), ['Acme/Widget#5', 'Fix the parser']);
   assert.deepEqual(one.configurations, suite.configurations);
   assert.deepEqual(withPicks(suite, { configs: ['claude:opus:max', 'claude:opus:max', 'claude:sonnet'] }, grades).configurations, [{ agent: 'claude', model: 'opus', effort: 'max', variant: 'full' }, { agent: 'claude', model: 'sonnet', variant: 'full' }]);
+  // A configuration as JSON holds what a suite file's does, checked the same.
+  assert.deepEqual(withPicks(suite, { configs: [JSON.stringify({ ...CLAUDE, flow: 'builtin/implement-review', tokenCap: 5 })] }, grades).configurations, [{ ...CLAUDE, flow: 'builtin/implement-review', tokenCap: 5 }]);
+  assert.throws(() => withPicks(suite, { configs: [JSON.stringify({ ...CLAUDE, settings: { features: { guard: false } } })] }, grades), /features\.guard/);
   assert.deepEqual(withPicks(suite, { grade: 'fast' }, grades).configurations, [{ agent: 'claude', model: 'haiku', effort: 'medium', variant: 'full' }]);
   // A grade of an agent the bench cannot read is refused before its models are picked.
   const open: Suite = { ...suite, configurations: [{ agent: 'opencode', model: 'gpu/a/old', variant: 'full' }] };
@@ -1369,12 +1379,13 @@ test('bench run estimate: the median earlier tokens of each configuration times 
   const sonnet = { ...CLAUDE, model: 'sonnet' };
   const suite: Suite = { name: 's', configurations: [CLAUDE, sonnet], tasks, tokenCap: 1000 };
   const tokens = (n: number) => ({ input_tokens: n, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 });
-  const run = (configuration: Configuration, n: number, more: Partial<Run> = {}) => ({ suite: 's', repo: 'acme/widget', configuration, error: null, tokens: tokens(n), ...more }) as Run;
+  const run = (configuration: Configuration, n: number, more: Partial<Run> = {}) => ({ suite: 's', repo: 'acme/widget', configuration, error: null, tokens: tokens(n), wallMs: n, spend: [{ agent: 'claude', model: 'm', tokens: tokens(n), usd: n / 100 }], ...more }) as Run;
   // Opus: 100, 300 and 900 tokens; a failed, a contaminated, another suite's and another repository's run left out: median 300, times
   // 2 tasks times k 3.
   const left = ([{ error: 'crashed' }, { contaminated: true }, { suite: 'other' }, { repo: 'acme/other' }] satisfies Partial<Run>[]).map((more) => run(CLAUDE, 50_000, more));
   const runs = [run(CLAUDE, 100), run(CLAUDE, 900), run(CLAUDE, 300), ...left];
-  assert.deepEqual(estimateOf(suite, 3, runs, 'Acme/Widget'), { tokens: 1800, unestimated: ['claude/sonnet/high/full'] });
+  assert.deepEqual(estimateOf(suite, 3, runs, 'Acme/Widget'), { tokens: 1800, usd: 18, ms: 1800, unestimated: ['claude/sonnet/high/full'] });
+  assert.equal(estimateOf(suite, 3, [...runs, run(CLAUDE, 300, { spend: [{ agent: 'claude', model: 'm', tokens: tokens(300), usd: null }] })], 'acme/widget').usd, null);
 });
 
 // The held-out runs of a configuration on each task by its shares: each share s of k 2 is 2 runs, 2s of them solved.

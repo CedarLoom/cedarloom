@@ -33,6 +33,7 @@ import { BENCH_REPO, changedSettings, configFolder, flowLabels, flowSteps, harne
 import { BENCH_HOSTS } from './hosts.mts';
 import { type Doc, type Env, said, type Session, sumOf, TRANSCRIPT_MAX, usageOf } from './session.mts';
 import { refuseUnread, riskOf, tagged } from './suite.mts';
+import { type Basis, basisOf } from './today.mts';
 
 const RUN_MS = 60 * 60_000;
 // The variables that carry a forge credential, or name your state folder: a worker of the bench gets none.
@@ -327,7 +328,8 @@ async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: str
   }
 }
 
-type Plan = Pick<Run, 'repo' | 'k' | 'cells'>;
+// basis: what of the config decides how tasks are built, by which bench runs says what changed since.
+type Plan = Pick<Run, 'repo' | 'k' | 'cells'> & { basis: Basis };
 // The suite run of runSuite, started at started; onPlan gets what it runs before the first run.
 async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE, ccusage = '' }: Options, started: string, onPlan: (plan: Plan) => void): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
   const env = workerEnv();
@@ -383,7 +385,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
     if (refused.size < suite.configurations.length) for (const line of gapLines(suite, env, repo, counted)) log(line);
     const cells = suite.tasks.flatMap((t) => suite.configurations.filter((c) => !refused.has(labelOf(c))).map((c) => ({ task: t.title, configuration: c })));
     const planned = cells.length * k;
-    onPlan({ repo: origin, k, cells });
+    onPlan({ repo: origin, k, cells, basis: basisOf(config, origin) });
     const installed = new Map([...new Set(suite.configurations.map((c) => c.agent))].map((a) => [a, BENCH_HOSTS[a].installedVersion?.(env, repo) ?? null]));
     // The agents whose run ended at their usage limit or signed out: their later runs are skipped, the others' go on.
     const out = new Map<string, string>();

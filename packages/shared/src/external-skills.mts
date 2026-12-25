@@ -1,8 +1,8 @@
-// The skills of the @cedarloom/skills package for a host that registers them itself (OpenCode). It reads front matter with the bundled
+// The skills of the cedarloom-skills plugin for a host that registers them itself (OpenCode). It reads front matter with the bundled
 // `yaml` package, so no file of the guard's imports may import this one (.github/scripts/plugin-boundary.mjs).
 import { join } from 'node:path';
 import { FRONT_MATTER, readFrontMatter } from './front-matter.mts';
-import { listDirs, readText, resolveSkillsPackageRoot, SKILL_NAME, type ResolveOptions } from './skills.mts';
+import { listDirs, readText, resolveSkillsRoot, SKILL_NAME, type ResolveOptions } from './skills.mts';
 
 export type ExternalSkill = {
   name: string;
@@ -19,11 +19,11 @@ function parseSkill(text: string): { description: string; autoinvoke: boolean; b
   return { description: typeof description === 'string' ? description : '', autoinvoke: off !== true, body: text.replace(/\r\n/g, '\n').replace(FRONT_MATTER, '').replace(/^\n+/, '') };
 }
 
-// Loads every skill from @cedarloom/skills's skills/ folder for host registration (such as OpenCode).
+// Loads every skill of the plugin's skills/ folder for host registration (such as OpenCode).
 export function loadExternalSkills(opts: ResolveOptions = {}): { root: string | null; skills: ExternalSkill[] } {
-  const pkgRoot = resolveSkillsPackageRoot(opts);
-  if (!pkgRoot) return { root: null, skills: [] };
-  const skillsDir = join(pkgRoot, 'skills');
+  const folder = resolveSkillsRoot(opts);
+  if (!folder) return { root: null, skills: [] };
+  const skillsDir = join(folder, 'skills');
   const skills: ExternalSkill[] = [];
   for (const name of listDirs(skillsDir).sort()) {
     if (!SKILL_NAME.test(name)) continue;
@@ -33,5 +33,5 @@ export function loadExternalSkills(opts: ResolveOptions = {}): { root: string | 
     const { description, autoinvoke, body } = parseSkill(raw);
     skills.push({ name, description, autoinvoke, path, content: body });
   }
-  return { root: pkgRoot, skills };
+  return { root: folder, skills };
 }

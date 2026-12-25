@@ -21,7 +21,6 @@ export type SkillResolveOptions = {
   projectRoot?: string | undefined;
   userSkillsDir?: string | undefined;
   skillsDir?: string | undefined;
-  startDir?: string | undefined;
   coreSkillsDir?: string | undefined;
   env?: NodeJS.ProcessEnv | undefined;
 };
@@ -176,12 +175,8 @@ export function resolveStepSkill(stepSkill: string | undefined, opts: SkillResol
     if (found !== null) return found;
   }
 
-  // 3. External @cedarloom/skills layer (package root may be a pnpm symlink; skills/ and <skill>/ inside it must never be symlinks)
-  const extRoots = externalSkillRoots({
-    ...(opts.skillsDir !== undefined ? { skillsDir: opts.skillsDir } : {}),
-    ...(opts.startDir !== undefined ? { startDir: opts.startDir } : {}),
-    env,
-  });
+  // 3. External layer, the cedarloom-skills plugin (its folder may be a symlink; skills/ and <skill>/ inside it must never be symlinks)
+  const extRoots = externalSkillRoots({ skillsDir: opts.skillsDir, env });
   for (const pkgRoot of extRoots) {
     const extDir = checkParentDirs(pkgRoot, ['skills', skill], 'external');
     if (extDir !== null) {
@@ -217,7 +212,7 @@ function entries(dir: string): string[] {
 // (a link, a non-directory, an oversized SKILL.md) throws, as a step naming it would.
 export function resolvableSkills(opts: SkillResolveOptions = {}): { name: string; layer: SkillLayer }[] {
   const env = opts.env ?? process.env;
-  const roots = externalSkillRoots({ ...(opts.skillsDir !== undefined ? { skillsDir: opts.skillsDir } : {}), ...(opts.startDir !== undefined ? { startDir: opts.startDir } : {}), env });
+  const roots = externalSkillRoots({ skillsDir: opts.skillsDir, env });
   const names = new Set([
     ...(opts.projectRoot === undefined ? [] : entries(join(resolve(opts.projectRoot), '.cedarloom', 'skills'))),
     ...entries(opts.userSkillsDir !== undefined ? resolve(opts.userSkillsDir) : join(userFolder(env), 'skills')),

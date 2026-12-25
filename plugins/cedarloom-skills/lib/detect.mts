@@ -82,7 +82,7 @@ function runCedarLoom(bin: string, args: readonly string[], options: DetectOptio
   const env = options.env ?? process.env;
   const timeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   try {
-    const result = crossSpawn().spawnSync(bin, [...args], {
+    const result = crossSpawn.spawnSync(bin, [...args], {
       ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
       env,
       encoding: 'utf8',

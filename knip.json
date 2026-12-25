@@ -45,8 +45,7 @@
       "ignoreDependencies": [
         "@cedarloom/bench",
         "@cedarloom/extension-.+",
-        "@cedarloom/session-orca",
-        "@cedarloom/skills"
+        "@cedarloom/session-orca"
       ]
     },
     "plugins/cedarloom-skills": {
@@ -57,9 +56,6 @@
       ],
       "project": [
         "**/*.{mts,mjs}"
-      ],
-      "ignoreDependencies": [
-        "cross-spawn"
       ]
     },
     "cli": {

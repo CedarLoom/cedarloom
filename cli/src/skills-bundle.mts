@@ -1,37 +1,28 @@
-// Whether each agent has the skills bundle the plugin depends on.
-import { readFileSync } from 'node:fs';
+// Whether each agent has the skills plugin, which the cedarloom plugin depends on, and the command that installs it there.
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { codexVersions } from '@cedarloom/shared/codex-cache';
-import { agyPlugins, agySkillsInstall, codexHome, copilotHome, entries, installedList, type PluginAgent, type SkillsPin, skillsTag } from './plugin.mts';
-import { readJson } from './values.mts';
+import { agyInstall, agyPlugins, claudeInstall, codexHome, copilotHome, installOf, MARKETPLACE, PLUGIN, type PluginAgent, SKILLS_PLUGIN, SOURCE } from './plugin.mts';
 
-function claudeSkillsInstalled(pin: SkillsPin): boolean {
-  const records = (readJson(installedList()) as { plugins?: Record<string, unknown[]> } | undefined)?.plugins ?? {};
-  return Object.hasOwn(records, `${pin.bundle}@${pin.marketplace}`);
-}
+const ID = `${SKILLS_PLUGIN}@${MARKETPLACE}`;
 
-function codexSkillsInstalled(pin: SkillsPin): boolean {
-  const codex = codexHome();
-  let config = new Map<string, Record<string, string>>();
-  try { config = tomlTables(readFileSync(join(codex, 'config.toml'), 'utf8')); } catch { /* no config */ }
-  const cache = join(codex, 'plugins', 'cache', pin.marketplace, pin.bundle);
-  const entry = config.get(`plugins."${pin.bundle}@${pin.marketplace}"`);
-  if (entry?.['enabled'] === 'false') return false;
-  return codexVersions(cache).length > 0 || entry?.['enabled'] === 'true';
+/** The tables of Codex's config.toml, none without one. */
+export function codexTables(): Map<string, Record<string, string>> {
+  try { return tomlTables(readFileSync(join(codexHome(), 'config.toml'), 'utf8')); } catch { return new Map(); }
 }
-export function agySkillsInstalled(pin: SkillsPin, listed = agyPlugins()): boolean {
-  const names = new Set(listed.map((p) => (typeof p['name'] === 'string' ? p['name'] : '')).filter(Boolean));
-  return names.has(pin.bundle) || names.has(pin.package);
+function codexSkillsInstalled(): boolean {
+  const enabled = codexTables().get(`plugins."${ID}"`)?.['enabled'];
+  return enabled !== 'false' && (enabled === 'true' || codexVersions(join(codexHome(), 'plugins', 'cache', MARKETPLACE, SKILLS_PLUGIN)).length > 0);
 }
-function copilotSkillsInstalled(pin: SkillsPin): boolean {
-  const base = join(copilotHome(), 'installed-plugins');
-  const names = new Set([...entries(join(base, pin.marketplace)), ...entries(join(base, '_direct'))]);
-  return names.has(pin.bundle);
+// Antigravity names no source, so skills at another version than the cedarloom plugin's count as missing: both ship in one release.
+export function agySkillsInstalled(listed = agyPlugins()): boolean {
+  const [own, skills] = [PLUGIN, SKILLS_PLUGIN].map((name) => listed.find((p) => p['name'] === name));
+  return skills !== undefined && (own === undefined || skills['version'] === own['version']);
 }
 
 // The tables of a TOML file, each as its header text and its key = value lines.
 // shortcut: reads only one-line `key = value` pairs, enough for Codex's plugin and marketplace tables; parse TOML fully if a value spans lines.
-export function tomlTables(text: string): Map<string, Record<string, string>> {
+function tomlTables(text: string): Map<string, Record<string, string>> {
   const tables = new Map<string, Record<string, string>>();
   let at: Record<string, string> = {};
   for (const line of text.split('\n').map((l) => l.trim())) {
@@ -46,12 +37,12 @@ export function tomlTables(text: string): Map<string, Record<string, string>> {
   return tables;
 }
 
-// The skills bundle on each host: whether it is installed, whether updating an older install of the plugin adds it (updateAdds), else
-// only updates it, and the command that installs it. Copilot reads the settings of the
-// repository it runs in, so its command runs in the home folder.
-export const SKILLS: Record<PluginAgent, { installed: (pin: SkillsPin) => boolean; updateAdds: boolean; install: (pin: SkillsPin) => string }> = {
-  claude: { installed: claudeSkillsInstalled, updateAdds: false, install: (pin) => `claude plugin marketplace add ${pin.repo}#${skillsTag(pin)} && claude plugin install ${pin.bundle}@${pin.marketplace} --scope user` },
-  codex: { installed: codexSkillsInstalled, updateAdds: true, install: (pin) => `codex plugin marketplace add ${pin.repo}@${skillsTag(pin)} && codex plugin add ${pin.bundle}@${pin.marketplace}` },
-  antigravity: { installed: (pin) => agySkillsInstalled(pin), updateAdds: true, install: (pin) => agySkillsInstall(skillsTag(pin), pin.repo) },
-  copilot: { installed: copilotSkillsInstalled, updateAdds: true, install: (pin) => `(cd ~ && copilot plugin marketplace add ${pin.repo}#${skillsTag(pin)} && copilot plugin install ${pin.bundle}@${pin.marketplace})` },
+// The skills plugin on each host: whether it is installed, and the command that installs it, after the marketplace where the host lacks
+// the cedarloom plugin too. Copilot reads the settings of the repository it runs in, so its command runs in the home folder.
+const after = (host: PluginAgent, market: string, install: string) => (installOf(host) ? install : `${market} && ${install}`);
+export const SKILLS: Record<PluginAgent, { installed: () => boolean; install: () => string }> = {
+  claude: { installed: () => claudeInstall(SKILLS_PLUGIN) !== undefined, install: () => after('claude', `claude plugin marketplace add ${SOURCE}`, `claude plugin install ${ID} --scope user`) },
+  codex: { installed: codexSkillsInstalled, install: () => after('codex', `codex plugin marketplace add ${SOURCE.replace('#', '@')}`, `codex plugin add ${ID}`) },
+  antigravity: { installed: () => agySkillsInstalled(), install: () => agyInstall(SKILLS_PLUGIN) },
+  copilot: { installed: () => existsSync(join(copilotHome(), 'installed-plugins', MARKETPLACE, SKILLS_PLUGIN)), install: () => `(cd ~ && ${after('copilot', `copilot plugin marketplace add ${SOURCE}`, `copilot plugin install ${ID}`)})` },
 };
