@@ -110,13 +110,13 @@ Claude Code asks you in its permission prompt, and the whole call runs once you 
 - in a session whose `CLAUDE_CODE_ENTRYPOINT` shows a headless run or an Agent SDK, in a worker, and while you are [away](questions.md);
 - while a config file is refused.
 
-Where a refusal comes from such a rule, its text says why nobody was asked. `cedarloom issue new`, `issue edit`, `issue split` and `answer`, which check their labels and texts themselves, ask nobody and refuse.
+Where a refusal comes from such a rule, its text says why nobody was asked. `cedarloom issue new`, `issue edit`, `issue split`, `answer` and `proposals file`, which check their labels and texts themselves, ask nobody and refuse.
 
 What Claude Code lets answer its prompt for you answers this question too: a `PermissionRequest` hook, a mod that approves calls, or a program that runs Claude Code and answers its prompts.
 
 ### Switch a rule off
 
-The guard no longer refuses what the rule matches. Every other rule still holds for the same call, and the [action log](../monitor.md#action-log) goes on. A call the rule matched also leaves no record of its own: no line in `watcher.log` for a removal `actions.removals` passes, and nothing for a ready label `actions.ready` passes, in `cedarloom choices` or in `watcher.log`. A text edit the guard reads, and every `gh pr edit`, is still logged. A `gh issue edit` it cannot read is logged only where `actions.removals` passes. `cedarloom issue new`, `issue edit`, `issue split` and `answer`, which check their labels and texts themselves, follow the setting.
+The guard no longer refuses what the rule matches. Every other rule still holds for the same call, and the [action log](../monitor.md#action-log) goes on. A call the rule matched also leaves no record of its own: no line in `watcher.log` for a removal `actions.removals` passes, and nothing for a ready label `actions.ready` passes, in `cedarloom choices` or in `watcher.log`. A text edit the guard reads, and every `gh pr edit`, is still logged. A `gh issue edit` it cannot read is logged only where `actions.removals` passes. `cedarloom issue new`, `issue edit`, `issue split`, `answer` and `proposals file`, which check their labels and texts themselves, follow the setting.
 
 ### Which settings count
 
@@ -172,7 +172,7 @@ What a broken file does:
 ```
 
 - **Effect.** What the file sets of a rule (`enabled`, `action`, `reason`) holds on this machine, whatever `guard.rules` of another config says. Every rule it does not name is on, with its own reason: beside a lock, `guard.rules` in the user config or a project config changes nothing.
-- **Every agent.** The plugin's own guard follows the file too, so it gives the same answer as the lock and logs it. So does the guard of an agent that has no lock, which `features.guard: false` in the user config still switches off. The checks inside `cedarloom issue new`, `issue edit`, `issue split` and `answer` are off only where `guard.json` says so too. A worker in a container does not see the file and follows the user config. With `mode` set to `away`, Claude Code's lock refuses the calls of a rule set to `ask` also once you are back, as it reads the setting alone; the action log then holds a question nobody saw.
+- **Every agent.** The plugin's own guard follows the file too, so it gives the same answer as the lock and logs it. So does the guard of an agent that has no lock, which `features.guard: false` in the user config still switches off. The checks inside `cedarloom issue new`, `issue edit`, `issue split`, `answer` and `proposals file` are off only where `guard.json` says so too. A worker in a container does not see the file and follows the user config. With `mode` set to `away`, Claude Code's lock refuses the calls of a rule set to `ask` also once you are back, as it reads the setting alone; the action log then holds a question nobody saw.
 - **A mistake.** A key other than these two, an id no rule has, an entry for a locked rule, an `action` for a rule whose row in `autonomy.actions` decides, a value of the wrong kind, a link in place of the file or its folder, or one the session's user can change leaves the whole file out: the guard is on, with every rule. `cedarloom guard list`, `cedarloom doctor` and `cedarloom status` name the first mistake.
 - **Who writes it.** An administrator, in a terminal outside every agent session. No command of CedarLoom writes it, and the guard refuses a session's change (`guard-files`). A change holds from the next call. Where `cedarloom doctor` says the copy holds other guard code, follow the update steps first: another version may refuse what the file holds.
 - **NixOS.** `environment.etc` makes links by default: give the entry of `guard.json` a `mode`, such as `"0644"`, and NixOS writes a file.
