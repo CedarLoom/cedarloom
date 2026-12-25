@@ -33,12 +33,13 @@ function modeCommand(doc: Doc): string | undefined {
   return `cedarloom config set watch ${quoted(JSON.stringify(watch))}`;
 }
 
-// The command that takes scoring.auto out of a refused config and, where it was on, lets Kaizen score by itself in its place; none without it.
+// The command that takes scoring.auto out of a refused config and, where it was on and kaizen.auto is not set, lets Kaizen score by itself in
+// its place; none without it.
 function autoCommand(doc: Doc): string | undefined {
-  const { scoring } = doc;
+  const { scoring, kaizen } = doc;
   if (!isObject(scoring) || !Object.hasOwn(scoring, 'auto')) return undefined;
   const remove = 'cedarloom config set scoring.auto null';
-  return scoring['auto'] === true ? `${remove} && cedarloom config set kaizen.auto ${quoted(JSON.stringify({ tokensPerWeek: 1_000_000, actions: ['score'] }))}` : remove;
+  return scoring['auto'] === true && !(isObject(kaizen) && isObject(kaizen['auto'])) ? `${remove} && cedarloom config set kaizen.auto ${quoted(JSON.stringify({ tokensPerWeek: 1_000_000, actions: ['score'] }))}` : remove;
 }
 
 export default {

@@ -107,6 +107,17 @@ test('watcher kaizen by itself: off it starts nothing; on it starts one run an h
   assert.ok(await gone(JSON.parse(readFileSync(state, 'utf8')).run.pid));
 });
 
+test('watcher kaizen by itself: its hours end at their end, also where a clock change repeats it', async () => {
+  const { windowEnd } = await import('../src/runs.mts');
+  const zone = process.env['TZ'];
+  process.env['TZ'] = 'America/New_York';
+  try {
+    const end = (hours: string, now: string) => new Date(windowEnd(hours, new Date(now))).toISOString();
+    assert.equal(end('01:00-01:30', '2026-11-01T06:10:20Z'), '2026-11-01T06:30:00.000Z');
+    assert.equal(end('22:00-06:00', '2026-12-10T04:00:00Z'), '2026-12-10T11:00:00.000Z');
+  } finally { if (zone === undefined) delete process.env['TZ']; else process.env['TZ'] = zone; }
+});
+
 test('watcher kaizen by itself: a run stops once it is switched off, and once a start waits, which holds the next one too', async () => {
   const off = going();
   assert.match(kaizenPoll().join('\n'), /stopped: kaizen\.auto is off/);

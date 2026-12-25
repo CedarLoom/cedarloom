@@ -31,7 +31,7 @@ import { findings, read, since } from '@cedarloom/watcher/tasks';
 import { type Event } from '@cedarloom/shared/task-record';
 import type { Text } from '@cedarloom/watcher/watch';
 import { resolveConfig } from '@cedarloom/config/config';
-import { CHILDREN, runChild } from '@cedarloom/watcher/judges';
+import { CHILDREN, improverOf, runChild } from '@cedarloom/watcher/judges';
 import { FAILED_ENDS, failedRows } from './mishap.mts';
 import { checkKey, ownerScores, taskNames } from './owner-scores.mts';
 import { condense } from './score.mts';
@@ -283,7 +283,7 @@ function group(
   const failures = found.failures.filter((f) => !knownCause(f));
   if (!failures.length) return [];
   const role = resolveConfig({ project: cwd, skipProject: true, ...(repo === undefined ? {} : { repo }), env }).models.improve;
-  const candidate = role.candidates.find((c) => Object.hasOwn(CHILDREN, c.agent));
+  const candidate = improverOf(role);
   if (!candidate) throw new Error(`models.improve names no candidate on ${Object.keys(CHILDREN).join(' or ')}, the agents improve.mts group runs on`);
   const { text, tokens } = runChild(candidate, groupPrompt(withTranscripts(failures, env), surfaces.files()));
   mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });

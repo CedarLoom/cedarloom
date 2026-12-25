@@ -82,14 +82,29 @@ export function judgeOf(role: { candidates: Candidate[] }, builder: string | nul
   return runnable.find((c) => c.agent !== builder) ?? runnable[0];
 }
 
-// The judge of the watcher's jobs on each judge agent score() uses, each agent once: of the user config and of each of its owners and
-// repos sections, where features.judge is on. Their builder is Claude Code, the only one score() grades.
-export function judges(env: Env = process.env): Candidate[] {
+// The first candidate of the improve role on an agent a child run uses, on which kaizen finds causes.
+export const improverOf = (role: { candidates: Candidate[] }): Candidate | undefined => role.candidates.find((c) => Object.hasOwn(CHILDREN, c.agent));
+
+// A candidate's name where room is checked per model, as usage lines may name one.
+export const modelName = (c: Candidate): string => `${c.agent}:${c.model}`;
+
+// The candidates of picks in the user config and in each of its owners and repos sections, each model once.
+function everywhere(env: Env, picks: (config: ReturnType<typeof resolveConfig>) => (Candidate | undefined)[]): Candidate[] {
   const user = resolveConfig({ project: null, env });
   const doc = (user.files.user === undefined ? {} : JSON.parse(readFileSync(user.files.user, 'utf8'))) as { owners?: Record<string, unknown>; repos?: Record<string, unknown> };
   const named = (section: Record<string, unknown> | undefined) => Object.keys(section ?? {}).filter((k) => !k.startsWith('//'));
   // A repository name no repos section holds resolves its owner's section alone.
   const repos = [...named(doc.owners).map((login) => `${login}/${login}-owner-section`), ...named(doc.repos)].map((repo) => resolveConfig({ project: null, repo, env }));
-  const found = [user, ...repos].flatMap((c) => (c.features.judge ? [judgeOf(c.models.judge, 'claude')] : []));
-  return found.filter((c, i): c is Candidate => c !== undefined && found.findIndex((d) => d?.agent === c.agent) === i);
+  return [...new Map([user, ...repos].flatMap(picks).flatMap((c) => (c ? [[modelName(c), c] as const] : []))).values()];
 }
+
+// Each judge score() may use for the watcher's jobs, where features.judge is on: the role's first and, for a job built on that agent, the
+// first of another vendor.
+export const judges = (env: Env = process.env): Candidate[] => everywhere(env, ({ features, models: { judge } }) => {
+  if (!features.judge) return [];
+  const first = judgeOf(judge, null);
+  return [first, first && judgeOf(judge, first.agent)];
+});
+
+// Each candidate kaizen may find a project's causes on.
+export const improvers = (env: Env = process.env): Candidate[] => everywhere(env, ({ models }) => [improverOf(models.improve)]);

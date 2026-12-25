@@ -255,9 +255,9 @@ test('cli: doctor names each place of paused and enabled in a watch section the 
   assert.equal(cli('config', 'set', 'watch', JSON.stringify(watch)).status, 0);
 });
 
-test('cli: doctor prints the one command that sets kaizen.auto where a refused config still has scoring.auto, and only its removal where it was off', () => {
-  const textOf = (auto: boolean) => {
-    const { cli } = setup(JSON.stringify({ scoring: { auto, sample: 3 } }));
+test('cli: doctor prints the one command that sets kaizen.auto where a refused config still has scoring.auto, and only its removal where it was off or kaizen.auto is set', () => {
+  const textOf = (auto: boolean, more = {}) => {
+    const { cli } = setup(JSON.stringify({ scoring: { auto, sample: 3 }, ...more }));
     return { cli, text: JSON.parse(cli('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'config').text as string };
   };
   const on = textOf(true);
@@ -267,6 +267,8 @@ test('cli: doctor prints the one command that sets kaizen.auto where a refused c
   assert.equal(on.cli('config', 'set', 'kaizen.auto', value).status, 0);
   const off = textOf(false);
   assert.ok(off.text.endsWith(': cedarloom config set scoring.auto null'), off.text);
+  const set = textOf(true, { kaizen: { auto: { tokensPerWeek: 10_000 } } });
+  assert.ok(set.text.endsWith(': cedarloom config set scoring.auto null'), set.text);
 });
 
 test('cli: doctor names the host rules each watched repository lacks, notes a private one GitHub Free does not show, names the keys of one GitHub does not find, and fails any other failed read', () => {

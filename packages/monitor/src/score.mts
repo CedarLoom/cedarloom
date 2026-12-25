@@ -19,7 +19,7 @@ import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { withLock } from '@cedarloom/shared/lock';
 import { stateFolder } from '@cedarloom/shared/state';
-import { CHILDREN, judgeOf, runChild, type Candidate, type Judge, type Tokens } from '@cedarloom/watcher/judges';
+import { CHILDREN, judgeOf, modelName, runChild, type Candidate, type Judge, type Tokens } from '@cedarloom/watcher/judges';
 import { scope } from '@cedarloom/config/scope';
 import { continued } from '@cedarloom/shared/task-record';
 import { grouped, read, since as sinceOf } from '@cedarloom/watcher/tasks';
@@ -178,8 +178,9 @@ const runBatch: Batch = (c, prompts) => {
   return found.provider.run(found.model, prompts);
 };
 type Options = { env?: Env; project?: string | null; since?: string; sessions?: string[]; agents?: string[]; judge?: Judge; batch?: Batch; now?: () => Date; log?: (line: string) => void; task?: { repo: string; n: number }; plan?: Planned[]; unreadable?: string[] };
-// A run a plan would grade: its job, the scorers due and the estimated input tokens of their judge calls.
-export type Planned = { job: string | null; scorers: string[]; tokens: number };
+// A run a plan would grade: its job, the scorers due, the estimated input tokens of their judge calls and the judge that takes them, where
+// one does.
+export type Planned = { job: string | null; scorers: string[]; tokens: number; judge?: string };
 // The characters per token of a plan's estimate: each judge call's prompt length over it, rounded up; output tokens are not counted.
 const ESTIMATE = 4;
 
@@ -315,7 +316,7 @@ function scoreRows(file: string, { env = process.env, project = null, since, ses
     if (agents && !agents.includes(c.agent)) continue;
     const transcript = capped(run.transcripts.map((t, i) => `session ${run.sessions[i]}:\n${condense(t)}`).join('\n\n'));
     if (plan) {
-      plan.push({ job: run.job, scorers: due.map((s) => s.name), tokens: judged.reduce((sum, s) => sum + Math.ceil(prompt(s, transcript).length / ESTIMATE), 0) });
+      plan.push({ job: run.job, scorers: due.map((s) => s.name), tokens: judged.reduce((sum, s) => sum + Math.ceil(prompt(s, transcript).length / ESTIMATE), 0), judge: modelName(c) });
       continue;
     }
     if (batchOf(c.agent, c.model)) {
@@ -461,7 +462,7 @@ function main() {
       // One task refused (features.judge off for its repository) is its own answer, not the batch's; with --jsonl, any task that fails.
       try {
         const rows = score({ project: projectHere(), task: { repo, n: Number(n) }, unreadable, ...(plan ? { plan } : {}), ...(values.jsonl ? { log: (line: string) => problems.push(line) } : {}) });
-        return plan ? { task: ref, jobs: plan, unreadable, tokens: plan.reduce((sum, p) => sum + p.tokens, 0) } : { task: ref, rows, unreadable, ...(values.jsonl ? { problems } : {}) };
+        return plan ? { task: ref, jobs: plan.map(({ job, scorers, tokens }) => ({ job, scorers, tokens })), unreadable, tokens: plan.reduce((sum, p) => sum + p.tokens, 0) } : { task: ref, rows, unreadable, ...(values.jsonl ? { problems } : {}) };
       } catch (e) { if (!values.jsonl && !/features\.judge is off/.test((e as Error).message)) throw e; return { task: ref, error: (e as Error).message }; }
     };
     if (values.jsonl) { for (const ref of refs) console.log(JSON.stringify(gradeOne(ref))); return; }

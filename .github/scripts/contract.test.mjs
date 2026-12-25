@@ -198,6 +198,7 @@ const DOCUMENTS = [
   ['scores', () => ['scores', '--json', '--since', '7d']],
   ['score-dry-run', () => ['score', `${REPO}#1`, '--dry-run', '--json']],
   ['score-unscored-dry-run', () => ['score', '--unscored', '--dry-run', '--json']],
+  ['kaizen-auto', () => ['kaizen', 'auto']],
   ['improvements', () => ['improvements', '--json', '--since', '7d']],
   ['proposals-list', () => ['proposals', 'list', '--json']],
   ['proposals-file', () => ['proposals', 'file', proposal(), '--json']],

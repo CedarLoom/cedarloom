@@ -9,11 +9,11 @@ import { budget } from '@cedarloom/providers/registry';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { escaped } from '@cedarloom/shared/child';
 import { agentPost } from '@cedarloom/shared/thread';
-import { hookSettings, resolveConfig } from '@cedarloom/config/config';
+import { hookSettings } from '@cedarloom/config/config';
 import { inHours } from '@cedarloom/config/grade';
 import { inMode } from '@cedarloom/config/triggers';
 import { modeOf } from '@cedarloom/shared/order';
-import { CHILDREN, judges as judgesOf } from './judges.mts';
+import { CHILDREN, improvers, judges as judgesOf, modelName } from './judges.mts';
 import { fileRunPlan } from './schedules.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, skipped, toFile, type Cause } from './analyze.mts';
 import type { Check } from '@cedarloom/shared/health-check';
@@ -173,16 +173,16 @@ export function stopKaizen(why: string): string | null {
   signalGroup(run.pid, 'SIGTERM');
   return `the kaizen run ${run.pid} stopped: ${why}`;
 }
-// The next end of a window of hours after now, in epoch ms.
-function windowEnd(hours: string, now: Date): number {
-  const end = new Date(now);
-  end.setHours(Number(hours.slice(6, 8)), Number(hours.slice(9)), 0, 0);
-  if (end <= now) end.setDate(end.getDate() + 1);
-  return end.getTime();
+// The first minute after now, which hours holds, that they no longer hold, in epoch ms. Minute by minute, as a clock change repeats or
+// skips local times.
+export function windowEnd(hours: string, now: Date): number {
+  let end = Math.floor(now.getTime() / 60_000) * 60_000;
+  do end += 60_000; while (inHours(hours, new Date(end)));
+  return end;
 }
 // What Kaizen does by itself (kaizen-auto.mts), while kaizen.auto is set: a run at most each hour, within its hours, which holds itself to the
 // week's tokens. It gives way to workers: none starts while a start waits for the host limit (hostWaits), and one that goes is
-// stopped then, as it is once kaizen.auto is gone. One goes at a time, as its own process group, on the agents with room.
+// stopped then, as it is once kaizen.auto is gone. One goes at a time, as its own process group, on the models with room.
 export function pollKaizen(poll: Poll, repos: [string, string | undefined][]) {
   const at = 'kaizen run', { cfg } = poll, { auto } = cfg.kaizen;
   // A ready issue read on an earlier poll may wait for the host limit (readyWaits) while this poll reads no ready issues. Only a
@@ -201,16 +201,16 @@ export function pollKaizen(poll: Poll, repos: [string, string | undefined][]) {
   if (!auto || (auto.hours !== null && !inHours(auto.hours, now)) || now.getTime() - Date.parse(last ?? '') < EVERY) return;
   if (waits) return noteHeld(poll, at, `held: a start waits (${waits})`);
   // A batch provider's judge has no usage room to read, so cedarloom score runs it.
-  const candidates = [...(auto.actions.includes('score') ? judgesOf() : []), ...(auto.actions.includes('causes') && hookSettings().features.kaizen ? resolveConfig({ project: null }).models.improve.candidates : [])];
-  const agents = [...new Map(candidates.filter((c) => Object.hasOwn(CHILDREN, c.agent)).map((c) => [c.agent, c as Candidate])).values()];
-  if (!agents.length) return note(poll, at, 'nothing it may do: features.judge and features.kaizen are off, or their models name no agent it runs on', 'warn');
-  const rooms = agents.map((c) => ({ agent: c.agent, room: hostRoom(poll, { build: { candidates: [c] }, judge: true }) }));
+  const candidates = [...(auto.actions.includes('score') ? judgesOf() : []), ...(auto.actions.includes('causes') && hookSettings().features.kaizen ? improvers() : [])];
+  const models = [...new Map(candidates.filter((c) => Object.hasOwn(CHILDREN, c.agent)).map((c) => [modelName(c), c as Candidate]))];
+  if (!models.length) return note(poll, at, 'nothing it may do: features.judge and features.kaizen are off, or their models name no agent it runs on', 'warn');
+  const rooms = models.map(([model, c]) => ({ model, room: hostRoom(poll, { build: { candidates: [c] }, judge: true }) }));
   const free = rooms.filter(({ room }) => room.fits);
   if (!free.length) return noteHeld(poll, at, `held: ${rooms[0]!.room.line}`);
   const out = openSync(KAIZEN_AUTO_LOG, 'w');
   let pid: number | undefined;
   try {
-    const child = spawn(process.execPath, [TIMED_RUN, String(auto.hours === null ? Infinity : windowEnd(auto.hours, now)), AUTO, 'run', ...free.flatMap(({ agent }) => ['--agent', agent])], { cwd: DIR, detached: true, stdio: ['ignore', out, out], windowsHide: true });
+    const child = spawn(process.execPath, [TIMED_RUN, String(auto.hours === null ? Infinity : windowEnd(auto.hours, now)), AUTO, 'run', ...free.flatMap(({ model }) => ['--model', model])], { cwd: DIR, detached: true, stdio: ['ignore', out, out], windowsHide: true });
     child.on('error', (e) => log(`${at}: ${message(e)}`, 'warn'));
     child.unref();
     pid = child.pid;
@@ -219,5 +219,5 @@ export function pollKaizen(poll: Poll, repos: [string, string | undefined][]) {
   // Its start counts even when it failed, so it is not tried again on each poll.
   writeJson(KAIZEN_AUTO, { at: now.toISOString(), ...(started === null ? {} : { run: { pid, started } }) });
   if (started === null) return note(poll, at, 'it did not start', 'warn');
-  log(`${at}: started ${pid} on ${free.map(({ agent }) => agent).join(', ')}`);
+  log(`${at}: started ${pid} on ${free.map(({ model }) => model).join(', ')}`);
 }

@@ -5,7 +5,9 @@ import { type ReactNode, useEffect } from 'react';
 // it was closed.
 const PROPOSALS = [{ queryKey: ['proposals'] }];
 const RUNS = [{ queryKey: ['journal'] }, { queryKey: ['task-runs'] }];
-const STORE = ['overview', 'pulls', 'pull', 'todo', 'projects', 'queue', 'tasks'].map((key) => ({ queryKey: [key] }));
+const STORE = ['overview', 'pulls', 'pull', 'todo', 'projects', 'queue', 'tasks', 'kaizen-auto'].map((key) => ({
+  queryKey: [key],
+}));
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 // An answer the server was reading anew as it gave it, or one of its kept answers on its way again (Received in load.tsx).
 const RENEWED = {

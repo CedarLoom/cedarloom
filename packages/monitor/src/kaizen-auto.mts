@@ -2,7 +2,7 @@
 // What Kaizen does by itself (docs/watcher/scheduled.md#kaizen-by-itself), within the rules of kaizen.auto in the user config: it scores the
 // finished tasks no one scored and finds the causes of each project's new failures, each once in 7 days, while the tokens it spent
 // in the last 7 days leave room for it. kaizen-auto.jsonl in the CedarLoom state folder keeps what each cost. It never files an issue.
-// Usage: node kaizen-auto.mts run [--agent <agent>]...   (--agent: the agents with room for a model call, all by default)
+// Usage: node kaizen-auto.mts run [--model <agent>:<model>]...   (--model: the models with room for a call, all by default)
 //        node kaizen-auto.mts state   (as JSON: its rules, the tokens spent, whether it stopped at the limit and, while it is off, what waits)
 import { appendFileSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util';
 import { resolveConfig } from '@cedarloom/config/config';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { stateFolder } from '@cedarloom/shared/state';
-import { CHILDREN } from '@cedarloom/watcher/judges';
+import { improverOf, modelName } from '@cedarloom/watcher/judges';
 import { since } from '@cedarloom/watcher/tasks';
 import { find, findPlan } from './improve.mts';
 import { type Planned, score, scoreReport, unscored } from './score.mts';
@@ -50,18 +50,20 @@ function week() {
 }
 
 const judgeOn = (repo: string) => resolveConfig({ project: null, repo }).features.judge;
-// Each task no one scored whose jobs a judge of agents can grade, with what a grade of it runs and its tokens.
-function* tasks(repos: string[] | null, agents?: string[]) {
+// Each task no one scored that a judge can grade, with what a grade of it runs and its tokens. With models, a task waits until each judge
+// of its jobs is one of them: once one job is graded, the task counts as scored.
+function* tasks(repos: string[] | null, models?: string[]) {
   for (const task of unscored({})) {
     const [repo = '', n] = task.split('#');
     if ((repos && !repos.some((r) => sameRepo(r, repo))) || !judgeOn(repo)) continue;
-    const of = { task: { repo, n: Number(n) }, ...(agents ? { agents } : {}) }, plan: Planned[] = [];
+    const of = { task: { repo, n: Number(n) } }, plan: Planned[] = [];
     score({ ...of, plan, log: () => {} });
+    if (models && plan.some(({ judge }) => judge !== undefined && !models.includes(judge))) continue;
     if (plan.length) yield { what: `score ${task}`, tokens: plan.reduce((sum, p) => sum + p.tokens + (p.tokens ? p.scorers.length * PER_CALL : 0), 0), of, checks: plan.reduce((sum, p) => sum + p.scorers.length, 0) };
   }
 }
 
-function run(agents?: string[]) {
+function run(models?: string[]) {
   const { kaizen: { auto }, features } = resolveConfig({ project: null });
   if (!auto) return console.log('kaizen.auto is not set, nothing to do');
   let needed = 0;
@@ -76,16 +78,17 @@ function run(agents?: string[]) {
     write({ at: new Date().toISOString(), what, tokens: tokens ?? estimate, done: true });
     console.log(`${what}: ${tokens ?? `about ${estimate}`} tokens`);
   };
-  if (auto.actions.includes('score')) for (const { what, tokens, of, checks } of tasks(auto.repos, agents)) once(what, tokens, () => {
+  if (auto.actions.includes('score')) for (const { what, tokens, of, checks } of tasks(auto.repos, models)) once(what, tokens, () => {
     const rows = score(of);
     // A judge call that failed, or whose tokens were not read, leaves the estimate.
     return rows.length < checks || rows.some((r) => r.tokens === null) ? null : rows.reduce((sum, { tokens: t }) => sum + t!.input + t!.output + t!.cacheWrite, 0);
   });
-  const improver = resolveConfig({ project: null }).models.improve.candidates.find((c) => Object.hasOwn(CHILDREN, c.agent));
-  if (auto.actions.includes('causes') && features.kaizen && improver && (!agents || agents.includes(improver.agent))) {
+  if (auto.actions.includes('causes') && features.kaizen) {
     const from = since('7d'), until = new Date().toISOString();
     for (const { repo, waiting, ...plan } of findPlan(from, until).projects) {
       if (!waiting || (auto.repos && !auto.repos.some((r) => sameRepo(r, repo)))) continue;
+      const improver = improverOf(resolveConfig({ project: null, repo }).models.improve);
+      if (!improver || (models && !models.includes(modelName(improver)))) continue;
       if (!('tokens' in plan)) { console.log(`causes ${repo}: ${plan.error}`); continue; }
       once(`causes ${repo.toLowerCase()}`, plan.tokens + PER_CALL, () => {
         const began = new Date().toISOString();
@@ -113,10 +116,10 @@ function state() {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try {
-    const { values, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: 'string', multiple: true } } });
-    if (positionals.length === 1 && positionals[0] === 'run') run(values.agent);
-    else if (positionals.length === 1 && positionals[0] === 'state' && !values.agent) console.log(JSON.stringify(state(), null, 2));
-    else throw new Error('usage: kaizen-auto.mts run [--agent <agent>]... | state');
+    const { values, positionals } = parseArgs({ allowPositionals: true, options: { model: { type: 'string', multiple: true } } });
+    if (positionals.length === 1 && positionals[0] === 'run') run(values.model);
+    else if (positionals.length === 1 && positionals[0] === 'state' && !values.model) console.log(JSON.stringify(state(), null, 2));
+    else throw new Error('usage: kaizen-auto.mts run [--model <agent>:<model>]... | state');
   } catch (e) {
     console.error(`kaizen: ${(e as Error).message}`);
     process.exitCode = 1;
