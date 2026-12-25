@@ -209,7 +209,7 @@ msgstr "cedarloom config set hat {key} nicht geändert: {reason}"
 
 #. js-lingui-explicit-id
 msgid "config.scope"
-msgstr "{key} kann nicht in der {scope}-Konfiguration gesetzt werden: {reason, select, spends {Eine Projektkonfiguration darf es nicht setzen, da es die Nutzung dieses Rechners verbraucht} on_only {Eine Projektkonfiguration schaltet ein Feature nur ein, nie aus} off_only {Eine Projektkonfiguration schaltet es nur aus, nie ein} user_only {nur die Benutzerkonfiguration setzt es} overridden {Ihre {layer}-Konfiguration setzt es und überschreibt jene} no_repo {Die Organisations-, die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository, und keines mit Klon ist gewählt} schema {cedarlooms Konfigurationsschema erlaubt es dort nicht} other {{reason}}}"
+msgstr "{key} kann nicht in der {scope}-Konfiguration gesetzt werden: {reason, select, spends {Eine Projektkonfiguration darf es nicht setzen, da es die Nutzung dieses Rechners verbraucht} on_only {Eine Projektkonfiguration schaltet ein Feature nur ein, nie aus} off_only {Eine Projektkonfiguration schaltet es nur aus, nie ein} user_only {nur die Benutzerkonfiguration setzt es} overridden {Ihre {layer}-Konfiguration setzt es und überschreibt jene} no_repo {Die Organisations-, die lokale und die Projektkonfiguration gehören zu einem beobachteten Projekt, und keines mit Klon ist gewählt} schema {cedarlooms Konfigurationsschema erlaubt es dort nicht} other {{reason}}}"
 
 #. js-lingui-explicit-id
 msgid "setting.size"

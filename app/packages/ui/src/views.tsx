@@ -225,6 +225,11 @@ const routeTree = root.addChildren([
       }),
     ),
   ),
+  createRoute({ getParentRoute: () => root, path: '/flows/runs' }).lazy(() =>
+    import('./template-runs.tsx').then(({ TemplateRuns }) =>
+      createLazyRoute('/flows/runs')({ component: () => <TemplateRuns client={useClient()} /> }),
+    ),
+  ),
   createRoute({ getParentRoute: () => root, path: '/triggers', validateSearch: triggersSearch }).lazy(() =>
     import('./triggers.tsx').then(({ TriggersView }) =>
       createLazyRoute('/triggers')({

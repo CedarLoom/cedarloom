@@ -59,6 +59,7 @@ const UI_PATHS = [
   '/bench/:run',
   '/bench/:run/:try',
   '/flows',
+  '/flows/runs',
   '/triggers',
   '/metrics',
   '/health',

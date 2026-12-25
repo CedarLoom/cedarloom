@@ -117,7 +117,7 @@ test('action log: pipeline runs are dispatches, and a kind skips the options bef
     { kind: 'git push', action: 'unclassified' },
     { kind: 'kubectl apply', action: 'unclassified' },
   ]);
-  // A push the guard cannot tell from a tag's is covered by actions.release.
+  // A push the guard cannot tell from a tag's is covered by autonomy.actions.release.
   assert.equal(actionOf(['git', 'push', 'origin', 'x'], 'git-push-unread')?.action, 'release');
 });
 

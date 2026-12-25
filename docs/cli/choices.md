@@ -2,7 +2,7 @@
 
 ## `cedarloom choices [--since <time>] [--json]`
 
-The [defaults the watcher took](../monitor.md#choices) in place of asking you, at `needsHuman` `elevated`, `critical` or `never`, newest first: per default its time, task (`owner/repo#n`), risk class, the level that took it, the loosest level that still asks, the choice, the reason and the link of the comment that says it.
+The [defaults the watcher took](../monitor.md#choices) in place of asking you, where [`autonomy`](../watcher/config.md#needs-human) lets it, newest first: per default its time, task (`owner/repo#n`), risk class, the level that took it, the loosest level that still asks, the choice, the reason and the link of the comment that says it.
 
 - `--since` (`<number>` and `m`, `h` or `d`, or a date) keeps the defaults taken since then.
 - `--json` prints them as a JSON array.
@@ -10,7 +10,7 @@ The [defaults the watcher took](../monitor.md#choices) in place of asking you, a
 
 ## `cedarloom choices --as <level> [--repo <owner/repo>] [--since <time>] [--json]`
 
-What another [level of autonomy](../watcher/config.md#autonomy) would have done: the recorded decisions of the last 30 days that it would have answered differently, newest first, each with its action, the risk it was read at, what was done and what would have been done instead (asked, told, or done without telling you) and the link of its pull request or issue.
+What another [level of autonomy](../watcher/config.md#needs-human) would have done: the recorded decisions of the last 30 days that it would have answered differently, newest first, each with its action, the risk it was read at, what was done and what would have been done instead (asked, told, or done without telling you) and the link of its pull request or issue.
 
 - `<level>` is `none`, `low`, `medium`, `high`, `full` or one of your own levels. It takes the place of `autonomy.level`; an owner or a repository with a level of its own keeps that one.
 - `--repo` sets the level for that repository instead, as its watch entry would, and replays its decisions alone.

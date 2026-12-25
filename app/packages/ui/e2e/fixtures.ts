@@ -23,7 +23,7 @@ export const viewLink = (page: Page, view: string) =>
 export const filterButton = (page: Page) => page.getByRole('group', { name: 'Filter' }).getByRole('button');
 export const filterOptions = (page: Page) =>
   page
-    .getByRole('listbox', { name: 'Repositories' })
+    .getByRole('listbox', { name: 'Projects' })
     .getByRole('option')
     .evaluateAll((options) =>
       options.map((option) => {
@@ -334,6 +334,8 @@ export const dashboards: Answers = {
 
 // Neither the page nor a table in it scrolls sideways.
 export const fits = async (page: Page): Promise<void> => {
+  // The page answers a new width in its next frame: the sidebar changes its markup only there.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
   // What scrolls, and with the page what reaches past its edge, by its text.
   const wide = await page.getByRole('main').evaluate((main) => {
     const { scrollWidth, clientWidth } = document.documentElement;
@@ -467,7 +469,7 @@ export const placesOf = (rows: Locator) =>
   );
 
 // Ended runs of two templates, one failed of the first.
-const templateRuns = [
+export const templateRuns = [
   {
     runId: 'r-1',
     repo: 'acme/app',
@@ -519,7 +521,6 @@ export const tasksView = async (page: Page, answers: Answers = {}) => {
     page,
     {
       'GET /api/tasks': () => [200, { tasks }],
-      'GET /api/runs': () => [200, { runs: templateRuns, findings: [] }],
       ...answers,
     },
     '/tasks',

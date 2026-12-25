@@ -225,7 +225,7 @@ A record holds `repo`, `issue`, `pr`, `tracker` (its outside issue tracker's pro
 
 Its `counts` hold the red and green CI rounds, the review findings by severity (the `Blocking`, `Important` and `Minor` lines of the review text kind), the follow-up and conflict rounds (a run that stopped at its usage limit apart, as the run that continues it counts) and the watcher's questions. The `outcome` is one of:
 
-- `merged` or `closed`: its pull request merged or closed, or, at `needsHuman` `"never"`, the watcher closed its issue because its last worker found every done check already passing ([Defaults taken](watcher/follow-ups.md#defaults-taken)), or its issue closed while it waited in the queue;
+- `merged` or `closed`: its pull request merged or closed, or, at `autonomy.level` `"full"`, the watcher closed its issue because its last worker found every done check already passing ([Defaults taken](watcher/follow-ups.md#defaults-taken)), or its issue closed while it waited in the queue;
 - `failed`: its last worker failed, or ended without a pull request or a question;
 - `question`: its last worker opened no pull request and asked a question in its result file, or reported its issue's done checks already passing and the watcher gave the issue to the owner ([Defaults taken](watcher/follow-ups.md#defaults-taken)). A job end with outcome `question` is no failure: the [improvement step](#improvements) reads none, and it neither counts toward nor breaks the [mishap detector](plugins/rules.md#mishap-log)'s three failed ends in a row;
 - `refused`: the agent of its last worker denied the worker its work, such as every file read ([Session providers](providers/session.md#command));
@@ -401,7 +401,7 @@ Each write command of the `cedarloom` command ([CLI](../cli/README.md)) adds one
 
 ## Choices
 
-Each default the [watcher](watcher/index.md) takes in place of asking you, at `needsHuman` `"elevated"`, `"critical"` or `"never"` ([Needs human](watcher/config.md#needs-human)), adds one JSON line to `choices.jsonl` in its state folder once the comment that says it is posted, written as `tasks.jsonl` is: a line a crash cut off is skipped. A post that fails adds none, and the watcher posts it again on a later poll; a merge that nothing but its risk could hold has no comment and so no link; only the comments after a merge past sensitive paths or weakened tests, and the count comment of one more conflict follow-up whose merge the watcher pushed itself, are not posted again, and their line has no link. `cedarloom choices [--since <time>] [--json]` ([CLI](cli/choices.md)) lists the lines newest first, those since `--since` (`<number>` and `m`, `h` or `d`, or a date). A line names:
+Each default the [watcher](watcher/index.md) takes in place of asking you, where [`autonomy`](watcher/config.md#needs-human) lets it, adds one JSON line to `choices.jsonl` in its state folder once the comment that says it is posted, written as `tasks.jsonl` is: a line a crash cut off is skipped. A post that fails adds none, and the watcher posts it again on a later poll; a merge that nothing but its risk could hold has no comment and so no link; only the comments after a merge past sensitive paths or weakened tests, and the count comment of one more conflict follow-up whose merge the watcher pushed itself, are not posted again, and their line has no link. `cedarloom choices [--since <time>] [--json]` ([CLI](cli/choices.md)) lists the lines newest first, those since `--since` (`<number>` and `m`, `h` or `d`, or a date). A line names:
 
 - `at` (UTC) and `task`, the pull request or issue as `owner/repo#n`;
 - `reason`, why the watcher would have asked, and `choice`, what it took in place of asking: a worker's own text for a worker's default;
@@ -411,15 +411,15 @@ Each default the [watcher](watcher/index.md) takes in place of asking you, at `n
 
 | Default | `risk` | `asks` |
 | --- | --- | --- |
-| A worker stopped past its usage cap without a red check, a failed build run's one retry | `medium` | `always` |
-| A worker's default, by the most its level lets it decide: a reading of the issue's text at `elevated`, a product choice too at `critical`, anything but work only you can do at `never` | `medium`, `high`, `critical` | `always`, `elevated`, `critical` |
-| A plan the watcher accepted for you (`actions.plans` notifies) | `high` | `elevated` |
-| A merge the level lets run by itself ([Merges that wait](watcher/follow-ups.md#merges-that-wait)) | the merge's risk | `always`, `elevated`, `critical` by that risk |
-| At `never`: one more follow-up past the safety stop, a pull request left open at the stop, any other worker out of time, the issue of a build run left open | `high` | `critical` |
-| At `never`: a pull request left open for review threads no follow-up fixes, a merge past sensitive paths or weakened tests, an issue closed as completed | `critical` | `critical` |
-| A session's ready label the [guard](plugins/github.md#the-ready-label) passed where `actions.ready` answers `notify`, written by the guard when the call runs, with no `url` | the issue's class | `always`, `elevated`, `critical` by the level of the row |
+| A worker stopped past its usage cap without a red check, a failed build run's one retry | the task's | `none`, `low`, `medium`, `high` by that risk |
+| A worker's default, by the most its level lets it decide: a reading of the issue's text at `low` and `medium`, a product choice too at `high`, anything but work only you can do at `full` | the level's, `critical` at `full`, or the task's where that is higher | `none`, `low`, `medium`, `high` by that risk |
+| A plan the watcher accepted for you (`autonomy.actions.plans` notifies) | `high` | `medium` |
+| A merge the level lets run by itself ([Merges that wait](watcher/follow-ups.md#merges-that-wait)) | the merge's risk | `none`, `low`, `medium`, `high` by that risk |
+| At `full`: one more follow-up past the safety stop, a pull request left open at the stop, any other worker out of time, the issue of a build run left open | `high` | `high` |
+| At `full`: a pull request left open for review threads no follow-up fixes, a merge past sensitive paths or weakened tests, an issue closed as completed | `critical` | `high` |
+| A session's ready label the [guard](plugins/github.md#the-ready-label) passed where `autonomy.actions.ready` answers `notify`, written by the guard when the call runs, with no `url` | the issue's class | `none`, `low`, `medium`, `high` by that class |
 
-Each line also names the row of [`actions`](watcher/config.md#levels-and-actions) it was judged by: `row`, with its `action`, the `risk` it was read at and the `answer`, and `pull`, the number of the pull request, else `null`. `risk` above can be lower than the row's, which many checks read at `critical`.
+Each line also names the row of [`autonomy.actions`](watcher/config.md#levels-and-actions) it was judged by: `row`, with its `action`, the `risk` it was read at and the `answer`, and `pull`, the number of the pull request, else `null`. `risk` above can be lower than the row's, which many checks read at `critical`.
 
 `choices.jsonl` holds two more kinds of lines, which `cedarloom choices` and `cedarloom history` leave out:
 

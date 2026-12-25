@@ -3,7 +3,7 @@ html {
   scroll-padding-top: 3.5rem;
 }
 
-/* The page: the brand, the navigation and the theme switch beside the main content, above it on a phone. */
+/* The page: the brand, the navigation and the links beside the main content, above it on a phone. */
 .shell {
   display: grid;
   grid-template-columns: 14.75rem minmax(0, 1fr);
@@ -43,7 +43,7 @@ html {
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
-  padding: var(--cl-space-xs) var(--cl-space-sm-md) var(--cl-space-md);
+  padding: var(--cl-space-xs) var(--cl-space-sm-md);
 }
 
 /* A fixed box, so the mark never moves the name. */
@@ -68,10 +68,11 @@ html {
   scroll-margin-top: 3.5rem;
 }
 
+/* Twelve pages in four groups fit a window 720 px high without scrolling. */
 .nav {
   display: flex;
   flex-direction: column;
-  gap: var(--cl-space-md);
+  gap: var(--cl-space-xs);
 }
 
 .nav-label {
@@ -80,6 +81,7 @@ html {
   color: var(--cl-ink-2);
   font-size: var(--cl-type-caption-font-size);
   font-weight: 600;
+  line-height: 1.2;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -100,7 +102,7 @@ html {
   display: flex;
   align-items: center;
   gap: var(--cl-space-xs);
-  min-height: 2rem;
+  min-height: 1.75rem;
   padding: 0 var(--cl-space-xs);
   border-radius: var(--cl-radius-md);
   color: var(--cl-ink-2);
@@ -165,10 +167,6 @@ html {
   gap: var(--cl-space-2xs);
 }
 
-.side-link {
-  min-height: 1.75rem;
-}
-
 .side-version {
   display: flex;
   align-items: center;
@@ -193,44 +191,13 @@ html {
   font-size: var(--cl-type-caption-font-size);
 }
 
-/* Report a bug and the theme switch share one control box in the sidebar footer. */
+/* Report a bug is a control box in the sidebar footer. */
 .side-action {
   width: 100%;
   margin-top: var(--cl-space-2xs);
   border: 1px solid var(--cl-line);
   background: var(--cl-surface);
   color: var(--cl-ink);
-}
-
-.side-footer .theme {
-  width: 100%;
-  min-height: 2rem;
-  --button-height: 2rem;
-  --button-padding-x: var(--cl-space-xs);
-  --button-radius: var(--cl-radius-md);
-  --button-fz: var(--cl-type-small-font-size);
-  border: 1px solid var(--cl-line);
-  background: var(--cl-surface);
-  color: var(--cl-ink);
-  font-weight: 500;
-}
-
-.side-footer .theme:hover {
-  background: var(--cl-raised);
-  color: var(--cl-ink);
-}
-
-.side-footer .theme .mantine-Button-inner {
-  width: 100%;
-  justify-content: flex-start;
-}
-
-.side-footer .theme .mantine-Button-section[data-position="left"] {
-  margin-inline-end: var(--cl-space-xs);
-}
-
-.side-footer .theme .mantine-Button-section[data-position="right"] {
-  margin-inline-start: auto;
 }
 
 /* The repository filter pinned under the brand, its panel, and the note of a view it narrows. */
@@ -414,7 +381,7 @@ main:focus {
   border-top: 1px solid var(--cl-line);
 }
 
-/* On a phone one top bar holds the brand, the theme switch and the menu button. */
+/* On a phone one top bar holds the brand and the menu button. */
 @media (max-width: 48em) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
@@ -438,11 +405,8 @@ main:focus {
     padding: 0;
   }
 
-  .theme {
-    margin: 0 0 0 auto;
-  }
-
   .side .menu {
+    margin-inline-start: auto;
     width: var(--cl-size-target-coarse);
     height: var(--cl-size-target-coarse);
   }
@@ -495,10 +459,6 @@ main:focus {
   .shell .mantine-Radio-label,
   [data-combobox-option] {
     min-height: var(--cl-size-target-coarse);
-  }
-
-  .side-footer .theme {
-    --button-height: var(--cl-size-target-coarse);
   }
 
   .shell .mantine-Radio-body,

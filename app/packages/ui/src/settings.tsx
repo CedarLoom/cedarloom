@@ -12,12 +12,10 @@ import { Features } from './features.tsx';
 import { GuardRules } from './guards.tsx';
 import { WithFindings } from './findings.tsx';
 import { Answers, type Asked, dataOf, FailedAnswer, useAnswer } from './load.tsx';
-import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { OverridesContext } from './overridden.tsx';
 import { SettingsForm } from './settings-form.tsx';
 import { OneUndo } from './undo.tsx';
-import { ViewTabs } from './view-tabs.tsx';
 import type { GuardsSearch, SettingsSearch } from './view-search.ts';
 
 interface ConfigTabProps {
@@ -100,10 +98,10 @@ const GuardsTab = ({ client, overrides, search }: ConfigTabProps & { search: Gua
 };
 
 /**
- * Settings, the tab of `tab` open, which reads and writes the user config alone: every setting of cedarloom's config
+ * Settings as its tab `tab` shows it, which reads and writes the user config alone: every setting of cedarloom's config
  * schema; each CedarLoom feature switch from `cedarloom config show --json` grouped by area with a toggle and description;
  * the model of each role; the guard's rules; each agent's config against CedarLoom's suggestions; each installed
- * extension's settings; the theme and how usage shows; below the tabs, the approved extensions' `settings.section` slot. What one project or organization
+ * extension's settings; the theme and how usage shows; below them, the approved extensions' `settings.section` slot. What one project or organization
  * sets has its own page in Projects, where the slot shows too.
  */
 export const Settings = ({
@@ -132,14 +130,7 @@ export const Settings = ({
   };
   return (
     <Stack gap="xl">
-      <OneUndo>
-        <ViewTabs
-          tabs={['all', 'features', 'agents', 'guards', 'config', 'extensions', 'display']}
-          tab={tab}
-          name={(view) => text('ui.view', { view })}
-          panels={panels}
-        />
-      </OneUndo>
+      <OneUndo>{panels[tab ?? 'all']}</OneUndo>
       <ExtensionSlotSection client={client} slot="settings.section" contexts={[{}]} />
     </Stack>
   );
