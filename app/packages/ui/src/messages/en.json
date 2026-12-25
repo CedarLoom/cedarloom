@@ -309,7 +309,7 @@
     "ui.autonomy.actions": ["What each action does"],
     "ui.autonomy.answer": [["answer", "select", { "ask": ["Ask"], "notify": ["Tell"], "other": ["Do"] }]],
     "ui.autonomy.answers.about": [
-      "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. ● marks your own answer, which holds at every level. A dashed cell is never read: that action always counts as the risk under its name."
+      "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. ● marks your own answer, which holds at every level. A dashed cell is never read: that action always counts as the risk under its name. CedarLoom merges only where merge is on."
     ],
     "ui.autonomy.back": [["action", "select", { "none": ["Use level"], "other": ["Use level: ", ["action"]] }]],
     "ui.autonomy.cell": [["action"], ", ", ["risk"], ["own", "select", { "true": [", your own answer"], "other": [] }]],
@@ -426,13 +426,13 @@
       ]
     ],
     "ui.autonomy.moved": ["No Undo: this changed elsewhere since."],
-    "ui.autonomy.narrowed": ["Asks more in every repository, as a project or organization sets it so."],
+    "ui.autonomy.narrowed": ["Stricter in every repository, as a project or organization sets it so."],
     "ui.autonomy.read-at": ["Always counts as ", ["risk"]],
     "ui.autonomy.scope": [
       ["only", "select", { "all": [], "other": ["Only ", ["allow"], ". "] }],
       ["never", "select", { "none": [], "other": ["Always asks about ", ["block"], "."] }]
     ],
-    "ui.autonomy.stale": ["This changed elsewhere meanwhile. Cancel and pick again."],
+    "ui.autonomy.stale": ["This changed elsewhere meanwhile, so nothing was saved. Pick again."],
     "ui.autonomy.yours": ["What always stays yours"],
     "ui.bench.absent": ["Not in the chart, as a value is missing: ", ["setups"]],
     "ui.bench.action": [["kind", "select", { "stop": ["Stop"], "again": ["Run again"], "other": ["Score again"] }]],

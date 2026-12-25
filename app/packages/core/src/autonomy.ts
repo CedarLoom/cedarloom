@@ -16,7 +16,7 @@ export type { Action, Answer, Disorder, Risk };
 
 /** The groups the table of actions shows, in order. */
 export const ACTION_GROUPS = ['merges', 'work', 'other'] as const;
-export type ActionGroup = (typeof ACTION_GROUPS)[number];
+type ActionGroup = (typeof ACTION_GROUPS)[number];
 
 const GROUP_OF: Record<Action, ActionGroup> = {
   merge: 'merges',
@@ -44,7 +44,7 @@ const isObject = (value: unknown): value is Record<string, JsonValue> =>
 const objectOf = (value: JsonValue | undefined): Record<string, JsonValue> => (isObject(value) ? value : {});
 
 /** What an action answers at a risk, and whether the user config's own actions give that answer, over every level. */
-export interface ActionCell {
+interface ActionCell {
   risk: Risk;
   answer: Answer;
   isOwn: boolean;
@@ -143,19 +143,29 @@ export interface ActionChange {
   value: JsonValue;
 }
 
-const isSame = (one: JsonValue | undefined, other: JsonValue | undefined): boolean =>
-  JSON.stringify(one) === JSON.stringify(other);
+const isComment = (key: string): boolean => key.startsWith('//');
 
+// The answers and lists of a row that differ, its comments aside.
 const keysThatDiffer = (one: Record<string, JsonValue>, other: Record<string, JsonValue>): string[] =>
-  [...new Set([...Object.keys(one), ...Object.keys(other)])].filter((key) => !isSame(one[key], other[key]));
+  [...new Set([...Object.keys(one), ...Object.keys(other)])].filter(
+    (key) => !isComment(key) && JSON.stringify(one[key]) !== JSON.stringify(other[key]),
+  );
+
+// The row `to` as it is written over `from`, whose comments stay; null for none.
+const rowOver = (from: JsonValue | undefined, to: JsonValue | undefined): JsonValue => {
+  const comments = Object.entries(objectOf(from)).filter(([key]) => isComment(key));
+  if (typeof to === 'string' && comments.length === 0) return to;
+  const kept = [...comments, ...Object.entries(setCells(to)).filter(([key]) => !isComment(key))];
+  return kept.length === 0 ? null : Object.fromEntries(kept);
+};
 
 /**
  * The change of the one action that differs between `before` and `after`, null for none. `cedarloom config set` takes a single cell only
- * of a row that holds its answers by risk, so a row of one answer for every risk is written whole.
+ * of a row that holds its answers by risk, so a row of one answer for every risk is written whole. Comments are no change and stay.
  */
 export const actionChange = (before: JsonValue | undefined, after: JsonValue | undefined): ActionChange | null => {
   const [from, to] = [objectOf(before), objectOf(after)];
-  const action = ACTIONS.find((one) => !isSame(from[one], to[one]));
+  const action = ACTIONS.find((one) => keysThatDiffer(setCells(from[one]), setCells(to[one])).length > 0);
   if (action === undefined) return null;
   const now = setCells(to[action]);
   const changed = keysThatDiffer(setCells(from[action]), now);
@@ -171,7 +181,7 @@ export const actionChange = (before: JsonValue | undefined, after: JsonValue | u
   };
   return isCell
     ? { ...words, path: [...row, risk], value: answer }
-    : { ...words, path: row, value: to[action] ?? null };
+    : { ...words, path: row, value: rowOver(from[action], to[action]) };
 };
 
 /** Each answer a cell may take, the strictest first, with the risk to change first where a higher risk would answer looser than a lower one. */

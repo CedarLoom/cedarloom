@@ -970,7 +970,15 @@ test('autonomy: a cell asked about is not written once the actions changed elsew
     channel.postMessage('settings.changed');
     channel.close();
   });
-  await expect(page.getByText('This changed elsewhere meanwhile. Cancel and pick again.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Make the change' })).toHaveCount(0);
+  await expect(page.getByText('This changed elsewhere meanwhile, so nothing was saved. Pick again.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Make the change' })).toBeDisabled();
+  expect(sent).toEqual([]);
+
+  // Also a change the page has not read yet.
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('combobox', { name: 'Merge risky changes, High' }).selectOption('notify');
+  set({ level: 'medium', actions: { closes: 'allow' } });
+  await page.getByRole('button', { name: 'Make the change' }).click();
+  await expect(page.getByText('This changed elsewhere meanwhile, so nothing was saved. Pick again.')).toBeVisible();
   expect(sent).toEqual([]);
 });

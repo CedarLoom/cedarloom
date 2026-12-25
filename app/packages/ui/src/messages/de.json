@@ -323,7 +323,7 @@
     "ui.autonomy.actions": ["Was jede Aktion tut"],
     "ui.autonomy.answer": [["answer", "select", { "ask": ["Fragen"], "notify": ["Melden"], "other": ["Tun"] }]],
     "ui.autonomy.answers.about": [
-      "Fragen wartet auf Sie. Melden tut es und führt es für Sie auf. Tun tut es und protokolliert es nur. ● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt. Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen."
+      "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. ● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt. Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen. CedarLoom merged nur, wo merge eingeschaltet ist."
     ],
     "ui.autonomy.back": [["action", "select", { "none": ["Wie Stufe"], "other": ["Wie Stufe: ", ["action"]] }]],
     "ui.autonomy.cell": [
@@ -448,15 +448,13 @@
       ]
     ],
     "ui.autonomy.moved": ["Kein Rückgängig: Das wurde seitdem anderswo geändert."],
-    "ui.autonomy.narrowed": [
-      "Fragt in jedem Repository mehr, weil ein Projekt oder eine Organisation es so einstellt."
-    ],
+    "ui.autonomy.narrowed": ["In jedem Repository strenger, weil ein Projekt oder eine Organisation es so einstellt."],
     "ui.autonomy.read-at": ["Zählt immer als ", ["risk"]],
     "ui.autonomy.scope": [
       ["only", "select", { "all": [], "other": ["Nur ", ["allow"], ". "] }],
       ["never", "select", { "none": [], "other": ["Fragt immer bei ", ["block"], "."] }]
     ],
-    "ui.autonomy.stale": ["Das wurde inzwischen anderswo geändert. Brechen Sie ab und wählen Sie neu."],
+    "ui.autonomy.stale": ["Das wurde inzwischen anderswo geändert, daher wurde nichts gespeichert. Wählen Sie neu."],
     "ui.autonomy.yours": ["Was immer Ihre Sache bleibt"],
     "ui.bench.absent": ["Nicht im Diagramm, weil ein Wert fehlt: ", ["setups"]],
     "ui.bench.action": [

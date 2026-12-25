@@ -14,6 +14,7 @@ const user = (autonomy: SettingValues, app?: SettingValues): SettingValues => ({
   autonomy,
   ...(app !== undefined && { watch: { repos: { 'acme/app': { autonomy: app } } } }),
 });
+const ready = (answer: string) => ({ actions: { ready: answer } });
 const rowOf = (config: SettingValues, action: string) => actionRows(config).find((row) => row.action === action);
 const answersOf = (config: SettingValues, action: string) => rowOf(config, action)?.cells.map(({ answer }) => answer);
 const pick = (actions: SettingValues | undefined, risk: 'low' | 'high') =>
@@ -37,6 +38,7 @@ it('a stricter repository narrows what the guard decides everywhere, and no othe
   expect(rowOf(config, 'removals')?.narrowed).toBe(true);
   expect(rowOf(config, 'merge')?.narrowed).toBe(false);
   expect(rowOf(user({ level: 'low' }, { level: 'full' }), 'removals')?.narrowed).toBe(false);
+  expect(rowOf(user(ready('allow'), ready('notify')), 'ready')?.narrowed).toBe(true);
   const listed = user({ level: 'low' }, { actions: { dispatch: { block: [{ workflow: 'deploy.yml' }] } } });
   expect(rowOf(listed, 'dispatch')?.narrowed).toBe(true);
 });
@@ -68,6 +70,18 @@ it('the way back takes the answers out and keeps the lists, and Undo brings the 
     value: actions.dispatch,
     followsLevel: false,
   });
+});
+
+it('a comment added since is no change and stays', () => {
+  const before = { closes: 'ask', merge: { low: 'notify' } };
+  const commented = { closes: { low: 'allow', medium: 'ask' }, merge: { '//': 'mine', low: 'notify' } };
+  expect(actionChange(commented, before)).toMatchObject({ path: ['autonomy', 'actions', 'closes'], value: 'ask' });
+  const picked = { merge: { '//': 'mine', low: 'notify', high: 'notify' } };
+  expect(actionChange(picked, { merge: { low: 'notify' } })).toMatchObject({
+    path: ['autonomy', 'actions', 'merge', 'high'],
+    value: null,
+  });
+  expect(actionChange(picked, {})).toMatchObject({ path: ['autonomy', 'actions', 'merge'], value: { '//': 'mine' } });
 });
 
 it('an answer that would leave a higher risk looser names the risk to change first, also of a repository', () => {

@@ -131,6 +131,11 @@
   color: var(--cl-accent);
 }
 
+/* The focused control stays clear of the bar that sticks to the bottom. */
+.autonomy-table :is(select, button) {
+  scroll-margin-block: 1rem 4rem;
+}
+
 /* A preview is read, so a cell that takes no pick keeps its contrast. */
 .autonomy-table select:disabled {
   opacity: 1;

@@ -1997,7 +1997,7 @@ msgstr "Was immer Ihre Sache bleibt"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.stale"
-msgstr "Das wurde inzwischen anderswo geändert. Brechen Sie ab und wählen Sie neu."
+msgstr "Das wurde inzwischen anderswo geändert, daher wurde nichts gespeichert. Wählen Sie neu."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.moved"
@@ -2009,7 +2009,7 @@ msgstr "Was jede Aktion tut"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answers.about"
-msgstr "Fragen wartet auf Sie. Melden tut es und führt es für Sie auf. Tun tut es und protokolliert es nur. ● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt. Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen."
+msgstr "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. ● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt. Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen. CedarLoom merged nur, wo merge eingeschaltet ist."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answer"
@@ -2053,7 +2053,7 @@ msgstr "{only, select, all {} other {Nur {allow}. }}{never, select, none {} othe
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.narrowed"
-msgstr "Fragt in jedem Repository mehr, weil ein Projekt oder eine Organisation es so einstellt."
+msgstr "In jedem Repository strenger, weil ein Projekt oder eine Organisation es so einstellt."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.ask.label"

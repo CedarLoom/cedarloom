@@ -1997,7 +1997,7 @@ msgstr "What always stays yours"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.stale"
-msgstr "This changed elsewhere meanwhile. Cancel and pick again."
+msgstr "This changed elsewhere meanwhile, so nothing was saved. Pick again."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.moved"
@@ -2009,7 +2009,7 @@ msgstr "What each action does"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answers.about"
-msgstr "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. ● marks your own answer, which holds at every level. A dashed cell is never read: that action always counts as the risk under its name."
+msgstr "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. ● marks your own answer, which holds at every level. A dashed cell is never read: that action always counts as the risk under its name. CedarLoom merges only where merge is on."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answer"
@@ -2053,7 +2053,7 @@ msgstr "{only, select, all {} other {Only {allow}. }}{never, select, none {} oth
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.narrowed"
-msgstr "Asks more in every repository, as a project or organization sets it so."
+msgstr "Stricter in every repository, as a project or organization sets it so."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.ask.label"

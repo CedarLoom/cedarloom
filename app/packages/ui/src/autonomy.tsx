@@ -114,7 +114,7 @@ const LevelForm = ({
       <Anchor size="sm" href={YOURS_URL}>
         {text('ui.autonomy.yours')}
       </Anchor>
-      <div className="autonomy-bar">
+      <div className="autonomy-bar" aria-live="polite">
         <ChangeBar
           change={change}
           name="autonomy.level"
@@ -129,6 +129,10 @@ const LevelForm = ({
     <div />
   </div>
 );
+
+// A change without its Undo while the other one is asked about, so one question is open at a time.
+const alone = (change: AskedChange, other: AskedChange): AskedChange =>
+  other.busy ? { ...change, undo: null } : change;
 
 interface FormProps {
   client: Api;
@@ -145,7 +149,7 @@ const Form = ({ client, read, level, actions }: FormProps): ReactNode => {
   const shown = withAutonomy(user, { level: picked, actions: table.value ?? {} });
   return (
     <>
-      <LevelForm user={user} shown={shown} change={levelChange} disabled={table.busy} />
+      <LevelForm user={user} shown={shown} change={alone(levelChange, table)} disabled={table.busy} />
       <Stack gap="xs">
         <Title order={3} size="h5" id="autonomy-actions">
           {text('ui.autonomy.actions')}
@@ -161,9 +165,10 @@ const Form = ({ client, read, level, actions }: FormProps): ReactNode => {
         />
         <div className="autonomy-bar" data-sticky>
           <ChangeBar
-            change={table}
+            change={alone(table, levelChange)}
             name="autonomy.actions"
             words={actionWords}
+            blocked={levelProblem(shown)}
             hint={text('ui.autonomy.cell.hint', { preview: String(levelChange.busy) })}
           />
         </div>

@@ -111,14 +111,15 @@ export const everywhere = (doc: Record<string, unknown>, a: Scoped, current: Act
 };
 const isScoped = (a: Action): a is Scoped => a in MATCH_FIELDS;
 // What the user config doc answers for action a in every repository: the row that holds and the lists that scope it;
-// narrowed, whether a watch entry asks where that row does not or adds a list, which holds everywhere for an action the guard decides, and
+// narrowed, whether a watch entry asks where that row does not (for ready, answers stricter at all) or adds a list, which holds everywhere for an action the guard decides, and
 // narrowable, whether one that sets its own autonomy may.
 export function userRow(doc: Record<string, unknown>, a: Action): { row: AnswerRow; scope: ActionScope; narrowed: boolean; narrowable: boolean } {
   const { level = 'none', levels = {}, actions } = settingOf(doc);
   const row = mergedRow(level, levels, [actions], a), scope = isScoped(a) ? scopeOf(a, [levels[level], actions]) : { allow: [], block: [] };
   const wide = isScoped(a) ? everywhere(doc, a, scope) : scope;
   const listed = wide.block.length > scope.block.length || wide.allow.some((l) => JSON.stringify(l) !== JSON.stringify(scope.allow[0]));
-  const asks = contextsOf(doc).some(([nearest, layers]) => { const its = mergedRow(nearest, levels, layers.map(([, l]) => l), a); return RISKS.some((r) => (READ_AT[a] ?? r) === r && its[r] === 'ask' && row[r] !== 'ask'); });
+  const isStricter = (its: Answer, own: Answer) => (a === 'ready' ? stricter(its, own) !== own : its === 'ask' && own !== 'ask');
+  const asks = contextsOf(doc).some(([nearest, layers]) => { const its = mergedRow(nearest, levels, layers.map(([, l]) => l), a); return RISKS.some((r) => (READ_AT[a] ?? r) === r && isStricter(its[r], row[r])); });
   const guarded = ([...GUARDED, 'ready'] as Action[]).includes(a);
   return { row, scope, narrowed: guarded && (asks || listed), narrowable: guarded && contextsOf(doc).some(([, , , isOwn]) => isOwn) };
 }
