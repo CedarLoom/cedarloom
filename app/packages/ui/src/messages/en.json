@@ -432,6 +432,59 @@
     "ui.autonomy.moved": ["No Undo: this changed elsewhere since."],
     "ui.autonomy.narrowed": ["Stricter in every project, as one of them or an organization sets it so."],
     "ui.autonomy.read-at": ["Always counts as ", ["risk"]],
+    "ui.autonomy.replay": ["What would have happened?"],
+    "ui.autonomy.replay.about": [
+      "Compared with your settings as they are today, so a setting you changed since then counts too. ",
+      ["place", "select", { "all": ["A project or an organization with a level of its own keeps it. "], "other": [] }],
+      "Each decision is compared alone; what would have followed is unknown. What the guard decides in a session is not recorded, except the ready label."
+    ],
+    "ui.autonomy.replay.changed": [["action"], " at ", ["risk"], ": ", ["would"], " instead of ", ["answer"]],
+    "ui.autonomy.replay.hint": [
+      "Pick another level to see which decisions of the last 30 days would go differently with it today. Nothing is changed."
+    ],
+    "ui.autonomy.replay.result": [
+      [
+        "found",
+        "select",
+        {
+          "none": ["No decision is recorded for the last 30 days, so there is nothing to compare yet."],
+          "unknown": ["No decision of the last 30 days can be compared yet."],
+          "same": [
+            "With ",
+            ["level"],
+            ", all ",
+            ["replayed"],
+            " decisions of the last 30 days that can be compared would go the same way today."
+          ],
+          "other": [
+            "With ",
+            ["level"],
+            ", ",
+            ["changed"],
+            " of the ",
+            ["replayed"],
+            " decisions of the last 30 days that can be compared would go differently today: ",
+            ["ask"],
+            " with Ask, ",
+            ["notify"],
+            " with Tell, ",
+            ["allow"],
+            " with Do."
+          ]
+        }
+      ]
+    ],
+    "ui.autonomy.replay.unknown": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " decision cannot be compared: an older version recorded too little, which"],
+          "other": ["#", " decisions cannot be compared: an older version recorded too little, which"]
+        }
+      ],
+      " drops out after 30 days, a list of yours or a cedarloom.json that CedarLoom has not kept could have decided, or the record names no repository."
+    ],
     "ui.autonomy.scope": [
       ["only", "select", { "all": [], "other": ["Only ", ["allow"], ". "] }],
       ["never", "select", { "none": [], "other": ["Always asks about ", ["block"], "."] }]
@@ -2460,7 +2513,7 @@
       ]
     ],
     "ui.guards.reset": ["Reset"],
-    "ui.guards.row": [["key"], " decides what the guard does here. This command sets it to ", ["answer"], ":"],
+    "ui.guards.row": [["key"], " decides what the guard does here. Change it in:"],
     "ui.guards.rules": ["Rules"],
     "ui.guards.said": ["Last change"],
     "ui.guards.saved": [
@@ -4035,7 +4088,7 @@
       " No data is deleted."
     ],
     "ui.settings.all": [
-      "Every setting your user config may hold, for every project on this machine, with its value and its default. A change is saved at once with cedarloom config set, which checks the result and keeps the file before it as a .bak file; Undo takes the last change back, and Use the default takes the value out again. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The descriptions come from cedarloom, in English."
+      "Every setting your user config may hold, for every project on this machine, with its value and its default. A change is saved at once with cedarloom config set, which checks the result and keeps the file before it as a .bak file; Undo takes the last change back, and Use the default takes the value out again. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The limits of this computer, which the watcher keeps in host.json, are the last section. The descriptions come from cedarloom, in English."
     ],
     "ui.settings.area": [
       [
@@ -4162,6 +4215,13 @@
         }
       ]
     ],
+    "ui.settings.host-refused": [
+      "The watcher refuses this file, so no worker starts: ",
+      ["reason"],
+      ". Nothing is written over it. Correct ",
+      ["file"],
+      " by hand, and its settings show here again."
+    ],
     "ui.settings.intro": [
       "Switch CedarLoom features on or off for every project on this machine. A switch writes to ",
       ["file"],
@@ -4237,11 +4297,26 @@
     "ui.settings.save": ["Save"],
     "ui.settings.saved": [
       [
-        "removed",
+        "scope",
         "select",
         {
-          "true": ["Removed ", ["key"], " from the ", ["scope"], " config."],
-          "other": ["Saved ", ["key"], " in the ", ["scope"], " config."]
+          "host": [
+            [
+              "removed",
+              "select",
+              { "true": ["Removed ", ["key"], " from host.json."], "other": ["Saved ", ["key"], " in host.json."] }
+            ]
+          ],
+          "other": [
+            [
+              "removed",
+              "select",
+              {
+                "true": ["Removed ", ["key"], " from the ", ["scope"], " config."],
+                "other": ["Saved ", ["key"], " in the ", ["scope"], " config."]
+              }
+            ]
+          ]
         }
       ]
     ],
@@ -4294,6 +4369,13 @@
     ],
     "ui.settings.undone": [["key"], " is as it was before."],
     "ui.settings.unfinished": ["Not saved yet: fill in each row, at least the fields marked with *."],
+    "ui.settings.user-wins": [
+      "Your user config sets ",
+      ["key"],
+      " to ",
+      ["value"],
+      ", which wins over the value here."
+    ],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.sidebar.link": [
       [

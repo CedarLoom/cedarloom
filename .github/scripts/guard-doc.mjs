@@ -12,7 +12,7 @@ export async function withRules(page) {
   const a = page.indexOf(START), b = page.indexOf(END);
   if (a < 0 || b < a) throw new Error(`docs/plugins/guard.md needs ${START} and ${END}`);
   const line = (cells) => `| ${cells.map((c) => c.replaceAll('|', '\\|').replace(/`[^`]*`|</g, (m) => (m === '<' ? '&lt;' : m))).join(' | ')} |`;
-  const rows = (await ruleRows()).map((r) => line([`\`${r.id}\``, r.provider, r.match[0].check + (r.logs ? `. Logged: ${r.logs}` : ''), r.row ? `\`actions.${r.row}\`` : r.state === 'locked' ? 'none, locked' : 'none', r.examples.refused.length ? `\`${exampleText(r.examples.refused[0])}\`` : 'none']));
+  const rows = (await ruleRows()).map((r) => line([`\`${r.id}\``, r.provider, r.match[0].check + (r.logs ? `. Logged: ${r.logs}` : ''), r.row ? `\`autonomy.actions.${r.row}\`` : r.state === 'locked' ? 'none, locked' : 'none', r.examples.refused.length ? `\`${exampleText(r.examples.refused[0])}\`` : 'none']));
   return `${page.slice(0, a + START.length)}\n${[line(['Rule', 'Provider', 'What it matches', 'Setting that passes it', 'Refused, for example']), '| --- | --- | --- | --- | --- |', ...rows].join('\n')}\n${page.slice(b)}`;
 }
 

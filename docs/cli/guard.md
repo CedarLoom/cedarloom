@@ -23,7 +23,7 @@ Prints what the guard answers when a session in the current folder runs `<comman
 The answer holds for every agent; where they differ, it is `depends`. A worker's differs in two calls: the guard refuses it a comment marked as dictated and a change of a settings file's `env`. A session cannot ask about an owner's file: the guard refuses any command that names one, unless its program is known to read only.
 
 - `passes`, `logged` (it passes, and the guard notes it in `watcher.log`) or `refused`, with the refusal's text.
-- `depends`: the answer needs what the command did not ask, such as an issue's labels on GitHub, the tags of a remote, the new text of a settings file, which agent runs the session, or your own answer to a rule that [asks](../plugins/guard.md#ask). It names each open question, and the answer where the best reply to each lifts the refusal. An `actions.ready` list by label may count as unmet, which reads `refused`.
+- `depends`: the answer needs what the command did not ask, such as an issue's labels on GitHub, the tags of a remote, the new text of a settings file, which agent runs the session, or your own answer to a rule that [asks](../plugins/guard.md#ask). It names each open question, and the answer where the best reply to each lifts the refusal. An `autonomy.actions.ready` list by label may count as unmet, which reads `refused`.
 - Below, each rule the call meets, the one that decides marked with `*`.
 
 Give the command as one quoted word: `cedarloom guard test "gh pr merge 5"`. `-` reads it from stdin, whatever characters it holds. Exit code 0 whatever the answer, 1 on an error, 2 on a usage error.

@@ -7,6 +7,7 @@ import {
   ChoiceQuery,
   ChoicesDocument,
   ChoicesMade,
+  ChoicesReplayed,
   ConfigFull,
   LastTriage,
   LogDocument,
@@ -18,6 +19,7 @@ import {
   HealthReport,
   SetupChecks,
   UsageResult,
+  type ReplayQuery,
   type TriageQuery,
   type TriageRead,
 } from '@cedarloom/core';
@@ -78,6 +80,15 @@ export const choicesMade = async (exec: Exec, { since }: ChoiceQuery): Promise<O
   const read = await whole(exec, 'cedarloom', ['choices', '--json', '--since', since], ChoicesDocument);
   return read.ok ? { ok: true, value: { choices: read.value } } : read;
 };
+
+/** The decisions of the last 30 days another level would have answered otherwise, from `cedarloom choices --as <level> --json`. */
+export const choicesReplayed = (exec: Exec, { as, repo }: ReplayQuery): Promise<Opened<ChoicesReplayed>> =>
+  whole(
+    exec,
+    'cedarloom',
+    ['choices', '--as', as, '--json', '--since', '30d', ...(repo === undefined ? [] : ['--repo', repo])],
+    ChoicesReplayed,
+  );
 
 /** The last triage of a repository's open tickets, from `cedarloom triage <owner/repo> --last --json`, which calls no model. */
 export const lastTriage = async (exec: Exec, { repo }: TriageQuery): Promise<Opened<TriageRead>> => {

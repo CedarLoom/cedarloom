@@ -1,8 +1,15 @@
-import type { EntryChange, ProjectSettings, SettingsRead } from '@cedarloom/core';
+import {
+  autonomyLevel,
+  type EntryChange,
+  type JsonValue,
+  type ProjectSettings,
+  type SettingsRead,
+} from '@cedarloom/core';
 import { Alert, Radio, Stack, Text } from '@mantine/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
+import { AutonomyReplay } from './autonomy-replay.tsx';
 import { CloneContext, cloneQuery, configKey } from './config-clone.ts';
 import { ownerOf } from './github-page.ts';
 import { inTurn } from './in-turn.ts';
@@ -10,7 +17,7 @@ import { Answers, dataOf, refusalText, useAnswer } from './load.tsx';
 import { reread } from './project-reads.ts';
 import { text } from './message.ts';
 import { type CloneReads, type SaveRow, ScopeSettings } from './scope-settings.tsx';
-import { ownerEntry, ownerRows, projectRows } from './setting-rows.ts';
+import { ownerEntry, ownerRows, projectRows, type SettingRow } from './setting-rows.ts';
 import { saveSetting } from './settings-form.tsx';
 import { OneUndo } from './undo.tsx';
 
@@ -71,6 +78,17 @@ const saveEntry = (client: Api, queries: QueryClient, body: EntryChange): Promis
     return null;
   });
 
+// Replays the level a change of the entry of `repo` leaves in effect; one of cedarloom.json only narrows it.
+const replayOf =
+  (client: Api, repo: string) =>
+  ({ entry, back }: SettingRow, value: JsonValue): ReactNode => {
+    const level = value ?? back.value ?? autonomyLevel({});
+    return (
+      entry === 'autonomy.level' &&
+      typeof level === 'string' && <AutonomyReplay client={client} level={level} repo={repo} />
+    );
+  };
+
 const ProjectForm = ({
   client,
   repo,
@@ -112,6 +130,7 @@ const ProjectForm = ({
         owner={ownerOf(repo)}
         place={place}
         save={save}
+        preview={replayOf(client, repo)}
         field={field}
       />
     </>

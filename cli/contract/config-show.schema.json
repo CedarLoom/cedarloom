@@ -1690,13 +1690,62 @@
               ]
             }
           }
+        },
+        "host": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "settings": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": [
+                      "number",
+                      "string",
+                      "boolean"
+                    ]
+                  },
+                  "layer": {
+                    "type": "string",
+                    "enum": [
+                      "host",
+                      "default"
+                    ]
+                  }
+                },
+                "required": [
+                  "value",
+                  "layer"
+                ]
+              }
+            },
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "file",
+            "settings",
+            "error"
+          ]
         }
       },
       "required": [
         "files",
         "repo",
         "sources",
-        "answers"
+        "answers",
+        "host"
       ],
       "additionalProperties": {}
     },

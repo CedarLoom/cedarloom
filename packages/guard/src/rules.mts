@@ -44,7 +44,7 @@ function ruleRow(id: RuleId, decided: Decided, rules: GuardRules): RuleRow {
   const { kind, action: row, locked } = RULES[id], holds = ruleHolds(rules, id), off = holds.answer === 'off', by = row && !off ? decided(row) : null;
   const { description, reason, match, logs, examples: { refused, passes: passing, when } } = textOf(id);
   const action = holds.answer === 'off' || by?.passes ? 'allow' : holds.answer, state = locked ? 'locked' : off ? 'off' : holds.answer !== 'refuse' || holds.reason !== null ? 'changed' : 'on';
-  return { id, provider: providerOf(id), description, kind, match: [{ check: match }, ...patternsOf(id)], action, row: row ?? null, reason: holds.reason ?? reason, logs: logs ?? null, lifts: [], layer: by?.layer ?? holds.layer, state, examples: { refused, passes: passing, when: [row && `actions.${row} asks`, when].filter(Boolean).join(', and ') || null } };
+  return { id, provider: providerOf(id), description, kind, match: [{ check: match }, ...patternsOf(id)], action, row: row ?? null, reason: holds.reason ?? reason, logs: logs ?? null, lifts: [], layer: by?.layer ?? holds.layer, state, examples: { refused, passes: passing, when: [row && `autonomy.actions.${row} asks`, when].filter(Boolean).join(', and ') || null } };
 }
 /** Every rule, by default as the guard has it without a config. */
 export async function ruleRows(decided: Decided = () => DEFAULT, rules: GuardRules = {}): Promise<RuleRow[]> {
@@ -64,7 +64,7 @@ type Input = { tool: string; input: Record<string, string> };
 const outcomeOf = ({ refused, removals, edited, readied }: Decision): Outcome => (refused ? 'refused' : removals.length + edited.length + readied.length ? 'logged' : 'passes');
 
 // The answer to a question that lifts most: the issue has the consent label, is of the mildest class and has the text of any other, and the remote lacks the tag.
-// shortcut: no other label, so an actions.ready list by label may count as unmet; read its globs once an owner needs the exact answer.
+// shortcut: no other label, so an autonomy.actions.ready list by label may count as unmet; read its globs once an owner needs the exact answer.
 const bestAnswer = (loaded: GuardLoaded) => (what: string) => {
   const repo = / -R (\S+)/.exec(what)?.[1];
   if (!what.startsWith('gh ')) throw Object.assign(new Error('no such tag'), { status: 2 });
@@ -151,7 +151,7 @@ async function main([verb, ...rest]: string[]): Promise<void> {
     if (values.json) return say(printableJson({ on, locked, lock, repo: values.repo ?? null, warnings, refusals: { since, problem }, rules }, 2));
     say(`the guard is ${on ? 'on' : `off${unsure}`}; ${lock.map(({ agent, state, problems }) => `${HOSTS[agent].name}: ${LOCK_STATES[state]}${problems.length ? ` (${problems.join('; ')})` : ''}`).join(', ')}`);
     if (problem) say(`refusals of the last seven days: not known, ${problem}`);
-    for (const r of rules) say(`${r.id.padEnd(26)}${`${r.state === 'off' ? 'off' : r.action}${r.state === 'locked' ? ' (locked)' : r.row && r.state !== 'off' ? ` (actions.${r.row})` : r.action === 'refuse' ? '' : ` (${layerText(r.layer)})`}`.padEnd(32)}${r.match[0].check}${r.logs ? `. Logged: ${r.logs}` : ''}${r.reason === textOf(r.id).reason ? '' : `\n    the owner's reason: ${escaped(r.reason)}`}${(['refused', 'passes'] as const).map((k) => r.examples[k].map((e) => `\n    ${k}: ${exampleText(e)}`).join('')).join('')}${r.examples.when ? `\n    when: ${r.examples.when}` : ''}${r.refusals ? `\n    refused in the last seven days: ${r.refusals.count}${r.refusals.examples.map(({ at, commands }) => `\n      ${escaped(at)} ${escaped(commands.join('; '))}`).join('')}` : ''}`);
+    for (const r of rules) say(`${r.id.padEnd(26)}${`${r.state === 'off' ? 'off' : r.action}${r.state === 'locked' ? ' (locked)' : r.row && r.state !== 'off' ? ` (autonomy.actions.${r.row})` : r.action === 'refuse' ? '' : ` (${layerText(r.layer)})`}`.padEnd(39)}${r.match[0].check}${r.logs ? `. Logged: ${r.logs}` : ''}${r.reason === textOf(r.id).reason ? '' : `\n    the owner's reason: ${escaped(r.reason)}`}${(['refused', 'passes'] as const).map((k) => r.examples[k].map((e) => `\n    ${k}: ${exampleText(e)}`).join('')).join('')}${r.examples.when ? `\n    when: ${r.examples.when}` : ''}${r.refusals ? `\n    refused in the last seven days: ${r.refusals.count}${r.refusals.examples.map(({ at, commands }) => `\n      ${escaped(at)} ${escaped(commands.join('; '))}`).join('')}` : ''}`);
     return;
   }
   const [command] = positionals;
@@ -162,7 +162,7 @@ async function main([verb, ...rest]: string[]): Promise<void> {
   if (!on) return say(`passes: the guard is off${unsure}`);
   say(found.outcome === 'depends' ? `depends: refused, or ${found.otherwise} by what this did not ask: ${escaped(found.asks.join('; '))}` : found.outcome === 'refused' ? found.outcome : `${found.outcome}${unsure}`);
   if (found.reason) say(escaped(found.reason));
-  for (const r of found.rules) say(`${r.id === found.rule ? '*' : '-'} ${r.id}: ${r.action}${r.state !== 'off' && r.row ? ` (actions.${r.row})` : ''}, ${r.state}, layer ${r.layer === 'lock' ? layerText(r.layer) : r.layer}: ${r.description}`);
+  for (const r of found.rules) say(`${r.id === found.rule ? '*' : '-'} ${r.id}: ${r.action}${r.state !== 'off' && r.row ? ` (autonomy.actions.${r.row})` : ''}, ${r.state}, layer ${r.layer === 'lock' ? layerText(r.layer) : r.layer}: ${r.description}`);
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };

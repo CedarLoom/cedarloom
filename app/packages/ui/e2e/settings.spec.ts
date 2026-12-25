@@ -11,6 +11,7 @@ import {
   accessibleInBoth,
   inBothSchemes,
   fitsPhone,
+  recordedRead,
 } from './fixtures.ts';
 import { agentsRead, featuresOf, settingsRead } from './view-fixtures.ts';
 
@@ -500,10 +501,13 @@ test('settings: a value changed outside shows, a field with an unsaved draft kee
 });
 
 // All settings over a user config that holds what is written to it, with the bodies of the writes.
-const editedSettings = async (page: Page): Promise<unknown[]> => {
+const editedSettings = async (page: Page, own: Record<string, unknown> = {}): Promise<unknown[]> => {
   const sent: unknown[] = [];
-  let user: Record<string, unknown> = settingsRead.values.user;
-  const read = (): Reply => [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
+  const saved: Record<string, Record<string, unknown>> = { user: { ...settingsRead.values.user, ...own }, host: {} };
+  const read = (): Reply => {
+    const { user, host: values } = saved;
+    return [200, { ...settingsRead, values: { ...settingsRead.values, user }, host: { ...settingsRead.host, values } }];
+  };
   const put = (at: Record<string, unknown>, [key = '', ...rest]: string[], value: unknown): Record<string, unknown> => {
     const { [key]: held, ...others } = at;
     const under = typeof held === 'object' ? { ...held } : {};
@@ -515,9 +519,9 @@ const editedSettings = async (page: Page): Promise<unknown[]> => {
     {
       'GET /api/settings': read,
       'POST /api/settings': (request) => {
-        const body: { path: string[]; value: unknown } = request.postDataJSON();
+        const body: { path: string[]; scope: string; value: unknown } = request.postDataJSON();
         sent.push(body);
-        user = put(user, body.path, body.value);
+        saved[body.scope] = put(saved[body.scope] ?? {}, body.path, body.value);
         return read();
       },
     },
@@ -673,6 +677,45 @@ test('settings: a limit switched from auto starts empty, and nothing is saved un
   await limit.press('Enter');
   await expect(workers).toContainText('4 here.');
   expect(sent).toEqual([{ path: ['maxWorkers'], scope: 'user', value: 4 }]);
+});
+
+test('settings: a limit of this computer is saved in host.json and undone, beside the user config that wins over one', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const sent = await editedSettings(page, { maxWorkers: 3 });
+  const host = page.getByRole('group', { name: 'This computer', exact: true });
+  const wins = 'Your user config sets maxWorkers to 3, which wins over the value here.';
+  await expect(host.getByRole('group', { name: 'maxWorkers', exact: true })).toContainText(wins);
+  const hold = host.getByRole('group', { name: 'cpu.holdPct', exact: true });
+  await expect(hold).toContainText('Not set here. Default: 85.');
+  await hold.getByRole('spinbutton').fill('90');
+  await hold.getByRole('spinbutton').press('Enter');
+  await expect(hold).toContainText('90 here.');
+  await fits(page);
+  await accessible(page);
+  await hold.getByRole('button', { name: 'Undo: cpu.holdPct' }).press('Enter');
+  await expect(hold).toContainText('Not set here.');
+  await host.getByRole('combobox').selectOption('Off');
+  await expect(host.getByRole('group', { name: 'usage.enabled', exact: true })).toContainText('Off here.');
+  expect(sent).toEqual([
+    { path: ['cpu', 'holdPct'], scope: 'host', value: 90 },
+    { path: ['cpu', 'holdPct'], scope: 'host', value: null },
+    { path: ['usage', 'enabled'], scope: 'host', value: false },
+  ]);
+});
+
+test('settings: a host.json the watcher refuses says why, and shows nothing that could write over it', async ({
+  page,
+}) => {
+  const error = 'host.json cpu.hardPct must be at least cpu.holdPct';
+  const refused = { ...settingsRead, host: { ...settingsRead.host, error } };
+  await viewWith(page, { 'GET /api/settings': () => [200, refused] }, '/settings');
+  const host = page.getByRole('group', { name: 'This computer', exact: true });
+  await expect(host.getByRole('alert')).toContainText(error);
+  await expect(host.getByRole('alert')).toContainText(settingsRead.host.file);
+  await expect(host.getByRole('spinbutton')).toHaveCount(0);
+  await expect(host.getByRole('switch')).toHaveCount(0);
 });
 
 test('settings: the source of a token is saved by its Save button once its fields fit', async ({ page }) => {
@@ -890,6 +933,9 @@ test('the view of agents edits model roles in the user config', async ({ page })
   expect(sent).toEqual([['/api/settings', { path: ['models', 'light'], scope: 'user', value: 'fast' }]]);
 });
 
+// What another level would have done: two of seven decisions otherwise, and 41 that cannot be compared.
+const replayed = Object(recordedRead('choices-as.json'));
+
 // All settings with the autonomy group of a user config that a POST changes as `cedarloom config set` does, and the bodies it was sent.
 const autonomyWith = async (page: Page, autonomy: object) => {
   const sent: unknown[] = [];
@@ -914,6 +960,7 @@ const autonomyWith = async (page: Page, autonomy: object) => {
         else holder[last] = value;
         return read();
       },
+      'GET /api/choices/as': (request) => [200, { ...replayed, as: new URL(request.url()).searchParams.get('as') }],
     },
     '/settings?key=autonomy',
   );
@@ -1013,5 +1060,30 @@ test('autonomy: a cell asked about is not written once the actions changed elsew
   set({ level: 'medium', actions: { closes: 'allow' } });
   await page.getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByText('This changed elsewhere meanwhile, so nothing was saved. Pick again.')).toBeVisible();
+  expect(sent).toEqual([]);
+});
+
+test('autonomy: a picked level shows which decisions it would have taken otherwise, and how many cannot be compared', async ({
+  page,
+}) => {
+  const { sent } = await autonomyWith(page, { level: 'medium' });
+  const replay = page.getByRole('region', { name: 'What would have happened?' });
+  await expect(replay).toContainText('Pick another level');
+  const before = await placeOf(replay);
+  await page.getByRole('radio', { name: 'None' }).check();
+  await expect(replay).toContainText(
+    /With None, 2 of the 7 decisions .*: 2 with Ask, 0 with Tell, 0 with Do\. 41 decisions cannot be compared/,
+  );
+  await expect(replay.getByRole('listitem').first()).toContainText(
+    'Merge risky changes at Medium: Ask instead of Tell',
+  );
+  await expect(replay.getByRole('link', { name: 'acme/app#45' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app/pull/46',
+  );
+  expect(await placeOf(replay)).toEqual(before);
+  await accessibleInBoth(page);
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(replay).toContainText('Pick another level');
   expect(sent).toEqual([]);
 });

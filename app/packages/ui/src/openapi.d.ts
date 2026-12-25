@@ -6867,6 +6867,62 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/choices/as': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          as: string;
+          repo?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ChoicesReplayed'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/triage': {
     parameters: {
       query?: never;
@@ -7054,7 +7110,11 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'text/event-stream': string;
+            'text/event-stream': {
+              /** @enum {string} */
+              event: 'run.changed' | 'proposals.changed' | 'store.changed' | 'settings.changed' | 'answers.changed';
+              data: string;
+            };
           };
         };
         /** @description Default Response */
@@ -7109,7 +7169,11 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'text/event-stream': string;
+            'text/event-stream': {
+              /** @enum {string} */
+              event: 'log' | 'end';
+              data: string;
+            };
           };
         };
         /** @description Default Response */
@@ -10796,6 +10860,11 @@ export interface components {
         [key: string]: components['schemas']['__shared']['$defs']['schema4'];
       };
       repo: string | null;
+      host: {
+        file: string;
+        values: components['schemas']['JsonValueInput'];
+        error: string | null;
+      };
     };
     SettingOverridesInput: {
       overrides: {
@@ -10901,7 +10970,7 @@ export interface components {
     SettingSetInput: {
       path: string[];
       /** @enum {string} */
-      scope: 'user' | 'owner' | 'local' | 'project';
+      scope: 'user' | 'owner' | 'local' | 'project' | 'host';
       value: components['schemas']['JsonValueInput'];
     };
     FeatureSwitchInput: {
@@ -11539,6 +11608,29 @@ export interface components {
         /** @enum {string} */
         risk: 'low' | 'medium' | 'high' | 'critical';
       }[];
+    };
+    ChoicesReplayedInput: {
+      as: string;
+      repo: string | null;
+      /** Format: date-time */
+      since: string;
+      changed: {
+        /** Format: date-time */
+        at: string;
+        task: string;
+        pull: number | null;
+        url: string | null;
+        reason: string;
+        action: string;
+        /** @enum {string} */
+        risk: 'low' | 'medium' | 'high' | 'critical';
+        /** @enum {string} */
+        answer: 'allow' | 'notify' | 'ask';
+        /** @enum {string} */
+        would: 'allow' | 'notify' | 'ask';
+      }[];
+      same: number;
+      notReplayable: number;
     };
     TriageReadInput: {
       last: {
@@ -12565,9 +12657,10 @@ export interface components {
           $defs?: {
             [key: string]: components['schemas']['__shared']['$defs']['schema2'];
           };
-          'x-scopes'?: ('user' | 'owner' | 'local' | 'project')[];
+          'x-scopes'?: ('user' | 'owner' | 'local' | 'project' | 'host')[];
           'x-effect'?: ('security' | 'merging')[];
           'x-project'?: components['schemas']['__shared']['$defs']['schema2'];
+          'x-host'?: components['schemas']['__shared']['$defs']['schema2'];
           'x-on-only'?: boolean;
           minimum?: number;
           maximum?: number;
@@ -16091,6 +16184,13 @@ export interface components {
         [key: string]: components['schemas']['__shared']['$defs']['schema5'];
       };
       repo: string | null;
+      host: {
+        file: string;
+        values: {
+          [key: string]: components['schemas']['__shared']['$defs']['schema3'];
+        };
+        error: string | null;
+      };
     };
     SettingOverrides: {
       overrides: {
@@ -16196,7 +16296,7 @@ export interface components {
     SettingSet: {
       path: string[];
       /** @enum {string} */
-      scope: 'user' | 'owner' | 'local' | 'project';
+      scope: 'user' | 'owner' | 'local' | 'project' | 'host';
       value: components['schemas']['JsonValue'];
     };
     FeatureSwitch: {
@@ -16834,6 +16934,29 @@ export interface components {
         /** @enum {string} */
         risk: 'low' | 'medium' | 'high' | 'critical';
       }[];
+    };
+    ChoicesReplayed: {
+      as: string;
+      repo: string | null;
+      /** Format: date-time */
+      since: string;
+      changed: {
+        /** Format: date-time */
+        at: string;
+        task: string;
+        pull: number | null;
+        url: string | null;
+        reason: string;
+        action: string;
+        /** @enum {string} */
+        risk: 'low' | 'medium' | 'high' | 'critical';
+        /** @enum {string} */
+        answer: 'allow' | 'notify' | 'ask';
+        /** @enum {string} */
+        would: 'allow' | 'notify' | 'ask';
+      }[];
+      same: number;
+      notReplayable: number;
     };
     TriageRead: {
       last: {

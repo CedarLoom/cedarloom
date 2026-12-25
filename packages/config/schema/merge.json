@@ -65,7 +65,7 @@
     "ownerPaths": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Paths added to a kind of the built-in owner-only list, which the watcher never merges a change to unless the row actions.<kind> passes it. A project config may add to the block list of a kind and nothing else: the allow lists, which take built-in entries out, are the owner's, set in the user or local config.",
+      "description": "Paths added to a kind of the built-in owner-only list, which the watcher never merges a change to unless the row autonomy.actions.<kind> passes it. A project config may add to the block list of a kind and nothing else: the allow lists, which take built-in entries out, are the owner's, set in the user or local config.",
       "properties": {
         "ciPaths": {
           "type": "object",

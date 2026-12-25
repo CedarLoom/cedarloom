@@ -1941,7 +1941,7 @@ msgstr "{key, select, blocked {Blocked by an issue} starts_after {Starts after a
 
 #. js-lingui-explicit-id
 msgid "ui.settings.all"
-msgstr "Every setting your user config may hold, for every project on this machine, with its value and its default. A change is saved at once with cedarloom config set, which checks the result and keeps the file before it as a .bak file; Undo takes the last change back, and Use the default takes the value out again. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The descriptions come from cedarloom, in English."
+msgstr "Every setting your user config may hold, for every project on this machine, with its value and its default. A change is saved at once with cedarloom config set, which checks the result and keeps the file before it as a .bak file; Undo takes the last change back, and Use the default takes the value out again. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The limits of this computer, which the watcher keeps in host.json, are the last section. The descriptions come from cedarloom, in English."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.unavailable"
@@ -2052,6 +2052,30 @@ msgid "ui.autonomy.narrowed"
 msgstr "Stricter in every project, as one of them or an organization sets it so."
 
 #. js-lingui-explicit-id
+msgid "ui.autonomy.replay"
+msgstr "What would have happened?"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.replay.hint"
+msgstr "Pick another level to see which decisions of the last 30 days would go differently with it today. Nothing is changed."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.replay.result"
+msgstr "{found, select, none {No decision is recorded for the last 30 days, so there is nothing to compare yet.} unknown {No decision of the last 30 days can be compared yet.} same {With {level}, all {replayed} decisions of the last 30 days that can be compared would go the same way today.} other {With {level}, {changed} of the {replayed} decisions of the last 30 days that can be compared would go differently today: {ask} with Ask, {notify} with Tell, {allow} with Do.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.replay.unknown"
+msgstr "{count, plural, one {# decision cannot be compared: an older version recorded too little, which} other {# decisions cannot be compared: an older version recorded too little, which}} drops out after 30 days, a list of yours or a cedarloom.json that CedarLoom has not kept could have decided, or the record names no repository."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.replay.changed"
+msgstr "{action} at {risk}: {would} instead of {answer}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.replay.about"
+msgstr "Compared with your settings as they are today, so a setting you changed since then counts too. {place, select, all {A project or an organization with a level of its own keeps it. } other {}}Each decision is compared alone; what would have followed is unknown. What the guard decides in a session is not recorded, except the ready label."
+
+#. js-lingui-explicit-id
 msgid "ui.settings.ask.label"
 msgstr "Confirm the change"
 
@@ -2153,7 +2177,7 @@ msgstr "Remove"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.saved"
-msgstr "{removed, select, true {Removed {key} from the {scope} config.} other {Saved {key} in the {scope} config.}}"
+msgstr "{scope, select, host {{removed, select, true {Removed {key} from host.json.} other {Saved {key} in host.json.}}} other {{removed, select, true {Removed {key} from the {scope} config.} other {Saved {key} in the {scope} config.}}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.undo"
@@ -4961,7 +4985,7 @@ msgstr "{by, select, lock {An administrator's lock decides on this machine which
 
 #. js-lingui-explicit-id
 msgid "ui.guards.row"
-msgstr "{key} decides what the guard does here. This command sets it to {answer}:"
+msgstr "{key} decides what the guard does here. Change it in:"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.test"
@@ -5058,3 +5082,11 @@ msgstr "{removed, select, true {The saved value was removed meanwhile.} other {T
 #. js-lingui-explicit-id
 msgid "ui.settings.undo-changed"
 msgstr "{removed, select, true {No Undo: {key} was removed since.} other {No Undo: {key} changed since, to {value}.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.user-wins"
+msgstr "Your user config sets {key} to {value}, which wins over the value here."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.host-refused"
+msgstr "The watcher refuses this file, so no worker starts: {reason}. Nothing is written over it. Correct {file} by hand, and its settings show here again."

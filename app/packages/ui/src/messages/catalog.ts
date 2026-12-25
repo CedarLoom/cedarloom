@@ -86,6 +86,12 @@ export const MESSAGE_IDS = [
   'ui.autonomy.moved',
   'ui.autonomy.narrowed',
   'ui.autonomy.read-at',
+  'ui.autonomy.replay',
+  'ui.autonomy.replay.about',
+  'ui.autonomy.replay.changed',
+  'ui.autonomy.replay.hint',
+  'ui.autonomy.replay.result',
+  'ui.autonomy.replay.unknown',
   'ui.autonomy.scope',
   'ui.autonomy.stale',
   'ui.autonomy.yours',
@@ -993,6 +999,7 @@ export const MESSAGE_IDS = [
   'ui.settings.effect',
   'ui.settings.first-match',
   'ui.settings.held',
+  'ui.settings.host-refused',
   'ui.settings.intro',
   'ui.settings.list-add',
   'ui.settings.list-item',
@@ -1029,6 +1036,7 @@ export const MESSAGE_IDS = [
   'ui.settings.undo-changed',
   'ui.settings.undone',
   'ui.settings.unfinished',
+  'ui.settings.user-wins',
   'ui.show-all',
   'ui.sidebar.link',
   'ui.skip',
@@ -1357,6 +1365,12 @@ export interface MessagePlaceholders {
   'ui.autonomy.moved': never;
   'ui.autonomy.narrowed': never;
   'ui.autonomy.read-at': 'risk';
+  'ui.autonomy.replay': never;
+  'ui.autonomy.replay.about': 'place';
+  'ui.autonomy.replay.changed': 'action' | 'answer' | 'risk' | 'would';
+  'ui.autonomy.replay.hint': never;
+  'ui.autonomy.replay.result': 'allow' | 'ask' | 'changed' | 'found' | 'level' | 'notify' | 'replayed';
+  'ui.autonomy.replay.unknown': 'count';
   'ui.autonomy.scope': 'allow' | 'block' | 'never' | 'only';
   'ui.autonomy.stale': never;
   'ui.autonomy.yours': never;
@@ -1907,7 +1921,7 @@ export interface MessagePlaceholders {
   'ui.guards.providers': never;
   'ui.guards.refusals': 'count';
   'ui.guards.reset': never;
-  'ui.guards.row': 'answer' | 'key';
+  'ui.guards.row': 'key';
   'ui.guards.rules': never;
   'ui.guards.said': never;
   'ui.guards.saved': 'on';
@@ -2264,6 +2278,7 @@ export interface MessagePlaceholders {
   'ui.settings.effect': 'effect';
   'ui.settings.first-match': never;
   'ui.settings.held': 'held' | 'value';
+  'ui.settings.host-refused': 'file' | 'reason';
   'ui.settings.intro': 'file';
   'ui.settings.list-add': never;
   'ui.settings.list-item': 'key';
@@ -2300,6 +2315,7 @@ export interface MessagePlaceholders {
   'ui.settings.undo-changed': 'key' | 'removed' | 'value';
   'ui.settings.undone': 'key';
   'ui.settings.unfinished': never;
+  'ui.settings.user-wins': 'key' | 'value';
   'ui.show-all': 'count';
   'ui.sidebar.link': 'link';
   'ui.skip': never;

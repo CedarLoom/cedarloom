@@ -131,7 +131,8 @@
           "user",
           "owner",
           "local",
-          "project"
+          "project",
+          "host"
         ]
       }
     },
@@ -146,6 +147,9 @@
       }
     },
     "x-project": {
+      "$ref": "#"
+    },
+    "x-host": {
       "$ref": "#"
     },
     "x-on-only": {

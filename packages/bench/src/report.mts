@@ -58,17 +58,21 @@ const columnsOf = (suite: Suite, runs: Run[], row: (r: Run) => string): Column[]
   return (rows.length ? rows : [labelOf(c)]).map((row) => ({ c, row }));
 });
 
+// Each run whose flow ended escalated, one line with where and why: its checks may pass although a review gave no result, so its tokens
+// are no fair price.
+const escalatedLines = (runs: Run[]): string[] => runs.flatMap((r) => (r.escalated === undefined ? [] : [`${r.task} ${rowOf(r)} run ${r.run}: ${r.solved ? 'solved' : 'unsolved'}, but its flow escalated at ${escaped(r.escalated)}`]));
+
 // The matrix of the suite's tasks of split by its configurations, its first column named by the split; a cell reads solved/k, the
-// tokens per solved task (- with none solved) and the mean wall time of a run, or refused for a configuration in refused (its label
+// tokens per solved task (- with none solved), the mean wall time of a run and how many runs' flows escalated, or refused for a configuration in refused (its label
 // and why).
 export function matrix(suite: Suite, split: Split, runs: Run[], refused: Map<string, string> = new Map()): string {
   const rowFor = rowsOf(runs);
   const cell = (task: Task, { c, row }: Column) => {
     if (refused.has(labelOf(c))) return 'refused';
-    const m = cellOf(runs.filter((r) => r.task === task.title && rowFor(r) === row));
+    const own = runs.filter((r) => r.task === task.title && rowFor(r) === row), m = cellOf(own), escalated = own.filter((r) => counts(r) && r.escalated !== undefined).length;
     if (!m.k) return '-';
     const tokens = m.tokensPerSolved === null ? '-' : `${m.tokensPerSolved.reduce((n, s) => n + s.tokens, 0)}t`;
-    return `${m.solved}/${m.k} ${tokens} ${Math.round(m.wallMs / 1000)}s`;
+    return `${m.solved}/${m.k} ${tokens} ${Math.round(m.wallMs / 1000)}s${escalated ? ` ${escalated} escalated` : ''}`;
   };
   const columns = columnsOf(suite, runs, rowFor);
   const rows = [[`TASK (${split})`, ...columns.map((col) => col.row)], ...suite.tasks.map((t) => [t.heading === undefined ? t.title : `${t.title} ${t.heading}`, ...columns.map((col) => cell(t, col))])];
@@ -76,14 +80,14 @@ export function matrix(suite: Suite, split: Split, runs: Run[], refused: Map<str
 }
 
 // Each refused configuration, one line with why; then each cell with runs, one line: pass@k, pass^k, the tokens per solved task by
-// agent and account, and the mean wall time.
+// agent and account, and the mean wall time; then the runs whose flows escalated.
 export function details(suite: Suite, runs: Run[], refused: Map<string, string>): string[] {
   const rowFor = rowsOf(runs);
   return [...[...refused].map(([label, why]) => `${label}: refused, ${why}`), ...changes(runs), ...suite.tasks.flatMap((t) => columnsOf(suite, runs, rowFor).flatMap(({ row }) => {
     const m = cellOf(runs.filter((r) => r.task === t.title && rowFor(r) === row));
     const tokens = m.tokensPerSolved === null ? (m.solved ? 'unread' : 'none solved') : m.tokensPerSolved.map((s) => `${s.agent} ${s.account ?? (BENCH_HOSTS[s.agent].namesAccount ? 'unread account' : 'no account')} ${s.tokens}`).join(', ');
     return m.k ? [`${t.title} ${row}: pass@${m.k} ${m.passAtK}, pass^${m.k} ${m.passHatK}, tokens per solved task ${tokens}, ${Math.round(m.wallMs / 1000)}s a run`] : [];
-  }))];
+  })), ...escalatedLines(runs)];
 }
 
 // The runs not solved or ended with an error whose kept trial folder still exists (retainTrials), newest first, at most KEPT_SHOWN of
@@ -136,13 +140,14 @@ export function adviceLine({ kind, setup, reason, measure, value, other }: Advic
 // How often the judge agrees with the owner, once enough tries hold both scores; none before.
 export const agreementLines = ({ tries, agreed, share, reliable }: Agreement): string[] => (share === null ? [] : [`the judge agrees with your score on ${agreed} of ${tries} tries (${shown(share, 'share')})${reliable ? '' : ': the judge score is not reliable'}`]);
 
-// The report: the measures per risk class, size and language, then one line per paired difference of two solve rates in a risk class.
+// The report: the measures per risk class, size and language, then one line per paired difference of two solve rates in a risk class and per run whose flow escalated.
 export function reportLines(runs: Run[], owner: Owner): string[] {
   const n = (x: number | null) => (x === null ? '-' : x.toFixed(3));
   const interval = (low: number | null, high: number | null) => (low === null ? '- (fewer than 2 tasks)' : `${n(low)} to ${n(high)}`);
   return [
     ...partLines(partsOf(runs, owner).filter((s) => s.by !== 'all')),
     ...reportByRisk(runs).flatMap((c) => c.differences.map((d) => `${c.risk}: solve rate of ${d.a} - ${d.b} on ${d.tasks} tasks: ${n(d.difference)}, SE ${n(d.se)}, 95% interval ${interval(d.low, d.high)}${d.separable ? '' : ', not separable'}`)),
+    ...escalatedLines(runs),
     ...agreementLines(agreementOf(runs, owner)),
   ];
 }

@@ -6,6 +6,7 @@ import {
   AttentionMarks,
   AttentionThresholds,
   ChoicesMade,
+  ChoicesReplayed,
   CliCompat,
   FeatureStates,
   Flow,
@@ -513,6 +514,7 @@ export const ANSWERS: Record<string, unknown> = {
     resolved: { 'autonomy.actions': { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
     inEffect: { merge: true, mode: 'away' },
     repo: APP,
+    host: { file: '/state/host.json', values: {}, error: null },
   }),
   'GET /api/watcher/repos': WatchedRepos.parse({
     repos: [FIELD, TIDE, APP, CLI].map((repo) => ({
@@ -650,6 +652,42 @@ export const PROJECT: Record<string, unknown> = {
       'flow.default': { value: 'builtin/implement', layer: 'default', key: ['flow', 'default'] },
       'flow.select': { value: [], layer: 'default', key: ['flow', 'select'] },
     },
+  }),
+};
+
+const DAY = 24 * 60;
+/** What the level Medium would have done with the decisions of the last 30 days, beside ANSWERS. */
+export const REPLAY: Record<string, unknown> = {
+  'GET /api/choices/as': ChoicesReplayed.parse({
+    as: 'medium',
+    repo: null,
+    since: minutesBefore(30 * DAY),
+    changed: [
+      {
+        at: minutesBefore(DAY),
+        task: `${TIDE}#103`,
+        pull: 103,
+        url: `https://github.com/${TIDE}/pull/103`,
+        reason: 'a merge at medium risk',
+        action: 'merge',
+        risk: 'medium',
+        answer: 'ask',
+        would: 'notify',
+      },
+      {
+        at: minutesBefore(3 * DAY),
+        task: `${APP}#87`,
+        pull: 87,
+        url: `https://github.com/${APP}/pull/87`,
+        reason: 'a merge at low risk',
+        action: 'merge',
+        risk: 'low',
+        answer: 'ask',
+        would: 'notify',
+      },
+    ],
+    same: 24,
+    notReplayable: 9,
   }),
 };
 

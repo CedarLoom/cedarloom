@@ -12,6 +12,10 @@ export type ConfigLayer = z.infer<typeof ConfigLayer>;
 export const ConfigScope = ConfigLayer.exclude(['default']);
 export type ConfigScope = z.infer<typeof ConfigScope>;
 
+/** Where a setting is saved: a config scope, or `host`, the limits of this computer in the watcher's host.json. */
+export const SettingScope = z.enum([...ConfigScope.options, 'host']);
+export type SettingScope = z.infer<typeof SettingScope>;
+
 /** Structured `cedarloom config set` target emitted by `cedarloom config compare` on differing CedarLoom-owned rows. */
 const ConfigCompareSet = z.object({
   scope: ConfigScope,
