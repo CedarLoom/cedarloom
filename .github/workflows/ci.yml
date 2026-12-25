@@ -151,6 +151,25 @@ jobs:
           title=$(gh api "repos/$REPO/pulls/$NUMBER" --jq .title)
           node .github/scripts/contract-bump.mjs HEAD^1 "--title=$title"
 
+  # A ready pull request that changes a view of the app shows a picture in its text or says why not (pr-pictures.mjs). It reads the text
+  # from the API, so "Re-run failed jobs" after an edit checks the new one. pr-pictures.yml writes the pictures the change commits.
+  pictures:
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: node .github/scripts/pr-pictures.mjs check "$NUMBER"
+
   # The plugins' scripts and hooks under Node.js with the packages the release bundles (yaml): no app. A pull request runs Node.js 26
   # alone; the merge queue, the release pull request and the weekly run add 22.18.0, so a break on it holds the merge. A draft runs them only where its change
   # reaches them (`plugin` of changes.mjs).
@@ -595,7 +614,7 @@ jobs:
   # gates, on a light release pull request; the path-scoped jobs, where `changes` found no change that reaches them; the e2e jobs,
   # where no spec is reached by the change; app-e2e-report, on a pull request and where no e2e shard ran; app-e2e-firefox and app-platforms, on a pull request other than the release pull request,
   # and app-e2e-firefox in the weekly run; cli-windows, off the release pull request, and plugin-tests-macos there too, in
-  # the merge queue and where `changes` found no change that reaches it; release-pr, on every other pull request and event.
+  # the merge queue and where `changes` found no change that reaches it; release-pr, on every other pull request and event; pictures, off a pull request.
   # A draft's run skips jobs a merge needs, so it skips this one too, which then takes no machine. A change of title or text skips it
   # likewise. A skipped job never reports as `check`: a skipped `check` would count as passed and replace a failed one. GitHub shows a
   # skipped job under its unevaluated name or its key, so the key is not `check`, and the name is `check` for a run that judges alone.
@@ -603,7 +622,7 @@ jobs:
   required:
     name: ${{ github.event.action == 'edited' && !github.event.changes.base && 'title or text edit (runs nothing)' || github.event.pull_request.draft && 'draft (mark ready to start the full run)' || 'check' }}
     if: ${{ always() && github.event_name != 'push' && !github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base) }}
-    needs: [release-pr, gates, static, plugin-tests, plugin-tests-macos, cli, cli-windows, srt-linux, changes, devcontainer, site, app, app-e2e, app-e2e-firefox, app-e2e-report, app-platforms]
+    needs: [release-pr, gates, static, pictures, plugin-tests, plugin-tests-macos, cli, cli-windows, srt-linux, changes, devcontainer, site, app, app-e2e, app-e2e-firefox, app-e2e-report, app-platforms]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -632,6 +651,7 @@ jobs:
           [ "$RELEASE_PR" != true ] && skips="$skips,cli-windows"
           [ "$RELEASE_PR" != true ] && [ "$MACOS" = false ] && skips="$skips,plugin-tests-macos"
           [ "$EVENT" = pull_request ] && [ "$RELEASE_PR" != true ] && skips="$skips,app-e2e-firefox,app-platforms"
+          [ "$EVENT" != pull_request ] && skips="$skips,pictures"
           [ "$EVENT" = schedule ] && skips="$skips,app-e2e-firefox"
           [ "$SPECS" = none ] && skips="$skips,app-e2e,app-e2e-firefox"
           [ "$EVENT" = pull_request ] || { [ "$E2E" = skipped ] && [ "$E2E_FIREFOX" = skipped ]; } && skips="$skips,app-e2e-report"

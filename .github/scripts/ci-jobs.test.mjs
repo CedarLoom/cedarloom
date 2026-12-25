@@ -57,7 +57,7 @@ function run({ event = 'pull_request', draft = false, branch = 'topic', reached 
   const shown = value(name, s), skipped = results.required === 'skipped';
   return { ran, check: skipped ? (shown === 'check' ? 'skipped check' : 'not reported') : shown === 'check' ? passes : 'not reported' };
 }
-const ALWAYS = ['gates', 'codeql', 'static', 'changes', 'release-pr'];
+const ALWAYS = ['gates', 'codeql', 'static', 'pictures', 'changes', 'release-pr'];
 const jobsOf = (r) => r.ran.filter((id) => !ALWAYS.includes(id)).sort();
 const everything = ['plugin', 'app', 'cli', 'srt', 'devcontainer', 'macos', 'site'];
 // The Linux jobs of a ready pull request whose change reaches all, and of a draft.
@@ -91,7 +91,7 @@ test('ci.yml: marking a draft ready starts the full run after the draft run, and
 test('ci.yml: on a ready pull request `check` passes only with every job its change needs', () => {
   assert.equal(run({}).check, true);
   assert.equal(run({ reached: everything }).check, true);
-  for (const id of ['gates', 'static', 'changes', ...linux, 'plugin-tests-macos']) {
+  for (const id of ['gates', 'static', 'pictures', 'changes', ...linux, 'plugin-tests-macos']) {
     assert.equal(run({ reached: everything, failed: [id] }).check, false, `${id} failed`);
     assert.equal(run({ reached: everything, cancelled: [id] }).check, false, `${id} cancelled`);
   }
