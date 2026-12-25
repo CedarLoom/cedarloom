@@ -31,7 +31,7 @@ export async function taskOf({ repo, n }: Ref) {
   return found ? withCosts([found])[0] as Omit<Scored, 'jobs'> & { jobs: (Task['jobs'][number] & { cost_usd: number | null })[]; cost_usd: number | null } : null;
 }
 
-const kindOf = (j: Job) => (j.schedule ? 'scheduled' : j.conflict ? 'conflict' : j.followUp ? 'follow-up' : j.review ? 'review' : 'build');
+const kindOf = (j: Job) => (j.conflict ? 'conflict' : j.followUp ? 'follow-up' : j.review ? 'review' : 'build');
 
 // A job of the watcher's list: tokens, its use of them against its cap, null where that metric is off.
 export const workerOf = (j: Job) => ({

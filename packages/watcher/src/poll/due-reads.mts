@@ -1,4 +1,4 @@
-// The reads of a polled repository that are due after its pull requests: chains, issues, triggers, plans, reverts, analysis and alerts.
+// The reads of a polled repository that are due after its pull requests: chains, issues, triggers, plans, reverts and alerts.
 import { answerAt, inScope } from '@cedarloom/config/config';
 import { checkStates } from '@cedarloom/config/merge';
 import { inActiveHours, inMode, triggerState } from '@cedarloom/config/triggers';
@@ -11,7 +11,6 @@ import { pollIssues, pollLabelRuns, releaseStaleClaims } from '../issues.mts';
 import { pollPlans } from '../plan.mts';
 import { refOf } from '../queue.mts';
 import { pollAfterMerge } from '../records/closed.mts';
-import { pollAnalyze } from '../runs.mts';
 import { pollAlerts } from '../select/alert-runs.mts';
 import { followChains } from '../select/chains.mts';
 import { LABEL_RUNS } from '../select/issue-reads.mts';
@@ -19,7 +18,7 @@ import { pollWorkflows } from '../select/red.mts';
 import { fireTriggers } from '../trigger-runner.mts';
 import type { RepoPoll } from './repo.mts';
 
-// The reads of the repository that are due after its pull requests: chains, issues, triggers, plans, reverts, analysis and alerts.
+// The reads of the repository that are due after its pull requests: chains, issues, triggers, plans, reverts and alerts.
 export function pollDue(r: RepoPoll) {
   const { repo, poll, cfg, base, defaultHead, prs, clone, writes, mode, watchOnly, queued, alertsDue, issuesDue, configRead } = r;
   // Only the mode build takes new work: a chain's next flow, a queued issue and an accepted plan too, which no trigger starts.
@@ -57,8 +56,6 @@ export function pollDue(r: RepoPoll) {
   if (issuesDue) try { pollAfterMerge(repo, clone, base); } catch (e) { note(poll, `${repo} reverts and fixes after merge`, message(e), 'warn'); }
   // Held issues that left the queue without a worker, with the ready issues' read.
   if (issuesDue) try { pollDequeued(repo, poll); } catch (e) { note(poll, `${repo} queued tasks`, message(e), 'warn'); }
-  // The weekly analysis, on each poll that read the config.
-  if (configRead) try { pollAnalyze(repo, clone, base, cfg, poll); } catch (e) { note(poll, `${repo} analyze run`, message(e), 'error'); }
   // Failed scheduled and deploy runs on the default branch, every 10 minutes, with alerts on or off and in every mode.
   if (alertsDue) try { pollWorkflows(repo, base, poll); } catch (e) { note(poll, `${repo} workflow runs`, message(e), 'error'); }
   if (alertsDue && configRead) r.tellRules();

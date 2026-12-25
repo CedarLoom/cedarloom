@@ -230,7 +230,7 @@ const collectWorking = (overview: Watched, collector: Collector): void => {
         repo: job.repo,
         number: null,
         ref: job.repo,
-        title: job.schedule ?? job.kind,
+        title: job.kind,
         state,
         stuck,
         agent: null,

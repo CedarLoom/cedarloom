@@ -1199,6 +1199,8 @@ test('guard: a session changes no owner setting: config set of one outside the p
     'cedarloom config set repos.o/r.models.light standard',
     `cedarloom config set flow.triggers.nightly.filter.labels '["bug"]'`,
     'cedarloom config set mode away',
+    'cedarloom config set --scope host cpu.holdPct 90',
+    'cedarloom config set --scope=host maxWorkers 128',
   ]) assert.match(await guard(command) ?? '', /refused a change of a user or local config setting/, command);
   for (const command of [
     `cedarloom config set --scope project sensitivePaths '["docs/"]'`,

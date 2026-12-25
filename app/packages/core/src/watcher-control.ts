@@ -233,8 +233,6 @@ export const WatcherOverview = z.object({
       repo: z.string(),
       numbers: z.array(z.int()),
       titles: z.array(z.string()),
-      // Only a scheduled run's job.
-      schedule: z.string().optional(),
       sessionProvider: z.string(),
       started: z.string(),
       status: z.string(),

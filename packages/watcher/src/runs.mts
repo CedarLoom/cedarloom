@@ -1,5 +1,5 @@
-// The watcher's own runs beside workers: the weekly analysis (pollAnalyze), the leftover runs on usage a reset would discard
-// (pollLeftover), and the end of each; and the plan a flow run files (filedPlan).
+// The leftover runs on usage a reset would discard (pollLeftover) and their end, the issues the watcher files of this machine's health
+// checks (fileHealthIssues), and what a flow run's drafts file: a plan (filedPlan) or the weekly analysis's issues (filedAnalysis).
 import { spawn } from 'node:child_process';
 import { closeSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,144 +9,73 @@ import { signalGroup } from '@cedarloom/shared/process-group';
 import { type Agent } from '@cedarloom/hosts/registry';
 import { budget } from '@cedarloom/providers/registry';
 import { burn, parseUsageSamples } from '@cedarloom/config/account-usage';
-import { sameRepo } from '@cedarloom/shared/repository';
 import { measure, readings as hostReadings } from './capacity.mts';
 import { escaped } from '@cedarloom/shared/child';
 import { agentPost } from '@cedarloom/shared/thread';
 import { accountsMap, hookSettings, MAX_WORKERS } from '@cedarloom/config/config';
-import { inMode } from '@cedarloom/config/triggers';
+import { triggerState } from '@cedarloom/config/triggers';
 import { modeOf } from '@cedarloom/shared/order';
 import { begun, keptOf, leftover, nextRun } from './leftover.mts';
 import { CHILDREN, judges as judgesOf } from './judges.mts';
 import { fileRunPlan } from './schedules.mts';
-import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, skipped, toFile, type Cause } from './analyze.mts';
+import { draftBody, skipped, toFile } from './analyze.mts';
+import { mishapCauses, openIssues } from './mishap-data.mts';
+import { appBotOf } from './issue-trust.mts';
 import type { Check } from '@cedarloom/shared/health-check';
 import { healthIssues } from './health-issues.mts';
-import { type Candidate, type Config, DIR, exec, type Job, HEALTH, KAIZEN, labelsOf, LEFTOVER, LEFTOVER_LOG, live, log, type Memory, message, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repositoryOf, SCHEDULES, trackerOf, watched, writeJson } from './common.mts';
-import { admitted, MIN_ROOM, queue, scopeHeld, startWorker } from './starts.mts';
-import { listRuns } from '@cedarloom/flow/journal';
-import { isFlowRun } from './runs/facts.mts';
-import { backgroundRun } from './background.mts';
-import type { Status } from '@cedarloom/contracts/session';
+import { type Candidate, type Config, DIR, exec, HEALTH, KAIZEN, labelsOf, LEFTOVER, LEFTOVER_LOG, type Listing, loader, log, type Memory, message, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repoConfig, repositoryOf, trackerOf, watched, writeJson } from './common.mts';
+import { admitted } from './starts.mts';
 
-// Queues the start of the analysis of repo (pollAnalyze), after the ready issues: while no pickable ready issue of repo waits
-// (readyWaits), no background trigger's run of it is open (backgroundRun), build's Claude candidates have room under the cap, the candidate's usage room is above MIN_ROOM (unknown room counts as room) and its
-// scope's limits have room. Then mark records the start and gives the brief, or null when the run has nothing to do; a
-// start that fails, or a brief that cannot be made, runs again on its next trigger, and one a take check holds on the next poll.
-function queueRun(poll: Poll, { repo, run, at, clone, base, cfg, by }: { repo: string; run: 'analyze'; at: string; clone: () => string; base: string; cfg: Config; by: string }, mark: () => string | null) {
-  const build = cfg.models.analyze;
-  queue(poll, { repo, work: 'scheduled', at, title: `${run} run` }, (hold) => {
-    if (poll.readyWaits.has(repo.toLowerCase())) return hold('held: a ready issue waits');
-    const open = backgroundRun(repo, cfg, new Date(), listRuns({ only: isFlowRun }).runs);
-    if (open) return hold(`held: ${open}`);
-    const room = admitted(poll, { build, only: 'claude' });
-    if (!room.fits) return hold(`held: ${room.line}`);
-    if (room.room !== null && room.room <= MIN_ROOM) return hold(`held: the usage room of ${room.candidate?.agent} is not above ${MIN_ROOM}%`);
-    const limit = scopeHeld(poll, repo, false);
-    if (limit) return hold(`held: ${limit}`);
-    const marked = readJson<Record<string, unknown>>(SCHEDULES, {});
-    try {
-      const text = mark();
-      if (text === null) return note(poll, at, 'nothing to do, not started');
-      const job = startWorker(clone(), text, { repo, branch: `cedarloom/${run}`, schedule: run }, base, room, poll);
-      poll.running.add(live(job));
-      note(poll, at, `started ${job.job} by ${by}`);
-    } catch (e) {
-      // A take check (an unreadable take run since the poll's read) holds the start until the next poll, which reads the takes again:
-      // the trigger stays due.
-      if (message(e) === 'skip: taken') { writeJson(SCHEDULES, marked); return hold('skip: taken'); }
-      hold(`not started, runs again on its next trigger: ${message(e)}`, null);
-    }
-  });
-}
-// The weekly analysis (analyze.mts) of ANALYZE_REPO: while monitor.analyze is on, one run on models.analyze's Claude candidates at
-// ANALYZE_AT, started as a scheduled run (queueRun). schedules.json keeps its last start under "<repo> analyze", so a switch turned
-// on waits for its next time and a restart starts nothing twice.
-export function pollAnalyze(repo: string, clone: () => string, base: string, cfg: Config, poll: Poll) {
-  const k = `${repo.toLowerCase()} analyze`;
-  const on = analyzes(cfg.monitor.analyze, repo);
-  // A value that is no time (a hand edit) counts as never seen.
-  const stored = readJson<Record<string, { last?: unknown } | null>>(SCHEDULES, {})[k]?.last;
-  const was = typeof stored === 'string' ? Date.parse(stored) : NaN;
-  const last = Number.isNaN(was) ? undefined : was;
-  const now = Date.now();
-  // First seen on, its last start is now, so it waits for its next time; while off, none, so switched on again it waits too.
-  const keep = on ? last ?? now : undefined;
-  const save = (t: number | undefined) => writeJson(SCHEDULES, { ...readJson<Record<string, unknown>>(SCHEDULES, {}), [k]: { last: t === undefined ? undefined : new Date(t).toISOString() } });
-  if (keep !== last) save(keep);
-  if (!analyzeDue({ on, repo, last, now })) return;
-  const at = `${repo} analyze run`;
-  const mode = modeOf(cfg.watch, repo);
-  if (mode !== 'build') return noteHeld(poll, at, `due, held: ${inMode(mode)}`);
-  queueRun(poll, { repo, run: 'analyze', at, clone, base, cfg, by: `its time ${ANALYZE_AT}` }, () => {
-    save(now);
-    return analysisBrief(repo);
-  });
-}
-// The open issues of repo, for skipped(): shortcut: the newest 1000.
-const openIssues = (repo: string) => trackerOf(repo).list(repo, { state: 'open', limit: 1000 });
-// The list of the mishap log's one writer, the kaizen skill's script.
-const SKILL_RUN = fileURLToPath(new URL('../../shared/src/skill-run.mts', import.meta.url));
-const mishapList = (...args: string[]) => exec(process.execPath, [SKILL_RUN, 'kaizen', 'mishap.mts', 'list', ...args]);
-const mishapCauses = () => (JSON.parse(mishapList('--json')) as { schema_version: number; causes: Cause[] });
-// The mishap folder, by the first line of the plain list.
-function mishapFolder(): string {
-  const dir = /^folder: (.+)$/m.exec(mishapList())?.[1];
-  if (dir === undefined) throw new Error('the mishap list names no folder');
-  return dir;
-}
-// The analysis's brief (analyzeBrief): the mishap list --json and the cause files in the mishap folder, without the causes skipped()
-// skips by repo's open issues, and kaizen.mts of the last 7 days, without and with --rows; null when no cause is left.
-function analysisBrief(repo: string): string | null {
-  const doc = mishapCauses();
-  const skip = skipped(doc.causes, openIssues(repo));
-  const causes = doc.causes.filter((c) => !skip.has(c.slug));
-  if (!causes.length) return null;
-  const dir = mishapFolder();
-  const files = causes.map((c) => ({ slug: c.slug, text: readFileSync(join(dir, `${c.slug}.md`), 'utf8') }));
-  return analyzeBrief({ list: JSON.stringify({ ...doc, causes }, null, 2), files, measures: exec(process.execPath, [KAIZEN]).trim(), rows: exec(process.execPath, [KAIZEN, '--rows']).trim(), health: exec(process.execPath, [HEALTH, '--json']).trim() });
-}
-// The names a filed draft must not name: the watched repositories and the other repositories of the watched owners (watched() lists
-// them, also on the first poll after a restart), the repositories of the last 7 days' jobs, which the brief's rows name, each as owner/repo,
-// by its name and by its owner, the owners watch.owners lists and the watcher's login; all but the analysis repository, its name and its owner.
-function privateNames(cfg: Config, memory: Memory): string[] {
+// The names an issue filed in repo must not name: the watched repositories and the other repositories of the watched owners (watched() lists
+// them, also on the first poll after a restart), the repositories of the last 7 days' jobs, which the analysis's rows name, each as owner/repo,
+// by its name and by its owner, the owners watch.owners lists, the watcher's login and the App bot's (appBot); all but repo, its name and
+// its owner. An owner whose repositories were not listed throws: its names are unknown.
+function privateNames(repo: string, cfg: Config, memory: Listing, appBot: string | null | undefined): string[] {
   memory.self ||= ownRepository().login();
   const listed = watched(cfg, memory).map(([r]) => r);
+  const unlisted = Object.keys(cfg.watch.owners).find((o) => cfg.watch.owners[o]?.workMode !== 'off' && !memory.discovered.has(o.toLowerCase()));
+  if (unlisted !== undefined) throw new Error(`the repositories of ${unlisted} were not listed, so no text is checked for their names`);
   const rows = (JSON.parse(exec(process.execPath, [KAIZEN, '--rows'])) as { repo: string | null }[]).flatMap((r) => (r.repo ? [r.repo] : []));
   const repos = [...listed, ...[...memory.discovered.values()].flatMap((d) => d.listed.map((l) => l.nameWithOwner)), ...rows];
-  const names = [...repos, ...repos.flatMap((r) => r.split('/')), ...Object.keys(cfg.watch.owners), memory.self, ...(memory.appBotCache ? [memory.appBotCache.login, memory.appBotCache.login.slice(0, -5)] : [])];
-  const own = [ANALYZE_REPO, ...ANALYZE_REPO.split('/')].map((n) => n.toLowerCase());
+  const names = [...repos, ...repos.flatMap((r) => r.split('/')), ...Object.keys(cfg.watch.owners), memory.self, ...(appBot ? [appBot, appBot.slice(0, -5)] : [])];
+  const own = [repo, ...repo.split('/')].map((n) => n.toLowerCase());
   return [...new Set(names.filter((n) => n && !own.includes(n.toLowerCase())))];
 }
-// The end of the analysis: each draft of a done run's result that toFile passes, with the causes and open issues read again so a cause
-// decided or named during the run is skipped, is filed with the agent line as an issue labelled PLAN for the owner to plan. A run that
-// asks, and any other end, files nothing.
-export function endAnalysis(job: Job, s: Status, cfg: Config, memory: Memory): string {
-  const reason = s.result?.question ? `it asks: ${s.result.question.text}` : s.result?.reason || s.reason;
-  if (job.stopped || s.status !== 'done' || !s.result || s.result.question) return `no draft filed${reason ? `: ${reason}` : ''}`;
-  try {
-    const { causes } = mishapCauses();
-    const { file, dropped } = toFile(s.result.drafts ?? [], { causes: causes.map((c) => c.slug), skip: skipped(causes, openIssues(job.repo)), private: privateNames(cfg, memory) });
-    const lines = file.map((d) => {
-      try { return `${d.slug} filed as ${trackerOf(job.repo).create(job.repo, d.title, [labelsOf(job.repo).plan], agentPost(draftBody(d)))}`; } catch (e) { return `${d.slug} not filed: ${message(e)}`; }
-    });
-    const out = [...lines, ...dropped.map((d) => `${d.slug ?? 'a draft'} not filed: ${d.why}`)];
-    return out.length ? out.join('; ') : `no draft${s.result.summary ? `: ${s.result.summary.slice(0, 300)}` : ''}`;
-  } catch (e) { return `no draft filed: ${message(e)}`; }
+// Files a done builtin/analyze run's drafts in repo and says what it filed: each draft toFile passes, with the causes and open issues read
+// again so a cause decided or named during the run is skipped, as an issue with the agent line labelled PLAN for the owner to plan. A read that
+// fails throws before anything is filed. A draft the tracker refuses is not tried again: its cause stays for the next run.
+export function filedAnalysis(repo: string, drafts: unknown[]): string {
+  if (!drafts.length) return 'no draft';
+  const cfg = loader(), appBot = appBotOf(cfg);
+  if (appBot === undefined) throw new Error('the GitHub App bot login was not read');
+  const { causes } = mishapCauses();
+  const { file, dropped } = toFile(drafts, { causes: causes.map((c) => c.slug), skip: skipped(causes, openIssues(repo)), private: privateNames(repo, cfg, { seen: new Map(), discovered: new Map() }, appBot) });
+  const lines = file.map((d) => {
+    try { return `${d.slug} filed as ${trackerOf(repo).create(repo, d.title, [labelsOf(repo).plan], agentPost(draftBody(d)))}`; } catch (e) { return `${d.slug} not filed: ${message(e)}`; }
+  });
+  return [...lines, ...dropped.map((d) => `${d.slug ?? 'a draft'} not filed: ${d.why}`)].join('; ');
 }
-// The daily health notices: with monitor.issues on and the analysis repository watched, each warned or failed health check that names a fix
-// files one issue there, or edits its open one when its status changed (health-issues.mts). Says what it did; a failed call throws.
+// The one watched repository the trigger analyze is on in, or why there is none: a health notice files the same text, so it goes to one alone.
+// The project config is read only where the other layers have it on, as it can only switch it off.
+function analyzedRepo(cfg: Config, memory: Memory): { repo: string } | { none: string } {
+  const on = watched(cfg, memory).map(([r]) => r).filter((r) => triggerState(loader(r), 'analyze').on && triggerState(repoConfig(r)?.cfg ?? loader(r), 'analyze').on);
+  return on.length === 1 ? { repo: on[0]! } : { none: on.length ? `the trigger analyze is on in ${on.join(', ')}, and they go to one repository` : 'no watched repository has the trigger analyze on' };
+}
+// The daily health notices: with monitor.issues on, each warned or failed health check that names a fix files one issue in the repository
+// the trigger analyze is on in, or edits its open one when its status changed (health-issues.mts). Says what it did; a failed call throws.
 export function fileHealthIssues(cfg: Config, memory: Memory): string {
-  if (!watched(cfg, memory).some(([r]) => sameRepo(r, ANALYZE_REPO))) return `${ANALYZE_REPO} is not watched`;
+  const at = analyzedRepo(cfg, memory);
+  if ('none' in at) return `not filed: ${at.none}`;
+  const { repo } = at;
   const { checks } = JSON.parse(exec(process.execPath, [HEALTH, '--json'])) as { checks: Check[] };
-  const tracker = trackerOf(ANALYZE_REPO);
+  const tracker = trackerOf(repo);
   // Only issues this login filed count: another machine's watcher, or a person, may use the same title.
   memory.self ||= ownRepository().login();
   if (!memory.self) throw new Error('gh names no login');
-  const issues = checks.filter((c) => c.fix !== null && c.status !== 'ok' && c.status !== 'unknown').flatMap((c) => tracker.list(ANALYZE_REPO, { state: 'all', search: `author:${memory.self} in:title "health: ${c.id}"`, limit: 20 }));
-  const plan = healthIssues({ checks, issues, hidden: privateNames(cfg, memory) });
-  for (const c of plan.create) tracker.create(ANALYZE_REPO, c.title, [labelsOf(ANALYZE_REPO).plan], c.body);
-  for (const e of plan.edit) tracker.edit(ANALYZE_REPO, e.number, { body: e.body });
+  const issues = checks.filter((c) => c.fix !== null && c.status !== 'ok' && c.status !== 'unknown').flatMap((c) => tracker.list(repo, { state: 'all', search: `author:${memory.self} in:title "health: ${c.id}"`, limit: 20 }));
+  const plan = healthIssues({ checks, issues, hidden: privateNames(repo, cfg, memory, memory.appBotCache?.login) });
+  for (const c of plan.create) tracker.create(repo, c.title, [labelsOf(repo).plan], c.body);
+  for (const e of plan.edit) tracker.edit(repo, e.number, { body: e.body });
   return [`${plan.create.length} filed`, `${plan.edit.length} updated`, ...plan.skipped.map((s) => `${s.id} not filed: ${s.why}`)].join(', ');
 }
 // Files the drafts of flow run run in repo as a plan issue of kind, or adds them to the open one (schedules.mts fileRunPlan), and says
