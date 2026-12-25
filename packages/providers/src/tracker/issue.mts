@@ -22,7 +22,7 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import { hosted, runner } from '../registry.mts';
 import { ownerLabels, quickCategory } from '@cedarloom/config/guard-calls';
 import { guardOn, lockFile } from '@cedarloom/config/guard-lock';
-import { held, holding, passingFor } from '@cedarloom/config/guard-names';
+import { held, holding, onlyHeld, passingFor } from '@cedarloom/config/guard-names';
 import { passedBy, ruleHolds, type RuleId } from '@cedarloom/config/guard-rules';
 import type { IssueProvider } from '@cedarloom/contracts/tracker';
 import { fold } from '@cedarloom/shared/fold';
@@ -195,7 +195,7 @@ function checkGitLabBody(body: string, policy: GuardPolicy) {
 function checkNewBody(name: string, repo: string, number: number | null, body: string, policy: GuardPolicy, command: string) {
   if (name !== 'gitlab') return;
   checkGitLabBody(body, policy);
-  if (policy.guard && policy.passes('removals') && quickCategory(body, false)) policy.removed?.(repo, number, command);
+  if (policy.guard && policy.passes('removals') && held('gitlab-removal') && onlyHeld('gitlab-removal', () => quickCategory(body, false))) policy.removed?.(repo, number, command);
 }
 // The same for the texts the cedarloom command sends through call.mts, by the settings of the folder it runs in.
 export function checkSentText(name: string, repo: string, number: number | null, body: string, command: string) {
