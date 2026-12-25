@@ -1378,6 +1378,10 @@ test('flow runner checks gate follow-up: the head the watcher\'s follow-up on th
     gh({ origin, branch, checks: [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }] });
     state = await advanceFlowRun(runId);
     assert.deepEqual([state.outcome, state.steps.at(-1)!.transition], ['done', 'approved']);
+    // A regenerate job's push is the run's too.
+    const regenerated = await pushedOn();
+    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), { ...followUp, followUp: undefined, regenerate: { base: head, files: ['a.lock'], count: '' }, head: regenerated.head, handled: true, left: [regenerated.next] }]));
+    assert.deepEqual([(await advanceFlowRun(regenerated.runId)).status, pushes(regenerated.runId)], ['open', [regenerated.head, regenerated.next]]);
     // A push onto the run's pull request after the watcher's follow-up there left its head as it was is no longer the run's.
     const other = await pushedOn();
     writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), { ...followUp, head: other.head, handled: true, left: [other.head] }]));

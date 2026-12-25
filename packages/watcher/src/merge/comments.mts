@@ -51,10 +51,18 @@ export const reviewLine = (d: Pick<Extract<Decision, { action: 'review' }>, 'hea
 export const STARTED = new RegExp(`${COUNT.source} at (\\S+): ([^]*)\\. ${WORKER.replace('.', '\\.')}`);
 // A worker follow-up's count comment, a review fix's too: the head it started on, a commit id (FollowUp pushed).
 export const PUSHED = new RegExp(`^(?:CedarLoom follow-up|${REVIEW_FIX}) \\d+ of \\d+ at ([0-9a-f]{40}): [^]*\\. ${WORKER.replace('.', '\\.')}`);
+// What a counted follow-up's comment says of the trusted text its worker got: up to when the newest was written, which answers a person's
+// text up to then (watch.mts unanswered), never one written while the worker started.
+const GAVE = 'It got the trusted text up to';
+export const gaveUpTo = (body: string) => Date.parse(new RegExp(`${WORKER.replace('.', '\\.')} ${GAVE} (\\S+)\\.`).exec(body)?.[1] ?? '');
+const gave = (d: FollowUp) => {
+  const newest = 'review' in d && d.review ? undefined : d.texts.map((t) => t.at).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
+  return newest === undefined ? '' : ` ${GAVE} ${newest}.`;
+};
 // The comment the watcher posts for a follow-up, which COUNT or, for a conflict follow-up at "<default branch> <head>", CONFLICT counts.
 // reran: the runs the watcher reruns in place of a worker; merged: the merge commit it pushed in place of a conflict follow-up's worker.
 // merged: the merge commit the watcher pushed, or the generated files a regenerate job took from the base and regenerated.
-export const countLine = (d: FollowUp, reran: string[] = [], merged?: string | { regenerated: string[] }) => `${'n' in d ? `${d.review ? REVIEW_FIX : 'CedarLoom follow-up'} ${d.n} of ${d.of} at ${d.head}` : `${CONFLICT} ${d.conflict}`}: ${d.reasons.join('; ')}. ${typeof merged === 'string' ? `The watcher merged the base in and pushed ${merged}: the merge applied cleanly.` : merged ? `The watcher merged the base in, took its side of the generated files that conflicted (${merged.regenerated.map((f) => `\`${f.replaceAll('`', "'")}\``).join(', ')}), regenerated them in the repository's dev container and pushed the merge once its gate passed.` : reran.length ? `The watcher reruns the failed jobs of ${reran.join(', ')}: the run failed outside the code.` : WORKER}`;
+export const countLine = (d: FollowUp, reran: string[] = [], merged?: string | { regenerated: string[] }) => `${'n' in d ? `${d.review ? REVIEW_FIX : 'CedarLoom follow-up'} ${d.n} of ${d.of} at ${d.head}` : `${CONFLICT} ${d.conflict}`}: ${d.reasons.join('; ')}. ${typeof merged === 'string' ? `The watcher merged the base in and pushed ${merged}: the merge applied cleanly.` : merged ? `The watcher merged the base in, took its side of the generated files that conflicted (${merged.regenerated.map((f) => `\`${f.replaceAll('`', "'")}\``).join(', ')}), regenerated them in the repository's dev container and pushed the merge once its gate passed.` : reran.length ? `The watcher reruns the failed jobs of ${reran.join(', ')}: the run failed outside the code.` : `${WORKER}${gave(d)}`}`;
 // The files `git merge-tree --write-tree --name-only --no-messages` left conflicted, from its output: the lines after the tree.
 export const conflictedFiles = (out: string) => out.split('\n').slice(1).filter(Boolean);
 // The log line of a follow-up whose worker started: its reasons, and for a conflict the files merging the base in left conflicted.
