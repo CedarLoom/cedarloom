@@ -118,7 +118,7 @@ for (const name of ['diff.patch', 'checks.txt', 'transcript.txt']) writeFileSync
 mkdirSync(join(home, 'state', 'cedarloom', 'session', 'plain', 'b3'), { recursive: true });
 writeFileSync(join(home, 'state', 'cedarloom', 'session', 'plain', 'b3', 'output.jsonl'), '{"type":"thread.started"}\n{"text":"token ghp_0123456789abcdefghijkl"}\n');
 writeFileSync(join(watcher, 'actions.jsonl'), jsonl([{ at: ago(4), actor: 'app', command: 'config set', target: 'user daysKept', repo: null, outcome: 'ok', reason: null, config: { scope: 'user', key: 'daysKept', before: 5, after: 7, redacted: false } }]));
-writeFileSync(join(watcher, 'choices.jsonl'), jsonl([{ at: ago(5), task: `${REPO}#1`, reason: 'which test runner', ask: 'balanced', asks: 'strict', choice: 'the existing one', url: null, risk: 'medium' }]));
+writeFileSync(join(watcher, 'choices.jsonl'), jsonl([{ at: ago(5), task: `${REPO}#1`, reason: 'which test runner', ask: 'balanced', asks: 'strict', choice: 'the existing one', url: null, risk: 'medium' }, { at: ago(4), task: `${REPO}#10`, reason: 'a merge at medium risk', pull: 10, row: { action: 'merge', risk: 'medium', answer: 'notify' } }]));
 // The last triage of the clone's repository (packages/watcher/src/triage-open.mts): one ticket labelled.
 writeFileSync(join(watcher, 'triage.json'), JSON.stringify({ [REPO.toLowerCase()]: { repo: REPO, at: ago(1), run: null, tickets: [{ repo: REPO, number: 1, title: 'Add a widget', url: `https://github.com/${REPO}/issues/1`, updatedAt: ago(2), labels: ['cl:risk:medium'], reason: 'One new file.', value: null, missing: [], problem: null }] } }));
 // Run b3's journal, as the watcher writes it (packages/flow/src/journal.mts): started, with its build step running, a review verdict and the build's recorded result.
@@ -226,6 +226,7 @@ const DOCUMENTS = [
   ['project-list', () => ['project', '--json']],
   ['logs', () => ['logs', '--json', '--since', '7d', '--level', 'info', '-n', '50']],
   ['choices', () => ['choices', '--json', '--since', '7d']],
+  ['choices-as', () => ['choices', '--as', 'none', '--json']],
   ['history', () => ['history', '--json', '--since', '7d']],
   ['triage-last', () => ['triage', REPO, '--last', '--json']],
   ['bench-list', () => ['bench', 'list', '--json']],
