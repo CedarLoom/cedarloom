@@ -140,6 +140,7 @@ test('a description says what the skill does in the third person, then when to u
   const lint = (description) => lintSkill(skill('a', { fm: `name: a\ndescription: "${description}"` })).join();
   for (const ok of ['Does a. Use when asked.', 'Picks a flow. Use before the first edit.', 'Profiles disk I/O. Use when asked.']) assert.equal(lint(ok), '', ok);
   for (const bad of ['Does a when asked.', 'Use when asked. Does a.', 'Does a; Use for b.']) assert.match(lint(bad), /after what the skill does, a sentence that starts with "Use when"/, bad);
+  assert.equal(lintSkill(skill('a', { fm: 'name: a\ndescription: "Does a."\ndisable-model-invocation: true', yaml: USER_YAML })).join(), '', 'a user-only skill needs no trigger');
   for (const person of ['Answers you. Use when asked.', 'Sets it up for yourself. Use when asked.', 'Does what I say. Use when asked.']) assert.match(lint(person), /third person/, person);
 });
 test('openai.yaml names the skill for the Codex picker and allows implicit invocation exactly when the model may load it', () => {
