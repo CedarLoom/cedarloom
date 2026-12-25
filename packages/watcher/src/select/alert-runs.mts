@@ -7,7 +7,7 @@ import { readJournal, reduceRun } from '@cedarloom/flow/journal';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost } from '@cedarloom/shared/thread';
-import { type Alert, alertTask, type AlertUpdates, type Handled, issueText, type OpenPr, reopen, REOPEN_DAYS, reopenText, retry, todo, triage, turnOf } from '../alerts.mts';
+import { type Alert, alertTask, type AlertUpdates, gone, grouped, type Handled, type OpenPr, reopen, REOPEN_DAYS, reopenText, reportText, retry, sentKey, todo, triage, turnOf } from '../alerts.mts';
 import { ALERTS, branchKey, type Config, edited, key, message, note, noteHeld, type Poll, readJson, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
 import { issueState, ownerIssue } from '../ends.mts';
 import { listedOf, runsOf } from '../records/flow-runs.mts';
@@ -18,9 +18,11 @@ import { startFlowRun } from '../runs/start.mts';
 import { admitted, queue, scopeHeld } from '../starts.mts';
 
 export const ALERT_POLL = 10 * 60_000;
+// The log key of a group, which names each of its alerts.
+const nameOf = (repo: string, group: Alert[]) => `${repo} ${group[0]?.kind} alert ${group.map((a) => `#${a.number}`).join(', ')}`;
 // The risk class of an alert fix's flow run: a security fix, critical.
 const ALERT_RISK: Risk = 'critical';
-// Owner issues opened or updated per alert poll, below GitHub's limit on content creation.
+// Owner issues opened, updated or closed per alert poll, below GitHub's limit on content creation.
 const ISSUES_PER_POLL = 10;
 // What the host says of its own fixes of repo's alerts. A read that fails is a gap, shown and never taken as no fix (turnOf).
 function updatesOf(repo: string, poll: Poll): AlertUpdates {
@@ -35,7 +37,7 @@ function updatesOf(repo: string, poll: Poll): AlertUpdates {
   return { tool, updates: tool === 'none' ? {} : read('security updates', () => repositoryOf(repo).alertUpdates(repo)) };
 }
 // The open Dependabot, code scanning and secret scanning alerts of repo: a fix per group of fixable ones the host's own tool brings no fix for
-// (turnOf), within the cap, while the trigger alerts is on, and an owner issue for each other one. A fix is a flow run of the template pickFlow gives at ALERT_RISK, on the
+// (turnOf), within the cap, while the trigger alerts is on, and one owner issue per group of the others (grouped). A fix is a flow run of the template pickFlow gives at ALERT_RISK, on the
 // group's task (alertTask). An alert key in alerts.json or in an open fix run is handled and gets nothing again, until the owner closes
 // the issue of its failed fix run (retry); an urgent alert's owner issue reopens once closed for REOPEN_DAYS. open: the open pull requests;
 // failing: the checks that fail one of them.
@@ -94,15 +96,14 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
   let updates: AlertUpdates | undefined;
   const { fixes, held, reports } = todo(alerts, (k) => holds(handled[k]) || inRuns.has(k), open, fix ? (group) => turnOf(group, open, updates ??= updatesOf(repo, poll), spec.waitHours!, failing, Date.now()) : null);
   for (const { group, turn } of held) {
-    const at = `${repo} ${group[0]?.kind} alert #${group[0]?.number}`;
+    const at = nameOf(repo, group);
     if (turn.whose === 'dependabot') note(poll, at, `fix skipped: Dependabot's open pull request #${turn.pr} bumps ${group[0]?.fix?.package}`);
     else noteHeld(poll, at, `fix held: ${turn.why}`);
   }
-  const done = (alerts: Alert[], value: Handled[string]) => { for (const a of alerts) handled[a.key] = value; save(); };
   for (const { group, why } of fixes) {
     const first = group[0];
     if (!first) continue;
-    const at = `${repo} ${first.kind} alert #${first.number}`;
+    const at = nameOf(repo, group);
     if (mode) { noteHeld(poll, at, `fix held: ${inMode(mode)}`); continue; }
     if (unread !== undefined) { noteHeld(poll, at, `fix held: ${unread}`); continue; }
     if (!inActiveHours(spec, new Date())) { noteHeld(poll, at, `fix held: outside activeHours ${spec.activeHours} of the trigger alerts`); continue; }
@@ -145,6 +146,20 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
       } catch (e) { hold(`fix not started: ${message(e)}`, null); }
     });
   }
+  const issueOf = (a: Alert) => handled[sentKey(a, handled) ?? '']?.issue;
+  const issuesOf = (group: Alert[]) => [...new Set(group.flatMap((a) => issueOf(a) ?? []))].toSorted((a, b) => a - b);
+  const openOf = (group: Alert[]) => issuesOf(group).filter((n) => issueState(repo, n) === 'OPEN');
+  // Sends fresh, alerts of group no issue stands for, to the owner: with the group's open issue, else with a new one. The alerts of its closed
+  // issues move along, so the group has one issue; those of another open issue stay there.
+  const send = (group: Alert[], fresh: Alert[]) => {
+    const open = openOf(group);
+    const listed = group.filter((a) => { const n = issueOf(a); return n === undefined ? fresh.includes(a) : n === open[0] || !open.includes(n); });
+    const issue = ownerIssue(repo, reportText(listed), false, open[0]);
+    for (const a of listed) handled[sentKey(a, handled) ?? a.key] = { issue };
+    save();
+    note(poll, nameOf(repo, listed), `owner issue #${issue}`);
+  };
+  const groups = grouped(alerts), groupWith = (a: Alert) => groups.find((g) => g.includes(a)) ?? [a];
   // An urgent alert's owner issue closed REOPEN_DAYS ago reopens with one comment. Reopen first: a failed reopen posts nothing and is
   // tried on the next read, and a failed comment leaves the issue open, which ends the repeat. The closing times of the watcher's
   // closed alert issues come from one search, made only once an urgent alert's issue asks for one. The search index can lag behind a
@@ -162,18 +177,40 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
     if (issuesLeft <= 0) { note(poll, `${repo} alerts`, 'owner issues to reopen wait for the next alert poll'); break; }
     issuesLeft--;
     try {
-      trackerOf(repo).reopen(repo, issue);
-      trackerOf(repo).comment(repo, issue, agentPost(reopenText(repo, alert.key, repositoryOf(repo))));
-      note(poll, at, `still open ${REOPEN_DAYS} days after owner issue #${issue} closed: reopened`);
+      const group = groupWith(alert);
+      if (!openOf(group).length) {
+        trackerOf(repo).reopen(repo, issue);
+        trackerOf(repo).comment(repo, issue, agentPost(reopenText(repo, alert.key, repositoryOf(repo))));
+        note(poll, at, `still open ${REOPEN_DAYS} days after owner issue #${issue} closed: reopened`);
+      }
+      if (issuesOf(group).length > 1) send(group, []);
     } catch (e) { note(poll, at, `owner issue #${issue} not reopened: ${message(e)}`, 'warn'); }
   }
-  for (const [i, a] of reports.entries()) {
-    const at = `${repo} ${a.kind} alert #${a.number}`;
-    if (i >= issuesLeft) { note(poll, `${repo} alerts`, `${reports.length - i} owner issues wait for the next alert poll`); break; }
+  // An alert whose action changed keeps its owner issue, whose text gone below brings up to date.
+  for (const a of reports) { const issue = issueOf(a); if (issue !== undefined) handled[a.key] = { issue }; }
+  save();
+  for (const fresh of grouped(reports.filter((a) => issueOf(a) === undefined))) {
+    const at = nameOf(repo, fresh);
+    if (issuesLeft <= 0) { note(poll, at, 'its owner issue waits for the next alert poll'); continue; }
+    issuesLeft--;
+    try { send(groupWith(fresh[0]!), fresh); } catch (e) { note(poll, at, `owner issue not opened: ${message(e)}`, 'warn'); }
+  }
+  // Alerts that are not open any more leave their issue, which closes with the last one. Its text goes first and links none of them, so
+  // one that opens again is not taken for one the owner closed.
+  for (const [issue, keys] of gone(repo, handled, read, alerts)) {
+    if (issuesLeft <= 0) { note(poll, `${repo} alerts`, 'owner issues to update or close wait for the next alert poll'); break; }
+    issuesLeft--;
+    const at = `${repo} owner issue #${issue}`, left = alerts.filter((a) => issueOf(a) === issue);
     try {
-      const issue = ownerIssue(repo, issueText(repo, a.key, repositoryOf(repo)));
-      done([a], { issue });
-      note(poll, at, `owner issue #${issue}`);
-    } catch (e) { note(poll, at, `owner issue not opened: ${message(e)}`, 'warn'); }
+      const state = issueState(repo, issue);
+      if (state !== null) {
+        const { title, body } = left.length ? reportText(left) : { title: undefined, body: 'None of the alerts of this issue is open any more.' };
+        trackerOf(repo).edit(repo, issue, { ...(title === undefined ? {} : { title }), body: agentPost(body) });
+        if (!left.length && state === 'OPEN') trackerOf(repo).close(repo, issue, { reason: 'completed', comment: agentPost('None of the alerts of this issue is open any more, so the CedarLoom watcher closed it.') });
+      }
+      for (const k of keys) delete handled[k];
+      save();
+      note(poll, at, left.length ? `updated: ${left.map((a) => `#${a.number}`).join(', ')} still open` : 'none of its alerts is open any more');
+    } catch (e) { note(poll, at, `not updated: ${message(e)}`, 'warn'); }
   }
 }
