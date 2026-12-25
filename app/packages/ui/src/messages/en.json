@@ -1292,6 +1292,8 @@
           "solved": ["Solved"],
           "try": ["Try"],
           "tries": ["Tries"],
+          "switch": ["On"],
+          "rule": ["Rule"],
           "other": [["column"]]
         }
       ]
@@ -2211,6 +2213,111 @@
     ],
     "ui.gates.decided": [["decision", "select", { "approve": ["Approved"], "other": ["Rejected"] }]],
     "ui.gates.title": ["Owner gates"],
+    "ui.guards.action": [
+      ["action", "select", { "refuse": ["Refuse"], "ask": ["Ask"], "allow": ["Allow"], "other": [["action"]] }]
+    ],
+    "ui.guards.fixed": [
+      [
+        "state",
+        "select",
+        { "locked": ["This rule is locked: no setting can change it."], "other": ["No setting changes this rule."] }
+      ]
+    ],
+    "ui.guards.general": ["General"],
+    "ui.guards.layer": [
+      [
+        "layer",
+        "select",
+        {
+          "default": ["Built-in"],
+          "user": ["User"],
+          "owner": ["Organization"],
+          "local": ["Local"],
+          "project": ["Project"],
+          "other": [["layer"]]
+        }
+      ]
+    ],
+    "ui.guards.lock": [
+      ["agent"],
+      ": ",
+      [
+        "state",
+        "select",
+        {
+          "locked": ["locked."],
+          "outdated": [
+            "locked, with other guard code than the installed plugin, so it may answer otherwise than the test here."
+          ],
+          "open": ["locked, but the lock lets your user config switch the guard off."],
+          "faulty": ["the lock is broken."],
+          "other": ["not locked."]
+        }
+      ]
+    ],
+    "ui.guards.lock-how": ["An administrator can lock the guard on this machine. This command prints the steps:"],
+    "ui.guards.logs": ["Noted in the watcher's log: ", ["logs"]],
+    "ui.guards.none": ["No rule matches the search and the filters."],
+    "ui.guards.on": [["on", "select", { "true": ["The guard is on."], "other": ["The guard is off."] }]],
+    "ui.guards.open": ["Open rule"],
+    "ui.guards.part": [
+      [
+        "part",
+        "select",
+        {
+          "reason": ["What a session is told"],
+          "match": ["What it matches"],
+          "refused": ["Refused, for example"],
+          "passes": ["Passes, for example"],
+          "setting": ["Setting"],
+          "other": [["part"]]
+        }
+      ]
+    ],
+    "ui.guards.pick": ["Pick a rule in the list to see it here."],
+    "ui.guards.providers": ["Provider"],
+    "ui.guards.row": [["key"], " decides what the guard does here. This command sets it to ", ["answer"], ":"],
+    "ui.guards.rules": ["Rules"],
+    "ui.guards.shown": [
+      ["all", "plural", { "one": [["shown"], " of ", "#", " rule"], "other": [["shown"], " of ", "#", " rules"] }]
+    ],
+    "ui.guards.state": [
+      [
+        "state",
+        "select",
+        { "on": ["On"], "off": ["Off"], "changed": ["Changed"], "locked": ["Locked"], "other": [["state"]] }
+      ]
+    ],
+    "ui.guards.switch": ["Rule ", ["id"]],
+    "ui.guards.test": ["Test a command or a path"],
+    "ui.guards.test.empty": ["Type to see what the guard answers. Nothing of it runs."],
+    "ui.guards.test.kind": [["kind", "select", { "command": ["Command"], "other": ["Path"] }]],
+    "ui.guards.test.off": ["The guard is off, so it passes."],
+    "ui.guards.test.others": ["Also matches:"],
+    "ui.guards.test.outcome": [
+      [
+        "outcome",
+        "select",
+        {
+          "passes": ["Passes."],
+          "logged": ["Passes, and the guard notes it in the watcher's log."],
+          "refused": ["Refused."],
+          "other": [
+            "It depends: refused, or ",
+            [
+              "otherwise",
+              "select",
+              { "logged": ["it passes and is noted in the watcher's log"], "other": ["it passes"] }
+            ],
+            ", by what follows."
+          ]
+        }
+      ]
+    ],
+    "ui.guards.test.result": ["Test result"],
+    "ui.guards.unknown": ["The guard has no rule ", ["id"], "."],
+    "ui.guards.when": ["The examples hold when: ", ["when"]],
+    "ui.guards.write": ["Write to ", ["path"], ": ", ["content"]],
     "ui.health.cap": [
       ["cap", "select", { "auto": [["used"], " of an automatic cap"], "other": [["used"], " of ", ["cap"]] }]
     ],
@@ -4775,6 +4882,7 @@
           "config": ["Config"],
           "extensions": ["Extensions"],
           "display": ["Display"],
+          "guards": ["Guards"],
           "other": [["view"]]
         }
       ]

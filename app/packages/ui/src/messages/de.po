@@ -105,7 +105,7 @@ msgstr "Erneut versuchen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, accounts {Konten} history {Verlauf} projects {Projekte} steps {Ihre Schritte} board {Board} pulls {Pull Requests} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} triggers {Auslöser} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} groups {Kosten je Gruppe} plugins {Plugins} settings {Einstellungen} all {Alle Einstellungen} features {Features} agents {Agenten} config {Konfiguration} extensions {Erweiterungen} display {Anzeige} other {{view}}}"
+msgstr "{view, select, accounts {Konten} history {Verlauf} projects {Projekte} steps {Ihre Schritte} board {Board} pulls {Pull Requests} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} triggers {Auslöser} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} groups {Kosten je Gruppe} plugins {Plugins} settings {Einstellungen} all {Alle Einstellungen} features {Features} agents {Agenten} config {Konfiguration} extensions {Erweiterungen} display {Anzeige} guards {Guards} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.status"
@@ -117,7 +117,7 @@ msgstr "CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} work_mode {Arbeitsmodus} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} round {Runde} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} version {CedarLoom-Version} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} main {Prüfungen auf main} release {Letztes Release} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} judge {Bewertungsmodell} shared_tasks {Von beiden bewertete Aufgaben} agreement {Stimmt mit Ihnen überein} bench {Bench} setup {Setup} setups {Setups} solved {Gelöst} try {Versuch} tries {Versuche} other {{column}}}"
+msgstr "{column, select, check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} work_mode {Arbeitsmodus} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} round {Runde} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} version {CedarLoom-Version} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} main {Prüfungen auf main} release {Letztes Release} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} judge {Bewertungsmodell} shared_tasks {Von beiden bewertete Aufgaben} agreement {Stimmt mit Ihnen überein} bench {Bench} setup {Setup} setups {Setups} solved {Gelöst} try {Versuch} tries {Versuche} switch {An} rule {Regel} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -4698,6 +4698,118 @@ msgstr "{key, select, watcher_alive {Der Watcher läuft nicht} watcher_poll_age 
 #. js-lingui-explicit-id
 msgid "ui.attention.health-detail"
 msgstr "{key, select, watcher_alive {Bis er wieder läuft, beginnt keine Arbeit von selbst.} watcher_poll_age {Sein letzter Blick auf die Repositorys liegt zu lange zurück.} watcher_poll_duration {Ein Blick auf alle Repositorys dauert länger als vorgesehen, neue Arbeit wartet so lange.} merges_per_day {In den letzten 7 Tagen begann Arbeit, aber keine davon wurde gemergt.} ready_to_merge_hours {In den letzten 7 Tagen war die mittlere Zeit vom Beginn einer Aufgabe bis zum Merge zu lang.} follow_up_rounds {Die gemergten Aufgaben der letzten 7 Tage brauchten mehr Nacharbeiten als erwartet.} failed_runs {Zu viele Läufe der letzten 7 Tage sind gescheitert.} oldest_ready_wait {Es könnte beginnen, aber noch kein Worker hat es übernommen.} stale_claims {Arbeit wurde vor langer Zeit reserviert und nie freigegeben, niemand sonst übernimmt sie.} branch_red {Seine Checks schlagen seit {value} Stunden fehl.} release_pr {Sein Release-Pull-Request bleibt offen, denn er ist rot oder liegt hinter seinem Basis-Branch.} cpu_busy {Zwei Messungen in Folge lagen über der Grenze, Arbeit auf diesem Rechner ist langsam.} free_memory {Wenig Speicher ist frei, Programme können langsamer werden oder abbrechen.} leftover_containers {Sie laufen noch, obwohl kein Worker sie nutzt.} orphan_processes {Sie laufen noch, obwohl weder ein Worker noch der Watcher sie nutzt.} log_errors {Derselbe Fehler trat in den letzten 24 Stunden immer wieder auf.} repeated_job_failures {Ein Grund hat in den letzten 7 Tagen mehrere Worker beendet.} tokens_per_task {Sie verbrauchte ein Vielfaches des Medians der letzten 7 Tage.} app_startup {Ihr letzter Start dauerte länger als vorgesehen.} app_render_p95 {Die langsamsten Seiten der letzten 24 Stunden brauchten zu lange.} app_route_p95 {Die langsamsten Antworten der letzten 24 Stunden brauchten zu lange.} app_client_errors {Der Browser hat in den letzten 24 Stunden Fehler gemeldet.} short_answers {Die Einstellungen nennen den Stil {value}, den es nicht mehr gibt.} other {}} {key, select, watcher_alive {} branch_red {} short_answers {} other {Gemessen: {value}. Grenze: {threshold}.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.on"
+msgstr "{on, select, true {Der Guard ist an.} other {Der Guard ist aus.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.lock"
+msgstr "{agent}: {state, select, locked {gesperrt.} outdated {gesperrt, mit anderem Guard-Code als das installierte Plugin, daher kann er anders antworten als der Test hier.} open {gesperrt, aber die Sperre lässt Ihre Benutzerkonfiguration den Guard ausschalten.} faulty {die Sperre ist defekt.} other {nicht gesperrt.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.lock-how"
+msgstr "Ein Administrator kann den Guard auf diesem Rechner sperren. Dieser Befehl zeigt die Schritte:"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.rules"
+msgstr "Regeln"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.none"
+msgstr "Keine Regel passt zur Suche und zu den Filtern."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.shown"
+msgstr "{all, plural, one {{shown} von # Regel} other {{shown} von # Regeln}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.switch"
+msgstr "Regel {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.providers"
+msgstr "Anbieter"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.general"
+msgstr "Allgemein"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.action"
+msgstr "{action, select, refuse {Ablehnen} ask {Fragen} allow {Erlauben} other {{action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.layer"
+msgstr "{layer, select, default {Standard} user {Benutzer} owner {Organisation} local {Lokal} project {Projekt} other {{layer}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.state"
+msgstr "{state, select, on {An} off {Aus} changed {Geändert} locked {Gesperrt} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.open"
+msgstr "Geöffnete Regel"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.pick"
+msgstr "Wählen Sie eine Regel in der Liste, um sie hier zu sehen."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.unknown"
+msgstr "Der Guard hat keine Regel {id}."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.part"
+msgstr "{part, select, reason {Was eine Session erfährt} match {Was sie erfasst} refused {Abgelehnt, zum Beispiel} passes {Durchgelassen, zum Beispiel} setting {Einstellung} other {{part}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.write"
+msgstr "In {path} schreiben: {content}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.when"
+msgstr "Die Beispiele gelten, wenn: {when}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.logs"
+msgstr "Im Log des Watchers vermerkt: {logs}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.fixed"
+msgstr "{state, select, locked {Diese Regel ist gesperrt: Keine Einstellung kann sie ändern.} other {Keine Einstellung ändert diese Regel.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.row"
+msgstr "{key} entscheidet, was der Guard hier tut. Dieser Befehl setzt es auf {answer}:"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.test"
+msgstr "Einen Befehl oder Pfad testen"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.test.kind"
+msgstr "{kind, select, command {Befehl} other {Pfad}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.test.empty"
+msgstr "Tippen Sie, um die Antwort des Guards zu sehen. Nichts davon wird ausgeführt."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.test.off"
+msgstr "Der Guard ist aus, daher geht es durch."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.test.outcome"
+msgstr "{outcome, select, passes {Geht durch.} logged {Geht durch, und der Guard vermerkt es im Log des Watchers.} refused {Abgelehnt.} other {Es kommt darauf an: abgelehnt, oder {otherwise, select, logged {es geht durch und wird im Log des Watchers vermerkt} other {es geht durch}}, je nach dem Folgenden.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.test.result"
+msgstr "Testergebnis"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.test.others"
+msgstr "Trifft auch zu:"
 
 #. js-lingui-explicit-id
 msgid "ui.top.now"

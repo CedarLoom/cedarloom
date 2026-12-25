@@ -1364,6 +1364,8 @@
           "solved": ["Gelöst"],
           "try": ["Versuch"],
           "tries": ["Versuche"],
+          "switch": ["An"],
+          "rule": ["Regel"],
           "other": [["column"]]
         }
       ]
@@ -2336,6 +2338,116 @@
     ],
     "ui.gates.decided": [["decision", "select", { "approve": ["Freigegeben"], "other": ["Abgelehnt"] }]],
     "ui.gates.title": ["Freigaben des Owners"],
+    "ui.guards.action": [
+      ["action", "select", { "refuse": ["Ablehnen"], "ask": ["Fragen"], "allow": ["Erlauben"], "other": [["action"]] }]
+    ],
+    "ui.guards.fixed": [
+      [
+        "state",
+        "select",
+        {
+          "locked": ["Diese Regel ist gesperrt: Keine Einstellung kann sie ändern."],
+          "other": ["Keine Einstellung ändert diese Regel."]
+        }
+      ]
+    ],
+    "ui.guards.general": ["Allgemein"],
+    "ui.guards.layer": [
+      [
+        "layer",
+        "select",
+        {
+          "default": ["Standard"],
+          "user": ["Benutzer"],
+          "owner": ["Organisation"],
+          "local": ["Lokal"],
+          "project": ["Projekt"],
+          "other": [["layer"]]
+        }
+      ]
+    ],
+    "ui.guards.lock": [
+      ["agent"],
+      ": ",
+      [
+        "state",
+        "select",
+        {
+          "locked": ["gesperrt."],
+          "outdated": [
+            "gesperrt, mit anderem Guard-Code als das installierte Plugin, daher kann er anders antworten als der Test hier."
+          ],
+          "open": ["gesperrt, aber die Sperre lässt Ihre Benutzerkonfiguration den Guard ausschalten."],
+          "faulty": ["die Sperre ist defekt."],
+          "other": ["nicht gesperrt."]
+        }
+      ]
+    ],
+    "ui.guards.lock-how": [
+      "Ein Administrator kann den Guard auf diesem Rechner sperren. Dieser Befehl zeigt die Schritte:"
+    ],
+    "ui.guards.logs": ["Im Log des Watchers vermerkt: ", ["logs"]],
+    "ui.guards.none": ["Keine Regel passt zur Suche und zu den Filtern."],
+    "ui.guards.on": [["on", "select", { "true": ["Der Guard ist an."], "other": ["Der Guard ist aus."] }]],
+    "ui.guards.open": ["Geöffnete Regel"],
+    "ui.guards.part": [
+      [
+        "part",
+        "select",
+        {
+          "reason": ["Was eine Session erfährt"],
+          "match": ["Was sie erfasst"],
+          "refused": ["Abgelehnt, zum Beispiel"],
+          "passes": ["Durchgelassen, zum Beispiel"],
+          "setting": ["Einstellung"],
+          "other": [["part"]]
+        }
+      ]
+    ],
+    "ui.guards.pick": ["Wählen Sie eine Regel in der Liste, um sie hier zu sehen."],
+    "ui.guards.providers": ["Anbieter"],
+    "ui.guards.row": [["key"], " entscheidet, was der Guard hier tut. Dieser Befehl setzt es auf ", ["answer"], ":"],
+    "ui.guards.rules": ["Regeln"],
+    "ui.guards.shown": [
+      ["all", "plural", { "one": [["shown"], " von ", "#", " Regel"], "other": [["shown"], " von ", "#", " Regeln"] }]
+    ],
+    "ui.guards.state": [
+      [
+        "state",
+        "select",
+        { "on": ["An"], "off": ["Aus"], "changed": ["Geändert"], "locked": ["Gesperrt"], "other": [["state"]] }
+      ]
+    ],
+    "ui.guards.switch": ["Regel ", ["id"]],
+    "ui.guards.test": ["Einen Befehl oder Pfad testen"],
+    "ui.guards.test.empty": ["Tippen Sie, um die Antwort des Guards zu sehen. Nichts davon wird ausgeführt."],
+    "ui.guards.test.kind": [["kind", "select", { "command": ["Befehl"], "other": ["Pfad"] }]],
+    "ui.guards.test.off": ["Der Guard ist aus, daher geht es durch."],
+    "ui.guards.test.others": ["Trifft auch zu:"],
+    "ui.guards.test.outcome": [
+      [
+        "outcome",
+        "select",
+        {
+          "passes": ["Geht durch."],
+          "logged": ["Geht durch, und der Guard vermerkt es im Log des Watchers."],
+          "refused": ["Abgelehnt."],
+          "other": [
+            "Es kommt darauf an: abgelehnt, oder ",
+            [
+              "otherwise",
+              "select",
+              { "logged": ["es geht durch und wird im Log des Watchers vermerkt"], "other": ["es geht durch"] }
+            ],
+            ", je nach dem Folgenden."
+          ]
+        }
+      ]
+    ],
+    "ui.guards.test.result": ["Testergebnis"],
+    "ui.guards.unknown": ["Der Guard hat keine Regel ", ["id"], "."],
+    "ui.guards.when": ["Die Beispiele gelten, wenn: ", ["when"]],
+    "ui.guards.write": ["In ", ["path"], " schreiben: ", ["content"]],
     "ui.health.cap": [
       [
         "cap",
@@ -5042,6 +5154,7 @@
           "config": ["Konfiguration"],
           "extensions": ["Erweiterungen"],
           "display": ["Anzeige"],
+          "guards": ["Guards"],
           "other": [["view"]]
         }
       ]

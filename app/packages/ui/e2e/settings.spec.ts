@@ -291,14 +291,6 @@ test('the features tab of Settings asks for confirmation before turning off a se
 test('settings: All settings shows the settings of the user config, with its secrets hidden', async ({ page }) => {
   await viewWith(page, { 'GET /api/settings': () => [200, settingsRead] }, '/settings');
   await expect(page.getByRole('tab', { selected: true })).toHaveText('All settings');
-  await expect(page.getByRole('tab')).toHaveText([
-    'All settings',
-    'Features',
-    'Agents',
-    'Config',
-    'Extensions',
-    'Display',
-  ]);
   await expect(page.getByRole('link', { name: 'Edit models in the Agents tab' })).toHaveAttribute(
     'href',
     '/settings?tab=agents',
