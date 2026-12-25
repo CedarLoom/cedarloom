@@ -1,8 +1,8 @@
 // What a configuration changes of a run's harness: its user config, extension agent plugins and prompt; the folders of the run that stand
 // for the user's own; the flow it runs; the models its sessions start on, and whether their agents' usage has room.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { burn, heldBy, parseUsageSamples, type Usage, usageTerms } from '@cedarloom/config/account-usage';
 import { accountsMap, configHome, Refused, resolveConfig, userFolder } from '@cedarloom/config/config';
 import { type FlowStep, isAgentStep, whenUnmet } from '@cedarloom/config/flow';
@@ -54,7 +54,8 @@ export function changedSettings(yours: Doc, run: Doc): Doc {
 }
 
 // The run's config folder: a link to each entry of the user's config folder but cedarloom and the forge CLIs' logins, and in cedarloom the
-// harness's user config with copies of the user's flows and skills (a link to nothing left out), so a run that writes one changes its own.
+// harness's user config with copies of the user's flows and skills (a link to nothing left out), so a run that writes one changes its own,
+// and of each rules file the config names, in the folder a config reads one from (packages/config/src/settings-rules.mts rulesFolder).
 export function configFolder(dir: string, env: Env, user: Doc): string {
   const folder = join(dir, 'config');
   mkdirSync(join(folder, 'cedarloom'), { recursive: true });
@@ -62,7 +63,22 @@ export function configFolder(dir: string, env: Env, user: Doc): string {
   try { names = readdirSync(configHome(env)); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   for (const name of names.filter((n) => !UNLINKED.has(n))) symlinkSync(join(configHome(env), name), join(folder, name));
   for (const name of ['flows', 'skills']) if (existsSync(join(userFolder(env), name))) cpSync(join(userFolder(env), name), join(folder, 'cedarloom', name), { recursive: true, dereference: true, filter: (from) => existsSync(from) });
-  writeFileSync(join(folder, 'cedarloom', 'cedarloom.json'), `${JSON.stringify(user, null, 2)}\n`);
+  const rules = join(folder, 'cedarloom', 'rules');
+  let copies = 0;
+  // A section with its rules file named in the run's folder, and copied there where it exists: a missing one is the run's to report.
+  const copied = (section: unknown): unknown => {
+    const extra = isObject(section) && isObject(section['rules']) ? section['rules']['extra'] : undefined;
+    if (typeof extra !== 'string') return section;
+    const to = join(rules, `${++copies}-${basename(extra)}`);
+    if (existsSync(extra)) {
+      mkdirSync(rules, { recursive: true });
+      copyFileSync(extra, to);
+    }
+    return { ...(section as Doc), rules: { extra: to } };
+  };
+  const own = copied(user) as Doc;
+  const repos = isObject(user['repos']) ? { repos: Object.fromEntries(Object.entries(user['repos']).map(([name, section]) => [name, copied(section)])) } : {};
+  writeFileSync(join(folder, 'cedarloom', 'cedarloom.json'), `${JSON.stringify({ ...own, ...repos }, null, 2)}\n`);
   return folder;
 }
 

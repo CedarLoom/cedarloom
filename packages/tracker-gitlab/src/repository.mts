@@ -341,8 +341,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
       ...protectedBranches(repo).map((b): Ruleset => ({ target: 'branch', active: true, bypassed: false, include: [`refs/heads/${b.name}`], exclude: [], rules: rulesOf(b) })),
       ...all<{ name: string; create_access_levels: { access_level: number | null }[] }>(`${at(repo)}/protected_tags`).map((t): Ruleset => ({ target: 'tag', active: true, bypassed: false, include: [`refs/tags/${t.name}`], exclude: [], rules: ['update', 'deletion', ...(t.create_access_levels.every((l) => l.access_level === 0) ? ['creation'] : [])] })),
     ],
-    // The protected branches that cover branch, the project's merge settings, its approval rules (a tier without them answers 403 or
-    // 404: none) and its push rule (Premium). Approvals are required by rule, not by the files changed, so no
+    // The protected branches that cover branch, the project's merge settings, its approval rules and its push rule (both Premium). Approvals are required by rule, not by the files changed, so no
     // reviewer is required by file pattern, but for the CODEOWNERS groups of a branch that requires code owner approval; a required pipeline is one, not a named check, and shows in the merge state.
     branchRules: (repo, branch) => {
       const r = noRules();
@@ -363,7 +362,10 @@ export const gitlab = (run: Run): RepositoryProvider => {
       r.upToDate = p.merge_method === 'ff' || p.merge_method === 'rebase_merge';
       if (p.merge_trains_enabled === true) r.queue = { kind: 'train', method: null, groupSize: null, timeoutMinutes: null };
       r.resolvedThreads = p.only_allow_merge_if_all_discussions_are_resolved === true;
-      r.approvals = Math.max(0, ...unless([403, 404], [], () => all<{ approvals_required: number }>(`${at(repo)}/approval_rules`)).map((a) => a.approvals_required));
+      // A 403 is named unread (the login may not read them, or the tier has none: the answer does not say), a 404 reads as none.
+      const approvals = unless([404], [], () => unless([403], undefined, () => all<{ approvals_required: number }>(`${at(repo)}/approval_rules`)));
+      if (approvals === undefined) r.unread.push('approval rules');
+      r.approvals = Math.max(0, ...(approvals ?? []).map((a) => a.approvals_required));
       // A push rule needs the Maintainer role to read: a 403 is named unread, a 404 (a tier without push rules) reads as none.
       const push = unless([404], null, () => unless([403], undefined, () => get<PushRule | null>(`${at(repo)}/push_rule`)));
       if (push === undefined) r.unread.push('push rule');

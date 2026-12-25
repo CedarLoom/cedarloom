@@ -44,6 +44,8 @@ export type Decision = {
   line: string | null;
   origin: () => string | undefined;
 };
+// The hosts' tools that run a command, each host's own in packages/hosts: a file such a call names does not stand for its command.
+const SHELL_TOOLS = new Set<unknown>(['Bash', 'Monitor', 'PowerShell', ...Object.values(HOSTS).flatMap(({ hooks }) => hooks.tools['hooks/guard/guard.mts Bash|Monitor|PowerShell'])]);
 const failed = (error: unknown): Refused => (error === OVER ? refuse('shell-budget') : { rule: 'guard-error', text: `CedarLoom guard could not check this command (${(error as Error).message}), so it is refused.` });
 
 /** Judges a tool call, the hook's input, and writes nothing: runGuard logs what it finds, guard test shows it. */
@@ -83,7 +85,7 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
     if (typeof command !== 'string') {
       const targets = tool !== null && typeof tool === 'object' ? writeTargets(input?.tool_name, tool) : [];
       // Each hooked tool names a shell command or the files it writes; Claude Code's Monitor may open a WebSocket in place of a command.
-      const read = targets.length > 0 || typeof tool?.command === 'string' || typeof tool?.patchText === 'string' || (input?.tool_name === 'Monitor' && tool?.command === undefined && Object(tool?.ws) === tool?.ws);
+      const read = (targets.length > 0 && !SHELL_TOOLS.has(input?.tool_name)) || typeof tool?.command === 'string' || typeof tool?.patchText === 'string' || (input?.tool_name === 'Monitor' && tool?.command === undefined && Object(tool?.ws) === tool?.ws);
       if (!read) throw new Error('the call names no command and no file');
       const keys = disk();
       const rule = writesOwnerFile(targets, folder, env, keys) ?? switchedByFile(input?.tool_name, tool, folder, env, keys);

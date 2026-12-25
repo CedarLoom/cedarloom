@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page, RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { gitlab, gitlabLinks } from '../src/repository.mts';
 // A branch without rules, as branchRules reads it.
-const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], bypassable: [], other: [], unread: [], bound: [] };
 
 // The example response of each operation in GitLab's API docs (https://docs.gitlab.com/api/rest/), by its path.
 const API = JSON.parse(readFileSync(new URL('./fixtures/gitlab/api.json', import.meta.url), 'utf8'));
@@ -518,4 +518,12 @@ test('gitlab: a picture goes through the project uploads, and the description li
     assert.throws(bad.send, /no upload of the project/);
     assert.deepEqual(bad.sent, [{ description: '![After](a.png)' }]);
   }
+});
+
+test('gitlab branch rules: approval rules the host refuses to show are named unread, and a 404 reads as none', () => {
+  const read = (status: number) => {
+    const { approvals, unread } = provider({ 'projects/:id/approval_rules': failed(status), 'projects/:id/push_rule': failed(404) }).on.branchRules('o/r', 'main');
+    return [approvals, unread.includes('approval rules')];
+  };
+  assert.deepEqual([read(403), read(404)], [[0, true], [0, false]]);
 });

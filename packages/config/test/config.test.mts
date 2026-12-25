@@ -387,9 +387,16 @@ void test('config: providers come field by field from the user and local config,
   assert.throws(() => resolveConfig(setup({ user: { providers: { tracker: 'github' } } })), /providers\.tracker: unknown key/);
 });
 
-void test('config: rules.extra in a repos section is that repository\'s local rules file; a project config or a relative path is refused', () => {
-  const at = setup({ user: { repos: { 'Owner/Repo': { rules: { extra: '/etc/acme/repo-rules.md' } } } } });
-  assert.doesNotThrow(() => resolveConfig({ ...at, repo: 'owner/repo' }));
+void test('config: rules.extra in a repos section is that repository\'s local rules file; a project config, a relative path or a file outside the rules folder is refused', () => {
+  const at = setup({ user: {} });
+  const folder = join(at.env.XDG_CONFIG_HOME, 'cedarloom');
+  const named = (extra: string, section: object = {}) => () => {
+    writeFileSync(join(folder, 'cedarloom.json'), JSON.stringify({ ...section, repos: { 'Owner/Repo': { rules: { extra } } } }));
+    return resolveConfig({ ...at, repo: 'owner/repo' });
+  };
+  for (const inside of ['repo-rules.md', '..repo-rules.md']) assert.doesNotThrow(named(join(folder, 'rules', inside)), inside);
+  for (const outside of ['/etc/acme/repo-rules.md', join(folder, 'repo-rules.md'), join(folder, 'rules'), join(folder, 'rules', '..', 'cedarloom.json')]) assert.throws(named(outside), /repos\["Owner\/Repo"\]\.rules\.extra: must name a file in .*\/cedarloom\/rules$/m, outside);
+  assert.throws(() => { writeFileSync(join(folder, 'cedarloom.json'), JSON.stringify({ rules: { extra: '/etc/acme/rules.md' } })); resolveConfig(at); }, /cedarloom\.json: rules\.extra: must name a file in .*\/cedarloom\/rules$/m);
   assert.throws(() => resolveConfig(setup({ project: { rules: { extra: '/etc/acme/repo-rules.md' } } })), /cedarloom\.json: rules: set it in the user or local config/);
   assert.throws(() => resolveConfig(setup({ user: { repos: { 'owner/repo': { rules: { extra: 'repo-rules.md' } } } } })), /repos\["owner\/repo"\]\.rules\.extra: must be the absolute path of a rules file/);
 });
@@ -1207,11 +1214,13 @@ void test('config: project notify command refused; the user config takes it with
 });
 
 void test('config: --json names each instruction layer the working rules hook adds, with its file, size and the room after it, and the error that keeps one out', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'config-org-')), org = join(folder, 'org.md'), local = join(folder, 'local.md');
+  const at = setup({ user: {} }), config = join(at.env.XDG_CONFIG_HOME, 'cedarloom');
+  const org = join(config, 'rules', 'org.md'), local = join(config, 'rules', 'local.md'), missing = join(config, 'rules', 'missing.md');
+  mkdirSync(join(config, 'rules'));
   writeFileSync(org, 'Org rule.\n');
-  const print = (extra: string) => {
-    const at = setup({ user: { rules: { extra }, repos: { 'owner/repo': { rules: { extra: local } } } } });
-    const json = spawnSync(process.execPath, [script, '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+  const print = (extra: string, ...options: string[]) => {
+    writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ rules: { extra }, repos: { 'owner/repo': { rules: { extra: local } } } }));
+    const json = spawnSync(process.execPath, [script, ...options, '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
     assert.equal(json.status, 0, json.stderr);
     return JSON.parse(json.stdout);
   };
@@ -1223,11 +1232,15 @@ void test('config: --json names each instruction layer the working rules hook ad
   assert.deepEqual(first, { name: 'organization', file: org, bytes: 10, room: rules.room - 32 });
   assert.deepEqual(second, { name: 'local', file: local, bytes: 9, room: first.room - 25 });
   writeFileSync(local, 'x'.repeat(9500));
-  const [, broken, long] = print('/nonexistent/org-rules.md').instructions;
-  assert.deepEqual({ ...broken, error: undefined }, { name: 'organization', file: '/nonexistent/org-rules.md', error: undefined });
+  const [, broken, long] = print(missing).instructions;
+  assert.deepEqual({ ...broken, error: undefined }, { name: 'organization', file: missing, error: undefined });
   assert.ok(broken.error.includes('ENOENT'), broken.error);
   assert.deepEqual({ ...long, error: undefined }, { name: 'local', file: local, bytes: 9500, room: 0, error: undefined });
   assert.match(long.error, /has 9500 bytes, more than the/);
+  // A file checked in the user config's place names its own rules files.
+  const checked = join(at.project, 'checked.json');
+  writeFileSync(checked, JSON.stringify({ rules: { extra: org } }));
+  assert.deepEqual(print(missing, '--user', checked).instructions.slice(1), [first]);
 });
 
 void test('config: sandboxNetwork names the network of a container sandbox alone, user-only', () => {
