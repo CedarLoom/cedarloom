@@ -4713,7 +4713,7 @@ msgstr "{agent}: {state, select, locked {locked.} outdated {locked, with other g
 
 #. js-lingui-explicit-id
 msgid "ui.guards.left-out"
-msgstr "The guard could not read all of your config, so every action asks until it is fixed."
+msgstr "The guard could not read all of your config, so until it is fixed, every action asks and every rule is on."
 
 #. js-lingui-explicit-id
 msgid "ui.guards.lock-how"
@@ -4785,11 +4785,15 @@ msgstr "Noted in the watcher's log: {logs}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.fixed"
-msgstr "{state, select, locked {This rule is locked: no setting can change it.} other {No setting changes this rule.}}"
+msgstr "This rule is locked: no setting can change it."
 
 #. js-lingui-explicit-id
 msgid "ui.guards.row"
 msgstr "{key} decides what the guard does here. This command sets it to {answer}:"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.rule-switch"
+msgstr "{key} switches this rule on or off. An organization, a project or a lock can keep it on. This command sets it to {answer}:"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.test"

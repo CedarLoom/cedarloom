@@ -15,7 +15,7 @@ import { logReady, readyDecision, type ReadyPass } from '@cedarloom/config/ready
 import { logBodyEdit, logRemoval } from '@cedarloom/config/removal-log';
 import { ownerLabels } from '@cedarloom/config/guard-calls';
 import { DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/registry';
-import { OVER, watchedBy } from '@cedarloom/config/guard-names';
+import { holding, OVER, watchedBy } from '@cedarloom/config/guard-names';
 import { logActions } from './action-log.mts';
 import type { Edited } from './body-edit.mts';
 import { unmarked } from './comment.mts';
@@ -48,8 +48,11 @@ export type Decision = {
 const SHELL_TOOLS = new Set<unknown>(['Bash', 'Monitor', 'PowerShell', ...Object.values(HOSTS).flatMap(({ hooks }) => hooks.tools['hooks/guard/guard.mts Bash|Monitor|PowerShell'])]);
 const failed = (error: unknown): Refused => (error === OVER ? refuse('shell-budget') : { rule: 'guard-error', text: `CedarLoom guard could not check this command (${(error as Error).message}), so it is refused.` });
 
-/** Judges a tool call, the hook's input, and writes nothing: runGuard logs what it finds, guard test shows it. */
-export async function decide(rawInput: string | (() => Promise<string>), loaded: GuardLoaded, options: Omit<GuardOptions, 'loaded'> = {}): Promise<Decision> {
+/**
+ * Judges a tool call, the hook's input, and writes nothing: runGuard logs what it finds, guard test shows it. locked: the lock of an
+ * administrator holds, under which no rule is off, as the config is the user's.
+ */
+export async function decide(rawInput: string | (() => Promise<string>), loaded: GuardLoaded, options: Omit<GuardOptions, 'loaded' | 'locked'> & { locked?: boolean } = {}): Promise<Decision> {
   // A host whose hook input does not name the folder the shell command runs in dispatches nothing.
   const argv = options.argv ?? [];
   const { values: { agent } } = parseArgs({ args: argv, options: { agent: { type: 'string', default: DEFAULT_AGENT } }, strict: false });
@@ -69,6 +72,8 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
     // A config it could not load names no owner's label: every label a call names counts as one.
     ownerLabels('warning' in loaded ? null : loaded.settings.owners);
     watchedBy('warning' in loaded ? () => false : loaded.settings.watches);
+    const rules = 'warning' in loaded || options.locked ? {} : loaded.settings.rules;
+    holding((id) => rules[id]?.enabled !== false);
     shellTool(input?.tool_name, env);
     // The consent lookup runs once per command, and only for a removal it would refuse.
     let consent: Promise<boolean> | undefined;
@@ -103,7 +108,7 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
   const stderr = 'warning' in loaded ? `${loaded.warning}\n` : '';
   const { locked } = options;
   if (!('warning' in loaded || loaded.settings.features.guard) && (locked === undefined || lockedSettings(locked).off)) return { stdout: '', stderr };
-  const { calls, line, origin, ...decision } = await decide(rawInput, loaded, options);
+  const { calls, line, origin, ...decision } = await decide(rawInput, loaded, { ...options, locked: locked !== undefined });
   let { refused } = decision;
   // The plugin's own guard judges the same call and keeps these logs, unless the user config switches it off.
   const logs = locked === undefined || !('warning' in loaded || loaded.settings.features.guard);

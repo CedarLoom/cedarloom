@@ -606,6 +606,7 @@ export const MESSAGE_IDS = [
   'ui.guards.pick',
   'ui.guards.providers',
   'ui.guards.row',
+  'ui.guards.rule-switch',
   'ui.guards.rules',
   'ui.guards.shown',
   'ui.guards.state',
@@ -1818,7 +1819,7 @@ export interface MessagePlaceholders {
   'ui.gates.decided': 'decision';
   'ui.gates.title': never;
   'ui.guards.action': 'action';
-  'ui.guards.fixed': 'state';
+  'ui.guards.fixed': never;
   'ui.guards.general': never;
   'ui.guards.layer': 'layer';
   'ui.guards.left-out': never;
@@ -1832,6 +1833,7 @@ export interface MessagePlaceholders {
   'ui.guards.pick': never;
   'ui.guards.providers': never;
   'ui.guards.row': 'answer' | 'key';
+  'ui.guards.rule-switch': 'answer' | 'key';
   'ui.guards.rules': never;
   'ui.guards.shown': 'all' | 'shown';
   'ui.guards.state': 'state';
