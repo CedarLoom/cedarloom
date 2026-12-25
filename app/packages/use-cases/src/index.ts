@@ -37,7 +37,7 @@ export {
   lastTriage,
   mishapLog,
   logLines,
-  needsHumanNever,
+  autonomyFull,
   resources,
   resourcesPast,
   runCliFix,

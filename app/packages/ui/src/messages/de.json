@@ -2325,6 +2325,10 @@
     "ui.flows.uses.none": ["Keine Kette, kein Trigger und kein Standard nutzt sie."],
     "ui.flows.uses.reading": ["Es wird gelesen, was sie nutzt…"],
     "ui.flows.uses.some": ["Diese nutzen sie und starten danach keinen Lauf mehr davon:"],
+    "ui.full": ["Entscheidet selbst"],
+    "ui.full.detail": [
+      "CedarLoom fragt Sie nichts. Es entscheidet bei jedem Halt selbst, und Sie können die Entscheidungen danach prüfen. Klicken Sie, um zu ändern, wie viel es Sie fragt."
+    ],
     "ui.gates.act": [["decision", "select", { "approve": ["Freigeben"], "other": ["Ablehnen"] }]],
     "ui.gates.ask": [
       [
@@ -3232,10 +3236,6 @@
       ]
     ],
     "ui.nav.open": ["Ansichten öffnen"],
-    "ui.never": ["Entscheidet selbst"],
-    "ui.never.detail": [
-      "CedarLoom fragt Sie nichts. Es entscheidet bei jedem Halt selbst, und Sie können die Entscheidungen danach prüfen. Klicken Sie, um zu ändern, wie viel es Sie fragt."
-    ],
     "ui.organization.link": ["Einstellungen für alle Projekte von ", ["owner"]],
     "ui.overview.health": [
       [

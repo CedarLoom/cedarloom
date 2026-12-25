@@ -8,7 +8,7 @@ import type { ReactNode } from 'react';
 import { accountText, noWindows, windowText } from './account-text.ts';
 import type { Api } from './api.ts';
 import { useAttentionCount } from './attention.tsx';
-import { NeverBanner } from './never-banner.tsx';
+import { FullBanner } from './full-banner.tsx';
 import { CountBadge } from './count-badge.tsx';
 import { detectOs } from './github-page.ts';
 import { checkKind, checkName } from './check-name.ts';
@@ -220,7 +220,7 @@ const InboxBell = ({ client }: { client: Api }): ReactNode => {
   );
 };
 
-/** The bar above every view: the watcher's state, needsHuman never, command palette trigger, usage, the computer and bell. */
+/** The bar above every view: the watcher's state, full autonomy, command palette trigger, usage, the computer and bell. */
 export const TopBar = ({
   client,
   watched,
@@ -234,7 +234,7 @@ export const TopBar = ({
 }): ReactNode => (
   <section className="top-bar" aria-label={text('ui.top')}>
     <WatcherHint client={client} watched={watched} />
-    <NeverBanner client={client} />
+    <FullBanner client={client} />
     <div className="top-usages">
       <UsageGauge client={client} />
       <MachineChip client={client} />
