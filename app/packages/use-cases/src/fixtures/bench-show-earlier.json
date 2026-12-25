@@ -1,0 +1,1058 @@
+{
+  "run": {
+    "run": "20261208130000000",
+    "suite": "default",
+    "repo": "larkspur-studio/field-notes",
+    "started": "2026-12-08T13:00:00.000Z",
+    "ended": "2026-12-08T13:28:38.684Z",
+    "state": "stopped",
+    "stopped": null,
+    "setups": [
+      {
+        "setup": "claude/opus/high/full [claude-opus-5-5]",
+        "configuration": {
+          "agent": "claude",
+          "model": "opus",
+          "effort": "high",
+          "variant": "full"
+        }
+      },
+      {
+        "setup": "codex/gpt-6/high/full [gpt-6]",
+        "configuration": {
+          "agent": "codex",
+          "model": "gpt-6",
+          "effort": "high",
+          "variant": "full"
+        }
+      }
+    ],
+    "tasks": 2,
+    "planned": 8,
+    "tries": 6,
+    "solved": 6,
+    "ms": 1718684,
+    "tokens": 1574938,
+    "usd": 14.72
+  },
+  "advice": {
+    "kind": "use",
+    "setup": "codex/gpt-6/high/full [gpt-6]",
+    "reason": "cost",
+    "measure": "usdPerSolved",
+    "value": 1.8,
+    "other": {
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "value": 3.106666666666667
+    }
+  },
+  "setups": [
+    {
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "configuration": {
+        "agent": "claude",
+        "model": "opus",
+        "effort": "high",
+        "variant": "full"
+      },
+      "today": true,
+      "models": ["claude-opus-5-5"],
+      "reviewModels": ["claude-opus-5-5"],
+      "cedarloom": "0.44.0",
+      "agentVersions": ["2.9.1"]
+    },
+    {
+      "setup": "codex/gpt-6/high/full [gpt-6]",
+      "configuration": {
+        "agent": "codex",
+        "model": "gpt-6",
+        "effort": "high",
+        "variant": "full"
+      },
+      "today": false,
+      "models": ["gpt-6"],
+      "reviewModels": ["claude-opus-5-5"],
+      "cedarloom": "0.44.0",
+      "agentVersions": ["1.4.0"]
+    }
+  ],
+  "tasks": [
+    {
+      "task": "larkspur-studio/field-notes#41",
+      "heading": "Export a survey as CSV",
+      "risk": "routine",
+      "size": "S",
+      "language": "TypeScript",
+      "cells": [
+        {
+          "setup": "claude/opus/high/full [claude-opus-5-5]",
+          "planned": 2,
+          "tries": [1, 5],
+          "counted": 2,
+          "solved": 2,
+          "score": 0.925
+        },
+        {
+          "setup": "codex/gpt-6/high/full [gpt-6]",
+          "planned": 2,
+          "tries": [2, 6],
+          "counted": 2,
+          "solved": 2,
+          "score": null
+        }
+      ]
+    },
+    {
+      "task": "larkspur-studio/field-notes#47",
+      "heading": "Group the export by site",
+      "risk": "elevated",
+      "size": "M",
+      "language": "TypeScript",
+      "cells": [
+        {
+          "setup": "claude/opus/high/full [claude-opus-5-5]",
+          "planned": 2,
+          "tries": [3],
+          "counted": 1,
+          "solved": 1,
+          "score": 0.8
+        },
+        {
+          "setup": "codex/gpt-6/high/full [gpt-6]",
+          "planned": 2,
+          "tries": [4],
+          "counted": 1,
+          "solved": 1,
+          "score": 0.7
+        }
+      ]
+    }
+  ],
+  "parts": [
+    {
+      "by": "all",
+      "name": "all",
+      "setups": [
+        {
+          "setup": "claude/opus/high/full [claude-opus-5-5]",
+          "tasks": 2,
+          "tries": 3,
+          "solved": 3,
+          "uncounted": 0
+        },
+        {
+          "setup": "codex/gpt-6/high/full [gpt-6]",
+          "tasks": 2,
+          "tries": 3,
+          "solved": 3,
+          "uncounted": 0
+        }
+      ],
+      "groups": [
+        {
+          "group": "quality",
+          "key": "solved"
+        },
+        {
+          "group": "reliability",
+          "key": "solvedEveryTry"
+        },
+        {
+          "group": "stability",
+          "key": "timeSpread"
+        },
+        {
+          "group": "time",
+          "key": "time"
+        },
+        {
+          "group": "cost",
+          "key": "usdPerSolved"
+        },
+        {
+          "group": "independence",
+          "key": "questions"
+        },
+        {
+          "group": "scope",
+          "key": "lines"
+        }
+      ],
+      "measures": [
+        {
+          "key": "solved",
+          "group": "quality",
+          "unit": "share",
+          "better": "high",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 1,
+              "low": 1,
+              "high": 1
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 1,
+              "low": 1,
+              "high": 1
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "score",
+          "group": "quality",
+          "unit": "score",
+          "better": "high",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0.8625,
+              "low": 0.06837500000000007,
+              "high": 1
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": null,
+              "low": null,
+              "high": null
+            }
+          ],
+          "best": null,
+          "verdict": null,
+          "more": null
+        },
+        {
+          "key": "checksPassed",
+          "group": "quality",
+          "unit": "share",
+          "better": "high",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 1,
+              "low": 1,
+              "high": 1
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 1,
+              "low": 1,
+              "high": 1
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "olderBroken",
+          "group": "quality",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": null,
+              "low": null,
+              "high": null
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": null,
+              "low": null,
+              "high": null
+            }
+          ],
+          "best": null,
+          "verdict": null,
+          "more": null
+        },
+        {
+          "key": "blocking",
+          "group": "quality",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "important",
+          "group": "quality",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0.5,
+              "low": 0,
+              "high": 6.853
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0.5,
+              "low": 0,
+              "high": 6.853
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "minor",
+          "group": "quality",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0.5,
+              "low": 0,
+              "high": 6.853
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0.5,
+              "low": 0,
+              "high": 6.853
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "solvedEveryTry",
+          "group": "reliability",
+          "unit": "share",
+          "better": "high",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 1,
+              "low": 1,
+              "high": 1
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 1,
+              "low": 1,
+              "high": 1
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "crashed",
+          "group": "reliability",
+          "unit": "share",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "timedOut",
+          "group": "reliability",
+          "unit": "share",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "capped",
+          "group": "reliability",
+          "unit": "share",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "scoreSpread",
+          "group": "stability",
+          "unit": "score",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0.03535533905932733,
+              "low": null,
+              "high": null
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": null,
+              "low": null,
+              "high": null
+            }
+          ],
+          "best": null,
+          "verdict": null,
+          "more": null
+        },
+        {
+          "key": "timeSpread",
+          "group": "stability",
+          "unit": "ms",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 5833.630944789017,
+              "low": null,
+              "high": null
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 4433.559518039653,
+              "low": null,
+              "high": null
+            }
+          ],
+          "best": "codex/gpt-6/high/full [gpt-6]",
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "costSpread",
+          "group": "stability",
+          "unit": "usd",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0.014142135623730963,
+              "low": null,
+              "high": null
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0.007071067811865481,
+              "low": null,
+              "high": null
+            }
+          ],
+          "best": "codex/gpt-6/high/full [gpt-6]",
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "time",
+          "group": "time",
+          "unit": "ms",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 996600,
+              "low": 231381.15000000002,
+              "high": 1761818.85
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 757416,
+              "low": 175849.674,
+              "high": 1338982.326
+            }
+          ],
+          "best": "codex/gpt-6/high/full [gpt-6]",
+          "verdict": "clear",
+          "more": null
+        },
+        {
+          "key": "working",
+          "group": "time",
+          "unit": "ms",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 817211.75,
+              "low": 189735.4695,
+              "high": 1444688.0304999999
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 621081,
+              "low": 144199.408,
+              "high": 1097962.592
+            }
+          ],
+          "best": "codex/gpt-6/high/full [gpt-6]",
+          "verdict": "clear",
+          "more": null
+        },
+        {
+          "key": "waiting",
+          "group": "time",
+          "unit": "ms",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 179388.25,
+              "low": 41645.68050000002,
+              "high": 317130.8195
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 136335,
+              "low": 31650.266000000003,
+              "high": 241019.734
+            }
+          ],
+          "best": "codex/gpt-6/high/full [gpt-6]",
+          "verdict": "clear",
+          "more": null
+        },
+        {
+          "key": "medianTime",
+          "group": "time",
+          "unit": "ms",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 940500,
+              "low": null,
+              "high": null
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 714780,
+              "low": null,
+              "high": null
+            }
+          ],
+          "best": "codex/gpt-6/high/full [gpt-6]",
+          "verdict": null,
+          "more": null
+        },
+        {
+          "key": "slowestTenth",
+          "group": "time",
+          "unit": "ms",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 1056825,
+              "low": null,
+              "high": null
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 803187,
+              "low": null,
+              "high": null
+            }
+          ],
+          "best": "codex/gpt-6/high/full [gpt-6]",
+          "verdict": null,
+          "more": null
+        },
+        {
+          "key": "tokensPerSolved",
+          "group": "cost",
+          "unit": "tokens",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 298284,
+              "low": 90515.48800000001,
+              "high": 506052.512
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 226695.33333333334,
+              "low": 68804.9302222222,
+              "high": 384585.7364444445
+            }
+          ],
+          "best": "codex/gpt-6/high/full [gpt-6]",
+          "verdict": "clear",
+          "more": null
+        },
+        {
+          "key": "usdPerSolved",
+          "group": "cost",
+          "unit": "usd",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 3.106666666666667,
+              "low": 0.9607644444444476,
+              "high": 5.252568888888886
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 1.8,
+              "low": 0.5294000000000008,
+              "high": 3.0705999999999993
+            }
+          ],
+          "best": "codex/gpt-6/high/full [gpt-6]",
+          "verdict": "clear",
+          "more": null
+        },
+        {
+          "key": "questions",
+          "group": "independence",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "fixRounds",
+          "group": "independence",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0.5,
+              "low": 0,
+              "high": 6.853
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0.5,
+              "low": 0,
+              "high": 6.853
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "repeats",
+          "group": "independence",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 1.75,
+              "low": 0,
+              "high": 4.9265
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 1.75,
+              "low": 0,
+              "high": 4.9265
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "refused",
+          "group": "independence",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 0,
+              "low": 0,
+              "high": 0
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "files",
+          "group": "scope",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 2.5,
+              "low": 0,
+              "high": 8.853
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 2.5,
+              "low": 0,
+              "high": 8.853
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        },
+        {
+          "key": "lines",
+          "group": "scope",
+          "unit": "count",
+          "better": "low",
+          "setups": [
+            {
+              "setup": "claude/opus/high/full [claude-opus-5-5]",
+              "value": 40.5,
+              "low": 0,
+              "high": 173.91299999999998
+            },
+            {
+              "setup": "codex/gpt-6/high/full [gpt-6]",
+              "value": 40.5,
+              "low": 0,
+              "high": 173.91299999999998
+            }
+          ],
+          "best": null,
+          "verdict": "close",
+          "more": null
+        }
+      ]
+    }
+  ],
+  "judge": {
+    "tries": 0,
+    "agreed": 0,
+    "share": null,
+    "reliable": null
+  },
+  "tries": [
+    {
+      "try": 1,
+      "trial": "20261208130513500-1",
+      "at": "2026-12-08T13:05:13.500Z",
+      "task": "larkspur-studio/field-notes#41",
+      "heading": "Export a survey as CSV",
+      "risk": "routine",
+      "size": "S",
+      "language": "TypeScript",
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.95,
+        "by": "judge",
+        "reason": "Does what the task asks, in the style of the code around it."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 940500,
+      "workingMs": 771210,
+      "waitingMs": 169290,
+      "tokens": 287280,
+      "usd": 2.99,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 1,
+      "refused": 0,
+      "files": 2,
+      "added": 24,
+      "removed": 6
+    },
+    {
+      "try": 2,
+      "trial": "20261208130911760-2",
+      "at": "2026-12-08T13:09:11.760Z",
+      "task": "larkspur-studio/field-notes#41",
+      "heading": "Export a survey as CSV",
+      "risk": "routine",
+      "size": "S",
+      "language": "TypeScript",
+      "setup": "codex/gpt-6/high/full [gpt-6]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": null,
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 714780,
+      "workingMs": 586120,
+      "waitingMs": 128660,
+      "tokens": 218333,
+      "usd": 1.73,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 1,
+      "refused": 0,
+      "files": 2,
+      "added": 24,
+      "removed": 6
+    },
+    {
+      "try": 3,
+      "trial": "20261208131504035-3",
+      "at": "2026-12-08T13:15:04.035Z",
+      "task": "larkspur-studio/field-notes#47",
+      "heading": "Group the export by site",
+      "risk": "elevated",
+      "size": "M",
+      "language": "TypeScript",
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.8,
+        "by": "judge",
+        "reason": "Solves the task, but leaves work: one case has no test."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 1,
+        "minor": 1
+      },
+      "ms": 1056825,
+      "workingMs": 866596,
+      "waitingMs": 190229,
+      "tokens": 322812,
+      "usd": 3.36,
+      "questions": 0,
+      "fixRounds": 1,
+      "repeats": 2,
+      "refused": 0,
+      "files": 3,
+      "added": 41,
+      "removed": 10
+    },
+    {
+      "try": 4,
+      "trial": "20261208131931764-4",
+      "at": "2026-12-08T13:19:31.764Z",
+      "task": "larkspur-studio/field-notes#47",
+      "heading": "Group the export by site",
+      "risk": "elevated",
+      "size": "M",
+      "language": "TypeScript",
+      "setup": "codex/gpt-6/high/full [gpt-6]",
+      "repetition": 1,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.7,
+        "by": "judge",
+        "reason": "Solves the task, but leaves work: one case has no test."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 1,
+        "minor": 1
+      },
+      "ms": 803187,
+      "workingMs": 658613,
+      "waitingMs": 144574,
+      "tokens": 245335,
+      "usd": 1.95,
+      "questions": 0,
+      "fixRounds": 1,
+      "repeats": 2,
+      "refused": 0,
+      "files": 3,
+      "added": 41,
+      "removed": 10
+    },
+    {
+      "try": 5,
+      "trial": "20261208132442514-5",
+      "at": "2026-12-08T13:24:42.514Z",
+      "task": "larkspur-studio/field-notes#41",
+      "heading": "Export a survey as CSV",
+      "risk": "routine",
+      "size": "S",
+      "language": "TypeScript",
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "repetition": 2,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": {
+        "value": 0.9,
+        "by": "judge",
+        "reason": "Does what the task asks, in the style of the code around it."
+      },
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 932250,
+      "workingMs": 764445,
+      "waitingMs": 167805,
+      "tokens": 284760,
+      "usd": 2.97,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 2,
+      "refused": 0,
+      "files": 2,
+      "added": 24,
+      "removed": 6
+    },
+    {
+      "try": 6,
+      "trial": "20261208132838684-6",
+      "at": "2026-12-08T13:28:38.684Z",
+      "task": "larkspur-studio/field-notes#41",
+      "heading": "Export a survey as CSV",
+      "risk": "routine",
+      "size": "S",
+      "language": "TypeScript",
+      "setup": "codex/gpt-6/high/full [gpt-6]",
+      "repetition": 2,
+      "state": "solved",
+      "uncounted": null,
+      "error": null,
+      "score": null,
+      "checks": {
+        "passed": 2,
+        "total": 2
+      },
+      "olderBroken": null,
+      "findings": {
+        "blocking": 0,
+        "important": 0,
+        "minor": 0
+      },
+      "ms": 708510,
+      "workingMs": 580978,
+      "waitingMs": 127532,
+      "tokens": 216418,
+      "usd": 1.72,
+      "questions": 0,
+      "fixRounds": 0,
+      "repeats": 2,
+      "refused": 0,
+      "files": 2,
+      "added": 24,
+      "removed": 6
+    }
+  ]
+}

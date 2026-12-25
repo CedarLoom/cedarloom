@@ -11,7 +11,6 @@ import {
   type Picks,
   TASK_FILTERS,
 } from '@cedarloom/core';
-import { AXES, type Axis } from './bench-measures.ts';
 import { INBOX_PICKS, type InboxPick } from './inbox-rows.ts';
 import { ORDER_NAMES, type Order, PERIOD_NAMES, type Period } from './task-measures.ts';
 
@@ -110,12 +109,31 @@ export const choicesSearch = (search: Record<string, unknown>): ChoicesSearch =>
   level: oneOf(ChoiceLevel.options, search['level']),
 });
 
-/** The suite of Bench and the axes of its chart. */
-export type BenchSearch = { suite?: string | undefined; x?: Axis | undefined; y?: Axis | undefined };
-export const benchSearch = (search: Record<string, unknown>): BenchSearch => ({
-  suite: named(search['suite']),
-  x: oneOf(AXES, search['x']),
-  y: oneOf(AXES, search['y']),
+/** The measures the chart of a bench run can set the score against. */
+export const BENCH_AXES = ['usdPerSolved', 'tokensPerSolved', 'time'] as const;
+export type BenchAxis = (typeof BENCH_AXES)[number];
+
+/** A bench run's tab but the first, the axis of its chart, the task and setup whose tries it lists, and the run it is compared with. */
+export type BenchRunSearch = {
+  tab?: 'tries' | 'setup' | undefined;
+  x?: BenchAxis | undefined;
+  task?: string | undefined;
+  setup?: string | undefined;
+  with?: string | undefined;
+};
+export const benchRunSearch = (search: Record<string, unknown>): BenchRunSearch => ({
+  tab: oneOf(['tries', 'setup'] as const, search['tab']),
+  x: oneOf(BENCH_AXES, search['x']),
+  task: named(search['task']),
+  setup: named(search['setup']),
+  // The router writes a run's id in quotes, as its digits are more than a number holds; a typed one without them does not read.
+  with: typeof search['with'] === 'string' && /^\d{17}$/.test(search['with']) ? search['with'] : undefined,
+});
+
+/** A bench try's tab but the first. */
+export type BenchTrySearch = { tab?: 'findings' | 'changes' | 'measures' | 'log' | undefined };
+export const benchTrySearch = (search: Record<string, unknown>): BenchTrySearch => ({
+  tab: oneOf(['findings', 'changes', 'measures', 'log'] as const, search['tab']),
 });
 
 /** The window of History and the actor and kind it keeps, every one where none is named. */
