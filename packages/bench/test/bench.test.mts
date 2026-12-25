@@ -48,7 +48,7 @@ const plan = process.env.FAKE_PLAN.split(',')[n - 1];
 const SAYS = { error: 'boom', limit: "You've hit your limit · resets 3pm", signedout: 'Not logged in · Please run /login' };
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 const usage = { input_tokens: 100, output_tokens: 50, cache_creation_input_tokens: 50, cache_read_input_tokens: 1000 };
-out({ type: 'system', subtype: 'init', session_id: 'bench-' + n, ...(plan === 'unloaded' ? { plugins: [], plugin_errors: [{ plugin: 'cedarloom@cedarloom', type: 'dependency-unsatisfied', message: 'Dependency "cedarloom-skills@cedarloom-skills" is disabled' }] } : { plugins: [{ name: 'cedarloom' }] }) });
+out({ type: 'system', subtype: 'init', session_id: 'bench-' + n, ...(plan === 'unloaded' ? { plugins: [], plugin_errors: [{ plugin: 'cedarloom@cedarloom', type: 'dependency-unsatisfied', message: 'Dependency "cedarloom-skills@cedarloom" is disabled' }] } : { plugins: [{ name: 'cedarloom' }] }) });
 if (process.env.FAKE_SEEN) writeFileSync(process.env.FAKE_SEEN, JSON.stringify({ forge: Object.keys(process.env).filter((k) => /^(GH|GITHUB|GITLAB|GITEA)_/.test(k)), memory: readdirSync(JSON.parse(readFileSync(process.argv[process.argv.indexOf('--settings') + 1], 'utf8')).autoMemoryDirectory), git: process.env.GIT_CONFIG_GLOBAL, stateDir: 'CEDARLOOM_STATE_DIR' in process.env, config: readdirSync(process.env.XDG_CONFIG_HOME).sort(), folders: ['CONFIG', 'STATE', 'DATA', 'CACHE'].map((k) => process.env['XDG_' + k + '_HOME']), user: JSON.parse(readFileSync(process.env.XDG_CONFIG_HOME + '/cedarloom/cedarloom.json', 'utf8')) }));
 if (plan === 'held') { mkdirSync(process.env.FAKE_WATCHER, { recursive: true }); writeFileSync(process.env.FAKE_WATCHER + '/limits.json', JSON.stringify({ 'claude:opus': '2999-01-01T00:00:00.000Z' })); }
 if (plan === 'peek') out({ type: 'assistant', message: { id: 'peek' + n, content: [{ type: 'tool_use', name: 'Bash', input: { command: 'gh pr view 101 --repo acme/widget' } }] } });
@@ -147,7 +147,7 @@ test('bench: cell metrics of a fake worker that solves 2 of 3 runs', async () =>
 
 test('bench flow configuration: two configurations that differ in their flow each run the task as a flow run in the task\'s clone, apart from the machine\'s watcher, fail at the step that fails, and the matrix labels them by flow', async () => {
   const { repo, suite } = machine('pass,pass,pass,pass,pass,pass,pass,pass');
-  // The flow's classify step reads the risk classes of @cedarloom/skills.
+  // The flow's classify step reads the risk classes of the cedarloom-skills plugin.
   const skills = mkdtempSync(join(tmpdir(), 'bench-skills-'));
   writeFileSync(join(skills, 'package.json'), JSON.stringify({ name: '@cedarloom/skills', version: '0.1.0' }));
   mkdirSync(join(skills, 'skills', 'spec', 'references'), { recursive: true });
@@ -229,7 +229,7 @@ test('bench: a Claude run\'s tokens are the result\'s modelUsage over all its mo
 test('bench: a Claude Code run that did not load CedarLoom is an error, not a result', async () => {
   const { repo, suite, lines } = machine('unloaded,pass');
   await runSuite(suite, { repo, k: 2, log: () => {} });
-  assert.deepEqual(lines().map((l) => [l.error, l.solved, l.checks]), [['Claude Code ran without CedarLoom: Dependency "cedarloom-skills@cedarloom-skills" is disabled', false, []], [null, true, [0]]]);
+  assert.deepEqual(lines().map((l) => [l.error, l.solved, l.checks]), [['Claude Code ran without CedarLoom: Dependency "cedarloom-skills@cedarloom" is disabled', false, []], [null, true, [0]]]);
 });
 
 test('bench: a run stops at its configuration\'s token cap unsolved, without its checks', async () => {
@@ -488,10 +488,10 @@ test('bench: a task names its repository, and bench run refuses one of another r
 
 test('bench: a version Claude Code loads with an error is refused', async () => {
   const { repo, suite } = machine('pass');
-  process.env['FAKE_UNMET'] = 'Dependency "cedarloom-skills@cedarloom-skills" is disabled';
+  process.env['FAKE_UNMET'] = 'Dependency "cedarloom-skills@cedarloom" is disabled';
   try {
     const { runs, refused } = await runSuite({ ...suite, configurations: [{ ...CLAUDE, version: 'v1' }] }, { repo, k: 1, log: () => {}, source: cedarloom() });
-    assert.match(refused.get('claude/opus/high/full@v1')!, /"cedarloom-skills@cedarloom-skills" is disabled/);
+    assert.match(refused.get('claude/opus/high/full@v1')!, /"cedarloom-skills@cedarloom" is disabled/);
     assert.deepEqual(runs, []);
   } finally { delete process.env['FAKE_UNMET']; }
 });

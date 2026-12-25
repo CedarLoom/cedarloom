@@ -23,12 +23,11 @@ It is one free plugin. You install it inside Claude Code; there is no separate a
 2. Start Claude Code in any project (`claude`) and type these lines at its prompt, one at a time:
 
    ```text
-   /plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.10.0
    /plugin marketplace add CedarLoom/cedarloom#stable
    /plugin install cedarloom@cedarloom
    ```
 
-   The first two lines add CedarLoom's plugin marketplaces (`@cedarloom/skills` and `cedarloom`); the third installs `cedarloom` and its `cedarloom-skills` dependency. When the install asks for a scope, "user" turns the plugin on in every project on this computer.
+   The first line adds CedarLoom's plugin marketplace; the second installs `cedarloom` and with it `cedarloom-skills`, the skills its flows use. When the install asks for a scope, "user" turns the plugin on in every project on this computer.
 3. Run `/reload-plugins`, or start a new session. Type `/cedarloom:` or `/cedarloom-skills:` to see the new commands.
 4. Type `/workflow` with a change, for example `/workflow Fix the broken link in the README`. The guide [Your first change with CedarLoom](https://cedarloom.github.io/cedarloom/guides/your-first-change) takes you through one.
 5. Optional, once per repository: run `cedarloom setup` in its folder ([command](docs/cli/setup.md)). It shows one plan for this computer and the repository: the CedarLoom settings your user config lacks, with the suggested model roles for the agents it finds, the repository for the watcher and its labels. It changes nothing until you approve, then warns about unsafe settings. `/setup` runs it as one guided sequence: it finds what is missing on this computer and offers to install it, asks which areas to set up (CedarLoom's settings, sandbox, issue tracker, models, review bots, rules, dev container, `AGENTS.md`, releases) and in which scope (user, project or local, as in Claude Code), then asks only the questions your answers open. `/setup <area>` starts with that area, such as `agents-md`, `devcontainer` or `release`.
@@ -98,15 +97,16 @@ If something fails:
 
 ## Install
 
-The [quick start](#quick-start) installs `cedarloom`, the one plugin of the marketplace. The same from a shell:
+The [quick start](#quick-start) installs both plugins of the marketplace: `cedarloom`, and `cedarloom-skills`, which it depends on. The same from a shell:
 
 ```sh
-claude plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.10.0
 claude plugin marketplace add CedarLoom/cedarloom#stable
 claude plugin install cedarloom@cedarloom
 ```
 
-`#stable` is the generated branch that moves to each release, with the packages the plugin bundles ([Releasing](docs/releasing.md#plugin-bundle)).
+`#stable` is the generated branch that moves to each release, with the packages the plugins bundle ([Releasing](docs/releasing.md#plugin-bundle)).
+
+The skills also run without CedarLoom: [Install the skills alone](docs/skills.md#install-the-skills-alone).
 
 CedarLoom supports Claude Code, Codex, Antigravity, OpenCode and Copilot CLI. Other agents, and what a new agent needs: [Supported agents](docs/stack.md#supported-agents).
 
@@ -128,26 +128,25 @@ Codex installs its own build of the plugin from the same marketplace, with limit
 ```sh
 codex plugin marketplace add CedarLoom/cedarloom@stable
 codex plugin add cedarloom@cedarloom
-codex plugin marketplace add CedarLoom/skills@cedarloom-skills--v0.10.0
-codex plugin add cedarloom-skills@cedarloom-skills
+codex plugin add cedarloom-skills@cedarloom
 ```
 
 In Codex you type `$cedarloom:<name>` for `cedarloom` skills (such as `$cedarloom:setup`) and `$cedarloom-skills:<name>` for `@cedarloom/skills` skills (such as `$cedarloom-skills:refine`); Codex 0.174 requires the prefix for plugin skills (not `/cedarloom-skills:` or bare `/<name>`).
 
 ### Antigravity
 
-Google Antigravity (`agy`) installs its plugin folder from the `stable` branch, and the same command again updates the installed copy:
+Google Antigravity (`agy`) installs each plugin's folder from the `stable` branch, and the same command again updates the installed copy:
 
 ```sh
 agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/antigravity
-agy plugin install https://github.com/CedarLoom/skills/tree/cedarloom-skills--v0.10.0
+agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/cedarloom-skills
 ```
 
 You type bare `/<name>`, such as `/setup` or `/spec` (Antigravity lists bare `/<name>` without `/cedarloom-skills:` or `/cedarloom:`). Settings come from `cedarloom.json` (`features`, `mode`) as on the other agents. Away mode refuses the question tool but not plan mode ([Agents](docs/plugins/index.md#agents)).
 
 ### OpenCode
 
-OpenCode 2 loads its plugin folder of a clone of this repository's `stable` branch: the skills, the working rules, the guard and the away switch. Clone the `stable` branch, install the review agents into OpenCode's agents folder, and add the clone's `plugins/opencode` folder to `plugins` in `~/.config/opencode/opencode.json`:
+OpenCode 2 loads its plugin folder of a clone of this repository's `stable` branch: the skills of both plugins, the working rules, the guard and the away switch. Clone the `stable` branch, install the review agents into OpenCode's agents folder, and add the clone's `plugins/opencode` folder to `plugins` in `~/.config/opencode/opencode.json`:
 
 ```sh
 git clone --branch stable https://github.com/CedarLoom/cedarloom.git <folder>/cedarloom
@@ -168,8 +167,7 @@ Copilot CLI 1.0.119 ([changelog](https://github.com/github/copilot-cli/blob/main
 cd ~
 copilot plugin marketplace add CedarLoom/cedarloom#stable
 copilot plugin install cedarloom@cedarloom
-copilot plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.10.0
-copilot plugin install cedarloom-skills@cedarloom-skills
+copilot plugin install cedarloom-skills@cedarloom
 ```
 
 You type `/<name>`, such as `/setup`; where Copilot has a command of that name, such as `/research`, `/cedarloom-skills/<name>`. Away mode refuses the question tool but not plan mode ([Agents](docs/plugins/index.md#agents)).

@@ -1,4 +1,4 @@
-// Runs a script of an installed @cedarloom/skills skill with the arguments after it; its output and exit status are the script's.
+// Runs a script of a skill of the cedarloom-skills plugin with the arguments after it; its output and exit status are the script's.
 // Usage: node skill-run.mts <skill> <script> [<argument>...]
 import { spawnSync } from 'node:child_process';
 import { skillScript } from './skills.mts';

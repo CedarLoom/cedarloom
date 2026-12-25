@@ -2,11 +2,11 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { gitProgram } from '@cedarloom/shared/git';
-import { stagedSkills } from '../../shared/test/bundled.mts';
+import { SKILLS } from '../../shared/test/bundled.mts';
 import { gitAt } from '../../shared/test/git-repo.mts';
 import { AGENT_LINE, clone, flowWorktree, gh, jobs, n as clones, openFlowRuns, poll, root, status, watched } from './flow-runner-env.mts';
 
-process.env['CEDARLOOM_SKILLS_DIR'] = stagedSkills();
+process.env['CEDARLOOM_SKILLS_DIR'] = SKILLS;
 type Ticket = { title: string; body: string; labels: string[]; comments: { author: string; body: string; at: string }[]; events: { event: string; label: string; at: string }[]; refuse?: string | undefined; loses?: string; editor?: string; renamer?: string };
 const file = join(root, 'ticket.json'), answers = join(root, 'triage-answers.json'), asked = join(root, 'triage-prompts.json');
 export const ticket = (): Ticket => JSON.parse(readFileSync(file, 'utf8'));

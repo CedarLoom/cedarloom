@@ -8,7 +8,7 @@ metadata:
 
 # Scout
 
-Run in a clone of the repository or one of its worktrees. `scout` below is `node <skill folder>/scripts/scout.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). Under `node_modules` Node runs no `.mts`: run the `.mjs` beside each script. Its folder `.cedarloom/scout/` sits in the clone's main worktree, shared by every worktree. It refuses a bare clone and a folder that is a link, holds a link or tracked files, or that git keeps; it adds the folder's line to `info/exclude`, then prints the folder, the validated `sources.md` and `missing` as JSON. Run it first; on a nonzero exit, report its message and stop.
+Run in a clone of the repository or one of its worktrees. `scout` below is `node <skill folder>/scripts/scout.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). Its folder `.cedarloom/scout/` sits in the clone's main worktree, shared by every worktree. It refuses a bare clone and a folder that is a link, holds a link or tracked files, or that git keeps; it adds the folder's line to `info/exclude`, then prints the folder, the validated `sources.md` and `missing` as JSON. Run it first; on a nonzero exit, report its message and stop.
 
 When the session reports `CedarLoom: active` (or `CEDARLOOM_ACTIVE=1`, a CedarLoom SessionStart line, or `cedarloom` on `PATH`), also read [references/cedarloom.md](references/cedarloom.md).
 

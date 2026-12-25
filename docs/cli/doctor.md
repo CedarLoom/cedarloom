@@ -5,7 +5,7 @@
 Checks the plugin's install, its setup on this machine and each agent's hooks, then adds advice.
 
 - It checks:
-  - the plugin's install in the plugin agent (`pluginAgent`), which its line names, and its version; a missing install of a host the user config's `agents` name, with its CLI on PATH, names `cedarloom update` as the fix; in Claude Code it fails while `claude plugin list --json` names an error that keeps the plugin from loading, such as a cedarloom-skills release outside the plugin's range, and names it;
+  - the plugin's install in the plugin agent (`pluginAgent`), which its line names, and its version; a missing install of a host the user config's `agents` name, with its CLI on PATH, names `cedarloom update` as the fix; in Claude Code it fails while `claude plugin list --json` names an error that keeps the plugin from loading, such as a missing `cedarloom-skills`, and names it;
   - the repository host login of the user config's repository provider, and the login of each issue provider on another host, those of `providers.issueMap` too;
   - the Claude Code version against the plugin's minimum (`claudeCode` in its `release.json`);
   - for each agent whose accounts provider is an extension's ([Accounts providers](../providers/accounts.md#extension-providers)), whether one of its accounts needs a login (its status `relogin_required` or `no_credentials`), which fails; skipped while `host.json` sets `usage.enabled` to `false`;
@@ -42,7 +42,7 @@ Checks the plugin's install, its setup on this machine and each agent's hooks, t
 - Doctor then runs each hook the agent starts at a session's startup and before its shell tool once, those of one event at once and the startup's first, from the agent's hook file, with planted input, a temporary state folder and a temporary `CLAUDE_PLUGIN_DATA`.
 - A hook fails that does not start, exits non-zero, prints output that is no JSON object or writes a `cedarloom: ` warning line to stderr; so does a hook file with no hook.
 - While the feature `guard` is on, the guard must refuse the planted `gh pr merge 1 --squash`; while `rules` is on, the startup must add the working rules.
-- It adds a `note` line where Codex, Antigravity or Copilot CLI has the plugin without the skills plugin, with the command that installs it.
+- It adds a `note` line where Codex, Antigravity or Copilot CLI has the plugin without the skills plugin of its release, with the command that installs it.
 - It adds a `note` line for an extension that [ships with CedarLoom](../cli/ext.md) where a copy installed before is left in the store, where it is off and the `cedarloom.json` of the current folder requests it, and for `cswap` where it is off and the `cswap` program is on `PATH`, each with the command that turns it on or deletes the copy.
 - It adds a `note` line per other extension the `cedarloom.json` of the current folder requests that is missing or not approved, with its [CedarLoom Directory](https://cedarloom.github.io/directory/) score and flags, or `no rating`, and the command that adds or approves it. It reads the Directory's public `index.json` and the record of each such extension the index lists, and keeps neither.
 - Exits 1 when a check fails; advice alone exits 0.

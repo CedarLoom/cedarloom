@@ -189,7 +189,7 @@ function askOne(name: string, vendor: Vendor, model: string | null, prompt: stri
   if (!bin) return Promise.resolve({ vendor: name, model, status: 'missing', seconds: 0, reason: `${vendor.bin} is not on PATH` });
   const started = Date.now();
   return new Promise<Result>((done) => {
-    const child = crossSpawn().spawn(bin, vendor.args(model ? ['--model', model] : [], prompt), {
+    const child = crossSpawn.spawn(bin, vendor.args(model ? ['--model', model] : [], prompt), {
       cwd,
       env: gitEnv(),
       detached: process.platform !== 'win32',
