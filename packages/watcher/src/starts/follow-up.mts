@@ -12,7 +12,7 @@ import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { Cause } from '@cedarloom/shared/task-record';
 import type { Taken } from '../choices.mts';
-import { comment, type Config, DIR, type Job, labelsOf, log, message, type Poll, restarted, type Role, syncCancelled, VERSION, writeJobs } from '../common.mts';
+import { comment, type Config, DIR, type Job, labelsOf, log, message, ownerLift, type Poll, restarted, type Role, syncCancelled, VERSION, writeJobs } from '../common.mts';
 import { chose, defaulted } from '../ends.mts';
 import { conflicted, countLine, moreOf, namedHead } from '../merge/comments.mts';
 import { generatedOnly, mergeConflicts } from '../merge/conflicts.mts';
@@ -63,7 +63,7 @@ export function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<De
   const requested = d.texts.length > 0 || !!d.resume || capped?.requested === true;
   const warn = (line: string) => log(`${repo}#${pr.number}: ${line}`, 'warn');
   const red = d.failed.length ? redCiContext(d.redCi, { repo, pr: pr.number, head: pr.headRefOid, base: pr.baseRefName, failed: d.failed, logs: d.logs }, warn) : null;
-  const job = startWorker(clone, brief({ repo, pr, ...d, sandboxed: poll.cfg.sandbox !== 'none', labels: labelsOf(repo), ...(merge ? { merge } : {}), ...(red?.texts.length ? { context: red.texts } : {}) }), { repo, pr: pr.number, followUp: true, ...(conflicted(d.reasons) ? { conflict: true } : {}), ...(requested ? { requested: true } : {}), causes: capped?.causes ?? d.causes, branch: pr.headRefName, count: countLine(d), head: pr.headRefOid }, undefined, room, poll, capped, base === undefined ? undefined : { base: pr.baseRefName, commit: base });
+  const job = startWorker(clone, brief({ repo, pr, ...d, sandboxed: poll.cfg.sandbox !== 'none', labels: labelsOf(repo), ...(merge ? { merge } : {}), ...(red?.texts.length ? { context: red.texts } : {}) }), { repo, pr: pr.number, followUp: true, ...(conflicted(d.reasons) ? { conflict: true } : {}), ...(requested ? { requested: true } : {}), causes: capped?.causes ?? d.causes, branch: pr.headRefName, ...(d.resume ? { lifts: true as const } : {}), count: countLine(d), head: pr.headRefOid }, undefined, room, poll, capped, base === undefined ? undefined : { base: pr.baseRefName, commit: base });
   if (red) recordRedCi(job.job, kindOf(job), red.outputs, warn);
   // Counted once the worker runs, so a start that failed costs no attempt; a failed post is posted again next poll (cycle).
   try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`, 'warn'); }
@@ -117,8 +117,16 @@ export function startRegenerate(repo: string, clone: string, pr: Pr, f: Extract<
     rmSync(file, { force: true });
   }
 }
+// Takes off the needs-human label of the question whose reply the job got (lifts), then posts its count comment, each again next poll
+// until it succeeds. The label goes only now that jobs.json holds the worker, so a failed start leaves the question open, and before the
+// comment, as a label removed after it would say that the owner looked at the worker's result (watch.mts unanswered).
 export function countJob(job: Job, jobs: Job[]) {
   if (job.count === undefined || job.pr === undefined) return;
+  if (job.lifts) {
+    ownerLift(job.repo, job.pr, 'pull request');
+    delete job.lifts;
+    writeJobs(jobs);
+  }
   counted(job.repo, job.pr, job.count);
   job.counted = job.count;
   delete job.count;
