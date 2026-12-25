@@ -129,6 +129,7 @@ const calm: AttentionReads = {
   usageShows: 'used',
   runs,
   choices: [],
+  kaizen: { waits: null },
   marks: [],
 };
 
@@ -181,6 +182,7 @@ const troubled: AttentionReads = {
   usageShows: 'used',
   runs,
   choices: [],
+  kaizen: { waits: null },
   marks: [],
 };
 
@@ -488,5 +490,23 @@ describe('health entries', () => {
     expect(entry).toEqual({ id: 'health:leftover-containers', event: SINCE });
     expect(entryState(entry, seen('2026-12-20T13:00:00.000Z'))).toBe('seen');
     expect(entryState(entry, seen('2026-12-20T11:00:00.000Z'))).toBe('new');
+  });
+});
+
+const waitingAt = (waits: { score: number; causes: number } | null, now: number) =>
+  attentionItems({ ...calm, kaizen: { waits } }, now).filter(({ code }) => code === 'attention.kaizen-waits');
+
+describe('what waits for Kaizen', () => {
+  it('kaizen auto: is an entry only while Kaizen does nothing by itself and something waits, and one marked is new again next Monday', () => {
+    expect(waitingAt(null, NOW)).toEqual([]);
+    expect(waitingAt({ score: 0, causes: 0 }, NOW)).toEqual([]);
+    const stateAt = (now: string): string => {
+      const [item] = waitingAt({ score: 2, causes: 0 }, Date.parse(now));
+      const entry = item === undefined ? null : itemEntry(item, calm);
+      const marks = [{ id: 'kaizen-waits', state: 'resolved' as const, at: '2026-12-15T08:00:00.000Z' }];
+      return entry === null ? 'none' : entryState(entry, marks);
+    };
+    expect(stateAt('2026-12-20T23:59:00.000Z')).toBe('resolved');
+    expect(stateAt('2026-12-21T00:00:00.000Z')).toBe('new');
   });
 });
