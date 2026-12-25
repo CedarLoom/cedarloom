@@ -657,7 +657,7 @@
               "enum": [true],
               "default": true,
               "description": "true keeps the away hook: the away command, and the question tool and plan mode refused while away or where nobody answers, as far as the agent lets a hook refuse them (none on Codex).",
-              "title": "Skill for working away"
+              "title": "Away mode"
             },
             "scores": {
               "type": "boolean",
@@ -838,7 +838,7 @@
                   "title": "More paths to hold"
                 }
               },
-              "title": "Providers that decide trust"
+              "title": "Files that decide who is trusted"
             },
             "supplyChainPaths": {
               "type": "object",
@@ -5678,7 +5678,7 @@
                   "x-effect": ["security"]
                 },
                 "away": {
-                  "title": "Skill for working away",
+                  "title": "Away mode",
                   "type": "boolean",
                   "default": true,
                   "description": "The away feature.",
@@ -5723,7 +5723,7 @@
                   "x-scopes": ["user"]
                 },
                 "ponytail": {
-                  "title": "Write less code",
+                  "title": "Ponytail (less code)",
                   "type": "boolean",
                   "default": false,
                   "description": "The ponytail feature.",
@@ -5984,7 +5984,7 @@
                   "description": "The built-in owner-only list of the trustPaths kind (9 paths, 1 names): the row actions.trustPaths decides it."
                 },
                 "providerPaths": {
-                  "title": "Providers that decide trust",
+                  "title": "Files that decide who is trusted",
                   "type": "object",
                   "additionalProperties": false,
                   "patternProperties": {
@@ -6476,7 +6476,7 @@
                   "default": "cl:ready-for-agent"
                 },
                 "session": {
-                  "title": "A worker holds it",
+                  "title": "A worker is on it",
                   "type": "string",
                   "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
                   "description": "The name of the session label.",
@@ -9336,7 +9336,7 @@
                   "x-effect": ["security"]
                 },
                 "away": {
-                  "title": "Skill for working away",
+                  "title": "Away mode",
                   "type": "boolean",
                   "default": true,
                   "description": "The away feature.",
@@ -9381,7 +9381,7 @@
                   "x-scopes": ["user"]
                 },
                 "ponytail": {
-                  "title": "Write less code",
+                  "title": "Ponytail (less code)",
                   "type": "boolean",
                   "default": false,
                   "description": "The ponytail feature.",
@@ -9642,7 +9642,7 @@
                   "description": "The built-in owner-only list of the trustPaths kind (9 paths, 1 names): the row actions.trustPaths decides it."
                 },
                 "providerPaths": {
-                  "title": "Providers that decide trust",
+                  "title": "Files that decide who is trusted",
                   "type": "object",
                   "additionalProperties": false,
                   "patternProperties": {
@@ -10134,7 +10134,7 @@
                   "default": "cl:ready-for-agent"
                 },
                 "session": {
-                  "title": "A worker holds it",
+                  "title": "A worker is on it",
                   "type": "string",
                   "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
                   "description": "The name of the session label.",
@@ -14304,7 +14304,7 @@
           "x-effect": ["security"]
         },
         "away": {
-          "title": "Skill for working away",
+          "title": "Away mode",
           "type": "boolean",
           "default": true,
           "description": "The away feature.",
@@ -14349,7 +14349,7 @@
           "x-scopes": ["user"]
         },
         "ponytail": {
-          "title": "Write less code",
+          "title": "Ponytail (less code)",
           "type": "boolean",
           "default": false,
           "description": "The ponytail feature.",
@@ -14647,7 +14647,7 @@
           "description": "The built-in owner-only list of the trustPaths kind (9 paths, 1 names): the row actions.trustPaths decides it."
         },
         "providerPaths": {
-          "title": "Providers that decide trust",
+          "title": "Files that decide who is trusted",
           "type": "object",
           "additionalProperties": false,
           "patternProperties": {
@@ -15183,7 +15183,7 @@
           "default": "cl:ready-for-agent"
         },
         "session": {
-          "title": "A worker holds it",
+          "title": "A worker is on it",
           "type": "string",
           "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
           "description": "The name of the session label.",
@@ -22407,7 +22407,7 @@
           "description": "The hours within which Home marks a task that gave up red."
         },
         "usageNearPoints": {
-          "title": "Account warning margin",
+          "title": "Warn this close to a limit",
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991,

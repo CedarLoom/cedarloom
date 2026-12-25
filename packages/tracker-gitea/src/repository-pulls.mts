@@ -5,7 +5,7 @@ import { after } from '@cedarloom/contracts/trigger-events';
 import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import type { ListedPullRequest, OpenPullRequest, PullRequest, PullRequestRef, RepositoryProvider, Thread } from '@cedarloom/contracts/tracker';
 import { PER_POLL, type PullEventItem, type RunItem, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
-import { editorsOf, type GiteaApi, type GtBranch, type GtCommit, type GtForgejoRun, type GtPr, type GtPrFile, type GtReviewComment, type GtTimeline, type GtUser, isBotLogin, positiveId, repoPath, safePath } from './api.mts';
+import { DRAFT_TITLE, editorsOf, type GiteaApi, type GtBranch, type GtCommit, type GtForgejoRun, type GtPr, type GtPrFile, type GtReviewComment, type GtTimeline, type GtUser, isBotLogin, positiveId, repoPath, safePath } from './api.mts';
 import { linksOf, originFromCwd } from './links.mts';
 import { rawRunsOf, runBranch, runConclusionOf } from './repository-reads.mts';
 import { checksOf, reviewDecisionOf, reviewStateOf } from './repository-rules.mts';
@@ -62,8 +62,7 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
 
   // The pull requests updated since the cursor, newest first, at most PER_POLL.
   const updatedPulls = (repo: string, since: string) => all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=all&sort=recentupdate`, 50).filter((pr) => after(pr.updated_at, since)).slice(0, PER_POLL);
-  // A title that marks a pull request a draft: Gitea's default work-in-progress prefixes, WIP: and [WIP].
-  const drafted = (title: string | undefined) => /^\s*(?:\[wip\]|wip:)/i.test(title ?? '');
+  const drafted = (title: string | undefined) => DRAFT_TITLE.test(title ?? '');
 
   // Whether a pull request, no draft, that the list gives as not mergeable conflicts: the list's mergeable is false while the host tests
   // the merge too. Gitea's single pull request names the conflict (mergeable_state dirty); where the host does not, one whose head and
@@ -248,6 +247,8 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
     pullRequestLabelEvents: (repo, n) => all<{ type: string; body: string; label?: { name: string } | null; created_at: string; user?: { login?: string } | null }>(`/repos/${repoPath(repo)}/issues/${positiveId(n, 'pull request number')}/timeline`)
       .flatMap((e) => (e.type === 'label' && e.label?.name ? [{ event: e.body === '1' ? 'labeled' as const : 'unlabeled' as const, label: e.label.name, at: e.created_at, by: e.user?.login ?? null }] : []))
       .sort((a, b) => a.at.localeCompare(b.at)),
+    pullRequestDraftedAt: (repo, n) => all<GtTimeline>(`/repos/${repoPath(repo)}/issues/${positiveId(n, 'pull request number')}/timeline`)
+      .filter((e) => e.type === 'change_title' && !drafted(e.old_title) && drafted(e.new_title)).map((e) => e.created_at ?? '').sort().at(-1) ?? null,
     reviewComments: (repo, n) => {
       const num = positiveId(n, 'pull request number');
       const rp = repoPath(repo);

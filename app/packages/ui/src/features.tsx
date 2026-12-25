@@ -6,10 +6,12 @@ import {
   partRefusal,
   type Refusal,
   scopeRefusal,
+  settingFields,
+  type SettingsRead,
 } from '@cedarloom/core';
-import { Box, Code, Group, Paper, Stack, Switch, Text } from '@mantine/core';
+import { Box, Code, Paper, Stack, Switch, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, use, useEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, use, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { BackLink } from './back-link.tsx';
 import { StatusBadge } from './badge.tsx';
@@ -24,6 +26,7 @@ import { Overridden } from './overridden.tsx';
 import { useRequest } from './request.ts';
 import { Section } from './section.tsx';
 import { type Back, matches } from './setting-rows.ts';
+import { namedBy, SettingName } from './setting-name.tsx';
 import { SettingSearch } from './setting-search.tsx';
 import { Ask, saveSetting, useSettingChange } from './settings-form.tsx';
 import { SavedLine, useLastChange } from './undo.tsx';
@@ -77,21 +80,23 @@ const SecurityConfirm = ({
   </ConfirmBox>
 );
 
-// Left column of a feature row: name, optional model/effect badges, config source only when set, description and scope note.
+// The title of each setting by its key, which names a feature and its parts.
+type Titles = ReadonlyMap<string, string | undefined>;
+const TitlesContext = createContext<Titles>(new Map());
+
+// Left column of a feature row: title and key, optional model/effect badges, config source only when set, description and scope note.
 type InfoProps = {
   id: string;
   reasonId: string;
-  name: string;
+  title: string | undefined;
+  settingKey: string | null;
   row: Pick<FeatureRow, 'model' | 'effects' | 'source'>;
   description: string;
   refusal: Refusal | null;
 };
-const RowInfo = ({ id, reasonId, name, row, description, refusal }: InfoProps): ReactNode => (
+const RowInfo = ({ id, reasonId, title, settingKey, row, description, refusal }: InfoProps): ReactNode => (
   <div className="feature-row-info">
-    <Group gap="xs" wrap="wrap" align="center">
-      <Code fw={600} fz="sm" id={id}>
-        {name}
-      </Code>
+    <SettingName id={id} title={title} settingKey={settingKey}>
       {row.model && (
         <StatusBadge kind="feature" status="model">
           {text('ui.settings.model')}
@@ -107,7 +112,7 @@ const RowInfo = ({ id, reasonId, name, row, description, refusal }: InfoProps): 
           {text('ui.settings.source', { layer: row.source })}
         </Text>
       )}
-    </Group>
+    </SettingName>
     <Text size="sm" c="dimmed" mt={2}>
       {description}
     </Text>
@@ -338,15 +343,17 @@ type PartProps = {
 };
 const PartItem = ({ client, feature, part, states, scope, heldOf }: PartProps): ReactNode => {
   const { changed, switching, back, toggle } = usePartSwitch({ client, feature, part, scope, heldOf });
+  const titles = use(TitlesContext);
   const refusal = partRefusal(states, { feature, part: part.key, scope, on: !part.on });
   const id = `setting-${part.key.replaceAll('.', '-')}`;
   return (
-    <div className="feature-part" role="group" aria-labelledby={id}>
+    <div className="feature-part" role="group" aria-labelledby={namedBy(id)}>
       <div className="feature-row-main">
         <RowInfo
           id={id}
           reasonId={`${id}-reason`}
-          name={part.key}
+          title={titles.get(part.key)}
+          settingKey={part.key}
           row={{ model: part.model, effects: [], source: part.source }}
           description={text('ui.settings.part-description', { part: part.key.replace(/[^A-Za-z0-9]/g, '_') })}
           refusal={refusal}
@@ -355,7 +362,7 @@ const PartItem = ({ client, feature, part, states, scope, heldOf }: PartProps): 
           <Switch
             checked={part.on}
             disabled={switching.sending || back.saving.sending || refusal !== null}
-            aria-labelledby={id}
+            aria-labelledby={namedBy(id)}
             aria-describedby={refusal === null ? undefined : `${id}-reason`}
             onChange={toggle}
           />
@@ -431,12 +438,14 @@ const RowMain = ({
   busy?: boolean;
 } & Partial<Pick<ReturnType<typeof useRowToggle>, 'switchRef' | 'toggle'>>): ReactNode => {
   const reasonId = `${id}-reason`;
+  const titles = use(TitlesContext);
   return (
     <div className="feature-row-main">
       <RowInfo
         id={id}
         reasonId={reasonId}
-        name={row.feature}
+        title={titles.get(`features.${row.feature}`) ?? titles.get(row.key ?? '') ?? row.feature}
+        settingKey={row.key}
         row={row}
         description={text('ui.settings.description', { feature: row.feature })}
         refusal={refusal}
@@ -447,7 +456,7 @@ const RowMain = ({
             ref={switchRef}
             checked={row.on}
             disabled={busy || refusal !== null}
-            aria-labelledby={id}
+            aria-labelledby={namedBy(id)}
             aria-describedby={refusal === null ? undefined : reasonId}
             onChange={toggle}
           />
@@ -526,17 +535,40 @@ const FeatureItem = ({ row, ...rest }: ItemProps): ReactNode => {
   const id = `setting-${row.feature}`;
   const { key } = row;
   return (
-    <div className="feature-row" role="group" aria-labelledby={id}>
+    <div className="feature-row" role="group" aria-labelledby={namedBy(id)}>
       {key === null ? <RowMain id={id} row={row} /> : <SwitchedFeature row={{ ...row, key }} {...rest} />}
       <Parts {...rest} row={row} />
     </div>
   );
 };
 
+// Settings lists no switch under `features`, so those titles come from the schema.
+const titlesOf = (read: SettingsRead | null): Titles => {
+  if (read === null) return new Map();
+  return new Map([
+    ...settingFields(read, 'user').map(({ path, node }) => [path.join('.'), node.title] as const),
+    ...Object.entries(read.schema.properties?.['features']?.properties ?? {}).map(
+      ([name, { title }]) => [`features.${name}`, title] as const,
+    ),
+  ]);
+};
+
+// Whether a feature's name, or the key or title of its switch or of a part, holds the search.
+const holds = (query: string, { feature, key, parts }: FeatureRow, titles: Titles): boolean =>
+  matches(
+    query,
+    feature,
+    key ?? '',
+    titles.get(`features.${feature}`),
+    titles.get(key ?? ''),
+    ...parts.flatMap((part) => [part.key, titles.get(part.key)]),
+  );
+
 /** The features by area with a switch each, which writes to `scope`; `backOf` gives what applies without the switch of one that `scope` sets, else null, and `heldOf` what `scope` holds of a switch, null for nothing, undefined where the page cannot tell, which leaves out Undo. */
 export const FeatureGroups = ({
   client,
   states,
+  read,
   scope,
   backOf,
   heldOf,
@@ -544,22 +576,20 @@ export const FeatureGroups = ({
 }: {
   client: Api;
   states: FeatureStates;
+  /** The settings read, whose schema titles the features; without it each is headed by its name or key. */
+  read: SettingsRead | null;
   scope: ConfigScope;
   backOf: (row: FeatureRow) => Back | null;
   heldOf: HeldOf;
-  /** Only the features whose name, key or part holds it show. */
+  /** Only the features whose name, title, key or part holds it show. */
   query?: string;
 }): ReactNode => {
+  const titles = titlesOf(read);
   const groups = featureGroups(states.features)
-    .map(({ area, rows }) => ({
-      area,
-      rows: rows.filter(({ feature, key, parts }) =>
-        matches(query, feature, key ?? '', ...parts.map((part) => part.key)),
-      ),
-    }))
+    .map(({ area, rows }) => ({ area, rows: rows.filter((row) => holds(query, row, titles)) }))
     .filter(({ rows }) => rows.length > 0);
   if (groups.length === 0) return <Text c="dimmed">{text('ui.settings.no-matches')}</Text>;
-  return groups.map(({ area, rows }) => (
+  const sections = groups.map(({ area, rows }) => (
     <Section key={area} title={text('ui.settings.area', { area })}>
       <Paper withBorder radius="md" p={0}>
         {rows.map((row) => (
@@ -576,6 +606,7 @@ export const FeatureGroups = ({
       </Paper>
     </Section>
   ));
+  return <TitlesContext value={titles}>{sections}</TitlesContext>;
 };
 
 // What the user config holds of a switch, which the page cannot tell where another config decides it.
@@ -592,10 +623,12 @@ const heldByUser: HeldOf = ({ on, source }) => {
 export const Features = ({
   client,
   states,
+  read,
   field,
 }: {
   client: Api;
   states: FeatureStates;
+  read: SettingsRead | null;
   field: string | undefined;
 }): ReactNode => {
   const [query, setQuery] = useState(field ?? '');
@@ -606,6 +639,7 @@ export const Features = ({
       <FeatureGroups
         client={client}
         states={states}
+        read={read}
         scope="user"
         backOf={({ feature, source }) =>
           source === 'user' ? { origin: 'default', value: states.features[feature]?.default } : null
