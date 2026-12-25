@@ -51,7 +51,7 @@ const flowDays = (byDay: readonly Measures[], jobs: z.infer<typeof MeasureRows>,
 
 /**
  * The flow of a window for the scope from `cedarloom measures --json --since <window>`, alone, `--by day` and `--rows`, and
- * from `cedarloom tasks --json`: a pull request opened at its push's end, a job counted on the UTC day of its end, task
+ * from `cedarloom tasks --json --local`: a pull request opened at its push's end, a job counted on the UTC day of its end, task
  * hours by cause and the five longest waits where tasks carry `waits`, and the repositories of the jobs.
  */
 export const flow = async (exec: Exec, window: MeasureWindow, scope: RepoScope): Promise<Opened<Flow>> => {
@@ -60,7 +60,7 @@ export const flow = async (exec: Exec, window: MeasureWindow, scope: RepoScope):
     whole(exec, 'cedarloom', [...measures, ...scopeFlags(scope)], Measures),
     whole(exec, 'cedarloom', [...measures, '--by', 'day', ...scopeFlags(scope)], z.array(Measures)),
     whole(exec, 'cedarloom', [...measures, '--rows'], MeasureRows),
-    whole(exec, 'cedarloom', ['tasks', '--json'], TaskRecords),
+    whole(exec, 'cedarloom', ['tasks', '--json', '--local'], TaskRecords),
   ]);
   if (!total.ok) return total;
   if (!byDay.ok) return byDay;
