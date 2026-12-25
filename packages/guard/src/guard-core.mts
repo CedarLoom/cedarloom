@@ -44,8 +44,8 @@ export type Decision = {
   line: string | null;
   origin: () => string | undefined;
 };
-// The hosts' tools that run a command, as their hook input names them: a file such a call names does not stand for its command.
-const SHELL_TOOLS = new Set(['Bash', 'Monitor', 'PowerShell', 'run_command', 'shell']);
+// The hosts' tools that run a command, each host's own in packages/hosts: a file such a call names does not stand for its command.
+const SHELL_TOOLS = new Set<unknown>(['Bash', 'Monitor', 'PowerShell', ...Object.values(HOSTS).flatMap(({ hooks }) => hooks.tools['hooks/guard/guard.mts Bash|Monitor|PowerShell'])]);
 const failed = (error: unknown): Refused => (error === OVER ? refuse('shell-budget') : { rule: 'guard-error', text: `CedarLoom guard could not check this command (${(error as Error).message}), so it is refused.` });
 
 /** Judges a tool call, the hook's input, and writes nothing: runGuard logs what it finds, guard test shows it. */
