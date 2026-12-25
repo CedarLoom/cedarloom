@@ -146,6 +146,27 @@ test('issue cli: a guard rule the config switches off or lets pass does not hold
   }
 });
 
+test('issue cli: with the guard off in the user config, beside a lock the checks hold unless the locked settings switch it off too', () => {
+  const home = mkdtempSync(join(tmpdir(), 'issue-cli-lock-')), lock = join(home, 'guard.json');
+  mkdirSync(join(home, 'cedarloom'));
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), '{"features":{"guard":false}}');
+  const env = { ...process.env, XDG_CONFIG_HOME: home, XDG_STATE_HOME: home };
+  const issue = { state: 'OPEN', stateReason: null, title: 'T', body: 'Body', labels: [], milestone: null, createdAt: '', updatedAt: '' };
+  const edit = (more) => runIssue(['edit', 'o/r#5', '--body', '/merge'], { provider: () => ({ name: 'gitlab', session: 'cl:session', issues: { view: () => issue, edit: () => {} } }), env, cwd: home, print: () => {}, ...more });
+  try {
+    assert.equal(edit({}), 0);
+    for (const settings of [null, '{}', '{"features":{"guard":true}}', '{"features":{"guard":false},"other":1}']) {
+      if (settings !== null) writeFileSync(lock, settings);
+      assert.throws(() => edit({ lock }), /refused by guard/, String(settings));
+    }
+    writeFileSync(lock, '{"features":{"guard":false}}');
+    assert.equal(edit({ lock }), 0);
+  } finally {
+    holding(() => true);
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('issue cli: the ready label passes where actions.ready answers other than ask at the issue\'s class', () => {
   const issues = { 5: ['cl:risk:medium'], 6: ['cl:risk:critical'] };
   const provider = () => ({ name: 'github', issues: { view: (repo, n) => ({ state: 'OPEN', stateReason: null, title: 'T', body: '**Done when:**\n- A. Check: `a`\n\n**Risk:** critical\n', labels: (issues[n] ?? []).map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' }), edit: () => {}, create: () => 'https://github.com/o/r/issues/9', id: () => 'id' } });

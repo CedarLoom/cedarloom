@@ -41,6 +41,8 @@ export function lockedSettings(file: string, folder: string = LOCK_FOLDER): { se
     return first === undefined ? { settings: doc as object, problem: null } : { settings: {}, problem: `${file}: ${first}` };
   } catch (error) { return { settings: {}, problem: (error as Error).message }; }
 }
+/** Whether the guard is on: features.guard of the config (set) switches it off, beside a lock only where the locked settings in file do too. */
+export const guardOn = (set: boolean, file: string | undefined): boolean => set || (file !== undefined && lockedSettings(file).settings.features?.guard !== false);
 /** What this machine's locked settings set of the guard's rules, for a reader whose config is refused. */
 export function lockedRules(): GuardRules {
   const file = lockFile();

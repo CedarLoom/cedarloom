@@ -21,6 +21,7 @@ import { bodyChange, KEEPS_TEXT, logBodyEdit, logRemoval } from '@cedarloom/conf
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { hosted, runner } from '../registry.mts';
 import { ownerLabels, quickCategory } from '@cedarloom/config/guard-calls';
+import { guardOn, lockFile } from '@cedarloom/config/guard-lock';
 import { held, holding, passingFor } from '@cedarloom/config/guard-names';
 import { passedBy, ruleHolds, type RuleId } from '@cedarloom/config/guard-rules';
 import type { IssueProvider } from '@cedarloom/contracts/tracker';
@@ -38,6 +39,8 @@ type RunDeps = {
   env?: NodeJS.ProcessEnv;
   provider?: (repo: string) => LoadedProvider;
   guardPolicy?: GuardPolicy;
+  // The locked settings file of the guard, this machine's by default.
+  lock?: string | undefined;
   print?: (line: string) => void;
   now?: () => Date;
 };
@@ -140,13 +143,13 @@ function defaultProvider(cwd: string, env: NodeJS.ProcessEnv): (repo: string) =>
   };
 }
 
-function readGuardPolicy(cwd: string, env: NodeJS.ProcessEnv): GuardPolicy {
-  const settings = hookSettings(cwd, env);
+function readGuardPolicy(cwd: string, env: NodeJS.ProcessEnv, lock = lockFile()): GuardPolicy {
+  const settings = hookSettings(cwd, env, lock);
   // The guard rules the settings switch off or let pass for the hook do not hold here either. One that asks refuses, as nobody is asked here.
   holding((id) => ['refuse', 'ask'].includes(ruleHolds(settings.rules, id).answer));
   const edited: GuardPolicy['edited'] = (repo, number, change) => logBodyEdit(repo, String(number), change, env);
   if (settings.error) return { guard: true, passes: () => false, owners: null, edited };
-  return { guard: settings.features.guard, passes: settings.passes, ready: settings.ready, owners: settings.owners, removed: (repo, number, command) => logRemoval(repo, String(number), command, env), edited };
+  return { guard: guardOn(settings.features.guard, lock), passes: settings.passes, ready: settings.ready, owners: settings.owners, removed: (repo, number, command) => logRemoval(repo, String(number), command, env), edited };
 }
 
 // Reads a regular file without hanging on a FIFO or special device.
@@ -508,7 +511,7 @@ export function runIssue(argv: string[], deps: RunDeps = {}): number {
   const cwd = deps.cwd ?? process.cwd();
   const env = deps.env ?? process.env;
   const getProvider = deps.provider ?? defaultProvider(cwd, env);
-  const policy = deps.guardPolicy ?? readGuardPolicy(cwd, env);
+  const policy = deps.guardPolicy ?? readGuardPolicy(cwd, env, deps.lock);
   ownerLabels(policy.owners);
   const print = deps.print ?? console.log;
   switch (command) {
