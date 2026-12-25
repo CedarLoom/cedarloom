@@ -45,8 +45,8 @@ const isRemoval = (id: RuleId | null) => id !== null && RULES[id].action === 're
 
 // The refusal for one text of a tool command, or null, and each removal it lets through because allow passes its action (guard-rules.mts action;
 // actions.<action> in every watched repository, packages/config/src/hook-settings.mts hookSettings). consent: whether the owner consented to the command's
-// removal. read: gets the command's calls, for the action log. comment: the call that posts an agent's comment unmarked. until: when the lookups of old texts end; olds: those read. all: the calls of every text of the command, whose risk labels count together.
-async function textRefusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, ready: (words: string[], added: Added) => ReturnType<typeof readyDecision>, read: string[][], comment: (command: string, calls: string[][]) => string[] | undefined, env: NodeJS.ProcessEnv = process.env, cwd = '.', until = Infinity, olds = new Map<string, Old>(), all = (): string[][] => []): Promise<Found> {
+// removal. read: gets the command's calls, for the action log. comment: the calls that post an agent's comment unmarked. until: when the lookups of old texts end; olds: those read. all: the calls of every text of the command, whose risk labels count together.
+async function textRefusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, ready: (words: string[], added: Added) => ReturnType<typeof readyDecision>, read: string[][], comment: (command: string, calls: string[][]) => string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.', until = Infinity, olds = new Map<string, Old>(), all = (): string[][] => []): Promise<Found> {
   const removals = new Set<string>();
   // The calls that edit an issue's or a pull request's text, each with its edits (heldEdit).
   const edits: { words: string[]; sent: BodyEdit[] }[] = [];
@@ -97,11 +97,11 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
     // A removal it passed, logged: the one the strict reading found, or one a passed release or run stood before.
     if (allowed && (isRemoval(strict) || isRemoval(rejudge(false)))) removals.add(logged(words));
   }
-  const unmarked = held('comment-unmarked') ? comment(command, calls) : undefined;
-  if (unmarked) return stop('comment-unmarked', unmarked);
+  const [unmarked, ...others] = held('comment-unmarked') ? comment(command, calls) : [];
+  if (unmarked) return stop('comment-unmarked', unmarked, undefined, others);
   // A call no judge refused but the shell builds unread, after the judges' refusals, which name more.
-  const unread = held('shell-unread') ? calls.find((_, n) => shellCategory(marked[n]!) !== null) : undefined;
-  if (unread) return stop('shell-unread', unread);
+  const [unread, ...rest] = held('shell-unread') ? calls.filter((_, n) => shellCategory(marked[n]!) !== null) : [];
+  if (unread) return stop('shell-unread', unread, undefined, rest);
   // Last, as it asks GitHub for each item's old text.
   const edited = new Map<string, Edited>();
   const shell = { command, calls, reads, cwd, olds, until };

@@ -46,9 +46,11 @@ void test('guard rules: the user config lets a rule ask or allow, and a layer af
   assert.deepEqual(holds({ ...allow, owners: { o: ask } }), ['ask', 'owner']);
   assert.deepEqual(holds({ ...ask, repos: { 'o/r': refuse } }), ['refuse', 'local']);
   assert.deepEqual(holds({ ...allow, owners: { o: refuse } }, ask), ['refuse', 'owner']);
-  // A rule that is on again does what its action says.
-  assert.deepEqual(holds(entry('github-admin', { enabled: false, action: 'ask' }), refuse), ['off', 'user']);
-  assert.deepEqual(holds(entry('github-admin', { enabled: false, action: 'ask' }), set('github-admin', true)), ['ask', 'user']);
+  // Off is looser than each action, and a rule that is on again does what its action says.
+  const off = entry('github-admin', { enabled: false, action: 'ask' });
+  assert.deepEqual(holds(off, refuse), ['refuse', 'project']);
+  assert.deepEqual(holds({ ...set('github-admin', false), owners: { o: ask } }), ['ask', 'owner']);
+  assert.deepEqual(holds(off, set('github-admin', true)), ['ask', 'user']);
   assert.throws(() => rules({ owners: { o: allow } }), /owners\["o"\]\.guard\.rules\.github-admin\.action: /);
   assert.throws(() => rules({}, allow), /cedarloom\.json: guard\.rules\.github-admin\.action: /);
   assert.throws(() => rules(entry('github-admin', { action: 'warn' })), /guard\.rules\.github-admin\.action: must be one of refuse, ask, allow/);

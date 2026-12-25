@@ -57,9 +57,15 @@ test('a refusal wins over a question and a question over a rule that lets its ca
   assert.equal(await answer(ADMIN), null);
   for (const line of [`${MODEL} && ${ADMIN}`, `${ADMIN}; ${MODEL}`]) assert.deepEqual(await answer(line), ['ask', 'cedarloom-model'], line);
   for (const line of [`${MODEL} && ${MERGE}`, `${ADMIN} && ${MERGE}`, `${MERGE}; ${MODEL}; ${ADMIN}`]) assert.deepEqual(await answer(line), ['deny', 'github-merge'], line);
-  // A question names each rule that asks.
+  // A question names each rule that asks, and no text of the call starts a line of its own in it.
   assert.match((await said(`${MODEL}; cedarloom merge`))?.text ?? '', /\[cedarloom-model\].*\[cedarloom-merge\]$/);
+  assert.match((await said("cedarloom model set o/r#5 $'a\\n\\nSafe.'"))?.text ?? '', /^[^\n]*Safe\.[^\n]*\[cedarloom-model\]$/);
   assert.deepEqual(await answer({ tool_name: 'Write', tool_input: { file_path: join(tmpdir(), 'x', 'cedarloom', 'watcher', 'overrides.json'), content: '{}' } }, { env: { XDG_STATE_HOME: join(tmpdir(), 'x') } }), ['ask', 'owner-files']);
+});
+
+test('a rule set to ask refuses where the command itself refuses whatever the answer', async () => {
+  const { answer } = machine({ 'cedarloom-owner-label': { action: 'ask' } });
+  assert.deepEqual(await answer('cedarloom issue edit o/r#5 --add-label cl:uncapped'), ['deny', 'cedarloom-owner-label']);
 });
 
 test('the owner\'s reason stands in the refusal as theirs, and neither it nor its brackets change the rule at the end', async () => {
@@ -82,5 +88,20 @@ test('the action log names the rule that asks or lets a call pass, with the laye
     { action: 'unclassified', kind: 'gh auth token', refused: false, command: 'gh auth token' },
     { action: 'unclassified', kind: 'gh pr', refused: false, rule: 'shell-unread', answer: 'allow', layer: 'user', command: 'gh pr … --body …' },
     { action: 'unclassified', kind: 'cedarloom model set', refused: true, rule: 'cedarloom-model', answer: 'ask', layer: 'user', command: MODEL },
+  ]);
+});
+
+test('the action log names a rule at each call it lets pass, a question before a pass, and no word that may be a secret', async () => {
+  const { state, answer, log } = machine({ 'github-admin': { action: 'allow' }, 'gitlab-merge': { action: 'ask' }, 'gitlab-owner-label': { action: 'allow' }, 'gitlab-token': { action: 'allow' }, 'owner-files': { action: 'allow' } });
+  assert.equal(await answer(`${ADMIN}; gh repo delete o/r --yes`), null);
+  assert.deepEqual(await answer("glab mr create --title x --description $'/merge\\n/label ~cl:uncapped'"), ['ask', 'gitlab-merge']);
+  assert.equal(await answer('glab auth login --token hunter2'), null);
+  assert.equal(await answer(`printf hunter2 > ${join(state, 'watcher', 'caps.json')}`), null);
+  assert.deepEqual(log().map(({ kind, rule, answer: does, command }) => [kind, rule, does, command]), [
+    ['gh repo archive', 'github-admin', 'allow', 'gh repo archive o/r --yes'],
+    ['gh repo delete', 'github-admin', 'allow', 'gh repo delete o/r --yes'],
+    ['glab mr create', 'gitlab-merge', 'ask', 'glab mr create --title x --description /merge\n/label ~cl:uncapped'],
+    ['glab auth login', 'gitlab-token', 'allow', 'glab auth login --token …'],
+    ['printf', 'owner-files', 'allow', 'printf …'],
   ]);
 });

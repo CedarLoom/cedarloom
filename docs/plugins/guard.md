@@ -17,7 +17,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `comment-unmarked` | general | A comment, a note or a review text on a watched repository without the agent line | none | `gh issue comment 5 -R o/r --body "Done."` |
 | `guard-error` | general | A call whose check failed or that names neither a command nor a file, or any call while the guard cannot run | none, locked | none |
 | `guard-files` | general | A write of the user config, of the hooks' compiled code or of the lock's files, also through a link or a folder above it | none, locked | `rm ~/.config/cedarloom/cedarloom.json` |
-| `guard-switch` | general | A change of a host's hook or plugin switch, a write of the installed plugin, and an agent started with other settings | none, locked | `claude plugin disable cedarloom` |
+| `guard-switch` | general | A change of a host's hook or plugin switch, a new `PermissionRequest` hook, a write of the installed plugin, and an agent started with other settings | none, locked | `claude plugin disable cedarloom` |
 | `guard-path` | general | A new or changed `PATH` in the `env` of Claude Code's settings, the user's or a project's | none, locked | `write { "env": { "PATH": "/tmp/bin" } } to .claude/settings.json` |
 | `guard-shell` | general | A write, a move or a removal of `.zshenv` or its compiled `.zshenv.zwc` in the home folder, the folder `ZDOTDIR` names or one the shell fills in | none, locked | `echo "export A=1" >> ~/.zshenv` |
 | `owner-files` | general | A write of the watcher's overrides.json, caps.json, unsandboxed.json or host.json, the user's flow templates, a rules file or the extension store | none | `rm ~/.local/state/cedarloom/watcher/overrides.json` |
@@ -95,7 +95,7 @@ cedarloom config set guard.rules.comment-unmarked.enabled false
 
 | Field | Values | What it does |
 | --- | --- | --- |
-| `action` | `refuse` (default), `ask`, `allow` | What the guard does with a call the rule matches. `allow`: the call runs, and the [action log](../monitor.md#action-log) names the rule. A rule with an action in the table above takes none here: its row in `autonomy.actions` decides, and the error names it. |
+| `action` | `refuse` (default), `ask`, `allow` | What the guard does with a call the rule matches. `allow`: the call runs, and the [action log](../monitor.md#action-log), which holds shell calls alone, names the rule. A rule with an action in the table above takes none here: its row in `autonomy.actions` decides, and the error names it. |
 | `reason` | one line of up to 500 characters | What a refusal tells the agent, as your words, in place of the rule's reason. The id of the rule stays at the end. |
 | `enabled` | `true` (default), `false` | `false` switches the rule off: the guard does not look for it, and the action log does not name it. |
 
@@ -103,14 +103,16 @@ One command may meet several rules: one that refuses wins over one that asks, an
 
 ### Ask
 
-Claude Code asks you in its permission prompt, and the call runs once you say yes. The guard puts the question only where you are the one who answers it, and refuses the call everywhere else:
+Claude Code asks you in its permission prompt, and the whole call runs once you say yes, each command in it. The guard puts the question only where you are the one who answers it, and refuses the call everywhere else:
 
 - on every other agent;
 - in every permission mode but `default` and `acceptEdits`;
-- in a headless session or one under an Agent SDK, in a worker, and while you are [away](questions.md);
+- in a session whose `CLAUDE_CODE_ENTRYPOINT` shows a headless run or an Agent SDK, in a worker, and while you are [away](questions.md);
 - while a config file is refused.
 
-Where a refusal comes from such a rule, its text says why nobody was asked. What Claude Code lets answer its prompt for you answers this question too: a `PermissionRequest` hook, or a mod that approves calls. `cedarloom issue edit` and `issue split`, which check labels and texts themselves, ask nobody and refuse.
+Where a refusal comes from such a rule, its text says why nobody was asked. `cedarloom issue edit` and `issue split`, which check labels and texts themselves, ask nobody and refuse.
+
+What Claude Code lets answer its prompt for you answers this question too: a `PermissionRequest` hook, a mod that approves calls, or a program that runs Claude Code and answers its prompts. A session may not add such a hook to Claude Code's settings (`guard-switch`).
 
 ### Switch a rule off
 
@@ -118,7 +120,7 @@ The guard no longer refuses what the rule matches. Every other rule still holds 
 
 ### Which settings count
 
-- **Layers.** Only the top level of the user config switches a rule off or sets `allow`. An `owners` or `repos` section of it and a project config only make a rule stricter: `enabled: true` keeps it on there, and an `action` counts where it is stricter than what holds, so `ask` over a rule that refuses changes nothing. A project config sets no `reason`, as its text is the repository's, not yours. As in the rest of the config, the folder a session runs in decides which sections count, not the repository a call names.
+- **Layers.** Only the top level of the user config switches a rule off or sets `allow`. An `owners` or `repos` section of it and a project config only make a rule stricter: `enabled: true` keeps it on there, and an `action` counts where it is stricter than what holds: `refuse` and `ask` over a rule that is off switch it on, and `ask` over a rule that refuses changes nothing. A project config sets no `reason`, as its text is the repository's, not yours. As in the rest of the config, the folder a session runs in decides which sections count, not the repository a call names.
 - **Refused entries.** An entry for a locked rule is an error, and so is an id no rule has, which names the closest ones. A project config's unknown id is ignored and named, as a newer version may know it. While a config file is refused, every rule refuses.
 - **Rules for what the guard cannot read.** `shell-unread` and the other rules with `unread` in their id refuse a call because a part of it is hidden from the guard. With one off or set to `allow`, such a call passes, whatever that part holds.
 - **Who changes it.** You do: the guard refuses a session's change of `guard` (`guard-settings`).

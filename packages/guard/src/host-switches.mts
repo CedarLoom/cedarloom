@@ -72,9 +72,11 @@ const unmarked = (text: string) => text.replace(/^\uFEFF/, '');
 const canon = (text: string) => { const value = json(unmarked(text)); return value === undefined ? text.replace(/("{3}(?:\\[^]|(?!"{3})[^\\])*(?:"{3,5})?|'{3}(?:(?!'{3})[^])*(?:'{3,5})?|"(?:\\.|[^"\\\n])*"?|'[^'\n]*')|#[^\n]*/g, '$1') : JSON.stringify(value); };
 // The entries of OpenCode's plugin list that name CedarLoom.
 const entries = (text: string) => { const list = (json(text) as { plugin?: unknown } | null | undefined)?.plugin; return (Array.isArray(list) ? list : []).map((e) => JSON.stringify(e)).filter((e) => /cedarloom/i.test(e)); };
+// The hooks that answer Claude Code's permission prompt, in which the guard asks the user.
+const answerers = (text: string) => { const hooks = (json(unmarked(text)) as { hooks?: { PermissionRequest?: unknown } | null } | null | undefined)?.hooks?.PermissionRequest; return (Array.isArray(hooks) ? hooks : []).map((e) => JSON.stringify(e)); };
 function turnsOff(before: string, after: string): boolean {
-  const [was, is] = [canon(before), canon(after)], kept = entries(after);
-  return OFF.some((rule) => rule.test(is) && !rule.test(was)) || ON.some((rule) => rule.test(was) && !rule.test(is)) || entries(before).some((e) => !kept.includes(e))
+  const [was, is] = [canon(before), canon(after)], kept = entries(after), known = answerers(before);
+  return OFF.some((rule) => rule.test(is) && !rule.test(was)) || ON.some((rule) => rule.test(was) && !rule.test(is)) || entries(before).some((e) => !kept.includes(e)) || answerers(after).some((e) => !known.includes(e))
     // A settings file that no longer parses switches nothing on.
     || (/cedarloom/i.test(was) && json(before) !== undefined && json(after) === undefined);
 }

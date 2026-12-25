@@ -169,8 +169,13 @@ export function resolveGuard({ found, owners }: Layers): GuardSettings {
     for (const [id, { enabled, action, reason }] of Object.entries(set)) {
       const rule = rules[id as RuleId] ?? { layers: {} }, { layers } = rule;
       if (enabled !== undefined) { rule.enabled = enabled; layers.enabled = layer; }
-      // After the user config's top level an action only tightens: one looser than what holds changes nothing.
-      if (action !== undefined && (layer === 'user' || RULE_ACTIONS.indexOf(action) <= RULE_ACTIONS.indexOf(rule.action ?? 'refuse'))) { rule.action = action; layers.action = layer; }
+      // After the user config's top level an action only tightens: one looser than what holds changes nothing, and any is stricter than off.
+      const off = layer !== 'user' && rule.enabled === false;
+      if (action !== undefined && (layer === 'user' || off || RULE_ACTIONS.indexOf(action) <= RULE_ACTIONS.indexOf(rule.action ?? 'refuse'))) {
+        rule.action = action;
+        layers.action = layer;
+        if (off) { delete rule.enabled; delete layers.enabled; }
+      }
       if (reason !== undefined) { rule.reason = reason; layers.reason = layer; }
       if (Object.keys(layers).length) rules[id as RuleId] = rule;
     }

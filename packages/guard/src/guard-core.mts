@@ -18,9 +18,11 @@ import { logBodyEdit, logRemoval } from '@cedarloom/config/removal-log';
 import { ownerLabels } from '@cedarloom/config/guard-calls';
 import { DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/registry';
 import { holding, OVER, watchedBy } from '@cedarloom/config/guard-names';
+import { escaped } from '@cedarloom/shared/child';
 import { logActions } from './action-log.mts';
 import { unasked } from './attended.mts';
 import type { Edited, Old } from './body-edit.mts';
+import { freshBudget } from './commands.mts';
 import { unmarked } from './comment.mts';
 import { consented, dispatchAllowed, runGh } from './github.mts';
 import { switchedByFile } from './host-switches.mts';
@@ -54,7 +56,7 @@ const SHELL_TOOLS = new Set<unknown>(['Bash', 'Monitor', 'PowerShell', ...Object
 // Fails closed: a call the guard could not check is refused.
 const failed = (error: unknown): Pick<Decision, 'refused' | 'question' | 'met'> => {
   const refused: Refused = error === OVER ? refuse('shell-budget') : { rule: 'guard-error', text: `CedarLoom guard could not check this command (${(error as Error).message}), so it is refused.` };
-  return { refused, question: null, met: [{ rule: refused.rule, answer: 'refuse', layer: 'default' }] };
+  return { refused, question: null, met: [{ rule: refused.rule, answer: 'refuse', layer: 'default', calls: [] }] };
 };
 // The text of a refusal, with the owner's reason in place of the rule's. stopped: why a rule that asks or lets a call pass refuses this one.
 const refusalText = ({ text, what }: Refused, { answer, reason }: RuleHolds, stopped: string | null) =>
@@ -102,6 +104,7 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
           return call.record ? decided : { ...decided, passes: [] };
         };
         decision.calls = [];
+        freshBudget();
         return refusal(command, allow, (read) => (consent ??= consented(command, read, runGh)), ready, decision.calls, (text, read) => unmarked(text, read, folder, 'warning' in loaded ? () => true : loaded.settings.watches, decision.origin, env), env, folder, until, olds);
       }
       const tool = input?.tool_input;
@@ -113,8 +116,8 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
       const rule = writesOwnerFile(targets, folder, env, keys) ?? switchedByFile(input?.tool_name, tool, folder, env, keys);
       return { refused: rule ? refuse(rule) : null };
     };
-    // Why the call cannot wait for an answer, null where it can.
-    const unanswered = () => (options.asked === undefined ? 'warning' in loaded ? '' : unasked(agent, input?.permission_mode, env, { start: loaded.settings.mode, away: loaded.settings.features.away }) : options.asked ? null : '');
+    // Why the call cannot wait for an answer, null where it can. cedarloom issue checks labels itself, so a yes to the guard would change nothing.
+    const unanswered = (rule: RuleId, [call]: string[][]) => (rule === 'cedarloom-owner-label' && call?.[1] === 'issue' ? 'cedarloom issue sets no such label for a session, whatever the answer' : options.asked === undefined ? 'warning' in loaded ? '' : unasked(agent, input?.permission_mode, env, { start: loaded.settings.mode, away: loaded.settings.features.away }) : options.asked ? null : '');
     // Judged again past each rule that asks or lets the call pass, as one that refuses wins over both, and one that asks over one that lets it pass.
     const past = new Set<RuleId>(), questions: string[] = [];
     for (;;) {
@@ -122,16 +125,16 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
       Object.assign(decision, await judge());
       const { refused } = decision;
       if (!refused) break;
-      const { rule, words, what } = refused, holds = ruleHolds(rules, rule), { answer, reason } = holds, { action: row } = RULES[rule];
-      const met: Met = { rule, answer, layer: row && !('warning' in loaded) ? loaded.settings.actionLayers[row] : holds.layer, words };
+      const { rule, calls = [], what } = refused, holds = ruleHolds(rules, rule), { answer, reason } = holds, { action: row } = RULES[rule];
+      const met: Met = { rule, answer, layer: row && !('warning' in loaded) ? loaded.settings.actionLayers[row] : holds.layer, calls };
       const passable = !past.has(rule) && (answer === 'ask' || answer === 'allow');
-      const stopped = !passable ? null : Date.now() > until ? 'the time for the rest of the check is over' : answer === 'ask' ? unanswered() : null;
+      const stopped = !passable ? null : Date.now() > until ? 'the time for the rest of the check is over' : answer === 'ask' ? unanswered(rule, calls) : null;
       if (!passable || stopped !== null) return Object.assign(decision, { refused: { ...refused, text: refusalText(refused, holds, stopped) }, met: [met] });
       past.add(rule);
       decision.met.push(met);
-      if (answer === 'ask') questions.push(`CedarLoom guard asks before ${what}.${reason === null ? '' : ` Your reason: "${reason}"`} [${rule}]`);
+      if (answer === 'ask') questions.push(`It asks before ${escaped(what ?? '')}.${reason === null ? '' : ` Your reason: "${reason}"`} [${rule}]`);
     }
-    if (questions.length) decision.question = questions.join(' ');
+    if (questions.length) decision.question = `CedarLoom guard: your yes lets the whole call run. ${questions.join(' ')}`;
   } catch (error) {
     Object.assign(decision, failed(error));
   }
