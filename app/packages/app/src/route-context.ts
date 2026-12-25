@@ -28,6 +28,8 @@ export interface Machine {
   startIn: (cwd: string) => Start;
   /** The watcher's state folder, which holds its run journals and local proposals and may not exist. */
   watcher: string;
+  /** The user config, which may not exist. */
+  userConfig: string;
   /** Reads a cedarloom.json that cedarloom config show names, read only. */
   config: ConfigRead;
   /** A monotonic clock in milliseconds, for the age of a remembered answer. */

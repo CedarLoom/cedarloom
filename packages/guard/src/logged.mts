@@ -1,7 +1,7 @@
 // What the guard writes to CedarLoom's logs of a command: its calls without their secrets, the action log's entries and the target of a removal.
-import { everyHeld, program, shown } from '@cedarloom/config/guard-names';
+import { everyHeld, onlyHeld, program, shown } from '@cedarloom/config/guard-names';
 import type { RuleHolds, RuleId } from '@cedarloom/config/guard-rules';
-import { type ActionEntry, actionOf, callKind, callShape } from './action-log.mts';
+import { type ActionEntry, actionOf, callKind, callShape, refusalAction } from './action-log.mts';
 import { JUDGES } from './judges.mts';
 
 // The words of a call as the watcher log may hold them: the value of a header, user, auth or cookie option, where a curl or HTTPie
@@ -12,25 +12,30 @@ export const logged = (words: string[]) => shown(words.map((w, i) => (SECRET_OPT
 /** A rule a command met, with what holds of it. calls: those that met it, none where the guard judges the whole command. */
 export type Met = Pick<RuleHolds, 'answer' | 'layer'> & { rule: RuleId; calls: string[][] };
 // The action log's entries of a command's calls (packages/guard/src/action-log.mts), once each: every shell reading gives the calls again. refused: whether the
-// guard refused the command. met: the rule that refused it, or each that asks or lets it pass. A rule that refuses, asks or names no call stands at every call,
-// as it holds the whole command; one that lets a call pass stands at each call it names or its judge finds it in. Of a call nothing but such a rule names, and of
-// one that shows or takes a token, the log keeps the shape alone.
-export function actions(calls: string[][], command: string, refused: boolean, met: Met[]): ActionEntry[] {
+// guard refused the command. met: the rule that refused it, or each that asks or lets it pass. A rule that refuses or asks stands at every call, as it holds the
+// whole command; one that lets calls pass stands at those. A rule none of the calls has an entry for (a file write, a call the guard could not read) gets one of
+// its own, by the tool of source: the paths of the files, else each call's shape alone, as nothing read which of its words is a secret. A call that shows or
+// takes a token keeps its shape alone too.
+export function actions(calls: string[][], command: string, source: { tool: string; paths: string[] }, refused: boolean, met: Met[]): ActionEntry[] {
   // A question stands before a rule that lets the same call pass.
   const asks = met.filter(({ answer }) => answer === 'ask'), ranked = [...asks, ...met.filter((m) => !asks.includes(m))];
-  const whole = refused ? met[0] : asks[0] ?? met.find((m) => !m.calls.length);
+  const as = ({ rule, answer, layer }: Met) => ({ rule, answer, layer });
   const seen = new Set<string>();
   const entries: ActionEntry[] = [];
   for (const words of calls) {
     const text = logged(words);
     if (seen.has(text)) continue;
     seen.add(text);
-    const judged = everyHeld(() => JUDGES[program(words[0] ?? '')]?.(words.slice(1), command, false) ?? null);
-    const own = refused ? undefined : ranked.find((m) => m.calls.some((c) => logged(c) === text)) ?? ranked.find((m) => m.rule === judged);
-    const by = own ?? whole, rule = by ? { rule: by.rule, answer: by.answer, layer: by.layer } : {};
-    const found = actionOf(words, judged);
-    if (found) entries.push({ ...found, refused, ...rule, command: judged?.endsWith('-token') ? callShape(words) : text });
-    else if (own || (by && !refused && !by.calls.length)) entries.push({ ...actionOf(words, by!.rule)!, kind: callKind(words), refused, ...rule, command: callShape(words) });
+    const judge = () => JUDGES[program(words[0] ?? '')]?.(words.slice(1), command, false) ?? null;
+    const judged = everyHeld(judge), found = actionOf(words, judged);
+    if (!found) continue;
+    const own = refused ? met[0] : ranked.find((m) => m.calls.some((c) => logged(c) === text) || onlyHeld(m.rule, judge) === m.rule) ?? asks[0];
+    entries.push({ ...found, refused, ...(own && as(own)), command: text, ...(judged?.endsWith('-token') && { kind: callKind(words), command: callShape(words) }) });
+  }
+  for (const m of met) {
+    if (entries.some(({ rule }) => rule === m.rule)) continue;
+    const shapes = new Set((refused || !m.calls.length ? calls : m.calls).map(callShape));
+    entries.push({ kind: source.tool, action: refusalAction(m.rule), refused, ...as(m), command: source.paths.join(' ') || [...shapes].join('; ') });
   }
   return entries;
 }

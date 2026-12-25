@@ -95,7 +95,7 @@ cedarloom config set guard.rules.comment-unmarked.enabled false
 
 | Field | Values | What it does |
 | --- | --- | --- |
-| `action` | `refuse` (default), `ask`, `allow` | What the guard does with a call the rule matches. `allow`: the call runs, and the [action log](../monitor.md#action-log), which holds shell calls alone, names the rule. A rule with an action in the table above takes none here: its row in `autonomy.actions` decides, and the error names it. |
+| `action` | `refuse` (default), `ask`, `allow` | What the guard does with a call the rule matches. `allow`: the call runs, and the [action log](../monitor.md#action-log) names the rule. A rule with an action in the table above takes none here: its row in `autonomy.actions` decides, and the error names it. |
 | `reason` | one line of up to 500 characters | What a refusal tells the agent, as your words, in place of the rule's reason. The id of the rule stays at the end. |
 | `enabled` | `true` (default), `false` | `false` switches the rule off: the guard does not look for it, and the action log does not name it. |
 

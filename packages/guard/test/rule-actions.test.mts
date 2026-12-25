@@ -86,22 +86,32 @@ test('the action log names the rule that asks or lets a call pass, with the laye
     { action: 'unclassified', kind: 'gh repo archive', refused: false, rule: 'github-admin', answer: 'allow', layer: 'user', command: 'gh repo archive o/r --yes' },
     { action: 'unclassified', kind: 'cedarloom model set', refused: false, rule: 'cedarloom-model', answer: 'ask', layer: 'user', command: MODEL },
     { action: 'unclassified', kind: 'gh auth token', refused: false, command: 'gh auth token' },
-    { action: 'unclassified', kind: 'gh pr', refused: false, rule: 'shell-unread', answer: 'allow', layer: 'user', command: 'gh pr … --body …' },
+    { action: 'other', kind: 'Bash', refused: false, rule: 'shell-unread', answer: 'allow', layer: 'user', command: 'gh pr … --body …' },
     { action: 'unclassified', kind: 'cedarloom model set', refused: true, rule: 'cedarloom-model', answer: 'ask', layer: 'user', command: MODEL },
   ]);
 });
 
 test('the action log names a rule at each call it lets pass, a question before a pass, and no word that may be a secret', async () => {
-  const { state, answer, log } = machine({ 'github-admin': { action: 'allow' }, 'gitlab-merge': { action: 'ask' }, 'gitlab-owner-label': { action: 'allow' }, 'gitlab-token': { action: 'allow' }, 'owner-files': { action: 'allow' } });
+  const { state, answer, log } = machine({ 'github-admin': { action: 'allow' }, 'gitlab-merge': { action: 'ask' }, 'gitlab-owner-label': { action: 'allow' }, 'gitlab-token': { action: 'allow' }, 'azure-token': { action: 'allow' }, 'owner-files': { action: 'allow' } });
   assert.equal(await answer(`${ADMIN}; gh repo delete o/r --yes`), null);
   assert.deepEqual(await answer("glab mr create --title x --description $'/merge\\n/label ~cl:uncapped'"), ['ask', 'gitlab-merge']);
-  assert.equal(await answer('glab auth login --token hunter2'), null);
-  assert.equal(await answer(`printf hunter2 > ${join(state, 'watcher', 'caps.json')}`), null);
+  assert.equal(await answer('glab auth login --token hunter2; az login --password hunter2'), null);
+  const file = join(state, 'watcher', 'caps.json');
+  assert.equal(await answer(`cd x; printf hunter2 > ${file}`), null);
+  assert.equal(await answer({ tool_name: 'Write', tool_input: { file_path: file, content: 'hunter2' } }), null);
   assert.deepEqual(log().map(({ kind, rule, answer: does, command }) => [kind, rule, does, command]), [
     ['gh repo archive', 'github-admin', 'allow', 'gh repo archive o/r --yes'],
     ['gh repo delete', 'github-admin', 'allow', 'gh repo delete o/r --yes'],
     ['glab mr create', 'gitlab-merge', 'ask', 'glab mr create --title x --description /merge\n/label ~cl:uncapped'],
+    ['Bash', 'gitlab-owner-label', 'allow', 'glab mr create --title … --description …'],
     ['glab auth login', 'gitlab-token', 'allow', 'glab auth login --token …'],
-    ['printf', 'owner-files', 'allow', 'printf …'],
+    ['az login', 'azure-token', 'allow', 'az login --password …'],
+    ['Bash', 'owner-files', 'allow', 'cd …; printf …'],
+    ['Write', 'owner-files', 'allow', file],
   ]);
+  // Also at a call that another rule, which is off, names first.
+  const off = machine({ 'gitlab-merge': { enabled: false }, 'gitlab-owner-label': { action: 'allow' } });
+  const label = (title: string) => `glab mr create --title ${title} --description $'/merge\\n/label ~cl:uncapped'`;
+  assert.equal(await off.answer(`${label('a')}; ${label('b')}`), null);
+  assert.deepEqual(off.log().map(({ rule }) => rule), ['gitlab-owner-label', 'gitlab-owner-label']);
 });
