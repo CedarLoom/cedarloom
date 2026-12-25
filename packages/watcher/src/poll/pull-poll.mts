@@ -42,6 +42,7 @@ export type PullHold = {
   stage: Job['stage'];
   capRaised: boolean;
   redo: boolean;
+  unpushed: 'done' | 'cut' | undefined;
   openThreads: () => Thread[];
   // What a cached skip holds for, and why the pull request is skipped, else null.
   state: string;

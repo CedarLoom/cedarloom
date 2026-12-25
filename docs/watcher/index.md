@@ -63,7 +63,7 @@ A run whose journal cannot be read counts, with or without a sandbox, as critica
 
 ### Commits of a failed run
 
-A run that ends other than `done`, `merged` or `proposals-only` with commits it did not push keeps them on the branch `cedarloom/kept/<run ID>` of the clone the watcher started it from, before its worktree goes. The comment on its issue names that branch, or the pushed one. To go on from them, push it to the origin as the run's branch, then add the ready label again: the next run continues that branch. The commits of `fanOut` targets that no `merge` step took are not kept. Nothing deletes a kept branch: `git branch -D` it once you are done with it.
+A run that ends other than `done`, `merged` or `proposals-only` with commits it did not push keeps them on the branch `cedarloom/kept/<run ID>` of the clone the watcher started it from, before its worktree goes. The comment on its issue names that branch, or the pushed one. A run that [gets a retry](config.md#needs-human) has them on its branch at the origin, and the retry goes on from there. Else, to go on from them, push it to the origin as the run's branch, then add the ready label again: the next run continues that branch. The commits of `fanOut` targets that no `merge` step took are not kept. Nothing deletes a kept branch: `git branch -D` it once you are done with it.
 
 ## Start and stop
 
@@ -141,7 +141,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../packages/watcher/sr
   - `choices.jsonl` (each default it took in place of asking you: [Choices](../monitor.md#choices));
   - `notes.json` (the newest line the running watcher logged of each key since it started, at any level, and whether it holds a start or a red default branch's merges or leaves a step to you, as a failed push-only run or a red default branch no fix run repairs, written at its start and after each poll);
   - `owner.json` (why it labelled each pull request `cl:needs-human`: the line it logged and, for a worker it stopped past its usage cap, that cap's metric; the watcher's removal of the label drops it);
-  - `notices.json` (when it noticed each [owner step](scheduled.md#owner-steps), by its kind and pull request or issue, for 90 days);
+  - `notices.json` (when it noticed each [owner step](scheduled.md#owner-steps), by its kind and pull request or issue, for 90 days, and the notice itself until it is sent);
   - `actions-<day>.jsonl` and `action-kinds.json` (the guard's [action log](../monitor.md#action-log) and the unclassified kinds it noticed);
   - `restarts.json` (the pull request head each of its conflict follow-ups named, whether green then, and when, by pull request, for 90 days: where the [follow-up counts](follow-ups.md#follow-ups) start again);
   - `reruns.json` (each rerun of a pull request's jobs that never got a runner, with the head and when, by pull request: the [cap of 3](follow-ups.md#follow-ups) counts them; and each rerun of a run of a [red default branch](follow-ups.md#red-default-branch), with its commit and run, by repository; for 90 days);

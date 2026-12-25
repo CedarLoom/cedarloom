@@ -296,10 +296,15 @@ export const CANCELLED = 'cancelled by the owner';
 export const openFlowRuns = (runs: RunState[] = listRuns({ only: isFlowRun }).runs): RunState[] => runs.filter((r) => isFlowRun(r.runId) && r.status === 'open').sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
 // The files the issue of the run state names, as its start recorded them, which area limits count while it has no pull request.
 export const runFilesOf = (state: RunState): string[] => runStart(state).files;
-// Whether state's run built nothing in tree, its worktree: no pull request pushed, and its head still the commit the run started at, the
-// head of the branch it continues, else its base.
-export function unbuilt(state: RunState, tree: string): boolean {
+// The commit after which a run's own work starts: the head of the branch it continues, else its base. A retry's work holds the commits of the
+// run it retries too, which opened no pull request.
+export function ownFrom(state: RunState): string | null {
   const { base, continued } = runStart(state);
-  if (base === null || lastPush(state.runId)) return false;
-  try { return hookFreeGit(tree)('rev-parse', 'HEAD').trim() === (continued ?? base); } catch { return false; }
+  return state.retry ? base : continued ?? base;
+}
+// Whether state's run built nothing in tree, its worktree: no pull request pushed, and its head still the commit its work starts after.
+export function unbuilt(state: RunState, tree: string): boolean {
+  const from = ownFrom(state);
+  if (from === null || lastPush(state.runId)) return false;
+  try { return hookFreeGit(tree)('rev-parse', 'HEAD').trim() === from; } catch { return false; }
 }
