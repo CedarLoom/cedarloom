@@ -2,9 +2,10 @@
 import { labelRisk, type TransitionOutcome } from '@cedarloom/config/flow';
 import { STEP_PENDING } from '@cedarloom/flow/flow-exec';
 import { readArtifact, type RunState } from '@cedarloom/flow/journal';
+import { postedText } from '@cedarloom/providers/registry';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { agentPost } from '@cedarloom/shared/thread';
-import { addLabel, dropLabel, labelsOf, log, message, trackerOf } from '../common.mts';
+import { addLabel, dropLabel, labelsOf, log, message, namesOf, trackerOf } from '../common.mts';
 import { fenced } from '../merge/comments.mts';
 import { higher } from '../select/issue-reads.mts';
 import { runDraft } from './draft.mts';
@@ -40,7 +41,8 @@ export function writeTicket(state: RunState, step: string): { outcome: Transitio
   try {
     const read = JSON.parse(readArtifact(state.runId, art.id).toString('utf8')) as Text;
     const item = trackerOf(home).read(home, n, false), has = item.labels.map((l) => l.name), names = labelsOf(home);
-    const text = { title: draft.title ?? read.title, body: draft.body };
+    // As the tracker will hold it, so the next poll finds it written.
+    const text = { title: draft.title ?? read.title, body: postedText(namesOf(home).issues, draft.body) };
     const risk = draft.risk ?? labelRisk(has, [names.risk]);
     if (risk === null) return { outcome: 'fail', output: 'the draft names no risk class, and the ticket has no risk label' };
     if (!same(item, text)) {
