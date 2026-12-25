@@ -98,6 +98,8 @@ const levelsErrors = (value: unknown, path: string): string[] => {
 // The keys autonomy took the place of. A config that still holds one is refused with one error that says where each stands: a project
 // config's unknown key is only left out (layers.mts projectErrors), so a repository's stricter level would hold no more.
 const OLD_KEYS = ['needsHuman', 'levels', 'actions'];
+// The levels' names before autonomy, each with its name now. A config may not use them.
+export const OLD_LEVELS: Readonly<Record<string, Autonomy>> = { always: 'none', elevated: 'medium', critical: 'high', never: 'full' };
 // The most places one error names, and the most of a name's characters: a project's file is a stranger's.
 const PLACES = 200, NAME_SHOWN = 100;
 const inEntry = (entry: unknown, prefix: string): string[] => (isObject(entry) ? OLD_KEYS.filter((key) => entry[key] !== undefined).map((key) => `${prefix}${key}`) : []);
@@ -112,7 +114,13 @@ export function oldAutonomyErrors(doc: Record<string, unknown>): string[] {
     ...inEach(watch['owners'], 'watch.owners', (entry, at) => [...inEntry(entry, at), ...(isObject(entry) ? inEach(entry['repos'], `${at}repos`) : [])]),
   ];
   const more = found.length > PLACES ? ` and ${found.length - PLACES} more` : '';
-  return found.length ? [`${found.slice(0, PLACES).join(', ')}${more}: autonomy.level, autonomy.levels and autonomy.actions take the place of needsHuman, levels and actions; the level "always" is now "none", "elevated" "medium", "critical" "high" and "never" "full"; a watch entry's level now goes over the top level, so take out each that is looser than you want`] : [];
+  return found.length ? [`${found.slice(0, PLACES).join(', ')}${more}: autonomy.level, autonomy.levels and autonomy.actions take the place of needsHuman, levels and actions; the level ${Object.entries(OLD_LEVELS).map(([old, now]) => `"${old}" is now "${now}"`).join(', ')}; a watch entry's level now goes over the top level, so take out each that is looser than you want`] : [];
+}
+// The errors of a level at path, one of list; a level's old name is refused with its name now. A project config sets no full.
+function levelErrors(value: unknown, list: readonly string[], path: string, project: boolean): string[] {
+  const now = typeof value === 'string' && Object.hasOwn(OLD_LEVELS, value) ? OLD_LEVELS[value] : undefined;
+  if (project && (now ?? value) === 'full') return [`${path}: ${now ? `${JSON.stringify(value)} is now "full", which` : '"full"'} is set only in the user config`];
+  return oneOf(value, list, path).map((error) => (now ? `${error}; ${JSON.stringify(value)} is now "${now}"` : error));
 }
 // The errors of an autonomy setting at path, in the user config, a watch entry of it (own: its own levels' names) or a project config, which
 // sets no full, names no own level, holds none and adds to block lists alone; ignored takes the project config's unknown keys.
@@ -122,7 +130,7 @@ export function autonomyErrors(value: unknown, path: string, layer: 'user' | 'wa
   if (bad.length || !isObject(value)) return bad.length ? bad : [`${path}: must be an object`];
   const project = layer === 'project';
   return [
-    ...(project && value['level'] === 'full' ? [`${path}.level: "full" is set only in the user config`] : oneOf(value['level'], project ? PROJECT_LEVELS : [...AUTONOMY, ...own], `${path}.level`)),
+    ...levelErrors(value['level'], project ? PROJECT_LEVELS : [...AUTONOMY, ...own], `${path}.level`, project),
     ...(project && value['levels'] !== undefined ? [`${path}.levels: user config only, set it there`] : levelsErrors(value['levels'], `${path}.levels`)),
     ...actionsErrors(value['actions'], `${path}.actions`, project),
   ];

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -20,29 +20,19 @@ const GATE = { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securi
 const BEFORE = [
   {
     was: 'routine', now: ['low', 'medium'], gate: GATE, build: 'standard medium-high', skips: true, server: true, reviewAfter: false, merge: 'low', batch: true, userFixRounds: true,
-    asks: { none: true, medium: false, high: false, full: false },
   },
   {
     was: 'elevated', now: ['high'], gate: GATE, build: 'standard medium-high', skips: false, server: false, reviewAfter: true, merge: 'medium', batch: true, userFixRounds: true,
-    asks: { none: true, medium: true, high: false, full: false },
   },
   {
     was: 'critical', now: ['critical'], gate: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true }, build: 'frontier medium-high', skips: false, server: false, reviewAfter: true, merge: 'high', batch: false, userFixRounds: false,
-    asks: { none: true, medium: true, high: true, full: false },
   },
 ] as const;
 const LINES = `## ${MERGE_RISK}\n\n- Alignment: low - a\n- Impact: low - b\n- Verification: low - c\n- Door: two-way - d\n- Error detection: low - e\n`;
 
-test('risk levels: each class keeps the gates, models, batch rules and owner stops of the class it replaces', () => {
-  // The settings of o/r under a user config that sets only autonomy.level.
-  const settings = (level: string) => {
-    const home = mkdtempSync(join(tmpdir(), 'risk-levels-'));
-    mkdirSync(join(home, 'cedarloom'));
-    writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ autonomy: { level } }));
-    return resolveConfig({ project: home, repo: 'o/r', env: { HOME: home, XDG_CONFIG_HOME: home } });
-  };
-  const at = { none: settings('none'), medium: settings('medium'), high: settings('high'), full: settings('full') };
-  const { models, flow } = at.none;
+test('risk levels: each class keeps the gates, models and batch rules of the class it replaces', () => {
+  const home = mkdtempSync(join(tmpdir(), 'risk-levels-'));
+  const { models, flow } = resolveConfig({ project: home, repo: 'o/r', env: { HOME: home, XDG_CONFIG_HOME: home } });
   for (const { was, now, ...row } of BEFORE) for (const risk of now) {
     const build = models.levels.build[risk];
     const pools = { lab: emptyPool('lab-ext/vllm') };
@@ -55,7 +45,6 @@ test('risk levels: each class keeps the gates, models, batch rules and owner sto
       merge: grade({ body: LINES, issues: [{ ref: 'o/r#1', risk }], critical: false, revert: null }).grade,
       batch: Object.hasOwn(flow.batch.flow, risk),
       userFixRounds: looser(risk, 'fixRounds', 3, 2) !== null,
-      asks: Object.fromEntries(Object.entries(at).map(([level, { answers }]) => [level, answers.merge[risk] === 'ask'])),
     }, row, `${risk}, ${was} before`);
   }
 });

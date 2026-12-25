@@ -285,6 +285,14 @@ The watcher watches every repository with an entry in `watch` and every reposito
 
 `autonomy.level` sets what CedarLoom decides without you. Each level is named after the highest [risk class](start-order.md#risk-label) it decides alone: at `none` it asks at every risk, at `low`, `medium` and `high` above that risk, and at `full` never. Where it asks, the watcher stops and marks the issue or pull request `cl:needs-human`.
 
+| Level | What it does |
+|---|---|
+| `none` | Asks you about everything. |
+| `low` | Decides low risk, asks from medium up. |
+| `medium` | Decides up to medium, asks about high and critical. |
+| `high` | Decides up to high, asks about critical only. |
+| `full` | Decides everything and tells you after. A few steps [always stay yours](#what-always-stays-yours). |
+
 The nearest level holds: a repository's `watch` entry's, else its owner's, else the user config's top level, else `none`. So a top-level `"full"` leaves a repository whose entry sets `"medium"` at `medium`. A project `cedarloom.json` may only make the level stricter, whatever set it, and never takes `"full"`. `cedarloom config set autonomy.level <level>` sets the top level; `cedarloom status` prints `autonomy: full` while that is on.
 
 - **`none`.** Every stop below adds `cl:needs-human`, and no merge runs by itself.
@@ -307,8 +315,23 @@ The nearest level holds: a repository's `watch` entry's, else its owner's, else 
   - **Escalated flow run.** A flow run that ends escalated after its pull request opened, or failed on a failing verdict, leaves the pull request open as the safety stop does: no `cl:needs-human`, one comment per run, `CedarLoom decided without asking: leaving it open: flow run <id> ended <outcome>`, and no merge or follow-up at the head the run last pushed. A head you push goes on by the usual rules.
   - **Removals.** Unless `autonomy.actions.removals` asks, the [guard](../plugins/github.md#removals-need-your-consent) lets a session close an issue as not planned or a duplicate, delete it and make a text edit it refuses otherwise, on every tracker, without `cl:removal-ok`. Each is one line in `watcher.log` with the repository and the issue where the command names them, and the command, unless its rule is [off](../plugins/guard.md#change-a-rule). The worker's brief asks for a comment on the issue that names what was removed and why. Below `full` the consent label stays required unless `autonomy.actions.removals` notifies or allows.
   - **Runs, dependencies and config edits.** Unless their row asks, the guard passes a session's workflow and pipeline runs (`autonomy.actions.dispatch`) and `cedarloom config set` of a key that is no owner setting in the user, local or host scope (`autonomy.actions.configEdits`), and a pull request whose `package.json` adds a dependency merges without asking (`autonomy.actions.dependencies`). Below `full` each asks unless its row notifies or allows. Releases stay yours, as below.
-  - **Still yours at full.** A `cl:needs-human` already on (yours, or a worker's question about work only you can do), the built-in owner-only paths and names (workflows, hooks, CI and gate config among them) unless the row of their kind passes them (`autonomy.actions.ciPaths` and the five rows after it in the table below, each opt-in), paths no command could quote and a comparison GitHub cannot list, release pull requests and the guard's releases and tags unless `autonomy.actions.release` passes them (and its lists let them through), an issue whose body is by an author outside `trustedAuthors` (or, for GitHub issues, outside the configured GitHub App's bot), changed `package.json` scripts and pnpm settings, the owner issues of failed scheduled and deploy runs and of a red default branch, security alerts, scheduled run plans unless `autonomy.actions.plans` passes them, a merge GitHub refuses or that turns on auto-merge, and the [guard](../plugins/github.md#guard), which still refuses a merge outside the merge path and every owner label.
+  - **Still yours at full.** The steps under [What always stays yours](#what-always-stays-yours).
   - **Afterwards.** `cedarloom choices` lists each default taken in every watched repository, newest first, with its risk class and the link of its comment ([Choices](../monitor.md#choices)); a repository's comments that start with `CedarLoom decided without asking:` say only the defaults of `full` above; the others keep their own comments, such as a retry's `CedarLoom retries this issue once:` and a worker's `CedarLoom default taken:` ([Defaults taken](follow-ups.md#defaults-taken)), so `cedarloom choices` is the full list. The [guard](../plugins/github.md#guard) refuses a session's change of `autonomy`.
+
+### What always stays yours
+
+At every level, `full` included, these wait for you:
+
+- a `cl:needs-human` already on: yours, or a worker's question about work only you can do
+- the built-in owner-only paths and names (workflows, hooks, CI and gate config among them), unless the row of their kind passes them (`autonomy.actions.ciPaths` and the five rows after it in the [table below](#levels-and-actions), each opt-in), paths no command could quote and a comparison GitHub cannot list
+- release pull requests and the guard's releases and tags, unless `autonomy.actions.release` passes them and its lists let them through
+- an issue whose body is by an author outside `trustedAuthors` (or, for GitHub issues, outside the configured GitHub App's bot)
+- changed `package.json` scripts and pnpm settings
+- the pull request of a [kaizen proposal](follow-ups.md#merge-grade)
+- the owner issues of failed scheduled and deploy runs and of a red default branch, and security alerts
+- scheduled run plans, unless `autonomy.actions.plans` passes them
+- a merge GitHub refuses or that turns on auto-merge
+- what the [guard](../plugins/github.md#guard) refuses at every level, such as a merge outside the merge path and every owner label
 
 ### Levels and actions
 

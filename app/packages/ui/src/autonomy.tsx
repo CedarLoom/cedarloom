@@ -26,7 +26,7 @@ import { Overridden } from './overridden.tsx';
 import { SettingName } from './setting-name.tsx';
 
 // The steps no level takes from the owner.
-const YOURS_URL = `${APP_REPO_URL}/blob/main/docs/watcher/config.md#levels-and-actions`;
+const YOURS_URL = `${APP_REPO_URL}/blob/main/docs/watcher/config.md#what-always-stays-yours`;
 
 const levelText = (level: string): string => text('ui.autonomy.level', { level });
 
