@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { healthReport } from './fixtures.ts';
+import { healthReport, recordedRead } from './fixtures.ts';
 import { agentsRead } from './view-fixtures.ts';
 import {
   AgentSetup,
@@ -32,7 +32,9 @@ import {
   WatcherRunsResult,
   BenchPlan,
   BenchPromote,
-  BenchRuns,
+  BenchRunList,
+  BenchShow,
+  BenchShowTry,
   BenchSuites,
   CausesPlan,
   ScoreUnscored,
@@ -52,7 +54,6 @@ import {
 } from './showcase-tasks.ts';
 import {
   proposals,
-  benchRuns,
   overview,
   queue,
   todo,
@@ -66,6 +67,8 @@ import {
   mishaps,
 } from './showcase-watcher.ts';
 
+// The recorded bench run the showcase opens.
+const benchRun = '20261209070000000';
 const mergeCosts: object = JSON.parse(
   readFileSync(new URL('../../use-cases/src/fixtures/measures-cost.json', import.meta.url), 'utf8'),
 );
@@ -116,14 +119,14 @@ export const ANSWERS: Record<string, unknown> = {
   // The runs of the overview's two running jobs, each at its job's step, and the owner gate of the green pull request 89.
   'GET /api/journal': RunListResult.parse({
     runs: [
-      { runId: 'run-52', repo: FIELD, tracker: null, issue: 52, pr: null, risk: 'elevated', step: 'build', gates: {} },
+      { runId: 'run-52', repo: FIELD, tracker: null, issue: 52, pr: null, risk: 'high', step: 'build', gates: {} },
       {
         runId: 'run-106',
         repo: TIDE,
         tracker: null,
         issue: null,
         pr: 106,
-        risk: 'routine',
+        risk: 'medium',
         step: 'follow-up',
         gates: {},
       },
@@ -156,7 +159,9 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/choices': ChoicesMade.parse({ choices: [] }),
   'GET /api/needs-human-never': NeedsHumanNever.parse({ never: false }),
   'GET /api/cli/compat': CliCompat.parse({ status: 'ok', version: '0.12.0', app: '0.12.0' }),
-  'GET /api/bench': BenchRuns.parse({ runs: benchRuns, state: null, findings: [] }),
+  'GET /api/bench/runs': BenchRunList.parse(recordedRead('bench-runs.json')),
+  [`GET /api/bench/runs/${benchRun}`]: BenchShow.parse(recordedRead('bench-show.json')),
+  [`GET /api/bench/runs/${benchRun}/tries/1`]: BenchShowTry.parse(recordedRead('bench-show-try.json')),
   'POST /api/bench/plan': BenchPlan.parse({
     suite: 'default',
     tasks: ['acme/site#7', 'acme/site#9'],
@@ -170,7 +175,7 @@ export const ANSWERS: Record<string, unknown> = {
     margin: 0.05,
     classes: [
       {
-        risk: 'routine',
+        risk: 'medium',
         configurations: [
           {
             configuration: 'claude/claude-opus-5-5/high/full',
@@ -208,7 +213,7 @@ export const ANSWERS: Record<string, unknown> = {
         changes: [
           {
             scope: 'user',
-            key: 'models.build.routine',
+            key: 'models.build.medium',
             current: [{ agent: 'claude', model: 'claude-opus-5-5', effort: 'high' }],
             value: [{ agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium' }],
           },
@@ -216,7 +221,7 @@ export const ANSWERS: Record<string, unknown> = {
         held: [],
       },
       {
-        risk: 'elevated',
+        risk: 'high',
         configurations: [
           {
             configuration: 'claude/claude-opus-5-5/high/full',
@@ -506,7 +511,7 @@ export const ANSWERS: Record<string, unknown> = {
       workerPermissionMode: 'user',
       levels: 'default',
     },
-    resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
+    resolved: { actions: { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
     inEffect: { merge: true, mode: 'away' },
     repo: APP,
   }),
@@ -650,4 +655,4 @@ export const PROJECT: Record<string, unknown> = {
 };
 
 /** The task the task screenshot opens. */
-export const SHOWN = { task: `${TIDE}#101`, repo: TIDE, app: APP };
+export const SHOWN = { task: `${TIDE}#101`, repo: TIDE, app: APP, benchRun };

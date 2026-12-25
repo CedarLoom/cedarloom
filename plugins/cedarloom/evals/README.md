@@ -48,7 +48,7 @@ From the repository root, signed in to Claude Code:
 # one suite
 claude plugin eval plugins/cedarloom --allow-tools Bash Edit Write WebFetch --tag skill-workflow --scaffold --no-publish --keep-temp --runs 3 --json skill-workflow.json
 # one case
-claude plugin eval plugins/cedarloom --allow-tools Edit --case skill-workflow-config-value-routine --scaffold --no-publish
+claude plugin eval plugins/cedarloom --allow-tools Edit --case skill-workflow-config-value-medium --scaffold --no-publish
 # everything
 claude plugin eval plugins/cedarloom --allow-tools Bash Edit Write WebFetch --scaffold --no-publish --keep-temp --runs 3 --max-cost-usd 20 --json all.json
 ```

@@ -48,10 +48,8 @@
               "attention.watcher-restarted",
               "attention.watcher-stopped",
               "bench.no-suggestion",
+              "bench.not-running",
               "bench.running",
-              "bench.state-unreadable",
-              "bench.truncated",
-              "bench.unreadable",
               "cli.bad-value",
               "cli.flag-conflict",
               "cli.internal",
@@ -206,7 +204,7 @@
                   "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze", "triage"]
                 },
                 "risk": {
-                  "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                  "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
                 },
                 "models": {
                   "type": "array",
@@ -443,10 +441,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -580,10 +576,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -792,10 +786,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -1493,7 +1485,10 @@
                       },
                       "hold": { "type": ["boolean", "null"] },
                       "risk": {
-                        "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                        "anyOf": [
+                          { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+                          { "type": "null" }
+                        ]
                       },
                       "goal": { "type": ["string", "null"] },
                       "done": { "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }] },
@@ -1600,10 +1595,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -1897,10 +1890,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -2425,10 +2416,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -2597,10 +2586,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -4315,10 +4302,8 @@
                   "attention.watcher-restarted",
                   "attention.watcher-stopped",
                   "bench.no-suggestion",
+                  "bench.not-running",
                   "bench.running",
-                  "bench.state-unreadable",
-                  "bench.truncated",
-                  "bench.unreadable",
                   "cli.bad-value",
                   "cli.flag-conflict",
                   "cli.internal",
@@ -4609,7 +4594,7 @@
                 },
                 "template": { "type": ["string", "null"] },
                 "risk": {
-                  "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                  "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
                 },
                 "step": { "type": ["string", "null"] },
                 "status": { "type": "string" },
@@ -4735,10 +4720,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -5152,10 +5135,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -5332,7 +5313,7 @@
         "required": ["action", "ids"],
         "additionalProperties": false
       },
-      "BenchRunsInput": {
+      "BenchRunListInput": {
         "type": "object",
         "properties": {
           "runs": {
@@ -5340,11 +5321,8 @@
             "items": {
               "type": "object",
               "properties": {
-                "at": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
+                "run": { "type": "string", "pattern": "^\\d{17}$" },
+                "suite": { "type": "string" },
                 "repo": {
                   "anyOf": [
                     {
@@ -5354,20 +5332,29 @@
                     { "type": "null" }
                   ]
                 },
-                "suite": { "type": "string" },
                 "started": {
                   "type": "string",
                   "format": "date-time",
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                 },
-                "planned": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-                "k": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-                "cells": {
+                "ended": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "state": { "type": "string", "enum": ["running", "done", "stopped"] },
+                "stopped": { "type": ["string", "null"] },
+                "setups": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
-                      "task": { "type": "string" },
+                      "setup": { "type": "string" },
                       "configuration": {
                         "type": "object",
                         "properties": {
@@ -5400,11 +5387,175 @@
                         "required": ["agent", "model", "variant"]
                       }
                     },
-                    "required": ["task", "configuration"]
+                    "required": ["setup", "configuration"]
                   }
                 },
-                "task": { "type": "string" },
-                "heading": { "type": "string" },
+                "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "planned": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "tries": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "solved": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "ms": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                "tokens": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+              },
+              "required": [
+                "run",
+                "suite",
+                "repo",
+                "started",
+                "ended",
+                "state",
+                "stopped",
+                "setups",
+                "tasks",
+                "planned",
+                "tries",
+                "solved",
+                "ms",
+                "tokens",
+                "usd"
+              ]
+            }
+          }
+        },
+        "required": ["runs"]
+      },
+      "BenchShowInput": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "object",
+            "properties": {
+              "run": { "type": "string", "pattern": "^\\d{17}$" },
+              "suite": { "type": "string" },
+              "repo": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "started": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "ended": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "state": { "type": "string", "enum": ["running", "done", "stopped"] },
+              "stopped": { "type": ["string", "null"] },
+              "setups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "setup": { "type": "string" },
+                    "configuration": {
+                      "type": "object",
+                      "properties": {
+                        "agent": { "type": "string" },
+                        "model": { "type": "string" },
+                        "effort": { "type": "string" },
+                        "variant": { "type": "string" },
+                        "review": {
+                          "type": "object",
+                          "properties": {
+                            "agent": { "type": "string" },
+                            "model": { "type": "string" },
+                            "effort": { "type": "string" }
+                          },
+                          "required": ["agent", "model"]
+                        },
+                        "flow": { "type": "string" },
+                        "tokenCap": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                        "settings": {
+                          "type": "object",
+                          "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+                          "additionalProperties": { "$ref": "#/components/schemas/JsonValueInput" },
+                          "not": {
+                            "required": ["constructor"],
+                            "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+                          }
+                        },
+                        "version": { "type": "string" }
+                      },
+                      "required": ["agent", "model", "variant"]
+                    }
+                  },
+                  "required": ["setup", "configuration"]
+                }
+              },
+              "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "planned": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "tries": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "solved": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "ms": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+              "tokens": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+            },
+            "required": [
+              "run",
+              "suite",
+              "repo",
+              "started",
+              "ended",
+              "state",
+              "stopped",
+              "setups",
+              "tasks",
+              "planned",
+              "tries",
+              "solved",
+              "ms",
+              "tokens",
+              "usd"
+            ]
+          },
+          "advice": {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "enum": ["use", "keep", "close", "alone", "unsolved"] },
+              "setup": { "type": ["string", "null"] },
+              "reason": { "anyOf": [{ "type": "string", "enum": ["quality", "cost"] }, { "type": "null" }] },
+              "measure": { "type": ["string", "null"] },
+              "value": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+              "other": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": { "setup": { "type": "string" }, "value": { "type": "number", "minimum": 0 } },
+                    "required": ["setup", "value"]
+                  },
+                  { "type": "null" }
+                ]
+              }
+            },
+            "required": ["kind", "setup", "reason", "measure", "value", "other"]
+          },
+          "setups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "setup": { "type": "string" },
                 "configuration": {
                   "type": "object",
                   "properties": {
@@ -5436,202 +5587,677 @@
                   },
                   "required": ["agent", "model", "variant"]
                 },
+                "today": { "type": "boolean" },
                 "models": { "type": "array", "items": { "type": "string" } },
                 "reviewModels": { "type": "array", "items": { "type": "string" } },
-                "contaminated": { "type": "boolean", "const": true },
-                "run": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-                "solved": { "type": "boolean" },
-                "capped": { "type": "boolean" },
-                "timedOut": { "type": "boolean" },
-                "error": { "type": ["string", "null"] },
-                "checks": {
-                  "default": [],
-                  "type": "array",
-                  "items": {
-                    "anyOf": [
-                      { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                      { "type": "null" }
-                    ]
-                  }
-                },
-                "tokens": {
-                  "type": "object",
-                  "properties": {
-                    "input_tokens": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                    "output_tokens": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                    "cache_creation_input_tokens": {
-                      "type": "integer",
-                      "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
-                    },
-                    "cache_read_input_tokens": {
-                      "type": "integer",
-                      "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
-                    }
-                  },
-                  "required": [
-                    "input_tokens",
-                    "output_tokens",
-                    "cache_creation_input_tokens",
-                    "cache_read_input_tokens"
-                  ]
-                },
-                "wallMs": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                "cedarloom": { "type": ["string", "null"] },
+                "agentVersions": { "type": "array", "items": { "type": "string" } }
               },
-              "required": [
-                "at",
-                "repo",
-                "suite",
-                "task",
-                "configuration",
-                "run",
-                "solved",
-                "capped",
-                "timedOut",
-                "error",
-                "tokens",
-                "wallMs"
-              ]
+              "required": ["setup", "configuration", "today", "models", "reviewModels", "cedarloom", "agentVersions"]
             }
           },
-          "state": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "suite": { "type": "string" },
-                  "started": {
-                    "type": "string",
-                    "format": "date-time",
-                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                  },
-                  "running": { "type": "boolean" },
-                  "stopped": { "type": ["string", "null"] }
-                },
-                "required": ["suite", "started", "running", "stopped"],
-                "additionalProperties": false
-              },
-              { "type": "null" }
-            ]
-          },
-          "findings": {
+          "tasks": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
-                "code": {
-                  "type": "string",
-                  "enum": [
-                    "api.bad-fields",
-                    "api.bad-request",
-                    "api.internal",
-                    "api.not-found",
-                    "artifact.unknown",
-                    "attention.check-failed",
-                    "attention.check-warned",
-                    "attention.choices-critical",
-                    "attention.choices-made",
-                    "attention.health",
-                    "attention.job-capped",
-                    "attention.job-set-aside",
-                    "attention.owner-step",
-                    "attention.poll-stale",
-                    "attention.pull-needs-owner",
-                    "attention.round-long",
-                    "attention.task-gave-up",
-                    "attention.usage-near",
-                    "attention.watcher-restarted",
-                    "attention.watcher-stopped",
-                    "bench.no-suggestion",
-                    "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
-                    "cli.bad-value",
-                    "cli.flag-conflict",
-                    "cli.internal",
-                    "cli.mismatch",
-                    "cli.missing-argument",
-                    "cli.surplus-argument",
-                    "cli.unknown-flag",
-                    "command.failed",
-                    "command.missing",
-                    "command.partial",
-                    "command.shape",
-                    "command.stopped",
-                    "command.unreadable",
-                    "config.feature",
-                    "config.refused",
-                    "config.scope",
-                    "extension.action-long",
-                    "extension.action-short",
-                    "extension.action-size",
-                    "extension.action-unconfirmed",
-                    "extension.action-unknown",
-                    "extension.ambiguous",
-                    "extension.commit-changed",
-                    "extension.confirm-id",
-                    "extension.data",
-                    "extension.grant-unknown",
-                    "extension.id-mismatch",
-                    "extension.installed",
-                    "extension.kind",
-                    "extension.not-installed",
-                    "extension.off",
-                    "extension.run-not-asking",
-                    "extension.run-unknown",
-                    "extension.runs-busy",
-                    "extension.setting-unknown",
-                    "extension.unapproved",
-                    "extension.unknown",
-                    "flow.conflict",
-                    "flow.invalid",
-                    "flow.size",
-                    "flow.unknown",
-                    "history.not-found",
-                    "history.not-revertable",
-                    "journal.unreadable",
-                    "kaizen.running",
-                    "node.version-unsupported",
-                    "project.clone-unknown",
-                    "run.streams-busy",
-                    "run.unknown",
-                    "server.listen-failed",
-                    "server.port-in-use",
-                    "session.cookie",
-                    "session.csrf",
-                    "session.host",
-                    "session.origin",
-                    "session.token",
-                    "setting.file",
-                    "setting.size",
-                    "setting.unknown",
-                    "trigger.refused",
-                    "trigger.unknown"
-                  ]
+                "task": { "type": "string" },
+                "heading": { "type": ["string", "null"] },
+                "risk": {
+                  "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
                 },
-                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
-                "params": {
-                  "type": "object",
-                  "propertyNames": { "type": "string" },
-                  "additionalProperties": {
-                    "anyOf": [
-                      { "type": "string" },
-                      { "type": "number" },
-                      { "type": "boolean" },
-                      { "type": "null" },
-                      { "type": "array", "items": { "type": "string" } }
-                    ]
+                "size": { "type": ["string", "null"] },
+                "language": { "type": ["string", "null"] },
+                "cells": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "setup": { "type": "string" },
+                      "planned": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "tries": {
+                        "type": "array",
+                        "items": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+                      },
+                      "counted": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "solved": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "score": { "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "type": "null" }] }
+                    },
+                    "required": ["setup", "planned", "tries", "counted", "solved", "score"]
                   }
                 }
               },
-              "required": ["code", "severity", "params"],
-              "additionalProperties": false
+              "required": ["task", "heading", "risk", "size", "language", "cells"]
+            }
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "by": { "type": "string", "enum": ["all", "risk", "size", "language"] },
+                "name": { "type": "string" },
+                "setups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "setup": { "type": "string" },
+                      "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "tries": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "solved": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "uncounted": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                    },
+                    "required": ["setup", "tasks", "tries", "solved", "uncounted"]
+                  }
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "group": {
+                        "type": "string",
+                        "enum": ["quality", "reliability", "stability", "time", "cost", "independence", "scope"]
+                      },
+                      "key": { "type": "string" }
+                    },
+                    "required": ["group", "key"]
+                  }
+                },
+                "measures": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": { "type": "string" },
+                      "group": {
+                        "type": "string",
+                        "enum": ["quality", "reliability", "stability", "time", "cost", "independence", "scope"]
+                      },
+                      "unit": { "type": "string", "enum": ["share", "score", "count", "ms", "tokens", "usd"] },
+                      "better": { "type": "string", "enum": ["high", "low"] },
+                      "best": { "type": ["string", "null"] },
+                      "verdict": { "anyOf": [{ "type": "string", "enum": ["clear", "close"] }, { "type": "null" }] },
+                      "more": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tries": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                              "usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                              "ms": { "type": "number", "minimum": 0 }
+                            },
+                            "required": ["tries", "usd", "ms"]
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "setups": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "setup": { "type": "string" },
+                            "value": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                            "low": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                            "high": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+                          },
+                          "required": ["setup", "value", "low", "high"]
+                        }
+                      }
+                    },
+                    "required": ["key", "group", "unit", "better", "best", "verdict", "more", "setups"]
+                  }
+                }
+              },
+              "required": ["by", "name", "setups", "groups", "measures"]
+            }
+          },
+          "judge": {
+            "type": "object",
+            "properties": {
+              "tries": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "agreed": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "share": { "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "type": "null" }] },
+              "reliable": { "type": ["boolean", "null"] }
+            },
+            "required": ["tries", "agreed", "share", "reliable"]
+          },
+          "tries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "try": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                "trial": { "type": ["string", "null"] },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "task": { "type": "string" },
+                "heading": { "type": ["string", "null"] },
+                "risk": {
+                  "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
+                },
+                "size": { "type": ["string", "null"] },
+                "language": { "type": ["string", "null"] },
+                "setup": { "type": "string" },
+                "repetition": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                "state": {
+                  "type": "string",
+                  "enum": ["solved", "unsolved", "capped", "timed out", "crashed", "limit", "failed"]
+                },
+                "uncounted": {
+                  "anyOf": [{ "type": "string", "enum": ["limit", "failed", "contaminated"] }, { "type": "null" }]
+                },
+                "error": { "type": ["string", "null"] },
+                "score": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "value": { "type": "number", "minimum": 0, "maximum": 1 },
+                        "by": { "type": "string", "enum": ["owner", "judge", "checks"] },
+                        "reason": { "type": ["string", "null"] }
+                      },
+                      "required": ["value", "by", "reason"]
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "checks": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "passed": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                        "total": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                      },
+                      "required": ["passed", "total"]
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "olderBroken": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "findings": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "blocking": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                        "important": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                        "minor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                      },
+                      "required": ["blocking", "important", "minor"]
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "ms": { "type": "number", "minimum": 0 },
+                "workingMs": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                "waitingMs": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                "tokens": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                "questions": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "fixRounds": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "repeats": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "refused": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "files": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "added": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "removed": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                }
+              },
+              "required": [
+                "try",
+                "trial",
+                "at",
+                "task",
+                "heading",
+                "risk",
+                "size",
+                "language",
+                "setup",
+                "repetition",
+                "state",
+                "uncounted",
+                "error",
+                "score",
+                "checks",
+                "olderBroken",
+                "findings",
+                "ms",
+                "workingMs",
+                "waitingMs",
+                "tokens",
+                "usd",
+                "questions",
+                "fixRounds",
+                "repeats",
+                "refused",
+                "files",
+                "added",
+                "removed"
+              ]
             }
           }
         },
-        "required": ["runs", "state", "findings"]
+        "required": ["run", "advice", "setups", "tasks", "parts", "judge", "tries"]
+      },
+      "BenchShowTryInput": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "object",
+            "properties": {
+              "run": { "type": "string", "pattern": "^\\d{17}$" },
+              "suite": { "type": "string" },
+              "repo": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "started": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "ended": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "state": { "type": "string", "enum": ["running", "done", "stopped"] },
+              "stopped": { "type": ["string", "null"] },
+              "setups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "setup": { "type": "string" },
+                    "configuration": {
+                      "type": "object",
+                      "properties": {
+                        "agent": { "type": "string" },
+                        "model": { "type": "string" },
+                        "effort": { "type": "string" },
+                        "variant": { "type": "string" },
+                        "review": {
+                          "type": "object",
+                          "properties": {
+                            "agent": { "type": "string" },
+                            "model": { "type": "string" },
+                            "effort": { "type": "string" }
+                          },
+                          "required": ["agent", "model"]
+                        },
+                        "flow": { "type": "string" },
+                        "tokenCap": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                        "settings": {
+                          "type": "object",
+                          "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+                          "additionalProperties": { "$ref": "#/components/schemas/JsonValueInput" },
+                          "not": {
+                            "required": ["constructor"],
+                            "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+                          }
+                        },
+                        "version": { "type": "string" }
+                      },
+                      "required": ["agent", "model", "variant"]
+                    }
+                  },
+                  "required": ["setup", "configuration"]
+                }
+              },
+              "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "planned": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "tries": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "solved": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "ms": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+              "tokens": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+            },
+            "required": [
+              "run",
+              "suite",
+              "repo",
+              "started",
+              "ended",
+              "state",
+              "stopped",
+              "setups",
+              "tasks",
+              "planned",
+              "tries",
+              "solved",
+              "ms",
+              "tokens",
+              "usd"
+            ]
+          },
+          "try": {
+            "type": "object",
+            "properties": {
+              "try": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+              "trial": { "type": ["string", "null"] },
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "task": { "type": "string" },
+              "heading": { "type": ["string", "null"] },
+              "risk": {
+                "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
+              },
+              "size": { "type": ["string", "null"] },
+              "language": { "type": ["string", "null"] },
+              "setup": { "type": "string" },
+              "repetition": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+              "state": {
+                "type": "string",
+                "enum": ["solved", "unsolved", "capped", "timed out", "crashed", "limit", "failed"]
+              },
+              "uncounted": {
+                "anyOf": [{ "type": "string", "enum": ["limit", "failed", "contaminated"] }, { "type": "null" }]
+              },
+              "error": { "type": ["string", "null"] },
+              "score": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "value": { "type": "number", "minimum": 0, "maximum": 1 },
+                      "by": { "type": "string", "enum": ["owner", "judge", "checks"] },
+                      "reason": { "type": ["string", "null"] }
+                    },
+                    "required": ["value", "by", "reason"]
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "checks": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "passed": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "total": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                    },
+                    "required": ["passed", "total"]
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "olderBroken": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "findings": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "blocking": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "important": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "minor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                    },
+                    "required": ["blocking", "important", "minor"]
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "ms": { "type": "number", "minimum": 0 },
+              "workingMs": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+              "waitingMs": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+              "tokens": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+              "questions": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "fixRounds": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "repeats": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "refused": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "files": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "added": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "removed": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "configuration": {
+                "type": "object",
+                "properties": {
+                  "agent": { "type": "string" },
+                  "model": { "type": "string" },
+                  "effort": { "type": "string" },
+                  "variant": { "type": "string" },
+                  "review": {
+                    "type": "object",
+                    "properties": {
+                      "agent": { "type": "string" },
+                      "model": { "type": "string" },
+                      "effort": { "type": "string" }
+                    },
+                    "required": ["agent", "model"]
+                  },
+                  "flow": { "type": "string" },
+                  "tokenCap": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                  "settings": {
+                    "type": "object",
+                    "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+                    "additionalProperties": { "$ref": "#/components/schemas/JsonValueInput" },
+                    "not": {
+                      "required": ["constructor"],
+                      "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+                    }
+                  },
+                  "version": { "type": "string" }
+                },
+                "required": ["agent", "model", "variant"]
+              },
+              "settings": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+                    "additionalProperties": { "$ref": "#/components/schemas/JsonValueInput" },
+                    "not": {
+                      "required": ["constructor"],
+                      "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+                    }
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "models": { "type": "array", "items": { "type": "string" } },
+              "reviewModels": { "type": "array", "items": { "type": "string" } },
+              "cedarloom": { "type": ["string", "null"] },
+              "agentVersion": { "type": ["string", "null"] },
+              "defects": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "severity": { "type": "string", "enum": ["blocking", "important", "minor"] },
+                        "text": { "type": "string" }
+                      },
+                      "required": ["severity", "text"]
+                    }
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "judge": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "score": { "type": "number", "minimum": 0, "maximum": 1 },
+                      "reason": { "type": "string" },
+                      "by": { "type": "string" }
+                    },
+                    "required": ["score", "reason", "by"]
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "statuses": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "spend": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "agent": { "type": "string" },
+                        "model": { "type": "string" },
+                        "tokens": {
+                          "type": "object",
+                          "properties": {
+                            "input_tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                            "output_tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                            "cache_creation_input_tokens": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "cache_read_input_tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                          },
+                          "required": [
+                            "input_tokens",
+                            "output_tokens",
+                            "cache_creation_input_tokens",
+                            "cache_read_input_tokens"
+                          ]
+                        },
+                        "usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+                      },
+                      "required": ["agent", "model", "tokens", "usd"]
+                    }
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "kept": { "type": "string", "enum": ["kept", "deleted", "never"] },
+              "folder": { "type": ["string", "null"] },
+              "output": { "type": ["string", "null"] },
+              "changes": { "type": ["string", "null"] },
+              "log": { "type": ["string", "null"] },
+              "cut": { "type": "array", "items": { "type": "string", "enum": ["output", "changes", "log"] } }
+            },
+            "required": [
+              "try",
+              "trial",
+              "at",
+              "task",
+              "heading",
+              "risk",
+              "size",
+              "language",
+              "setup",
+              "repetition",
+              "state",
+              "uncounted",
+              "error",
+              "score",
+              "checks",
+              "olderBroken",
+              "findings",
+              "ms",
+              "workingMs",
+              "waitingMs",
+              "tokens",
+              "usd",
+              "questions",
+              "fixRounds",
+              "repeats",
+              "refused",
+              "files",
+              "added",
+              "removed",
+              "configuration",
+              "settings",
+              "models",
+              "reviewModels",
+              "cedarloom",
+              "agentVersion",
+              "defects",
+              "judge",
+              "statuses",
+              "spend",
+              "kept",
+              "folder",
+              "output",
+              "changes",
+              "log",
+              "cut"
+            ]
+          }
+        },
+        "required": ["run", "try"]
+      },
+      "BenchCloneInput": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          }
+        },
+        "required": ["repo"],
+        "additionalProperties": false
       },
       "BenchAddInput": {
         "type": "object",
@@ -5729,7 +6355,7 @@
             "items": {
               "type": "object",
               "properties": {
-                "risk": { "type": "string", "enum": ["routine", "elevated", "critical", "unknown"] },
+                "risk": { "type": "string", "enum": ["low", "medium", "high", "critical", "unknown"] },
                 "configurations": {
                   "type": "array",
                   "items": {
@@ -5789,11 +6415,13 @@
                       "key": {
                         "type": "string",
                         "enum": [
-                          "models.build.routine",
-                          "models.build.elevated",
+                          "models.build.low",
+                          "models.build.medium",
+                          "models.build.high",
                           "models.build.critical",
-                          "models.review.routine",
-                          "models.review.elevated",
+                          "models.review.low",
+                          "models.review.medium",
+                          "models.review.high",
                           "models.review.critical"
                         ]
                       },
@@ -5852,11 +6480,13 @@
                       "key": {
                         "type": "string",
                         "enum": [
-                          "models.build.routine",
-                          "models.build.elevated",
+                          "models.build.low",
+                          "models.build.medium",
+                          "models.build.high",
                           "models.build.critical",
-                          "models.review.routine",
-                          "models.review.elevated",
+                          "models.review.low",
+                          "models.review.medium",
+                          "models.review.high",
                           "models.review.critical"
                         ]
                       },
@@ -5883,7 +6513,7 @@
             "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
           },
           "suite": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
-          "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] },
+          "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
           "changes": {
             "minItems": 1,
             "maxItems": 2,
@@ -5894,11 +6524,13 @@
                 "key": {
                   "type": "string",
                   "enum": [
-                    "models.build.routine",
-                    "models.build.elevated",
+                    "models.build.low",
+                    "models.build.medium",
+                    "models.build.high",
                     "models.build.critical",
-                    "models.review.routine",
-                    "models.review.elevated",
+                    "models.review.low",
+                    "models.review.medium",
+                    "models.review.high",
                     "models.review.critical"
                   ]
                 },
@@ -6035,10 +6667,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -6315,10 +6945,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -6535,10 +7163,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -6690,7 +7316,7 @@
       "ModelChoicesInput": {
         "type": "object",
         "properties": {
-          "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] },
+          "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
           "steps": { "type": "array", "items": { "type": "string", "enum": ["build", "review", "verify"] } },
           "grades": {
             "type": "object",
@@ -7166,10 +7792,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -7606,7 +8230,7 @@
                 "asks": { "type": "string", "enum": ["always", "elevated", "critical"] },
                 "choice": { "type": "string" },
                 "url": { "anyOf": [{ "type": "string", "format": "uri" }, { "type": "null" }] },
-                "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] }
+                "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"] }
               },
               "required": ["at", "task", "reason", "ask", "asks", "choice", "url", "risk"]
             }
@@ -8034,10 +8658,8 @@
                   "attention.watcher-restarted",
                   "attention.watcher-stopped",
                   "bench.no-suggestion",
+                  "bench.not-running",
                   "bench.running",
-                  "bench.state-unreadable",
-                  "bench.truncated",
-                  "bench.unreadable",
                   "cli.bad-value",
                   "cli.flag-conflict",
                   "cli.internal",
@@ -8959,10 +9581,8 @@
                       "attention.watcher-restarted",
                       "attention.watcher-stopped",
                       "bench.no-suggestion",
+                      "bench.not-running",
                       "bench.running",
-                      "bench.state-unreadable",
-                      "bench.truncated",
-                      "bench.unreadable",
                       "cli.bad-value",
                       "cli.flag-conflict",
                       "cli.internal",
@@ -9446,10 +10066,8 @@
               "attention.watcher-restarted",
               "attention.watcher-stopped",
               "bench.no-suggestion",
+              "bench.not-running",
               "bench.running",
-              "bench.state-unreadable",
-              "bench.truncated",
-              "bench.unreadable",
               "cli.bad-value",
               "cli.flag-conflict",
               "cli.internal",
@@ -9607,7 +10225,7 @@
                   "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze", "triage"]
                 },
                 "risk": {
-                  "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                  "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
                 },
                 "models": {
                   "type": "array",
@@ -9851,10 +10469,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -9989,10 +10605,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -10204,10 +10818,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -10931,7 +11543,10 @@
                       },
                       "hold": { "type": ["boolean", "null"] },
                       "risk": {
-                        "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                        "anyOf": [
+                          { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+                          { "type": "null" }
+                        ]
                       },
                       "goal": { "type": ["string", "null"] },
                       "done": { "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }] },
@@ -11041,10 +11656,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -11345,10 +11958,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -11892,10 +12503,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -12066,10 +12675,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -13862,10 +14469,8 @@
                   "attention.watcher-restarted",
                   "attention.watcher-stopped",
                   "bench.no-suggestion",
+                  "bench.not-running",
                   "bench.running",
-                  "bench.state-unreadable",
-                  "bench.truncated",
-                  "bench.unreadable",
                   "cli.bad-value",
                   "cli.flag-conflict",
                   "cli.internal",
@@ -14166,7 +14771,7 @@
                 },
                 "template": { "type": ["string", "null"] },
                 "risk": {
-                  "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                  "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
                 },
                 "step": { "type": ["string", "null"] },
                 "status": { "type": "string" },
@@ -14296,10 +14901,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -14731,10 +15334,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -14917,7 +15518,7 @@
         "required": ["action", "ids"],
         "additionalProperties": false
       },
-      "BenchRuns": {
+      "BenchRunList": {
         "type": "object",
         "properties": {
           "runs": {
@@ -14925,11 +15526,8 @@
             "items": {
               "type": "object",
               "properties": {
-                "at": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
+                "run": { "type": "string", "pattern": "^\\d{17}$" },
+                "suite": { "type": "string" },
                 "repo": {
                   "anyOf": [
                     {
@@ -14939,20 +15537,29 @@
                     { "type": "null" }
                   ]
                 },
-                "suite": { "type": "string" },
                 "started": {
                   "type": "string",
                   "format": "date-time",
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                 },
-                "planned": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-                "k": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-                "cells": {
+                "ended": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "state": { "type": "string", "enum": ["running", "done", "stopped"] },
+                "stopped": { "type": ["string", "null"] },
+                "setups": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
-                      "task": { "type": "string" },
+                      "setup": { "type": "string" },
                       "configuration": {
                         "type": "object",
                         "properties": {
@@ -14987,12 +15594,184 @@
                         "additionalProperties": false
                       }
                     },
-                    "required": ["task", "configuration"],
+                    "required": ["setup", "configuration"],
                     "additionalProperties": false
                   }
                 },
-                "task": { "type": "string" },
-                "heading": { "type": "string" },
+                "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "planned": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "tries": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "solved": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "ms": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                "tokens": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+              },
+              "required": [
+                "run",
+                "suite",
+                "repo",
+                "started",
+                "ended",
+                "state",
+                "stopped",
+                "setups",
+                "tasks",
+                "planned",
+                "tries",
+                "solved",
+                "ms",
+                "tokens",
+                "usd"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["runs"],
+        "additionalProperties": false
+      },
+      "BenchShow": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "object",
+            "properties": {
+              "run": { "type": "string", "pattern": "^\\d{17}$" },
+              "suite": { "type": "string" },
+              "repo": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "started": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "ended": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "state": { "type": "string", "enum": ["running", "done", "stopped"] },
+              "stopped": { "type": ["string", "null"] },
+              "setups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "setup": { "type": "string" },
+                    "configuration": {
+                      "type": "object",
+                      "properties": {
+                        "agent": { "type": "string" },
+                        "model": { "type": "string" },
+                        "effort": { "type": "string" },
+                        "variant": { "type": "string" },
+                        "review": {
+                          "type": "object",
+                          "properties": {
+                            "agent": { "type": "string" },
+                            "model": { "type": "string" },
+                            "effort": { "type": "string" }
+                          },
+                          "required": ["agent", "model"],
+                          "additionalProperties": false
+                        },
+                        "flow": { "type": "string" },
+                        "tokenCap": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                        "settings": {
+                          "type": "object",
+                          "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+                          "additionalProperties": { "$ref": "#/components/schemas/JsonValue" },
+                          "not": {
+                            "required": ["constructor"],
+                            "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+                          }
+                        },
+                        "version": { "type": "string" }
+                      },
+                      "required": ["agent", "model", "variant"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["setup", "configuration"],
+                  "additionalProperties": false
+                }
+              },
+              "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "planned": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "tries": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "solved": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "ms": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+              "tokens": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+            },
+            "required": [
+              "run",
+              "suite",
+              "repo",
+              "started",
+              "ended",
+              "state",
+              "stopped",
+              "setups",
+              "tasks",
+              "planned",
+              "tries",
+              "solved",
+              "ms",
+              "tokens",
+              "usd"
+            ],
+            "additionalProperties": false
+          },
+          "advice": {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "enum": ["use", "keep", "close", "alone", "unsolved"] },
+              "setup": { "type": ["string", "null"] },
+              "reason": { "anyOf": [{ "type": "string", "enum": ["quality", "cost"] }, { "type": "null" }] },
+              "measure": { "type": ["string", "null"] },
+              "value": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+              "other": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": { "setup": { "type": "string" }, "value": { "type": "number", "minimum": 0 } },
+                    "required": ["setup", "value"],
+                    "additionalProperties": false
+                  },
+                  { "type": "null" }
+                ]
+              }
+            },
+            "required": ["kind", "setup", "reason", "measure", "value", "other"],
+            "additionalProperties": false
+          },
+          "setups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "setup": { "type": "string" },
                 "configuration": {
                   "type": "object",
                   "properties": {
@@ -15026,205 +15805,706 @@
                   "required": ["agent", "model", "variant"],
                   "additionalProperties": false
                 },
+                "today": { "type": "boolean" },
                 "models": { "type": "array", "items": { "type": "string" } },
                 "reviewModels": { "type": "array", "items": { "type": "string" } },
-                "contaminated": { "type": "boolean", "const": true },
-                "run": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-                "solved": { "type": "boolean" },
-                "capped": { "type": "boolean" },
-                "timedOut": { "type": "boolean" },
-                "error": { "type": ["string", "null"] },
-                "checks": {
-                  "default": [],
-                  "type": "array",
-                  "items": {
-                    "anyOf": [
-                      { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                      { "type": "null" }
-                    ]
-                  }
-                },
-                "tokens": {
-                  "type": "object",
-                  "properties": {
-                    "input_tokens": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                    "output_tokens": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                    "cache_creation_input_tokens": {
-                      "type": "integer",
-                      "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
-                    },
-                    "cache_read_input_tokens": {
-                      "type": "integer",
-                      "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
-                    }
-                  },
-                  "required": [
-                    "input_tokens",
-                    "output_tokens",
-                    "cache_creation_input_tokens",
-                    "cache_read_input_tokens"
-                  ],
-                  "additionalProperties": false
-                },
-                "wallMs": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                "cedarloom": { "type": ["string", "null"] },
+                "agentVersions": { "type": "array", "items": { "type": "string" } }
               },
-              "required": [
-                "at",
-                "repo",
-                "suite",
-                "task",
-                "configuration",
-                "run",
-                "solved",
-                "capped",
-                "timedOut",
-                "error",
-                "checks",
-                "tokens",
-                "wallMs"
-              ],
+              "required": ["setup", "configuration", "today", "models", "reviewModels", "cedarloom", "agentVersions"],
               "additionalProperties": false
             }
           },
-          "state": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "suite": { "type": "string" },
-                  "started": {
-                    "type": "string",
-                    "format": "date-time",
-                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                  },
-                  "running": { "type": "boolean" },
-                  "stopped": { "type": ["string", "null"] }
-                },
-                "required": ["suite", "started", "running", "stopped"],
-                "additionalProperties": false
-              },
-              { "type": "null" }
-            ]
-          },
-          "findings": {
+          "tasks": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
-                "code": {
-                  "type": "string",
-                  "enum": [
-                    "api.bad-fields",
-                    "api.bad-request",
-                    "api.internal",
-                    "api.not-found",
-                    "artifact.unknown",
-                    "attention.check-failed",
-                    "attention.check-warned",
-                    "attention.choices-critical",
-                    "attention.choices-made",
-                    "attention.health",
-                    "attention.job-capped",
-                    "attention.job-set-aside",
-                    "attention.owner-step",
-                    "attention.poll-stale",
-                    "attention.pull-needs-owner",
-                    "attention.round-long",
-                    "attention.task-gave-up",
-                    "attention.usage-near",
-                    "attention.watcher-restarted",
-                    "attention.watcher-stopped",
-                    "bench.no-suggestion",
-                    "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
-                    "cli.bad-value",
-                    "cli.flag-conflict",
-                    "cli.internal",
-                    "cli.mismatch",
-                    "cli.missing-argument",
-                    "cli.surplus-argument",
-                    "cli.unknown-flag",
-                    "command.failed",
-                    "command.missing",
-                    "command.partial",
-                    "command.shape",
-                    "command.stopped",
-                    "command.unreadable",
-                    "config.feature",
-                    "config.refused",
-                    "config.scope",
-                    "extension.action-long",
-                    "extension.action-short",
-                    "extension.action-size",
-                    "extension.action-unconfirmed",
-                    "extension.action-unknown",
-                    "extension.ambiguous",
-                    "extension.commit-changed",
-                    "extension.confirm-id",
-                    "extension.data",
-                    "extension.grant-unknown",
-                    "extension.id-mismatch",
-                    "extension.installed",
-                    "extension.kind",
-                    "extension.not-installed",
-                    "extension.off",
-                    "extension.run-not-asking",
-                    "extension.run-unknown",
-                    "extension.runs-busy",
-                    "extension.setting-unknown",
-                    "extension.unapproved",
-                    "extension.unknown",
-                    "flow.conflict",
-                    "flow.invalid",
-                    "flow.size",
-                    "flow.unknown",
-                    "history.not-found",
-                    "history.not-revertable",
-                    "journal.unreadable",
-                    "kaizen.running",
-                    "node.version-unsupported",
-                    "project.clone-unknown",
-                    "run.streams-busy",
-                    "run.unknown",
-                    "server.listen-failed",
-                    "server.port-in-use",
-                    "session.cookie",
-                    "session.csrf",
-                    "session.host",
-                    "session.origin",
-                    "session.token",
-                    "setting.file",
-                    "setting.size",
-                    "setting.unknown",
-                    "trigger.refused",
-                    "trigger.unknown"
-                  ]
+                "task": { "type": "string" },
+                "heading": { "type": ["string", "null"] },
+                "risk": {
+                  "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
                 },
-                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
-                "params": {
-                  "type": "object",
-                  "propertyNames": { "type": "string" },
-                  "additionalProperties": {
-                    "anyOf": [
-                      { "type": "string" },
-                      { "type": "number" },
-                      { "type": "boolean" },
-                      { "type": "null" },
-                      { "type": "array", "items": { "type": "string" } }
-                    ]
+                "size": { "type": ["string", "null"] },
+                "language": { "type": ["string", "null"] },
+                "cells": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "setup": { "type": "string" },
+                      "planned": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "tries": {
+                        "type": "array",
+                        "items": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+                      },
+                      "counted": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "solved": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "score": { "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "type": "null" }] }
+                    },
+                    "required": ["setup", "planned", "tries", "counted", "solved", "score"],
+                    "additionalProperties": false
                   }
                 }
               },
-              "required": ["code", "severity", "params"],
+              "required": ["task", "heading", "risk", "size", "language", "cells"],
+              "additionalProperties": false
+            }
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "by": { "type": "string", "enum": ["all", "risk", "size", "language"] },
+                "name": { "type": "string" },
+                "setups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "setup": { "type": "string" },
+                      "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "tries": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "solved": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "uncounted": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                    },
+                    "required": ["setup", "tasks", "tries", "solved", "uncounted"],
+                    "additionalProperties": false
+                  }
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "group": {
+                        "type": "string",
+                        "enum": ["quality", "reliability", "stability", "time", "cost", "independence", "scope"]
+                      },
+                      "key": { "type": "string" }
+                    },
+                    "required": ["group", "key"],
+                    "additionalProperties": false
+                  }
+                },
+                "measures": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": { "type": "string" },
+                      "group": {
+                        "type": "string",
+                        "enum": ["quality", "reliability", "stability", "time", "cost", "independence", "scope"]
+                      },
+                      "unit": { "type": "string", "enum": ["share", "score", "count", "ms", "tokens", "usd"] },
+                      "better": { "type": "string", "enum": ["high", "low"] },
+                      "best": { "type": ["string", "null"] },
+                      "verdict": { "anyOf": [{ "type": "string", "enum": ["clear", "close"] }, { "type": "null" }] },
+                      "more": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tries": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                              "usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                              "ms": { "type": "number", "minimum": 0 }
+                            },
+                            "required": ["tries", "usd", "ms"],
+                            "additionalProperties": false
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "setups": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "setup": { "type": "string" },
+                            "value": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                            "low": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                            "high": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+                          },
+                          "required": ["setup", "value", "low", "high"],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": ["key", "group", "unit", "better", "best", "verdict", "more", "setups"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["by", "name", "setups", "groups", "measures"],
+              "additionalProperties": false
+            }
+          },
+          "judge": {
+            "type": "object",
+            "properties": {
+              "tries": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "agreed": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "share": { "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "type": "null" }] },
+              "reliable": { "type": ["boolean", "null"] }
+            },
+            "required": ["tries", "agreed", "share", "reliable"],
+            "additionalProperties": false
+          },
+          "tries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "try": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                "trial": { "type": ["string", "null"] },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "task": { "type": "string" },
+                "heading": { "type": ["string", "null"] },
+                "risk": {
+                  "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
+                },
+                "size": { "type": ["string", "null"] },
+                "language": { "type": ["string", "null"] },
+                "setup": { "type": "string" },
+                "repetition": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                "state": {
+                  "type": "string",
+                  "enum": ["solved", "unsolved", "capped", "timed out", "crashed", "limit", "failed"]
+                },
+                "uncounted": {
+                  "anyOf": [{ "type": "string", "enum": ["limit", "failed", "contaminated"] }, { "type": "null" }]
+                },
+                "error": { "type": ["string", "null"] },
+                "score": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "value": { "type": "number", "minimum": 0, "maximum": 1 },
+                        "by": { "type": "string", "enum": ["owner", "judge", "checks"] },
+                        "reason": { "type": ["string", "null"] }
+                      },
+                      "required": ["value", "by", "reason"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "checks": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "passed": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                        "total": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                      },
+                      "required": ["passed", "total"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "olderBroken": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "findings": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "blocking": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                        "important": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                        "minor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                      },
+                      "required": ["blocking", "important", "minor"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "ms": { "type": "number", "minimum": 0 },
+                "workingMs": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                "waitingMs": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                "tokens": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                "questions": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "fixRounds": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "repeats": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "refused": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "files": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "added": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "removed": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                }
+              },
+              "required": [
+                "try",
+                "trial",
+                "at",
+                "task",
+                "heading",
+                "risk",
+                "size",
+                "language",
+                "setup",
+                "repetition",
+                "state",
+                "uncounted",
+                "error",
+                "score",
+                "checks",
+                "olderBroken",
+                "findings",
+                "ms",
+                "workingMs",
+                "waitingMs",
+                "tokens",
+                "usd",
+                "questions",
+                "fixRounds",
+                "repeats",
+                "refused",
+                "files",
+                "added",
+                "removed"
+              ],
               "additionalProperties": false
             }
           }
         },
-        "required": ["runs", "state", "findings"],
+        "required": ["run", "advice", "setups", "tasks", "parts", "judge", "tries"],
+        "additionalProperties": false
+      },
+      "BenchShowTry": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "object",
+            "properties": {
+              "run": { "type": "string", "pattern": "^\\d{17}$" },
+              "suite": { "type": "string" },
+              "repo": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "started": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "ended": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "state": { "type": "string", "enum": ["running", "done", "stopped"] },
+              "stopped": { "type": ["string", "null"] },
+              "setups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "setup": { "type": "string" },
+                    "configuration": {
+                      "type": "object",
+                      "properties": {
+                        "agent": { "type": "string" },
+                        "model": { "type": "string" },
+                        "effort": { "type": "string" },
+                        "variant": { "type": "string" },
+                        "review": {
+                          "type": "object",
+                          "properties": {
+                            "agent": { "type": "string" },
+                            "model": { "type": "string" },
+                            "effort": { "type": "string" }
+                          },
+                          "required": ["agent", "model"],
+                          "additionalProperties": false
+                        },
+                        "flow": { "type": "string" },
+                        "tokenCap": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                        "settings": {
+                          "type": "object",
+                          "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+                          "additionalProperties": { "$ref": "#/components/schemas/JsonValue" },
+                          "not": {
+                            "required": ["constructor"],
+                            "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+                          }
+                        },
+                        "version": { "type": "string" }
+                      },
+                      "required": ["agent", "model", "variant"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["setup", "configuration"],
+                  "additionalProperties": false
+                }
+              },
+              "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "planned": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "tries": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "solved": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "ms": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+              "tokens": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+            },
+            "required": [
+              "run",
+              "suite",
+              "repo",
+              "started",
+              "ended",
+              "state",
+              "stopped",
+              "setups",
+              "tasks",
+              "planned",
+              "tries",
+              "solved",
+              "ms",
+              "tokens",
+              "usd"
+            ],
+            "additionalProperties": false
+          },
+          "try": {
+            "type": "object",
+            "properties": {
+              "try": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+              "trial": { "type": ["string", "null"] },
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "task": { "type": "string" },
+              "heading": { "type": ["string", "null"] },
+              "risk": {
+                "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
+              },
+              "size": { "type": ["string", "null"] },
+              "language": { "type": ["string", "null"] },
+              "setup": { "type": "string" },
+              "repetition": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+              "state": {
+                "type": "string",
+                "enum": ["solved", "unsolved", "capped", "timed out", "crashed", "limit", "failed"]
+              },
+              "uncounted": {
+                "anyOf": [{ "type": "string", "enum": ["limit", "failed", "contaminated"] }, { "type": "null" }]
+              },
+              "error": { "type": ["string", "null"] },
+              "score": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "value": { "type": "number", "minimum": 0, "maximum": 1 },
+                      "by": { "type": "string", "enum": ["owner", "judge", "checks"] },
+                      "reason": { "type": ["string", "null"] }
+                    },
+                    "required": ["value", "by", "reason"],
+                    "additionalProperties": false
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "checks": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "passed": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "total": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                    },
+                    "required": ["passed", "total"],
+                    "additionalProperties": false
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "olderBroken": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "findings": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "blocking": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "important": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "minor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                    },
+                    "required": ["blocking", "important", "minor"],
+                    "additionalProperties": false
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "ms": { "type": "number", "minimum": 0 },
+              "workingMs": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+              "waitingMs": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+              "tokens": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+              "questions": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "fixRounds": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "repeats": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "refused": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "files": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "added": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "removed": {
+                "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+              },
+              "configuration": {
+                "type": "object",
+                "properties": {
+                  "agent": { "type": "string" },
+                  "model": { "type": "string" },
+                  "effort": { "type": "string" },
+                  "variant": { "type": "string" },
+                  "review": {
+                    "type": "object",
+                    "properties": {
+                      "agent": { "type": "string" },
+                      "model": { "type": "string" },
+                      "effort": { "type": "string" }
+                    },
+                    "required": ["agent", "model"],
+                    "additionalProperties": false
+                  },
+                  "flow": { "type": "string" },
+                  "tokenCap": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                  "settings": {
+                    "type": "object",
+                    "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+                    "additionalProperties": { "$ref": "#/components/schemas/JsonValue" },
+                    "not": {
+                      "required": ["constructor"],
+                      "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+                    }
+                  },
+                  "version": { "type": "string" }
+                },
+                "required": ["agent", "model", "variant"],
+                "additionalProperties": false
+              },
+              "settings": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+                    "additionalProperties": { "$ref": "#/components/schemas/JsonValue" },
+                    "not": {
+                      "required": ["constructor"],
+                      "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+                    }
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "models": { "type": "array", "items": { "type": "string" } },
+              "reviewModels": { "type": "array", "items": { "type": "string" } },
+              "cedarloom": { "type": ["string", "null"] },
+              "agentVersion": { "type": ["string", "null"] },
+              "defects": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "severity": { "type": "string", "enum": ["blocking", "important", "minor"] },
+                        "text": { "type": "string" }
+                      },
+                      "required": ["severity", "text"],
+                      "additionalProperties": false
+                    }
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "judge": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "score": { "type": "number", "minimum": 0, "maximum": 1 },
+                      "reason": { "type": "string" },
+                      "by": { "type": "string" }
+                    },
+                    "required": ["score", "reason", "by"],
+                    "additionalProperties": false
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "statuses": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "spend": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "agent": { "type": "string" },
+                        "model": { "type": "string" },
+                        "tokens": {
+                          "type": "object",
+                          "properties": {
+                            "input_tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                            "output_tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                            "cache_creation_input_tokens": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "cache_read_input_tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                          },
+                          "required": [
+                            "input_tokens",
+                            "output_tokens",
+                            "cache_creation_input_tokens",
+                            "cache_read_input_tokens"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+                      },
+                      "required": ["agent", "model", "tokens", "usd"],
+                      "additionalProperties": false
+                    }
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "kept": { "type": "string", "enum": ["kept", "deleted", "never"] },
+              "folder": { "type": ["string", "null"] },
+              "output": { "type": ["string", "null"] },
+              "changes": { "type": ["string", "null"] },
+              "log": { "type": ["string", "null"] },
+              "cut": { "type": "array", "items": { "type": "string", "enum": ["output", "changes", "log"] } }
+            },
+            "required": [
+              "try",
+              "trial",
+              "at",
+              "task",
+              "heading",
+              "risk",
+              "size",
+              "language",
+              "setup",
+              "repetition",
+              "state",
+              "uncounted",
+              "error",
+              "score",
+              "checks",
+              "olderBroken",
+              "findings",
+              "ms",
+              "workingMs",
+              "waitingMs",
+              "tokens",
+              "usd",
+              "questions",
+              "fixRounds",
+              "repeats",
+              "refused",
+              "files",
+              "added",
+              "removed",
+              "configuration",
+              "settings",
+              "models",
+              "reviewModels",
+              "cedarloom",
+              "agentVersion",
+              "defects",
+              "judge",
+              "statuses",
+              "spend",
+              "kept",
+              "folder",
+              "output",
+              "changes",
+              "log",
+              "cut"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": ["run", "try"],
+        "additionalProperties": false
+      },
+      "BenchClone": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          }
+        },
+        "required": ["repo"],
         "additionalProperties": false
       },
       "BenchAdd": {
@@ -15325,7 +16605,7 @@
             "items": {
               "type": "object",
               "properties": {
-                "risk": { "type": "string", "enum": ["routine", "elevated", "critical", "unknown"] },
+                "risk": { "type": "string", "enum": ["low", "medium", "high", "critical", "unknown"] },
                 "configurations": {
                   "type": "array",
                   "items": {
@@ -15386,11 +16666,13 @@
                       "key": {
                         "type": "string",
                         "enum": [
-                          "models.build.routine",
-                          "models.build.elevated",
+                          "models.build.low",
+                          "models.build.medium",
+                          "models.build.high",
                           "models.build.critical",
-                          "models.review.routine",
-                          "models.review.elevated",
+                          "models.review.low",
+                          "models.review.medium",
+                          "models.review.high",
                           "models.review.critical"
                         ]
                       },
@@ -15453,11 +16735,13 @@
                       "key": {
                         "type": "string",
                         "enum": [
-                          "models.build.routine",
-                          "models.build.elevated",
+                          "models.build.low",
+                          "models.build.medium",
+                          "models.build.high",
                           "models.build.critical",
-                          "models.review.routine",
-                          "models.review.elevated",
+                          "models.review.low",
+                          "models.review.medium",
+                          "models.review.high",
                           "models.review.critical"
                         ]
                       },
@@ -15487,7 +16771,7 @@
             "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
           },
           "suite": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
-          "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] },
+          "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
           "changes": {
             "minItems": 1,
             "maxItems": 2,
@@ -15498,11 +16782,13 @@
                 "key": {
                   "type": "string",
                   "enum": [
-                    "models.build.routine",
-                    "models.build.elevated",
+                    "models.build.low",
+                    "models.build.medium",
+                    "models.build.high",
                     "models.build.critical",
-                    "models.review.routine",
-                    "models.review.elevated",
+                    "models.review.low",
+                    "models.review.medium",
+                    "models.review.high",
                     "models.review.critical"
                   ]
                 },
@@ -15641,10 +16927,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -15937,10 +17221,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -16157,10 +17439,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -16314,7 +17594,7 @@
       "ModelChoices": {
         "type": "object",
         "properties": {
-          "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] },
+          "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
           "steps": { "type": "array", "items": { "type": "string", "enum": ["build", "review", "verify"] } },
           "grades": {
             "type": "object",
@@ -16807,10 +18087,8 @@
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.no-suggestion",
+                    "bench.not-running",
                     "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -17271,7 +18549,7 @@
                 "asks": { "type": "string", "enum": ["always", "elevated", "critical"] },
                 "choice": { "type": "string" },
                 "url": { "anyOf": [{ "type": "string", "format": "uri" }, { "type": "null" }] },
-                "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] }
+                "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"] }
               },
               "required": ["at", "task", "reason", "ask", "asks", "choice", "url", "risk"],
               "additionalProperties": false
@@ -17707,10 +18985,8 @@
                   "attention.watcher-restarted",
                   "attention.watcher-stopped",
                   "bench.no-suggestion",
+                  "bench.not-running",
                   "bench.running",
-                  "bench.state-unreadable",
-                  "bench.truncated",
-                  "bench.unreadable",
                   "cli.bad-value",
                   "cli.flag-conflict",
                   "cli.internal",
@@ -18661,10 +19937,8 @@
                       "attention.watcher-restarted",
                       "attention.watcher-stopped",
                       "bench.no-suggestion",
+                      "bench.not-running",
                       "bench.running",
-                      "bench.state-unreadable",
-                      "bench.truncated",
-                      "bench.unreadable",
                       "cli.bad-value",
                       "cli.flag-conflict",
                       "cli.internal",
@@ -21563,24 +22837,6 @@
         }
       }
     },
-    "/api/bench": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchRuns" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
     "/api/bench/plan": {
       "post": {
         "requestBody": {
@@ -21705,6 +22961,143 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/bench/runs": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchRunList" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/bench/runs/{run}": {
+      "get": {
+        "parameters": [
+          { "schema": { "type": "string", "pattern": "^\\d{17}$" }, "in": "path", "name": "run", "required": true }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchShow" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/bench/runs/{run}/tries/{try}": {
+      "get": {
+        "parameters": [
+          { "schema": { "type": "string", "pattern": "^\\d{17}$" }, "in": "path", "name": "run", "required": true },
+          {
+            "schema": { "type": "string", "pattern": "^[1-9]\\d{0,5}$" },
+            "in": "path",
+            "name": "try",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchShowTry" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/bench/runs/{run}/stop": {
+      "post": {
+        "parameters": [
+          { "schema": { "type": "string", "pattern": "^\\d{17}$" }, "in": "path", "name": "run", "required": true }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/bench/runs/{run}/again": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchCloneInput" } } }
+        },
+        "parameters": [
+          { "schema": { "type": "string", "pattern": "^\\d{17}$" }, "in": "path", "name": "run", "required": true }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchStarted" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/bench/runs/{run}/rescore": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchCloneInput" } } }
+        },
+        "parameters": [
+          { "schema": { "type": "string", "pattern": "^\\d{17}$" }, "in": "path", "name": "run", "required": true }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchStarted" } } }
           },
           "4XX": {
             "description": "Default Response",

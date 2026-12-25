@@ -27,7 +27,7 @@ const start = (overrides: Partial<QueueStart> = {}): QueueStart => ({
 });
 
 const SAMPLE_STARTS: readonly QueueStart[] = [
-  start({ repo: 'acme/site', number: 20, title: 'Add export', priority: 'low', risk: 'routine', held: null }),
+  start({ repo: 'acme/site', number: 20, title: 'Add export', priority: 'low', risk: 'medium', held: null }),
   start({
     repo: 'acme/app',
     number: 14,
@@ -41,7 +41,7 @@ const SAMPLE_STARTS: readonly QueueStart[] = [
     number: 7,
     title: 'Update guide',
     priority: 'normal',
-    risk: 'elevated',
+    risk: 'high',
     held: 'not picked: it waits for room under the worker cap',
   }),
   start({
@@ -49,7 +49,7 @@ const SAMPLE_STARTS: readonly QueueStart[] = [
     number: 30,
     title: 'Fix release',
     priority: 'high',
-    held: 'held: it has needs-owner',
+    held: 'not picked: it waits for the owner (agent: blocked)',
     since: ago(180),
   }),
   start({
@@ -115,9 +115,9 @@ describe('queue table', () => {
         ageMs,
       })),
     ).toEqual([
-      { repo: 'acme/site', number: 20, priority: 'low', risk: 'routine', state: 'started', ageMs: 15 * 60_000 },
+      { repo: 'acme/site', number: 20, priority: 'low', risk: 'medium', state: 'started', ageMs: 15 * 60_000 },
       { repo: 'acme/app', number: 14, priority: 'high', risk: 'critical', state: 'blocked', ageMs: 45 * 60_000 },
-      { repo: 'acme/docs', number: 7, priority: 'normal', risk: 'elevated', state: 'waiting', ageMs: null },
+      { repo: 'acme/docs', number: 7, priority: 'normal', risk: 'high', state: 'waiting', ageMs: null },
       { repo: 'acme/app', number: 30, priority: 'high', risk: null, state: 'needs-owner', ageMs: 180 * 60_000 },
       { repo: 'acme/site', number: null, priority: 'normal', risk: null, state: 'held', ageMs: null },
     ]);
@@ -150,8 +150,14 @@ describe('queue filter sort', () => {
 
 describe('repo name azure in the queue', () => {
   it('times a held Azure DevOps task by its own three-part reference', () => {
-    const azure = start({ repo: 'contoso/fabrikam/web', number: 12, held: 'held: it has needs-owner' });
-    const held = [{ at: 'contoso/fabrikam/web#12', time: ago(30), reason: 'held: it has needs-owner' }];
+    const azure = start({
+      repo: 'contoso/fabrikam/web',
+      number: 12,
+      held: 'not picked: it waits for the owner (cl:needs-human)',
+    });
+    const held = [
+      { at: 'contoso/fabrikam/web#12', time: ago(30), reason: 'not picked: it waits for the owner (cl:needs-human)' },
+    ];
     const [row] = queueRows([azure], { overview: { held, inProgress: [] } }, NOW);
     expect(row?.since).toBe(ago(30));
   });

@@ -224,20 +224,12 @@ msgid "setting.file"
 msgstr "Die Konfigurationsdatei {path} ist nicht lesbar: {reason, select, name {sie ist kein absoluter Pfad zu einer cedarloom.json} kind {sie ist keine reguläre Datei} link {die Projektkonfiguration ist ein Link, den cedarloom nicht liest} size {sie ist größer als 1.000.000 Bytes} json {sie enthält kein JSON-Objekt} access {cedarloom darf sie nicht lesen} other {{reason}}}"
 
 #. js-lingui-explicit-id
-msgid "bench.truncated"
-msgstr "Zeile {line} von {path} enthält einen abgeschnittenen Bench-Lauf, der übersprungen wurde."
-
-#. js-lingui-explicit-id
-msgid "bench.unreadable"
-msgstr "Zeile {line} von {path} ist kein Bench-Lauf, den diese App lesen kann. Aktualisieren Sie cedarloom-app und laden Sie diese Seite dann neu."
-
-#. js-lingui-explicit-id
-msgid "bench.state-unreadable"
-msgstr "{path} enthält keinen Bench-Laufzustand, den diese App lesen kann, daher fehlt der Fortschritt des letzten Suite-Laufs."
-
-#. js-lingui-explicit-id
 msgid "bench.no-suggestion"
 msgstr "Der Bench schlägt die bestätigte Änderung für {risk}-Arbeit in der Suite {suite} nicht mehr vor. Prüfen Sie seinen Vergleich erneut."
+
+#. js-lingui-explicit-id
+msgid "bench.not-running"
+msgstr "Dieser Bench-Lauf läuft nicht mehr."
 
 #. js-lingui-explicit-id
 msgid "kaizen.running"
@@ -301,7 +293,7 @@ msgstr "{count, plural, one {# kritische Entscheidung wurde} other {# kritische 
 
 #. js-lingui-explicit-id
 msgid "attention.choices-made"
-msgstr "{count, plural, one {# routinemäßige oder erhöhte Entscheidung wurde} other {# routinemäßige oder erhöhte Entscheidungen wurden}} am letzten Tag für Sie getroffen."
+msgstr "{count, plural, one {# Entscheidung mit niedrigem, mittlerem oder hohem Risiko wurde} other {# Entscheidungen mit niedrigem, mittlerem oder hohem Risiko wurden}} am letzten Tag für Sie getroffen."
 
 #. js-lingui-explicit-id
 msgid "attention.job-set-aside"

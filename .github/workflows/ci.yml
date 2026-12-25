@@ -164,7 +164,8 @@ jobs:
         # check.mjs splits the sorted test files over the shards; the slowest file runs about 2 minutes, and every shard is a runner job: the free plan runs 20 at once, so more shards queue under load and the p90 of a run rises.
         shard: [1, 2, 3]
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    # The third shard runs 8 to 11 minutes on Node.js 22.
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:

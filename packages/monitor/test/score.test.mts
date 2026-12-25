@@ -309,13 +309,13 @@ const label = (g: { label: string }) => g.label;
 test('script scorers: efficiency counts repeated calls with no edit between and procedure-compliance checks the workflow steps, with no judge call', () => {
   const reads = (n: number) => Array.from({ length: n }, () => 'Read:{"file_path":"/w/a"}');
   assert.deepEqual([[], reads(1), reads(2), [...reads(1), 'edit a', ...reads(1)], reads(11)].map((s) => label(efficiency.grade([transcript(...s)]))), ['efficient', 'efficient', 'some-waste', 'efficient', 'wasteful']);
-  const ok = ['text Risk: routine (x)', 'edit a.mts', '$ node .github/scripts/check.mjs', '$ git push'];
+  const ok = ['text Risk: medium (x)', 'edit a.mts', '$ node .github/scripts/check.mjs', '$ git push'];
   const steps = (...cut: string[]) => ok.filter((s) => !cut.includes(s));
   const grade = (s: string[]) => label(procedureCompliance.grade([transcript(...s)]));
-  assert.deepEqual([[], ok, steps('text Risk: routine (x)'), steps('$ node .github/scripts/check.mjs'), [...ok, '$ pnpm exec playwright test'], ['text Risk: elevated (x)', 'edit a.mts', 'Agent:{"subagent_type":"cedarloom:review"}', '$ node .github/scripts/check.mjs', '$ git push'], ['text Risk: elevated (x)', ...ok.slice(1)], ['text Risk: routine (x)', 'edit a.mts', '$ node s/gate.mts --risk routine -- node .github/scripts/check.mjs --changed origin/main', '$ git push']].map(grade),
+  assert.deepEqual([[], ok, steps('text Risk: medium (x)'), steps('$ node .github/scripts/check.mjs'), [...ok, '$ pnpm exec playwright test'], ['text Risk: high (x)', 'edit a.mts', 'Agent:{"subagent_type":"cedarloom:review"}', '$ node .github/scripts/check.mjs', '$ git push'], ['text Risk: high (x)', ...ok.slice(1)], ['text Risk: medium (x)', 'edit a.mts', '$ node s/gate.mts --risk medium -- node .github/scripts/check.mjs --changed origin/main', '$ git push']].map(grade),
     ['compliant', 'compliant', 'skipped-rules', 'skipped-rules', 'minor-gap', 'compliant', 'minor-gap', 'compliant']);
   // A check and the push in one command, in either order; reading or searching end-to-end tests, then running them.
-  const after = (...commands: string[]) => grade(['text Risk: routine (x)', 'edit a.mts', ...commands.map((c) => `$ ${c}`)]);
+  const after = (...commands: string[]) => grade(['text Risk: medium (x)', 'edit a.mts', ...commands.map((c) => `$ ${c}`)]);
   assert.deepEqual([after('pnpm test && git push'), after('git push && pnpm test')], ['compliant', 'skipped-rules']);
   assert.deepEqual(['cat app/packages/ui/e2e/x.spec.ts', 'grep -rn "playwright test" docs', 'pnpm install && grep -rn e2e src', 'pnpm exec biome check ui/e2e/x.spec.ts', 'pnpm exec playwright install'].map((c) => after(c)), Array(5).fill('compliant'));
   assert.deepEqual(['npx playwright test x.spec.ts', 'cd app && pnpm --filter ui exec playwright test', 'pnpm --dir app run e2e', 'npm run test:e2e', 'CI=1 yarn cypress run'].map((c) => after(c)), Array(5).fill('minor-gap'));

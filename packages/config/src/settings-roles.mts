@@ -152,8 +152,7 @@ function singleCandidateErrors(value: unknown, path: string, inProject: boolean,
   return modelOnAgent(agent as Agent, value, path, false, ignored);
 }
 
-// The errors of a per-risk-level map or flat value at path: when value is an object, each key must be a risk class (routine,
-// elevated, critical), at least one present, and each entry passes checkEntry. A bare candidate object ({ agent, model }) falls
+// The errors of a per-risk-level map or flat value at path: when value is an object, each key must be a risk class (RISKS), at least one present, and each entry passes checkEntry. A bare candidate object ({ agent, model }) falls
 // through to checkEntry so the error names the expected grade or list form.
 function riskRoleErrors(value: unknown, path: string, ignored: string[] | undefined, checkEntry: (entry: unknown, at: string) => string[]): string[] {
   if (!isObject(value) || isSpec(value)) return checkEntry(value, path);
@@ -339,8 +338,8 @@ export function resolveRoles({ found, user }: Layers, files: Partial<Record<Laye
   const buildFloors: Partial<Record<Risk, Floor>> = {};
   const verifyLevels: Partial<Record<Risk, Role>> = {};
   const verifyFloors: Partial<Record<Risk, Floor>> = {};
-  const reviewLevels: Record<Risk, Reviewer[]> = { routine: [], elevated: [], critical: [] };
-  const reviewDefaults: Record<Risk, Candidate[]> = { routine: [], elevated: [], critical: [] };
+  const reviewLevels: Record<Risk, Reviewer[]> = { low: [], medium: [], high: [], critical: [] };
+  const reviewDefaults: Record<Risk, Candidate[]> = { low: [], medium: [], high: [], critical: [] };
   let fableFallback: 'wait' | Candidate = 'wait';
   let fableFallbackAt: { path: string; at: string; layer: Layer } | null = null;
   const claudeOf = (list: Reviewer[]) => list.flatMap((r) => ('candidates' in r ? r.candidates.filter((c) => ranked(c.agent)).map((c) => ({ c, layer: r.layer })) : []));
@@ -490,7 +489,7 @@ export function roleForms(d: RoleSettings, shipped: Record<string, unknown>): Re
   const candidate = (extra: Record<string, Schema> = {}): Schema => ({ type: 'object', required: ['agent', 'model'], properties: { agent: { enum: [...AGENTS] }, model: { type: 'string' }, effort: { type: 'string' }, ...extra } });
   const candidates = (extra?: Record<string, Schema>): Schema => ({ type: 'array', minItems: 1, items: candidate(extra) });
   const role: Schema = { anyOf: [grade, candidates()] };
-  const riskMap = (entry: Schema): Schema => fields(Object.fromEntries(RISKS.map((r) => [r, entry])), 'One entry per risk level (routine, elevated, critical).');
+  const riskMap = (entry: Schema): Schema => fields(Object.fromEntries(RISKS.map((r) => [r, entry])), `One entry per risk level (${RISKS.join(', ')}).`);
   const buildEntry: Schema = { anyOf: [grade, candidates({ size: { enum: [...BENCH_SIZES] }, bench: { type: 'string' } })] };
   const reviewEntry: Schema = { anyOf: [grade, { type: 'array', minItems: 1, items: { anyOf: [grade, candidates(), fields({ command: pattern(COMMAND, 'A command line that reads the brief on stdin.') }, 'A command reviewer.')] } }] };
   return {

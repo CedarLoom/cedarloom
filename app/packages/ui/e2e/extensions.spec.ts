@@ -32,7 +32,7 @@ const slottedList = [
     actions: [
       { name: 'sync', description: 'Sync the board.', slot: 'board.toolbar', when: { repo: 'acme/app' } },
       { name: 'reread', description: 'Read the board again.', slot: 'board.toolbar' },
-      { name: 'escalate', description: 'Ask for a second review.', slot: 'task.detail', when: { risk: 'elevated' } },
+      { name: 'escalate', description: 'Ask for a second review.', slot: 'task.detail', when: { risk: 'high' } },
     ],
     settings: [
       {
@@ -277,7 +277,7 @@ test('slot: approved extensions mount their slot parts on Home, the Board toolba
             tracker: null,
             issue: 7,
             pr: null,
-            risk: 'elevated',
+            risk: 'high',
             step: 'build',
             gates: {},
           },

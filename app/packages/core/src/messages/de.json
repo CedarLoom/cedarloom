@@ -22,8 +22,8 @@
         "count",
         "plural",
         {
-          "one": ["#", " routinemäßige oder erhöhte Entscheidung wurde"],
-          "other": ["#", " routinemäßige oder erhöhte Entscheidungen wurden"]
+          "one": ["#", " Entscheidung mit niedrigem, mittlerem oder hohem Risiko wurde"],
+          "other": ["#", " Entscheidungen mit niedrigem, mittlerem oder hohem Risiko wurden"]
         }
       ],
       " am letzten Tag für Sie getroffen."
@@ -91,30 +91,13 @@
       ["suite"],
       " nicht mehr vor. Prüfen Sie seinen Vergleich erneut."
     ],
+    "bench.not-running": ["Dieser Bench-Lauf läuft nicht mehr."],
     "bench.running": [
       "Die Suite ",
       ["suite"],
       " läuft seit ",
       ["started"],
       ". Starten Sie einen weiteren Bench-Lauf, wenn sie endet."
-    ],
-    "bench.state-unreadable": [
-      ["path"],
-      " enthält keinen Bench-Laufzustand, den diese App lesen kann, daher fehlt der Fortschritt des letzten Suite-Laufs."
-    ],
-    "bench.truncated": [
-      "Zeile ",
-      ["line"],
-      " von ",
-      ["path"],
-      " enthält einen abgeschnittenen Bench-Lauf, der übersprungen wurde."
-    ],
-    "bench.unreadable": [
-      "Zeile ",
-      ["line"],
-      " von ",
-      ["path"],
-      " ist kein Bench-Lauf, den diese App lesen kann. Aktualisieren Sie cedarloom-app und laden Sie diese Seite dann neu."
     ],
     "cli.bad-value": [["value"], " ist kein gültiger Wert für ", ["flag"], "."],
     "cli.flag-conflict": ["Diese Optionen können nicht zusammen verwendet werden: ", ["flags"], "."],
