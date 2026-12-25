@@ -85,7 +85,7 @@ describe('actions owner step', () => {
     });
     expect(
       ownerStepFix({
-        kind: 'needs-owner',
+        kind: 'needs-human',
         target: 'acme/docs#7',
         reason: 'labeled cl:plan-accepted',
         page: 'https://github.com/acme/docs/pull/7',
