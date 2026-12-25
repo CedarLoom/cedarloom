@@ -135,16 +135,16 @@ async function main([verb, ...rest]: string[]): Promise<void> {
   const warnings = 'warning' in loaded ? [loaded.warning] : loaded.settings.leftOut;
   if (!values.json && !('warning' in loaded)) for (const w of warnings) console.error(`warning: ${escaped(w)}`);
   const lock = lockStates(), locked = locksOn(lock);
-  // The hook of a lock with a fault may still refuse, so the stricter answer is shown.
-  const kept = locked || lock.some(({ state }) => state === 'faulty');
-  let on = kept || 'warning' in loaded || loaded.settings.features.guard;
+  // Whether the hook of a lock with a fault still runs is not known, so neither answer is claimed.
+  const unsure = lock.some(({ state }) => state === 'faulty') ? ' in the config, but the lock with a fault may still refuse' : '';
+  let on = locked || 'warning' in loaded || loaded.settings.features.guard;
   if (verb === 'list' && !positionals.length && values.path === undefined) {
-    const named = kept || values.repo === undefined ? undefined : resolveConfig({ project: null, repo: values.repo, env: process.env });
+    const named = locked || values.repo === undefined ? undefined : resolveConfig({ project: null, repo: values.repo, env: process.env });
     if (named) on = named.features.guard;
     const rules = await ruleRows(decidedIn(loaded), named && !warnings.length ? named.guard.rules : rulesIn(loaded));
     if (values.json) return say(printableJson({ on, locked, lock, repo: values.repo ?? null, warnings, rules }, 2));
-    say(`the guard is ${on ? 'on' : 'off'}; ${lock.map(({ agent, state, problems }) => `${HOSTS[agent].name}: ${LOCK_STATES[state]}${problems.length ? ` (${problems.join('; ')})` : ''}`).join(', ')}`);
-    for (const r of rules) say(`${r.id.padEnd(26)}${`${r.state === 'off' ? `off (${layerText(r.layer)})` : r.action}${r.state === 'off' ? '' : r.row ? ` (actions.${r.row})` : r.state === 'locked' ? ' (locked)' : ''}`.padEnd(30)}${r.match[0].check}${r.logs ? `. Logged: ${r.logs}` : ''}${(['refused', 'passes'] as const).map((k) => r.examples[k].map((e) => `\n    ${k}: ${exampleText(e)}`).join('')).join('')}${r.examples.when ? `\n    when: ${r.examples.when}` : ''}`);
+    say(`the guard is ${on ? 'on' : `off${unsure}`}; ${lock.map(({ agent, state, problems }) => `${HOSTS[agent].name}: ${LOCK_STATES[state]}${problems.length ? ` (${problems.join('; ')})` : ''}`).join(', ')}`);
+    for (const r of rules) say(`${r.id.padEnd(26)}${`${r.state === 'off' ? `off (${layerText(r.layer)})` : r.action}${r.state === 'off' ? '' : r.row ? ` (actions.${r.row})` : r.state === 'locked' ? ' (locked)' : ''}`.padEnd(32)}${r.match[0].check}${r.logs ? `. Logged: ${r.logs}` : ''}${(['refused', 'passes'] as const).map((k) => r.examples[k].map((e) => `\n    ${k}: ${exampleText(e)}`).join('')).join('')}${r.examples.when ? `\n    when: ${r.examples.when}` : ''}`);
     return;
   }
   const [command] = positionals;
@@ -152,7 +152,7 @@ async function main([verb, ...rest]: string[]): Promise<void> {
   const none: Answer = { outcome: 'passes', otherwise: null, rule: null, reason: null, asks: [], rules: [] };
   const found = !on ? none : command === undefined ? await writeAnswer(values.path!, loaded) : await answer({ tool: 'Bash', input: { command: command === '-' ? (await buffer(process.stdin)).toString() : command } }, loaded);
   if (values.json) return say(printableJson({ on, locked, ...found }, 2));
-  if (!on) return say('passes: the guard is off');
+  if (!on) return say(`passes: the guard is off${unsure}`);
   say(found.outcome === 'depends' ? `depends: refused, or ${found.otherwise} by what this did not ask: ${escaped(found.asks.join('; '))}` : found.outcome);
   if (found.reason) say(escaped(found.reason));
   for (const r of found.rules) say(`${r.id === found.rule ? '*' : '-'} ${r.id}: ${r.action}${r.state !== 'off' && r.row ? ` (actions.${r.row})` : ''}, ${r.state}, layer ${r.layer === 'lock' ? layerText(r.layer) : r.layer}: ${r.description}`);

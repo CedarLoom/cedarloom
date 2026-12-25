@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { lockedSettings } from '../src/guard-lock.mts';
 import { held, holding } from '../src/guard-names.mts';
 import { hookSettings } from '../src/hook-settings.mts';
 import { resolveConfig } from '../src/resolve.mts';
@@ -58,6 +59,19 @@ void test('guard rules: with locked settings they alone say which rules are off,
   assert.deepEqual(locked(set('github-merge', false)), { 'github-merge': { enabled: false, layer: 'lock' } });
   assert.deepEqual(locked({ ...set('github-merge', false), mode: 'here' }), {});
   assert.deepEqual(hookSettings(root, env, lock).rules, {});
+  // Also while a config file is refused.
+  locked(set('github-merge', false));
+  writeFileSync(join(root, 'locked', 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...off, mode: 'nowhere' }));
+  assert.deepEqual(hookSettings(root, env, lock).rules, { 'github-merge': { enabled: false, layer: 'lock' } });
+});
+
+void test('guard rules: locked settings the session\'s own user can change loosen nothing', { skip: !process.getuid?.() }, () => {
+  const file = join(root, 'guard.json');
+  writeFileSync(file, JSON.stringify(set('github-merge', false)));
+  assert.equal(lockedSettings(file).problem, null);
+  const { settings, problem } = lockedSettings(file, root);
+  assert.deepEqual(settings, {});
+  assert.match(problem ?? '', /can change it/);
 });
 
 void test('guard rules: a hook has every rule on while a config file is refused', () => {

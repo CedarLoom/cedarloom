@@ -86,3 +86,16 @@ test('locked guard: it logs what it passes only where the user config switches t
   assert.equal(locked(close, `{${removals},"features":{"guard":false}}`, ON), null);
   assert.match(readFileSync(log(last), 'utf8'), /gh issue close 5/);
 });
+
+// The folder of the lock has one place, so this run sees a /etc of its own, which only an administrator can mount.
+test('locked guard: every load on a machine with the lock\'s folder follows its settings, not the user config\'s rules', { skip: process.platform !== 'linux' || (!process.env['CI'] && spawnSync('sudo', ['-n', 'unshare', '-m', 'true']).status !== 0) }, () => {
+  const home = config('{"guard":{"rules":{"github-merge":{"enabled":false}}}}'), etc = join(home, 'etc');
+  mkdirSync(join(etc, 'cedarloom'), { recursive: true });
+  writeFileSync(join(etc, 'passwd'), 'root:x:0:0:root:/root:/bin/sh\n');
+  writeFileSync(join(etc, 'cedarloom', 'guard.json'), '{"guard":{"rules":{"cedarloom-model":{"enabled":false}}}}');
+  const list = fileURLToPath(new URL('../src/rules.mts', import.meta.url));
+  const out = spawnSync('sudo', ['-n', 'unshare', '-m', 'sh', '-c', 'mount --bind "$0" /etc && exec "$@"', etc, 'env', `HOME=${home}`, `XDG_CONFIG_HOME=${home}`, `XDG_STATE_HOME=${home}`, process.execPath, list, 'list', '--json'], { cwd: home, encoding: 'utf8' });
+  assert.equal(out.status, 0, out.stderr);
+  const rules: { id: string; state: string; layer: string }[] = JSON.parse(out.stdout).rules;
+  assert.deepEqual(rules.filter(({ state }) => state === 'off').map(({ id, layer }) => [id, layer]), [['cedarloom-model', 'lock']]);
+});
