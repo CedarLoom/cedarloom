@@ -25,6 +25,7 @@ import { fileHealthIssues } from '../runs.mts';
 import { flowHooks } from '../runs/ended.mts';
 import { DISK_FLOOR } from '../starts.mts';
 import { took } from '../supervisor.mts';
+import { stepSent, unsentSteps } from '../unsent-steps.mts';
 import { type Budget, pace, POLL } from '../watch.mts';
 import { cycle, refusedBy } from './cycle.mts';
 import { cleanup, freeAt } from './daily-cleanup.mts';
@@ -35,8 +36,9 @@ import { resolveAppBot } from './repositories.mts';
 const HINT_GAP = 60_000;
 // The least time between two signs of life of a round.
 const BEAT_GAP = 30_000;
-// Sends the queued notices through the notify providers.
+// Sends the queued notices through the notify providers, each owner step marked once it is sent.
 export async function sendNotices(userFile: string | undefined) {
+  for (const [id, step] of unsentSteps()) { await notify(step, userFile, log, extensionNotify); stepSent(id); }
   for (const queued of pending.splice(0)) await notify(queued, userFile, log, extensionNotify);
 }
 
@@ -190,6 +192,8 @@ export async function run(level: LogLevel) {
     const wait = after ? pace(budgetsOf(after), Date.now()) : POLL;
     if (after) log(`GitHub budget: core ${after.core.remaining} of ${after.core.limit} left, GraphQL ${after.graphql.remaining} of ${after.graphql.limit}`, 'debug');
     if (after && wait > POLL && budget.hold(Date.now() + wait)) log(`GitHub budget short: no GitHub call for ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');
-    await wake.sleep(POLL, HINT_GAP, probe.changed);
+    // Added up, as a poll that fails at its start books none of it.
+    const slept = await wake.sleep(POLL, HINT_GAP, probe.changed);
+    memory.slept = (memory.slept ?? 0) + slept;
   }
 }
