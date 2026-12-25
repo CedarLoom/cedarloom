@@ -67,7 +67,7 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
     assert.throws(() => runIssue(['block', 'ENG-5', 'ENG-5'], { provider: linear, guardPolicy: guarded }), BadInput);
     assert.throws(() => runIssue(['block', 'ENG-5', '5'], { provider: linear, guardPolicy: guarded }), BadInput);
 
-    // Without the old text kept by the tracker, a body edit needs actions.removals, and is then recorded.
+    // Without the old text kept by the tracker, a body edit needs autonomy.actions.removals, and is then recorded.
     const jira = makeProvider('jira');
     assert.throws(() => runIssue(['edit', 'ENG-5', '--body', 'Updated'], { provider: jira, guardPolicy: guarded }), BadInput);
     assert.equal(calls.length, 0);
@@ -86,7 +86,7 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
       assert.match(edited[0][2], /Done when items gone: "B\."$/, name);
     }
 
-    // GitLab quick actions refused on both edit (even with actions.removals passing for owner labels) and split.
+    // GitLab quick actions refused on both edit (even with autonomy.actions.removals passing for owner labels) and split.
     const gitlab = makeProvider('gitlab');
     assert.throws(() => runIssue(['edit', 'acme/app#1', '--body', 'Hello\n/label ~"cl:plan-accepted"'], { provider: gitlab, guardPolicy: { guard: true, passes: (action) => action === 'removals', owners } }), BadInput);
     const glDraft = join(dir, 'gl.md');
@@ -141,7 +141,7 @@ test('issue cli: a guard rule the config switches off is off here too, and each 
   }
 });
 
-test('issue cli: the ready label passes where actions.ready answers other than ask at the issue\'s class', () => {
+test('issue cli: the ready label passes where autonomy.actions.ready answers other than ask at the issue\'s class', () => {
   const issues = { 5: ['cl:risk:medium'], 6: ['cl:risk:critical'] };
   const provider = () => ({ name: 'github', issues: { view: (repo, n) => ({ state: 'OPEN', stateReason: null, title: 'T', body: '**Done when:**\n- A. Check: `a`\n\n**Risk:** critical\n', labels: (issues[n] ?? []).map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' }), edit: () => {}, create: () => 'https://github.com/o/r/issues/9', id: () => 'id' } });
   const owners = { removalOk: [], planAccepted: [], uncapped: [], ready: ['cl:ready-for-agent'], model: [], effort: [], vendor: [], risk: ['cl:risk'] };
@@ -155,11 +155,11 @@ test('issue cli: the ready label passes where actions.ready answers other than a
     assert.deepEqual(seen, [[{ repo: 'o/r', label: ['cl:risk:medium'] }, 'medium']]);
     assert.equal(recorded(), 1);
     // The labels of one call are judged together.
-    for (const labels of [['cl:ready-for-agent', 'cl:risk:critical'], ['cl:risk:critical', 'cl:ready-for-agent']]) assert.throws(() => runIssue(['edit', 'o/r#5', ...labels.flatMap((l) => ['--add-label', l])], { provider, guardPolicy: policy, env }), /refused by guard: the ready label needs actions\.ready/);
+    for (const labels of [['cl:ready-for-agent', 'cl:risk:critical'], ['cl:risk:critical', 'cl:ready-for-agent']]) assert.throws(() => runIssue(['edit', 'o/r#5', ...labels.flatMap((l) => ['--add-label', l])], { provider, guardPolicy: policy, env }), /refused by guard: the ready label needs autonomy\.actions\.ready/);
     // A pass is recorded once, after the command's other checks: a refused body edit leaves none.
     assert.throws(() => runIssue(['edit', 'o/r#5', '--add-label', 'cl:ready-for-agent', '--body', 'x'], { provider: () => ({ ...provider(), name: 'jira' }), guardPolicy: policy, env }), BadInput);
     assert.equal(recorded(), 1);
-    assert.throws(() => runIssue(['edit', 'o/r#6', '--add-label', 'cl:ready-for-agent'], { provider, guardPolicy: policy, env }), /refused by guard: the ready label needs actions\.ready/);
+    assert.throws(() => runIssue(['edit', 'o/r#6', '--add-label', 'cl:ready-for-agent'], { provider, guardPolicy: policy, env }), /refused by guard: the ready label needs autonomy\.actions\.ready/);
     assert.throws(() => runIssue(['edit', 'o/r#7', '--add-label', 'cl:ready-for-agent'], { provider, guardPolicy: policy, env }), /refused by guard/);
     const file = join(state, 'a.md');
     writeFileSync(file, '# Part\n\nBody\n');

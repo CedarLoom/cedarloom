@@ -57,7 +57,7 @@ export function backlogReadyRefs(args: string[]): ReadyRef[] {
 // The risk labels the approved actions add, each with its issue.
 export const backlogRisks = (args: string[]) => labelled(args).flatMap(({ ref, add }) => risksNamed(add).map((label) => ({ ...ref, label })));
 
-// args: the words after backlog apply; allow: whether actions.removals passes a removal or body edit.
+// args: the words after backlog apply; allow: whether autonomy.actions.removals passes a removal or body edit.
 export function backlogCategory(args: string[], allow: boolean) {
   if (!applies(args)) return null;
   let repo: unknown;

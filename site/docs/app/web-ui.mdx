@@ -380,11 +380,11 @@ Proposals, at `/kaizen?tab=proposals`, from `cedarloom proposals list --status a
 
 Review the defaults CedarLoom took in place of asking you.
 
-At `/kaizen?tab=choices`, from `cedarloom choices --json`, read again every minute: the choices of the last 24 hours, 7 days (the default) or 30 days, newest first. Each row shows when, the task, the needsHuman level that took it (elevated, critical or never), its risk (low, medium, high or critical), the choice, why, and a link to the comment that says it. Pick a risk and a level to keep only those; the window, risk and level stay in the address. The filter keeps the choices of its repositories.
+At `/kaizen?tab=choices`, from `cedarloom choices --json`, read again every minute: the choices of the last 24 hours, 7 days (the default) or 30 days, newest first. Each row shows when, the task, the level of autonomy that took it (low, medium, high or full), its risk (low, medium, high or critical), the choice, why, and a link to the comment that says it. Pick a risk and a level to keep only those; the window, risk and level stay in the address. The filter keeps the choices of its repositories.
 
 Each choice has Mark seen and Approve, and a box that picks it for Mark all seen and Approve selected. An approved choice leaves the list until Show resolved lists it with Restore. The Inbox's choices rows count only the choices that are new.
 
-While `cedarloom config show` gives `needsHuman` `never`, every view shows a chip in the top bar that says CedarLoom decides on its own, with a link to the setting.
+While `cedarloom config show` gives `autonomy.level` `"full"`, every view shows a chip in the top bar that says CedarLoom decides on its own, with a link to the setting.
 
 ### Triage
 

@@ -19,7 +19,7 @@ Reads an issue, its comments and its blockers through the configured `IssueProvi
 Edits an issue through the configured `IssueProvider` via the plugin's `issue.mts`: `--title <text>`, `--body <text>` or `--body-file <file>`, repeatable `--add-label <name>` and `--remove-label <name>`, and `--milestone <name>` or `--clear-milestone`, with optional `--json`.
 
 - Refuses owner-only labels (`cl:removal-ok`, `cl:plan-accepted`, `cl:uncapped`, and any `cl:model:`, `cl:effort:` or `cl:vendor:` label), and removing any `cl:risk:` label, with exit 2 while the guard rule `cedarloom-owner-label` is [on](../plugins/guard.md#switch-a-rule-off), and enforces the guard's GitLab quick-action rules while `features.guard` is on.
-- With the guard on, a new body on GitHub, Gitea, Forgejo and Linear, which keep the old text, is logged in `watcher.log` with the Done when items it drops. On GitLab, Azure DevOps and Jira a new body needs `actions.removals` ([GitHub](../plugins/github.md#removals-need-your-consent)).
+- With the guard on, a new body on GitHub, Gitea, Forgejo and Linear, which keep the old text, is logged in `watcher.log` with the Done when items it drops. On GitLab, Azure DevOps and Jira a new body needs `autonomy.actions.removals` ([GitHub](../plugins/github.md#removals-need-your-consent)).
 
 ## `cedarloom issue split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json]`
 

@@ -153,7 +153,7 @@ function table(name: string, args: string[]): [string, string[]] | null {
 const covers = (id: RuleId) => RULES[id].action ?? (id.endsWith('-merge') ? 'merge' : id.endsWith('-owner-label') ? 'ownerLabels' : id === 'cedarloom-owner-settings' || id === 'guard-settings' ? 'configEdits' : undefined);
 
 // The action of one shell call (its words, program first), or null for a read or a local step. rule: the guard judge's rule
-// of the call judged as without actions.removals, which names merges, releases, runs, removals, owner labels and settings on every tracker;
+// of the call judged as without autonomy.actions.removals, which names merges, releases, runs, removals, owner labels and settings on every tracker;
 // any other rule is unclassified.
 export function actionOf(words: string[], rule: RuleId | null = null): Action | null {
   const name = program(words[0] ?? '');

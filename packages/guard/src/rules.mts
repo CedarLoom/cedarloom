@@ -40,7 +40,7 @@ type Rules = Extract<GuardLoaded, { settings: unknown }>['settings']['rules'];
 function ruleRow(id: RuleId, decided: Decided, rules: Rules): RuleRow {
   const { kind, action, locked } = RULES[id], set = rules[id], off = set?.enabled === false;
   const { passes, layer } = off || !action ? { passes: off, layer: set?.layer ?? DEFAULT.layer } : decided(action), { description, reason, match, logs, examples: { refused, passes: passing, when } } = textOf(id);
-  return { id, provider: providerOf(id), description, kind, match: [{ check: match }, ...patternsOf(id)], action: passes ? 'allow' : 'refuse', row: action ?? null, reason, logs: logs ?? null, lifts: [], layer, state: locked ? 'locked' : off ? 'off' : 'on', examples: { refused, passes: passing, when: [action && `actions.${action} asks`, when].filter(Boolean).join(', and ') || null } };
+  return { id, provider: providerOf(id), description, kind, match: [{ check: match }, ...patternsOf(id)], action: passes ? 'allow' : 'refuse', row: action ?? null, reason, logs: logs ?? null, lifts: [], layer, state: locked ? 'locked' : off ? 'off' : 'on', examples: { refused, passes: passing, when: [action && `autonomy.actions.${action} asks`, when].filter(Boolean).join(', and ') || null } };
 }
 /** Every rule, by default as the guard has it without a config. */
 export async function ruleRows(decided: Decided = () => DEFAULT, rules: Rules = {}): Promise<RuleRow[]> {
@@ -60,7 +60,7 @@ type Input = { tool: string; input: Record<string, string> };
 const outcomeOf = ({ refused, removals, edited, readied }: Decision): Outcome => (refused ? 'refused' : removals.length + edited.length + readied.length ? 'logged' : 'passes');
 
 // The answer to a question that lifts most: the issue has the consent label, is of the mildest class and has the text of any other, and the remote lacks the tag.
-// shortcut: no other label, so an actions.ready list by label may count as unmet; read its globs once an owner needs the exact answer.
+// shortcut: no other label, so an autonomy.actions.ready list by label may count as unmet; read its globs once an owner needs the exact answer.
 const bestAnswer = (loaded: GuardLoaded) => (what: string) => {
   const repo = / -R (\S+)/.exec(what)?.[1];
   if (!what.startsWith('gh ')) throw Object.assign(new Error('no such tag'), { status: 2 });
@@ -139,7 +139,7 @@ async function main([verb, ...rest]: string[]): Promise<void> {
     const rules = await ruleRows(decidedIn(loaded), named && !rulesLocked && !warnings.length ? named.guard.rules : rulesIn(loaded, rulesLocked));
     if (values.json) return say(printableJson({ on, locked, lock, repo: values.repo ?? null, warnings, rules }, 2));
     say(`the guard is ${on ? 'on' : 'off'}; ${lock.map(({ agent, state, problems }) => `${HOSTS[agent].name}: ${LOCK_STATES[state]}${problems.length ? ` (${problems.join('; ')})` : ''}`).join(', ')}`);
-    for (const r of rules) say(`${r.id.padEnd(26)}${`${r.state === 'off' ? `off (${r.layer} config)` : r.action}${r.state === 'off' ? '' : r.row ? ` (actions.${r.row})` : r.state === 'locked' ? ' (locked)' : ''}`.padEnd(30)}${r.match[0].check}${r.logs ? `. Logged: ${r.logs}` : ''}${(['refused', 'passes'] as const).map((k) => r.examples[k].map((e) => `\n    ${k}: ${exampleText(e)}`).join('')).join('')}${r.examples.when ? `\n    when: ${r.examples.when}` : ''}`);
+    for (const r of rules) say(`${r.id.padEnd(26)}${`${r.state === 'off' ? `off (${r.layer} config)` : r.action}${r.state === 'off' ? '' : r.row ? ` (autonomy.actions.${r.row})` : r.state === 'locked' ? ' (locked)' : ''}`.padEnd(30)}${r.match[0].check}${r.logs ? `. Logged: ${r.logs}` : ''}${(['refused', 'passes'] as const).map((k) => r.examples[k].map((e) => `\n    ${k}: ${exampleText(e)}`).join('')).join('')}${r.examples.when ? `\n    when: ${r.examples.when}` : ''}`);
     return;
   }
   const [command] = positionals;
@@ -150,7 +150,7 @@ async function main([verb, ...rest]: string[]): Promise<void> {
   if (!on) return say('passes: the guard is off');
   say(found.outcome === 'depends' ? `depends: refused, or ${found.otherwise} by what this did not ask: ${escaped(found.asks.join('; '))}` : found.outcome);
   if (found.reason) say(escaped(found.reason));
-  for (const r of found.rules) say(`${r.id === found.rule ? '*' : '-'} ${r.id}: ${r.action}${r.state !== 'off' && r.row ? ` (actions.${r.row})` : ''}, ${r.state}, layer ${r.layer}: ${r.description}`);
+  for (const r of found.rules) say(`${r.id === found.rule ? '*' : '-'} ${r.id}: ${r.action}${r.state !== 'off' && r.row ? ` (autonomy.actions.${r.row})` : ''}, ${r.state}, layer ${r.layer}: ${r.description}`);
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };

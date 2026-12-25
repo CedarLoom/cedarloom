@@ -164,14 +164,14 @@ function readInputFile(path: string): string {
   }
 }
 
-// The ready label passes where actions.ready answers other than ask for the issue at its class (a new issue, number null, counts as
+// The ready label passes where autonomy.actions.ready answers other than ask for the issue at its class (a new issue, number null, counts as
 // critical): the passes to record, which the caller records once its other checks pass, as the call runs.
 function checkReady(labels: string[], at: { repo: string; number: number | null }, issues: IssueProvider, policy: GuardPolicy, command: string) {
   const { owners } = policy;
   if (!policy.guard || !held('cedarloom-ready') || owners === null || !labels.some((l) => owners.ready.includes(fold(l)))) return [];
   const existing = at.number === null ? [] : issues.view(at.repo, at.number).labels.map((l) => l.name);
   const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing, added: labels }], command, (has, added) => readyClass(owners, has, added), policy.ready ?? (() => ({ answer: 'ask', level: 'none' })));
-  if (refused) throw new Refused('refused by guard: the ready label needs actions.ready to pass it for this issue in the user config [cedarloom-ready]');
+  if (refused) throw new Refused('refused by guard: the ready label needs autonomy.actions.ready to pass it for this issue in the user config [cedarloom-ready]');
   return passes;
 }
 
@@ -192,7 +192,7 @@ function checkBodyEdit(name: string, issues: IssueProvider, target: IssueRef, bo
   if (KEEPS_TEXT.has(name)) {
     policy.edited?.(target.repo, target.number, bodyChange(issues.view(target.repo, target.number).body, body));
   } else if (allowed) policy.removed?.(target.repo, target.number, 'cedarloom issue edit --body');
-  else if (held(`${name}-body` as RuleId)) throw new Refused(`refused by guard: ${name} issue body edits require actions.removals to pass them in the user config [${name}-body]`);
+  else if (held(`${name}-body` as RuleId)) throw new Refused(`refused by guard: ${name} issue body edits require autonomy.actions.removals to pass them in the user config [${name}-body]`);
 }
 
 function viewCommand(rest: string[], getProvider: (repo: string) => LoadedProvider, print: (line: string) => void): number {

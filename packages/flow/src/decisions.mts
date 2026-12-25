@@ -220,7 +220,7 @@ export function renderDecisionRecord({
     '',
     '## Consequences',
     '',
-    'Later runs in this group follow this record. Changing a settled group decision asks the owner once at the configured needsHuman level.',
+    'Later runs in this group follow this record. Changing a settled group decision asks the owner once at the configured level of autonomy.',
     '',
   ].join('\n');
   const rawContext = cleanBlock(body) || `Decision record for ${issue ?? repo}.`;

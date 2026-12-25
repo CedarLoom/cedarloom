@@ -47,7 +47,7 @@ const setsLabel = (id: RuleId) => id.endsWith('-owner-label') || RULES[id].actio
 const isRemoval = (id: RuleId | null) => id !== null && RULES[id].action === 'removals';
 
 // The refusal for one text of a tool command, or null, and each removal it lets through because allow passes its action (guard-rules.mts action;
-// actions.<action> in every watched repository, packages/config/src/hook-settings.mts hookSettings). consent: whether the owner consented to the command's
+// autonomy.actions.<action> in every watched repository, packages/config/src/hook-settings.mts hookSettings). consent: whether the owner consented to the command's
 // removal. read: gets the command's calls, for the action log. comment: the call that posts an agent's comment unmarked. until: when the lookups of old texts end; olds: those read. all: the calls of every text of the command, whose risk labels count together.
 async function textRefusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, ready: (words: string[], added: Added) => ReturnType<typeof readyDecision>, read: string[][], comment: (command: string, calls: string[][]) => string[] | undefined, env: NodeJS.ProcessEnv = process.env, cwd = '.', until = Infinity, olds = new Map<string, Old>(), all = (): string[][] => []): Promise<Found> {
   const removals = new Set<string>();
@@ -87,7 +87,7 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
     const rejudge = (removals: boolean) => collectingEdits([], () => passingFor(pass, () => judge?.(words.slice(1), command, removals) ?? null));
     const found = again ? rejudge(allowed) : strict;
     if (found === 'github-removal' && (await consent(calls))) continue;
-    // The ready label passes where actions.ready answers other than ask for each issue the call names, at its class.
+    // The ready label passes where autonomy.actions.ready answers other than ask for each issue the call names, at its class.
     let passed = false;
     if (found && RULES[found].action === 'ready') {
       const text = logged(words);

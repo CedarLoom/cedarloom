@@ -752,7 +752,7 @@
                           "merge"
                         ],
                         "default": "hold",
-                        "description": "At needsHuman never: hold keeps the pull request open on this step's hold, with one comment per head; merge merges past it and names the step."
+                        "description": "Where the merge row does not ask at critical risk: hold keeps the pull request open on this step's hold, with one comment per head; merge merges past it and names the step."
                       }
                     }
                   },

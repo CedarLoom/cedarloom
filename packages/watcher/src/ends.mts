@@ -46,7 +46,7 @@ export function defaulted(c: Taken, post: (allow: boolean) => string, answers?: 
 // allow, the log says it too, as `cedarloom choices` lists no such line among the choices made for the owner.
 export function chose(c: Taken, url: string | null, answers?: Config['answers']) {
   const [action, risk] = rowOfTaken(c), answer = answerOf(c, answers);
-  if (answer === 'allow') log(`${c.repo}#${c.n}: default taken by actions.${action} allow: ${c.reason}`);
+  if (answer === 'allow') log(`${c.repo}#${c.n}: default taken by autonomy.actions.${action} allow: ${c.reason}`);
   const decided: Decided = { pull: c.issue ? null : c.n, row: { action, risk, answer } };
   try { append(CHOICES, { ...choiceOf(c, url), ...decided }); } catch (e) { log(`${c.repo}#${c.n}: default taken not recorded: ${message(e)}`, 'error'); }
 }
@@ -176,7 +176,7 @@ export function closeDone(job: Pick<Job, 'repo' | 'issue' | 'queued'> & { ready:
     trackerOf(job.repo).close(job.repo, n, allow ? { reason: 'completed' } : { reason: 'completed', comment: agentPost(`${TOOK} closing the issue: its CedarLoom worker reports that every done check already passes on \`${found.base}\` at ${sha}, so it built nothing. If one does not, reopen the issue.`) });
     return item.url;
   });
-  return `closed as completed at ${sha.slice(0, 7)} by actions.closes`;
+  return `closed as completed at ${sha.slice(0, 7)} by autonomy.actions.closes`;
 }
 // The heading of the comment with which the watcher retries a flow run's issue once (where the questions row does not ask), and the words
 // before the branch it names where the retried worker pushed one.

@@ -361,7 +361,7 @@
       ],
       "action": "refuse",
       "row": "release",
-      "reason": "Ask the owner: they release or tag themselves, or set actions.release to notify or allow in the user config.",
+      "reason": "Ask the owner: they release or tag themselves, or set autonomy.actions.release to notify or allow in the user config.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -369,7 +369,7 @@
       "examples": {
         "refused": ["git push origin --tags"],
         "passes": ["git push origin HEAD"],
-        "when": "actions.release asks, and no setting of the repository makes a push send tags"
+        "when": "autonomy.actions.release asks, and no setting of the repository makes a push send tags"
       }
     },
     {
@@ -392,7 +392,7 @@
       "examples": {
         "refused": ["git fetch --tags && git push origin topic"],
         "passes": ["git push origin topic"],
-        "when": "actions.release asks, and topic is a branch"
+        "when": "autonomy.actions.release asks, and topic is a branch"
       }
     },
     {
@@ -476,7 +476,7 @@
       ],
       "action": "refuse",
       "row": "configEdits",
-      "reason": "Give the owner the `cedarloom config set` command to run, or put a project setting in a pull request (`--scope project`); the owner sets actions.configEdits to notify or allow in the user config to let sessions write it.",
+      "reason": "Give the owner the `cedarloom config set` command to run, or put a project setting in a pull request (`--scope project`); the owner sets autonomy.actions.configEdits to notify or allow in the user config to let sessions write it.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -484,7 +484,7 @@
       "examples": {
         "refused": ["cedarloom config set models.light standard"],
         "passes": ["cedarloom config set --scope project models.light standard"],
-        "when": "actions.configEdits asks"
+        "when": "autonomy.actions.configEdits asks"
       }
     },
     {
@@ -568,7 +568,7 @@
       ],
       "action": "refuse",
       "row": "ready",
-      "reason": "Ask the owner: they add the ready label, or set actions.ready to notify or allow in the user config for the issue's risk class (its highest risk label, critical without one), its repository and its labels; a new issue counts as critical.",
+      "reason": "Ask the owner: they add the ready label, or set autonomy.actions.ready to notify or allow in the user config for the issue's risk class (its highest risk label, critical without one), its repository and its labels; a new issue counts as critical.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -576,7 +576,7 @@
       "examples": {
         "refused": ["cedarloom ready o/r#5"],
         "passes": ["cedarloom ready-check issue.md"],
-        "when": "actions.ready asks"
+        "when": "autonomy.actions.ready asks"
       }
     },
     {
@@ -731,7 +731,7 @@
       ],
       "action": "refuse",
       "row": "release",
-      "reason": "Ask the owner: they release or tag themselves, or set actions.release to notify or allow in the user config.",
+      "reason": "Ask the owner: they release or tag themselves, or set autonomy.actions.release to notify or allow in the user config.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -739,7 +739,7 @@
       "examples": {
         "refused": ["gh release create v1"],
         "passes": ["gh release view v1"],
-        "when": "actions.release asks"
+        "when": "autonomy.actions.release asks"
       }
     },
     {
@@ -754,7 +754,7 @@
       ],
       "action": "refuse",
       "row": "dispatch",
-      "reason": "Ask the owner: they start the run themselves, list the workflow in dispatchWorkflows, or set actions.dispatch to notify or allow in the user config.",
+      "reason": "Ask the owner: they start the run themselves, list the workflow in dispatchWorkflows, or set autonomy.actions.dispatch to notify or allow in the user config.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -762,7 +762,7 @@
       "examples": {
         "refused": ["gh workflow run ci.yml"],
         "passes": ["gh run rerun 5"],
-        "when": "actions.dispatch asks, and dispatchWorkflows does not list the workflow"
+        "when": "autonomy.actions.dispatch asks, and dispatchWorkflows does not list the workflow"
       }
     },
     {
@@ -1098,7 +1098,7 @@
       "examples": {
         "refused": ["gh issue close 5 -R o/r --reason \"not planned\""],
         "passes": ["gh issue close 5 -R o/r --reason completed"],
-        "when": "actions.removals asks, and the issue lacks the owner's consent label"
+        "when": "autonomy.actions.removals asks, and the issue lacks the owner's consent label"
       }
     },
     {
@@ -1121,7 +1121,7 @@
       "examples": {
         "refused": ["gh issue edit 5 -R o/r --body \"$TEXT\""],
         "passes": ["gh issue edit 5 -R o/r --title \"New title\""],
-        "when": "actions.removals asks"
+        "when": "autonomy.actions.removals asks"
       }
     },
     {
@@ -1159,7 +1159,7 @@
       ],
       "action": "refuse",
       "row": "ready",
-      "reason": "Ask the owner: they add the ready label, or set actions.ready to notify or allow in the user config for the issue's risk class (its highest risk label, critical without one), its repository and its labels; a new issue counts as critical.",
+      "reason": "Ask the owner: they add the ready label, or set autonomy.actions.ready to notify or allow in the user config for the issue's risk class (its highest risk label, critical without one), its repository and its labels; a new issue counts as critical.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -1167,7 +1167,7 @@
       "examples": {
         "refused": ["gh issue edit 5 -R o/r --add-label cl:ready-for-agent"],
         "passes": ["gh issue edit 5 -R o/r --remove-label cl:ready-for-agent"],
-        "when": "actions.ready asks"
+        "when": "autonomy.actions.ready asks"
       }
     },
     {
@@ -1281,7 +1281,7 @@
       ],
       "action": "refuse",
       "row": "release",
-      "reason": "Ask the owner: they release or tag themselves, or set actions.release to notify or allow in the user config.",
+      "reason": "Ask the owner: they release or tag themselves, or set autonomy.actions.release to notify or allow in the user config.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -1289,7 +1289,7 @@
       "examples": {
         "refused": ["glab release create v1"],
         "passes": ["glab release list"],
-        "when": "actions.release asks"
+        "when": "autonomy.actions.release asks"
       }
     },
     {
@@ -1337,7 +1337,7 @@
       ],
       "action": "refuse",
       "row": "dispatch",
-      "reason": "Ask the owner: they start the run themselves, list the workflow in dispatchWorkflows, or set actions.dispatch to notify or allow in the user config.",
+      "reason": "Ask the owner: they start the run themselves, list the workflow in dispatchWorkflows, or set autonomy.actions.dispatch to notify or allow in the user config.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -1345,7 +1345,7 @@
       "examples": {
         "refused": ["glab ci run -b main"],
         "passes": ["glab ci retry 55"],
-        "when": "actions.dispatch asks"
+        "when": "autonomy.actions.dispatch asks"
       }
     },
     {
@@ -1724,7 +1724,7 @@
       ],
       "action": "refuse",
       "row": "removals",
-      "reason": "Ask the owner: they do it on GitLab, or the owner sets actions.removals to notify or allow in the user config.",
+      "reason": "Ask the owner: they do it on GitLab, or the owner sets autonomy.actions.removals to notify or allow in the user config.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -1732,7 +1732,7 @@
       "examples": {
         "refused": ["glab issue delete 3"],
         "passes": ["glab issue close 3"],
-        "when": "actions.removals asks"
+        "when": "autonomy.actions.removals asks"
       }
     },
     {
@@ -1747,7 +1747,7 @@
       ],
       "action": "refuse",
       "row": "removals",
-      "reason": "Ask the owner: they edit it on GitLab, or the owner sets actions.removals to notify or allow in the user config.",
+      "reason": "Ask the owner: they edit it on GitLab, or the owner sets autonomy.actions.removals to notify or allow in the user config.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -1755,7 +1755,7 @@
       "examples": {
         "refused": ["glab issue update 3 --description \"New text\""],
         "passes": ["glab issue update 3 --title \"New title\""],
-        "when": "actions.removals asks"
+        "when": "autonomy.actions.removals asks"
       }
     },
     {
@@ -1908,7 +1908,7 @@
       ],
       "action": "refuse",
       "row": "release",
-      "reason": "Ask the owner: they release or tag themselves, or set actions.release to notify or allow in the user config.",
+      "reason": "Ask the owner: they release or tag themselves, or set autonomy.actions.release to notify or allow in the user config.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -1916,7 +1916,7 @@
       "examples": {
         "refused": ["tea releases create --tag v1"],
         "passes": ["tea releases list"],
-        "when": "actions.release asks"
+        "when": "autonomy.actions.release asks"
       }
     },
     {
@@ -1943,7 +1943,7 @@
       ],
       "action": "refuse",
       "row": "dispatch",
-      "reason": "Ask the owner: they start the run themselves, list the workflow in dispatchWorkflows, or set actions.dispatch to notify or allow in the user config.",
+      "reason": "Ask the owner: they start the run themselves, list the workflow in dispatchWorkflows, or set autonomy.actions.dispatch to notify or allow in the user config.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -1951,7 +1951,7 @@
       "examples": {
         "refused": ["gt workflow run ci.yml"],
         "passes": ["gt run rerun 5"],
-        "when": "actions.dispatch asks"
+        "when": "autonomy.actions.dispatch asks"
       }
     },
     {
@@ -2324,7 +2324,7 @@
       ],
       "action": "refuse",
       "row": "removals",
-      "reason": "Ask the owner: they do it on Gitea or Forgejo, or the owner sets actions.removals to notify or allow in the user config.",
+      "reason": "Ask the owner: they do it on Gitea or Forgejo, or the owner sets autonomy.actions.removals to notify or allow in the user config.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -2332,7 +2332,7 @@
       "examples": {
         "refused": ["gt issue delete 3"],
         "passes": ["gt issue close 3"],
-        "when": "actions.removals asks"
+        "when": "autonomy.actions.removals asks"
       }
     },
     {
@@ -2355,7 +2355,7 @@
       "examples": {
         "refused": ["tea issues edit 3 --description \"New text\""],
         "passes": ["tea issues edit 3 --title \"New title\""],
-        "when": "actions.removals asks"
+        "when": "autonomy.actions.removals asks"
       }
     },
     {
@@ -2431,7 +2431,7 @@
       ],
       "action": "refuse",
       "row": "release",
-      "reason": "Ask the owner: they release or tag themselves, or set actions.release to notify or allow in the user config.",
+      "reason": "Ask the owner: they release or tag themselves, or set autonomy.actions.release to notify or allow in the user config.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -2439,7 +2439,7 @@
       "examples": {
         "refused": ["az pipelines release create --definition-name r"],
         "passes": ["az pipelines release list"],
-        "when": "actions.release asks"
+        "when": "autonomy.actions.release asks"
       }
     },
     {
@@ -2467,7 +2467,7 @@
       ],
       "action": "refuse",
       "row": "dispatch",
-      "reason": "Ask the owner: they start the run themselves, list the workflow in dispatchWorkflows, or set actions.dispatch to notify or allow in the user config.",
+      "reason": "Ask the owner: they start the run themselves, list the workflow in dispatchWorkflows, or set autonomy.actions.dispatch to notify or allow in the user config.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -2475,7 +2475,7 @@
       "examples": {
         "refused": ["az pipelines run --name ci"],
         "passes": ["az pipelines runs list"],
-        "when": "actions.dispatch asks"
+        "when": "autonomy.actions.dispatch asks"
       }
     },
     {
@@ -2819,7 +2819,7 @@
       ],
       "action": "refuse",
       "row": "removals",
-      "reason": "Ask the owner: they do it on Azure DevOps, or the owner sets actions.removals to notify or allow in the user config.",
+      "reason": "Ask the owner: they do it on Azure DevOps, or the owner sets autonomy.actions.removals to notify or allow in the user config.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -2827,7 +2827,7 @@
       "examples": {
         "refused": ["az boards work-item delete --id 3"],
         "passes": ["az boards work-item update --id 3 --state Closed"],
-        "when": "actions.removals asks"
+        "when": "autonomy.actions.removals asks"
       }
     },
     {
@@ -2842,7 +2842,7 @@
       ],
       "action": "refuse",
       "row": "removals",
-      "reason": "Ask the owner: they edit it on Azure DevOps, or the owner sets actions.removals to notify or allow in the user config.",
+      "reason": "Ask the owner: they edit it on Azure DevOps, or the owner sets autonomy.actions.removals to notify or allow in the user config.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -2850,7 +2850,7 @@
       "examples": {
         "refused": ["az boards work-item update --id 3 --description \"New text\""],
         "passes": ["az boards work-item update --id 3 --title \"New title\""],
-        "when": "actions.removals asks"
+        "when": "autonomy.actions.removals asks"
       }
     },
     {
@@ -3056,7 +3056,7 @@
       ],
       "action": "refuse",
       "row": "removals",
-      "reason": "Ask the owner: they do it on Jira, or the owner sets actions.removals to notify or allow in the user config.",
+      "reason": "Ask the owner: they do it on Jira, or the owner sets autonomy.actions.removals to notify or allow in the user config.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -3064,7 +3064,7 @@
       "examples": {
         "refused": ["acli jira workitem delete --key KEY-1"],
         "passes": ["acli jira workitem transition --key KEY-1 --status Done"],
-        "when": "actions.removals asks"
+        "when": "autonomy.actions.removals asks"
       }
     },
     {
@@ -3079,7 +3079,7 @@
       ],
       "action": "refuse",
       "row": "removals",
-      "reason": "Ask the owner: they edit it on Jira, or the owner sets actions.removals to notify or allow in the user config.",
+      "reason": "Ask the owner: they edit it on Jira, or the owner sets autonomy.actions.removals to notify or allow in the user config.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -3087,7 +3087,7 @@
       "examples": {
         "refused": ["acli jira workitem edit --key KEY-1 --description \"New text\""],
         "passes": ["acli jira workitem edit --key KEY-1 --summary \"New title\""],
-        "when": "actions.removals asks"
+        "when": "autonomy.actions.removals asks"
       }
     },
     {
@@ -3159,7 +3159,7 @@
       ],
       "action": "refuse",
       "row": "removals",
-      "reason": "Ask the owner: they do it on Linear, or the owner sets actions.removals to notify or allow in the user config.",
+      "reason": "Ask the owner: they do it on Linear, or the owner sets autonomy.actions.removals to notify or allow in the user config.",
       "logs": null,
       "lifts": [],
       "layer": "default",
@@ -3169,7 +3169,7 @@
           "http POST https://api.linear.app/graphql query='mutation { issueDelete(id: \"A-1\") { success } }'"
         ],
         "passes": ["http POST https://api.linear.app/graphql query='{ issue(id: \"A-1\") { title } }'"],
-        "when": "actions.removals asks"
+        "when": "autonomy.actions.removals asks"
       }
     },
     {
@@ -3196,7 +3196,7 @@
         "passes": [
           "http POST https://api.linear.app/graphql query='mutation { issueUpdate(id: \"A-1\", input: {title: \"New title\"}) { success } }'"
         ],
-        "when": "actions.removals asks"
+        "when": "autonomy.actions.removals asks"
       }
     },
     {

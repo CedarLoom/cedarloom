@@ -643,7 +643,7 @@ test('guard: a removal refused without consent, in each form', async () => {
   ]) assert.equal(await guard(command), null, command);
 });
 
-test('guard: a removal passes with consent: the owner\'s label on the issue, or actions.removals', async () => {
+test('guard: a removal passes with consent: the owner\'s label on the issue, or autonomy.actions.removals', async () => {
   const guard = removalGuard({ 5: { labels: ['bug', 'CL:Removal-OK'] }, 6: { labels: ['bug'] } });
   for (const command of ['gh issue close 5 -R o/r --reason "not planned"', 'gh issue close 5 --repo=o/r -r duplicate -c "The owner rejected it."']) assert.equal(await guard(command), null, command);
   for (const command of [
@@ -665,7 +665,7 @@ test('guard: a removal passes with consent: the owner\'s label on the issue, or 
     "gh api -X PATCH repos/o/r/issues/6 -f 'labels[]=cl:removal-ok'",
   ]) assert.match(await guard(command) ?? '', /refused a change that sets an owner's label/, command);
   const allowed = removalGuard({}, { autonomy: { level: 'full' } });
-  // The consent label, the labels that accept a plan and lift a task's caps stay the owner's at never.
+  // The consent label, the labels that accept a plan and lift a task's caps stay the owner's at full.
   for (const command of [
     'gh issue edit 6 --add-label cl:removal-ok',
     "gh api repos/o/r/issues/6/labels -f 'labels[]=cl:removal-ok'",
@@ -759,7 +759,7 @@ test('guard: on GitHub a session adds a risk label and removes none, at autonomy
   ]) assert.equal(await guard(command), null, command);
 });
 
-test('guard: actions.removals, by default passing at autonomy full alone, passes each tracker\'s removal where every watch entry passes it and logs it once; ask refuses it', async () => {
+test('guard: autonomy.actions.removals, by default passing at autonomy full alone, passes each tracker\'s removal where every watch entry passes it and logs it once; ask refuses it', async () => {
   const removals: [string, RegExp][] = [
     ['gh issue close 5 -R o/r --reason "not planned"', REMOVED],
     ['glab issue delete 7 -R g/p', /refused a removal of a GitLab issue/],
@@ -1347,11 +1347,11 @@ test('guard: a release, a run and a config edit pass only where every layer answ
   assert.match(await strict(run) ?? '', /refused a workflow or pipeline run/);
   for (const command of [edit, 'cedarloom triggers enable nightly', 'cedarloom triggers remove nightly --scope user', 'cedarloom triggers disable nightly --scope=local']) assert.match(await strict(command) ?? '', /refused a change of a user or local config setting/, command);
   assert.equal(await strict('cedarloom triggers enable nightly --scope project'), null);
-  // A release asks at never too, until actions passes it.
+  // A release asks at full too, until autonomy.actions passes it.
   assert.match(await removalGuard({}, { autonomy: { level: 'full' } })(release) ?? '', /refused a release/);
   const never = removalGuard({}, { autonomy: { level: 'full', actions: { release: 'allow' } } });
   for (const command of [release, run, edit, 'glab ci run', 'az pipelines run --name ci']) assert.equal(await never(command), null, command);
-  // Owner labels and owner settings stay the owner's at never too.
+  // Owner labels and owner settings stay the owner's at full too.
   assert.match(await never('gh issue edit 5 -R o/r --add-label cl:removal-ok') ?? '', /refused a change that sets an owner's label/);
   for (const command of ['cedarloom config set autonomy.level none', `cedarloom config set autonomy.actions.release '"allow"'`, `cedarloom config set autonomy.levels '{}'`]) assert.match(await never(command) ?? '', /refused a change of the owner's settings/, command);
   for (const command of ['cedarloom triggers disable pull-requests', 'cedarloom triggers disable --json pull-requests', 'cedarloom triggers $VERB pull-requests', 'cedarloom triggers enable pull-requests --scope=local', 'cedarloom triggers remove pull-requests --scope owner']) assert.match(await never(command) ?? '', /refused a change of the owner's settings/, command);
@@ -1391,7 +1391,7 @@ test('guard: a release, a run and a config edit pass only where every layer answ
   assert.equal(await watched('gh workflow run docs.yml --ref main'), null);
 });
 
-test('guard: a tag push or a tag ref write is a release, and actions.release scopes tags by allow and block lists', async () => {
+test('guard: a tag push or a tag ref write is a release, and autonomy.actions.release scopes tags by allow and block lists', async () => {
   const withTags = (guard: ReturnType<typeof removalGuard>, ...tags: string[]) => {
     const git = (...args: string[]) => execFileSync('git', ['-C', guard.folder, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false', ...args]);
     git('commit', '--allow-empty', '-qm', 'x');
@@ -1415,7 +1415,7 @@ test('guard: a tag push or a tag ref write is a release, and actions.release sco
   const api = ['gh api repos/o/r/git/refs -f ref=refs/tags/v1.0.0 -f sha=abc', 'gh api -X PATCH repos/o/r/git/refs/tags/v1.0.0 -f sha=abc', 'gh api -X DELETE repos/o/r/git/refs/tags/v1.0.0', 'gh api repos/o/r/git/tags -f tag=v1.0.0 -f message=m -f object=abc -f type=commit', 'gh api repos/o/r/git/refs --input ref.json', 'gh api repos/o/r/git/refs -f ref="$REF" -f sha=abc', `curl -X POST -d '{"ref":"refs/tags/v1.0.0","sha":"abc"}' https://api.github.com/repos/o/r/git/refs`, 'gh api graphql -f query=\'mutation { createRef(input: {name: "refs/tags/v1.0.0", oid: "abc", repositoryId: "x"}) { ref { id } } }\'', 'gh api graphql -f query=\'mutation { updateRefs(input: {refUpdates: [{name: "refs/tags/v1.0.0", afterOid: "abc"}], repositoryId: "x"}) { clientMutationId } }\'', 'gh api graphql -f query=\'mutation { deleteRef(input: {refId: "x"}) { clientMutationId } } # refs/heads/\''];
   for (const command of api) assert.match(await strict(command) ?? '', /refused (a release|a write to an API path the shell fills in)/, command);
   for (const command of ['gh api repos/o/r/git/refs -f ref=refs/heads/topic -f sha=abc', 'gh api -X DELETE repos/o/r/git/refs/heads/topic', 'gh api repos/o/r/git/ref/tags/v1.0.0']) assert.equal(await strict(command), null, command);
-  // Where actions.release passes with no list, all of them pass.
+  // Where autonomy.actions.release passes with no list, all of them pass.
   for (const command of [...made, ...pushes.filter((c) => !c.includes('*') && !c.includes('--tags')), ...api.slice(0, 4)]) assert.equal(await tagged(command), null, command);
   // A tag passes only where it is in every context's allow list and in no block list; one the guard cannot read as one tag is refused
   // while a list is set.

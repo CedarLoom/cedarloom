@@ -98,7 +98,7 @@ export const settingsRead = {
   repo: 'acme/app',
   sources: { merge: 'user' },
   inEffect: { merge: false },
-  resolved: { actions: { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
+  resolved: { 'autonomy.actions': { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
   values: {
     user: { merge: false, workerPermissionMode: 'auto', watch: { logDays: 30 } },
     owner: {},

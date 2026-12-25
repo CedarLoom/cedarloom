@@ -32,9 +32,9 @@ const OWNER_DOES = 'The owner does this themselves.';
 // The parts of a text that the rules of several providers share.
 export const SHARED = {
   merge: { description: 'a merge outside the merge path', reason: OWNER_DOES },
-  release: { description: 'a release', reason: 'Ask the owner: they release or tag themselves, or set actions.release to notify or allow in the user config.' },
-  dispatch: { description: 'a workflow or pipeline run', reason: 'Ask the owner: they start the run themselves, list the workflow in dispatchWorkflows, or set actions.dispatch to notify or allow in the user config.' },
+  release: { description: 'a release', reason: 'Ask the owner: they release or tag themselves, or set autonomy.actions.release to notify or allow in the user config.' },
+  dispatch: { description: 'a workflow or pipeline run', reason: 'Ask the owner: they start the run themselves, list the workflow in dispatchWorkflows, or set autonomy.actions.dispatch to notify or allow in the user config.' },
   ownerLabel: { description: "a change that sets an owner's label", reason: "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk class: a session may add a risk label, of which the highest counts, and remove none. A new issue's labels go in `gh issue create --label` or `-f 'labels[]=<name>'` fields: a body from `--input` or a labels field from a file may hide one, so it is refused too." },
-  ready: { description: 'an addition of the ready label, which starts work on an issue', reason: "Ask the owner: they add the ready label, or set actions.ready to notify or allow in the user config for the issue's risk class (its highest risk label, critical without one), its repository and its labels; a new issue counts as critical." },
+  ready: { description: 'an addition of the ready label, which starts work on an issue', reason: "Ask the owner: they add the ready label, or set autonomy.actions.ready to notify or allow in the user config for the issue's risk class (its highest risk label, critical without one), its repository and its labels; a new issue counts as critical." },
   ownerDoes: OWNER_DOES,
 };

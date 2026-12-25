@@ -48,7 +48,7 @@ const Examples = ({ title, examples }: { title: string; examples: readonly Examp
     </Part>
   );
 
-// Each setting that decides the rule, with the line that sets it to the other answer: its row of actions, which decides nothing
+// Each setting that decides the rule, with the line that sets it to the other answer: its row of autonomy.actions, which decides nothing
 // while the rule is off, and its switch; or that no setting does.
 const Settings = ({ rule: { id, row, action, state } }: { rule: Rule }): ReactNode => {
   if (state === 'locked') return <Text size="sm">{text('ui.guards.fixed')}</Text>;
@@ -56,7 +56,13 @@ const Settings = ({ rule: { id, row, action, state } }: { rule: Rule }): ReactNo
   const settings = [
     ...(row === null || off
       ? []
-      : [{ message: 'ui.guards.row' as const, key: `actions.${row}`, answer: action === 'allow' ? 'ask' : 'allow' }]),
+      : [
+          {
+            message: 'ui.guards.row' as const,
+            key: `autonomy.actions.${row}`,
+            answer: action === 'allow' ? 'ask' : 'allow',
+          },
+        ]),
     { message: 'ui.guards.rule-switch' as const, key: `guard.rules.${id}.enabled`, answer: String(off) },
   ];
   return settings.map(({ message, key, answer }) => (

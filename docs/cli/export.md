@@ -61,7 +61,7 @@ Times are ISO weeks, such as `2026-W51`. Counts and tokens are whole numbers. Co
 | `memory.cedarloom_gib` | The most memory CedarLoom used in the last 24 hours in GiB, as a class; `null` without a reading |
 | `memory.machine_percent` | The most memory in use on the machine in the last 24 hours in percent, as a class; `null` without a reading |
 | `settings[].name` | The name of a setting that your user config changes from its default, such as `scoring.auto` |
-| `settings[].value` | Its value, only for a switch or a fixed choice such as `never`; otherwise `null` |
+| `settings[].value` | Its value, only for a switch or a fixed choice such as `full`; otherwise `null` |
 
 `held_starts` and `cleanups` come from the watcher's log at level `info`: with `watch.logLevel` at `warn`, `error` or `off` they are empty, and `settings` names that level.
 
