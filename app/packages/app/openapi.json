@@ -6252,7 +6252,12 @@
         "type": "object",
         "properties": { "schemaVersion": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 } },
         "required": ["schemaVersion"],
-        "additionalProperties": {}
+        "additionalProperties": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+        "propertyNames": { "not": { "const": "__proto__" } },
+        "not": {
+          "required": ["constructor"],
+          "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+        }
       },
       "BenchCompareInput": {
         "type": "object",
@@ -6267,7 +6272,12 @@
                 "schemaVersion": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
               },
               "required": ["schemaVersion"],
-              "additionalProperties": {}
+              "additionalProperties": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+              "propertyNames": { "not": { "const": "__proto__" } },
+              "not": {
+                "required": ["constructor"],
+                "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+              }
             }
           }
         },
@@ -16646,7 +16656,12 @@
         "type": "object",
         "properties": { "schemaVersion": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 } },
         "required": ["schemaVersion"],
-        "additionalProperties": {}
+        "additionalProperties": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
+        "propertyNames": { "not": { "const": "__proto__" } },
+        "not": {
+          "required": ["constructor"],
+          "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+        }
       },
       "BenchCompare": {
         "type": "object",
@@ -16661,7 +16676,12 @@
                 "schemaVersion": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
               },
               "required": ["schemaVersion"],
-              "additionalProperties": {}
+              "additionalProperties": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
+              "propertyNames": { "not": { "const": "__proto__" } },
+              "not": {
+                "required": ["constructor"],
+                "properties": { "constructor": { "type": "object", "required": ["prototype"] } }
+              }
             }
           }
         },
