@@ -444,11 +444,11 @@
     {
       "id": "cedarloom-owner-settings",
       "provider": "cedarloom",
-      "description": "a change of the owner's settings (cedarloom config set of an owner setting, ext set, merge on, watch add, mode other than off, or than watch where the watcher works, cap, or flow save or delete of a user template)",
+      "description": "a change of the owner's settings (cedarloom config set of an owner setting, ext set, merge on, watch add or remove, mode other than off, or than watch where the watcher works, cap, or flow save or delete of a user template)",
       "kind": "check",
       "match": [
         {
-          "check": "cedarloom config set of an owner setting outside the project scope, ext set, merge on, watch add, mode but to off, or to watch where the watcher works, cap, and flow save and delete of a user template"
+          "check": "cedarloom config set of an owner setting outside the project scope, ext set, merge on, watch add and remove, mode but to off, or to watch where the watcher works, cap, and flow save and delete of a user template"
         }
       ],
       "action": "refuse",
@@ -460,7 +460,7 @@
       "state": "on",
       "examples": {
         "refused": ["cedarloom watch add o/r"],
-        "passes": ["cedarloom watch remove o/r"],
+        "passes": ["cedarloom mode o/r off"],
         "when": null
       }
     },

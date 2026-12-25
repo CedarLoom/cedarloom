@@ -23,6 +23,7 @@ const OWNER: Record<string, [call: string, refusal: RegExp]> = {
   cap: ['cap o/r#1 x2', /refused a change of the owner's settings/],
   mode: ['mode o/r build', /refused a change of the owner's settings/],
   'watch add': ['watch add o/r', /refused a change of the owner's settings/],
+  'watch remove': ['watch remove o/r', /refused a change of the owner's settings/],
   'config set': ['config set needsHuman never', /refused a change of the owner's settings/],
   'model set': ['model set o/r#1 model:frontier', /refused cedarloom model/],
   'model clear': ['model clear o/r#1', /refused cedarloom model/],
@@ -42,7 +43,7 @@ const OWNER: Record<string, [call: string, refusal: RegExp]> = {
 // its plan.
 const SESSION = [
   'start', 'stop', 'status', 'statusline', 'logs', 'list', 'resources', 'take', 'handback', 'cancel', 'poll', 'clean', 'hold', 'release', 'answer', 'ready-check',
-  'issue new', 'issue view', 'issue edit', 'issue split', 'issue block', 'claim', 'claim release', 'watch remove', 'watch list', 'project', 'merge off', 'update',
+  'issue new', 'issue view', 'issue edit', 'issue split', 'issue block', 'claim', 'claim release', 'watch list', 'project', 'merge off', 'update',
   'config show', 'config compare', 'config schema', 'capabilities', 'setup', 'lint', 'doctor', 'accounts', 'usage', 'health', 'mishaps', 'todo', 'report', 'tasks', 'task', 'pr', 'inventory', 'inventory diff', 'export',
   'choices', 'history', 'measures', 'scores', 'score', 'triage', 'improvements', 'kaizen improve', 'overview', 'batch', 'batch start', 'batch drop', 'queue',
   'queue move', 'queue remove', 'model', 'model choices', 'attention list', 'attention seen', 'attention resolve', 'attention restore', 'bench init', 'bench run',

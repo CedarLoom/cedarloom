@@ -1185,6 +1185,7 @@ test('guard: a session changes no owner setting: config set of one outside the p
     'cedarloom mode o/r "$MODE"',
     'cedarloom mode $ARGS',
     'cedarloom watch "$X" o/r',
+    'cedarloom watch remove o/r',
     'CEDARLOOM_DEBUG=1 "$HOME/bin/cedarloom" watch add o/r',
     'GH_REPO=CedarLoom/cedarloom node "$B/cedarloom.mts" config set needsHuman never',
     'cedarloom config set repos.o/r null',
@@ -1207,7 +1208,6 @@ test('guard: a session changes no owner setting: config set of one outside the p
     `cedarloom config set --scope project ownerPaths.ciPaths.block '["deploy"]'`,
     'cedarloom config show --json',
     'cedarloom merge off o/r',
-    'cedarloom watch remove o/r',
     'cedarloom mode o off',
   ]) assert.equal(await guard(command), null, command);
   // The mode watch narrows only where the watcher works: not in a repository or for an owner in the mode off.
