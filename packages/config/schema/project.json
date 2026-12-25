@@ -9,6 +9,7 @@
   },
   "properties": {
     "$schema": {
+      "title": "Editor schema address",
       "type": "string",
       "description": "The address of this schema, so an editor checks and completes the file. CedarLoom does not read it.",
       "examples": [

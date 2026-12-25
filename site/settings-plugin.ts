@@ -4,6 +4,8 @@ import type {LoadContext, Plugin} from '@docusaurus/types';
 
 // One property at any depth: its path is dotted, with [] for an entry of an array.
 export type Field = {
+  // The setting's plain name; empty for a field of an array's entry, which has none.
+  title: string;
   path: string;
   id: string;
   type: string;
@@ -95,14 +97,17 @@ export default function settingsPlugin(context: LoadContext): Plugin<Setting[]> 
       };
       const field = (name: string, sub: Node, required: string[], prefix: string): [Field, Field[]] => {
         const path = prefix ? `${prefix}.${name}` : name;
-        const n = deref(sub);
-        const {fields, sameAs} = below(sub, path);
+        // A property's title is its plain name; a definition's title names a type.
+        const {title = '', ...form} = sub;
+        const n = deref(form);
+        const {fields, sameAs} = below(form, path);
         return [
           {
+            title,
             path,
             id: idOf(path),
-            type: typeOf(sub),
-            allowed: allowedOf(sub),
+            type: typeOf(form),
+            allowed: allowedOf(form),
             fallback: fallbackOf(n),
             required: required.includes(name),
             description: n.description ?? '',

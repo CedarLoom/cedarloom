@@ -83,6 +83,8 @@ export const RULE = Symbol('rule'), OWN_RULE = Symbol('own rule'), IN_CODE = Sym
 export const ruled = (rule: string | ((value: unknown) => string), form: Schema): Schema => ({ ...form, [RULE]: rule });
 export const ownRule = (rule: string, form: Schema): Schema => ({ ...form, [OWN_RULE]: rule });
 export const inCode = (why: string, form: Schema): Schema => ({ ...form, [IN_CODE]: why });
+// form with its plain name, the title the command line, the docs and the app show a setting by; config-schema.mts refuses one without.
+export const named = (title: string, form: Schema): Schema => ({ title, ...form });
 export const bool = (description: string, value?: boolean): Schema => ({ type: 'boolean', ...(value === undefined ? {} : { default: value }), description });
 export const whole = ([minimum, maximum]: readonly [number, number], description: string, value?: number): Schema => ({ type: 'integer', minimum, maximum, ...(value === undefined ? {} : { default: value }), description });
 export const pattern = (re: RegExp, description: string): Schema => ({ type: 'string', pattern: re.source, description });
