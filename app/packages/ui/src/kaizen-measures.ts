@@ -5,12 +5,12 @@ type Improvements = components['schemas']['Improvements'];
 
 const DAY_MS = 86_400_000;
 
-/** A scorer's graded and passed runs of the window, and its pass rate per day, null on a day without a graded run. */
+/** A scorer's graded and passed runs of the window, and its passed and failed ones per day. */
 export interface Timeline {
   scorer: string;
   graded: number;
   passed: number;
-  rates: (number | null)[];
+  perDay: { passed: number[]; failed: number[] };
 }
 
 /** The tokens of a bucket of runs (scorer or tune) in a window: their sum, breakdown and unread run count. */
@@ -41,7 +41,7 @@ const daysOf = (since: string, until: string): string[] => {
   return Array.from({ length: count }, (_, index) => new Date(first + index * DAY_MS).toISOString().slice(0, 10));
 };
 
-/** Every UTC day the window touches, and each scorer's pass rate per day over them with its totals. */
+/** Every UTC day the window touches, and each scorer's passed and failed runs per day over them with its totals. */
 export const scoreTimelines = ({ window, scorers }: Scores): { days: string[]; timelines: Timeline[] } => {
   const days = daysOf(window.since, window.until);
   return {
@@ -52,10 +52,10 @@ export const scoreTimelines = ({ window, scorers }: Scores): { days: string[]; t
         scorer,
         graded: graded.reduce((sum, day) => sum + day.graded, 0),
         passed: graded.reduce((sum, day) => sum + day.passed, 0),
-        rates: days.map((day) => {
-          const counted = byDay.get(day);
-          return counted === undefined ? null : counted.passed / counted.graded;
-        }),
+        perDay: {
+          passed: days.map((day) => byDay.get(day)?.passed ?? 0),
+          failed: days.map((day) => (byDay.get(day)?.graded ?? 0) - (byDay.get(day)?.passed ?? 0)),
+        },
       };
     }),
   };

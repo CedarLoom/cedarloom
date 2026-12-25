@@ -23,7 +23,7 @@ import { escaped } from '@cedarloom/shared/child';
 import { type Level } from '@cedarloom/shared/log';
 import { accountsMap, described, hookSettings, rowsOn, sandboxSessionWhy, type Grade } from '@cedarloom/config/config';
 import { openRoutes } from '@cedarloom/config/provider-reads';
-import { areasOf, limitsOf, priorityOf, sessionOf, scopeRoom, sourceOf, startInOrder, type Scope } from '@cedarloom/shared/order';
+import { areasOf, limitsOf, priorityOf, sessionOf, scopeRoom, sourceOf, startInOrder, type Limits, type Scope } from '@cedarloom/shared/order';
 import { inAreas } from './ready.mts';
 import { applied, capOf, keysOf, overrides, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { capsOf, NAMES, onOf, stallOf, type Metric, type Metrics } from '@cedarloom/shared/metrics';
@@ -36,7 +36,7 @@ import { inventoryOf } from './records/inventory.mts';
 import { hasLabel } from './records/pull-request.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import type { WorkerFailure } from '@cedarloom/flow/journal';
-import { isTaken, type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, VERSION, writeJobs, writeJson } from './common.mts';
+import { isTaken, type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, uncut, VERSION, writeJobs, writeJson } from './common.mts';
 
 // An agent whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
 export const NO_RESULT_ENDS = 3;
@@ -165,12 +165,13 @@ export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'st
   }
   if (outcome === 'refused') return { class: 'refused', text: s?.reason || 'its agent refused the work' };
   if (outcome === 'timed out' || outcome === 'stalled' || outcome === 'capped') return { class: outcome === 'capped' ? 'cap' : 'out of time', text: `stopped after ${limitOf(job)}` };
-  if (outcome === 'stopped') return { class: 'stopped', text: job.cancelled ? 'cancelled by cedarloom cancel' : job.moved ? `its head moved to ${job.moved}` : job.stopped ? 'stopped by cedarloom stop' : s?.reason || 'stopped' };
+  if (outcome === 'stopped') return { class: 'stopped', text: job.cancelled ? 'cancelled by cedarloom cancel' : job.moved ? job.moved : job.stopped ? 'stopped by cedarloom stop' : s?.reason || 'stopped' };
   return null;
 }
 // The JSON of a session provider (packages/providers/src/session/run.mts, docs/providers/session.md#choose-a-provider). cleanup refuses with exit 1 and still prints it.
 export function provider(name: string, ...args: string[]) {
   const [file, lead] = registered('session', name);
+  if (args[0] === 'start' || args[0] === 'continue') uncut();
   try { return JSON.parse(exec(file, [...lead, ...args])); } catch (e) {
     const out = (e as { status?: number; stdout?: string }).status === 1 ? (e as { stdout?: string }).stdout : undefined;
     if (out) return JSON.parse(out);
@@ -536,6 +537,12 @@ const row = ({ start: s, held }: { start: Queuing; held: string | null }) => ({ 
 export function startAll(poll: Poll) {
   let before: string | undefined;
   const idle = new Set<Queuing>();
+  // The repositories with work in hand, what maxOpenPullRequests counts; within a poll that only grows.
+  const busy = new Set<string>();
+  const inHand = ({ repo }: Queuing) => {
+    if (!busy.has(repo) && scopesOf(poll, repo).some((s) => s.name === `repo ${repo}` && s.open + s.starting > 0)) busy.add(repo);
+    return busy.has(repo);
+  };
   const ran = startInOrder(poll.starts, (s) => {
     poll.beat?.();
     let held: string | null = null, failed: string | null = null;
@@ -553,7 +560,7 @@ export function startAll(poll: Poll) {
     else if (!failed && s.work === 'ready') poll.lastReady = sourceOf(s);
     before = s.at;
     return held ?? failed;
-  }, poll.lastReady === 'queue' ? 'label' : 'queue');
+  }, poll.lastReady === 'queue' ? 'label' : 'queue', inHand);
   try { writeJson(ORDER, ran.filter((r) => !idle.has(r.start)).map(row)); } catch (e) { note(poll, 'order', `not written: ${message(e)}`, 'error'); }
 }
 // Each repository's use, by its name in lower case: its workers (the cap's slots), and of them those starting, without a pull request
@@ -576,10 +583,12 @@ function usage(poll: Poll, only: (k: string) => boolean = () => true): Map<strin
   }
   return use;
 }
+// A scope's caps of its limits: none on its workers where they are auto.
+const scopeCaps = ({ maxWorkers, maxOpenPullRequests }: Limits) => ({ ...(maxWorkers === 'auto' ? {} : { maxWorkers }), maxOpenPullRequests });
 // repo's areas that set a limit, each a scope that counts the workers and the workers' open pull requests whose files fall in it: a
 // pull request's changed files, a flow run's without a pull request the files its issue names. named: only the areas of a ready issue's files.
 export function areaScopes(poll: Poll, repo: string, named?: string[]): (Scope & { area: string })[] {
-  const own = poll.scoped.get(repo.toLowerCase())?.limits ?? limitsOf(poll.cfg.watch, repo, poll.committed.get(repo.toLowerCase())).repo;
+  const own = poll.scoped.get(repo.toLowerCase())?.limits ?? limitsOf(poll.cfg.watch, repo, poll.cfg.maxOpenPullRequests).repo;
   const areas = areasOf(poll.cfg.watch, repo);
   const mine = named && inAreas(named, areas);
   const changed = (k: string) => poll.prFiles.get(k)?.files ?? poll.runFiles.get(k) ?? [];
@@ -587,7 +596,7 @@ export function areaScopes(poll: Poll, repo: string, named?: string[]): (Scope &
     const holds = (k: string) => inAreas(changed(k), areas).includes(a.name);
     const u = usage(poll, holds).get(repo.toLowerCase()) ?? { workers: 0, starting: 0 };
     const open = (poll.scoped.get(repo.toLowerCase())?.mine ?? []).filter((pr) => !hasLabel(pr, labelsOf(repo).needsHuman) && holds(key(repo, pr.number))).length;
-    return { area: a.name, name: `area ${a.name}`, ...(a.limits.maxWorkers === undefined ? {} : { maxWorkers: a.limits.maxWorkers }), maxOpenPullRequests: a.limits.maxOpenPullRequests ?? own.maxOpenPullRequests, ...u, open };
+    return { area: a.name, name: `area ${a.name}`, ...scopeCaps({ ...own, maxWorkers: 'auto', ...a.limits }), ...u, open };
   });
 }
 // repo's scopes, each with its limits and use: the host, its owner and itself; with named, a ready issue's files, also their areas
@@ -600,11 +609,11 @@ function scopesOf(poll: Poll, repo: string, use = usage(poll), named?: string[])
     for (const [k, s] of poll.scoped) if (match(k)) u.open += s.mine.filter((pr) => !hasLabel(pr, labelsOf(k).needsHuman)).length;
     return u;
   };
-  const limits = limitsOf(poll.cfg.watch, repo, poll.committed.get(repo.toLowerCase()));
+  const limits = limitsOf(poll.cfg.watch, repo, poll.cfg.maxOpenPullRequests);
   return [
     { name: 'host', maxOpenPullRequests: poll.cfg.maxOpenPullRequests, ...of(() => true) },
-    { name: `owner ${owner}`, ...limits.owner, ...of((k) => k.startsWith(`${owner.toLowerCase()}/`)) },
-    { name: `repo ${repo}`, ...(poll.scoped.get(repo.toLowerCase())?.limits ?? limits.repo), ...of((k) => k === repo.toLowerCase()) },
+    { name: `owner ${owner}`, ...scopeCaps(limits.owner), ...of((k) => k.startsWith(`${owner.toLowerCase()}/`)) },
+    { name: `repo ${repo}`, ...scopeCaps(poll.scoped.get(repo.toLowerCase())?.limits ?? limits.repo), ...of((k) => k === repo.toLowerCase()) },
     ...(named ? areaScopes(poll, repo, named) : []),
   ];
 }

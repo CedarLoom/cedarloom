@@ -1,4 +1,4 @@
-import { BenchGrade, type BenchState, EFFORT_LEVELS } from '@cedarloom/core';
+import { BenchGrade, type BenchRunSummary, EFFORT_LEVELS } from '@cedarloom/core';
 import {
   Box,
   Button,
@@ -17,7 +17,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
-import { labelOf } from './bench-measures.ts';
+import { setupText } from './bench-format.ts';
 import { Choice } from './choice.tsx';
 import { WithFindings } from './findings.tsx';
 import { dataOf, Shown, useAnswer } from './load.tsx';
@@ -146,7 +146,7 @@ const SourceDetail = ({ suites, form, change }: Part): ReactNode => {
         {text('ui.bench.run.suite-configs')}
       </Text>
       <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
-        {(suites.find(({ name }) => name === form.suite)?.configurations ?? []).map(labelOf).join(', ') ||
+        {(suites.find(({ name }) => name === form.suite)?.configurations ?? []).map(setupText).join('; ') ||
           text('ui.tasks.none')}
       </Text>
     </Stack>
@@ -302,10 +302,10 @@ type Starting = {
   launching: boolean;
   launched: (at: number) => void;
 };
-type Fields = { client: Api; repo: string; suites: Suites; state: BenchState | null; starting: Starting };
+type Fields = { client: Api; repo: string; suites: Suites; latest: BenchRunSummary | null; starting: Starting };
 
 // The picks of a run, the runs they plan, and Start, which reads the runs again once the run started.
-const RunForm = ({ client, repo, suites, state, starting }: Fields): ReactNode => {
+const RunForm = ({ client, repo, suites, latest, starting }: Fields): ReactNode => {
   const { start: request, launching, launched } = starting;
   const queries = useQueryClient();
   const [form, setForm] = useState<Form>(() => firstForm(suites));
@@ -315,7 +315,7 @@ const RunForm = ({ client, repo, suites, state, starting }: Fields): ReactNode =
   const start = async (): Promise<void> => {
     const at = Date.now();
     if (await request.send(picks)) launched(at);
-    await queries.invalidateQueries({ queryKey: ['bench'], exact: true });
+    await queries.invalidateQueries({ queryKey: ['bench', 'runs'] });
   };
   return (
     <Stack gap="md">
@@ -328,7 +328,7 @@ const RunForm = ({ client, repo, suites, state, starting }: Fields): ReactNode =
         client={client}
         picks={picks}
         complete={configured(form) && reviewerReads(form)}
-        waits={state?.running === true || launching || request.sending}
+        waits={latest?.state === 'running' || launching || request.sending}
         sending={request.sending}
         start={() => void start()}
       />
@@ -337,8 +337,10 @@ const RunForm = ({ client, repo, suites, state, starting }: Fields): ReactNode =
   );
 };
 
+type Panel = { client: Api; clones: string[]; latest: BenchRunSummary | null };
+
 // The repository to run in, and the form over its suites once they are read.
-const InRepo = ({ client, clones, state }: { client: Api; clones: string[]; state: BenchState | null }): ReactNode => {
+const InRepo = ({ client, clones, latest }: Panel): ReactNode => {
   const [picked, setPicked] = useState<string | null>(null);
   const repo = picked ?? clones[0] ?? '';
   // Kept above the repository-keyed form, so a start of one repository holds Start of another. Start waits until the started
@@ -346,7 +348,7 @@ const InRepo = ({ client, clones, state }: { client: Api; clones: string[]; stat
   const start = useStart(client);
   const [at, setAt] = useState<number | null>(null);
   const launching =
-    at !== null && Date.now() - at < LAUNCH_MS && (state === null || Date.parse(state.started) < at - 1000);
+    at !== null && Date.now() - at < LAUNCH_MS && (latest === null || Date.parse(latest.started) < at - 1000);
   const starting = { start, launching, launched: setAt };
   const suites = useAnswer(['bench-suites', repo], () =>
     client.GET('/api/bench/suites', { params: { query: { repo } } }),
@@ -373,7 +375,7 @@ const InRepo = ({ client, clones, state }: { client: Api; clones: string[]; stat
                 client={client}
                 repo={repo}
                 suites={runnable(listed.suites)}
-                state={state}
+                latest={latest}
                 starting={starting}
               />
             )}
@@ -385,11 +387,15 @@ const InRepo = ({ client, clones, state }: { client: Api; clones: string[]; stat
 };
 
 // The latest suite run as the panel names it: running, stopped early with why, or what Start does.
-const stateText = (state: BenchState | null): string => {
-  if (state?.running === true)
-    return text('ui.bench.run.running', { suite: state.suite, started: timeText(state.started) });
-  if (state?.stopped != null)
-    return text('ui.bench.run.stopped', { suite: state.suite, started: timeText(state.started), error: state.stopped });
+const stateText = (latest: BenchRunSummary | null): string => {
+  if (latest?.state === 'running')
+    return text('ui.bench.run.running', { suite: latest.suite, started: timeText(latest.started) });
+  if (latest?.stopped != null)
+    return text('ui.bench.run.stopped', {
+      suite: latest.suite,
+      started: timeText(latest.started),
+      error: latest.stopped,
+    });
   return text('ui.bench.run.about');
 };
 
@@ -398,25 +404,17 @@ const stateText = (state: BenchState | null): string => {
  * split), the configurations (the suite's, a grade's or picked), the efforts, k, the mode (replay or a flow run), the reviewer, and the runs they plan, from `cedarloom bench
  * run --dry-run --json`. Start runs `cedarloom bench run` on its own; while the latest suite run runs, it says so and waits.
  */
-export const BenchRunPanel = ({
-  client,
-  clones,
-  state,
-}: {
-  client: Api;
-  clones: string[];
-  state: BenchState | null;
-}): ReactNode => (
+export const BenchRunPanel = ({ client, clones, latest }: Panel): ReactNode => (
   <Section title={text('ui.bench.section', { section: 'run' })}>
     <Paper withBorder radius="md" p="md">
       <Stack gap="md">
         <Text size="sm" c="dimmed" mih="1.5rem">
-          {stateText(state)}
+          {stateText(latest)}
         </Text>
         {clones.length === 0 ? (
           <Text>{text('ui.bench.run.no-clone')}</Text>
         ) : (
-          <InRepo client={client} clones={clones} state={state} />
+          <InRepo client={client} clones={clones} latest={latest} />
         )}
       </Stack>
     </Paper>

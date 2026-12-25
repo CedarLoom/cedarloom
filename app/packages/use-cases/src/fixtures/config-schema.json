@@ -1746,13 +1746,13 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 128,
-              "description": "The most workers the watcher runs at once in this repository. A value here counts only where it is below what your user config gives: the repository's watch entry, else its priority (high 4, normal 2, low 1)."
+              "description": "The most workers the watcher runs at once in this repository. A value here counts only where it is below what your user config gives: the repository's watch entry, else this machine's own limit."
             },
             "maxOpenPullRequests": {
               "type": "integer",
               "minimum": 1,
               "maximum": 1000,
-              "description": "No new ready issue starts here while this many pull requests its workers opened are open without cl:needs-human, its workers without a pull request yet counted. A value here counts only where it is below what your user config gives: the repository's watch entry, else its priority (high 4, normal 2, low 1)."
+              "description": "No new ready issue starts here while this many pull requests its workers opened are open without cl:needs-human, its workers without a pull request yet counted. A value here counts only where it is below what your user config gives: the repository's watch entry, else this machine's own limit."
             }
           },
           "description": "The watcher's limits for this repository. A red default branch's fix, a security alert fix and a follow-up on an open pull request skip maxOpenPullRequests but take a worker. Lower them for a repository whose pull requests conflict often.",
@@ -8640,7 +8640,7 @@
                 "extra": {
                   "type": "string",
                   "pattern": "^\\/",
-                  "description": "The absolute path of a rules file outside any clone: in the user config the organization's, added to each session; in a repos section that repository's local one, added to its sessions alone."
+                  "description": "The absolute path of a rules file in the folder rules of the CedarLoom config folder: in the user config the organization's, added to each session; in a repos section that repository's local one, added to its sessions alone."
                 }
               },
               "description": "The organization's or a repository's local rules."
@@ -10517,7 +10517,7 @@
         "extra": {
           "type": "string",
           "pattern": "^\\/",
-          "description": "The absolute path of a rules file outside any clone: in the user config the organization's, added to each session; in a repos section that repository's local one, added to its sessions alone."
+          "description": "The absolute path of a rules file in the folder rules of the CedarLoom config folder: in the user config the organization's, added to each session; in a repos section that repository's local one, added to its sessions alone."
         }
       },
       "description": "The organization's or a repository's local rules.",
@@ -14415,7 +14415,7 @@
       "minimum": 1,
       "maximum": 1000,
       "default": 20,
-      "description": "The most open pull requests per repository at which the watcher still starts a build.",
+      "description": "The most open pull requests on this machine at which the watcher still starts a build.",
       "x-scopes": ["user"]
     },
     "maxNeedsOwner": {
@@ -17811,16 +17811,25 @@
                   "description": "Where the watcher runs a worker's session."
                 },
                 "maxWorkers": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 128,
-                  "description": "The most workers the watcher runs at once there."
+                  "anyOf": [
+                    {
+                      "const": "auto"
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 128,
+                      "description": "Workers"
+                    }
+                  ],
+                  "default": "auto",
+                  "description": "The most workers the watcher runs at once there. auto: no limit of its own, this machine's decides."
                 },
                 "maxOpenPullRequests": {
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 1000,
-                  "description": "The most open pull requests there at which the watcher still starts a build."
+                  "description": "The most open pull requests there at which the watcher still starts a build; without it, this machine's maxOpenPullRequests holds."
                 },
                 "repos": {
                   "type": "object",
@@ -19223,16 +19232,25 @@
                           "description": "Where the watcher runs a worker's session."
                         },
                         "maxWorkers": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "maximum": 128,
-                          "description": "The most workers the watcher runs at once there."
+                          "anyOf": [
+                            {
+                              "const": "auto"
+                            },
+                            {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 128,
+                              "description": "Workers"
+                            }
+                          ],
+                          "default": "auto",
+                          "description": "The most workers the watcher runs at once there. auto: no limit of its own, this machine's decides."
                         },
                         "maxOpenPullRequests": {
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 1000,
-                          "description": "The most open pull requests there at which the watcher still starts a build."
+                          "description": "The most open pull requests there at which the watcher still starts a build; without it, this machine's maxOpenPullRequests holds."
                         },
                         "areas": {
                           "type": "object",
@@ -20651,16 +20669,25 @@
                   "description": "Where the watcher runs a worker's session."
                 },
                 "maxWorkers": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 128,
-                  "description": "The most workers the watcher runs at once there."
+                  "anyOf": [
+                    {
+                      "const": "auto"
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 128,
+                      "description": "Workers"
+                    }
+                  ],
+                  "default": "auto",
+                  "description": "The most workers the watcher runs at once there. auto: no limit of its own, this machine's decides."
                 },
                 "maxOpenPullRequests": {
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 1000,
-                  "description": "The most open pull requests there at which the watcher still starts a build."
+                  "description": "The most open pull requests there at which the watcher still starts a build; without it, this machine's maxOpenPullRequests holds."
                 },
                 "areas": {
                   "type": "object",
@@ -20759,7 +20786,7 @@
           "description": "A model server of an approved extension, <extension id>/<provider>."
         }
       },
-      "description": "The model servers of approved extensions by the OpenCode provider id whose candidates run on them: a medium job's candidate <provider id>/<model> starts its server.",
+      "description": "The model servers of approved extensions by the OpenCode provider id whose candidates run on them: a low or medium job's candidate <provider id>/<model> starts its server.",
       "x-scopes": ["user"]
     },
     "app": {

@@ -6,7 +6,7 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { Usage } from './arguments.mts';
 import { configIn, configsOf, host, hostEach, type Labels, labelsFor, labelsOf, pluginScript, repoConfigOf, type Resolved, resolving, stateFolder, watcherAsync } from './plugin.mts';
-import { LOCAL_TTL, type PolledBucket, polledRepos, type Pr, type PrCheck, readPolledPulls, unchanged } from './polled-pulls.mts';
+import { LOCAL_TTL, newestOnly, type PolledBucket, polledRepos, type Pr, type PrCheck, readPolledPulls, unchanged } from './polled-pulls.mts';
 import { gate, started } from './process.mts';
 import { cedarloomFile, cedarloomFiles, watchedRepos } from './repositories.mts';
 import { readAt, storedAnswer } from './stored.mts';
@@ -57,7 +57,7 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
     }
     names.set(repo, own);
     const bucket = polledOnly ? cached?.fresh.get(repo.toLowerCase()) : unchanged(cached, repo);
-    if (bucket) { readAt(repo, bucket.polled); freshRepos.push([repo, bucket]); } else staleRepos.push(repo);
+    if (bucket) { readAt(repo, bucket.polled); newestOnly(repo, bucket.cut, bucket.prs.length); freshRepos.push([repo, bucket]); } else staleRepos.push(repo);
   }
   const byRepo = new Map<string, string[]>();
   const step = (repo: string, pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 'headRefName'>) => isOwnersStep(pr, names.get(repo)!) || isMergeStep(pr, names.get(repo)!);
@@ -90,7 +90,7 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
       }
       readAt(repo);
       // shortcut: the newest 100 open pull requests only; read on once a repository has more.
-      if ((answer instanceof Error ? 0 : answer?.[0]?.count ?? 0) > 100) warn(`${repo}: only the newest 100 open pull requests are read`);
+      newestOnly(repo, (answer instanceof Error ? 0 : answer?.[0]?.count ?? 0) > 100, 100);
       return page.filter((pr) => step(repo, pr)).map((pr) => [`${repo}#${pr.number}`, repo, { ...pr, state: 'OPEN', files: [], changedFiles: null }]);
     });
     const withSteps = [...new Set(possible.map(([, repo]) => repo))];

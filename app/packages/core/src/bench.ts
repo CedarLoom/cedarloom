@@ -6,7 +6,8 @@ import { Finding } from './finding.ts';
 import { FlowId } from './flows.ts';
 import { RepoName, IssueRef } from './watcher-control.ts';
 
-const BenchConfiguration = z.object({
+/** A configuration a bench runs its tasks in: an agent, its model and effort, and what of the harness differs. */
+export const BenchConfiguration = z.object({
   agent: z.string(),
   model: z.string(),
   // None for an agent without effort levels.
@@ -22,65 +23,7 @@ const BenchConfiguration = z.object({
   // The CedarLoom version the run's workers ran; none for the installed plugin.
   version: z.string().optional(),
 });
-
-/**
- * A line of `bench.jsonl` in CedarLoom's state folder, which `cedarloom bench run` appends per run: its repository, suite,
- * task and configuration, whether its checks solved it, whether its token cap or time limit stopped it, the worker's error
- * (such a run counts in no cell), whether its worker may have read the answer (such a run is left out), its tokens and its wall time.
- */
-export const BenchRun = z.object({
-  at: z.iso.datetime(),
-  // The origin of the folder the run ran in, null without a GitHub one.
-  repo: RepoName.nullable(),
-  suite: z.string(),
-  // The start of the suite run that recorded it, the runs that suite run planned, its k and its planned cells; the progress view shows none without all four.
-  started: z.iso.datetime().optional(),
-  planned: z.int().positive().optional(),
-  k: z.int().positive().optional(),
-  cells: z.array(z.object({ task: z.string(), configuration: BenchConfiguration })).optional(),
-  task: z.string(),
-  // The title of the task's issue; a task without one has none.
-  heading: z.string().optional(),
-  configuration: BenchConfiguration,
-  // The models its worker and its reviewers ran, as their sessions name them; none where they were not read.
-  models: z.array(z.string()).optional(),
-  reviewModels: z.array(z.string()).optional(),
-  contaminated: z.literal(true).optional(),
-  run: z.int().positive(),
-  solved: z.boolean(),
-  capped: z.boolean(),
-  timedOut: z.boolean(),
-  error: z.string().nullable(),
-  // Each success check's exit status in order, null for a check killed at its time limit; none for a run that ran no check.
-  checks: z.array(z.int().nullable()).default([]),
-  tokens: z.object({
-    input_tokens: z.int(),
-    output_tokens: z.int(),
-    cache_creation_input_tokens: z.int(),
-    cache_read_input_tokens: z.int(),
-  }),
-  wallMs: z.int(),
-});
-export type BenchRun = z.infer<typeof BenchRun>;
-/**
- * The latest suite run from `bench-run.json` in CedarLoom's state folder: its suite and start, whether it still runs, and why it
- * stopped early (null while it runs or when it ran each planned run).
- */
-export const BenchState = z.strictObject({
-  suite: z.string(),
-  started: z.iso.datetime(),
-  running: z.boolean(),
-  stopped: z.string().nullable(),
-});
-export type BenchState = z.infer<typeof BenchState>;
-
-/** The bench's recorded runs, oldest first, as the app answers them, and the latest suite run's state; a warning for each cut-off run. */
-export const BenchRuns = z.object({
-  runs: z.array(BenchRun),
-  state: BenchState.nullable(),
-  findings: z.array(Finding),
-});
-export type BenchRuns = z.infer<typeof BenchRuns>;
+export type BenchConfiguration = z.infer<typeof BenchConfiguration>;
 
 /** A bench suite's name, as `cedarloom bench add --suite` takes it; it starts with no dash, so no command takes it for a flag. */
 export const BenchSuiteName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/);

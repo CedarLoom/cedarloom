@@ -1,4 +1,5 @@
 import {
+  CausesPlan,
   type DismissType,
   Improvements,
   type JudgeWrong,
@@ -53,6 +54,10 @@ export const judgeWrong = (exec: Exec, { job, scorer }: JudgeWrong): Promise<Ope
 /** The kaizen skill's ranked causes of the window with their issues and the issues by state, from `cedarloom improvements --json`. */
 export const improvements = (exec: Exec, since: MeasureWindow): Promise<Opened<Improvements>> =>
   whole(exec, 'cedarloom', ['improvements', '--json', '--since', since], Improvements);
+
+/** Each project with failures of the window and what finding their causes would take, from `cedarloom kaizen improve find --dry-run`, without calling a model. */
+export const causesPlan = (exec: Exec, since: MeasureWindow): Promise<Opened<CausesPlan>> =>
+  whole(exec, 'cedarloom', ['kaizen', 'improve', 'find', '--dry-run', '--since', since], CausesPlan);
 
 /** The watcher's local proposals, open, filed and dismissed, from `cedarloom proposals list --status all --json`. */
 export const proposalList = (exec: Exec): Promise<Opened<ProposalList>> =>

@@ -23,6 +23,12 @@
               "file": {
                 "type": "string"
               },
+              "bytes": {
+                "type": "number"
+              },
+              "room": {
+                "type": "number"
+              },
               "error": {
                 "type": "string"
               }
@@ -32,6 +38,9 @@
               "file"
             ]
           }
+        },
+        "instructionLimit": {
+          "type": "number"
         },
         "agents": {
           "type": "array",
@@ -1440,6 +1449,7 @@
       "required": [
         "repo",
         "instructions",
+        "instructionLimit",
         "agents",
         "grades",
         "models",

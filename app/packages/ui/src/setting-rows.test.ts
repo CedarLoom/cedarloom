@@ -9,7 +9,7 @@ const entry: SchemaNode = {
   properties: {
     workMode: { enum: ['watch', 'build'] },
     needsHuman: risk,
-    maxWorkers: count,
+    maxWorkers: { ...count, default: 'auto' },
     maxOpenPullRequests: count,
     actions: whole,
   },
@@ -20,6 +20,7 @@ const schema: SchemaNode = {
     needsHuman: { ...risk, 'x-scopes': ['user', 'project'] },
     actions: { ...whole, 'x-scopes': ['user', 'project'], 'x-project': { properties: { merge: risk, release: risk } } },
     merge: { type: 'boolean', 'x-scopes': ['user', 'owner', 'local', 'project'] },
+    maxOpenPullRequests: { ...count, default: 20, 'x-scopes': ['user'] },
     daysKept: { ...count, 'x-scopes': ['user', 'owner', 'local'] },
     limits: { properties: { maxWorkers: count }, 'x-scopes': ['project'] },
     watch: {
@@ -59,7 +60,7 @@ const project: ProjectSettings = {
     needsHuman: { value: 'critical', ...by('default', 'needsHuman') },
     session: { value: 'plain', ...by('default', 'session') },
     maxWorkers: { value: 2, ...by('user', 'maxWorkers') },
-    maxOpenPullRequests: { value: 2, ...by('default', 'maxOpenPullRequests') },
+    maxOpenPullRequests: { value: 20, ...by('default', 'maxOpenPullRequests') },
     areas: { value: {}, ...by('default', 'areas') },
     'flow.default': { value: 'builtin/implement', layer: 'default', key: ['flow', 'default'] },
     'flow.select': { value: [], layer: 'default', key: ['flow', 'select'] },
@@ -76,11 +77,12 @@ it('a row names where its value comes from and what the place holds', () => {
   const local = projectRows(read, project, 'local');
   expect(shown(local, 'maxWorkers')).toEqual([2, 'local', 2]);
   // The organization's limit counts all its projects together.
-  expect(shown(local, 'maxOpenPullRequests')).toEqual([2, 'default', undefined]);
+  expect(shown(local, 'maxOpenPullRequests')).toEqual([20, 'default', undefined]);
   expect(shown(local, 'workMode')).toEqual(['build', 'default', undefined]);
   expect(shown(local, 'merge')).toEqual([true, 'user', undefined]);
   expect(shown(local, 'daysKept')).toEqual([21, 'owner', undefined]);
   expect(shown(ownerRows(read, 'Acme'), 'maxOpenPullRequests')).toEqual([8, 'owner', 8]);
+  expect(shown(ownerRows(read, 'Acme'), 'maxWorkers')).toEqual(['auto', 'default', undefined]);
 });
 
 const back = (rows: SettingRow[], id: string): unknown => rows.find((one) => one.id === id)?.back;
@@ -93,7 +95,8 @@ it('what applies without the value of a place is the next one that sets it, else
   expect(back(local, 'daysKept')).toEqual({ value: 7, origin: 'project' });
   expect(back(projectRows(set, project, 'project'), 'daysKept')).toEqual({ value: 5, origin: 'local' });
   expect(back(ownerRows(set, 'acme'), 'daysKept')).toEqual({ value: 30, origin: 'user' });
-  expect(back(local, 'maxWorkers')).toEqual({ value: undefined, origin: 'default' });
+  expect(back(local, 'maxWorkers')).toEqual({ value: 'auto', origin: 'default' });
+  expect(back(local, 'maxOpenPullRequests')).toEqual({ value: 20, origin: 'default' });
   // The limit of the entry holds again without the one of cedarloom.json.
   expect(back(projectRows(set, project, 'project'), 'maxWorkers')).toEqual({ value: 2, origin: 'local' });
   expect(back(local, 'actions')).toEqual({ value: { merge: 'ask' }, origin: 'user' });

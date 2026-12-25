@@ -278,7 +278,6 @@ interface SectionProps {
   read: SettingsRead;
   name: string;
   fields: SettingField[];
-  setCount: number;
   forceOpen: boolean;
 }
 
@@ -289,10 +288,28 @@ const ModelsLink = (): ReactNode => (
   </Anchor>
 );
 
+// The Triggers page edits triggers.
+const TriggersLink = (): ReactNode => (
+  <Anchor size="sm" renderRoot={(props) => <Link to="/triggers" {...props} />}>
+    {text('ui.settings.triggers-link')}
+  </Anchor>
+);
+
+// Whether the Triggers page edits the setting: each of a trigger's but waitHours, which its form does not hold.
+const onTriggersPage = ({ path }: SettingField): boolean =>
+  path[0] === 'flow' && path[1] === 'triggers' && path.at(-1) !== 'waitHours';
+
+// How many of a section's rows are set, blank for one that shows only its link.
+const countOf = (rows: readonly SettingField[]): string => {
+  const [section] = settingSections(rows);
+  return section === undefined ? '' : text('ui.settings.section-count', { set: section.setCount, total: rows.length });
+};
+
 // Collapsible section for one top-level key, with its count, effects, description and fields.
-const Section = ({ client, read, name, fields, setCount, forceOpen }: SectionProps): ReactNode => {
+const Section = ({ client, read, name, fields, forceOpen }: SectionProps): ReactNode => {
   const id = `settings-${name}`;
   const top = settingSection(read.schema, name, 'user');
+  const rows = fields.filter((field) => !onTriggersPage(field));
   return (
     <FoldSection
       id={id}
@@ -304,15 +321,16 @@ const Section = ({ client, read, name, fields, setCount, forceOpen }: SectionPro
           <Effects effects={fields[0]?.effects ?? []} />
         </>
       }
-      note={text('ui.settings.section-count', { set: setCount, total: fields.length })}
+      note={countOf(rows)}
       forceOpen={forceOpen}
     >
       {top?.description !== undefined && fields.length > 1 && <Text size="sm">{top.description}</Text>}
       {name === 'models' ? (
         <ModelsLink />
       ) : (
-        fields.map((field) => <Setting key={field.path.join('.')} client={client} field={field} />)
+        rows.map((field) => <Setting key={field.path.join('.')} client={client} field={field} />)
       )}
+      {name === 'flow' && <TriggersLink />}
     </FoldSection>
   );
 };
@@ -349,16 +367,8 @@ export const SettingsForm = ({ client, read, field }: SettingsFormProps): ReactN
       {sections.length === 0 ? (
         <Text c="dimmed">{text('ui.settings.no-matches')}</Text>
       ) : (
-        sections.map(({ name, fields, setCount }) => (
-          <Section
-            key={name}
-            client={client}
-            read={read}
-            name={name}
-            fields={fields}
-            setCount={setCount}
-            forceOpen={query.trim() !== ''}
-          />
+        sections.map(({ name, fields }) => (
+          <Section key={name} client={client} read={read} name={name} fields={fields} forceOpen={query.trim() !== ''} />
         ))
       )}
     </Stack>

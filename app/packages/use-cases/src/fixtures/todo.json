@@ -17,9 +17,9 @@
       ]
     },
     {
-      "kind": "needs-owner",
+      "kind": "needs-human",
       "target": "acme/docs#7",
-      "reason": "labeled needs-owner: blocked: unresolved review threads, a missing review or a failed required check",
+      "reason": "labeled cl:needs-human: blocked: unresolved review threads, a missing review or a failed required check",
       "page": "https://github.com/acme/docs/pull/7"
     }
   ],

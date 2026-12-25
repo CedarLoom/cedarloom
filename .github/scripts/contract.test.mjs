@@ -10,7 +10,8 @@ import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import { fakeHost, released, setup } from '../../cli/test/fixtures.mts';
+import { fakeHost, fakeHostRules, released, setup } from '../../cli/test/fixtures.mts';
+import { noRules } from '../../packages/contracts/src/tracker.mts';
 import { installSessionProvider } from '../../packages/shared/test/ext-provider.mts';
 
 const CONTRACT = new URL('../../cli/contract/', import.meta.url);
@@ -219,6 +220,8 @@ const DOCUMENTS = [
   ['resources-since', () => ['resources', '--json', '--since', '24h']],
   ['watch-list', () => ['watch', 'list', '--json']],
   ['project', () => ['project', REPO, '--json']],
+  // After doctor, which reads the host's rules itself.
+  ['project-branch-rules', () => { fakeHostRules(home, { [REPO]: { branch: 'main', pages: { rules: 'https://github.com/acme/widget/settings/rules' }, changed: null, rules: noRules(), learned: { approvals: 1 } } }); return ['project', REPO, '--branch-rules', '--json']; }],
   ['project-list', () => ['project', '--json']],
   ['logs', () => ['logs', '--json', '--since', '7d', '--level', 'info', '-n', '50']],
   ['choices', () => ['choices', '--json', '--since', '7d']],

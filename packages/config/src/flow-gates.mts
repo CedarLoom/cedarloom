@@ -1,20 +1,18 @@
 // The gates of each risk class and the flow's defaults (docs/decisions/0010-flow-as-code.md).
 import { fold } from '@cedarloom/shared/fold';
-import { belowHigh, OLD_RISKS, rankOf, RECHECKS, type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { OLD_RISKS, rankOf, RECHECKS, type Risk, RISKS, storedRisk } from '@cedarloom/shared/ranks';
 import type { Points } from './flow-points.mts';
 import type { LayeredRule } from './flow-select.mts';
 import type { TriggerSpec } from './triggers.mts';
 
 export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
 // The class risk labels (<prefix>:<class>, names folded, prefixes as labels.risk gives them) give an issue or pull request: the highest
-// one's, null without one. A label by an old class name gives none, but beside it a class counts as high at least, as nobody lowered the old one.
+// one's, null without one. A label by an old class name gives the class a stored record of that name has (storedRisk).
 export function labelRisk(labels: readonly string[], prefixes: readonly string[]): Risk | null {
-  const risk = RISKS.findLast((r) => carries(labels, prefixes, r)) ?? null;
-  return risk !== null && belowHigh(risk) && oldRiskLabel(labels, prefixes) ? 'high' : risk;
+  const named = (name: string) => labels.some((label) => prefixes.some((prefix) => fold(label) === fold(`${prefix}:${name}`)));
+  const given = [...RISKS, ...Object.keys(OLD_RISKS)].filter(named).map(storedRisk);
+  return RISKS.findLast((r) => given.includes(r)) ?? null;
 }
-const carries = (labels: readonly string[], prefixes: readonly string[], name: string) => labels.some((label) => prefixes.some((prefix) => fold(label) === fold(`${prefix}:${name}`)));
-// Whether labels hold a risk label by a name a class had before there were four.
-export const oldRiskLabel = (labels: readonly string[], prefixes: readonly string[]): boolean => Object.keys(OLD_RISKS).some((name) => carries(labels, prefixes, name));
 // default: the flow template a run follows when no selection rule picks another (packages/flow/src/flow-plan.mts compiles it); select: those
 // rules, the later layer's first (packages/config/src/flow-select.mts). recheckShare: the most of a pull request's changed lines, lockfiles left out, a
 // new head may move and still get a recheck of the moved files in place of a review (packages/config/src/verdict.mts freshness).

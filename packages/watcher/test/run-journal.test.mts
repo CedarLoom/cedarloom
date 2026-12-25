@@ -210,7 +210,7 @@ test("run journal: a verdict's finding texts stay in the run journal: the task r
   assert.deepEqual(leaked, []);
   const listed = spawnSync(process.execPath, [fileURLToPath(new URL('../src/run-show.mts', import.meta.url)), 'list', '--since', '3650d', '--json'], { encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home } });
   assert.equal(listed.status, 0, listed.stderr);
-  assert.match(listed.stdout, /"runId":"raised"|"runId": "raised"/);
+  assert.deepEqual(JSON.parse(listed.stdout).runs.find((l: { runId: string }) => l.runId === 'raised').steps.map((s: { step: string; kind: string }) => [s.step, s.kind]), [['build', 'skill']]);
   assert.doesNotMatch(listed.stdout, /SENTINEL/);
 });
 

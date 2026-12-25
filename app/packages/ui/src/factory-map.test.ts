@@ -154,7 +154,17 @@ const taskRecords: Task[] = [
     phases: emptyPhases,
     counts: QUIET_COUNTS,
     jobs: [
-      { kind: 'build', agent: 'claude-code', outcome: null, tokens: null, calls: null, reason: null, ownerWaits: [] },
+      {
+        kind: 'build',
+        step: 'build',
+        start: hoursAgo(14),
+        agent: 'claude-code',
+        outcome: null,
+        tokens: null,
+        calls: null,
+        reason: null,
+        ownerWaits: [],
+      },
     ],
     score: null,
     shares: { time: {}, tokens: null },
@@ -245,6 +255,21 @@ const stateAt = (step: string | null) => stateOf({ runs: [run('acme/field-notes'
 
 it('run state: a follow-up step moves the square from review to working', () => {
   expect([stateAt(null), stateAt('follow-up')]).toEqual(['review', 'working']);
+});
+
+const running = (...kinds: string[]) =>
+  stateOf({
+    runs: [
+      {
+        ...run('acme/field-notes', { pr: 31 }, 'checks'),
+        steps: kinds.map((kind) => ({ step: kind, kind, status: 'running', startedAt: hoursAgo(1), endedAt: null })),
+      },
+    ],
+    findings: [],
+  });
+
+it('run state: a running gate leaves the square in review, and a worker beside one moves it', () => {
+  expect([running('gate'), running('parallel', 'skill', 'script')]).toEqual(['review', 'working']);
 });
 
 it('home factory map card: shows the task of the active square, agent and links', async () => {

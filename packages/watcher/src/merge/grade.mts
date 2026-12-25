@@ -1,6 +1,6 @@
 // A pull request's risk class and merge grade.
 import { grade, type Graded, revertRate } from '@cedarloom/config/grade';
-import { labelRisk, oldRiskLabel } from '@cedarloom/config/flow';
+import { labelRisk } from '@cedarloom/config/flow';
 import { RATE_LIMIT } from '@cedarloom/config/policy';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
@@ -24,11 +24,8 @@ const revertOf = (agent: string) => {
 // work (a run's class), as its body's closing line is its worker's text; and the revert rate of its agent in tasks.jsonl, high where that cannot be read. Its build job: the newest job
 // of pr with an agent that is no follow-up, regenerate or schedule, as a build continued past its usage cap may run on another agent.
 // shortcut: read again on every poll a medium grade waits outside mergeHours; keep it per head in memory once those reads add up.
-// The class labels of an issue or a pull request of repo give it, high where they name an old class alone, null without one.
-function classOf(repo: string, labels: string[]): Risk | null {
-  const prefixes = [labelsOf(repo).risk];
-  return labelRisk(labels, prefixes) ?? (oldRiskLabel(labels, prefixes) ? 'high' : null);
-}
+// The class labels of an issue or a pull request of repo give it, null without one.
+const classOf = (repo: string, labels: string[]): Risk | null => labelRisk(labels, [labelsOf(repo).risk]);
 // The class issue n of repo has by its risk labels (classOf), undefined where it cannot be read (deleted or moved).
 function issueRisk(repo: string, n: number): Risk | null | undefined {
   const issue = trackerOf(repo).issue(repo, n);

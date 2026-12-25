@@ -89,7 +89,7 @@ The watcher's start decision for one ready issue, at its turn in the [start orde
 
 ```mermaid
 flowchart TD
-  order["Start order: fixes and follow-ups, then the queue's first entry, then the queue and labelled issues by turns: repository priority, cl:p label, age"]
+  order["Start order: fixes and follow-ups, then the queue's first entry, then the queue and labelled issues by turns: repositories with nothing in hand, repository priority, cl:p label, age"]
   ready{"Marked ready by a writer, and the body passes the ready check?"}
   blocked{"Does an open issue block it?"}
   room{"Room under the worker cap and the host, owner and repository limits?"}
@@ -177,7 +177,7 @@ The lists `trustedAuthors`, `reviewBots.logins` (in place of its default), `sens
 
 Under one gh login, you, the watcher and every worker post as the same account. Trust therefore rests on who wrote a text and on checks in code, not on who posted it.
 
-- **Text.** Issue and pull request text counts only from the repository owner, a collaborator with write access or a login in `trustedAuthors`, and on a pull request a review bot in `reviewBots.logins`. Other text never reaches a brief ([Untrusted input](plugins/github.md#untrusted-input), [Trusted text](watcher/follow-ups.md#trusted-text)). Text with the line `<!-- cedarloom: agent -->` is an agent's and never counts as an instruction or a reply. What the watcher posts and files embeds no image from an outside host, as an image's URL is fetched each time the page is viewed ([Agent text images](plugins/github.md#agent-text-images)).
+- **Text.** Issue and pull request text counts only from the repository owner, a collaborator with write access or a login in `trustedAuthors`, and on a pull request a review bot in `reviewBots.logins`. Other text never reaches a brief ([Untrusted input](plugins/github.md#untrusted-input), [Trusted text](watcher/follow-ups.md#trusted-text)). Text with the line `<!-- cedarloom: agent -->` is an agent's and never counts as an instruction or a reply. What the watcher posts and files embeds no image from an outside host, as an image's URL is fetched each time the page is viewed ([Agent text images](plugins/github.md#agent-text-images)). In that text, and in the title of a pull request it opens, a token, a key block, a bearer value or a password in a URL of a recognizable shape reads `[redacted]`; a secret of no such shape stays.
 - **Config.** A project config (`cedarloom.json`) can turn a feature on, add sensitive paths and lower limits. It cannot turn a feature off, turn `merge` on or raise a limit, so a cloned repository cannot weaken what you set on this machine.
 - **Pull requests.** The watcher follows up and merges only pull requests by its own login, a `trustedAuthors` login or a code owner, and never one from a fork.
 - **Merge.** CI, GitHub's merge state, the sensitive paths and the test check gate a merge; a review comment is advisory. The watcher merges only where the user config turns `merge` on, and never a change to its own merge code, the CI workflows or what runs commands on your machine ([Sensitive paths](watcher/follow-ups.md#sensitive-paths)).

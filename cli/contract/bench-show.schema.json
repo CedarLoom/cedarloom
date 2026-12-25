@@ -59,7 +59,92 @@
         "setups": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "object",
+            "properties": {
+              "setup": {
+                "type": "string"
+              },
+              "configuration": {
+                "type": "object",
+                "properties": {
+                  "agent": {
+                    "type": "string"
+                  },
+                  "model": {
+                    "type": "string"
+                  },
+                  "effort": {
+                    "type": "string"
+                  },
+                  "variant": {
+                    "type": "string"
+                  },
+                  "review": {
+                    "type": "object",
+                    "properties": {
+                      "agent": {
+                        "type": "string"
+                      },
+                      "model": {
+                        "type": "string"
+                      },
+                      "effort": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "agent",
+                      "model"
+                    ]
+                  },
+                  "flow": {
+                    "type": "string"
+                  },
+                  "tokenCap": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "settings": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "not": {
+                        "const": "__proto__"
+                      }
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/$defs/JsonValue"
+                    },
+                    "not": {
+                      "required": [
+                        "constructor"
+                      ],
+                      "properties": {
+                        "constructor": {
+                          "type": "object",
+                          "required": [
+                            "prototype"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "version": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "agent",
+                  "model",
+                  "variant"
+                ]
+              }
+            },
+            "required": [
+              "setup",
+              "configuration"
+            ]
           }
         },
         "tasks": {
@@ -140,6 +225,89 @@
         "ms",
         "tokens",
         "usd"
+      ]
+    },
+    "advice": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "use",
+            "keep",
+            "close",
+            "alone",
+            "unsolved"
+          ]
+        },
+        "setup": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "quality",
+                "cost"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "measure": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "other": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "setup": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "setup",
+                "value"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "setup",
+        "reason",
+        "measure",
+        "value",
+        "other"
       ]
     },
     "setups": {
@@ -226,6 +394,9 @@
               "variant"
             ]
           },
+          "today": {
+            "type": "boolean"
+          },
           "models": {
             "type": "array",
             "items": {
@@ -254,10 +425,118 @@
         "required": [
           "setup",
           "configuration",
+          "today",
           "models",
           "reviewModels",
           "cedarloom",
           "agentVersions"
+        ]
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string"
+          },
+          "heading": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "critical"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "size": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "setup": {
+                  "type": "string"
+                },
+                "planned": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "tries": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "counted": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "solved": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "score": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "setup",
+                "planned",
+                "tries",
+                "counted",
+                "solved",
+                "score"
+              ]
+            }
+          }
+        },
+        "required": [
+          "task",
+          "heading",
+          "risk",
+          "size",
+          "language",
+          "cells"
         ]
       }
     },
@@ -313,6 +592,33 @@
                 "tries",
                 "solved",
                 "uncounted"
+              ]
+            }
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "group": {
+                  "type": "string",
+                  "enum": [
+                    "quality",
+                    "reliability",
+                    "stability",
+                    "time",
+                    "cost",
+                    "independence",
+                    "scope"
+                  ]
+                },
+                "key": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "group",
+                "key"
               ]
             }
           },
@@ -479,6 +785,7 @@
           "by",
           "name",
           "setups",
+          "groups",
           "measures"
         ]
       }
@@ -897,7 +1204,9 @@
   },
   "required": [
     "run",
+    "advice",
     "setups",
+    "tasks",
     "parts",
     "judge",
     "tries"

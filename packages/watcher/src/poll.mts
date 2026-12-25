@@ -10,7 +10,7 @@ import { ownersOf } from './merge/reviewers.mts';
 import { pollRed } from './poll/default-branch.mts';
 import { pollDue } from './poll/due-reads.mts';
 import { endPullNotes, pollPull } from './poll/pull.mts';
-import { branchReads, countOpen, createLabels, dueOf, openPulls, type RepoPoll } from './poll/repo.mts';
+import { branchReads, countOpen, createLabels, dueOf, listCut, openPulls, type RepoPoll } from './poll/repo.mts';
 import { sessionReads } from './poll/sessions.mts';
 import { retireClosed } from './records/closed.mts';
 import type { Pr } from './records/pull-request.mts';
@@ -75,6 +75,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     polled: new Date().toISOString(),
     // The sensitive paths that hold a merge: none where the sensitivePaths row does not ask; ownerPaths, each kind of the built-in list with its level and paths.
     ...(configRead ? { merge: cfg.merge, sensitivePaths: levelFor(cfg.answers, 'sensitivePaths') === 'never' ? [] : cfg.sensitivePaths, ownerPaths: ownerListsOf(cfg), reviewBots: cfg.reviewBots.logins } : {}),
+    ...(listCut(repo, prs, poll) ? { cut: true } : {}),
     prs: prs.filter((pr) => !r.mergedNumbers.has(pr.number)),
   });
   pollDue(r);

@@ -367,5 +367,6 @@
     "plans": { "low": "ask", "medium": "ask", "high": "ask", "critical": "ask" }
   },
   "instructions": [],
+  "instructionLimit": 9500,
   "repo": "acme/app"
 }

@@ -57,7 +57,7 @@ const brief = (input: Unasked<BriefInput> & { reviewAfter?: BriefInput['reviewAf
 type Scope = Parameters<typeof inScope>[0];
 type Seeded = Pick<Thread, 'id' | 'bot' | 'author' | 'path' | 'url' | 'body'> & Partial<Thread>;
 const asThread = (t: Seeded): Thread => ({ comment: null, line: null, outdated: false, answeredBy: null, ...t });
-const ctx = ({ threads = () => [], ...over }: Partial<Omit<Context, 'threads'>> & { threads?: () => Seeded[] } = {}): Context => ({ watchOnly: false, defaultHead: null, threads: () => threads().map(asThread), rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], followUps: 2, labels: LABELS, ...over });
+const ctx = ({ threads = () => [], ...over }: Partial<Omit<Context, 'threads'>> & { threads?: () => Seeded[] } = {}): Context => ({ watchOnly: false, defaultHead: null, threads: () => threads().map(asThread), rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts: [], trust, lastEnd: () => 0, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], followUps: 2, labels: LABELS, ...over });
 const red = { checks: [run('checks', 'FAILURE')] };
 const [PLEASE, CHANGESETS] = RELEASE_PROVIDERS;
 // What a release pull request is to actions.release: of provider, the owner's or passed.
@@ -318,8 +318,8 @@ test('watch: needsHuman elevated takes the default for a capped worker\'s pull r
 });
 
 test('watch: needsHuman never takes one more follow-up at a safety stop, then leaves the pull request open; owner-only work keeps cl:needs-human', () => {
-  const count = (n: number) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
-  const six = [1, 2, 3, 4, 5, 6].map(count);
+  const count = (n: number, upTo?: string) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${upTo ? ` It got the trusted text up to ${upTo}.` : ''}${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+  const six = [1, 2, 3, 4, 5, 6].map((n) => count(n));
   const never = { needsHuman: 'never' as const };
   const more = decide(pr(red), ctx({ texts: six, ...never }));
   assert.deepEqual([more.action, more.n, more.of, more.reasons], ['follow-up', 7, 7, ['CI red: checks', 'CedarLoom took (needsHuman never): one more follow-up instead of asking (the same checks failed after two follow-ups in a row)']]);
@@ -352,11 +352,11 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   assert.equal(decide(blocked, ctx({ threads: () => [person], needsHuman: 'critical' })).action, 'needs-human');
   // A follow-up that carried a person's request and ran out of time (redo, its start head's date): the request goes to the next
   // follow-up, not to the merge, also when it was the first and its push moved the head past the request.
-  const asked = [count(1), say('collab', 'COLLABORATOR', 'rename foo', '2026-12-01T11:30:00Z'), count(2)];
+  const asked = [count(1), say('collab', 'COLLABORATOR', 'rename foo', '2026-12-01T11:30:00Z'), count(2, '2026-12-01T11:30:00Z')];
   assert.equal(decide(pr(), ctx({ texts: asked, ...never })).action, 'merge');
   const redo = decide(pr(), ctx({ texts: asked, redo: '2026-12-01T09:00:00Z', ...never }));
   assert.deepEqual([redo.action, redo.n, redo.texts!.map((t) => t.body)], ['follow-up', 3, ['rename foo']]);
-  const first = [say('collab', 'COLLABORATOR', 'rename foo', '2026-12-01T10:30:00Z'), count(1)];
+  const first = [say('collab', 'COLLABORATOR', 'rename foo', '2026-12-01T10:30:00Z'), count(1, '2026-12-01T10:30:00Z')];
   const pushed = { headDate: '2026-12-01T11:45:00Z', ...never };
   assert.equal(decide(pr(), ctx({ texts: first, ...pushed })).action, 'merge');
   assert.deepEqual(decide(pr(), ctx({ texts: first, redo: '2026-12-01T09:00:00Z', ...pushed })).texts!.map((t) => t.body), ['rename foo']);
@@ -463,7 +463,7 @@ test('watch: only trusted text after the baseline asks for changes, and only it 
     say('rabbit[bot]', 'NONE', 'nit: handle null', '2026-12-01T10:06:00Z', 'review', 'COMMENTED'),
     say('rabbit[bot]', 'NONE', 'BOT SUMMARY', '2026-12-01T10:07:00Z'),
     say('owner', 'OWNER', 'LGTM', '2026-12-01T10:08:00Z', 'review', 'APPROVED'),
-    say('owner', 'OWNER', 'OLD TEXT', '2026-12-01T08:00:00Z'),
+    say('rabbit[bot]', 'NONE', 'OLD TEXT', '2026-12-01T08:00:00Z', 'review', 'COMMENTED'),
   ];
   assert.deepEqual(requests(texts, trust, Date.parse('2026-12-01T09:00:00Z')).map((t) => t.body), ['rename foo', 'add a test', 'nit: handle null']);
   const d = toFix(pr(), ctx({ texts }));
@@ -475,6 +475,28 @@ test('watch: only trusted text after the baseline asks for changes, and only it 
   assert.deepEqual(requests([say('owner', 'OWNER', 'rename foo', '2026-12-01T10:00:00Z')], { ...trust, trustedAuthors: ['owner'] }, Date.parse('2026-12-01T09:00:00Z')).map((t) => t.body), ['rename foo']);
   // A session's end moves the baseline: what it saw is answered.
   assert.equal(decide(pr(), ctx({ texts, sessionEnd: '2026-12-01T11:00:00Z' })).action, 'merge');
+});
+
+test('watch: a person\'s change request is answered only by a follow-up that got it and pushed: no newer head, review fix or other follow-up answers it', () => {
+  const asks = (at = '2026-12-01T10:00:00Z') => say('owner', 'OWNER', 'rename foo', at);
+  const count = (at: string, upTo?: string, kind = 'CedarLoom follow-up') => say('me', 'OWNER', `${kind} 1 of 6 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${upTo ? ` It got the trusted text up to ${upTo}.` : ''}${AGENT}`, at);
+  const on = (texts: Text[], over: Partial<Context> = {}) => { const d = decide(pr(), ctx({ texts, headDate: '2026-12-01T12:00:00Z', followUps: 6, ...over })); return d.texts?.length ? d.texts.map((t) => t.body) : d.action; };
+  // A merge of the base, a rebase or a person's own push makes the head newer than the text.
+  assert.deepEqual(on([asks()]), ['rename foo']);
+  assert.deepEqual(on([asks(), count('2026-12-01T11:00:00Z', undefined, 'CedarLoom review fix')]), ['rename foo']);
+  assert.deepEqual(on([asks(), count('2026-12-01T11:00:00Z')]), ['rename foo']);
+  assert.equal(on([asks(), count('2026-12-01T11:00:00Z', '2026-12-01T10:00:00Z')]), 'merge');
+  // Written while the worker started: its brief did not hold it.
+  assert.deepEqual(on([asks('2026-12-01T10:59:00Z'), count('2026-12-01T11:00:00Z', '2026-12-01T10:00:00Z')]), ['rename foo']);
+  // A follow-up that got it and pushed nothing: one cut off leaves it to the next, one that ended by itself to the owner, whose removal of
+  // the label settles it.
+  const got = [asks(), count('2026-12-01T11:00:00Z', '2026-12-01T10:00:00Z')];
+  assert.deepEqual(on(got, { unpushed: 'cut' }), ['rename foo']);
+  const idle = decide(pr(), ctx({ texts: got, unpushed: 'done', followUps: 6 }));
+  assert.deepEqual([idle.action, idle.reason], ['needs-human', 'a follow-up answered the trusted text without a push']);
+  assert.equal(on(got, { unpushed: 'done', needsOwner: { labelled: '2026-12-01T12:00:00Z', unlabelled: '2026-12-01T13:00:00Z' } }), 'merge');
+  // A review bot's text before the head commit stays answered by it.
+  assert.equal(on([say('rabbit[bot]', 'NONE', 'nit', '2026-12-01T10:00:00Z', 'review', 'COMMENTED')]), 'merge');
 });
 
 // CodeRabbit's markers: an inline comment's head and a review body's badge.
@@ -596,10 +618,13 @@ test('watch: the label set for a rule left to the owner goes once the rule is me
   assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), texts: [...texts, count], threads: () => [{ id: 'PRRT_1', comment: '41', bot: true, author: 'linter[bot]', path: 'src/a.ts', url: 'u', body: 'x' }], trust: { ...trust, reviewBots: ['linter[bot]'] } })).action, 'wait');
 });
 
-test('watch: a required check that has not reported an hour after the head was seen goes to the owner', () => {
+test('watch: a required check that has not reported an hour after the head was seen, and after its other checks and runs ended, goes to the owner', () => {
   const now = Date.parse('2026-12-01T12:00:00Z'), blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
   const after = (minutes: number) => decide(blocked, ctx({ now, headSeen: now - minutes * 60_000, rules: breaks('gate', ['requiredChecks', 'check']) })).action;
   assert.deepEqual([after(59), after(61)], ['wait', 'needs-human']);
+  // The hour counts from the end of the head's last check and workflow run where that is later; Infinity: one is queued or running.
+  const ended = (at: number) => decide(blocked, ctx({ now, headSeen: now - 120 * 60_000, lastEnd: () => at, rules: breaks('gate', ['requiredChecks', 'check']) })).action;
+  assert.deepEqual([ended(Infinity), ended(now - 59 * 60_000), ended(now - 61 * 60_000)], ['wait', 'wait', 'needs-human']);
 });
 
 test('watch: at needsHuman never, the text of a broken rule is quoted as data in the comment', () => {

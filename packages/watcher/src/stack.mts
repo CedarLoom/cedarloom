@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { checkStates } from '@cedarloom/config/merge';
 import { BRANCH } from '@cedarloom/config/policy';
+import { uncut } from './common.mts';
 import { withoutBots } from './watch.mts';
 import { REPOSITORY_PROVIDERS, type OpenPullRequest } from '@cedarloom/contracts/tracker';
 
@@ -106,6 +107,7 @@ export function restack(clone: string, { branch, head, onto, from, sign }: { bra
     }
     const tip = own('rev-parse', '--verify', 'HEAD^{commit}').trim();
     fence();
+    uncut();
     // The lease pins the push to the head the decision read: a push since then rejects it.
     own('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${head}`, 'origin', `${tip}:refs/heads/${branch}`);
     return tip;
@@ -115,16 +117,21 @@ export function restack(clone: string, { branch, head, onto, from, sign }: { bra
   }
 }
 
-// Brings branch, at head, up to date with the part below it (lower: that pull request as the provider reads it now, its last head if it
-// merged) or, merged, the default branch (def): restack, once restackOnto finds something to do. Null where nothing is due; the pushed
-// commit; the conflicted files where the rebase conflicts, which changes and pushes nothing. A lower part closed unmerged throws. sign: read
-// only once a rebase is due.
-export function restackTo(clone: string, { branch, head, def, lower, seen, sign }: { branch: string; head: string; def: string; lower: { number: number; state: string; head: string }; seen: string[]; sign: () => boolean }, fence: () => void, git: Git = hookFreeGit(clone)): string | string[] | null {
+type Restack = { branch: string; head: string; def: string; lower: { number: number; state: string; head: string }; seen: string[] };
+// What branch, at head, needs to be rebased onto (restackOnto) to be up to date with the part below it (lower: that pull request as the
+// provider reads it now, its last head if it merged) or, merged, the default branch (def), with both fetched; null where nothing is due. A
+// lower part closed unmerged throws.
+export function restackDue(clone: string, { branch, head, def, lower, seen }: Restack, git: Git = hookFreeGit(clone)): ReturnType<typeof restackOnto> {
   if (!BRANCH.test(def) || !BRANCH.test(branch) || ![head, lower.head, ...seen].every((c) => COMMIT.test(c))) throw new Error('a branch has no plain name, or a commit no full id');
   // The pull request refs stay after a part's branch is deleted, so the merged part's last head can be fetched.
   git('fetch', '--quiet', 'origin', `+refs/heads/${def}:refs/remotes/origin/${def}`, `+refs/heads/${branch}:refs/remotes/origin/${branch}`, `refs/pull/${lower.number}/head`);
   const tip = git('rev-parse', '--verify', `refs/remotes/origin/${def}^{commit}`).trim();
   if (git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim() !== head) throw new Error(`branch ${branch} is not at ${head}`);
-  const onto = restackOnto(git, head, lower, tip, seen);
-  return onto ? restack(clone, { branch, head, ...onto, sign: sign() }, fence, git) : null;
+  return restackOnto(git, head, lower, tip, seen);
+}
+// Brings branch up to date so: restack, once restackDue finds something to do. Null where nothing is due; the pushed commit; the conflicted
+// files where the rebase conflicts, which changes and pushes nothing. sign: read only once a rebase is due.
+export function restackTo(clone: string, at: Restack & { sign: () => boolean }, fence: () => void, git: Git = hookFreeGit(clone)): string | string[] | null {
+  const onto = restackDue(clone, at, git);
+  return onto ? restack(clone, { branch: at.branch, head: at.head, ...onto, sign: at.sign() }, fence, git) : null;
 }

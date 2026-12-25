@@ -549,7 +549,7 @@ const DefinitionForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode 
         <>
           <WhenFields fields={fields} catalog={catalog} error={error} onChange={onChange} />
           <RunFields data={props} fields={fields} error={error} onChange={onChange} />
-          <ModelsField {...fields} />
+          <ModelsField {...fields} client={props.client} clone={props.clone} />
           {head}
           {draft.scope === 'user' && <PrecheckField {...fields} />}
         </>
@@ -598,7 +598,7 @@ const RunDefaultFields = (props: ModalProps & { draft: TriggerDraft; fields: Fie
         error={errorOn(error, 'limits')}
         withTimezone={!clock && !isProject}
       />
-      {!isProject && takesModels(draft) && <ModelsField {...fields} />}
+      {!isProject && takesModels(draft) && <ModelsField {...fields} client={props.client} clone={props.clone} />}
       {draft.scope === 'user' && <PrecheckField {...fields} />}
     </>
   );

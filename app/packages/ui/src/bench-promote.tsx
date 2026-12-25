@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
+import { EVERY_MS } from './bench-format.ts';
 import { Choice } from './choice.tsx';
 import { ConfirmBox } from './confirm-box.tsx';
 import { CopyLine } from './copy-line.tsx';
@@ -18,9 +19,6 @@ type Promote = components['schemas']['BenchPromote'];
 type Class = Promote['classes'][number];
 type Change = Class['changes'][number];
 type Candidate = Change['current'][number];
-
-/** How often the bench page reads its runs and the comparison again, so a running suite's runs show as they end, in milliseconds. */
-export const EVERY_MS = 15_000;
 
 const COLUMNS = ['configuration', 'solved', 'rate', 'tokens', 'minutes', 'rounds', 'verdict'] as const;
 
@@ -226,7 +224,7 @@ const Picked = ({ client, clones }: { client: Api; clones: string[] }): ReactNod
                 {shownSuite !== null && (
                   <Box maw={360}>
                     <Choice
-                      name={text('ui.bench.filter', { filter: 'suite' })}
+                      name={text('ui.bench.suite')}
                       value={shownSuite}
                       values={names}
                       label={(name) => name}
@@ -254,7 +252,7 @@ const Picked = ({ client, clones }: { client: Api; clones: string[] }): ReactNod
  * confirmed.
  */
 export const BenchPromotePanel = ({ client, clones }: { client: Api; clones: string[] }): ReactNode => (
-  <Section title={text('ui.bench.section', { section: 'compare' })}>
+  <Section title={text('ui.bench.section', { section: 'promote' })}>
     <Paper withBorder radius="md" p="md">
       {clones.length === 0 ? <Text>{text('ui.bench.run.no-clone')}</Text> : <Picked client={client} clones={clones} />}
     </Paper>

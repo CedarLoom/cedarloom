@@ -328,6 +328,23 @@ conflicting.cycle = () => {
   return lines;
 };
 
+test('watcher merge: the conflict of a stacked part whose lower part squash-merged is its flow run\'s to rebase, and no follow-up takes it', () => {
+  // feat/17-x holds the commit of #21, which main got as a squash, and one of its own.
+  const lower = tip('feat/8-x');
+  git(work, 'switch', '--quiet', '-c', 'feat/17-x', 'feat/8-x');
+  commit('own.txt', '1\n');
+  git(work, 'push', '--quiet', origin, 'feat/17-x', 'feat/8-x:refs/pull/21/head');
+  writeFileSync(headFile, `${lower}\n`);
+  const runId = 'flow-stacked-17';
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement', risk: 'medium', issue: null, pr: null, branch: 'feat/17-x', taskKeys: [] });
+  recordStart(runId, { clone: join(root, 'a'), stack: 21 });
+  appendEvent(runId, { event: 'pr.pushed', pr: 17, headSha: tip('feat/17-x') });
+  try {
+    const lines = conflicting(17);
+    assert.ok(lines.includes(`o/a#17: skip: its flow run ${runId} rebases it first, as the part below it changed`), lines.join('\n'));
+  } finally { rmSync(runDir(runId), { recursive: true, force: true }); writeFileSync(headFile, '\n'); }
+});
+
 test('watcher merge: a conflict follow-up whose clean merge pushes with no worker', () => {
   const head = tip('feat/7-x');
   const lines = conflicting(7);
@@ -1049,6 +1066,8 @@ test('watcher merge: generated conflict merge: a conflict in a lockfile alone is
   assert.equal(git(origin, 'show', `${pushed}:pnpm-lock.yaml`), 'lock regenerated');
   const ended = roomy(13, CONFLICT, '[]');
   assert.ok(ended.includes(`o/a#13: conflict follow-up: regenerated pnpm-lock.yaml, gate passed, pushed ${pushed}, no worker`), ended.join('\n'));
+  // The head a flow run that holds the pull request takes as its own.
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).map((j: Job) => j.left), [[pushed]]);
   assert.match(readFileSync(calls, 'utf8'), new RegExp(`pr comment 13 -R o/a --body-file -\\ninput: CedarLoom conflict follow-up at main ${MAIN}: a merge conflict with main on the (green )?head [0-9a-f]{40}\\. The watcher merged the base in, took its side of the generated files that conflicted \\(\`pnpm-lock\\.yaml\`\\)`));
 });
 
@@ -1118,6 +1137,34 @@ test('watcher merge: merge.before hold: a user step that holds keeps the pull re
   step('license-pass', '{"pass":true}');
   const passed = gate([10], { files: A_TXT, config: points({ run: ['license-pass'] }) });
   assert.ok(passed.lines.some((l) => l.startsWith('o/a#10: merged ')), passed.lines.join('\n'));
+});
+
+test('watcher merge: a change request whose worker ended without a push goes to the owner, and one whose worker pushed merges', () => {
+  holdsMain();
+  const head = tip('feat/7-x'), jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
+  const said = (id: number, body: string, at: string) => JSON.stringify({ url: `https://github.com/o/a/pull/10#issuecomment-${id}`, author: 'me', association: 'OWNER', editors: [], body, at });
+  writeFileSync(issueComments, ['2', said(1, 'rename foo', '2026-12-07T10:00:00Z'), said(2, `CedarLoom follow-up 1 of 2 at ${SEVEN}: 1 trusted review text(s) asking for changes. A worker is on it. It got the trusted text up to 2026-12-07T10:00:00Z.\n\n<!-- cedarloom: agent -->`, '2026-12-07T11:00:00Z')].join('\n') + '\n');
+  const after = (startedOn: string) => {
+    writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before), { job: 'asked-10', sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', followUp: true, requested: true, head: startedOn, left: [head], started: '2026-12-07T11:00:00Z', handled: true, outcome: true }]));
+    return gate([10], { files: A_TXT }).lines;
+  };
+  try {
+    const idle = after(head);
+    assert.ok(idle.includes('o/a#10: needs-human: a follow-up answered the trusted text without a push'), idle.join('\n'));
+    const pushed = after(SEVEN);
+    assert.ok(pushed.some((l) => l.startsWith('o/a#10: merged ')), pushed.join('\n'));
+  } finally { writeFileSync(issueComments, '0\n'); writeFileSync(jobsFile, before); }
+});
+
+test('watcher merge: a comment that comes while a merge.before step runs holds the merge until the next poll reads it', () => {
+  holdsMain();
+  const late = JSON.stringify({ url: 'https://github.com/o/a/pull/10#issuecomment-9', author: 'me', association: 'OWNER', editors: [], body: 'rename foo', at: '2026-12-09T00:00:00Z' });
+  writeFileSync(join(bin, 'slow-pass'), `#!/bin/sh\nprintf '1\\n%s\\n' '${late}' > '${issueComments}'\necho '{"pass":true}'\n`, { mode: 0o755 });
+  try {
+    const { lines, gh } = gate([10], { files: A_TXT, config: points({ run: ['slow-pass'] }) });
+    assert.ok(lines.includes('o/a#10: not merged: a new text came while its merge.before steps ran, judged on the next poll'), lines.join('\n'));
+    assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
+  } finally { writeFileSync(issueComments, '0\n'); }
 });
 
 test('watcher merge: merge.before atNever per step: at needsHuman never a step set to hold keeps it open with one comment per head, and one set to merge merges past it and names the step', () => {

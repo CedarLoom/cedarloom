@@ -206,6 +206,27 @@ test('batch end: a batch run that ends failed gives each of its issues to the ow
   for (const n of [2, 4]) assert.ok(done.includes(`api -X DELETE repos/o/a/issues/${n}/labels/cl%3Asession`) && !done.includes(`api -X POST repos/o/a/issues/${n}/labels -f labels[]=cl:needs-human`));
 });
 
+test('batch end: an end settled again leaves an issue that a later run took to that run, also once that one ended, and settles the others', () => {
+  const run = (batch: number[], at: string, trigger?: string) => {
+    const runId = `flow-${Date.now()}-${(++shaped).toString(16).padStart(8, '0')}`;
+    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'high', issue: 2, pr: null, branch: 'feat/2-issue-2', taskKeys: ['o/a#2', ...batch.map((n) => `o/a#${n}`)], ...(batch.length ? { batch: { issues: batch, hardFiles: 100 } } : {}), ...(trigger ? { trigger, dedupKey: 'k1' } : {}) }, { at });
+    appendEvent(runId, { event: 'run.ended', outcome: 'failed' }, { at });
+    return reduceRun(runId, readJournal(runId).events);
+  };
+  const old = run([4], '2099-01-01T10:00:00.000Z');
+  run([], '2099-01-01T11:00:00.000Z');
+  writeFileSync(calls, '');
+  flowEnded(old, true);
+  const sent = readFileSync(calls, 'utf8').split('\n').filter((l) => /-X (POST|DELETE)/.test(l));
+  assert.ok(sent.includes('api -X POST repos/o/a/issues/4/labels -f labels[]=cl:needs-human') && !sent.some((l) => l.includes('issues/2/')), sent.join('\n'));
+  // A trigger's run settles no label, so it takes no issue from an end still to settle.
+  const failed = run([], '2099-01-01T12:00:00.000Z');
+  run([], '2099-01-01T13:00:00.000Z', 'after-failure');
+  writeFileSync(calls, '');
+  flowEnded(failed, true);
+  assert.ok(readFileSync(calls, 'utf8').split('\n').includes('api -X POST repos/o/a/issues/2/labels -f labels[]=cl:needs-human'));
+});
+
 test('batch end: a batch run whose ready check refused one issue gives that one to the owner with its problems, and the other gets its ready label back', () => {
   const runId = `flow-${Date.now()}-${(++shaped).toString(16).padStart(8, '0')}`;
   const body = '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n\n**Risk:** medium\n\n**Size:** S\n';

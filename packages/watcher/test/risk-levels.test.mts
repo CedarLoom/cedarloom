@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { resolveConfig } from '@cedarloom/config/config';
-import { labelRisk, looser, oldRiskLabel, skipsReview } from '@cedarloom/config/flow';
+import { labelRisk, looser, skipsReview } from '@cedarloom/config/flow';
 import { grade, MERGE_RISK } from '@cedarloom/config/grade';
 import { appendEvent, readJournal, recordArtifact, reduceRun } from '@cedarloom/flow/journal';
 import { prRisk } from '../src/merge/grade.mts';
@@ -72,9 +72,9 @@ test('risk levels: every built-in sensitive path still raises a run to critical'
   assert.deepEqual(sensitiveFiles(['src/a.mts', 'docs/a.md'], [], []), []);
 });
 
-test('risk levels: a risk label by an old class name gives no class, and beside it a new one counts as high at least', () => {
-  const risk = (...labels: string[]) => [labelRisk(labels, ['cl:risk']), oldRiskLabel(labels, ['cl:risk'])];
-  assert.deepEqual([risk('cl:risk:elevated'), risk('cl:risk:elevated', 'cl:risk:low'), risk('CL:Risk:Routine', 'cl:risk:critical'), risk('cl:risk:low')], [[null, true], ['high', true], ['critical', true], ['low', false]]);
+test('risk levels: a risk label by an old class name gives the class of its new name, and the highest label counts', () => {
+  const risk = (...labels: string[]) => labelRisk(labels, ['cl:risk']);
+  assert.deepEqual([risk('CL:Risk:Routine'), risk('cl:risk:elevated'), risk('cl:risk:elevated', 'cl:risk:low'), risk('cl:risk:routine', 'cl:risk:critical'), risk('cl:risk:low')], ['medium', 'high', 'high', 'critical', 'low']);
 });
 
 test('risk levels: a run started with three classes keeps its review gates and decision answers', () => {
@@ -91,7 +91,7 @@ test('risk levels: a run started with three classes keeps its review gates and d
   assert.deepEqual(read.decisions?.ask, { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' });
 });
 
-test('risk levels: an old label on a pull request holds its class at high, above the class its build ran at', () => {
+test('risk levels: an old label on a pull request holds its class above the one its build ran at', () => {
   const risk = (...names: string[]) => prRisk('o/r', { number: 5, headRefName: 'b', labels: names.map((name) => ({ name })) } as Pr, [], [{ risk: 'medium' }] as Parameters<typeof prRisk>[3]);
   assert.deepEqual([risk(), risk('cl:risk:elevated'), risk('cl:risk:critical', 'cl:risk:routine')], ['medium', 'high', 'critical']);
 });

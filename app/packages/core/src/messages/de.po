@@ -105,7 +105,7 @@ msgstr "{command} wurde vor seinem Ende gestoppt: Der Befehl lief über sein Zei
 
 #. js-lingui-explicit-id
 msgid "command.partial"
-msgstr "{command} wurde nach einer Warnung mit dem Exit-Code {exitCode} beendet, daher können Teile dieser Ansicht fehlen. Führen Sie den Befehl in einem Terminal aus, um die Warnung zu sehen."
+msgstr "{command} wurde nach einer Warnung mit dem Exit-Code {exitCode} beendet, daher können Teile dieser Ansicht fehlen{message, select, null {. Führen Sie den Befehl in einem Terminal aus, um die Warnung zu sehen.} other {: {message}}}"
 
 #. js-lingui-explicit-id
 msgid "journal.unreadable"
@@ -224,20 +224,16 @@ msgid "setting.file"
 msgstr "Die Konfigurationsdatei {path} ist nicht lesbar: {reason, select, name {sie ist kein absoluter Pfad zu einer cedarloom.json} kind {sie ist keine reguläre Datei} link {die Projektkonfiguration ist ein Link, den cedarloom nicht liest} size {sie ist größer als 1.000.000 Bytes} json {sie enthält kein JSON-Objekt} access {cedarloom darf sie nicht lesen} other {{reason}}}"
 
 #. js-lingui-explicit-id
-msgid "bench.truncated"
-msgstr "Zeile {line} von {path} enthält einen abgeschnittenen Bench-Lauf, der übersprungen wurde."
-
-#. js-lingui-explicit-id
-msgid "bench.unreadable"
-msgstr "Zeile {line} von {path} ist kein Bench-Lauf, den diese App lesen kann. Aktualisieren Sie cedarloom-app und laden Sie diese Seite dann neu."
-
-#. js-lingui-explicit-id
-msgid "bench.state-unreadable"
-msgstr "{path} enthält keinen Bench-Laufzustand, den diese App lesen kann, daher fehlt der Fortschritt des letzten Suite-Laufs."
-
-#. js-lingui-explicit-id
 msgid "bench.no-suggestion"
 msgstr "Der Bench schlägt die bestätigte Änderung für {risk}-Arbeit in der Suite {suite} nicht mehr vor. Prüfen Sie seinen Vergleich erneut."
+
+#. js-lingui-explicit-id
+msgid "bench.not-running"
+msgstr "Dieser Bench-Lauf läuft nicht mehr."
+
+#. js-lingui-explicit-id
+msgid "kaizen.running"
+msgstr "{kind, select, score {Ein Bewertungslauf läuft} causes {Eine Suche nach Ursachen läuft} other {Ein Lauf läuft}} noch. Starten Sie den nächsten Lauf, wenn dieser endet, oder stoppen Sie ihn."
 
 #. js-lingui-explicit-id
 msgid "bench.running"
@@ -302,14 +298,6 @@ msgstr "{count, plural, one {# Entscheidung mit niedrigem, mittlerem oder hohem 
 #. js-lingui-explicit-id
 msgid "attention.job-set-aside"
 msgstr "Der Job {job} für {task} wurde nach langer Wartezeit zurückgestellt; seine Arbeit bleibt, bis Sie nachsehen."
-
-#. js-lingui-explicit-id
-msgid "attention.verdict"
-msgstr "{problems, plural, =0 {Keine Probleme} one {# Problem} other {# Probleme}}, {waiting, plural, =0 {nichts wartet auf Sie} one {# Eintrag wartet auf Sie} other {# Einträge warten auf Sie}}{complete, select, true {} other { in den Abfragen, die geantwortet haben; die anderen haben nicht geantwortet}}."
-
-#. js-lingui-explicit-id
-msgid "attention.clear"
-msgstr "Alles in Ordnung"
 
 #. js-lingui-explicit-id
 msgid "flow.unknown"

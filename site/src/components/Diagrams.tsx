@@ -150,7 +150,7 @@ export function StartDecision(): ReactNode {
     <Flow
       caption="How the watcher decides to start a ready issue. A held issue is read again later."
       steps={[
-        {icon: 'layers', title: 'Order', text: 'Fixes and follow-ups first, then your queue, repository priority, cl:p label, age.'},
+        {icon: 'layers', title: 'Order', text: 'Fixes and follow-ups first, then your queue, repositories with nothing in hand, repository priority, cl:p label, age.'},
         {
           icon: 'shield',
           title: 'Ready check',

@@ -64,6 +64,20 @@ test('cli run show: lists the other issues of a batch run, as text and in state.
   assert.equal(JSON.parse(withRun([STARTED]).cli('run', 'show', 'j1', '--json').stdout).state.batch, null);
 });
 
+test('cli run show: names the default branch\'s commits on the run\'s files as its newest stale check found them, and says so where they cannot be read', () => {
+  const commits = (id: string, text: string) => {
+    const sha = createHash('sha256').update(text).digest('hex');
+    return { text, file: `${sha}-${id}.txt`, event: { at, event: 'artifact.recorded', id, name: `${id}.txt`, kind: 'base-commits', sha256: sha, bytes: text.length, path: `artifacts/${sha}-${id}.txt` } };
+  };
+  const old = commits('old', 'aaaaaaa Old one\n'), newest = commits('new', 'bbbbbbb Fix a\nccccccc Fix b\n');
+  const { root, cli } = runs({ j1: [{ at, ...STARTED }, old.event, newest.event] });
+  const shown = () => { const out = cli('run', 'show', 'j1'); assert.equal(out.status, 0, out.stderr); return out.stdout; };
+  assert.match(shown(), /\ndefault branch commits on its files: not read: .+\nartifacts: 2\n/);
+  mkdirSync(join(root, 'j1', 'artifacts'), { mode: 0o700 });
+  for (const { file, text } of [old, newest]) writeFileSync(join(root, 'j1', 'artifacts', file), text, { mode: 0o400 });
+  assert.match(shown(), /\ndefault branch commits on its files, 2026-12-16T10:00:00\.000Z:\n {2}bbbbbbb Fix a\n {2}ccccccc Fix b\nartifacts: 2\n/);
+});
+
 // A home whose plugin install is this checkout and whose watcher state holds the given runs, each journal as the watcher writes it
 // (packages/flow/src/journal.mts), and the CLI run there.
 function runs(journals: Record<string, object[]>) {
@@ -97,7 +111,7 @@ test('cli run list json: prints the reduced state of each open run, and with --s
   assert.deepEqual(JSON.parse(open.stdout), {
     runs: [{
       runId: 'j1', repo: 'o/r', tracker: null, issue: 5, pr: 9, template: 'builtin/implement-review', risk: 'high', step: 'build', status: 'open',
-      outcome: null, startedAt: old, endedAt: null, trigger: null, parentRunId: null, chainOf: null, next: [], agent: null, headSha: null, waiting: null, steps: [{ step: 'build', status: 'running', startedAt: old, endedAt: null }],
+      outcome: null, startedAt: old, endedAt: null, trigger: null, parentRunId: null, chainOf: null, next: [], agent: null, headSha: null, waiting: null, steps: [{ step: 'build', kind: 'skill', status: 'running', startedAt: old, endedAt: null }],
       claim: { active: true, holder: 'owner', generation: 1, acquiredAt: old, releasedAt: null, state: 'taking', stage: null, taskKeys: [] },
       verdicts: [{ step: 'review', reviewer: 'claude opus high', verdict: 'pass', treeSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), headSha: head, ruleHash: 'r1', recordedAt: old, current: null }],
       gates: { [`owner-${head}`]: { gateId: `owner-${head}`, kind: 'owner', status: 'open', headSha: head, openedAt: old, resolvedAt: null } },
@@ -180,7 +194,7 @@ test('cli run json: normalizes numeric-offset journal timestamps to UTC Z in red
   assert.equal(run.verdicts[0].recordedAt, '2026-12-16T09:25:00.000Z');
   assert.equal(run.startedAt, '2026-12-16T09:00:00.000Z');
   assert.equal(run.endedAt, null);
-  assert.deepEqual(run.steps, [{ step: 'build', status: 'ok', startedAt: '2026-12-16T09:05:00.500Z', endedAt: '2026-12-16T09:10:00.000Z' }]);
+  assert.deepEqual(run.steps, [{ step: 'build', kind: 'skill', status: 'ok', startedAt: '2026-12-16T09:05:00.500Z', endedAt: '2026-12-16T09:10:00.000Z' }]);
   assert.deepEqual([run.trigger, run.agent, run.headSha, run.outcome], [null, null, null, null]);
 });
 

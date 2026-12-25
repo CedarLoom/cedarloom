@@ -54,8 +54,18 @@ const ShowGrade = z.union([ShowRow, z.array(ShowRow)]);
 /** `cedarloom config show --json`: model roles with layers, grades and repo. */
 export const ConfigShow = z.object({
   repo: z.string().nullable(),
-  // error: why the rules hook does not add the layer.
-  instructions: z.array(z.object({ name: z.string(), file: z.string(), error: z.string().optional() })),
+  // bytes: the file's size; room: the bytes it leaves of instructionLimit, neither for a file that cannot be read. error: why the
+  // rules hook does not add the layer.
+  instructions: z.array(
+    z.object({
+      name: z.string(),
+      file: z.string(),
+      bytes: z.number().optional(),
+      room: z.number().optional(),
+      error: z.string().optional(),
+    }),
+  ),
+  instructionLimit: z.number(),
   agents: z.array(z.string()),
   grades: z.record(z.string(), z.record(z.string(), ShowGrade)),
   models: z.object({

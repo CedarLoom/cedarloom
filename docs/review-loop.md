@@ -130,6 +130,8 @@ A [flow template](workflow.md#the-default-flow) of your own can hold a review lo
 - A fix that raises the run's class goes on at the next round's review, under the gates of the new class.
 - Where a gate sends a new head back to the review, the rounds are counted anew, and the findings so far stay known.
 
+The app shows the rounds, their findings and their tokens on a task's [Runs tab](../site/docs/app/web-ui.mdx#tasks).
+
 Example: round 1 finds `r1-1` and `r1-2`. The fix changes the code for `r1-1` and rejects `r1-2` with the line that guards it. Round 2 knows both answers, finds nothing, and the run goes on to its gate.
 
 ## Verdict freshness

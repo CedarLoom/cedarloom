@@ -19,7 +19,6 @@
       ],
       " made for you in the last day."
     ],
-    "attention.clear": ["All clear"],
     "attention.health": ["The health check ", ["check"], " reads ", ["value"], ", against ", ["threshold"], "."],
     "attention.job-capped": ["The job ", ["job"], " on ", ["at"], " stopped at its usage cap."],
     "attention.job-set-aside": [
@@ -64,17 +63,6 @@
       ["shows", "select", { "left": ["left"], "other": ["used"] }],
       "."
     ],
-    "attention.verdict": [
-      ["problems", "plural", { "0": ["No problems"], "one": ["#", " problem"], "other": ["#", " problems"] }],
-      ", ",
-      [
-        "waiting",
-        "plural",
-        { "0": ["nothing waits for you"], "one": ["#", " item waits for you"], "other": ["#", " items wait for you"] }
-      ],
-      ["complete", "select", { "true": [], "other": [" in the reads that answered; the others did not answer"] }],
-      "."
-    ],
     "attention.watcher-restarted": [
       "The watcher started again ",
       ["count", "plural", { "one": ["once"], "other": ["#", " times"] }],
@@ -90,24 +78,13 @@
       ["suite"],
       ". Check its comparison again."
     ],
+    "bench.not-running": ["This bench run is not running any more."],
     "bench.running": [
       "The suite ",
       ["suite"],
       " has been running since ",
       ["started"],
       ". Start another bench run once it ends."
-    ],
-    "bench.state-unreadable": [
-      ["path"],
-      " holds no bench run state this app can read, so the latest suite run's progress is not shown."
-    ],
-    "bench.truncated": ["Line ", ["line"], " of ", ["path"], " holds a cut-off bench run, which was skipped."],
-    "bench.unreadable": [
-      "Line ",
-      ["line"],
-      " of ",
-      ["path"],
-      " is no bench run this app can read. Update cedarloom-app, then load this page again."
     ],
     "cli.bad-value": [["value"], " is not a valid value for ", ["flag"], "."],
     "cli.flag-conflict": ["These options cannot be used together: ", ["flags"], "."],
@@ -150,7 +127,8 @@
       ["command"],
       " stopped with exit code ",
       ["exitCode"],
-      " after a warning, so parts of this view may be missing. Run it in a terminal to see the warning."
+      " after a warning, so parts of this view may be missing",
+      ["message", "select", { "null": [". Run it in a terminal to see the warning."], "other": [": ", ["message"]] }]
     ],
     "command.shape": [
       ["command"],
@@ -368,6 +346,10 @@
         }
       ],
       "."
+    ],
+    "kaizen.running": [
+      ["kind", "select", { "score": ["A score run"], "causes": ["A search for causes"], "other": ["A run"] }],
+      " is still going. Start another once it ends, or stop it."
     ],
     "node.version-unsupported": ["Node.js ", ["found"], " is running; CedarLoom needs Node.js ", ["required"], "."],
     "project.clone-unknown": [

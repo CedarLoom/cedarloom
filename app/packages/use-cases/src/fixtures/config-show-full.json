@@ -728,8 +728,11 @@
   "instructions": [
     {
       "name": "working rules",
-      "file": "/plugin/instructions/global.md"
+      "file": "/plugin/instructions/global.md",
+      "bytes": 706,
+      "room": 8793
     }
   ],
+  "instructionLimit": 9500,
   "repo": "acme/app"
 }

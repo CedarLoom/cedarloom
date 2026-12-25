@@ -4,7 +4,7 @@ import { dirname, join, resolve as resolvePath } from 'node:path';
 import { parseArgs } from 'node:util';
 import { BRANCH } from '@cedarloom/config/policy';
 import type { Status } from '@cedarloom/contracts/session';
-import { acquireClaim, checkSummary, effectiveClaimKeys, isStage, releaseClaim } from '@cedarloom/flow/journal';
+import { acquireClaim, checkSummary, effectiveClaimKeys, isStage, readJournal, releaseClaim } from '@cedarloom/flow/journal';
 import { escaped } from '@cedarloom/shared/child';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { withLock } from '@cedarloom/shared/lock';
@@ -19,7 +19,7 @@ import { HANDBACK_USAGE, TAKE_USAGE } from './usage.mts';
 
 // `take <owner/repo#n>`: a person takes the live job of a task, its issue or pull request, from the watcher through the run journal
 // (runs/<runId>/journal.jsonl under journal.jsonl.lock): take stops the job's worker (stopForTake) and hands over its worktree, and until
-// its handback the watcher holds the job's slot and its pull request or branch and does not follow up, continue or merge it (cycle).
+// its handback, or its pull request's close, the watcher holds the job's slot and its pull request or branch and does not follow up, continue or merge it (cycle).
 // take refuses a task with no running job of the watcher (not handled, stopped, out of time, set aside, waiting after its usage limit,
 // ended or a regenerate job) and a task taken by any of its keys (keysOf).
 export function takeCommand(target: string) {
@@ -159,7 +159,11 @@ function handBack(args: string[]) {
     });
   } catch (e) {
     if (!moved) throw e;
-    throw new Error(`${message(e)}; the claim stays, though ${moved.branch} was already ${values.push ? 'pushed as' : 'reset to'} ${moved.head}`);
+    const done = `${moved.branch} was already ${values.push ? 'pushed as' : 'reset to'} ${moved.head}`;
+    // The watcher releases a take whose pull request closed meanwhile (releaseClosed).
+    const ended = held?.runs.map((r) => readJournal(r.runId).events.at(-1)).find((l) => l?.event === 'claim.released');
+    if (ended?.event === 'claim.released') throw new Error(`${target}: ${ended.reason === 'closed' ? 'its pull request merged or closed meanwhile, so the watcher ended the take' : `its take was released meanwhile${ended.reason ? ` (${ended.reason})` : ''}`}: nothing left to hand back, and ${done}`);
+    throw new Error(`${message(e)}; the claim stays, though ${done}`);
   }
   return { task: key, released: true as const, ...(moved ? { [values.push ? 'pushed' : 'reset']: moved.head, branch: moved.branch } : {}) };
 }

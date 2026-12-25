@@ -96,6 +96,7 @@ export function brief(d: { repo: string; pr: Pr; sandboxed?: boolean; signed?: b
     ...(hasLabel(pr, d.labels.needsHuman) && !resume ? [`- The pull request waits for the owner: keep the label \`${d.labels.needsHuman}\` and merge nothing.`] : []),
     '- Run git (commit, rebase, push) on the host; in a container, run only the project\'s checks.',
     `- ${CONTAINER}`,
+    '- Stop only processes you started, by id, never by name (`pkill`, `killall`); remove only containers and temporary folders you made, by exact path. Tell subagents.',
     ...(broken.length ? ['- Branch rules: the host refuses the merge for what is under Broken branch rules. Mend each.'] : []),
     `- Before your first commit and before each push, run \`${check}\` on the host. It prints the branch rules in force and what breaks them: fix each \`(worker)\` line before you push. ${rewrite ? 'A line that ends in `(already pushed)` is what the rewrite step below mends' : 'A line that ends in `(already pushed)` holds no push and is not yours to fix'}; \`not checked\` lines, or an exit code 2, hold none either.`,
     ...(d.signed && !resign ? [`- The rules of \`${pr.baseRefName}\` require signed commits: commit and merge with \`-S\`. Before each push, each commit of \`git rev-list --first-parent origin/${branch}..HEAD\` must have a header line starting with \`gpgsig\` in \`git cat-file commit <commit>\`; otherwise push nothing, give the cause as \`reason\` in the result file and end.`] : []),

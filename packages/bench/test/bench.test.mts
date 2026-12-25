@@ -12,7 +12,7 @@ import { withLockAsync } from '@cedarloom/shared/lock';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { clean, findingsLeft, readsAnswer, rescore } from '../src/grade.mts';
 import { cellOf, estimateOf, keptLines, matrix, promote, stepReport, type Current, type Role } from '../src/report.mts';
-import { harness, usageRoom } from '../src/harness.mts';
+import { configFolder, harness, usageRoom } from '../src/harness.mts';
 import { partsOf } from '../src/measures.mts';
 import { readied, runSuite } from '../src/run.mts';
 import { compared, ofRisk, riskOf, splitOf, withPicks } from '../src/suite.mts';
@@ -1138,13 +1138,13 @@ test('bench stop: the running bench run ends and keeps its finished tries', asyn
   writeFileSync(join(config, 'cedarloom', 'bench', 'core.json'), JSON.stringify({ name: 'core', configurations: [CLAUDE], tasks: suite.tasks }));
   writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { bench: true }, bench: { suites: ['core'], k: 2 } }));
   const env = { ...process.env, XDG_CONFIG_HOME: config };
-  const stop = () => spawnSync(process.execPath, [BENCH, 'stop'], { cwd: repo, env, encoding: 'utf8' });
+  const stop = (...args: string[]) => spawnSync(process.execPath, [BENCH, 'stop', ...args], { cwd: repo, env, encoding: 'utf8' });
   assert.match(stop().stderr, /no bench run is running/);
   const run = spawn(process.execPath, [BENCH, 'run'], { cwd: repo, env, stdio: ['ignore', 'ignore', 'pipe'] });
-  let said = '', status: number | null | undefined;
-  run.stderr.setEncoding('utf8').on('data', (text: string) => { said += text; if (status === undefined && said.includes('run 1/2: solved')) status = stop().status; });
+  let said = '', other: number | null | undefined, status: number | null | undefined;
+  run.stderr.setEncoding('utf8').on('data', (text: string) => { said += text; if (status === undefined && said.includes('run 1/2: solved')) { other = stop('20200101000000000').status; status = stop().status; } });
   await once(run, 'close');
-  assert.equal(status, 0);
+  assert.deepEqual([other, status], [1, 0]);
   assert.match(said, /the bench stopped: interrupted/);
   assert.deepEqual(lines().map((l) => [l.run, l.solved]), [[1, true]]);
 });
@@ -1478,4 +1478,16 @@ test('bench promote apply: the suggested changes are the models.build and models
   const config = resolveConfig({ project: root, skipProject: true, env: { ...process.env, XDG_CONFIG_HOME: root } });
   assert.deepEqual(config.models.levels.build.high.candidates, [{ agent: 'claude', model: 'sonnet', effort: 'high' }]);
   assert.deepEqual(config.models.levels.review.high.map((r) => 'candidates' in r && r.candidates.map(({ agent, model, effort }) => ({ agent, model, effort }))), [[{ agent: 'claude', model: 'sonnet', effort: 'medium' }]]);
+});
+
+test('bench: a run reads a copy of each rules file its config names, in the rules folder of its own config folder', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bench-rules-'));
+  const org = join(dir, 'org.md'), local = join(dir, 'app.md');
+  writeFileSync(org, 'Org rule.\n');
+  writeFileSync(local, 'App rule.\n');
+  const env = { XDG_CONFIG_HOME: join(dir, 'none'), HOME: dir };
+  const folder = configFolder(dir, env, { needsHuman: 'never', rules: { extra: org }, repos: { 'acme/app': { rules: { extra: local } }, 'acme/web': {} } });
+  const rules = join(folder, 'cedarloom', 'rules');
+  assert.deepEqual(JSON.parse(readFileSync(join(folder, 'cedarloom', 'cedarloom.json'), 'utf8')), { needsHuman: 'never', rules: { extra: join(rules, '1-org.md') }, repos: { 'acme/app': { rules: { extra: join(rules, '2-app.md') } }, 'acme/web': {} } });
+  assert.deepEqual([readFileSync(join(rules, '1-org.md'), 'utf8'), readFileSync(join(rules, '2-app.md'), 'utf8')], ['Org rule.\n', 'App rule.\n']);
 });

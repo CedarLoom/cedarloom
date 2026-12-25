@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 describe('closeOnSignal', () => {
-  it('exits with the code of a close that fails on the signal', async () => {
+  it.each(['SIGTERM', 'SIGHUP'])('exits with the code of a close that fails on %s', async (sent) => {
     const listeners = new Map<string, () => void>();
     const exited = new Promise<number>((exit) => {
       closeOnSignal(
@@ -30,7 +30,7 @@ describe('closeOnSignal', () => {
         { once: (signal, listener) => listeners.set(signal, listener), exit },
       );
     });
-    listeners.get('SIGTERM')?.();
+    listeners.get(sent)?.();
     expect(await exited).toBe(5);
   });
 });

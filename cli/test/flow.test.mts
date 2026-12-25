@@ -178,7 +178,9 @@ test('cli flow catalog: lists each skill that resolves with its layer and each r
   const catalog = () => spawnSync(process.execPath, [CLI, 'flow', 'catalog', '--json'], { cwd: repo, env, encoding: 'utf8' });
   const out = catalog();
   assert.equal(out.status, 0, out.stderr);
-  const { skills } = JSON.parse(out.stdout);
+  const { skills, scripts } = JSON.parse(out.stdout);
+  // A script that reads an agent's output is left out: a run refuses it.
+  assert.deepEqual(scripts.map((s: { id: string }) => s.id), ['risk-classes', 'ready-check', 'stale-check', 'behavior-free', 'wait-checks', 'threads-list', 'backlog-fetch', 'triage', 'write-ticket', 'proposals-list']);
   assert.deepEqual(skills.filter((s: { layer: string }) => s.layer !== 'core'), [{ name: 'mine', layer: 'user' }, { name: 'spec', layer: 'external' }, { name: 'triage-x', layer: 'external' }, { name: 'workflow', layer: 'project' }]);
   assert.deepEqual(skills.find((s: { name: string }) => s.name === 'setup'), { name: 'setup', layer: 'core' });
   // Each instruction file a step could read is listed with its layer and sha256, and resolve gives a step's: a blank file and another
