@@ -33,7 +33,7 @@ type IssueRef = { repo: string; number: number; keyForm: boolean };
 type LoadedProvider = { name: string; issues: IssueProvider; session: string };
 // owners: the owner's labels (packages/config/src/config.mts hookSettings), which issue edit and split never add; null where the config was not
 // read, so they add no label. removed and edited record each one in the watcher log.
-type GuardPolicy = { guard: boolean; passes: (action: Guarded) => boolean; ready?: ReturnType<typeof hookSettings>['ready']; owners: OwnerLabels | null; removed?: (repo: string, number: number, command: string) => void; edited?: (repo: string, number: number, change: string) => void };
+type GuardPolicy = { guard: boolean; passes: (action: Guarded) => boolean; ready?: ReturnType<typeof hookSettings>['ready']; owners: OwnerLabels | null; removed?: (repo: string, number: number | null, command: string) => void; edited?: (repo: string, number: number, change: string) => void };
 type RunDeps = {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
@@ -149,7 +149,7 @@ function readGuardPolicy(cwd: string, env: NodeJS.ProcessEnv, lock = lockFile())
   holding((id) => ['refuse', 'ask'].includes(ruleHolds(settings.rules, id).answer));
   const edited: GuardPolicy['edited'] = (repo, number, change) => logBodyEdit(repo, String(number), change, env);
   if (settings.error) return { guard: true, passes: () => false, owners: null, edited };
-  return { guard: guardOn(settings.features.guard, lock), passes: settings.passes, ready: settings.ready, owners: settings.owners, removed: (repo, number, command) => logRemoval(repo, String(number), command, env), edited };
+  return { guard: guardOn(settings.features.guard, lock), passes: settings.passes, ready: settings.ready, owners: settings.owners, removed: (repo, number, command) => logRemoval(repo, String(number ?? 'new'), command, env), edited };
 }
 
 // Reads a regular file without hanging on a FIFO or special device.
@@ -189,6 +189,19 @@ function checkGitLabBody(body: string, policy: GuardPolicy) {
   // A tag or pipeline run passes where its action does, as in the guard.
   const blocked = passingFor((id) => { const action = passedBy(id); return action !== undefined && action !== 'removals' && policy.passes(action); }, () => quickCategory(body, policy.passes('removals')));
   if (blocked) throw new Refused(`refused by guard: ${gitlabGuard().TEXTS[blocked].description} [${blocked}]`);
+}
+
+// Checks a text that replaces none, and logs a removal it passes. number: the issue it goes to or, for a new one, comes from; null with none.
+function checkNewBody(name: string, repo: string, number: number | null, body: string, policy: GuardPolicy, command: string) {
+  if (name !== 'gitlab') return;
+  checkGitLabBody(body, policy);
+  if (policy.guard && policy.passes('removals') && quickCategory(body, false)) policy.removed?.(repo, number, command);
+}
+// The same for the texts the cedarloom command sends through call.mts, by the settings of the folder it runs in.
+export function checkSentText(name: string, repo: string, number: number | null, body: string, command: string) {
+  const policy = readGuardPolicy(process.cwd(), process.env);
+  ownerLabels(policy.owners);
+  checkNewBody(name, repo, number, body, policy, command);
 }
 
 function checkBodyEdit(name: string, issues: IssueProvider, target: IssueRef, body: string, policy: GuardPolicy) {
@@ -335,12 +348,7 @@ function splitCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
 
   const { name, issues } = getProvider(parent.repo);
   const readied = checkReady(labels, { repo: parent.repo, number: null }, issues, policy, 'cedarloom issue split --label');
-  if (name === 'gitlab') {
-    for (const draft of drafts) {
-      checkGitLabBody(draft.body, policy);
-      if (policy.guard && policy.passes('removals') && quickCategory(draft.body, false)) policy.removed?.(parent.repo, parent.number, 'cedarloom issue split');
-    }
-  }
+  for (const draft of drafts) checkNewBody(name, parent.repo, parent.number, draft.body, policy, 'cedarloom issue split');
   // Confirm the parent issue exists before creating child issues so a typo leaves no orphan issues behind.
   const parentId = issues.id(parent.repo, parent.number).trim();
   if (!parentId) throw new Error(`no issue id for ${parentRef}`);

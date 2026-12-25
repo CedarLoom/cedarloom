@@ -2,7 +2,7 @@
 // The cedarloom command's host calls: one repository or issue provider operation per call, JSON in and out, so the command reaches
 // any provider without importing plugin code. Each call runs on the providers its repository's config names, the user config's for a
 // call without one. Only the operations the command makes run (OPERATIONS); the guard refuses the writes to a session, and imports
-// this file for them, so it loads the providers only when it runs.
+// this file for them, so it loads the providers only when it runs. The text of a new issue or a comment is checked as issue edit checks a body.
 // Usage: node call.mts <repository|issues> <operation> < calls.json
 // calls.json: a list of calls, each { "repo": "<repository>" | null, "args": [<the operation's arguments>] }.
 // Exit 0 with a JSON list on stdout, one answer per call in order: { "value": <its result> } or { "error": "<its first error line>" };
@@ -30,6 +30,7 @@ const isCall = (c: unknown): c is Call => typeof c === 'object' && c !== null &&
 // The answers to calls of operation, in order; a call that fails answers its error and the others still run.
 async function answer(capability: Hosted, operation: string, calls: Call[]): Promise<({ value: unknown } | { error: string })[]> {
   const [{ resolveConfig }, { hosted, runner }] = await Promise.all([import('@cedarloom/config/config'), import('./registry.mts')]);
+  const check = capability === 'issues' && (operation === 'create' || operation === 'comment') ? (await import('./tracker/issue.mts')).checkSentText : undefined;
   const names = new Map<string, Record<Hosted, string>>();
   const run = runner();
   return calls.map(({ repo, args }) => {
@@ -43,6 +44,8 @@ async function answer(capability: Hosted, operation: string, calls: Call[]): Pro
         names.set(key, picked = tracker ? { ...cfg.providers, issues: tracker.issues } : cfg.providers);
       }
       const provider = hosted(picked, run)[capability] as unknown as Record<string, (...a: unknown[]) => unknown>;
+      if (operation === 'create') check?.(picked.issues, String(args[0]), null, String(args[3]), 'cedarloom issue new');
+      else check?.(picked.issues, String(args[0]), Number(args[1]), String(args[2]), 'cedarloom answer');
       // undefined, which JSON cannot carry, as null.
       return { value: provider[operation]!(...args) ?? null };
     } catch (e) {
