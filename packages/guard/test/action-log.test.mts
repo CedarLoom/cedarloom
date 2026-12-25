@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { actionNotices, actionOf } from '../src/action-log.mts';
+import { actionNotices, actionOf, refusals } from '../src/action-log.mts';
 import { retain } from '@cedarloom/watcher/cleanup';
-import { guardCommand } from './guard-helper.mts';
+import { decideHook, guardCommand } from './guard-helper.mts';
 
 const TOKEN = `ghp_${'a'.repeat(36)}`;
 const stateHome = () => mkdtempSync(join(tmpdir(), 'action-log-'));
@@ -27,6 +27,46 @@ test('action log: the guard records each outward call with its action, kind and 
     { action: 'merge', kind: 'gh pr merge', refused: true, rule: 'github-merge', command: 'gh pr merge 3 --squash' },
     { action: 'unclassified', kind: 'curl', refused: false, command: 'curl -H [redacted] -X POST https://example.com' },
   ]);
+});
+
+test('action log: a refusal no call stands for leaves one line: the path of a file write, else the shape of the calls alone', async () => {
+  const home = stateHome();
+  const env = { HOME: home, XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: home };
+  const config = join(home, 'config', 'cedarloom', 'cedarloom.json');
+  const write = (file_path: string) => decideHook(JSON.stringify({ tool_name: 'Write', tool_input: { file_path, content: 'hunter2' } }), { env });
+  assert.equal(await write(join(home, 'notes.md')), null);
+  assert.deepEqual(readdirSync(home), []);
+  assert.notEqual(await write(config), null);
+  assert.notEqual(await guardCommand(`echo "- hunter2 --hunter2" hunter2 > ${config}`, env), null);
+  assert.notEqual(await guardCommand('gh pr "$VERB" 5 --body hunter2', env), null);
+  assert.deepEqual(lines(home).map(({ at: _at, ...line }) => line), [
+    { action: 'other', kind: 'Write', refused: true, rule: 'guard-files', command: config },
+    { action: 'other', kind: 'Bash', refused: true, rule: 'guard-files', command: 'echo - …' },
+    { action: 'other', kind: 'Bash', refused: true, rule: 'shell-unread', command: 'gh pr … --body …' },
+  ]);
+  assert.deepEqual(actionNotices(env), []);
+});
+
+test('refusals: a refused command counts once whatever calls it holds, the newest three show, and a missing or damaged log gives no number', async () => {
+  const home = stateHome();
+  const env = { XDG_STATE_HOME: home };
+  const missing = refusals(env);
+  assert.deepEqual([missing.of('github-merge'), missing.problem], [null, 'the action log holds no file of the last seven days']);
+  await guardCommand('git push origin x && gh pr merge 3', env);
+  const { problem, of } = refusals(env);
+  assert.equal(problem, null);
+  assert.deepEqual([of('github-merge')?.count, of('github-merge')?.examples.map((e) => e.commands)], [1, [['git push origin x', 'gh pr merge 3']]]);
+  assert.deepEqual(of('github-release'), { count: 0, examples: [] });
+  for (const [daysAgo, command] of [[7.01, 'old'], [6.9, 'a'], [4, 'b'], [3, 'c'], [2, 'd']] as const) {
+    const at = new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+    appendFileSync(join(watcherDir(home), `actions-${at.slice(0, 10)}.jsonl`), `${JSON.stringify({ at, action: 'release', kind: 'gh release create', refused: true, rule: 'github-release', command })}\n`);
+  }
+  const week = refusals(env).of('github-release');
+  assert.deepEqual([week?.count, week?.examples.map((e) => e.commands)], [4, [['d'], ['c'], ['b']]]);
+  const [today] = readdirSync(watcherDir(home)).sort().toReversed() as [string];
+  appendFileSync(join(watcherDir(home), today), '{"at":"20');
+  const damaged = refusals(env);
+  assert.deepEqual([damaged.of('github-release'), damaged.problem], [null, `line 3 of ${today} is damaged`]);
 });
 
 test('action log: a new unclassified kind is noticed once, with its examples', async () => {
