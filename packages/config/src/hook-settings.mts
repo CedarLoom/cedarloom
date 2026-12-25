@@ -5,7 +5,7 @@ import { type Answer, type NeedsHuman, type Risk, RISKS } from '@cedarloom/share
 import { sameRepo } from '@cedarloom/shared/repository';
 import { originOnce } from './origin.mts';
 import { type Resolved, resolveConfig } from './resolve.mts';
-import { type ActionScope, GUARDED, type Guarded, inScope, MATCH_FIELDS, SCOPED, takenAt, type Scoped, type Thing } from './settings-actions.mts';
+import { type ActionScope, GUARDED, type Guarded, inScope, MATCH_FIELDS, passedAt, SCOPED, type Scoped, type Thing } from './settings-actions.mts';
 import { featureDefaults, type Features, type GuardRules, type OwnerLabels, ownersOf, settingPath } from './settings-guard.mts';
 import { type Monitor, monitorDefaults } from './settings-monitor.mts';
 import { type Env, type FileLayer, type Layer, Refused } from './values.mts';
@@ -80,7 +80,7 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
       return inScope(scopes[action as Scoped], action === 'release' && typeof named === 'string' ? { tag: named } : named, action === 'configEdits');
     };
     // The ready label's answer for an issue's repository and labels at its class; a file left out asks.
-    const ready = (thing: Thing, risk: Risk) => ({ answer: inScope(scopes.ready, thing) ? readyAt[risk] : 'ask' as const, level: takenAt(readyAt) });
+    const ready = (thing: Thing, risk: Risk) => ({ answer: inScope(scopes.ready, thing) ? readyAt[risk] : 'ask' as const, level: readyAt.low === 'ask' ? 'always' as const : passedAt(readyAt) });
     // Whether the watcher reads repo, without repo whether it reads any; the user config left out may name every repository.
     const owned = Object.keys(watch.owners).map((o) => o.toLowerCase());
     const entries = [...Object.values(watch.owners).flatMap((o) => Object.keys(o.repos ?? {})), ...Object.keys(watch.repos)].filter((r) => modeOf(watch, r) !== 'off');

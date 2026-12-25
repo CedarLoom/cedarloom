@@ -1,7 +1,7 @@
 // The triage step of a flow run: the risk and priority labels of the run's ticket, and the question to its owner where the text is too thin to
 // build from, or the ticket is large and worth little. A run of no ticket triages the repository's open ones (../triage-open.mts).
 // The model's answer (../triage.mts) and the question are in the journal before the tracker shows anything, so a restart asks neither twice.
-import { levelAt, levelFor } from '@cedarloom/config/config';
+import { takenAt } from '@cedarloom/config/config';
 import { labelRisk, type TransitionOutcome } from '@cedarloom/config/flow';
 import { STEP_PENDING } from '@cedarloom/flow/flow-exec';
 import { appendEvent, type QuestionState, readArtifact, type RunState } from '@cedarloom/flow/journal';
@@ -9,7 +9,7 @@ import { size } from '@cedarloom/shared/issue-text';
 import { choiceIn } from '@cedarloom/shared/question';
 import { type Risk, RISKS, storedRisks } from '@cedarloom/shared/ranks';
 import { agentPost } from '@cedarloom/shared/thread';
-import { addLabel, answersOf, type Config, labelsOf, log, message, ownerLabel, ownerLift, repoConfig, sameLabel, trackerOf } from '../common.mts';
+import { addLabel, type Config, labelsOf, log, message, ownerLabel, ownerLift, repoConfig, sameLabel, trackerOf } from '../common.mts';
 import { defaulted, labelTimes, recordAsk } from '../ends.mts';
 import { fenced, questionComment } from '../merge/comments.mts';
 import { UNTRUSTED } from '../issue-trust.mts';
@@ -127,15 +127,15 @@ export async function runTriage(runId: string, state: RunState, step: string, ap
     const question = questionOf(found);
     if (question === null) return { outcome: 'ok' };
     if (state.tracker !== null) return { outcome: 'fail', output: found.enough ? 'the ticket is large and worth little' : 'the ticket is too thin to build from' };
-    const { kind, options, prompt } = question, level = levelAt(levelFor(answersOf(repo), 'questions'), found.risk);
-    if (level === 'always') {
+    const { kind, options, prompt } = question, level = takenAt(cfg.answers, 'questions', found.risk);
+    if (level === null) {
       appendEvent(runId, { event: 'question.asked', questionId: TRIAGE_QUESTION, prompt, options, step });
       post(state, n, prompt, options, found.risk, cfg.answers);
       return STEP_PENDING;
     }
     addLabel(home, n, 'issue', names.refine);
     const points = [...(found.low ? [lowPoint(found)] : []), ...(found.enough ? [] : [openPoints(found)])].join('\n\n');
-    defaulted({ repo, n, issue: true, kind, ask: level, risk: found.risk, reason: found.low ? 'it is large and its triage suggests the lowest priority' : 'its text leaves open what a worker needs to build it' }, () => trackerOf(repo).comment(repo, n, agentPost(`CedarLoom ${found.low ? 'makes this ticket smaller' : 'refines this ticket'} before it builds it: by \`needsHuman\` ${level} it takes that default in place of asking you. ${points}`)));
+    defaulted({ repo, n, issue: true, kind, ask: level, risk: found.risk, reason: found.low ? 'it is large and its triage suggests the lowest priority' : 'its text leaves open what a worker needs to build it' }, () => trackerOf(repo).comment(repo, n, agentPost(`CedarLoom ${found.low ? 'makes this ticket smaller' : 'refines this ticket'} before it builds it, and takes that default in place of asking you. ${points}`)));
     return { outcome: 'ok' };
   } catch (e) {
     log(`${repo} flow run ${runId} step ${step}: tried again next poll: ${message(e)}`, 'warn');

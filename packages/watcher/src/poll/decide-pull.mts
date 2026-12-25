@@ -128,13 +128,13 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
       const why = unapproved(runsBehind(poll, repo, pr), (run) => unsandboxed(poll.jobs, run.startedAt ?? ''), repo, pr.number, pr.headRefOid);
       if (why) d = { action: 'wait', reason: why };
     }
-    // At needsHuman never a run that ended escalated, or on a failing verdict, leaves its pull request open without needs-human
+    // Where the questions row does not ask at critical, a run that ended escalated, or on a failing verdict, leaves its pull request open without needs-human
     // (runs/ended.mts leavePullRequest), as the safety stop does: no merge and no follow-up at the head it last pushed; one you push goes on
-    // by the usual rules. Below never its needs-human label holds it.
-    // One that ended in its review loop (endedInLoop) is left open there whatever needsHuman says, until its owner takes the label off.
+    // by the usual rules. Elsewhere its needs-human label holds it.
+    // One that ended in its review loop (endedInLoop) is left open there at every level, until its owner takes the label off.
     const left = flowRuns.at(-1), inLoop = left?.status === 'ended' && endedInLoop(left);
     if (d.action !== 'skip' && inLoop && left.prHead === pr.headRefOid && !(Date.parse(ownerAnswered().unlabelled ?? '') > Date.parse(left.endedAt ?? ''))) d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} in its review loop at this head, left to its owner` };
-    if (d.action !== 'skip' && left?.status === 'ended' && left.prHead === pr.headRefOid && (left.outcome === 'escalated' || (left.outcome === 'failed' && (left.verdicts.at(-1)?.verdict === 'fail' || holdsHuman(ownerCleared(left.verdicts.filter((v) => v.headSha === left.prHead), ownerAnswered().labelled, ownerAnswered().unlabelled))))) && answerAt(answersOf(repo), 'questions', 'critical') !== 'ask') d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} at this head, left open by needsHuman never` };
+    if (d.action !== 'skip' && left?.status === 'ended' && left.prHead === pr.headRefOid && (left.outcome === 'escalated' || (left.outcome === 'failed' && (left.verdicts.at(-1)?.verdict === 'fail' || holdsHuman(ownerCleared(left.verdicts.filter((v) => v.headSha === left.prHead), ownerAnswered().labelled, ownerAnswered().unlabelled))))) && answerAt(answersOf(repo), 'questions', 'critical') !== 'ask') d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} at this head, left open without asking` };
     // A take that landed while decide read GitHub holds the pull request from here: no push, comment, label or start.
     if (d.action !== 'skip' && takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) d = { action: 'skip', reason: 'taken' };
   }

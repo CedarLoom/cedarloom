@@ -28,12 +28,14 @@ export const doc = (v: unknown): Doc => (isDoc(v) ? v : {});
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
 
 // A name as an inventory holds one: at most four words of letters, digits and . _ -, with an npm scope at most, so no URL, path,
-// assignment, option or sentence passes; nor does the shape of a token (redact) or a run of 24 letters and digits. Any other value is
-// counted under a fixed text.
+// assignment, option or sentence passes; nor does the shape of a token (redact), 16 or more characters after Bearer, Basic or token, or
+// a run of 24 letters and digits. Any other value is counted under a fixed text.
 export const UNNAMED = '(unnamed)';
 const NAME = /^(?:@[\w.-]{1,60}\/)?\w[\w.-]{0,79}(?: \w[\w.-]{0,39}){0,3}$/;
 const RUN = /(?=[A-Za-z]{0,80}\d)[A-Za-z\d]{24}/;
-export const name = (v: unknown) => (typeof v === 'string' && NAME.test(v) && redact(v) === v && !RUN.test(v) ? v : UNNAMED);
+// redact keeps a word after these, as posted text holds prose; a name holds none, so any long value there counts as a token.
+const AFTER_SCHEME = /\b(?:bearer|basic|token) [\w.-]{16,}/i;
+export const name = (v: unknown) => (typeof v === 'string' && NAME.test(v) && redact(v) === v && !AFTER_SCHEME.test(v) && !RUN.test(v) ? v : UNNAMED);
 // A version starts with a number, or is a commit.
 export const version = (v: unknown) => (typeof v === 'number' || typeof v === 'string') && /^(?:v?\d[\w.+-]{0,63}|[0-9a-f]{7,40})$/.test(String(v)) ? String(v) : null;
 // A model id, with a provider before a slash; an ARN, also behind a provider, holds an account number, so it is left out.

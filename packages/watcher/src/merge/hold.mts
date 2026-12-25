@@ -3,7 +3,6 @@ import { type Action, type ActionScope, answerAt, type Answers, inScope } from '
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from '@cedarloom/config/policy';
 import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from '@cedarloom/contracts/owner-paths';
 import type { ComparedFile } from '@cedarloom/contracts/tracker';
-import type { NeedsHuman } from '@cedarloom/shared/ranks';
 import { TEST_FILE } from '@cedarloom/shared/test-files';
 import { linkedManifests, ownerOnly, unsafe } from '../merge-checks.mts';
 import type { Release } from './release.mts';
@@ -14,9 +13,9 @@ import type { Release } from './release.mts';
 export const sensitiveFiles = (files: string[], sensitivePaths: string[], tree: [string, () => string][]) =>
   [...new Set([...ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: OWNER_ONLY_NAMES } }, files, tree), ...unsafe(files)])];
 
-// Each kind of the built-in owner-only list (owner-paths.mts): the level its row reaches (packages/config/src/config.mts levelFor) and the
+// Each kind of the built-in owner-only list (owner-paths.mts): whether its row asks at critical, the class a merge reads it at, and the
 // config's allow and block paths for it (ownerPaths).
-export type OwnerLists = Record<OwnerKind, { level: NeedsHuman; allow: string[]; block: string[] }>;
+export type OwnerLists = Record<OwnerKind, { asks: boolean; allow: string[]; block: string[] }>;
 const listed = (files: string[], tree: [string, () => string][], paths: string[], names: string[] = [], containers = false) =>
   paths.length || names.length || containers ? ownerOnly({ merge: { ownerOnlyPaths: paths, ownerOnlyNames: names, ownerOnlyContainers: containers } }, files, tree) : [];
 // The files each kind holds, a kind with none left out: its built-in entries but the allowed ones, and its block paths, each followed
@@ -32,7 +31,7 @@ function ownerFiles(owned: OwnerLists, files: string[], tree: [string, () => str
 // The files that keep a pull request from merging for the CLI's todo: those of the kinds whose row asks, the config's sensitivePaths and
 // paths no command could quote.
 export function heldFiles(files: string[], sensitivePaths: string[], owned: OwnerLists, tree: [string, () => string][]): string[] {
-  const held = new Set([...ownerFiles(owned, files, tree).filter(([kind]) => owned[kind].level !== 'never').flatMap(([, f]) => f), ...listed(files, tree, sensitivePaths)]);
+  const held = new Set([...ownerFiles(owned, files, tree).filter(([kind]) => owned[kind].asks).flatMap(([, f]) => f), ...listed(files, tree, sensitivePaths)]);
   return [...new Set([...files.filter((f) => held.has(f)), ...unsafe(files)])];
 }
 
