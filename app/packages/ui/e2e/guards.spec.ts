@@ -193,7 +193,7 @@ test('Guards: a locked rule, and every rule under a lock of the guard, has no sw
     { ...answers, 'GET /api/guard': () => [200, { ...list, lock }] },
     '/settings?tab=guards&rule=github-merge',
   );
-  await expect(open).toContainText('An administrator locked the guard on this machine');
+  await expect(open).toContainText("An administrator's lock decides on this machine");
   await expect(open.getByRole('switch')).toHaveCount(0);
 });
 

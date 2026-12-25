@@ -4789,7 +4789,7 @@ msgstr "{action, select, refuse {Refuse} ask {Ask} allow {Allow} other {{action}
 
 #. js-lingui-explicit-id
 msgid "ui.guards.layer"
-msgstr "{layer, select, default {Built-in} user {User} owner {Organization} local {Local} project {Project} other {{layer}}}"
+msgstr "{layer, select, default {Built-in} user {User} owner {Organization} local {Local} project {Project} lock {Lock} other {{layer}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.state"
@@ -4825,7 +4825,7 @@ msgstr "Noted in the watcher's log: {logs}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.fixed"
-msgstr "{by, select, lock {An administrator locked the guard on this machine, so you cannot switch rules here. For a locked agent, every rule stays on.} config {A config file has an error, so every rule is on. Fix it first, then you can switch rules here.} other {This rule protects the guard itself, so nothing can switch it off.}}"
+msgstr "{by, select, lock {An administrator's lock decides on this machine which rules are off, so you cannot switch them here.} config {A config file has an error, so every rule is on. Fix it first, then you can switch rules here.} other {This rule protects the guard itself, so nothing can switch it off.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.row"

@@ -17,11 +17,11 @@ type Rule = GuardList['rules'][number];
 
 const pathOf = (id: string): string[] => ['guard', 'rules', id];
 
-// Why the page switches no rule: the rule guards the guard itself, an administrator locked the guard or a config file is refused; else null.
-const fixedBy = ({ locked, lock, warnings }: GuardList, { state }: Rule): string | null => {
+// Why the page switches no rule: the rule guards the guard itself, an administrator's lock decides or a config file is refused; else null.
+const fixedBy = ({ lock, warnings }: GuardList, { state }: Rule): string | null => {
   if (state === 'locked') return 'rule';
-  // An open lock lets the config switch the guard off, but no single rule.
-  if (locked || lock.some((one) => one.state === 'open')) return 'lock';
+  // Beside a lock, one with a fault too, only its own settings switch a rule off.
+  if (lock.some((one) => one.state !== 'none')) return 'lock';
   return warnings.length > 0 ? 'config' : null;
 };
 
@@ -52,8 +52,8 @@ const useRuleWrite = (client: Api, id: string, entry: JsonValue | undefined) => 
         ? { path: [...pathOf(id), 'enabled'], value: on }
         : { path: pathOf(id), value: on === null ? null : { enabled: on } };
     const failed = await saveSetting(client, queries, { ...change, scope: 'user' }, clone);
-    // A write that failed may still have changed the file. The rules stay then, as a failed read of them would take the page's place.
-    const stale = failed === null ? ['guard', 'guard-test'] : ['settings'];
+    // A write that failed may still have changed the file.
+    const stale = ['guard', 'guard-test', ...(failed === null ? [] : ['settings'])];
     await Promise.all(stale.map((key) => queries.invalidateQueries({ queryKey: [key] })));
     if (failed !== null) throw new Refused(failed);
     return { on };

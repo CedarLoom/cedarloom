@@ -2223,7 +2223,7 @@
         "select",
         {
           "lock": [
-            "An administrator locked the guard on this machine, so you cannot switch rules here. For a locked agent, every rule stays on."
+            "An administrator's lock decides on this machine which rules are off, so you cannot switch them here."
           ],
           "config": ["A config file has an error, so every rule is on. Fix it first, then you can switch rules here."],
           "other": ["This rule protects the guard itself, so nothing can switch it off."]
@@ -2253,6 +2253,7 @@
           "owner": ["Organization"],
           "local": ["Local"],
           "project": ["Project"],
+          "lock": ["Lock"],
           "other": [["layer"]]
         }
       ]

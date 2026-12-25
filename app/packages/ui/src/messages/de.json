@@ -2348,7 +2348,7 @@
         "select",
         {
           "lock": [
-            "Ein Administrator hat den Guard auf diesem Rechner gesperrt, daher können Sie hier keine Regeln schalten. Für einen gesperrten Agenten bleibt jede Regel an."
+            "Auf diesem Rechner entscheidet die Sperre eines Administrators, welche Regeln aus sind, daher können Sie sie hier nicht schalten."
           ],
           "config": [
             "Eine Konfigurationsdatei hat einen Fehler, daher ist jede Regel an. Beheben Sie ihn zuerst, dann können Sie hier Regeln schalten."
@@ -2380,6 +2380,7 @@
           "owner": ["Organisation"],
           "local": ["Lokal"],
           "project": ["Projekt"],
+          "lock": ["Sperre"],
           "other": [["layer"]]
         }
       ]

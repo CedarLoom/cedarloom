@@ -19,13 +19,13 @@ export const cut = (text: string) => (text.length > 300 ? `${text.slice(0, 300)}
 
 // The config of project for a hook: a refused user config or project config does not fail a session, it is left out with a
 // warning and the other layers apply.
-export function leftOut(project: string, env: Env = process.env): { result: Resolved; warnings: Warning[] } {
+export function leftOut(project: string, env: Env = process.env, lock?: string): { result: Resolved; warnings: Warning[] } {
   const origin = originOnce(project);
   const skip = { skipUser: false, skipProject: false };
   const warnings: Warning[] = [];
   for (;;) {
     try {
-      return { result: resolveConfig({ project, env, origin, ...skip }), warnings };
+      return { result: resolveConfig({ project, env, origin, lock, ...skip }), warnings };
     } catch (error) {
       const key = error instanceof Refused && error.file ? (error.file === 'user' ? 'skipUser' : 'skipProject') : undefined;
       if (!key || skip[key]) throw error;
@@ -57,11 +57,11 @@ const NOTHING_PASSES: Pick<Resolved, 'passes' | 'scopes' | 'readyAt' | 'actionLa
 // in project reads before anything else. A refused file is left out, as for the SessionStart hook, which warns of it; a config that
 // cannot be resolved at all gives the defaults, no workflow, no passed action and the error. owners is null where the user config is
 // left out or not read, as its names are then unknown: the guard counts every label as the owner's. rules: the guard rules a layer
-// switches; none where a file is left out, as what it switches on is unknown, so every rule holds. actionLayers:
+// switches; where a file is left out, only what the locked settings say, as what that file switches on is unknown. lock: the locked settings file, this machine's by default. actionLayers:
 // the layer that decides each guarded action and ready. leftOut: what the user reads of each file left out.
-export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; passes: (action: Guarded, thing?: string | null) => boolean; ready: (thing: Thing, risk: Risk) => { answer: Answer; level: Autonomy }; owners: OwnerLabels | null; watches: (repo?: string) => boolean; rules: GuardRules; actionLayers: Record<Guarded | 'ready', Layer>; leftOut: string[]; error?: string } {
+export function hookSettings(project = '.', env: Env = process.env, lock?: string): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; passes: (action: Guarded, thing?: string | null) => boolean; ready: (thing: Thing, risk: Risk) => { answer: Answer; level: Autonomy }; owners: OwnerLabels | null; watches: (repo?: string) => boolean; rules: GuardRules; actionLayers: Record<Guarded | 'ready', Layer>; leftOut: string[]; error?: string } {
   try {
-    const { result, warnings } = leftOut(project, env);
+    const { result, warnings } = leftOut(project, env, lock);
     const { features, monitor, mode, dispatchWorkflows, watch } = result;
     const user = warnings.some((w) => w.layer === 'user');
     // Which guarded actions a session in project may take without the owner (GUARDED). The guard cannot tell which repository a call
@@ -86,7 +86,7 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
     const entries = [...Object.values(watch.owners).flatMap((o) => Object.keys(o.repos ?? {})), ...Object.keys(watch.repos)].filter((r) => modeOf(watch, r) !== 'off');
     const any = entries.length > 0 || Object.values(watch.owners).some((o) => o.workMode !== 'off');
     const watches = (repo?: string) => user || (repo === undefined ? any : modeOf(watch, repo) !== 'off' && (owned.includes(repo.split('/')[0]!.toLowerCase()) || entries.some((r) => sameRepo(r, repo))));
-    return { features, monitor, mode, dispatchWorkflows, passes, ready, watches, rules: warnings.length ? {} : result.guard.rules, owners: user ? null : ownersOf(env), actionLayers, leftOut: warnings.map((w) => w.shown) };
+    return { features, monitor, mode, dispatchWorkflows, passes, ready, watches, rules: warnings.length ? Object.fromEntries(Object.entries(result.guard.rules).filter(([, { layer }]) => layer === 'lock')) : result.guard.rules, owners: user ? null : ownersOf(env), actionLayers, leftOut: warnings.map((w) => w.shown) };
   } catch (error) {
     return { features: featureDefaults(), monitor: monitorDefaults(), mode: 'here', dispatchWorkflows: [], passes: () => false, ready: () => ({ answer: 'ask', level: 'none' }), owners: null, watches: () => true, rules: {}, actionLayers: NOTHING_PASSES.actionLayers, leftOut: [], error: error instanceof Error ? error.message : String(error) };
   }
