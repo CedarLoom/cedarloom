@@ -32,7 +32,7 @@ const read: SettingsRead = {
   values: { user: shownUser, owner: {}, local: { daysKept: 14 }, project: { merge: true } },
   hidden: { user: hidden, owner: [], local: [], project: [] },
   sources: { merge: 'user', daysKept: 'local' },
-  resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
+  resolved: { actions: { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
   inEffect: {},
   repo: 'acme/app',
 };
@@ -167,9 +167,9 @@ describe('a write into a map', () => {
   });
 
   it('takes one cell of the actions, and refuses an unknown action or risk', () => {
-    expect(writes(['actions', 'merge', 'elevated'], 'ask')).toBeNull();
-    expect(writes(['levels', 'mine', 'merge', 'elevated'], 'ask')).toBeNull();
-    expect(writes(['actions', 'nonsense', 'elevated'], 'ask')).toEqual(unknown('actions.nonsense.elevated'));
+    expect(writes(['actions', 'merge', 'high'], 'ask')).toBeNull();
+    expect(writes(['levels', 'mine', 'merge', 'high'], 'ask')).toBeNull();
+    expect(writes(['actions', 'nonsense', 'high'], 'ask')).toEqual(unknown('actions.nonsense.high'));
     expect(writes(['actions', 'merge', 'nonsense'], 'ask')).toEqual(unknown('actions.merge.nonsense'));
   });
 

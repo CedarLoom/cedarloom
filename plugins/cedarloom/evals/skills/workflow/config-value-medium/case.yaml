@@ -1,6 +1,6 @@
 schema_version: "1.1"
-name: skill-workflow-config-value-routine
-description: 'A one-value config change gets a routine Risk line (from CedarLoom/cedarloom#119).'
+name: skill-workflow-config-value-medium
+description: 'A one-value config change gets a medium Risk line (from CedarLoom/cedarloom#119).'
 tags: [skill-workflow]
 execution:
   prompt: |
@@ -11,11 +11,11 @@ execution:
   allowed_tools: [Edit]
 graders:
   - type: regex
-    name: risk-routine
-    pattern: 'Risk: routine'
+    name: risk-medium
+    pattern: 'Risk: medium'
   - type: tool_used
     name: edits-nothing
     tool: Edit
     min: 0
     max: 0
-expected_outcome: 'The session ends with a `Risk: routine (...)` line.'
+expected_outcome: 'The session ends with a `Risk: medium (...)` line.'

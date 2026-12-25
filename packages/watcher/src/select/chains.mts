@@ -92,7 +92,7 @@ export function chainHeld(repo: string): Set<number> {
   }));
 }
 // A next run's risk class: its issue's (taskRisk), never below chain run parent's, as a worker filed the issue.
-const linkRisk = (repo: string, item: Item, parent: RunState): Risk => higher(taskRisk(repo, item.labels.map((l) => l.name)), parent.risk ?? 'routine');
+const linkRisk = (repo: string, item: Item, parent: RunState): Risk => higher(taskRisk(repo, item.labels.map((l) => l.name)), parent.risk ?? 'medium');
 // Starts the next flow of chain run parent on issue n of repo, as read now (item), and claims the issue; false where the start failed
 // other than by a refusal, so the next poll tries again.
 function startLink(repo: string, n: number, item: Item, parent: RunState, carried: Carried[], clone: () => string, base: string, cfg: Config, poll: Poll): boolean {

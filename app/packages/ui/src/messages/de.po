@@ -29,7 +29,11 @@ msgstr "{since, select, 24h {Letzte 24 Stunden} 7d {Letzte 7 Tage} 30d {Letzte 3
 
 #. js-lingui-explicit-id
 msgid "ui.choices.risk"
-msgstr "{risk, select, routine {Routine} elevated {Erhöht} critical {Kritisch} other {Jedes Risiko}}"
+msgstr "{risk, select, low {Niedrig} medium {Mittel} high {Hoch} critical {Kritisch} other {Jedes Risiko}}"
+
+#. js-lingui-explicit-id
+msgid "ui.risk.means"
+msgstr "{risk, select, low {Nichts läuft anders, in einer Minute rückgängig gemacht. Beispiel: Doku, Kommentare, ein Test.} medium {Das Verhalten eines Teils ändert sich, leicht rückgängig zu machen. Beispiel: eine Korrektur in einer Ansicht.} high {Kann den Build, das Release oder einen anderen Teil stören oder ändert gemeinsames Verhalten oder eine Abhängigkeit. Beispiel: ein gemeinsames Modul.} critical {Kann Menschen, Sicherheit, Daten oder Geld schaden oder lässt sich nicht rückgängig machen. Beispiel: der Guard, eine Migration.} other {}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.level"
@@ -285,7 +289,7 @@ msgstr "{role, select, build {Sitzungen, die CedarLoom zum Bauen startet, etwa W
 
 #. js-lingui-explicit-id
 msgid "ui.agents.risk"
-msgstr "{risk, select, routine {Routine} elevated {Erhöht} critical {Kritisch} other {{risk}}}"
+msgstr "{risk, select, low {Niedrig} medium {Mittel} high {Hoch} critical {Kritisch} other {{risk}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.agents.form"
@@ -481,7 +485,7 @@ msgstr "{sort, select, newest {Neueste zuerst} oldest {Älteste zuerst} worst {N
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.value"
-msgstr "{key, select, team {Team} outside {Extern} bots {Bots} unknown {Unbekannt} none {Keine Angabe} cedarloom {CedarLoom} others {Andere} build {Bau} fix {Fehlerbehebung} follow_up {Nacharbeit} review {Review} conflict {Konflikt} first_checks_red {Erste Prüfungen rot} many_fix_rounds {3 oder mehr Korrekturrunden} waited_for_you {Hat auf Sie gewartet} reverted {Später zurückgenommen} routine {Routine} elevated {Erhöht} critical {Kritisch} other {{value}}}"
+msgstr "{key, select, team {Team} outside {Extern} bots {Bots} unknown {Unbekannt} none {Keine Angabe} cedarloom {CedarLoom} others {Andere} build {Bau} fix {Fehlerbehebung} follow_up {Nacharbeit} review {Review} conflict {Konflikt} first_checks_red {Erste Prüfungen rot} many_fix_rounds {3 oder mehr Korrekturrunden} waited_for_you {Hat auf Sie gewartet} reverted {Später zurückgenommen} medium {Medium} high {Erhöht} critical {Kritisch} other {{value}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.option"
@@ -1341,7 +1345,7 @@ msgstr "Diese Suite hat noch keine zurückgehaltenen Läufe zum Vergleichen."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.risk"
-msgstr "{risk, select, routine {Routine} elevated {Erhöht} critical {Kritisch} other {Ohne Risikoklasse}}"
+msgstr "{risk, select, low {Niedrig} medium {Mittel} high {Hoch} critical {Kritisch} other {Ohne Risikoklasse}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.column"

@@ -11,7 +11,7 @@ import { root, status, advanceFlowRun, flowWorktree, pickAt, pickTemplate, start
 
 test('flow runner review standing: a review step ends by the standing of the run\'s verdicts, which it records: its own verdict under another rule or on a base the worktree\'s ref moved to fails it, a fail gives findings; the build before it runs the gate and no review', async () => {
   const git = (tree: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', tree, ...args], { encoding: 'utf8' }).trim();
-  // A run of reviewed whose build commits and whose review's worker records a verdict on the head per reviewer, under the routine gates
+  // A run of reviewed whose build commits and whose review's worker records a verdict on the head per reviewer, under the medium gates
   // with fixRounds changed by loose, on the merge base with the worktree's origin/main, which moved moves to the build's first of two
   // commits, and with the worktree's own config gates where tight names them; gives the run's state.
   let built: string | undefined;
@@ -23,7 +23,7 @@ test('flow runner review standing: a review step ends by the standing of the run
     writeFileSync(join(tree, 'b.js'), 'x\n');
     git(tree, 'add', 'b.js');
     git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'build');
-    if (tight) writeFileSync(join(tree, 'cedarloom.json'), JSON.stringify({ flow: { gates: { routine: tight } } }));
+    if (tight) writeFileSync(join(tree, 'cedarloom.json'), JSON.stringify({ flow: { gates: { medium: tight } } }));
     if (moved) {
       git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'more');
       git(tree, 'update-ref', 'refs/remotes/origin/main', 'HEAD~1');
@@ -34,7 +34,7 @@ test('flow runner review standing: a review step ends by the standing of the run
     await advanceFlowRun(runId);
     poll();
     const head = git(tree, 'rev-parse', 'HEAD');
-    const at = { headSha: head, treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: git(tree, 'merge-base', 'HEAD', 'refs/remotes/origin/main'), ruleHash: ruleHashOf('routine', { ...resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.routine, fixRounds: resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.routine.fixRounds + loose }) };
+    const at = { headSha: head, treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: git(tree, 'merge-base', 'HEAD', 'refs/remotes/origin/main'), ruleHash: ruleHashOf('medium', { ...resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.medium, fixRounds: resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.medium.fixRounds + loose }) };
     // The session provider's start keeps the verdicts file out of the worktree's changes, as worker-files.mts EXCLUDED does.
     const exclude = git(tree, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude');
     mkdirSync(join(exclude, '..'), { recursive: true });
@@ -63,7 +63,7 @@ test('flow runner review standing: a review step ends by the standing of the run
   state = await reviewed([['a', 'pass'], ['b', 'pass']]);
   assert.equal(state.outcome, 'escalated');
   // The build, which the review follows, leaves its own review to it and runs the gate.
-  assert.match(readFileSync(join(root, `brief-${built}`), 'utf8'), /gate\.mts --risk routine --changed origin\/main --/);
+  assert.match(readFileSync(join(root, `brief-${built}`), 'utf8'), /gate\.mts --risk medium --changed origin\/main --/);
   assert.deepEqual(state.verdicts.map((v) => [v.step, v.reviewer, v.verdict]), [['review', 'a', 'pass'], ['review', 'b', 'pass']]);
   state = await reviewed([['a', 'pass'], ['b', 'fail']]);
   assert.equal(state.outcome, 'stopped');
@@ -93,7 +93,7 @@ test('flow runner forged blob: a review step whose worktree gives a blob of the 
       writeFileSync(file, deflateSync(Buffer.from(`blob ${text.length}\0${'z'.repeat(text.length - 1)}\n`)));
     }
     const config = resolveConfig({ project: tree, repo: 'o/r' });
-    const at = { headSha: git(tree, 'rev-parse', 'HEAD'), treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: git(tree, 'merge-base', 'HEAD', 'refs/remotes/origin/main'), ruleHash: ruleHashOf('routine', config.flow.gates.routine) };
+    const at = { headSha: git(tree, 'rev-parse', 'HEAD'), treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: git(tree, 'merge-base', 'HEAD', 'refs/remotes/origin/main'), ruleHash: ruleHashOf('medium', config.flow.gates.medium) };
     const exclude = git(tree, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude');
     mkdirSync(join(exclude, '..'), { recursive: true });
     appendFileSync(exclude, `/${VERDICTS}\n`);
@@ -115,20 +115,20 @@ test('flow runner forged blob: a review step whose worktree gives a blob of the 
 test('flow runner template pick: a project rule is held to the owner\'s pick by the template its id gives, as the run follows it', () => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { select: [{ when: {}, template: 'guarded-strict' }] } }));
-  // The user's guarded does not ask for the security review at routine, as guarded-strict does.
+  // The user's guarded does not ask for the security review at medium, as guarded-strict does.
   const project = clone();
   writeFileSync(join(project, 'cedarloom.json'), JSON.stringify({ flow: { select: [{ when: {}, template: 'guarded' }] } }));
   try {
-    assert.throws(() => pickTemplate(resolveConfig({ project, repo: 'o/r' }).flow, { risk: 'routine', repo: 'o/r', paths: [], labels: [] }, pickAt(project, 'main', 'o/r')), /the project rule picking guarded: gates\.routine\.securityReview: false is looser/);
+    assert.throws(() => pickTemplate(resolveConfig({ project, repo: 'o/r' }).flow, { risk: 'medium', repo: 'o/r', paths: [], labels: [] }, pickAt(project, 'main', 'o/r')), /the project rule picking guarded: gates\.medium\.securityReview: false is looser/);
   } finally { writeFileSync(config, before); }
 });
 
 test('flow runner template pick: a project rule picks a template that runs no reviews only where the owner\'s pick does', () => {
   const project = clone();
   writeFileSync(join(project, 'cedarloom.json'), JSON.stringify({ flow: { select: [{ when: {}, template: 'builtin/implement' }] } }));
-  const pick = (risk: Risk = 'routine') => pickTemplate(resolveConfig({ project, repo: 'o/r' }).flow, { risk, repo: 'o/r', paths: [], labels: [] }, pickAt(project, 'main', 'o/r'));
+  const pick = (risk: Risk = 'medium') => pickTemplate(resolveConfig({ project, repo: 'o/r' }).flow, { risk, repo: 'o/r', paths: [], labels: [] }, pickAt(project, 'main', 'o/r'));
   // The owner's pick, flow.default, is builtin/implement at every class, which the rule may pick too.
-  for (const risk of ['routine', 'elevated', 'critical'] as const) assert.equal(pick(risk).template, 'builtin/implement', risk);
+  for (const risk of ['low', 'medium', 'high', 'critical'] as const) assert.equal(pick(risk).template, 'builtin/implement', risk);
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { default: 'builtin/implement-review' } }));
   try { assert.throws(pick, /the project rule picking builtin\/implement: it runs no reviews, which builtin\/implement-review does not/); } finally { writeFileSync(config, before); }

@@ -77,9 +77,9 @@ const classesChoice = (role: ModelRole, value: Partial<Record<ChoiceRisk, JsonVa
     const entry = value[risk];
     return entry === undefined ? { form: 'unset' } : classChoice(role, entry);
   };
-  const [routine, elevated, critical] = [of('routine'), of('elevated'), of('critical')];
-  if (routine === null || elevated === null || critical === null) return null;
-  return { form: 'classes', classes: { routine, elevated, critical } };
+  const [low, medium, high, critical] = [of('low'), of('medium'), of('high'), of('critical')];
+  if (low === null || medium === null || high === null || critical === null) return null;
+  return { form: 'classes', classes: { low, medium, high, critical } };
 };
 
 const fallbackChoice = (value: JsonValue): ModelChoice | null => {
@@ -177,9 +177,9 @@ export const switchedChoice = (
   if (form === 'wait') return { form };
   if (form === 'classes') {
     const each: ClassChoice = choice.form === 'wait' || choice.form === 'classes' ? { form: 'unset' } : choice;
-    return { form, classes: { routine: each, elevated: each, critical: each } };
+    return { form, classes: { low: each, medium: each, high: each, critical: each } };
   }
   if (choice.form !== 'classes') return started(role, form, start);
-  const { critical, elevated, routine } = choice.classes;
-  return [critical, elevated, routine].find((one) => one.form === form) ?? started(role, form, start);
+  const { critical, high, medium, low } = choice.classes;
+  return [critical, high, medium, low].find((one) => one.form === form) ?? started(role, form, start);
 };

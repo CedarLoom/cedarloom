@@ -1,4 +1,5 @@
 import {
+  ChoiceRisk,
   type ConfigLayer,
   type ConfigScope,
   EntrySetting,
@@ -184,12 +185,11 @@ const IN_PROJECT: Partial<Record<EntrySetting, string>> = {
   maxOpenPullRequests: 'limits.maxOpenPullRequests',
 };
 
-const RISKS = ['routine', 'elevated', 'critical'];
 // An action's answers with those of a more specific layer over them; one answer stands for every risk.
 const answers = (under: JsonValue | undefined, over: JsonValue): JsonValue =>
   under === undefined || !isObject(over)
     ? over
-    : { ...(isObject(under) ? under : Object.fromEntries(RISKS.map((risk) => [risk, under]))), ...over };
+    : { ...(isObject(under) ? under : Object.fromEntries(ChoiceRisk.options.map((risk) => [risk, under]))), ...over };
 
 // The actions the user config and then each of `held` set, the later ones over the earlier, action by action and risk by risk.
 const actionsOf = (read: SettingsRead, held: readonly (JsonValue | undefined)[]): JsonValue | undefined => {

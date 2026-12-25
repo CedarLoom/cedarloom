@@ -50,7 +50,7 @@ function batchErrors(batch: unknown, path: string): string[] {
   if (isObject(flow)) {
     found.push(...unknownKeys(flow, `${path}.flow`, [...BATCH_RISKS]));
     for (const r of BATCH_RISKS) if (flow[r] !== undefined && !id(flow[r])) found.push(`${path}.flow.${r}: must be a flow id, as builtin/implement-review`);
-  } else if (flow !== undefined && !id(flow)) found.push(`${path}.flow: must be a flow id, as builtin/implement-review, or an object with one for routine and elevated`);
+  } else if (flow !== undefined && !id(flow)) found.push(`${path}.flow: must be a flow id, as builtin/implement-review, or an object with one for low, medium and high`);
   return found;
 }
 
@@ -150,7 +150,7 @@ export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels,
     const flows = valuesIn(owners, ['flow', 'batch', 'flow']);
     const flowOf = (risk: (typeof BATCH_RISKS)[number]) => flows.map((f) => (typeof f === 'string' ? f : isObject(f) ? f[risk] : undefined)).findLast((f): f is string => typeof f === 'string') ?? mergedTriggers['implement']!.flow;
     const hardFiles = own('hardFiles');
-    return { enabled: own('enabled'), flow: { routine: flowOf('routine'), elevated: flowOf('elevated') }, issues: own('issues'), softFiles: Math.min(own('softFiles'), hardFiles), hardFiles };
+    return { enabled: own('enabled'), flow: Object.fromEntries(BATCH_RISKS.map((r) => [r, flowOf(r)])) as Batch['flow'], issues: own('issues'), softFiles: Math.min(own('softFiles'), hardFiles), hardFiles };
   };
   const mergedTriggers: Record<string, TriggerSpec> = defaultTriggers(labels, defaultFlow);
   const triggerLayer = new Map<string, TriggerLayer>();
@@ -222,12 +222,12 @@ export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels,
 export const flowForms = (d: FlowSettings): Record<string, Schema> => ({
   flow: fields({
     gates: fields(Object.fromEntries(RISKS.map((r) => [r, fields({
-      review: whole(RANGE.review, `The reviews of ${r === 'elevated' ? 'an' : 'a'} ${r} change: 0 skips the review and its fix rounds.`, d.flow.gates[r].review),
-      fixRounds: whole(RANGE.fixRounds, `The fix rounds after the review of ${r === 'elevated' ? 'an' : 'a'} ${r} change.`, d.flow.gates[r].fixRounds),
+      review: whole(RANGE.review, `The reviews of a ${r} change: 0 skips the review and its fix rounds.`, d.flow.gates[r].review),
+      fixRounds: whole(RANGE.fixRounds, `The fix rounds after the review of a ${r} change.`, d.flow.gates[r].fixRounds),
       recheck: { enum: [...RECHECKS], default: d.flow.gates[r].recheck, description: 'When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding or rejected a finding or review bot comment) or always.' },
       spec: bool('true: a spec with an acceptance table comes first.', d.flow.gates[r].spec),
       securityReview: bool('true: a Claude reviewer adds the security review command.', d.flow.gates[r].securityReview),
-    }, `The gates of ${r === 'elevated' ? 'an' : 'a'} ${r} change.`)])), 'The review gates per risk class.'),
+    }, `The gates of a ${r} change.`)])), 'The review gates per risk class.'),
     followUps: whole(RANGE.followUps, 'The follow-ups a pull request gets before the watcher hands it to you.', d.flow.followUps),
     recheckShare: { type: 'number', minimum: 0, maximum: 1, default: d.flow.recheckShare, description: 'The most of a pull request\'s changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review.' },
     points: inCode('POINTS says which layer sets which kind of step at which point', fields({
@@ -247,7 +247,7 @@ export const flowForms = (d: FlowSettings): Record<string, Schema> => ({
     triggers: inCode('mergeTriggers checks each trigger, by the form flow.triggers', TRIGGERS_SCHEMA),
     batch: fields({
       enabled: bool('true: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names.', d.flow.batch.enabled),
-      flow: inCode('its text tells one id from one per class', { oneOf: [pattern(TEMPLATE_ID, 'The flow template or chain id every batch follows, as builtin/implement-review.'), fields(Object.fromEntries(BATCH_RISKS.map((r) => [r, pattern(TEMPLATE_ID, `The flow template or chain id a batch of ${r} issues follows.`)])), 'A flow id per class of the batch, its highest; a critical issue never batches.')], default: d.flow.batch.flow, description: 'The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows the implement trigger\'s flow, else flow.default.' }),
+      flow: inCode('its text tells one id from one per class', { oneOf: [pattern(TEMPLATE_ID, 'The flow template or chain id every batch follows, as builtin/implement-review.'), fields(Object.fromEntries(BATCH_RISKS.map((r) => [r, pattern(TEMPLATE_ID, `The flow template or chain id a batch of ${r} issues follows.`)])), 'A flow id per class of the batch, its highest; a critical issue never batches.')], default: d.flow.batch.flow, description: `The flow template or chain id a batch follows, one for every class or one per class (${BATCH_RISKS.join(', ')}); a class that names none follows the implement trigger's flow, else flow.default.` }),
       issues: whole(RANGE.batchIssues, 'The most issues in one batch.', d.flow.batch.issues),
       softFiles: whole(RANGE.batchFiles, 'The files the issues of a batch name together before it takes no more issues.', d.flow.batch.softFiles),
       hardFiles: whole(RANGE.batchFiles, 'The most files a batch may change: a run past it opens no pull request and gives its issues back.', d.flow.batch.hardFiles),

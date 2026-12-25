@@ -88,7 +88,7 @@ function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], confli
   // branch is part of that fix, which goes first (hostRoom).
   const isCritical = (!f.resume && hasLabel(pr, names.needsHuman)) || flowRuns.critical || labelledCritical;
   const builtJob = poll.jobs.findLast(buildOf(repo, pr));
-  const prRisk: Risk = isCritical ? 'critical' : builtJob?.role?.risk ?? 'elevated';
+  const prRisk: Risk = isCritical ? 'critical' : builtJob?.role?.risk ?? 'high';
   const prBuild = cfg.models.levels?.build[prRisk] ?? cfg.models.build;
   const hasCapped = cappedRun(poll.jobs, repo, pr.number) !== null;
   const prRole: Role = { build: prBuild, risk: prRisk, session: sessionOf(cfg.watch, repo, cfg.session), ...(isCritical ? { critical: true } : {}), ...(redFixes.includes(pr.headRefName) ? { fix: true as const } : {}), ...(hasCapped ? { noModelServer: true as const } : {}) };

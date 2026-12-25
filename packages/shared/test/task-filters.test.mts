@@ -12,7 +12,7 @@ const tasks: Filterable[] = [
   // Queued, and not read from its tracker yet.
   quiet,
   // A member's, built by CedarLoom, red first, two follow-ups and a conflict, waited for the owner in a job, reverted.
-  { ...quiet, issue: 2, pr: 12, title: 'Export hangs', author: 'Ada', authorGroup: 'team', risk: 'elevated', priority: 'p1', flow: 'builtin/implement-review', outcome: 'merged', reverted: span.end,
+  { ...quiet, issue: 2, pr: 12, title: 'Export hangs', author: 'Ada', authorGroup: 'team', risk: 'high', priority: 'p1', flow: 'builtin/implement-review', outcome: 'merged', reverted: span.end,
     phases: { claimed: span, build: span, owner: [], ci: [{ result: 'red' }, { result: 'green' }] }, counts: { followUps: 2, conflicts: 1 },
     jobs: [job('build', 'claude', 'opus', [{ from: span.start, to: span.end }]), job('follow-up', 'codex', 'gpt'), job('conflict', 'codex', 'gpt')] },
   // An outside contributor's pull request CedarLoom only reviewed; a later round was red, and two rounds are not many.
@@ -32,7 +32,7 @@ test('task filters: each value picks the tasks that have it', () => {
     [{ 'built-by': 'cedarloom' }, [2, 4, 5]], [{ 'built-by': 'others' }, [1, 3]],
     [{ 'work-done': 'build' }, [2]], [{ 'work-done': 'follow-up' }, [2]], [{ 'work-done': 'conflict' }, [2]], [{ 'work-done': 'review' }, [3]], [{ 'work-done': 'fix' }, [4]],
     [{ problem: 'first-checks-red' }, [2]], [{ problem: 'many-fix-rounds' }, [2]], [{ problem: 'waited-for-you' }, [2, 4]], [{ problem: 'reverted' }, [2]],
-    [{ agent: 'claude' }, [2, 3, 4]], [{ risk: 'elevated' }, [2]], [{ risk: 'unknown' }, [1, 3, 4, 5]],
+    [{ agent: 'claude' }, [2, 3, 4]], [{ risk: 'high' }, [2]], [{ risk: 'unknown' }, [1, 3, 4, 5]],
     [{ priority: 'p1' }, [2]], [{ priority: 'none' }, [3, 4, 5]], [{ priority: 'unknown' }, [1]], [{ flow: 'builtin/implement-review' }, [2]], [{ flow: 'none' }, [1, 3, 4, 5]],
     [{ search: ' EXPORT ' }, [2]], [{ search: '#12' }, [2]], [{ search: 'o/r#3' }, [3]],
     // Several keep the tasks that have them all.
@@ -44,6 +44,6 @@ test('task filters: each value picks the tasks that have it', () => {
 
 test('task filters: the number of tasks per value, a value no task has at 0 where the filter always offers it', () => {
   assert.deepEqual([...countsOf(tasks, 'created-by')], [['team', 1], ['outside', 2], ['bots', 1], ['unknown', 1], ['@ada', 1], ['@dependabot[bot]', 1], ['@rita', 1]]);
-  assert.deepEqual([...countsOf(tasks, 'risk')], [['routine', 0], ['elevated', 1], ['critical', 0], ['unknown', 4]]);
+  assert.deepEqual([...countsOf(tasks, 'risk')], [['low', 0], ['medium', 0], ['high', 1], ['critical', 0], ['unknown', 4]]);
   assert.deepEqual([...countsOf(tasks, 'agent')], [['claude', 3], ['codex', 1], ['none', 2]]);
 });

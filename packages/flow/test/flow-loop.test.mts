@@ -29,15 +29,15 @@ test('review loop template: 0 or 11 rounds, a second loop, a review step without
 
 test('review loop rounds: a loop that names none runs 3, one round at critical still the class\'s fix rounds and one more, and a class without reviews none', async () => {
   // The steps a run of the loop takes whose reviews always find something, and how it ends.
-  const run = async (loop: object, risk: 'routine' | 'critical', flow = FLOW) => {
+  const run = async (loop: object, risk: 'medium' | 'critical', flow = FLOW) => {
     const started: string[] = [];
     const out = await advanceFlow(compileFlow(validateFlowTemplate(looped(loop)), flow, risk), { completed: [], onComplete: () => {}, runStep: ({ step }) => { started.push(step.id); return { outcome: step.id === 'review' ? 'findings' : step.kind === 'gate' || step.role === 'securityReview' ? 'approved' : 'ok' }; } });
     return [started.join(' '), out.status === 'done' && out.terminalOutcome];
   };
-  assert.deepEqual(await run({}, 'routine'), ['build review fix review fix review', 'escalated']);
-  assert.deepEqual(await run({ rounds: 1 }, 'routine', { ...FLOW, gates: { ...FLOW.gates, routine: { ...FLOW.gates.routine, fixRounds: 0 } } }), ['build review', 'escalated']);
+  assert.deepEqual(await run({}, 'medium'), ['build review fix review fix review', 'escalated']);
+  assert.deepEqual(await run({ rounds: 1 }, 'medium', { ...FLOW, gates: { ...FLOW.gates, medium: { ...FLOW.gates.medium, fixRounds: 0 } } }), ['build review', 'escalated']);
   assert.deepEqual(await run({ rounds: 1 }, 'critical'), ['build review security-findings fix review security-findings fix review security-findings', 'escalated']);
-  assert.deepEqual(await run({}, 'routine', { ...FLOW, gates: { ...FLOW.gates, routine: { ...FLOW.gates.routine, review: 0 } } }), ['build gate', 'done']);
+  assert.deepEqual(await run({}, 'medium', { ...FLOW, gates: { ...FLOW.gates, medium: { ...FLOW.gates.medium, review: 0 } } }), ['build gate', 'done']);
 });
 
 test('review loop at a raised class: a round whose fix raised the run to critical is replayed without the security review it did not have, and the next round runs it', async () => {

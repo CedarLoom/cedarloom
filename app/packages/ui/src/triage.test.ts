@@ -24,7 +24,7 @@ const last: Last = {
   at: '2026-12-14T05:00:12.000Z',
   run: null,
   tickets: [
-    { ...ticket, number: 52, labels: ['cl:risk:elevated', 'cl:p2'] },
+    { ...ticket, number: 52, labels: ['cl:risk:high', 'cl:p2'] },
     { ...ticket, number: 57, missing: ['Which search is meant.'] },
     { ...ticket, number: 58, reason: null, problem: 'the answer named no class' },
   ],
@@ -47,7 +47,7 @@ it('last triage: each repository lists its tickets with the labels set, what a t
   );
   // biome-ignore format: a line per row
   expect(cells).toEqual([
-    'acme/app#52', 'Round the totals', 'cl:risk:elevated, cl:p2', 'It changes sums.',
+    'acme/app#52', 'Round the totals', 'cl:risk:high, cl:p2', 'It changes sums.',
     'acme/app#57', 'Round the totals', 'Too thin to build from', 'Which search is meant.',
     'acme/app#58', 'Round the totals', 'No triage', 'the answer named no class',
   ]);

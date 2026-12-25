@@ -1,4 +1,4 @@
-// Usage: node gate.mts --risk routine|elevated|critical [--changed <base>] [--red-tests] -- <gate command>
+// Usage: node gate.mts --risk low|medium|high|critical [--changed <base>] [--red-tests] -- <gate command>
 //        node gate.mts --stop
 // Run at the repository's checkout root. First the risk floor: a file changed since the merge base with <base>, committed, staged or in
 // the working tree, deleted and untracked ones too, at or under a path of the config's sensitivePaths makes the floor critical, and a
@@ -43,7 +43,7 @@ import { help } from '@cedarloom/shared/help';
 import { groupAlive, killGroup, signalGroup } from '@cedarloom/shared/process-group';
 import { blockedPaths } from '@cedarloom/contracts/owner-paths';
 
-const USAGE = 'usage: node gate.mts --risk routine|elevated|critical [--changed <base>] [--red-tests] -- <gate command>, or node gate.mts --stop';
+const USAGE = 'usage: node gate.mts --risk low|medium|high|critical [--changed <base>] [--red-tests] -- <gate command>, or node gate.mts --stop';
 const STOP_WAIT_MS = 5000;
 // A line naming an error or a failure, a node:test cross among them; a passed test's line is none, whatever its name.
 const FAILING = /\b(?:errors?|fail(?:s|ed|ing|ures?)?|not ok)\b|\u2716/i;

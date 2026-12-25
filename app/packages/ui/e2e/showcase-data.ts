@@ -121,14 +121,14 @@ export const ANSWERS: Record<string, unknown> = {
   // The runs of the overview's two running jobs, each at its job's step, and the owner gate of the green pull request 89.
   'GET /api/journal': RunListResult.parse({
     runs: [
-      { runId: 'run-52', repo: FIELD, tracker: null, issue: 52, pr: null, risk: 'elevated', step: 'build', gates: {} },
+      { runId: 'run-52', repo: FIELD, tracker: null, issue: 52, pr: null, risk: 'high', step: 'build', gates: {} },
       {
         runId: 'run-106',
         repo: TIDE,
         tracker: null,
         issue: null,
         pr: 106,
-        risk: 'routine',
+        risk: 'medium',
         step: 'follow-up',
         gates: {},
       },
@@ -177,7 +177,7 @@ export const ANSWERS: Record<string, unknown> = {
     margin: 0.05,
     classes: [
       {
-        risk: 'routine',
+        risk: 'medium',
         configurations: [
           {
             configuration: 'claude/claude-opus-5-5/high/full',
@@ -215,7 +215,7 @@ export const ANSWERS: Record<string, unknown> = {
         changes: [
           {
             scope: 'user',
-            key: 'models.build.routine',
+            key: 'models.build.medium',
             current: [{ agent: 'claude', model: 'claude-opus-5-5', effort: 'high' }],
             value: [{ agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium' }],
           },
@@ -223,7 +223,7 @@ export const ANSWERS: Record<string, unknown> = {
         held: [],
       },
       {
-        risk: 'elevated',
+        risk: 'high',
         configurations: [
           {
             configuration: 'claude/claude-opus-5-5/high/full',
@@ -513,7 +513,7 @@ export const ANSWERS: Record<string, unknown> = {
       workerPermissionMode: 'user',
       levels: 'default',
     },
-    resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
+    resolved: { actions: { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
     inEffect: { merge: true, mode: 'away' },
     repo: APP,
   }),

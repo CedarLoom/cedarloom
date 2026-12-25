@@ -462,7 +462,7 @@ test('watcher red trigger: with red-main off for the repository no fix starts, m
   } finally { config(); }
 });
 
-test('watcher red trigger: a red fix runs the flow red-main has for its repository over flow.select, else flow.select\'s pick, at class elevated', () => {
+test('watcher red trigger: a red fix runs the flow red-main has for its repository over flow.select, else flow.select\'s pick, at class high', () => {
   // o/r's clone, with origin/main as a fetch leaves it; a fetch from origin does nothing.
   const clone = join(root, 'r');
   mkdirSync(clone);
@@ -473,7 +473,7 @@ test('watcher red trigger: a red fix runs the flow red-main has for its reposito
   rmSync(link);
   writeFileSync(link, `#!/bin/sh\ncase " $* " in *" fetch "*" origin "*) exit 0 ;; esac\nexec '${system}' "$@"\n`, { mode: 0o755 });
   const started = (repo: string): [unknown[][], string] => {
-    config({ session: providerScript, sandbox: 'none', repos: { [repo]: { flow: { triggers: { 'red-main': { flow: 'builtin/implement-review' } } } } }, flow: { select: [{ when: { risk: ['elevated'] }, template: 'builtin/implement' }] } });
+    config({ session: providerScript, sandbox: 'none', repos: { [repo]: { flow: { triggers: { 'red-main': { flow: 'builtin/implement-review' } } } } }, flow: { select: [{ when: { risk: ['high'] }, template: 'builtin/implement' }] } });
     jobs([]);
     // A home that does not exist: the host check cannot read the machine's load and allows 2.
     process.env['HOME'] = join(root, 'no-home');
@@ -486,7 +486,7 @@ test('watcher red trigger: a red fix runs the flow red-main has for its reposito
   try {
     for (const [repo, template] of [['o/r', 'builtin/implement-review'], ['o/a', 'builtin/implement']]) {
       const [runs, lines] = started(repo!);
-      assert.deepEqual(runs, [[template, 'elevated', 'cedarloom/red-bbbbbbb']], lines);
+      assert.deepEqual(runs, [[template, 'high', 'cedarloom/red-bbbbbbb']], lines);
     }
   } finally {
     config();

@@ -24,7 +24,7 @@ No question tool unless the user asks for it: then at most four questions per ca
 
 1. **Summary**, at most six lines:
    - Ran while away: from `cedarloom tasks --since <since> --json`, the tasks merged, with an open pull request, failed and still running, counted, the failed ones named.
-   - Decided alone: from `cedarloom choices --since <since> --json`, each default taken in place of asking, its task and choice; critical and elevated ones first.
+   - Decided alone: from `cedarloom choices --since <since> --json`, each default taken in place of asking, its task and choice; critical and high ones first.
    - Owner steps: the count of `cedarloom todo` steps that are not questions (merges, failed workflows), seen in `cedarloom todo` and the app's Inbox.
    - Where `cedarloom` is missing, say so in one line instead.
 2. **Questions**, numbered from 1 across the message, grouped by repository, then by the task each holds (the issue or pull request it names, else its own). Each holds:

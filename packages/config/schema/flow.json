@@ -57,7 +57,7 @@
             "^//": {}
           },
           "properties": {
-            "routine": {
+            "low": {
               "type": "object",
               "additionalProperties": false,
               "patternProperties": {
@@ -69,14 +69,14 @@
                   "minimum": 0,
                   "maximum": 1,
                   "default": 1,
-                  "description": "The reviews of a routine change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
+                  "description": "The reviews of a low change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
                 },
                 "fixRounds": {
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 5,
                   "default": 1,
-                  "description": "The fix rounds after the review of a routine change. Set in your user or local config; here only the value the layers before it give."
+                  "description": "The fix rounds after the review of a low change. Set in your user or local config; here only the value the layers before it give."
                 },
                 "recheck": {
                   "enum": [
@@ -98,9 +98,9 @@
                   "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it."
                 }
               },
-              "description": "The gates of a routine change."
+              "description": "The gates of a low change."
             },
-            "elevated": {
+            "medium": {
               "type": "object",
               "additionalProperties": false,
               "patternProperties": {
@@ -112,14 +112,14 @@
                   "minimum": 0,
                   "maximum": 1,
                   "default": 1,
-                  "description": "The reviews of an elevated change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
+                  "description": "The reviews of a medium change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
                 },
                 "fixRounds": {
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 5,
                   "default": 1,
-                  "description": "The fix rounds after the review of an elevated change. Set in your user or local config; here only the value the layers before it give."
+                  "description": "The fix rounds after the review of a medium change. Set in your user or local config; here only the value the layers before it give."
                 },
                 "recheck": {
                   "enum": [
@@ -141,7 +141,50 @@
                   "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it."
                 }
               },
-              "description": "The gates of an elevated change."
+              "description": "The gates of a medium change."
+            },
+            "high": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {}
+              },
+              "properties": {
+                "review": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 1,
+                  "description": "The reviews of a high change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
+                },
+                "fixRounds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 5,
+                  "default": 1,
+                  "description": "The fix rounds after the review of a high change. Set in your user or local config; here only the value the layers before it give."
+                },
+                "recheck": {
+                  "enum": [
+                    "never",
+                    "blocking",
+                    "always"
+                  ],
+                  "default": "blocking",
+                  "description": "When a fix round's diff is reviewed again: never, blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment) or always. Here only a later value in that order than the layers before it."
+                },
+                "spec": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "true: a spec with an acceptance table comes first. Here only true over a false before it."
+                },
+                "securityReview": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it."
+                }
+              },
+              "description": "The gates of a high change."
             },
             "critical": {
               "type": "object",
@@ -231,8 +274,9 @@
                     "uniqueItems": true,
                     "items": {
                       "enum": [
-                        "routine",
-                        "elevated",
+                        "low",
+                        "medium",
+                        "high",
                         "critical"
                       ]
                     },
@@ -886,7 +930,7 @@
       "examples": [
         {
           "gates": {
-            "routine": {
+            "medium": {
               "recheck": "always"
             }
           },
