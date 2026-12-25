@@ -103,7 +103,7 @@ How it maps GitLab:
 - A pipeline is a CI run and each of its jobs a check, beside the commit statuses other tools set. A failed job with `allow_failure` is neutral; a manual job that blocks its pipeline needs an action.
 - A merge is a squash merge pinned to the checked head (`sha`). The provider never asks GitLab to merge later (`auto_merge`).
 - A merge request discussion is a review thread. An approval counts for a head only when it came after that head was pushed. GitLab requests reviews of users, not of groups.
-- A line of a description or reply that starts with a [quick action](https://docs.gitlab.com/user/project/quick_actions/), such as `/merge`, is escaped, so GitLab shows it and does not run it.
+- A line of a merge request's description or reply, or of an issue text or comment the watcher posts, that starts with a [quick action](https://docs.gitlab.com/user/project/quick_actions/), such as `/merge`, is escaped, so GitLab shows it and does not run it.
 - A project with merge trains enabled (Premium) requires the train: the provider adds a merge request to it pinned to its head (`sha`, squash) in place of a merge, and a car that leaves the train gets the reason from GitLab's removal note. Taking a car out cancels its auto merge, as the API has no removal.
 - Vulnerabilities need GitLab Ultimate. Below it the provider reports none.
 - Required reviewers are the groups of the CODEOWNERS sections (`CODEOWNERS`, `docs/CODEOWNERS` or `.gitlab/CODEOWNERS`) of a protected branch that requires code owner approval (Premium), by the paths of each entry; below Premium, or without the protection, there are none. An owner that is a user, not a group, is left out, and the watcher cannot request a group, so it logs why.

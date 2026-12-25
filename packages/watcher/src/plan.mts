@@ -12,7 +12,7 @@ import { writers } from '@cedarloom/shared/precheck';
 import type { Run } from '@cedarloom/contracts/tracker';
 import { resolveConfig, type Labels, type LabelRole } from '@cedarloom/config/config';
 import { REPO_NAME } from '@cedarloom/contracts/names';
-import { hosted, standalone } from '@cedarloom/providers/registry';
+import { posting, standalone } from '@cedarloom/providers/registry';
 import { ready } from '@cedarloom/shared/issue-text';
 import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { message } from './common.mts';
@@ -136,7 +136,7 @@ export function planBody(list: (Stored & { ticked?: boolean })[], labels: Labels
 // The repository and issue providers of repo by its config, from the registry, over gh, and its label names: the user and local
 // config, the only layers that set either.
 const configOf = (repo: string) => resolveConfig({ project: null, repo });
-const hostsOf = (repo: string, gh: Run) => hosted(configOf(repo).providers, gh);
+const hostsOf = (repo: string, gh: Run) => posting(configOf(repo).providers, gh);
 // Whose text of repo's plans counts: trustedAuthors, the App's bot (appBot) and accounts with write access (writes).
 const trustOf = (repo: string, trustedAuthors: string[], appBot: string | null | undefined, writes: (login: string | undefined) => boolean) => issueTrust({ repo, home: repo, cfg: { trustedAuthors, providers: configOf(repo).providers }, appBot, writes });
 

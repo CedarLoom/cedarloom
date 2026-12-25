@@ -18,7 +18,7 @@ import type { OwnBranchRules } from '@cedarloom/contracts/tracker-rules';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { type Flow } from '@cedarloom/config/flow';
 import { type Risk, storedRisks } from '@cedarloom/shared/ranks';
-import { hosted } from '@cedarloom/providers/registry';
+import { hosted, posting } from '@cedarloom/providers/registry';
 import { REPO_NAME, type Hosted } from '@cedarloom/contracts/names';
 import { withLock } from '@cedarloom/shared/lock';
 import { stateFolder } from '@cedarloom/shared/state';
@@ -238,7 +238,7 @@ export function labelsOf(repo: string): Labels {
   return cfg.labels;
 }
 export const repositoryOf = (repo: string) => hosted(namesOf(repo)).repository;
-export const trackerOf = (repo: string) => hosted(namesOf(repo)).issues;
+export const trackerOf = (repo: string) => posting(namesOf(repo)).issues;
 export const ownRepository = () => hosted(userNames()).repository;
 // A commit's committer date, read once per commit: it never changes.
 const dates = new Map<string, string>();

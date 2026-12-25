@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { hosted, hostProgram, links, provider, unguarded } from '../src/registry.mts';
+import { hosted, hostProgram, links, posting, provider, unguarded } from '../src/registry.mts';
 import { names, originRepository, REPO_NAME, status, supportsEvent } from '@cedarloom/contracts/names';
 
 test('registry: a capability refuses a provider name it does not know, and returns the provider of one it knows', () => {
@@ -127,4 +127,20 @@ test('registry: GitHub loads no other forge, and another forge loads on first us
   assert.deepEqual(loadedForges("registry.hosted({ repository: 'github', issues: 'github' }); registry.originMatch('https://github.com/o/r.git'); registry.links('github'); registry.hostProgram('repository', 'github');"), []);
   assert.deepEqual(loadedForges("registry.hosted({ repository: 'gitea', issues: 'gitea' });"), ['tracker-gitea']);
   assert.deepEqual(loadedForges("if (registry.originMatch('https://dev.azure.com/acme/web/_git/app').repo !== 'acme/web/app') throw new Error('no match');"), ['tracker-azure']);
+});
+
+test('registry: posting escapes a line that starts with a quick action in each issue text GitLab gets, not the action the provider writes, and changes no text for GitHub', () => {
+  const bodies = (issues: string, answer: (args: string[]) => string) => {
+    const sent: string[] = [];
+    const run = (args: string[], input?: string) => { if (input) sent.push(input); return answer(args); };
+    const tracker = posting({ repository: 'github', issues }, { issues: run }).issues;
+    tracker.create('o/r', 'T', [], 'a\n/merge');
+    tracker.edit('o/r', 1, { body: '/label ~x' });
+    tracker.comment('o/r', 1, 'b\n  /close');
+    tracker.close('o/r', 1, { duplicateOf: 2, comment: '/tag v1' });
+    return sent;
+  };
+  const gitlab = bodies('gitlab', () => JSON.stringify({ status: 200, headers: {}, body: '{}' })).map((input) => JSON.parse(JSON.parse(input).body ?? '{}'));
+  assert.deepEqual(gitlab.map((b) => b.description ?? b.body).filter((b) => b !== undefined), ['a\n\\/merge', '\\/label ~x', 'b\n  \\/close', '\\/tag v1', '/duplicate #2']);
+  assert.deepEqual(bodies('github', () => '').slice(0, 3), ['a\n/merge', '/label ~x', 'b\n  /close']);
 });
