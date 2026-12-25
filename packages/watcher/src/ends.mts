@@ -80,14 +80,14 @@ export function issueState(repo: string, n: number): string | null {
 }
 // The commit of the job's branch on origin, or null when origin has no such branch: a new fix on it could not push without force.
 export const headOf = (job: Pick<Job, 'repo' | 'branch'>) => repositoryOf(job.repo).branchHead(job.repo, job.branch);
-// The owner issue of title: the issue a failed fix run retries (known) while it exists, else the one found by its exact title among
+// The owner issue of title: the issue known names while it exists and is open or reopen holds, else the one found by its exact title among
 // the watcher's own issues, an open one first and a closed one only where its body has all links, else a new one, labelled
 // needs-human. An open one gets the current text and the label again. One the owner closed stays closed, but reopen (a failed fix run,
 // or true for that issue's number) reopens it: closing it asked for the fix again. Returns its number.
 export function ownerIssue(repo: string, { title, body, links = [] }: { title: string; body: string; links?: string[] }, reopen: boolean | ((n: number) => boolean) = false, known?: number, step: OwnerStep = 'needs-human'): number {
   // Search drops punctuation, so the exact title is picked out here.
   const state = known === undefined ? null : issueState(repo, known);
-  const found = known !== undefined && state !== null ? { number: known, state }
+  const found = known !== undefined && state !== null && (state === 'OPEN' || reopen) ? { number: known, state }
     : trackerOf(repo).list(repo, { state: 'all', search: `in:title "${title}" author:@me`, limit: 100 }).filter((i) => i.title === title && (i.state === 'OPEN' || links.every((l) => i.body.split(/\s+/).includes(l)))).toSorted((a, b) => Number(b.state === 'OPEN') - Number(a.state === 'OPEN'))[0];
   const again = found !== undefined && found.state !== 'OPEN' && (typeof reopen === 'function' ? reopen(found.number) : reopen);
   if (found && again) trackerOf(repo).reopen(repo, found.number);

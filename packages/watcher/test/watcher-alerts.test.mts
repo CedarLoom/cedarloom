@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, test } from 'node:test';
 import type { Handled } from '../src/alerts.mts';
+import type { Job } from '../src/common.mts';
 import { pollOf } from './poll-memory.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
@@ -11,10 +12,10 @@ const root = mkdtempSync(join(tmpdir(), 'watcher-alerts-'));
 process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher'), alertsFile = join(dir, 'alerts.json'), hostFile = join(root, 'host.json');
 mkdirSync(dir, { recursive: true });
-// gh: a host that keeps o/r's open alerts by kind (null: the read is refused) and its issues in host.json, and answers the issue calls from it.
+// gh: a host that keeps o/r's open alerts by kind (null: the read is refused) and its issues in host.json, and answers the issue calls from it, but the one refuses names.
 type Issue = { number: number; title: string; body: string; state: string; closedAt: string | null; comments: number };
 type Dependabot = { number: number; severity: string; ecosystem: string; package: string; manifest: string; patched: string | null; createdAt: string };
-type Host = { alerts: Record<string, object[] | null>; issues: Issue[] };
+type Host = { alerts: Record<string, object[] | null>; issues: Issue[]; refuses?: string };
 const bin = join(root, 'bin');
 mkdirSync(bin);
 writeFileSync(join(bin, 'gh'), `#!${process.execPath}
@@ -27,6 +28,7 @@ if (kind) {
   if (!list) { console.error('HTTP 403'); process.exit(1); }
   out('HTTP/2.0 200 OK\\r\\n\\r\\n' + [list.length, ...list.map((x) => JSON.stringify(x))].join('\\n'));
 } else if (a[0] === 'issue') {
+  if (a[1] === host.refuses) { console.error('HTTP 502'); process.exit(1); }
   if (a[1] === 'list') out(host.issues.filter((i) => opt('--state') === 'all' || i.state === opt('--state').toUpperCase()).map(full));
   else if (a[1] === 'create') { const number = host.issues.length + 1; host.issues.push({ number, title: opt('--title'), body: fs.readFileSync(0, 'utf8'), state: 'OPEN', closedAt: null, comments: 0 }); out('https://github.com/o/r/issues/' + number); }
   else if (a[1] === 'view') out(full(issue));
@@ -46,11 +48,11 @@ const change = (edit: (h: Host) => void) => { const h = host(); edit(h); writeFi
 const handled = () => JSON.parse(readFileSync(alertsFile, 'utf8')) as Handled;
 const lodash = (number: number, patched: string | null = null, severity = 'medium'): Dependabot => ({ number, severity, ecosystem: 'npm', package: 'lodash', manifest: 'web/package.json', patched, createdAt: '2026-12-01T00:00:00Z' });
 const set = (alerts: Host['alerts']) => change((h) => { h.alerts = { 'code-scanning': [], 'secret-scanning': [], ...alerts }; });
-// One alert read with the trigger alerts off, as it is by default; returns its log.
-const poll = () => {
+// One alert read with the trigger alerts off, as it is by default, and jobs running; returns its log.
+const poll = (jobs: string[] = []) => {
   const cfg = loader('o/r', undefined), lines: string[] = [], { log } = console;
   console.log = (l) => lines.push(String(l));
-  try { pollAlerts('o/r', () => root, 'main', [], () => [], cfg, pollOf(cfg)); } finally { console.log = log; }
+  try { pollAlerts('o/r', () => root, 'main', [], () => [], cfg, pollOf(cfg, { jobs: jobs.map((job) => ({ job }) as Job) })); } finally { console.log = log; }
   return lines.join('\n');
 };
 // The state of each issue with the Dependabot, code scanning and secret scanning alerts its body links.
@@ -145,4 +147,62 @@ test('owner issues: an alert leaves its issue once the issue of a failed fix lin
   poll();
   assert.deepEqual(issues(), [[1, 'OPEN', [2]]]);
   assert.deepEqual(handled(), { 'o/r dependabot-1-fix': { job: 'flow-1', issue: 9 }, 'o/r dependabot-2-report': { issue: 1 } });
+});
+
+test('owner issues: an alert that opens again after its issue\'s close failed is linked again', () => {
+  set({ dependabot: [lodash(1)] });
+  poll();
+  set({ dependabot: [] });
+  change((h) => { h.refuses = 'close'; });
+  poll();
+  assert.deepEqual(issues(), [[1, 'OPEN', []]]);
+  set({ dependabot: [lodash(1)] });
+  poll();
+  assert.deepEqual(issues(), [[1, 'OPEN', [1]]]);
+  // Without the alert back, the next read closes it.
+  set({ dependabot: [] });
+  poll();
+  change((h) => { delete h.refuses; });
+  poll();
+  assert.deepEqual([issues(), handled()], [[[1, 'CLOSED', []]], {}]);
+});
+
+test('owner issues: of an alert\'s two issues the open one stays, and closes only once the alert is gone', () => {
+  change((h) => { h.issues = [1, 2].map((n) => ({ number: n, title: 'Security alert: dependabot #1', body: 'https://github.com/o/r/security/dependabot/1\n\nx', state: 'OPEN', closedAt: null, comments: 0 })); });
+  writeFileSync(alertsFile, JSON.stringify({ 'o/r dependabot-1-report': { issue: 1 }, 'o/r dependabot-1-fix': { issue: 2 } }));
+  closeDaysAgo(2, 1);
+  set({ dependabot: [lodash(1, '4.17.21')] });
+  poll();
+  poll();
+  assert.deepEqual(issues(), [[1, 'OPEN', [1]], [2, 'CLOSED', [1]]]);
+});
+
+test('owner issues: an alert that opens again after its fix merged gets an issue, and one in the open issue of a failed fix gets no second one', () => {
+  writeFileSync(alertsFile, JSON.stringify({ 'o/r dependabot-1-fix': { job: 'job-1' }, 'o/r dependabot-2-fix': { job: 'job-2', issue: 1 } }));
+  change((h) => { h.issues = [{ number: 1, title: 'Security alert: dependabot #2: fix not done', body: 'https://github.com/o/r/security/dependabot/2', state: 'OPEN', closedAt: null, comments: 0 }]; });
+  set({ dependabot: [lodash(1, '4.17.21'), lodash(2)] });
+  poll(['job-1']);
+  assert.deepEqual(issues(), [[1, 'OPEN', [2]]]);
+  set({ dependabot: [lodash(2)] });
+  poll(['job-1']);
+  set({ dependabot: [lodash(1, '4.17.21'), lodash(2)] });
+  poll(['job-1']);
+  assert.deepEqual(issues(), [[1, 'OPEN', [2]], [2, 'OPEN', [1]]]);
+});
+
+test('owner issues: an alert that opens again after its issue\'s update failed, or whose fix failed after its patched version went away, ends in one open issue', () => {
+  const alone = (n: number, title: string) => ({ number: n, title, body: 'https://github.com/o/r/security/dependabot/1', state: 'OPEN', closedAt: null, comments: 0 });
+  change((h) => { h.issues = [alone(1, 'Security alert: dependabot #1')]; h.refuses = 'edit'; });
+  writeFileSync(alertsFile, JSON.stringify({ 'o/r dependabot-1-report': { issue: 1 } }));
+  set({ dependabot: [] });
+  poll();
+  change((h) => { delete h.refuses; });
+  set({ dependabot: [lodash(1)] });
+  poll();
+  assert.deepEqual(issues(), [[1, 'CLOSED', []], [2, 'OPEN', [1]]]);
+  change((h) => { h.issues.push(alone(3, 'Security alert: dependabot #1: fix not done')); });
+  writeFileSync(alertsFile, JSON.stringify({ ...handled(), 'o/r dependabot-1-fix': { job: 'flow-1', issue: 3 } }));
+  poll();
+  poll();
+  assert.deepEqual(issues(), [[1, 'CLOSED', []], [2, 'CLOSED', []], [3, 'OPEN', [1]]]);
 });

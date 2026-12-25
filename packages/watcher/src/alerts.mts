@@ -14,8 +14,9 @@ export type Alert = { key: string; kind: AlertKind; number: number; url: string;
 // An open pull request as gh pr list gives it; gh names a GitHub App author app/<slug>.
 export type OpenPr = { number: number; title: string; headRefName: string; author: { login: string } | null };
 // What the watcher did per alert key (alerts.json): the fix flow run it started, the owner issue it opened or found (with job: the issue
-// of that failed fix run), or retry: the closed issue of a failed fix run, whose alert gets a new fix run.
-export type Handled = Record<string, { job?: string; issue?: number; retry?: number }>;
+// of that failed fix run), or retry: the closed issue of a failed fix run, whose alert gets a new fix run, or left: the owner issue the
+// alert is leaving, whose text may link it no more.
+export type Handled = Record<string, { job?: string; issue?: number; retry?: number; left?: number }>;
 
 // A fix field that fails its pattern sends the alert to the owner instead of a worker.
 const ECOSYSTEM = /^[a-z0-9_-]{1,32}$/;
@@ -215,7 +216,8 @@ export function reportText(alerts: Alert[]): { title: string; body: string; link
   };
 }
 
-const twin = (key: string) => (key.endsWith('-fix') ? key.replace(/fix$/, 'report') : key.replace(/report$/, 'fix'));
+// The key of the same alert with the other action.
+export const twin = (key: string) => (key.endsWith('-fix') ? key.replace(/fix$/, 'report') : key.replace(/report$/, 'fix'));
 // The key in handled of the owner issue that stands for a, undefined for none. An alert whose action changed since (a patched version
 // came or went) keeps the issue of its other key, also while a fix run works on it, until the issue of a failed fix links it.
 export function sentKey(a: Alert, handled: Handled): string | undefined {
@@ -224,17 +226,20 @@ export function sentKey(a: Alert, handled: Handled): string | undefined {
 }
 
 // The keys to drop from handled, by the owner issue that still links them: of an alert read says is not open any more (a kind that was
-// not read drops none), and of one that another key's issue stands for now. A dropped alert that opens again is a new one.
-export function gone(repo: string, handled: Handled, read: Partial<Record<AlertKind, SecurityAlert[]>>, alerts: Alert[]): Map<number, string[]> {
-  const current = new Set(alerts.map((a) => a.key)), left = new Map<number, string[]>();
-  for (const [key, { job, issue }] of Object.entries(handled)) {
+// not read drops none), and of one that another key's issue stands for now, with those a stopped update left. A dropped alert that
+// opens again is a new one. A fix run's key without an issue is under null, unless busy says a run still works on it.
+export function gone(repo: string, handled: Handled, read: Partial<Record<AlertKind, SecurityAlert[]>>, alerts: Alert[], busy: (key: string) => boolean): Map<number | null, string[]> {
+  const current = new Set(alerts.map((a) => a.key)), leaving = new Map<number | null, string[]>();
+  for (const [key, { job, issue, left }] of Object.entries(handled)) {
     const [, kind, number] = KEY.exec(key) ?? [];
-    const open = read[kind as AlertKind];
-    if (!key.startsWith(`${repo.toLowerCase()} `) || job !== undefined || issue === undefined || !open) continue;
-    if (open.some((a) => a.number === Number(number)) && (current.has(key) || handled[twin(key)]?.issue === undefined)) continue;
-    left.set(issue, [...(left.get(issue) ?? []), key]);
+    const list = read[kind as AlertKind];
+    if (!key.startsWith(`${repo.toLowerCase()} `) || !list) continue;
+    const open = list.some((a) => a.number === Number(number));
+    if (job !== undefined ? open || issue !== undefined || busy(key) : left === undefined && (issue === undefined || (open && (current.has(key) || handled[twin(key)]?.issue === undefined)))) continue;
+    const from = left ?? issue ?? null;
+    leaving.set(from, [...(leaving.get(from) ?? []), key]);
   }
-  return left;
+  return leaving;
 }
 
 // The days an urgent alert's closed owner issue waits before the watcher reopens it.
