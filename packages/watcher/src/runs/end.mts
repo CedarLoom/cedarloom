@@ -1,12 +1,13 @@
 // A flow run's end: its worktrees go and its hooks run.
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { BRANCH_SUCCESS_OUTCOMES } from '@cedarloom/config/flow';
 import { fingerprintOf } from '@cedarloom/flow/fingerprint';
 import { appendEvent, foldRunToIndexes, listRuns, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { log, type Memory, message, missingJob, note, readJobs } from '../common.mts';
 import { provider } from '../starts.mts';
-import { CANCELLED, type FlowHooks, flowWorktree, isFlowRun, lastPush, outputsRoot, runSandbox, runStart, sideRoot } from './facts.mts';
+import { CANCELLED, type FlowHooks, flowWorktree, isFlowRun, lastPush, outputsRoot, recordEnd, runSandbox, runStart, sideRoot } from './facts.mts';
 import { ownGit } from './places.mts';
 import { dropHandOff, handOffBranch } from './push.mts';
 
@@ -71,11 +72,14 @@ export function keptAt(state: RunState): string {
   return state.prHead === null ? '' : `, and its commits are on the branch \`${state.branch}\``;
 }
 
-// Ends the run with outcome, keeps its commits unless it ended well (keepCommits), settles its issue (ended), folds it into the indexes and clears it (clearRun). ending runs before the end is
+// Ends the run with outcome, keeps its commits unless it ended well (keepCommits), records an end without success outside the journal too (recordEnd), settles its issue (ended), folds it into the indexes and clears it (clearRun). ending runs before the end is
 // recorded, so a settlement a stop between the two would lose is recorded first.
 export function endFlowRun(runId: string, outcome: string, reason: string | undefined, hooks: FlowHooks) {
   const state = reduceRun(runId, readJournal(runId).events);
-  if (!['done', 'merged', 'proposals-only'].includes(outcome)) keepCommits(state);
+  if (!(BRANCH_SUCCESS_OUTCOMES as ReadonlySet<string>).has(outcome)) {
+    keepCommits(state);
+    recordEnd(runId, outcome);
+  }
   hooks.ending?.(state);
   appendEvent(runId, { event: 'run.ended', outcome, ...(reason === undefined ? {} : { reason }), ...fingerprintOf(reduceRun(runId, readJournal(runId).events).repo ?? null) });
   hooks.ended?.(reduceRun(runId, readJournal(runId).events));

@@ -3,7 +3,7 @@
 // Usage: node host-rules.mts <owner/repo>...
 // Prints one JSON document per repository, each on its line once it is read: repo, and why where the read failed, else branch, the default branch; guarded, whether a rule compared protects it or a rule source this login may not read could; missing, the rules not found, by
 // their names at the host; unread, what this login or this provider's read does not show; uncertain, the branch rules not found that a source this login may not read could hold; bypassed, the rule sources this login may
-// always bypass; optional, the rules of the default branch it has not that are the owner's choice; checked, whether that branch requires a check, null unread; refs, the lines on a GitHub release tag
+// always bypass; unbound, the required checks of a GitHub branch that are bound to no app, so any app or commit status may report them; optional, the rules of the default branch it has not that are the owner's choice; checked, whether that branch requires a check, null unread; refs, the lines on a GitHub release tag
 // and branch stable no ruleset protects (refWarnings), which missing leaves out; pages, the host's settings pages of its rules and its other settings; changed, the rules that differ from the last read kept, null where none was. Exit 0; 2 a usage error.
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -43,7 +43,7 @@ const HOSTS: Record<string, Names> = {
 export const requiresCheck = (host: string, rules: BranchRules, settings: () => RepositorySettings): boolean | null =>
   (HOSTS[host]?.branch.checks ? rules.requiredChecks.length > 0 || rules.other.includes('workflows') : settings().mergeNeedsPipeline ?? null);
 
-export type Compared = { branch: string; guarded: boolean; missing: string[]; unread: string[]; uncertain: string[]; bypassed: string[]; optional: string[]; checked: boolean | null; refs: ReturnType<typeof refWarnings> };
+export type Compared = { branch: string; guarded: boolean; missing: string[]; unread: string[]; uncertain: string[]; bypassed: string[]; unbound: string[]; optional: string[]; checked: boolean | null; refs: ReturnType<typeof refWarnings> };
 export function compared(host: string, facts: { repo: string; branch: string; rules: BranchRules; rulesets: Ruleset[]; tag: string | null; stable: boolean; settings: RepositorySettings }): Compared {
   const { repo, branch, rules, rulesets, tag, stable, settings } = facts, names = HOSTS[host];
   if (!names) throw new Error(`no list of the rules of ${host}`);
@@ -74,6 +74,7 @@ export function compared(host: string, facts: { repo: string; branch: string; ru
     unread: [...rules.unread, ...names.unread, ...(unshown.length ? [`the settings administrators alone see (${unshown.join(', ')})`] : [])],
     uncertain: hidden ? lacking : [],
     bypassed: rules.bypassed,
+    unbound: host === 'github' ? rules.requiredChecks.filter((check) => !rules.bound.some((b) => b.check === check)) : [],
     // With a source unread, a rule not found may be there.
     optional: rules.unread.length ? [] : (Object.entries(names.optional) as [Choice, string][]).flatMap(([rule, name]) => (rules[rule] ? [] : [name])),
     checked,

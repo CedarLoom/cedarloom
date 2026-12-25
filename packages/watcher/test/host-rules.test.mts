@@ -9,7 +9,7 @@ import { type BranchRules, noRules, type RepositorySettings, type Ruleset } from
 import { compared } from '../src/host-rules.mts';
 
 const ruleset = (target: string, include: string, rules: string[], over: Partial<Ruleset> = {}): Ruleset => ({ target, active: true, bypassed: false, include: [include], exclude: [], rules, ...over });
-const github = (rulesets: Ruleset[], rules: Partial<BranchRules> = {}, tag: string | null = 'v2', settings: RepositorySettings = {}) => { const { optional: _, checked: _checked, refs: _refs, ...rest } = compared('github', { repo: 'o/r', branch: 'main', rules: { ...noRules(), ...rules }, rulesets, tag, stable: false, settings }); return rest; };
+const github = (rulesets: Ruleset[], rules: Partial<BranchRules> = {}, tag: string | null = 'v2', settings: RepositorySettings = {}) => { const { optional: _, checked: _checked, refs: _refs, unbound: _unbound, ...rest } = compared('github', { repo: 'o/r', branch: 'main', rules: { ...noRules(), ...rules }, rulesets, tag, stable: false, settings }); return rest; };
 
 test('host rules: each rule a repository lacks is named as its host names it, for the default branch and the release tag', () => {
   assert.deepEqual(github([]), {
@@ -25,6 +25,13 @@ test('host rules: each rule a repository lacks is named as its host names it, fo
   assert.deepEqual([hidden.guarded, hidden.missing, hidden.uncertain], [true, [], ['main: Require a pull request before merging (in a ruleset)', 'main: Block force pushes', 'main: Restrict deletions']]);
   // No release, no tag to protect.
   assert.deepEqual(github(whole.slice(0, 1), rules, null).missing, []);
+});
+
+test('host rules: a required check of GitHub that is bound to no app is named, and one bound to an app is not', () => {
+  const at = (host: string) => compared(host, { repo: 'o/r', branch: 'main', rules: { ...noRules(), requiredChecks: ['test', 'lint', 'build'], bound: [{ check: 'lint', app: 15368 }] }, rulesets: [], tag: null, stable: false, settings: {} }).unbound;
+  assert.deepEqual(at('github'), ['test', 'build']);
+  // Another host binds no check to an app.
+  assert.deepEqual(at('gitea'), []);
 });
 
 test('host rules: a ruleset of another branch or tag, one that is off and a tag rule the login bypasses count for nothing', () => {

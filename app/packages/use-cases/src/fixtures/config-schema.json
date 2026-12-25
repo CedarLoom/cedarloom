@@ -1664,13 +1664,13 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 128,
-              "description": "The most workers the watcher runs at once in this repository. A value here counts only where it is below what your user config gives: the repository's watch entry, else its priority (high 4, normal 2, low 1)."
+              "description": "The most workers the watcher runs at once in this repository. A value here counts only where it is below what your user config gives: the repository's watch entry, else this machine's own limit."
             },
             "maxOpenPullRequests": {
               "type": "integer",
               "minimum": 1,
               "maximum": 1000,
-              "description": "No new ready issue starts here while this many pull requests its workers opened are open without cl:needs-human, its workers without a pull request yet counted. A value here counts only where it is below what your user config gives: the repository's watch entry, else its priority (high 4, normal 2, low 1)."
+              "description": "No new ready issue starts here while this many pull requests its workers opened are open without cl:needs-human, its workers without a pull request yet counted. A value here counts only where it is below what your user config gives: the repository's watch entry, else this machine's own limit."
             }
           },
           "description": "The watcher's limits for this repository. A red default branch's fix, a security alert fix and a follow-up on an open pull request skip maxOpenPullRequests but take a worker. Lower them for a repository whose pull requests conflict often.",
@@ -13380,7 +13380,7 @@
       "minimum": 1,
       "maximum": 1000,
       "default": 20,
-      "description": "The most open pull requests per repository at which the watcher still starts a build.",
+      "description": "The most open pull requests on this machine at which the watcher still starts a build.",
       "x-scopes": ["user"]
     },
     "maxNeedsOwner": {
@@ -16576,16 +16576,25 @@
                   "description": "Where the watcher runs a worker's session."
                 },
                 "maxWorkers": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 128,
-                  "description": "The most workers the watcher runs at once there."
+                  "anyOf": [
+                    {
+                      "const": "auto"
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 128,
+                      "description": "Workers"
+                    }
+                  ],
+                  "default": "auto",
+                  "description": "The most workers the watcher runs at once there. auto: no limit of its own, this machine's decides."
                 },
                 "maxOpenPullRequests": {
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 1000,
-                  "description": "The most open pull requests there at which the watcher still starts a build."
+                  "description": "The most open pull requests there at which the watcher still starts a build; without it, this machine's maxOpenPullRequests holds."
                 },
                 "repos": {
                   "type": "object",
@@ -17888,16 +17897,25 @@
                           "description": "Where the watcher runs a worker's session."
                         },
                         "maxWorkers": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "maximum": 128,
-                          "description": "The most workers the watcher runs at once there."
+                          "anyOf": [
+                            {
+                              "const": "auto"
+                            },
+                            {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 128,
+                              "description": "Workers"
+                            }
+                          ],
+                          "default": "auto",
+                          "description": "The most workers the watcher runs at once there. auto: no limit of its own, this machine's decides."
                         },
                         "maxOpenPullRequests": {
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 1000,
-                          "description": "The most open pull requests there at which the watcher still starts a build."
+                          "description": "The most open pull requests there at which the watcher still starts a build; without it, this machine's maxOpenPullRequests holds."
                         },
                         "areas": {
                           "type": "object",
@@ -19216,16 +19234,25 @@
                   "description": "Where the watcher runs a worker's session."
                 },
                 "maxWorkers": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 128,
-                  "description": "The most workers the watcher runs at once there."
+                  "anyOf": [
+                    {
+                      "const": "auto"
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 128,
+                      "description": "Workers"
+                    }
+                  ],
+                  "default": "auto",
+                  "description": "The most workers the watcher runs at once there. auto: no limit of its own, this machine's decides."
                 },
                 "maxOpenPullRequests": {
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 1000,
-                  "description": "The most open pull requests there at which the watcher still starts a build."
+                  "description": "The most open pull requests there at which the watcher still starts a build; without it, this machine's maxOpenPullRequests holds."
                 },
                 "areas": {
                   "type": "object",
