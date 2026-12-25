@@ -57,6 +57,14 @@ it('events run changed: reports each affected run once across journal appends an
   ]);
 });
 
+it('events settings changed: reports a write of host.json, the one at the top of the folder', () => {
+  const { sent, finish } = watched();
+  events.emit('change', 'rename', 'host.json');
+  events.emit('change', 'change', 'runs/host.json');
+  finish();
+  expect(sent).toEqual([{ type: 'settings.changed' }, { type: 'run.changed', runId: 'host.json' }]);
+});
+
 it.each(['change', 'rename'])('events proposals changed: reports a %s of the proposals file', (kind) => {
   const { sent, finish } = watched();
   events.emit('change', kind, 'proposals.jsonl.tmp');

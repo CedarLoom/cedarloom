@@ -1,5 +1,5 @@
 import { PassThrough } from 'node:stream';
-import { type WatcherEvent, watchWatcher } from '@cedarloom/use-cases';
+import { changeRoots, rootOf, type WatcherEvent, watchConfigs, watchedRepos, watchWatcher } from '@cedarloom/use-cases';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { ERRORS } from './api.ts';
@@ -10,17 +10,23 @@ const RETRY_MS = 60_000;
 
 const STREAM = z.string().meta({
   description:
-    'Server-sent events: `run.changed` with `{"runId"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `store.changed` with `{}` when a poll stored its data, `answers.changed` with `{}` when this app read a kept answer anew.',
+    'Server-sent events: `run.changed` with `{"runId"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `store.changed` with `{}` when a poll stored its data, `settings.changed` with `{}` when a config file or host.json changed, `answers.changed` with `{}` when this app read a kept answer anew.',
 });
 
+// The top of each watched repository's clone, whose cedarloom.json sets its settings.
+const clonesOf = async (exec: Machine['exec']): Promise<string[]> => {
+  const list = await watchedRepos(exec);
+  return list.ok ? changeRoots(list.value.repos, rootOf).map(({ root }) => root) : [];
+};
+
 /**
- * GET /api/events: a server-sent event stream of the changes in the watcher's state folder and of the kept answers read
- * anew, open until the client leaves. A watch that fails is logged; that stream, and one opened while the folder is
+ * GET /api/events: a server-sent event stream of the changes in the watcher's state folder, of the config files and of the
+ * kept answers read anew, open until the client leaves. A watch that fails is logged; that stream, and one opened while the folder is
  * missing, ends after RETRY_MS, so the client's next one follows a watcher that starts later.
  */
 export const eventRoutes = (
   app: FastifyInstance,
-  { watcher, answered }: Pick<Machine, 'watcher' | 'answered'>,
+  { watcher, answered, exec, userConfig }: Pick<Machine, 'watcher' | 'answered' | 'exec' | 'userConfig'>,
   log: (error: unknown) => void,
 ): void => {
   const schema = { response: { 200: { content: { 'text/event-stream': { schema: STREAM } } }, ...ERRORS } };
@@ -38,11 +44,14 @@ export const eventRoutes = (
       endLater();
     });
     if (stop === null) endLater();
+    const changed = (): void => send({ type: 'settings.changed' });
+    const stopConfigs = watchConfigs({ userConfig, clones: () => clonesOf(exec) }, changed, log);
     answered.on('read', renewed);
     reply.raw.once('close', () => {
       answered.off('read', renewed);
       clearTimeout(retry);
       stop?.();
+      stopConfigs();
       stream.end();
     });
     // A comment first, so the headers go out and the client sees the stream open before the first change. On macOS the

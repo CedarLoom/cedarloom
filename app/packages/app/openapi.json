@@ -24977,7 +24977,7 @@
               "text/event-stream": {
                 "schema": {
                   "type": "string",
-                  "description": "Server-sent events: `run.changed` with `{\"runId\"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `store.changed` with `{}` when a poll stored its data, `answers.changed` with `{}` when this app read a kept answer anew."
+                  "description": "Server-sent events: `run.changed` with `{\"runId\"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `store.changed` with `{}` when a poll stored its data, `settings.changed` with `{}` when a config file or host.json changed, `answers.changed` with `{}` when this app read a kept answer anew."
                 }
               }
             }

@@ -3845,6 +3845,16 @@
       ]
     ],
     "ui.settings.ask.label": ["Confirm the change"],
+    "ui.settings.changed-under": [
+      [
+        "removed",
+        "select",
+        {
+          "true": ["The saved value was removed meanwhile."],
+          "other": ["The saved value changed meanwhile to ", ["value"], "."]
+        }
+      ]
+    ],
     "ui.settings.clone": ["Repository"],
     "ui.settings.clone-none": ["None, the user config only"],
     "ui.settings.close": ["Close"],
@@ -4038,6 +4048,16 @@
     "ui.settings.triggers-link": ["Edit triggers on the Triggers page"],
     "ui.settings.unavailable": ["The local and project configs belong to a watched repository: pick one with a clone."],
     "ui.settings.undo": [["key", "select", { "none": ["Undo"], "other": ["Undo: ", ["key"]] }]],
+    "ui.settings.undo-changed": [
+      [
+        "removed",
+        "select",
+        {
+          "true": ["No Undo: ", ["key"], " was removed since."],
+          "other": ["No Undo: ", ["key"], " changed since, to ", ["value"], "."]
+        }
+      ]
+    ],
     "ui.settings.undone": [["key"], " is as it was before."],
     "ui.settings.unfinished": ["Not saved yet: fill in each row, at least the fields marked with *."],
     "ui.show-all": ["Show all (", ["count"], ")"],

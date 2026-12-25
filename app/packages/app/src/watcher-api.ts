@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs';
 import { extractCliVersion, LogQuery, ProjectStates, PullQuery, RepoName, WatchedRepos } from '@cedarloom/core';
 import {
   inventory,
@@ -196,14 +197,26 @@ const projectRoute = (
   return projects;
 };
 
-// GET /api/config, the comparison of the user config, kept; answers its reset.
-const configRoute = (app: FastifyInstance, machine: Machine): Remembered<unknown>['reset'] => {
-  const { exec, stored, version } = machine;
+// GET /api/config, the comparison of the user config, kept until that config is written; answers its reset.
+const configRoute = (
+  app: FastifyInstance,
+  machine: Machine,
+  log: (error: unknown) => void,
+): Remembered<unknown>['reset'] => {
+  const { exec, stored, version, userConfig } = machine;
+  const written = (): number | undefined => statSync(userConfig, { throwIfNoEntry: false })?.mtimeMs;
+  let seen = written();
   const { kept } = replies(version);
   const compare = lastAnswer(() => configCompare(exec), machine, stored.of('config', BODIES.config));
-  app
-    .withTypeProvider<ZodTypeProvider>()
-    .get('/api/config', read(BODIES.config), async (_req, reply) => kept(reply, await compare()));
+  app.withTypeProvider<ZodTypeProvider>().get('/api/config', read(BODIES.config), async (_req, reply) => {
+    const now = written();
+    // A config that is gone leaves the kept one, as the page keeps what it showed.
+    if (now !== undefined && now !== seen) {
+      seen = now;
+      compare.reset(log);
+    }
+    return kept(reply, await compare());
+  });
   return compare.reset;
 };
 
@@ -280,7 +293,7 @@ export const watcherRoutes = (
   const { refuse, answer, kept } = replies(machine.version);
   const lists = watchLists(machine, repos);
   const clones = inClones(machine, lists);
-  const resetCompare = configRoute(app, machine);
+  const resetCompare = configRoute(app, machine, log);
   agentRoutes(app, machine, clones);
   triggerRoutes(app, machine, lists);
   extensionRoutes(app, machine);

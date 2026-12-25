@@ -9,6 +9,7 @@ export const idleMachine: Machine = {
   spawn: () => null,
   startIn: () => async () => null,
   watcher: '',
+  userConfig: '',
   config: async () => ({ ok: true, value: null }),
   now: () => 0,
   answered: new EventEmitter(),

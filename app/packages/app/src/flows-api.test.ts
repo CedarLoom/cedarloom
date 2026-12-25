@@ -96,6 +96,7 @@ const machineOf = (makeExec: (folder: string | null) => Exec): Machine => ({
   version: '0.49.0',
   startIn: () => async () => null,
   watcher: '/state/watcher',
+  userConfig: '/state/cedarloom.json',
   spawn: () => null,
   restart: async () => null,
 });

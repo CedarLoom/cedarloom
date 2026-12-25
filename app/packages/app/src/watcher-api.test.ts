@@ -13,6 +13,7 @@ const HOST = '127.0.0.1:0';
 const FIXED = {
   answered: idleMachine.answered,
   watcher: '/state/cedarloom/watcher',
+  userConfig: '/state/cedarloom.json',
   spawn: () => null,
   stored: idleMachine.stored,
 };
