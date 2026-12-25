@@ -23,7 +23,7 @@ export const viewLink = (page: Page, view: string) =>
 export const filterButton = (page: Page) => page.getByRole('group', { name: 'Filter' }).getByRole('button');
 export const filterOptions = (page: Page) =>
   page
-    .getByRole('listbox', { name: 'Repositories' })
+    .getByRole('listbox', { name: 'Projects' })
     .getByRole('option')
     .evaluateAll((options) =>
       options.map((option) => {
@@ -469,7 +469,7 @@ export const placesOf = (rows: Locator) =>
   );
 
 // Ended runs of two templates, one failed of the first.
-const templateRuns = [
+export const templateRuns = [
   {
     runId: 'r-1',
     repo: 'acme/app',
@@ -521,7 +521,6 @@ export const tasksView = async (page: Page, answers: Answers = {}) => {
     page,
     {
       'GET /api/tasks': () => [200, { tasks }],
-      'GET /api/runs': () => [200, { runs: templateRuns, findings: [] }],
       ...answers,
     },
     '/tasks',

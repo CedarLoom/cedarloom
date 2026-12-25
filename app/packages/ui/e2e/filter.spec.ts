@@ -25,11 +25,11 @@ test('the repository filter narrows each view, stays in the address from view to
   await viewWith(page, { ...machine, ...dashboards }, '/');
   const panel = page.getByRole('main');
   // The organization with its repositories, each with its items on the view.
-  await expect(filterButton(page)).toHaveText('All repositories');
+  await expect(filterButton(page)).toHaveText('All projects');
   await filterButton(page).click();
   await expect
     .poll(() => filterOptions(page))
-    .toEqual(['acme 5 items, all its repositories', 'acme/app 4 items', 'acme/site 1 item']);
+    .toEqual(['acme 5 items, all its projects', 'acme/app 4 items', 'acme/site 1 item']);
   await accessible(page);
   await page
     .getByRole('option')
@@ -59,7 +59,7 @@ test('the repository filter narrows each view, stays in the address from view to
   await filterButton(page).click();
   await expect
     .poll(() => filterOptions(page))
-    .toEqual(['acme 5 items, all its repositories', 'acme/app 4 items', 'acme/gone 0 items', 'acme/site 1 item']);
+    .toEqual(['acme 5 items, all its projects', 'acme/app 4 items', 'acme/gone 0 items', 'acme/site 1 item']);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('listbox')).toHaveCount(0);
   await expect(filterButton(page)).toBeFocused();
@@ -75,10 +75,10 @@ test('the filter panel opens on its search, picks by keyboard and gives the focu
 }) => {
   await viewWith(page, { ...machine, ...dashboards }, '/');
   await filterButton(page).click();
-  await expect(page.getByLabel('Search repositories')).toBeFocused();
+  await expect(page.getByLabel('Search projects')).toBeFocused();
   // The search narrows the list, the arrows move to an option and Enter picks it.
   await page.keyboard.type('site');
-  await expect.poll(() => filterOptions(page)).toEqual(['acme 5 items, all its repositories', 'acme/site 1 item']);
+  await expect.poll(() => filterOptions(page)).toEqual(['acme 5 items, all its projects', 'acme/site 1 item']);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
@@ -87,9 +87,9 @@ test('the filter panel opens on its search, picks by keyboard and gives the focu
   // Esc drops the pick; Apply keeps it.
   await page.keyboard.press('Escape');
   await expect(filterButton(page)).toBeFocused();
-  await expect(filterButton(page)).toHaveText('All repositories');
+  await expect(filterButton(page)).toHaveText('All projects');
   await page.keyboard.press('Enter');
-  await expect(page.getByLabel('Search repositories')).toBeFocused();
+  await expect(page.getByLabel('Search projects')).toBeFocused();
   await page.keyboard.type('site');
   await expect.poll(() => filterOptions(page)).toHaveLength(2);
   await page.keyboard.press('ArrowDown');
@@ -115,10 +115,10 @@ test('the filter on Home offers and keeps the repositories of the tasks its tile
   await expect
     .poll(() => filterOptions(page))
     .toEqual([
-      'acme 8 items, all its repositories',
+      'acme 8 items, all its projects',
       'acme/app 7 items',
       'acme/site 1 item',
-      'beta 1 item, all its repositories',
+      'beta 1 item, all its projects',
       'beta/api 1 item',
     ]);
   // Select only: one repository in place of the chosen set, then an organization picked whole.
@@ -184,10 +184,10 @@ test('the filter keeps the watched repositories when a view switches while its r
   await expect
     .poll(() => filterOptions(page))
     .toEqual([
-      'acme 5 items, all its repositories',
+      'acme 5 items, all its projects',
       'acme/app 3 items',
       'acme/site 2 items',
-      'beta 0 items, all its repositories',
+      'beta 0 items, all its projects',
       'beta/api 0 items',
     ]);
   await page.keyboard.press('Escape');
@@ -197,5 +197,5 @@ test('the filter keeps the watched repositories when a view switches while its r
   await filterButton(page).click();
   await expect
     .poll(() => filterOptions(page))
-    .toEqual(['acme, all its repositories', 'acme/app', 'acme/site', 'beta, all its repositories', 'beta/api']);
+    .toEqual(['acme, all its projects', 'acme/app', 'acme/site', 'beta, all its projects', 'beta/api']);
 });

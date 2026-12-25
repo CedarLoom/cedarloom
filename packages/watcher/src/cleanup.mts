@@ -54,13 +54,19 @@ export function heldPaths(output: string) {
 // The newest change below path, path included (mtime or ctime, as an extract keeps old mtimes), the newest one of a file alone, which
 // a removed dependency folder does not move, its disk use and whether a .git is inside. Of a file in a git object folder the mtime alone
 // counts: clones of a local folder share these files as hard links, and each clone made or removed moves their ctime. It never follows a link.
+// An entry another process removes meanwhile is skipped; its removal counts as a change of the folder that held it.
 export function walk(path: string): { newest: number; newestFile: number; bytes: number; git: boolean } {
   const st = lstatSync(path);
   const newest = !st.isDirectory() && path.includes('/.git/objects/') ? st.mtimeMs : Math.max(st.mtimeMs, st.ctimeMs);
   const out = { newest, newestFile: 0, bytes: st.blocks * 512, git: false };
   if (!st.isDirectory()) return { ...out, newestFile: newest };
   for (const name of readdirSync(path)) {
-    const inner = walk(join(path, name));
+    let inner;
+    try { inner = walk(join(path, name)); } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+      out.newest = Math.max(out.newest, lstatSync(path).mtimeMs);
+      continue;
+    }
     out.newest = Math.max(out.newest, inner.newest);
     out.newestFile = Math.max(out.newestFile, inner.newestFile);
     out.bytes += inner.bytes;

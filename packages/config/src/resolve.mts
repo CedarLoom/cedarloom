@@ -21,7 +21,7 @@ import { isObject, type Layer, type Layers, Refused, setsField, valueAt } from '
 
 export type Resolved = {
   files: Partial<Record<Layer, string>>;
-  // The layer that set each feature (features.<key>) and setting, see SOURCE_KEYS, and each limit (limits.<key>) and needsHuman where
+  // The layer that set each feature (features.<key>) and setting, see SOURCE_KEYS, and each limit (limits.<key>) where
   // repo names one.
   sources: Record<string, Layer>;
   ignored: string[];
@@ -43,7 +43,7 @@ const SOURCE_KEYS = [
 ];
 
 // { files, ignored, errors, skipped, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, generated, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
-// containerEngine, worktreesBesideClone, sessionHours, app, resumeOnReply, priority, needsHuman, answers, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
+// containerEngine, worktreesBesideClone, sessionHours, app, resumeOnReply, priority, autonomy, answers, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other agents' candidates before it. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
 // layer (local or project) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
@@ -56,8 +56,8 @@ const SOURCE_KEYS = [
 // resumeOnReply and stacks are on only while no layer turns them off, and a project limit only lowers. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the user config's; so does dispatchWorkflows, which only the user and
 // local config set. Each feature, mode, daysKept and each field of scoring and bench come from the last
-// layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. needsHuman: never where the user config sets it, else the level of the repository repo names, its watch entry's
-// made stricter by the project config's (order.mts needsHumanOf), else null. ignored: the project config's keys this version does not know, each by its path (projectErrors). errors and skipped: see Resolved.
+// layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. autonomy.level: the user config's, its watch entry's over it where
+// repo names one, made stricter by the project config's (settings-actions.mts resolveActions). ignored: the project config's keys this version does not know, each by its path (projectErrors). errors and skipped: see Resolved.
 export function resolveConfig(lookup: Lookup = {}): Resolved {
   return resolveFull(lookup).result;
 }

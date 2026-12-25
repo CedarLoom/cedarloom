@@ -222,7 +222,7 @@
           "user_only": ["nur die Benutzerkonfiguration setzt es"],
           "overridden": ["Ihre ", ["layer"], "-Konfiguration setzt es und überschreibt jene"],
           "no_repo": [
-            "Die Organisations-, die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository, und keines mit Klon ist gewählt"
+            "Die Organisations-, die lokale und die Projektkonfiguration gehören zu einem beobachteten Projekt, und keines mit Klon ist gewählt"
           ],
           "schema": ["cedarlooms Konfigurationsschema erlaubt es dort nicht"],
           "other": [["reason"]]

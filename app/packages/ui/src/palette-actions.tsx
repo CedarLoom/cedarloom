@@ -29,7 +29,7 @@ export const REREAD_MS = 60_000;
 // The setting whose values the palette sets: the level of autonomy.
 const LEVEL = 'autonomy.level';
 
-const groupOf = (group: 'actions' | 'repos' | 'features' | 'settings'): string => text('ui.palette.group', { group });
+const groupOf = (group: 'actions' | 'modes' | 'features' | 'settings'): string => text('ui.palette.group', { group });
 
 // Stop asks first: it ends the running workers too.
 const startStopAction = (client: Api, runs: WatcherRuns | null, queries: QueryClient): PaletteCommand[] => {
@@ -92,7 +92,7 @@ const watcherActions = (client: Api, doctor: () => void): PaletteCommand[] => [
 const repoAction = (client: Api, watched: WatchedRepos, repo: string, mode: WorkMode): PaletteCommand => ({
   id: `action:mode:${mode}:${repo}`,
   label: text('ui.work-mode.set', { mode, repo }),
-  group: groupOf('repos'),
+  group: groupOf('modes'),
   kind: 'action',
   icon: <FolderGit2 size={16} aria-hidden />,
   send: {

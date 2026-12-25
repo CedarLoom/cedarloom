@@ -22,7 +22,7 @@
       "settings.tsx"
     ],
     "filter.spec.ts": "all",
-    "flows.spec.ts": ["flows.tsx"],
+    "flows.spec.ts": ["flows.tsx", "template-runs.tsx"],
     "health.spec.ts": ["health-tabs.tsx", "held-detail.tsx"],
     "guards.spec.ts": ["settings.tsx"],
     "history.spec.ts": ["history.tsx"],
@@ -37,6 +37,7 @@
     "settings.spec.ts": ["board-tabs.tsx", "organization.tsx", "project.tsx", "projects.tsx", "settings.tsx"],
     "shell.spec.ts": "all",
     "showcase.spec.ts": "all",
+    "tasks-measured.spec.ts": "all",
     "tasks.spec.ts": ["board-tabs.tsx", "home.tsx", "scored-task-detail.tsx", "tasks.tsx"],
     "triggers.spec.ts": ["triggers.tsx"],
     "update.spec.ts": "all"
@@ -48,6 +49,7 @@
     "/board": "board-tabs.tsx",
     "/cost": "cost-tabs.tsx",
     "/flows": "flows.tsx",
+    "/flows/runs": "template-runs.tsx",
     "/health": "health-tabs.tsx",
     "/health/held": "held-detail.tsx",
     "/history": "history.tsx",

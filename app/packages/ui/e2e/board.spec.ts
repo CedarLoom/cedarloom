@@ -60,7 +60,7 @@ test('hover, focus and filter clicks keep the factory map and board matrix contr
   await viewWith(page, { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: homeTasks }] }, '/');
   const factory = page.locator('section[aria-labelledby="factory-heading"]');
   const card = factory.locator('.factory-card');
-  await expect(card).toContainText('All repositories.');
+  await expect(card).toContainText('All projects.');
   const factoryBefore = await boxOf(factory);
   const workingBtn = factory.getByRole('button', { name: 'Working', exact: true });
   const stuckBtn = factory.getByRole('button', { name: 'Stuck', exact: true });
@@ -84,7 +84,7 @@ test('hover, focus and filter clicks keep the factory map and board matrix contr
   await factory.locator('.factory-chip', { hasText: 'app' }).click();
   expect((await boxOf(siteChip)).x).toBe(siteChipBefore.x);
   await page.goto(new URL('/board', target.url).href);
-  await expect(page.getByRole('table', { name: 'Tasks by repository and state' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Tasks by project and state' })).toBeVisible();
   const boardStuck = page.getByRole('button', { name: 'Stuck', exact: true });
   const boardStuckBefore = await boxOf(boardStuck);
   await page.getByRole('button', { name: /Needs you/ }).click();
@@ -102,9 +102,9 @@ test('the work board shows the repository by state matrix, squares, side panel, 
   };
   await viewWith(page, { ...machine, ...dashboards, 'GET /api/queue': () => [200, held] }, '/board');
   const panel = page.getByRole('main');
-  const table = panel.getByRole('table', { name: 'Tasks by repository and state' });
+  const table = panel.getByRole('table', { name: 'Tasks by project and state' });
   await expect(table.getByRole('columnheader')).toHaveText([
-    'Repository',
+    'Project',
     'Ready',
     'Working',
     'Review',
@@ -142,7 +142,7 @@ test('the work board shows its matrix before the owner steps arrive', async ({ p
     '/board',
   );
   const panel = page.getByRole('main');
-  const table = panel.getByRole('table', { name: 'Tasks by repository and state' });
+  const table = panel.getByRole('table', { name: 'Tasks by project and state' });
   await expect(table.getByRole('columnheader')).toHaveCount(6);
   await expect(panel.getByRole('link', { name: /owner step/ })).toHaveCount(0);
   todo.resolve();
@@ -237,7 +237,7 @@ test('the work board keeps its matrix when the owner steps fail to load', async 
     '/board',
   );
   const panel = page.getByRole('main');
-  const table = panel.getByRole('table', { name: 'Tasks by repository and state' });
+  const table = panel.getByRole('table', { name: 'Tasks by project and state' });
   await expect(table.getByRole('columnheader')).toHaveCount(6);
   todo.resolve();
   await expect(panel.getByRole('alert')).toHaveCount(1);
@@ -277,7 +277,7 @@ test("the work board shows each running job's tokens against its cap, and a job 
     [502, refused],
     [200, { output: 'acme/app#20: usage cap of tokens 4000000\n' }],
   ]);
-  const table = panel.getByRole('table', { name: 'Tasks by repository and state' });
+  const table = panel.getByRole('table', { name: 'Tasks by project and state' });
   await table.getByRole('button', { name: /acme\/app, Working: 2/ }).click();
   const detail = panel.getByRole('complementary');
   const meter = detail.getByRole('meter', { name: 'Tokens of acme/app #12 #13 against its cap' });
@@ -460,7 +460,7 @@ test('the Queue view renders a sortable, filterable table with state pills', asy
   const panel = page.getByRole('main');
   const table = panel.getByRole('table').first();
   await expect(table.getByRole('columnheader')).toHaveText([
-    'Repository',
+    'Project',
     'Issue',
     'Priority',
     'Risk',
@@ -472,10 +472,10 @@ test('the Queue view renders a sortable, filterable table with state pills', asy
   await table.getByRole('button', { name: 'Priority' }).click();
   await expect(table.locator('tbody tr').first()).toContainText('#14');
   await expect(table.locator('tbody tr').first()).toContainText('Blocked');
-  await panel.getByLabel('Repository').selectOption('acme/site');
+  await panel.getByLabel('Project').selectOption('acme/site');
   await expect(table.locator('tbody tr')).toHaveCount(1);
   await expect(table.locator('tbody tr').first()).toContainText('Started');
-  await panel.getByLabel('Repository').selectOption('');
+  await panel.getByLabel('Project').selectOption('');
   await panel.getByLabel('State').selectOption('waiting');
   await expect(table.locator('tbody tr')).toHaveCount(1);
   await expect(table.locator('tbody tr').first()).toContainText('#15');
