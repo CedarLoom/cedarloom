@@ -69,9 +69,7 @@ const FeaturesTab = ({ client, overrides, field }: ConfigTabProps & { field: str
   const read = dataOf(settings.answered);
   return (
     <WithOverrides overrides={overrides} asked={[features, settings]}>
-      {states !== null && read !== null && (
-        <Features key={field} client={client} states={states} read={read} field={field} />
-      )}
+      {states !== null && <Features key={field} client={client} states={states} read={read} field={field} />}
     </WithOverrides>
   );
 };
