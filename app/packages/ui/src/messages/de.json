@@ -320,7 +320,6 @@
     "ui.attention.restore-picked": ["Auswahl wiederherstellen (", ["count"], ")"],
     "ui.attention.show-resolved": ["Erledigte zeigen (", ["count"], ")"],
     "ui.autonomy.action": ["Aktion"],
-    "ui.autonomy.actions": ["Was jede Aktion tut"],
     "ui.autonomy.answer": [["answer", "select", { "ask": ["Fragen"], "notify": ["Melden"], "other": ["Tun"] }]],
     "ui.autonomy.answers.about": [
       "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. ● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt. Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen. CedarLoom merged nur, wo merge eingeschaltet ist."
@@ -423,7 +422,6 @@
       ]
     ],
     "ui.autonomy.level.hint": ["Wählen Sie eine Stufe, um ihre Antworten unten zu sehen, bevor Sie sie speichern."],
-    "ui.autonomy.level.label": ["Was CedarLoom ohne Sie entscheidet"],
     "ui.autonomy.level.said": [
       [
         "said",
@@ -1566,6 +1564,7 @@
       ]
     ],
     "ui.copy": [["copied", "select", { "true": ["Kopiert"], "other": ["Kopieren"] }]],
+    "ui.copy-key": [["copied", "select", { "true": [["key"], " kopiert"], "other": [["key"], " kopieren"] }]],
     "ui.cost-groups.basis": [
       [
         "basis",
@@ -4481,7 +4480,7 @@
       ]
     ],
     "ui.settings.search": ["Einstellungen suchen"],
-    "ui.settings.search-placeholder": ["Nach Schlüssel oder Beschreibung filtern"],
+    "ui.settings.search-placeholder": ["Nach Name, Schlüssel oder Beschreibung filtern"],
     "ui.settings.section-count": [
       ["set", "plural", { "0": [["total"], " Einstellungen"], "other": [["set"], " von ", ["total"], " gesetzt"] }]
     ],

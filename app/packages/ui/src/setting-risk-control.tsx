@@ -24,7 +24,11 @@ export const RiskControl = ({ field, draft, disabled, onChange }: RowsProps<Risk
   const pick = (risk: ChoiceRisk, flow: string) => onChange({ ...draft, flows: { ...picked, [risk]: flow } });
   return (
     <Stack gap={6}>
-      <FieldHeading keyName={field.path.join('.')} description={field.node.description} />
+      <FieldHeading
+        keyName={field.path.join('.')}
+        description={field.node.description}
+        headed={field.headedBy !== undefined}
+      />
       <div className="setting-cells">
         {levels.map((risk) => (
           <NativeSelect

@@ -57,7 +57,7 @@ export const TableControl = ({ field, draft, disabled, onChange }: RowsProps<Tab
   };
   return (
     <Stack gap="xs">
-      <FieldHeading keyName={key} description={field.node.description} />
+      <FieldHeading keyName={key} description={field.node.description} headed={field.headedBy !== undefined} />
       {isFirstMatch(field.node) && <Text size="sm">{text('ui.settings.first-match')}</Text>}
       <Button
         size="xs"

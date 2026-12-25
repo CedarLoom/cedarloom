@@ -306,7 +306,6 @@
     "ui.attention.restore-picked": ["Restore selected (", ["count"], ")"],
     "ui.attention.show-resolved": ["Show resolved (", ["count"], ")"],
     "ui.autonomy.action": ["Action"],
-    "ui.autonomy.actions": ["What each action does"],
     "ui.autonomy.answer": [["answer", "select", { "ask": ["Ask"], "notify": ["Tell"], "other": ["Do"] }]],
     "ui.autonomy.answers.about": [
       "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. ● marks your own answer, which holds at every level. A dashed cell is never read: that action always counts as the risk under its name. CedarLoom merges only where merge is on."
@@ -404,7 +403,6 @@
       ]
     ],
     "ui.autonomy.level.hint": ["Pick a level to see its answers below before you save it."],
-    "ui.autonomy.level.label": ["What CedarLoom decides without you"],
     "ui.autonomy.level.said": [
       [
         "said",
@@ -1483,6 +1481,7 @@
       ]
     ],
     "ui.copy": [["copied", "select", { "true": ["Copied"], "other": ["Copy"] }]],
+    "ui.copy-key": [["copied", "select", { "true": ["Copied ", ["key"]], "other": ["Copy ", ["key"]] }]],
     "ui.cost-groups.basis": [
       ["basis", "select", { "share": ["Estimate, shared by tokens"], "price": ["List price"], "other": ["No price"] }]
     ],
@@ -4235,7 +4234,7 @@
       ]
     ],
     "ui.settings.search": ["Search settings"],
-    "ui.settings.search-placeholder": ["Filter by key or description"],
+    "ui.settings.search-placeholder": ["Filter by name, key or description"],
     "ui.settings.section-count": [
       ["set", "plural", { "0": [["total"], " settings"], "other": [["set"], " of ", ["total"], " set"] }]
     ],
