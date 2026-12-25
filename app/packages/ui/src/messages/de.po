@@ -4788,6 +4788,10 @@ msgid "ui.guards.row"
 msgstr "{key} entscheidet, was der Guard hier tut. Dieser Befehl setzt es auf {answer}:"
 
 #. js-lingui-explicit-id
+msgid "ui.guards.rule-switch"
+msgstr "{key} schaltet diese Regel an oder aus. Eine Organisation, ein Projekt oder eine Sperre kann sie eingeschaltet halten. Dieser Befehl setzt es auf {answer}:"
+
+#. js-lingui-explicit-id
 msgid "ui.guards.test"
 msgstr "Einen Befehl oder Pfad testen"
 

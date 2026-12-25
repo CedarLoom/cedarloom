@@ -2274,6 +2274,12 @@
     "ui.guards.pick": ["Pick a rule in the list to see it here."],
     "ui.guards.providers": ["Provider"],
     "ui.guards.row": [["key"], " decides what the guard does here. This command sets it to ", ["answer"], ":"],
+    "ui.guards.rule-switch": [
+      ["key"],
+      " switches this rule on or off. An organization, a project or a lock can keep it on. This command sets it to ",
+      ["answer"],
+      ":"
+    ],
     "ui.guards.rules": ["Rules"],
     "ui.guards.shown": [
       ["all", "plural", { "one": [["shown"], " of ", "#", " rule"], "other": [["shown"], " of ", "#", " rules"] }]

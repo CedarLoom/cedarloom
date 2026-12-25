@@ -136,7 +136,7 @@ async function main([verb, ...rest]: string[]): Promise<void> {
   if (verb === 'list' && !positionals.length && values.path === undefined) {
     const named = locked || values.repo === undefined ? undefined : resolveConfig({ project: null, repo: values.repo, env: process.env });
     if (named) on = named.features.guard;
-    const rules = await ruleRows(decidedIn(loaded), named && !rulesLocked ? named.guard.rules : rulesIn(loaded, rulesLocked));
+    const rules = await ruleRows(decidedIn(loaded), named && !rulesLocked && !warnings.length ? named.guard.rules : rulesIn(loaded, rulesLocked));
     if (values.json) return say(printableJson({ on, locked, lock, repo: values.repo ?? null, warnings, rules }, 2));
     say(`the guard is ${on ? 'on' : 'off'}; ${lock.map(({ agent, state, problems }) => `${HOSTS[agent].name}: ${LOCK_STATES[state]}${problems.length ? ` (${problems.join('; ')})` : ''}`).join(', ')}`);
     for (const r of rules) say(`${r.id.padEnd(26)}${`${r.state === 'off' ? `off (${r.layer} config)` : r.action}${r.state === 'off' ? '' : r.row ? ` (actions.${r.row})` : r.state === 'locked' ? ' (locked)' : ''}`.padEnd(30)}${r.match[0].check}${r.logs ? `. Logged: ${r.logs}` : ''}${(['refused', 'passes'] as const).map((k) => r.examples[k].map((e) => `\n    ${k}: ${exampleText(e)}`).join('')).join('')}${r.examples.when ? `\n    when: ${r.examples.when}` : ''}`);

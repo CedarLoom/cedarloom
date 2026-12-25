@@ -54,12 +54,14 @@ const Settings = ({ rule: { id, row, action, state } }: { rule: Rule }): ReactNo
   if (state === 'locked') return <Text size="sm">{text('ui.guards.fixed')}</Text>;
   const off = state === 'off';
   const settings = [
-    ...(row === null || off ? [] : [{ key: `actions.${row}`, answer: action === 'allow' ? 'ask' : 'allow' }]),
-    { key: `guard.rules.${id}.enabled`, answer: String(off) },
+    ...(row === null || off
+      ? []
+      : [{ message: 'ui.guards.row' as const, key: `actions.${row}`, answer: action === 'allow' ? 'ask' : 'allow' }]),
+    { message: 'ui.guards.rule-switch' as const, key: `guard.rules.${id}.enabled`, answer: String(off) },
   ];
-  return settings.map(({ key, answer }) => (
+  return settings.map(({ message, key, answer }) => (
     <Fragment key={key}>
-      <Text size="sm">{text('ui.guards.row', { key, answer })}</Text>
+      <Text size="sm">{text(message, { key, answer })}</Text>
       <CopyLine line={`cedarloom config set ${key} ${answer}`} />
     </Fragment>
   ));
