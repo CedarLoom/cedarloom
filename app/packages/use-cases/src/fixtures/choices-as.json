@@ -1,0 +1,31 @@
+{
+  "as": "none",
+  "repo": null,
+  "since": "2026-11-14T15:10:00.000Z",
+  "changed": [
+    {
+      "at": "2026-12-14T14:52:07.311Z",
+      "task": "acme/app#45",
+      "pull": 46,
+      "url": "https://github.com/acme/app/pull/46",
+      "reason": "every check passed",
+      "action": "merge",
+      "risk": "medium",
+      "answer": "notify",
+      "would": "ask"
+    },
+    {
+      "at": "2026-12-13T09:03:55.402Z",
+      "task": "acme/site#7",
+      "pull": null,
+      "url": null,
+      "reason": "every done check passes on the default branch",
+      "action": "closes",
+      "risk": "critical",
+      "answer": "allow",
+      "would": "ask"
+    }
+  ],
+  "same": 5,
+  "notReplayable": 41
+}

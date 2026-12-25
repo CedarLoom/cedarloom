@@ -283,6 +283,8 @@ const answer =
     ? answers['scores --json']
     : undefined) ??
   (args[0] === 'logs' && args[1] === '--json' ? logs : undefined) ??
+  // choices --as <level> --json --since <window>, then any --repo: the recorded replay, whatever the level and repository.
+  (args[0] === 'choices' && args[1] === '--as' ? () => JSON.stringify({ ...JSON.parse(recorded('choices-as.json')), as: args[2] }) : undefined) ??
   (args[0] === 'bench' && args[1] === 'add' ? benchAdd : undefined) ??
   (args[0] === 'bench' && args[1] === 'run' && args.includes('--dry-run') && args.at(-1) === '--json' ? benchRun : undefined) ??
   ({ today: benchToday, suggest: benchSuggest, use: benchUse }[args[0] === 'bench' && args.at(-1) === '--json' ? args[1] : '']) ??

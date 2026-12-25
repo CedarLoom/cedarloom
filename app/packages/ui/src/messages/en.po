@@ -2052,6 +2052,30 @@ msgid "ui.autonomy.narrowed"
 msgstr "Stricter in every project, as one of them or an organization sets it so."
 
 #. js-lingui-explicit-id
+msgid "ui.autonomy.replay"
+msgstr "What would have happened?"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.replay.hint"
+msgstr "Pick another level to see which decisions of the last 30 days would go differently with it today. Nothing is changed."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.replay.result"
+msgstr "{found, select, none {No decision is recorded for the last 30 days, so there is nothing to compare yet.} unknown {No decision of the last 30 days can be compared yet.} same {With {level}, all {replayed} decisions of the last 30 days that can be compared would go the same way today.} other {With {level}, {changed} of the {replayed} decisions of the last 30 days that can be compared would go differently today: {ask} with Ask, {notify} with Tell, {allow} with Do.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.replay.unknown"
+msgstr "{count, plural, one {# decision cannot be compared: an older version recorded too little, which} other {# decisions cannot be compared: an older version recorded too little, which}} drops out after 30 days, a list of yours or a cedarloom.json that CedarLoom has not kept could have decided, or the record names no repository."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.replay.changed"
+msgstr "{action} at {risk}: {would} instead of {answer}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.replay.about"
+msgstr "Compared with your settings as they are today, so a setting you changed since then counts too. {place, select, all {A project or an organization with a level of its own keeps it. } other {}}Each decision is compared alone; what would have followed is unknown. What the guard decides in a session is not recorded, except the ready label."
+
+#. js-lingui-explicit-id
 msgid "ui.settings.ask.label"
 msgstr "Confirm the change"
 

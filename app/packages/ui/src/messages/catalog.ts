@@ -86,6 +86,12 @@ export const MESSAGE_IDS = [
   'ui.autonomy.moved',
   'ui.autonomy.narrowed',
   'ui.autonomy.read-at',
+  'ui.autonomy.replay',
+  'ui.autonomy.replay.about',
+  'ui.autonomy.replay.changed',
+  'ui.autonomy.replay.hint',
+  'ui.autonomy.replay.result',
+  'ui.autonomy.replay.unknown',
   'ui.autonomy.scope',
   'ui.autonomy.stale',
   'ui.autonomy.yours',
@@ -1359,6 +1365,12 @@ export interface MessagePlaceholders {
   'ui.autonomy.moved': never;
   'ui.autonomy.narrowed': never;
   'ui.autonomy.read-at': 'risk';
+  'ui.autonomy.replay': never;
+  'ui.autonomy.replay.about': 'place';
+  'ui.autonomy.replay.changed': 'action' | 'answer' | 'risk' | 'would';
+  'ui.autonomy.replay.hint': never;
+  'ui.autonomy.replay.result': 'allow' | 'ask' | 'changed' | 'found' | 'level' | 'notify' | 'replayed';
+  'ui.autonomy.replay.unknown': 'count';
   'ui.autonomy.scope': 'allow' | 'block' | 'never' | 'only';
   'ui.autonomy.stale': never;
   'ui.autonomy.yours': never;

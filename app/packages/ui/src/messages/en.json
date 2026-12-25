@@ -432,6 +432,59 @@
     "ui.autonomy.moved": ["No Undo: this changed elsewhere since."],
     "ui.autonomy.narrowed": ["Stricter in every project, as one of them or an organization sets it so."],
     "ui.autonomy.read-at": ["Always counts as ", ["risk"]],
+    "ui.autonomy.replay": ["What would have happened?"],
+    "ui.autonomy.replay.about": [
+      "Compared with your settings as they are today, so a setting you changed since then counts too. ",
+      ["place", "select", { "all": ["A project or an organization with a level of its own keeps it. "], "other": [] }],
+      "Each decision is compared alone; what would have followed is unknown. What the guard decides in a session is not recorded, except the ready label."
+    ],
+    "ui.autonomy.replay.changed": [["action"], " at ", ["risk"], ": ", ["would"], " instead of ", ["answer"]],
+    "ui.autonomy.replay.hint": [
+      "Pick another level to see which decisions of the last 30 days would go differently with it today. Nothing is changed."
+    ],
+    "ui.autonomy.replay.result": [
+      [
+        "found",
+        "select",
+        {
+          "none": ["No decision is recorded for the last 30 days, so there is nothing to compare yet."],
+          "unknown": ["No decision of the last 30 days can be compared yet."],
+          "same": [
+            "With ",
+            ["level"],
+            ", all ",
+            ["replayed"],
+            " decisions of the last 30 days that can be compared would go the same way today."
+          ],
+          "other": [
+            "With ",
+            ["level"],
+            ", ",
+            ["changed"],
+            " of the ",
+            ["replayed"],
+            " decisions of the last 30 days that can be compared would go differently today: ",
+            ["ask"],
+            " with Ask, ",
+            ["notify"],
+            " with Tell, ",
+            ["allow"],
+            " with Do."
+          ]
+        }
+      ]
+    ],
+    "ui.autonomy.replay.unknown": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " decision cannot be compared: an older version recorded too little, which"],
+          "other": ["#", " decisions cannot be compared: an older version recorded too little, which"]
+        }
+      ],
+      " drops out after 30 days, a list of yours or a cedarloom.json that CedarLoom has not kept could have decided, or the record names no repository."
+    ],
     "ui.autonomy.scope": [
       ["only", "select", { "all": [], "other": ["Only ", ["allow"], ". "] }],
       ["never", "select", { "none": [], "other": ["Always asks about ", ["block"], "."] }]

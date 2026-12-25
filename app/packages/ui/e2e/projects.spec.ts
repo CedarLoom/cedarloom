@@ -259,6 +259,34 @@ test('project: the settings offer every setting the project may hold, each with 
   ]);
 });
 
+test('project: a level typed for it alone is replayed for its own decisions before it is saved', async ({ page }) => {
+  const { answers, sent } = pageAnswers();
+  const asked: string[] = [];
+  await viewWith(
+    page,
+    {
+      ...answers,
+      'GET /api/choices/as': (request) => {
+        asked.push(new URL(request.url()).search);
+        return [
+          200,
+          { as: 'low', repo: 'acme/app', since: '2026-11-14T15:10:00.000Z', changed: [], same: 5, notReplayable: 0 },
+        ];
+      },
+    },
+    '/projects/acme/app?tab=settings',
+  );
+  const level = page.getByRole('main').getByRole('group', { name: 'autonomy.level', exact: true });
+  await level.getByRole('button', { name: 'Change autonomy.level' }).click();
+  await level.getByRole('combobox').fill('low');
+  await level.getByRole('combobox').press('Enter');
+  await expect(level.getByRole('region', { name: 'What would have happened?' })).toContainText(
+    'With Low, all 5 decisions',
+  );
+  expect(asked).toEqual(['?as=low&repo=acme%2Fapp']);
+  expect(sent).toEqual([]);
+});
+
 test('organization: the settings hold for all its projects', async ({ page }) => {
   const { answers, sent } = pageAnswers();
   await viewWith(page, answers, '/projects/acme');
