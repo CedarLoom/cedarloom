@@ -336,10 +336,13 @@ export const fits = async (page: Page): Promise<void> => {
   // What scrolls, and with the page what reaches past its edge, by its text.
   const wide = await page.getByRole('main').evaluate((main) => {
     const { scrollWidth, clientWidth } = document.documentElement;
+    // Inline text never scrolls, but Firefox gives it a scroll width beside a client width of 0.
+    const scrolls = (box: Element): boolean => {
+      const { display, overflowX } = getComputedStyle(box);
+      return display !== 'inline' && ['auto', 'scroll'].includes(overflowX) && box.scrollWidth > box.clientWidth;
+    };
     const boxes = [main, ...main.querySelectorAll('*')].filter(
-      (box) =>
-        (box.scrollWidth > box.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(box).overflowX)) ||
-        (scrollWidth > clientWidth && box.getBoundingClientRect().right > clientWidth),
+      (box) => scrolls(box) || (scrollWidth > clientWidth && box.getBoundingClientRect().right > clientWidth),
     );
     const found = boxes.map((box) => `${box.tagName} ${box.textContent.slice(0, 80)}`);
     return scrollWidth > clientWidth ? ['the page', ...found] : found;
