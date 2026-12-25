@@ -93,7 +93,8 @@
 @media (min-width: 75em) {
   .guards {
     grid-template: "list test" auto "list rule" minmax(0, 1fr) / minmax(0, 1fr) 21rem;
-    height: max(42rem, calc(100dvh - 11rem));
+    /* No higher than what a window of 800 pixels leaves, so the focus of the question scrolls the open rule alone. */
+    height: max(36rem, calc(100dvh - 11rem));
   }
 
   .guards-list {

@@ -58,16 +58,12 @@ const withRule = async (page: Page, rule: string, refused?: Reply): Promise<Sent
   return sent;
 };
 
-// The list, the test box, the open rule and its details: where each lies.
-const places = async (page: Page) => {
-  const open = page.getByRole('region', { name: 'Open rule' });
-  return [
-    await boxOf(page.getByRole('region', { name: 'Rules' })),
-    await boxOf(page.getByRole('region', { name: 'Test a command or a path' })),
-    await boxOf(open),
-    await boxOf(open.locator('.guards-details')),
-  ];
-};
+// Where the list, the test box and the open rule lie in the window.
+const places = async (page: Page) => [
+  await boxOf(page.getByRole('region', { name: 'Rules' })),
+  await boxOf(page.getByRole('region', { name: 'Test a command or a path' })),
+  await boxOf(page.getByRole('region', { name: 'Open rule' })),
+];
 
 test('Guards: a filter leaves the list and the test box in place, and a link with filters opens the same view', async ({
   page,

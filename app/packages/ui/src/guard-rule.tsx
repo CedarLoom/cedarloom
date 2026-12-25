@@ -50,9 +50,9 @@ const Examples = ({ title, examples }: { title: string; examples: readonly Examp
     </Part>
   );
 
-// The row of actions that decides the rule while it is on, with the line that sets it to the other answer.
+// The row of autonomy.actions that decides the rule while it is on, with the line that sets it to the other answer.
 const Row = ({ row, action }: { row: string; action: Rule['action'] }): ReactNode => {
-  const key = `actions.${row}`;
+  const key = `autonomy.actions.${row}`;
   const answer = action === 'allow' ? 'ask' : 'allow';
   return (
     <Part title={text('ui.guards.part', { part: 'setting' })}>
