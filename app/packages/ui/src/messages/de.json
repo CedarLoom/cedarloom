@@ -2384,6 +2384,9 @@
         }
       ]
     ],
+    "ui.guards.left-out": [
+      "Der Guard konnte Ihre Konfiguration nicht ganz lesen. Bis das behoben ist, fragt jede Aktion."
+    ],
     "ui.guards.lock": [
       ["agent"],
       ": ",

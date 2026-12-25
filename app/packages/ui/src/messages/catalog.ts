@@ -589,6 +589,7 @@ export const MESSAGE_IDS = [
   'ui.guards.fixed',
   'ui.guards.general',
   'ui.guards.layer',
+  'ui.guards.left-out',
   'ui.guards.lock',
   'ui.guards.lock-how',
   'ui.guards.logs',
@@ -1799,6 +1800,7 @@ export interface MessagePlaceholders {
   'ui.guards.fixed': 'state';
   'ui.guards.general': never;
   'ui.guards.layer': 'layer';
+  'ui.guards.left-out': never;
   'ui.guards.lock': 'agent' | 'state';
   'ui.guards.lock-how': never;
   'ui.guards.logs': 'logs';

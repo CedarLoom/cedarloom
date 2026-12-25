@@ -11785,6 +11785,7 @@ export interface components {
         problems: string[];
       }[];
       repo: string | null;
+      warnings: string[];
       rules: {
         id: string;
         provider: string;
@@ -16943,6 +16944,7 @@ export interface components {
         problems: string[];
       }[];
       repo: string | null;
+      warnings: string[];
       rules: {
         id: string;
         provider: string;

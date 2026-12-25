@@ -2241,6 +2241,7 @@
         }
       ]
     ],
+    "ui.guards.left-out": ["The guard could not read all of your config, so every action asks until it is fixed."],
     "ui.guards.lock": [
       ["agent"],
       ": ",
