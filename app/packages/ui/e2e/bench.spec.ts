@@ -99,6 +99,8 @@ test('the bench view lists every run, and one opens its page: what to use, how c
   await chart.press('Home');
   await expect(page.getByRole('tooltip')).toContainText('claude sonnet (medium): Recommended');
   await expect(page.getByRole('tooltip')).toContainText('$1.25');
+  // From the top: scrolled to the chart, a button of the table lies half under the bar that stays on top.
+  await panel.getByRole('heading', { level: 1 }).scrollIntoViewIfNeeded();
   await accessibleInBoth(page);
   await panel.getByLabel('Horizontal axis').selectOption({ label: 'Time per try' });
   await expect(page).toHaveURL(/x=time/);
