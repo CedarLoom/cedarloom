@@ -68,13 +68,14 @@ export function repoKeyErrors(repos: unknown, path: string, value: (entry: unkno
   return found;
 }
 
-const AREA = /^[A-Za-z0-9][A-Za-z0-9_-]{0,49}$/;
+// The name of an area; shared, in any case, holds the paths outside every area.
+const AREA = /^(?![Ss][Hh][Aa][Rr][Ee][Dd]$)[A-Za-z0-9][A-Za-z0-9_-]{0,49}$/;
 // The errors of a repository entry's areas at path: each area a name and its path globs, as a list or as { paths } with the area's own limits.
 function areaErrors(areas: unknown, path: string): string[] {
   if (!isObject(areas)) return [`${path}: must be an object of areas, each a list of path globs`];
   return entries(areas).flatMap(([name, area]) => {
     const at = `${path}[${JSON.stringify(shown(name))}]`;
-    if (!AREA.test(name) || name.toLowerCase() === SHARED) return [`${at}: must be a name of 1 to 50 letters, digits, - and _ that starts with a letter or digit, other than ${SHARED}, which holds the paths outside every area`];
+    if (!AREA.test(name)) return [`${at}: must be a name of 1 to 50 letters, digits, - and _ that starts with a letter or digit, other than ${SHARED}, which holds the paths outside every area`];
     const bad = Array.isArray(area) ? [] : unknownKeys(area, at, ['paths', 'maxWorkers', 'maxOpenPullRequests']);
     if (bad.length) return bad;
     const paths = Array.isArray(area) ? area : (area as Record<string, unknown>)['paths'];
@@ -195,9 +196,10 @@ const ENTRY: Record<string, Schema> = {
   autonomy: watchAutonomy(),
   session: named('Where sessions run', SESSION_FORM), ...LIMIT_FORMS,
 };
+const AREA_PATHS: Schema = { type: 'array', minItems: 1, items: { type: 'string', pattern: GLOB.source }, description: 'Path globs from the repository root, such as apps/web/**.' };
 const WATCH_REPO = fields({
   path: named('Local clone folder', inCode('the platform says what an absolute path is', pattern(ABSOLUTE, 'The absolute path of the repository\'s clone.'))), ...ENTRY,
-  areas: named('Code areas', inCode('an area is a list or an object, and its text names which', { type: 'object', description: 'Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.' })),
+  areas: named('Code areas', inCode('an area is a list or an object, and its text names which', keyed(AREA, { anyOf: [AREA_PATHS, { ...fields({ paths: named('Paths', AREA_PATHS), ...LIMIT_FORMS }, 'An area with limits of its own.'), required: ['paths'] }] }, 'Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.'))),
 }, 'A watched repository.');
 const WATCH_OWNER = fields({ ...ENTRY, repos: named('Repository overrides', inCode('each repository once, ignoring case, and its owner\'s', keyed(REPOSITORY, WATCH_REPO, 'Its repositories with settings of their own.'))) }, 'A watched owner.');
 // The forms of the parts watchErrors checks one by one.

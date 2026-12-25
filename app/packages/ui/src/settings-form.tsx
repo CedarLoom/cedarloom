@@ -26,7 +26,15 @@ import { Overridden } from './overridden.tsx';
 import { type FieldDraft, type OffOrDraft, SettingControl } from './setting-control.tsx';
 import { fieldsDraftOf, fieldsValue, type RowChange, tableDraftOf, tableValue } from './setting-cells.ts';
 import { filterSettingFields, settingActions, settingSections, simpleDraft, simpleValue } from './setting-draft.ts';
-import { holdsEntries, mapDraftOf, mapDraftValue, mapOf, sameSaved, settingWrite } from './setting-map.ts';
+import {
+  holdsEntries,
+  mapDraftOf,
+  mapDraftValue,
+  mapOf,
+  sameSaved,
+  settingWrite,
+  settingWrites,
+} from './setting-map.ts';
 import { riskDraftOf, riskValue } from './setting-risk.ts';
 import { onTriggersPage } from './setting-rows.ts';
 import type { Ending } from './setting-simple-control.tsx';
@@ -192,6 +200,10 @@ export const saveSetting = (
     }
     return null;
   });
+
+/** Makes `writes` one after the other; the refusal of the first that is refused, or null once all are made. */
+export const inOrder = <W,>(writes: readonly W[], make: (write: W) => Promise<string | null>): Promise<string | null> =>
+  writes.reduce<Promise<string | null>>(async (before, write) => (await before) ?? make(write), Promise.resolve(null));
 
 /** A change of a setting: its value, null to remove it, and whether it takes the change before it back. */
 interface SettingChange {
@@ -582,7 +594,9 @@ const Setting = ({ client, read, field }: SettingProps): ReactNode => {
   const queries = useQueryClient();
   const write = (value: JsonValue) => settingWrite(read, 'user', field, value);
   const { control, ...change } = useSettingEdit(field, field, (value) =>
-    saveSetting(client, queries, { ...write(value), scope: 'user' }),
+    inOrder(settingWrites(read, 'user', field, value), (one) =>
+      saveSetting(client, queries, { ...one, scope: 'user' }),
+    ),
   );
   const { asked, saving, start, confirm, cancel } = change;
   return (

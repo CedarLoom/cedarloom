@@ -3,7 +3,7 @@ import { type ReactNode, useRef, useState } from 'react';
 import { text } from './message.ts';
 import type { RowChange } from './setting-cells.ts';
 import { focusFirst, RemoveRow, Row, type RowsProps } from './setting-cells-control.tsx';
-import { entryValue, type MapDraft, type MapEntry, mapKeyFits, type MapSchema, newEntry } from './setting-map.ts';
+import { entryInputs, type MapDraft, type MapEntry, mapKeyFits, type MapSchema, newEntry } from './setting-map.ts';
 import { FieldHeading, PendingTextInput } from './setting-simple-control.tsx';
 
 interface MapRowProps {
@@ -57,7 +57,8 @@ const ValueInput = ({
 // One key of a map setting: the key, its value's inputs and Remove; an entry with settings of its own shows its key alone.
 const MapRow = ({ keyName, map, entry, focus, disabled, change, remove }: MapRowProps): ReactNode => {
   const removeLabel = text('ui.settings.map-remove', { key: keyName, entry: entry.key });
-  if (map.value === 'row' && 'row' in entry && map.shape.kinds.get('')?.length !== 0)
+  const shape = entryInputs(map, entry);
+  if (shape !== null && 'row' in entry)
     return (
       <Row
         name={text('ui.settings.map-value', { key: keyName, entry: entry.key })}
@@ -67,11 +68,11 @@ const MapRow = ({ keyName, map, entry, focus, disabled, change, remove }: MapRow
           </div>
         }
         removeLabel={removeLabel}
-        shape={map.shape}
+        shape={shape}
         row={entry.row}
         focus={focus}
         disabled={disabled}
-        edit={(row) => change({ key: entry.key, row })}
+        edit={(row) => change({ ...entry, row })}
         remove={remove}
       />
     );
@@ -162,7 +163,7 @@ export const MapControl = ({ field, draft, disabled, onChange }: RowsProps<MapDr
         add={(key) => {
           const entry = newEntry(map, key);
           setAdded(key);
-          edit([...entries, entry], 'row' in entry && entryValue(map, entry) !== undefined ? 'added' : undefined);
+          edit([...entries, entry], 'row' in entry && entryInputs(map, entry) === null ? 'added' : undefined);
         }}
       />
       {entries.map((entry, at) => (
