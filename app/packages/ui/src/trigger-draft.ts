@@ -288,8 +288,8 @@ export const isRunDefault = (draft: Pick<TriggerDraft, 'builtin' | 'trigger'>): 
 const precheckOf = (draft: TriggerDraft): { precheck?: string[] } =>
   draft.scope === 'user' && draft.precheck.length > 0 ? { precheck: [...draft.precheck] } : {};
 
-/** Whether a run trigger takes models of its own: triage runs on the models of its role. */
-export const takesModels = ({ name }: Pick<TriggerDraft, 'name'>): boolean => name !== 'triage';
+/** Whether a run trigger takes models of its own: triage and analyze run on the models of their role. */
+export const takesModels = ({ name }: Pick<TriggerDraft, 'name'>): boolean => name !== 'triage' && name !== 'analyze';
 
 // The draft's models as a trigger takes them; undefined for none.
 const modelsOf = (draft: TriggerDraft) =>

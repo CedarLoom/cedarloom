@@ -1,27 +1,13 @@
-// The end of a scheduled run and of a pull request's worker: out of time, with a question, or done.
+// The end of a pull request's worker: out of time, with a question, or done.
 import { answerAt, levelAt, levelFor } from '@cedarloom/config/config';
 import type { Status } from '@cedarloom/contracts/session';
-import { answersOf, comment, dropLabel, type Job, labelsOf, log, message, noTried, ownerLabel, repoConfig, repositoryOf, writeJobs } from '../common.mts';
+import { answersOf, comment, dropLabel, labelsOf, log, noTried, ownerLabel, repoConfig, repositoryOf } from '../common.mts';
 import { defaulted } from '../ends.mts';
 import { defaultComment, NO_TRY, OUT_OF_TIME, questionComment, QUICK_MINUTES, TOOK } from '../merge/comments.mts';
-import { endAnalysis } from '../runs.mts';
 import { ended, limitOf, provider } from '../starts.mts';
 import { capDefault, hasRed, withoutBots, workerEnd } from '../watch.mts';
-import { crashed, type JobsPoll, outcomeOf, type PullJob, takeLanded, whatOf } from './jobs.mts';
+import { crashed, type JobsPoll, outcomeOf, type PullJob, takeLanded } from './jobs.mts';
 
-// Ends a scheduled run.
-export function endSchedule({ cfg, memory, jobs }: JobsPoll, job: Job, s: Status) {
-  const what = whatOf(job);
-  // Nobody answers a scheduled run: one that waits is stopped. Handled before the plan, so a run never files twice.
-  if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${job.schedule} run ${job.job} not stopped: ${message(e)}`, 'warn'); } }
-  const end = s.status === 'needs-you' ? { ...s, status: 'stopped' as const, reason: 'stopped by the watcher: nobody answers a scheduled run' } : s;
-  ended(job, s.status === 'done' && !job.stopped && !s.result?.question ? null : outcomeOf(job, end), end);
-  job.handled = true;
-  writeJobs(jobs);
-  // Only the analysis runs as a scheduled job; any other schedule's run (a maintain or backlog run an earlier version started) files nothing.
-  const filed = job.schedule === 'analyze' ? endAnalysis(job, s, cfg, memory) : 'nothing filed: this version runs no scheduled job but the analysis';
-  log(`${job.repo}: ${what} ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : job.outOfTime ? `, stopped after ${limitOf(job)}` : ''}: ${filed}`);
-}
 // Ends a pull request's worker that ran out of time: it waits for the owner, or by needsHuman goes on by the usual rules.
 export function endOutOfTime(job: PullJob, s: Status) {
   const raise = job.capped === undefined ? '' : ` To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.pr} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`, or for none add the label \`${labelsOf(job.repo).uncapped}\`.`;

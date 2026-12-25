@@ -46,12 +46,13 @@ function sandbox(config: object = {}) {
   writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify(config));
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\ntouch '${mark}'\n`, { mode: 0o755 });
   const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), CEDARLOOM_STATE_DIR: join(home, 'state', 'cedarloom'), PATH: `${bin}${delimiter}${process.env['PATH']}` };
-  const rules = (...args: string[]) => {
-    const run = spawnSync(process.execPath, [SCRIPT, ...args, '--json'], { cwd: join(home, 'work'), env, encoding: 'utf8' });
+  const ran = (args: string[], input = '') => {
+    const run = spawnSync(process.execPath, [SCRIPT, ...args, '--json'], { cwd: join(home, 'work'), env, encoding: 'utf8', input });
     assert.equal(run.status, 0, run.stderr);
     return JSON.parse(run.stdout);
   };
-  return { home, mark, rules, asked: (...args: string[]) => { const { outcome, otherwise, rule } = rules('test', ...args); return [outcome, otherwise, rule]; } };
+  const rules = (...args: string[]) => ran(args);
+  return { home, mark, ran, rules, asked: (...args: string[]) => { const { outcome, otherwise, rule } = rules('test', ...args); return [outcome, otherwise, rule]; } };
 }
 
 test('guard test: a call is answered by its rule, and neither it nor gh runs and no state is written', () => {
@@ -71,6 +72,12 @@ test('guard test: a call is answered by its rule, and neither it nor gh runs and
   assert.deepEqual(rules('test', 'gh issue edit 5 -R o/r --body x && gh issue edit 6 -R o/r --body y').asks, ['gh issue view 5 -R o/r --json labels,body', 'gh issue view 6 -R o/r --json labels,body']);
   assert.ok(!existsSync(mark));
   assert.deepEqual([...readdirSync(join(home, 'work')), ...readdirSync(join(home, 'state'))], ['.git']);
+});
+
+test('guard test -: the command comes from stdin, whatever characters it holds', () => {
+  const { rule, reason } = sandbox().ran(['test', '-'], '-x "%PATH%" \'!\'\ngh pr merge 5 --body "a\\"');
+  assert.equal(rule, 'github-merge');
+  assert.match(reason, /`gh pr merge 5 --body/);
 });
 
 test('guard test: a listed dispatch depends on the agent, as not each hook names the folder of the call', () => {

@@ -27,7 +27,7 @@ import { changesOf, reviewStanding } from './changes.mts';
 import { checkDecisionChange, ensureDecisionRecord } from './decisions.mts';
 import { parseDraft, readDraftFile, RUN_DRAFT, runDraft, seedDraft, writesDraft } from './draft.mts';
 import { endFlowRun, stopFlowRun } from './end.mts';
-import { checkBodyOf, DRAFTS, type FlowHooks, flowWorktree, ISSUE_BODY, recordJson, RERUN_ASKED, rethrowGit, runSandbox, runStart, TEXT, TEXT_MS, unbuilt } from './facts.mts';
+import { checkBodyOf, DRAFT_FLOWS, DRAFTS, type FlowHooks, flowWorktree, ISSUE_BODY, recordJson, RERUN_ASKED, rethrowGit, runSandbox, runStart, TEXT, TEXT_MS, unbuilt } from './facts.mts';
 import { type AgentStep, agentStepsOf, type MergeTarget, mergeTargetsOf, type Place, placeFields, placeName, placeOf, placeSide, planStep, recordTargetHead, samePlace, stepRuns } from './places.mts';
 import { authors, looserThan, pickable, pickTemplate, planOf, runPlan } from './plan.mts';
 import { type Pictures, takePictures } from './pictures.mts';
@@ -353,9 +353,9 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
     try { checkDecisionChange(runId, latest, step.tree, job.flow.step, hooks, typeof s.result?.decisionChange === 'string' ? s.result.decisionChange : undefined); } catch (e) { [transition, reason] = ['fail', message(e).split('\n')[0] ?? 'decision change check failed']; }
   }
   if (again && transition === 'ok') transition = 'escalated';
-  // A step's drafts are kept for the end of a run that files them, a builtin/maintain one or one that can end with proposals only; drafts
+  // A step's drafts are kept for the end of a run that files them, one of a DRAFT_FLOWS flow or one that can end with proposals only; drafts
   // that cannot be kept fail the step.
-  if (!broken && transition !== 'fail' && (state.template === 'builtin/maintain' || (s.result?.drafts !== undefined && runPlan(state).steps.some((x) => x.kind === 'end' && x.outcome === 'proposals-only')))) {
+  if (!broken && transition !== 'fail' && (DRAFT_FLOWS.includes(state.template) || (s.result?.drafts !== undefined && runPlan(state).steps.some((x) => x.kind === 'end' && x.outcome === 'proposals-only')))) {
     if (!Array.isArray(s.result?.drafts)) [transition, reason] = ['fail', 'its result has no drafts list'];
     else try { recordJson(runId, `drafts-${id}-${occurrence}.json`, DRAFTS, job.flow.step, s.result.drafts.slice(0, MAX_DRAFTS)); } catch (e) { [transition, reason] = ['fail', `its drafts were not kept: ${message(e).split('\n')[0] ?? ''}`]; }
   }

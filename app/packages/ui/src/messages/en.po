@@ -105,7 +105,7 @@ msgstr "Try again"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, accounts {Accounts} history {History} projects {Projects} steps {Owner steps} board {Board} pulls {Pull requests} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flows {Flows} triggers {Triggers} metrics {Metrics} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} groups {Cost by group} plugins {Plugins} settings {Settings} all {All settings} features {Features} agents {Agents} config {Config} extensions {Extensions} display {Display} other {{view}}}"
+msgstr "{view, select, accounts {Accounts} history {History} projects {Projects} steps {Owner steps} board {Board} pulls {Pull requests} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flows {Flows} triggers {Triggers} metrics {Metrics} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} groups {Cost by group} plugins {Plugins} settings {Settings} all {All settings} features {Features} agents {Agents} config {Config} extensions {Extensions} display {Display} guards {Guards} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.status"
@@ -117,7 +117,7 @@ msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} round {Round} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} version {CedarLoom version} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} main {Checks on main} release {Last release} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Template} failure_rate {Failure rate} average {Average run time} clone {Clone} created_by {Created by} active {Active time} judge {Judge} shared_tasks {Tasks you both scored} agreement {Agrees with you} bench {Bench} setup {Setup} setups {Setups} solved {Solved} try {Try} tries {Tries} other {{column}}}"
+msgstr "{column, select, check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} round {Round} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} version {CedarLoom version} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} main {Checks on main} release {Last release} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Template} failure_rate {Failure rate} average {Average run time} clone {Clone} created_by {Created by} active {Active time} judge {Judge} shared_tasks {Tasks you both scored} agreement {Agrees with you} bench {Bench} setup {Setup} setups {Setups} solved {Solved} try {Try} tries {Tries} switch {On} rule {Rule} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -2085,11 +2085,11 @@ msgstr "{area, select, sessions {Sessions and safety} scoring {Scoring} improvem
 
 #. js-lingui-explicit-id
 msgid "ui.settings.description"
-msgstr "{feature, select, rules {Adds CedarLoom's working rules to each session at start and after compaction.} guard {Refuses owner-only gh commands such as releases, admin settings and unmanaged merges.} away {Enables /away and refuses question prompts and plan mode while away.} alerts {Reads Dependabot, code scanning and secret scanning alerts and opens owner issues. Automatic fixes need the trigger alerts.} scores {Counts failed and repeated tool calls in each task's efficiency score.} judge {Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Automatic batches need scoring.auto.} bench {Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time.} kaizen {Ranks recurring mishap causes and files proposal issues for them.} monitor {Runs the usage scan, task tokens and daily mishap detectors. Automatic weekly analysis needs monitor.analyze.} schedules {Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below.} cswap {Shows the accounts of cswap on the Accounts page, switches between them and runs workers on them. Needs cswap installed and accounts.claude set to cswap/cswap; while that is set and this is off, no Claude worker starts.} ponytail {Adds the ponytail plugin to worker agents and shows its savings. Needs the ponytail package installed.} other {Feature switch in CedarLoom config.}}"
+msgstr "{feature, select, rules {Adds CedarLoom's working rules to each session at start and after compaction.} guard {Refuses owner-only gh commands such as releases, admin settings and unmanaged merges.} away {Enables /away and refuses question prompts and plan mode while away.} alerts {Reads Dependabot, code scanning and secret scanning alerts and opens owner issues. Automatic fixes need the trigger alerts.} scores {Counts failed and repeated tool calls in each task's efficiency score.} judge {Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Automatic batches need scoring.auto.} bench {Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time.} kaizen {Ranks recurring mishap causes and files proposal issues for them.} monitor {Runs the usage scan, task tokens and daily mishap detectors.} schedules {Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below.} cswap {Shows the accounts of cswap on the Accounts page, switches between them and runs workers on them. Needs cswap installed and accounts.claude set to cswap/cswap; while that is set and this is off, no Claude worker starts.} ponytail {Adds the ponytail plugin to worker agents and shows its savings. Needs the ponytail package installed.} other {Feature switch in CedarLoom config.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.part-description"
-msgstr "{part, select, scoring_auto {Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it.} monitor_analyze {Lets the watcher run the weekly mishap analysis on CedarLoom/cedarloom and file draft plan issues. Off by default; only your user config sets it.} flow_triggers_alerts_enabled {Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner issue. Off by default; needs alerts on.} flow_triggers_maintain_enabled {Starts a weekly maintain audit (builtin/maintain, Mon 04:00) when the default branch has new merges. Off by default.} flow_triggers_backlog_enabled {Starts a weekly backlog audit (builtin/backlog, Thu 04:00) when the repository has new changes. Off by default.} flow_triggers_maintain_merges_enabled {Starts a maintain audit (builtin/maintain) after 25 merges to the default branch. Off by default.} flow_triggers_backlog_merges_enabled {Starts a backlog audit (builtin/backlog) after 25 merges to the default branch. Off by default.} flow_triggers_triage_enabled {Labels the open tickets that lack a risk or a priority label, every day at 05:00 (builtin/triage). Off by default.} flow_triggers_triage_opened_enabled {Labels a new ticket that lacks a risk or a priority label as it opens (builtin/triage). Off by default.} other {Lets the watcher start this feature's runs by itself.}}"
+msgstr "{part, select, scoring_auto {Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it.} flow_triggers_alerts_enabled {Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner issue. Off by default; needs alerts on.} flow_triggers_maintain_enabled {Starts a weekly maintain audit (builtin/maintain, Mon 04:00) when the default branch has new merges. Off by default.} flow_triggers_backlog_enabled {Starts a weekly backlog audit (builtin/backlog, Thu 04:00) when the repository has new changes. Off by default.} flow_triggers_maintain_merges_enabled {Starts a maintain audit (builtin/maintain) after 25 merges to the default branch. Off by default.} flow_triggers_backlog_merges_enabled {Starts a backlog audit (builtin/backlog) after 25 merges to the default branch. Off by default.} flow_triggers_triage_enabled {Labels the open tickets that lack a risk or a priority label, every day at 05:00 (builtin/triage). Off by default.} flow_triggers_triage_opened_enabled {Labels a new ticket that lacks a risk or a priority label as it opens (builtin/triage). Off by default.} flow_triggers_analyze_enabled {Runs the weekly analysis of this machine''s mishaps in this repository (builtin/analyze, Sat 04:00), whose drafts the watcher files as issues to plan. Off by default.} other {Lets the watcher start this feature's runs by itself.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.part-on"
@@ -4698,6 +4698,118 @@ msgstr "{key, select, watcher_alive {The watcher is not running} watcher_poll_ag
 #. js-lingui-explicit-id
 msgid "ui.attention.health-detail"
 msgstr "{key, select, watcher_alive {No work starts on its own until it runs again.} watcher_poll_age {Its last look at the repositories is too long ago.} watcher_poll_duration {One look at all repositories takes longer than it should, so new work waits.} merges_per_day {Work started in the last 7 days, but none of it was merged.} ready_to_merge_hours {In the last 7 days, the median time from the start of a task to its merge was too long.} follow_up_rounds {The merged tasks of the last 7 days needed more follow-ups than expected.} failed_runs {Too many runs of the last 7 days failed.} oldest_ready_wait {It could start, but no worker took it yet.} stale_claims {Work was claimed long ago and never released, so no one else takes it.} branch_red {Its checks have failed for {value} hours.} release_pr {Its release pull request stays open, as it is red or behind its base branch.} cpu_busy {Two readings in a row were above the limit, so work on this computer is slow.} free_memory {Little memory is free, so programs may slow down or stop.} leftover_containers {They still run, though no worker uses them.} orphan_processes {They still run, though neither a worker nor the watcher uses them.} log_errors {The same error came up again and again in the last 24 hours.} repeated_job_failures {One reason ended several workers in the last 7 days.} tokens_per_task {It used many times the median of the last 7 days.} app_startup {Its last start took longer than it should.} app_render_p95 {The slowest pages of the last 24 hours took too long to show.} app_route_p95 {The slowest answers of the last 24 hours took too long.} app_client_errors {The browser reported errors in the last 24 hours.} short_answers {The settings name the style {value}, which is gone.} other {}} {key, select, watcher_alive {} branch_red {} short_answers {} other {Measured: {value}. Limit: {threshold}.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.on"
+msgstr "{on, select, true {The guard is on.} other {The guard is off.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.lock"
+msgstr "{agent}: {state, select, locked {locked.} outdated {locked, with other guard code than the installed plugin, so it may answer otherwise than the test here.} open {locked, but the lock lets your user config switch the guard off.} faulty {the lock is broken.} other {not locked.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.lock-how"
+msgstr "An administrator can lock the guard on this machine. This command prints the steps:"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.rules"
+msgstr "Rules"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.none"
+msgstr "No rule matches the search and the filters."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.shown"
+msgstr "{all, plural, one {{shown} of # rule} other {{shown} of # rules}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.switch"
+msgstr "Rule {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.providers"
+msgstr "Provider"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.general"
+msgstr "General"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.action"
+msgstr "{action, select, refuse {Refuse} ask {Ask} allow {Allow} other {{action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.layer"
+msgstr "{layer, select, default {Built-in} user {User} owner {Organization} local {Local} project {Project} other {{layer}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.state"
+msgstr "{state, select, on {On} off {Off} changed {Changed} locked {Locked} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.open"
+msgstr "Open rule"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.pick"
+msgstr "Pick a rule in the list to see it here."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.unknown"
+msgstr "The guard has no rule {id}."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.part"
+msgstr "{part, select, reason {What a session is told} match {What it matches} refused {Refused, for example} passes {Passes, for example} setting {Setting} other {{part}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.write"
+msgstr "Write to {path}: {content}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.when"
+msgstr "The examples hold when: {when}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.logs"
+msgstr "Noted in the watcher's log: {logs}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.fixed"
+msgstr "{state, select, locked {This rule is locked: no setting can change it.} other {No setting changes this rule.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.row"
+msgstr "{key} decides what the guard does here. This command sets it to {answer}:"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.test"
+msgstr "Test a command or a path"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.test.kind"
+msgstr "{kind, select, command {Command} other {Path}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.test.empty"
+msgstr "Type to see what the guard answers. Nothing of it runs."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.test.off"
+msgstr "The guard is off, so it passes."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.test.outcome"
+msgstr "{outcome, select, passes {Passes.} logged {Passes, and the guard notes it in the watcher's log.} refused {Refused.} other {It depends: refused, or {otherwise, select, logged {it passes and is noted in the watcher's log} other {it passes}}, by what follows.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.test.result"
+msgstr "Test result"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.test.others"
+msgstr "Also matches:"
 
 #. js-lingui-explicit-id
 msgid "ui.top.now"

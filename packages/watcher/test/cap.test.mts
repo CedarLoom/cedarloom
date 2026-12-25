@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -52,6 +52,7 @@ case "$*" in
   "api -i repos/o/a/issues/5/events?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${cat(join(root, 'events-5'))} ;;
   "api -i repos/o/a/issues/6/events?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${cat(join(root, 'events-6'))} ;;
   *issueOrPullRequest*) node '${join(root, 'items.mjs')}' "$*" ;;
+  "api -X DELETE repos/o/a/issues/5/labels/"*) [ ! -f '${join(root, 'refuse-delete')}' ] ;;
   "api repos/o/a/collaborators/w/permission") echo '{"permission":"write"}' ;;
   "api repos/o/a/collaborators/r/permission") echo '{"permission":"read"}' ;;
   *) ;;
@@ -90,6 +91,7 @@ const spend = (id: string, tokens: number) => {
 };
 const memory = (): Memory => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 const { cycle } = await import('../src/poll/cycle.mts');
+const { notes } = await import('../src/common.mts');
 // One poll, over jobs when given, else over jobs.json as it is; returns jobs.json after it.
 const poll = (jobs?: Job[]): Job[] => {
   if (jobs) writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
@@ -257,4 +259,31 @@ test('uncapped label: cl:uncapped from a writer lifts its task\'s caps once and 
   assert.doesNotMatch(gh, /DELETE repos\/o\/a\/issues\/6\//);
   // The capped pull request's follow-up goes on in its stopped worker's worktree.
   assert.deepEqual(readFileSync(starts, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((x) => [x.run, x.of]), [['continue', 'v5']]);
+});
+
+test('uncapped label: a cap stop whose label goes only on the second try leaves the owner step of its pull request in the notes', () => {
+  const configFile = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), config = readFileSync(configFile, 'utf8');
+  const pr = (labels: { name: string }[]) => JSON.stringify([{ number: 5, url: 'https://github.com/o/a/pull/5', title: 'x', author: { login: 'me' }, headRefName: 'feat/5-x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'FAILURE' }], updatedAt: T0 }]);
+  const kept = memory(), log = console.log;
+  console.log = () => {};
+  try {
+    // With the care of pull requests off, a red one is the owner's step.
+    writeFileSync(configFile, JSON.stringify({ ...JSON.parse(config), flow: { triggers: { 'pull-requests': { enabled: false } } } }));
+    writeFileSync(join(dir, 'caps.json'), '{}');
+    writeFileSync(join(root, 'items.json'), JSON.stringify({ 'o/a#5': { labels: { nodes: [{ name: 'cl:uncapped' }] }, timelineItems: { nodes: [{ createdAt: '2026-12-09T01:00:00Z', label: { name: 'cl:uncapped', updatedAt: '2026-01-01T00:00:00Z' }, actor: { login: 'w' } }] } } }));
+    writeFileSync(join(root, 'comments-5'), `${JSON.stringify(capStop)}\n`);
+    writeFileSync(join(root, 'events-5'), `${JSON.stringify({ event: 'labeled', label: 'cl:needs-human', at: '2026-12-09T00:00:01Z' })}\n`);
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([job('w5', { repo: 'o/a', pr: 5, branch: 'feat/5-x', started: '2026-12-08T23:00:00Z', handled: true, outOfTime: true, capped: { metric: 'tokens', cap: 1000 }, caps: { tokens: 1000 }, used: { tokens: 1500 }, outcome: true })]));
+    writeFileSync(prs, pr([{ name: 'cl:needs-human' }]));
+    writeFileSync(join(root, 'refuse-delete'), '');
+    cycle(kept);
+    assert.equal(notes.get('o/a#5')?.hold, 'owner');
+    rmSync(join(root, 'refuse-delete'));
+    writeFileSync(prs, pr([]));
+    cycle(kept);
+    assert.equal(notes.get('o/a#5')?.hold, 'owner', notes.get('o/a#5')?.text);
+  } finally {
+    console.log = log;
+    writeFileSync(configFile, config);
+  }
 });
