@@ -27,10 +27,19 @@ export const NO_TOKEN: TokenDraft = { by: '', file: '', command: '', client: '',
 
 const leaves = (node: SchemaNode): SchemaNode[] => node.anyOf?.flatMap(leaves) ?? [node];
 
+// Whether a schema is a text that only a pattern and a least length limit, which fitsText checks.
+const isText = (node: SchemaNode | undefined): node is SchemaNode =>
+  node?.type === 'string' && [node.enum, node.const, node.anyOf, node.oneOf].every((keyword) => keyword === undefined);
+
+// Whether a schema is a list of such texts.
+const isCommand = (node: SchemaNode | undefined): node is SchemaNode =>
+  node?.type === 'array' && [node.items, ...(node.prefixItems ?? [])].every(isText);
+
 // The schemas of an app's fields, null for any but a client ID and a key with sources of its own.
-const appOf = ({ properties: { client, key } = {} }: SchemaNode): TokenForms['app'] => {
+const appOf = ({ properties = {} }: SchemaNode): TokenForms['app'] => {
+  const { client, key, ...others } = properties;
   const forms = key === undefined ? null : tokenOf(key);
-  return client?.type === 'string' && forms !== null ? { client, key: forms } : null;
+  return isText(client) && forms !== null && Object.keys(others).length === 0 ? { client, key: forms } : null;
 };
 
 /** The sources a setting's schema takes where each of its forms is an object of only a file, a command or an app; else null. */
@@ -38,7 +47,7 @@ export const tokenOf = (node: SchemaNode): TokenForms | null => {
   const forms = leaves(node).map(({ properties }) => Object.entries(properties ?? {}));
   const only = new Map(forms.flatMap((entries) => (entries.length === 1 ? entries : [])));
   const [file, command, minted] = [only.get('file'), only.get('command'), only.get('app')];
-  if (file?.type !== 'string' || command?.type !== 'array' || command.items?.type !== 'string') return null;
+  if (!isText(file) || !isCommand(command)) return null;
   const app = minted === undefined ? null : appOf(minted);
   return forms.length === (app === null ? 2 : 3) ? { file, command, app } : null;
 };
@@ -50,35 +59,49 @@ const textOf = (value: JsonValue | undefined): string => (typeof value === 'stri
 // shortcut: an argument that holds a line break or is blank cannot be entered and takes the JSON control, until a command needs one.
 const argumentsOf = (command: string): string[] => command.split('\n').filter((line) => line.trim() !== '');
 
-/** What the fields start with for a source the scope holds, empty for none; null for one the fields cannot hold as it is. */
-export const tokenDraftOf = (value: JsonValue | undefined): TokenDraft | null => {
-  if (!isObject(value)) return NO_TOKEN;
-  const { file, command, app } = value;
-  if (file !== undefined) return { ...NO_TOKEN, by: 'file', file: textOf(file) };
-  if (Array.isArray(command)) {
-    const lines = command.map(textOf).join('\n');
-    return JSON.stringify(argumentsOf(lines)) === JSON.stringify(command)
-      ? { ...NO_TOKEN, by: 'command', command: lines }
-      : null;
-  }
-  if (!isObject(app)) return NO_TOKEN;
-  const key = tokenDraftOf(app['key']);
-  return key === null ? null : { ...NO_TOKEN, by: 'app', client: textOf(app['client']), key };
+const commandDraft = (command: JsonValue | undefined): TokenDraft | null => {
+  const lines = Array.isArray(command) ? command.map(textOf).join('\n') : '';
+  return JSON.stringify(argumentsOf(lines)) === JSON.stringify(command)
+    ? { ...NO_TOKEN, by: 'command', command: lines }
+    : null;
 };
 
-/** Whether a field's text fits its schema: it is not empty and its pattern, if any, matches. */
-export const fitsText = ({ pattern }: SchemaNode, text: string): boolean =>
-  text !== '' && (pattern === undefined || compiled(pattern)?.test(text) === true);
+const appDraft = (app: JsonValue | undefined): TokenDraft | null => {
+  if (!isObject(app)) return null;
+  const { client, key: source, ...others } = app;
+  const key = tokenDraftOf(source);
+  return key === null || Object.keys(others).length > 0
+    ? null
+    : { ...NO_TOKEN, by: 'app', client: textOf(client), key };
+};
 
-/** Whether a command's first line, its program, fits the schema. */
-export const fitsProgram = ({ prefixItems }: SchemaNode, command: string): boolean =>
-  fitsText(prefixItems?.[0] ?? {}, argumentsOf(command)[0] ?? '');
+/** What the fields start with for a source the scope holds, empty for none; null for one the fields cannot hold as it is, such as one with a key they do not show. */
+export const tokenDraftOf = (value: JsonValue | undefined): TokenDraft | null => {
+  if (!isObject(value)) return NO_TOKEN;
+  const { file, command, app, ...others } = value;
+  if (Object.keys(others).length > 0 || Object.keys(value).length > 1) return null;
+  if (file !== undefined) return { ...NO_TOKEN, by: 'file', file: textOf(file) };
+  if (command !== undefined) return commandDraft(command);
+  return app === undefined ? NO_TOKEN : appDraft(app);
+};
+
+/** Whether a field's text fits its schema: it is not empty, is long enough and its pattern, if any, matches. */
+export const fitsText = ({ pattern, minLength = 1 }: SchemaNode, text: string): boolean =>
+  text !== '' &&
+  Array.from(text).length >= minLength &&
+  (pattern === undefined || compiled(pattern)?.test(text) === true);
+
+/** Whether a command has the program and the arguments its schema asks for, and each fits. */
+export const fitsCommand = ({ items = {}, prefixItems = [], minItems = 1 }: SchemaNode, command: string): boolean => {
+  const all = argumentsOf(command);
+  return all.length >= Math.max(1, minItems) && all.every((one, at) => fitsText(prefixItems[at] ?? items, one));
+};
 
 /** The source that is entered, undefined while one of its fields does not fit. */
 export const tokenDraftValue = (forms: TokenForms, draft: TokenDraft): JsonValue | undefined => {
   if (draft.by === 'file') return fitsText(forms.file, draft.file) ? { file: draft.file } : undefined;
   if (draft.by === 'command')
-    return fitsProgram(forms.command, draft.command) ? { command: argumentsOf(draft.command) } : undefined;
+    return fitsCommand(forms.command, draft.command) ? { command: argumentsOf(draft.command) } : undefined;
   if (draft.by === '' || forms.app === null || !fitsText(forms.app.client, draft.client)) return undefined;
   const key = tokenDraftValue(forms.app.key, draft.key ?? NO_TOKEN);
   return key === undefined ? undefined : { app: { client: draft.client, key } };
