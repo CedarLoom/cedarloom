@@ -54,6 +54,15 @@
   visibility: hidden;
 }
 
+/* The question's buttons stay in view while its text scrolls under them. */
+.guards-details .confirm-box > * > :last-child {
+  position: sticky;
+  bottom: 0;
+  width: 100%;
+  padding-block: var(--cl-space-xs);
+  background: var(--cl-warn-fill);
+}
+
 .guards-code {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

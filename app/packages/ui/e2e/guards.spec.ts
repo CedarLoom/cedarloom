@@ -130,14 +130,17 @@ test('Guards: a rule goes off only after the question, and on and back to built-
   const said = open.getByRole('region', { name: 'Last change' });
   await expect(control).toBeEnabled();
   await expect(open.getByRole('button', { name: 'Reset' })).toBeDisabled();
-  const before = await places(page);
+  let before = await places(page);
 
   await control.click();
   const question = open.getByRole('group', { name: 'Switch the rule off' });
   await expect(question).toContainText('gh pr "$VERB" 5');
   await expect(question.getByRole('alert')).toContainText('The guard then misses commands it cannot read');
   expect(await places(page)).toEqual(before);
+  await expect(question.getByRole('button', { name: 'Switch the rule off' })).toBeInViewport();
   await inBothSchemes(page, 'guards-off');
+  // A screenshot scrolls the page to its element.
+  before = await places(page);
   await question.getByRole('button', { name: 'Cancel' }).click();
   await expect(control).toBeFocused();
   await expect(control).toBeChecked();
