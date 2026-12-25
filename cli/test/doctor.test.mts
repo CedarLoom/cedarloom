@@ -164,7 +164,7 @@ test('cli: doctor guard: a released install, which holds .mjs files alone, clear
 });
 
 test('cli: doctor and status say where no administrator locked the guard, and which of its rules are off', () => {
-  const { home, cli } = setup('{"guard":{"rules":{"shell-unread":{"enabled":false}}}}');
+  const { home, cli } = setup('{"guard":{"rules":{"shell-unread":{"enabled":false},"github-admin":{"action":"ask"},"github-merge":{"reason":"Mine."}}}}');
   const run = cli.env({ PATH: `${join(home, 'none')}:/usr/bin:/bin` });
   const checks: { id: string; status: string; text: string }[] = JSON.parse(run('doctor', '--json').stdout).checks, lines = run('status').stdout.split('\n');
   for (const [id, status] of [['guard-lock', 'advice'], ['guard-rules', 'advice'], ['guard-rules:shell-unread', 'warn']]) {
@@ -172,6 +172,7 @@ test('cli: doctor and status say where no administrator locked the guard, and wh
     assert.equal(check?.status, status, id);
     assert.ok(lines.includes(check!.text), id);
   }
+  assert.match(checks.find((x) => x.id === 'guard-rules')!.text, /^guard: 2 built-in rules .*: shell-unread \(off, user config\), github-admin \(ask, user config\)$/);
 });
 
 // The lock's files have one place, so each run sees a /etc of its own, which only an administrator can mount, and then gives up those rights.
@@ -207,7 +208,7 @@ test('cli: doctor and status on a machine with a lock say whether it holds, and 
     return checks.map((check) => [check.id, check.status, check.text]);
   };
   const off = '{"features":{"guard":true},"guard":{"rules":{"cedarloom-model":{"enabled":false}}}}', user = '{"guard":{"rules":{"github-merge":{"enabled":false}}}}';
-  const holds = [['guard-lock:claude', 'pass', 'guard in Claude Code: locked'], ['guard-rules', 'advice', 'guard: 1 built-in rule off by /etc/cedarloom/guard.json: cedarloom-model']];
+  const holds = [['guard-lock:claude', 'pass', 'guard in Claude Code: locked'], ['guard-rules', 'advice', 'guard: 1 built-in rule off or set to allow or ask: cedarloom-model (off, /etc/cedarloom/guard.json)']];
   assert.deepEqual(said(off, user), holds);
   // Also while the user config is refused.
   assert.deepEqual(said(off, '{"nokey":1}'), holds);

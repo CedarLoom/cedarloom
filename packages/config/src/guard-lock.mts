@@ -4,8 +4,9 @@ import { accessSync, constants, existsSync, lstatSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path';
 import { LOCK_FOLDER } from '@cedarloom/hosts/host';
 import { readJson } from './files.mts';
+import type { GuardRules } from './guard-rules.mts';
 import { settingErrors } from './layers.mts';
-import { type GuardRules, rulesOf } from './settings-guard.mts';
+import { rulesOf } from './settings-guard.mts';
 import { entries, isObject, shown, unknownKeys } from './values.mts';
 
 /** This machine's locked settings file, undefined where no administrator set up a lock. The folder alone counts, so a lock with a fault loosens nothing. */
@@ -40,7 +41,7 @@ export function lockedSettings(file: string, folder: string = LOCK_FOLDER): { se
     return first === undefined ? { settings: doc as object, problem: null } : { settings: {}, problem: `${file}: ${first}` };
   } catch (error) { return { settings: {}, problem: (error as Error).message }; }
 }
-/** What this machine's locked settings switch of the guard's rules, for a reader whose config is refused. */
+/** What this machine's locked settings set of the guard's rules, for a reader whose config is refused. */
 export function lockedRules(): GuardRules {
   const file = lockFile();
   return file === undefined ? {} : rulesOf([{ layer: 'lock', settings: lockedSettings(file).settings }]);

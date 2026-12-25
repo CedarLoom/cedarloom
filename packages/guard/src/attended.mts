@@ -1,6 +1,7 @@
 // Whether a person may answer in a session, by what its host sets for a hook and by the hook's input: why nobody may, else null.
 import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { dispatchedWorker } from '@cedarloom/providers/session/dispatched';
+import { awayEnd, machineEnd, windowFile } from './window-file.mts';
 
 // The permission modes a person can answer in. Any other value, a mode added later too, counts as unattended until it is judged.
 const ATTENDED = new Set<string | undefined>(['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions']);
@@ -19,6 +20,22 @@ export function unattendedStart(agent: Agent, env: NodeJS.ProcessEnv): string | 
   if (/^sdk-/i.test(entrypoint)) return `the session runs headless or under an Agent SDK (${process.entrypoint} starts with sdk-)`;
   if (dispatchedWorker(env)) return 'the session is a dispatched worker, which no person answers in';
   return null;
+}
+
+// The permission modes in which the host's prompt is the only answer to a hook's question. Any other may answer it, or no call, by itself.
+const PROMPTED = new Set<unknown>(['default', 'acceptEdits']);
+/**
+ * Why a question of the guard reaches nobody from this call, so that it refuses the call, else null. mode: the permission mode of the hook's input;
+ * start: the mode setting, and away: whether the feature away is on, as the ask hook reads the two.
+ */
+export function unasked(agent: unknown, mode: unknown, env: NodeJS.ProcessEnv, { start, away }: { start: string; away: boolean }): string | null {
+  const [name, host] = Object.entries(HOSTS).find(([name]) => name === agent) ?? [];
+  if (!name || !host?.hooks.asks) return `${host?.name ?? 'this agent'} puts no question of a hook to the user`;
+  if (!PROMPTED.has(mode)) return 'the session runs in another permission mode than default and acceptEdits';
+  const why = env['CEDARLOOM_WORKER'] ? 'the session is a worker of CedarLoom' : unattendedStart(name as Agent, env);
+  if (why) return why;
+  const now = Date.now();
+  return away && (awayEnd(windowFile(host, env), now, start) !== null || machineEnd(now, env) !== null) ? 'the user is away' : null;
 }
 
 /** Why a hook input's permission mode or the session's start shows a session nobody may answer in. */

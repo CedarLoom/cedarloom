@@ -51,8 +51,9 @@ export type Host = {
   // The user config key under workers of a sandboxed worker's token and the variable the CLI reads it from (experimental: untested
   // live); null: the host runs in no sandbox but none.
   token: { key: 'claudeToken' | 'codexToken' | 'antigravityToken'; env: string; experimental?: true } | null;
-  // folder: whether a tool hook's input names the folder the shell command runs in.
-  hooks: { events: Record<HookEvent, RunsOn>; tools: Record<ToolHook, RunsOn>; folder: boolean };
+  // folder: whether a tool hook's input names the folder the shell command runs in. asks: whether the host puts a tool hook's question
+  // (permissionDecision ask) to the user and runs the call only on a yes; false also where that is not known, as another host may run it.
+  hooks: { events: Record<HookEvent, RunsOn>; tools: Record<ToolHook, RunsOn>; folder: boolean; asks: boolean };
   // The host's file of a plugin agent, by path from the plugin folder. tools: Claude Code's tool names as the file names them, a tool
   // without a counterpart left out; null: the file takes Claude Code's names or none.
   agents: { file: (agent: string) => string; tools: Record<string, string> | null };
