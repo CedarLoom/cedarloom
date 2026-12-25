@@ -143,7 +143,7 @@ const troubled: AttentionReads = {
     checks: [
       { id: 'gh', status: 'pass', text: 'gh: logged in' },
       { id: 'disk', status: 'warn', text: 'free disk 30 GiB' },
-      // The overview's stopped watcher says it already, as the needs-owner pull request below.
+      // The overview's stopped watcher says it already, as the needs-human pull request below.
       { id: 'watcher', status: 'fail', text: 'watcher not running' },
       { id: 'ruleset:acme/app', status: 'fail', text: 'no ruleset on main' },
     ],
@@ -169,9 +169,9 @@ const troubled: AttentionReads = {
       { kind: 'login', target: '', reason: 'gh is logged out', command: ['gh', 'auth', 'login'] },
       { kind: 'watcher', target: '', reason: 'the watcher is not running', command: ['cedarloom', 'start'] },
       {
-        kind: 'needs-owner',
+        kind: 'needs-human',
         target: 'acme/app#21',
-        reason: 'labeled needs-owner',
+        reason: 'labeled cl:needs-human: checks still run',
         page: 'https://github.com/acme/app/pull/21',
       },
     ],

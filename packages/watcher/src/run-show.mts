@@ -170,7 +170,7 @@ const listed = (s: RunState, current: ReturnType<typeof currents>, headSha: (run
   agent: s.agent,
   headSha: headSha(s),
   waiting: waitingOf(s, headSha(s), holds, asked),
-  steps: s.steps.map((t) => ({ step: t.step, status: t.status, startedAt: utc(t.startedAt), endedAt: utcOpt(t.endedAt) })),
+  steps: s.steps.map((t) => ({ step: t.step, kind: t.kind, status: t.status, startedAt: utc(t.startedAt), endedAt: utcOpt(t.endedAt) })),
   claim: { ...s.claim, acquiredAt: utcOpt(s.claim.acquiredAt), releasedAt: utcOpt(s.claim.releasedAt) },
   // A listing keeps the counts of each verdict: its findings' texts are read one run at a time.
   verdicts: judged(s, current).map((v) => ({ ...v, items: undefined, cut: undefined, recordedAt: utc(v.recordedAt) })),
