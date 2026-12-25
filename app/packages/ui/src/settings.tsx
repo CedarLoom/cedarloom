@@ -64,10 +64,14 @@ const AllSettings = ({ client, overrides, field }: ConfigTabProps & { field: str
 
 const FeaturesTab = ({ client, overrides, field }: ConfigTabProps & { field: string | undefined }): ReactNode => {
   const features = useAnswer(configKey('features', undefined), () => client.GET('/api/features'));
+  const settings = useSettings(client);
   const states = dataOf(features.answered);
+  const read = dataOf(settings.answered);
   return (
-    <WithOverrides overrides={overrides} asked={[features]}>
-      {states !== null && <Features key={field} client={client} states={states} field={field} />}
+    <WithOverrides overrides={overrides} asked={[features, settings]}>
+      {states !== null && read !== null && (
+        <Features key={field} client={client} states={states} read={read} field={field} />
+      )}
     </WithOverrides>
   );
 };

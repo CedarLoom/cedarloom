@@ -144,6 +144,10 @@ msgid "ui.copy"
 msgstr "{copied, select, true {Copied} other {Copy}}"
 
 #. js-lingui-explicit-id
+msgid "ui.copy-key"
+msgstr "{copied, select, true {Copied {key}} other {Copy {key}}}"
+
+#. js-lingui-explicit-id
 msgid "ui.config.intro"
 msgstr "Each agent's CedarLoom config against CedarLoom's suggestions, as cedarloom config compare prints it. Editable settings write through cedarloom config set in your user config; install or plugin fixes stay ready to copy."
 
@@ -1968,10 +1972,6 @@ msgid "ui.settings.default"
 msgstr "Default: {value, select, true {on} false {off} other {{value}}}."
 
 #. js-lingui-explicit-id
-msgid "ui.autonomy.level.label"
-msgstr "What CedarLoom decides without you"
-
-#. js-lingui-explicit-id
 msgid "ui.autonomy.level"
 msgstr "{level, select, none {None} low {Low} medium {Medium} high {High} full {Full} other {{level}}}"
 
@@ -2002,10 +2002,6 @@ msgstr "This changed elsewhere meanwhile, so nothing was saved. Pick again."
 #. js-lingui-explicit-id
 msgid "ui.autonomy.moved"
 msgstr "No Undo: this changed elsewhere since."
-
-#. js-lingui-explicit-id
-msgid "ui.autonomy.actions"
-msgstr "What each action does"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answers.about"
@@ -2077,7 +2073,7 @@ msgstr "Search settings"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.search-placeholder"
-msgstr "Filter by key or description"
+msgstr "Filter by name, key or description"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.set-only"

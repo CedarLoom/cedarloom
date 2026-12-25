@@ -70,7 +70,6 @@ export const MESSAGE_IDS = [
   'ui.attention.restore-picked',
   'ui.attention.show-resolved',
   'ui.autonomy.action',
-  'ui.autonomy.actions',
   'ui.autonomy.answer',
   'ui.autonomy.answers.about',
   'ui.autonomy.back',
@@ -83,7 +82,6 @@ export const MESSAGE_IDS = [
   'ui.autonomy.level.about',
   'ui.autonomy.level.blocked',
   'ui.autonomy.level.hint',
-  'ui.autonomy.level.label',
   'ui.autonomy.level.said',
   'ui.autonomy.moved',
   'ui.autonomy.narrowed',
@@ -274,6 +272,7 @@ export const MESSAGE_IDS = [
   'ui.config.suggested',
   'ui.config.summary',
   'ui.copy',
+  'ui.copy-key',
   'ui.cost-groups.basis',
   'ui.cost-groups.by',
   'ui.cost-groups.intro',
@@ -1342,7 +1341,6 @@ export interface MessagePlaceholders {
   'ui.attention.restore-picked': 'count';
   'ui.attention.show-resolved': 'count';
   'ui.autonomy.action': never;
-  'ui.autonomy.actions': never;
   'ui.autonomy.answer': 'answer';
   'ui.autonomy.answers.about': never;
   'ui.autonomy.back': 'action';
@@ -1355,7 +1353,6 @@ export interface MessagePlaceholders {
   'ui.autonomy.level.about': 'level';
   'ui.autonomy.level.blocked': 'action' | 'at' | 'higher' | 'lower' | 'of';
   'ui.autonomy.level.hint': never;
-  'ui.autonomy.level.label': never;
   'ui.autonomy.level.said': 'level' | 'said' | 'undo';
   'ui.autonomy.moved': never;
   'ui.autonomy.narrowed': never;
@@ -1546,6 +1543,7 @@ export interface MessagePlaceholders {
   'ui.config.suggested': 'value';
   'ui.config.summary': 'differs' | 'total';
   'ui.copy': 'copied';
+  'ui.copy-key': 'copied' | 'key';
   'ui.cost-groups.basis': 'basis';
   'ui.cost-groups.by': 'by';
   'ui.cost-groups.intro': never;
