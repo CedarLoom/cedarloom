@@ -4965,7 +4965,7 @@ msgstr "{by, select, lock {An administrator's lock decides on this machine which
 
 #. js-lingui-explicit-id
 msgid "ui.guards.row"
-msgstr "{key} decides what the guard does here. This command sets it to {answer}:"
+msgstr "{key} decides what the guard does here. Change it in:"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.test"

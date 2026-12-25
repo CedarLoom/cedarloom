@@ -921,7 +921,7 @@
         "ownerPaths": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Paths added to a kind of the built-in owner-only list, which the watcher never merges a change to unless the row actions.<kind> passes it. A project config may add to the block list of a kind and nothing else: the allow lists, which take built-in entries out, are the owner's, set in the user or local config.",
+          "description": "Paths added to a kind of the built-in owner-only list, which the watcher never merges a change to unless the row autonomy.actions.<kind> passes it. A project config may add to the block list of a kind and nothing else: the allow lists, which take built-in entries out, are the owner's, set in the user or local config.",
           "properties": {
             "ciPaths": {
               "type": "object",
@@ -2016,7 +2016,7 @@
                           "atNever": {
                             "enum": ["hold", "merge"],
                             "default": "hold",
-                            "description": "At needsHuman never: hold keeps the pull request open on this step's hold, with one comment per head; merge merges past it and names the step."
+                            "description": "Where the merge row does not ask at critical risk: hold keeps the pull request open on this step's hold, with one comment per head; merge merges past it and names the step."
                           }
                         }
                       },
@@ -6178,7 +6178,7 @@
                       "description": "Paths held as ciPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the ciPaths kind (12 paths, 0 names): the row actions.ciPaths decides it."
+                  "description": "The built-in owner-only list of the ciPaths kind (12 paths, 0 names): the row autonomy.actions.ciPaths decides it."
                 },
                 "hookPaths": {
                   "title": "Hooks and agent settings",
@@ -6211,7 +6211,7 @@
                       "description": "Paths held as hookPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the hookPaths kind (7 paths, 16 names): the row actions.hookPaths decides it."
+                  "description": "The built-in owner-only list of the hookPaths kind (7 paths, 16 names): the row autonomy.actions.hookPaths decides it."
                 },
                 "gatePaths": {
                   "title": "Merge gate and guard",
@@ -6244,7 +6244,7 @@
                       "description": "Paths held as gatePaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the gatePaths kind (0 paths, 0 names): the row actions.gatePaths decides it."
+                  "description": "The built-in owner-only list of the gatePaths kind (0 paths, 0 names): the row autonomy.actions.gatePaths decides it."
                 },
                 "trustPaths": {
                   "title": "Access and config files",
@@ -6277,7 +6277,7 @@
                       "description": "Paths held as trustPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the trustPaths kind (9 paths, 1 names): the row actions.trustPaths decides it."
+                  "description": "The built-in owner-only list of the trustPaths kind (9 paths, 1 names): the row autonomy.actions.trustPaths decides it."
                 },
                 "providerPaths": {
                   "title": "Files that decide who is trusted",
@@ -6310,7 +6310,7 @@
                       "description": "Paths held as providerPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the providerPaths kind (0 paths, 0 names): the row actions.providerPaths decides it."
+                  "description": "The built-in owner-only list of the providerPaths kind (0 paths, 0 names): the row autonomy.actions.providerPaths decides it."
                 },
                 "supplyChainPaths": {
                   "title": "Update and release files",
@@ -6343,7 +6343,7 @@
                       "description": "Paths held as supplyChainPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the supplyChainPaths kind (18 paths, 0 names): the row actions.supplyChainPaths decides it."
+                  "description": "The built-in owner-only list of the supplyChainPaths kind (18 paths, 0 names): the row autonomy.actions.supplyChainPaths decides it."
                 }
               },
               "description": "The allow and block lists of each kind of the built-in owner-only list."
@@ -7361,7 +7361,7 @@
                               "atNever": {
                                 "enum": ["hold", "merge"],
                                 "default": "hold",
-                                "description": "At needsHuman never: hold keeps the pull request open on its hold; merge merges past it and names the step."
+                                "description": "Where the merge row does not ask at critical risk: hold keeps the pull request open on its hold; merge merges past it and names the step."
                               }
                             },
                             "description": "A run or ext step.",
@@ -9984,7 +9984,7 @@
                       "description": "Paths held as ciPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the ciPaths kind (12 paths, 0 names): the row actions.ciPaths decides it."
+                  "description": "The built-in owner-only list of the ciPaths kind (12 paths, 0 names): the row autonomy.actions.ciPaths decides it."
                 },
                 "hookPaths": {
                   "title": "Hooks and agent settings",
@@ -10017,7 +10017,7 @@
                       "description": "Paths held as hookPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the hookPaths kind (7 paths, 16 names): the row actions.hookPaths decides it."
+                  "description": "The built-in owner-only list of the hookPaths kind (7 paths, 16 names): the row autonomy.actions.hookPaths decides it."
                 },
                 "gatePaths": {
                   "title": "Merge gate and guard",
@@ -10050,7 +10050,7 @@
                       "description": "Paths held as gatePaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the gatePaths kind (0 paths, 0 names): the row actions.gatePaths decides it."
+                  "description": "The built-in owner-only list of the gatePaths kind (0 paths, 0 names): the row autonomy.actions.gatePaths decides it."
                 },
                 "trustPaths": {
                   "title": "Access and config files",
@@ -10083,7 +10083,7 @@
                       "description": "Paths held as trustPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the trustPaths kind (9 paths, 1 names): the row actions.trustPaths decides it."
+                  "description": "The built-in owner-only list of the trustPaths kind (9 paths, 1 names): the row autonomy.actions.trustPaths decides it."
                 },
                 "providerPaths": {
                   "title": "Files that decide who is trusted",
@@ -10116,7 +10116,7 @@
                       "description": "Paths held as providerPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the providerPaths kind (0 paths, 0 names): the row actions.providerPaths decides it."
+                  "description": "The built-in owner-only list of the providerPaths kind (0 paths, 0 names): the row autonomy.actions.providerPaths decides it."
                 },
                 "supplyChainPaths": {
                   "title": "Update and release files",
@@ -10149,7 +10149,7 @@
                       "description": "Paths held as supplyChainPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the supplyChainPaths kind (18 paths, 0 names): the row actions.supplyChainPaths decides it."
+                  "description": "The built-in owner-only list of the supplyChainPaths kind (18 paths, 0 names): the row autonomy.actions.supplyChainPaths decides it."
                 }
               },
               "description": "The allow and block lists of each kind of the built-in owner-only list."
@@ -11167,7 +11167,7 @@
                               "atNever": {
                                 "enum": ["hold", "merge"],
                                 "default": "hold",
-                                "description": "At needsHuman never: hold keeps the pull request open on its hold; merge merges past it and names the step."
+                                "description": "Where the merge row does not ask at critical risk: hold keeps the pull request open on its hold; merge merges past it and names the step."
                               }
                             },
                             "description": "A run or ext step.",
@@ -15137,7 +15137,7 @@
               "description": "Paths held as ciPaths besides the built-in ones; they add up over the layers, a project config's too."
             }
           },
-          "description": "The built-in owner-only list of the ciPaths kind (12 paths, 0 names): the row actions.ciPaths decides it."
+          "description": "The built-in owner-only list of the ciPaths kind (12 paths, 0 names): the row autonomy.actions.ciPaths decides it."
         },
         "hookPaths": {
           "title": "Hooks and agent settings",
@@ -15170,7 +15170,7 @@
               "description": "Paths held as hookPaths besides the built-in ones; they add up over the layers, a project config's too."
             }
           },
-          "description": "The built-in owner-only list of the hookPaths kind (7 paths, 16 names): the row actions.hookPaths decides it."
+          "description": "The built-in owner-only list of the hookPaths kind (7 paths, 16 names): the row autonomy.actions.hookPaths decides it."
         },
         "gatePaths": {
           "title": "Merge gate and guard",
@@ -15203,7 +15203,7 @@
               "description": "Paths held as gatePaths besides the built-in ones; they add up over the layers, a project config's too."
             }
           },
-          "description": "The built-in owner-only list of the gatePaths kind (0 paths, 0 names): the row actions.gatePaths decides it."
+          "description": "The built-in owner-only list of the gatePaths kind (0 paths, 0 names): the row autonomy.actions.gatePaths decides it."
         },
         "trustPaths": {
           "title": "Access and config files",
@@ -15236,7 +15236,7 @@
               "description": "Paths held as trustPaths besides the built-in ones; they add up over the layers, a project config's too."
             }
           },
-          "description": "The built-in owner-only list of the trustPaths kind (9 paths, 1 names): the row actions.trustPaths decides it."
+          "description": "The built-in owner-only list of the trustPaths kind (9 paths, 1 names): the row autonomy.actions.trustPaths decides it."
         },
         "providerPaths": {
           "title": "Files that decide who is trusted",
@@ -15269,7 +15269,7 @@
               "description": "Paths held as providerPaths besides the built-in ones; they add up over the layers, a project config's too."
             }
           },
-          "description": "The built-in owner-only list of the providerPaths kind (0 paths, 0 names): the row actions.providerPaths decides it."
+          "description": "The built-in owner-only list of the providerPaths kind (0 paths, 0 names): the row autonomy.actions.providerPaths decides it."
         },
         "supplyChainPaths": {
           "title": "Update and release files",
@@ -15302,7 +15302,7 @@
               "description": "Paths held as supplyChainPaths besides the built-in ones; they add up over the layers, a project config's too."
             }
           },
-          "description": "The built-in owner-only list of the supplyChainPaths kind (18 paths, 0 names): the row actions.supplyChainPaths decides it."
+          "description": "The built-in owner-only list of the supplyChainPaths kind (18 paths, 0 names): the row autonomy.actions.supplyChainPaths decides it."
         }
       },
       "description": "The allow and block lists of each kind of the built-in owner-only list.",
@@ -16366,7 +16366,7 @@
                       "atNever": {
                         "enum": ["hold", "merge"],
                         "default": "hold",
-                        "description": "At needsHuman never: hold keeps the pull request open on its hold; merge merges past it and names the step."
+                        "description": "Where the merge row does not ask at critical risk: hold keeps the pull request open on its hold; merge merges past it and names the step."
                       }
                     },
                     "description": "A run or ext step.",
