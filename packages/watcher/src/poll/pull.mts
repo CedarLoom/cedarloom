@@ -19,6 +19,7 @@ import { NextPoll } from '../merge/land.mts';
 import { mergePull } from '../merge/merge-pull.mts';
 import { leaveQueue, type QueueState, queueState } from '../merge/merge-queue.mts';
 import { labelsAddedBy, type Release, releaseCause, releaseOf, releasePasses } from '../merge/release.mts';
+import { keepDraft, makeDraft, makeReady, ownDraft, tellDraft } from '../merge/objection.mts';
 import { postFindings } from '../merge/review-gate.mts';
 import { requestReviews } from '../merge/reviewers.mts';
 import { flowRunsOf, listedOf, runsOf } from '../records/flow-runs.mts';
@@ -114,7 +115,7 @@ function pullOf(r: RepoPoll, pr: Pr): PullPoll {
     const risk = ours ? reviewAfterOf(riskOf(), cfg) : null;
     return risk === null || poll.jobs.some((j) => isJobOf(repo, pr, j) && j.stage === 'review') || !noReviews() ? risk : null;
   };
-  return { r, pr, at, flowRuns, noReviews, careHeld: careHeldOf(cfg), labelledCritical, riskOf, holder, approved, ours, reviewAfter };
+  return { r, pr, at, flowRuns, noReviews, careHeld: careHeldOf(cfg), labelledCritical, riskOf, holder, approved, ours, reviewAfter, drafted: ownDraft(poll, repo, pr) };
 }
 // Whether somebody else pushed pr's head: follow-up j neither started from it nor has it in its worktree's history, nor had it there
 // before a rewrite (the reflog). git exits 1 for no ancestor and 128 for a commit it does not know; any other failure says nothing.
@@ -147,7 +148,9 @@ export function stopMoved({ r: { repo, poll, leadAt }, pr, at }: PullPoll) {
   }
 }
 function pullHold(p: PullPoll): PullHold {
-  const { r, pr, at, careHeld } = p;
+  const { r, pr, at, careHeld, drafted } = p;
+  // The watcher's own draft holds nothing.
+  const shown: Pr = { ...pr, isDraft: pr.isDraft && !drafted };
   const { repo, poll, cfg, names, writes, repoBot, mergers, providers, defaultHead, seenAt, leadAt, watchOnly } = r;
   // A job set aside past the wait limit holds the pull request as a worker would, one set aside while it waited for an answer as a
   // waiting one: only the follow-up a reply starts goes on, in its worktree (cappedRun), and that one needs a slot.
@@ -166,7 +169,7 @@ function pullHold(p: PullPoll): PullHold {
   const release = releaseFor(pr);
   // A cl:session its session left behind: the comment first, so a failed removal posts it again only once the pull request is quiet again.
   const seen = seenAt(pr);
-  if (staleSession(pr, { running, waiting: waits, mergers, hours: cfg.sessionHours, now: Date.now(), seen, labels: names, release })) {
+  if (staleSession(shown, { running, waiting: waits, mergers, hours: cfg.sessionHours, now: Date.now(), seen, labels: names, release })) {
     comment(repo, pr.number, releaseComment(cfg.sessionHours, seen !== undefined, names.session, names.needsHuman));
     dropLabel(repo, pr.number, 'pull request', names.session);
     pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.session));
@@ -186,15 +189,16 @@ function pullHold(p: PullPoll): PullHold {
   // request's, is the one it started on.
   const asked = poll.jobs.findLast((j) => isJobOf(repo, pr, j) && j.requested === true && j.handled === true && !j.quick && !j.moved);
   const unpushed = asked?.head === undefined || asked.head !== (asked.left?.[0] ?? pr.headRefOid) ? undefined : asked.left ? 'done' : 'cut';
+  const cut = asked?.cut ?? null;
   let threads: Thread[] | undefined;
   const openThreads = () => (threads ??= reviewThreads(repo, pr.number));
   const lifted = liftApproved(p, !taken && !watchOnly && cfg.merge);
   const lead = running ? null : leadAt(pr);
-  const heldBy = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? (lead ? `a session works on its branch in ${lead}; no follow-up or merge until no process has worked there for ${WORKTREE_MINUTES} minutes` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names, release);
+  const heldBy = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? (lead ? `a session works on its branch in ${lead}; no follow-up or merge until no process has worked there for ${WORKTREE_MINUTES} minutes` : null) ?? held({ ...shown, labels: pr.labels }, running, waits, cfg.resumeOnReply, mergers, names, release);
   // An approval changes nothing GitHub showed on the pull request, so it is part of the state a cached skip holds for.
-  const state = JSON.stringify([capRaised, redo, unpushed, lifted, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.branchRules, cfg.flow.followUps, careHeld?.why, cfg.flow.triggers[CARE_TRIGGER]?.flow, running, waits, repoBot, release && [release.provider.name, release.passes], watchOnly, pr.headRefOid, cfg.answers.questions]);
+  const state = JSON.stringify([capRaised, redo, unpushed, cut, drafted !== null, lifted, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.branchRules, cfg.flow.followUps, careHeld?.why, cfg.flow.triggers[CARE_TRIGGER]?.flow, running, waits, repoBot, release && [release.provider.name, release.passes], watchOnly, pr.headRefOid, cfg.answers.questions]);
   const skipped = heldBy ?? (quiet?.state === state ? quiet.reason : null);
-  return { running, waiting, waits, releaseFor, release, newest, stage, capRaised, redo, unpushed, openThreads, state, skipped };
+  return { running, waiting, waits, releaseFor, release, newest, stage, capRaised, redo, unpushed, cut, openThreads, state, skipped };
 }
 // Acts on the decision: the line it logs, or null where the start order logs it (startAll).
 function actOn(a: PullAct, decided: Decision, wait: ReturnType<typeof greenWait>): string | null {
@@ -209,6 +213,7 @@ function actOn(a: PullAct, decided: Decision, wait: ReturnType<typeof greenWait>
   }
   if (d.action === 'rerun') return rerunLost(a, d);
   if (d.action === 'dequeue') return leaveQueue(a, d);
+  if (d.action === 'ready') makeReady(a);
   if (d.action === 'follow-up') return followUpPull(a, d);
   if (d.action === 'review') {
     reviewPull(a, d);
@@ -258,7 +263,7 @@ export function pollPull(r: RepoPoll, pr: Pr) {
     }
     let queue: QueueState | undefined;
     const queueOf = () => (queue ??= queueState(r, pr));
-    const { d, runHeld, all, waiting } = decidePull(p, h, queueOf);
+    const { d, runHeld, all, waiting, objected } = decidePull(p, h, queueOf);
     if (releaseOf(pr)) noteRelease(r, pr, waiting);
     // A take that landed since the poll's read holds each push, comment, label, rerun or start that follows: checked before each one
     // that comes after another read or action.
@@ -266,7 +271,13 @@ export function pollPull(r: RepoPoll, pr: Pr) {
     const fence = () => { if (takenNow()) throw new NextPoll('skip: taken'); };
     // A draft's head counts from when it is ready: a workflow may run only then.
     const wait = greenWait(pr.isDraft ? undefined : poll.green.get(at), pr.headRefOid, Date.now());
-    const line = actOn({ ...p, ...h, all, queueOf, takenNow, fence }, d, wait);
+    const act = { ...p, ...h, all, queueOf, takenNow, fence };
+    // An objection makes it a draft first, once it left the queue, and what d starts comes on a later poll.
+    const out = objected.length && d.action === 'dequeue' ? actOn(act, d, wait) : null;
+    const own = p.drafted && keepDraft(act, p.drafted, objected);
+    const made = objected.length && !p.drafted ? makeDraft(act, objected) : null;
+    const line = [out, made].filter((l) => l !== null).join('; ') || actOn(act, d, wait);
+    if (own && !own.told && d.action !== 'ready' && !watchOnly && !prTaken(poll, repo, pr.number, pr.headRefName)) tellDraft(act, own);
     keep(poll.green, at, wait.green);
     if (d.action !== 'skip' && !line?.startsWith('merged ')) poll.handled.push({ repo, number: pr.number });
     // A fenced take's skip is no answer to wait for: the next poll reads the take itself.

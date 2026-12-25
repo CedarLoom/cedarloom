@@ -13,7 +13,7 @@ import {
   recordedRead,
   accessibleInBoth,
 } from './fixtures.ts';
-import { featuresOf } from './view-fixtures.ts';
+import { featuresOf, settingsRead } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -654,6 +654,7 @@ test('the Bench view says its feature is off, what it does, and leads to its swi
     {
       'GET /api/bench/runs': () => [200, { runs: [], changed: null }],
       'GET /api/features': () => [200, on ? featuresOf(true, 'user') : featuresOf(false, 'default')],
+      'GET /api/settings': () => [200, settingsRead],
       'POST /api/features/switch': (request) => {
         sent.push(request.postDataJSON());
         on = true;
@@ -672,8 +673,8 @@ test('the Bench view says its feature is off, what it does, and leads to its swi
   await notice.getByRole('link', { name: 'Enable in Settings' }).click();
   await expect(page).toHaveURL(/\/settings\?tab=features&key=bench$/);
   const bench = page
-    .getByRole('group', { name: 'bench', exact: true })
-    .getByRole('switch', { name: 'bench', exact: true });
+    .getByRole('group', { name: / features\.bench$/ })
+    .getByRole('switch', { name: / features\.bench$/ });
   await bench.click();
   await expect(bench).toBeChecked();
   expect(sent).toEqual([{ feature: 'bench', scope: 'user', on: true }]);

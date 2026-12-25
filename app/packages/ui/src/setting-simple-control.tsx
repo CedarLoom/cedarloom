@@ -26,29 +26,40 @@ import { text } from './message.ts';
 import { type DraftKind, listItemChoices, type SimpleDraft, stringSuggestions } from './setting-draft.ts';
 
 /** The setting, or the field of a row, a control enters. */
-export type Entered = Pick<SettingField, 'path' | 'node' | 'resolved'>;
+export type Entered = Pick<SettingField, 'path' | 'node' | 'resolved'> & {
+  /** The heading of the setting's row, which names its control in place of a label of its own. */
+  headedBy?: string | undefined;
+};
 
-/** Label, which can take the focus, and optional English schema description for controls of several inputs. */
+/** How the input of a setting is named: by its row's heading, else by the key as its label. */
+export const naming = ({ path, headedBy }: Entered) =>
+  headedBy === undefined ? { label: <Code fz="inherit">{path.join('.')}</Code> } : { 'aria-labelledby': headedBy };
+
+/** Label, which can take the focus, and optional English schema description for controls of several inputs; no label under a row's heading. */
 export const FieldHeading = ({
   ref,
   keyName,
   description,
   required = false,
+  headed = false,
 }: {
   ref?: Ref<HTMLParagraphElement>;
   keyName: string;
   description: string | undefined;
   required?: boolean;
+  headed?: boolean;
 }): ReactNode => (
   <>
-    <Text fw={500} size="sm" ref={ref} tabIndex={ref === undefined ? undefined : -1}>
-      <Code fz="inherit">{keyName}</Code>
-      {required && (
-        <Text span inherit c="red" aria-hidden>
-          {' *'}
-        </Text>
-      )}
-    </Text>
+    {!headed && (
+      <Text fw={500} size="sm" ref={ref} tabIndex={ref === undefined ? undefined : -1}>
+        <Code fz="inherit">{keyName}</Code>
+        {required && (
+          <Text span inherit c="red" aria-hidden>
+            {' *'}
+          </Text>
+        )}
+      </Text>
+    )}
     {description !== undefined && (
       <Text size="xs" c="dimmed">
         {description}
@@ -70,7 +81,7 @@ const BooleanControl = ({
   edit: (next: boolean) => void;
 }): ReactNode => (
   <Switch
-    label={<Code fz="inherit">{field.path.join('.')}</Code>}
+    {...naming(field)}
     description={field.node.description}
     disabled={disabled}
     checked={value ?? (field.resolved ?? field.node.default) === true}
@@ -220,12 +231,19 @@ const ListControl = ({
   const available = choices.filter((choice) => !current.includes(choice));
   const remove = (index: number) => {
     // The button goes with its item, so the focus waits at the list's name.
-    heading.current?.focus();
+    const [titleId] = field.headedBy?.split(' ') ?? [];
+    (titleId === undefined ? heading.current : document.getElementById(titleId))?.focus();
     edit(current.toSpliced(index, 1));
   };
   return (
     <Stack gap={6}>
-      <FieldHeading ref={heading} keyName={keyName} description={field.node.description} required={required} />
+      <FieldHeading
+        ref={heading}
+        keyName={keyName}
+        description={field.node.description}
+        required={required}
+        headed={field.headedBy !== undefined}
+      />
       <ListAddRow
         keyName={keyName}
         choices={choices.length > 0 ? available : choices}
@@ -276,7 +294,7 @@ const StringControl = ({
 }): ReactNode => {
   const listId = useId();
   const shared = {
-    label: <Code fz="inherit">{field.path.join('.')}</Code>,
+    ...naming(field),
     description: field.node.description,
     disabled,
     required,
@@ -326,7 +344,7 @@ const ScalarControl = ({ kind, ...input }: ScalarControlProps): ReactNode => {
   if (kind === 'string') return <StringControl {...input} />;
   const { field, value, disabled, required, edit, ending } = input;
   const shared = {
-    label: <Code fz="inherit">{field.path.join('.')}</Code>,
+    ...naming(field),
     description: field.node.description,
     disabled,
     required,

@@ -2,6 +2,7 @@ import { ACTION_GROUPS, type ActionRow, cellAnswers, type SettingValues, type wi
 import { Button, NativeSelect, Text, VisuallyHidden } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
+import { KeyLabel } from './setting-name.tsx';
 
 type Cell = ActionRow['cells'][number];
 type PickedCell = Parameters<typeof withCell>[1];
@@ -106,6 +107,7 @@ const RowName = ({ row, atLevels }: Pick<RowProps, 'row' | 'atLevels'>): ReactNo
       <Text component="span" size="sm" fw={500}>
         {row.title}
       </Text>
+      <KeyLabel name={`autonomy.actions.${row.action}`} />
       {row.readAt !== null && (
         <Text component="span" size="xs" c="dimmed">
           {text('ui.autonomy.read-at', { risk: riskText(row.readAt) })}
@@ -159,7 +161,7 @@ export const ActionsTable = ({
   notes: readonly (readonly ActionRow[])[];
 }): ReactNode => (
   <div className="autonomy-table-box">
-    <table className="autonomy-table" aria-labelledby="autonomy-actions">
+    <table className="autonomy-table" aria-labelledby="autonomy-actions-title">
       <thead>
         <tr>
           <th scope="col">{text('ui.autonomy.action')}</th>

@@ -11,7 +11,7 @@ import {
 import { Anchor, Button, Code, Group, Paper, Stack, Switch, Text, Title } from '@mantine/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { type ReactNode, use, useEffect, useRef, useState } from 'react';
+import { type ReactNode, use, useEffect, useId, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { BackLink, valueText } from './back-link.tsx';
 import { CloneContext, cloneQuery, configKey } from './config-clone.ts';
@@ -20,6 +20,7 @@ import { FoldSection } from './fold-section.tsx';
 import { inTurn } from './in-turn.ts';
 import { Failed, focused, type Received, refusalText } from './load.tsx';
 import { text } from './message.ts';
+import { namedBy, SettingName } from './setting-name.tsx';
 import { SettingSearch } from './setting-search.tsx';
 import { offOrOf, startOfValue, valueField } from './off-or-value.ts';
 import { Refused, useRequest } from './request.ts';
@@ -548,7 +549,8 @@ export const SavingControl = ({
   save,
   under,
   ...control
-}: ReturnType<typeof useSettingEdit>['control']): ReactNode => (
+}: Omit<ReturnType<typeof useSettingEdit>['control'], 'field'> &
+  Pick<Parameters<typeof SettingControl>[0], 'field'>): ReactNode => (
   <>
     <SettingControl {...control} />
     {invalid && (
@@ -592,9 +594,11 @@ const Setting = ({ client, read, field }: SettingProps): ReactNode => {
     ),
   );
   const { asked, saving, start, confirm, cancel } = change;
+  const id = useId();
   return (
     <Stack gap={4} align="stretch" role="group" aria-label={field.path.join('.')}>
-      <SavingControl {...control} />
+      <SettingName id={id} title={field.node.title} settingKey={field.path.join('.')} />
+      <SavingControl {...control} field={{ ...control.field, headedBy: namedBy(id) }} />
       <Held field={field} />
       <Overridden settingKey={field.path.join('.')} />
       {asked !== null && (
