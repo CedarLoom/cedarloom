@@ -332,3 +332,16 @@ template('handed', 'build', [
   { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', rejected: 'failed' } },
   end('done', 'escalated'), end('failed', 'failed'),
 ]);
+
+
+// Why a run's journal is not the watcher's alone, as the hooks of a machine whose workers run without a sandbox give it.
+export const untrusted = () => 'worker w ran without a sandbox';
+export const inTree = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+// A run of id whose worktree holds a commit no gate read yet, and what the forge answers of its pull request.
+export const loose = (id: string, extra: Partial<FlowStart> = {}) => {
+  const s = start(id, extra), origin = join(root, `origin-${n}`), forge = (more: object = {}) => gh({ origin, branch: s.branch, checks: [], ...more });
+  forge();
+  const runId = startFlowRun(s), tree = flowWorktree(runId);
+  inTree(tree, 'commit', '-q', '--allow-empty', '-m', 'Change a');
+  return { runId, tree, clone: s.clone, forge, head: inTree(tree, 'rev-parse', 'HEAD'), advance: () => advanceFlowRun(runId, { untrusted }) };
+};
