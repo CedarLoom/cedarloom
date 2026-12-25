@@ -6248,6 +6248,152 @@
         },
         "required": ["run", "try"]
       },
+      "BenchExportInput": {
+        "type": "object",
+        "properties": { "schemaVersion": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 } },
+        "required": ["schemaVersion"],
+        "additionalProperties": {}
+      },
+      "BenchCompareInput": {
+        "type": "object",
+        "properties": {
+          "runs": { "maxItems": 20, "type": "array", "items": { "type": "string", "pattern": "^\\d{17}$" } },
+          "files": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "schemaVersion": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+              },
+              "required": ["schemaVersion"],
+              "additionalProperties": {}
+            }
+          }
+        },
+        "required": ["runs", "files"],
+        "additionalProperties": false
+      },
+      "BenchComparisonInput": {
+        "type": "object",
+        "properties": {
+          "tasks": { "type": "string", "enum": ["same", "different", "unknown"] },
+          "judges": { "type": "array", "items": { "type": "string" } },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "setups": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "tries": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "planned": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                }
+              },
+              "required": ["name", "tasks", "setups", "tries", "planned"]
+            }
+          },
+          "setups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "setup": { "type": "string" },
+                "file": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                "name": { "type": "string" }
+              },
+              "required": ["setup", "file", "name"]
+            }
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "by": { "type": "string", "enum": ["all", "risk", "size", "language"] },
+                "name": { "type": "string" },
+                "setups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "setup": { "type": "string" },
+                      "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "tries": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "solved": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "uncounted": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                    },
+                    "required": ["setup", "tasks", "tries", "solved", "uncounted"]
+                  }
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "group": {
+                        "type": "string",
+                        "enum": ["quality", "reliability", "stability", "time", "cost", "independence", "scope"]
+                      },
+                      "key": { "type": "string" }
+                    },
+                    "required": ["group", "key"]
+                  }
+                },
+                "measures": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": { "type": "string" },
+                      "group": {
+                        "type": "string",
+                        "enum": ["quality", "reliability", "stability", "time", "cost", "independence", "scope"]
+                      },
+                      "unit": { "type": "string", "enum": ["share", "score", "count", "ms", "tokens", "usd"] },
+                      "better": { "type": "string", "enum": ["high", "low"] },
+                      "best": { "type": ["string", "null"] },
+                      "verdict": { "anyOf": [{ "type": "string", "enum": ["clear", "close"] }, { "type": "null" }] },
+                      "more": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tries": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                              "usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                              "ms": { "type": "number", "minimum": 0 }
+                            },
+                            "required": ["tries", "usd", "ms"]
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "setups": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "setup": { "type": "string" },
+                            "value": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                            "low": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                            "high": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+                          },
+                          "required": ["setup", "value", "low", "high"]
+                        }
+                      }
+                    },
+                    "required": ["key", "group", "unit", "better", "best", "verdict", "more", "setups"]
+                  }
+                }
+              },
+              "required": ["by", "name", "setups", "groups", "measures"]
+            }
+          }
+        },
+        "required": ["tasks", "judges", "files", "setups", "parts"]
+      },
       "BenchCloneInput": {
         "type": "object",
         "properties": {
@@ -16496,6 +16642,161 @@
         "required": ["run", "try"],
         "additionalProperties": false
       },
+      "BenchExport": {
+        "type": "object",
+        "properties": { "schemaVersion": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 } },
+        "required": ["schemaVersion"],
+        "additionalProperties": {}
+      },
+      "BenchCompare": {
+        "type": "object",
+        "properties": {
+          "runs": { "maxItems": 20, "type": "array", "items": { "type": "string", "pattern": "^\\d{17}$" } },
+          "files": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "schemaVersion": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+              },
+              "required": ["schemaVersion"],
+              "additionalProperties": {}
+            }
+          }
+        },
+        "required": ["runs", "files"],
+        "additionalProperties": false
+      },
+      "BenchComparison": {
+        "type": "object",
+        "properties": {
+          "tasks": { "type": "string", "enum": ["same", "different", "unknown"] },
+          "judges": { "type": "array", "items": { "type": "string" } },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "setups": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "tries": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "planned": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                }
+              },
+              "required": ["name", "tasks", "setups", "tries", "planned"],
+              "additionalProperties": false
+            }
+          },
+          "setups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "setup": { "type": "string" },
+                "file": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                "name": { "type": "string" }
+              },
+              "required": ["setup", "file", "name"],
+              "additionalProperties": false
+            }
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "by": { "type": "string", "enum": ["all", "risk", "size", "language"] },
+                "name": { "type": "string" },
+                "setups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "setup": { "type": "string" },
+                      "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "tries": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "solved": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "uncounted": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                    },
+                    "required": ["setup", "tasks", "tries", "solved", "uncounted"],
+                    "additionalProperties": false
+                  }
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "group": {
+                        "type": "string",
+                        "enum": ["quality", "reliability", "stability", "time", "cost", "independence", "scope"]
+                      },
+                      "key": { "type": "string" }
+                    },
+                    "required": ["group", "key"],
+                    "additionalProperties": false
+                  }
+                },
+                "measures": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": { "type": "string" },
+                      "group": {
+                        "type": "string",
+                        "enum": ["quality", "reliability", "stability", "time", "cost", "independence", "scope"]
+                      },
+                      "unit": { "type": "string", "enum": ["share", "score", "count", "ms", "tokens", "usd"] },
+                      "better": { "type": "string", "enum": ["high", "low"] },
+                      "best": { "type": ["string", "null"] },
+                      "verdict": { "anyOf": [{ "type": "string", "enum": ["clear", "close"] }, { "type": "null" }] },
+                      "more": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tries": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                              "usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                              "ms": { "type": "number", "minimum": 0 }
+                            },
+                            "required": ["tries", "usd", "ms"],
+                            "additionalProperties": false
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "setups": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "setup": { "type": "string" },
+                            "value": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                            "low": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                            "high": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+                          },
+                          "required": ["setup", "value", "low", "high"],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": ["key", "group", "unit", "better", "best", "verdict", "more", "setups"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["by", "name", "setups", "groups", "measures"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["tasks", "judges", "files", "setups", "parts"],
+        "additionalProperties": false
+      },
       "BenchClone": {
         "type": "object",
         "properties": {
@@ -23027,6 +23328,55 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchShowTry" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/bench/runs/{run}/export": {
+      "get": {
+        "parameters": [
+          {
+            "schema": { "type": "string", "enum": ["with", "without"] },
+            "in": "query",
+            "name": "titles",
+            "required": true
+          },
+          { "schema": { "type": "string", "pattern": "^\\d{17}$" }, "in": "path", "name": "run", "required": true }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchExport" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/bench/compare": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchCompareInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchComparison" } } }
           },
           "4XX": {
             "description": "Default Response",

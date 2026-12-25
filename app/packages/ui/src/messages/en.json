@@ -457,6 +457,48 @@
         }
       ]
     ],
+    "ui.bench.compare.about": [
+      "Pick your own runs, files saved from a run, or both, 2 to ",
+      ["most"],
+      " in all. The numbers of a file from someone else are their claim."
+    ],
+    "ui.bench.compare.file": [
+      ["name"],
+      ": ",
+      ["tasks", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
+      ", tries: ",
+      ["tries"]
+    ],
+    "ui.bench.compare.judges": [
+      "More than one model judged (",
+      ["judges"],
+      "), so a difference in the score may be the judges'."
+    ],
+    "ui.bench.compare.pick": [["what", "select", { "runs": ["Your runs"], "other": ["Files"] }]],
+    "ui.bench.compare.start": ["Compare"],
+    "ui.bench.compare.tasks": [
+      [
+        "tasks",
+        "select",
+        {
+          "same": ["The tasks are the same, so the numbers can be compared."],
+          "different": ["The tasks differ, so the numbers cannot be compared. Each table stands alone."],
+          "other": [
+            "At least one does not say which tasks it holds, so the numbers cannot be compared. Each table stands alone."
+          ]
+        }
+      ]
+    ],
+    "ui.bench.compare.unreadable": [
+      [
+        "part",
+        "select",
+        {
+          "size": ["The files are larger than 8 MiB together."],
+          "other": [["name"], " is no file saved from a bench run."]
+        }
+      ]
+    ],
     "ui.bench.confirm": ["Add"],
     "ui.bench.cut": ["Only a part is shown, as the file is too long. The whole file is in ", ["folder"], "."],
     "ui.bench.empty": ["No bench runs yet. This command runs a suite:"],
@@ -806,6 +848,22 @@
     ],
     "ui.bench.run.suite-configs": ["The suite's configurations"],
     "ui.bench.run.tasks": ["Tasks"],
+    "ui.bench.save": ["Save as file"],
+    "ui.bench.save.about": [
+      [
+        "titles",
+        "select",
+        {
+          "with": [
+            "Titles can hold names of people, customers, repositories or machines. Read them here before you share the file."
+          ],
+          "other": [
+            "This is the whole file. No code, prompt, log or name of yours is in it, and each task is a number. CedarLoom sends it nowhere: save it, then share it yourself if you want to."
+          ]
+        }
+      ]
+    ],
+    "ui.bench.save.titles": ["Add the tasks' titles"],
     "ui.bench.scope": ["Suite folder"],
     "ui.bench.scope-option": [
       [
@@ -823,6 +881,7 @@
         "select",
         {
           "runs": ["Runs"],
+          "compare": ["Compare runs and files"],
           "setups": ["How the setups compare"],
           "chart": ["Score against cost, tokens or time"],
           "spend": ["Cost per model"],

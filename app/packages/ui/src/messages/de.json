@@ -479,6 +479,50 @@
         }
       ]
     ],
+    "ui.bench.compare.about": [
+      "Wählen Sie eigene Läufe, aus einem Lauf gespeicherte Dateien oder beides, insgesamt 2 bis ",
+      ["most"],
+      ". Die Zahlen einer fremden Datei sind Angaben ihres Autors."
+    ],
+    "ui.bench.compare.file": [
+      ["name"],
+      ": ",
+      ["tasks", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }],
+      ", Versuche: ",
+      ["tries"]
+    ],
+    "ui.bench.compare.judges": [
+      "Mehr als ein Modell hat bewertet (",
+      ["judges"],
+      "), ein Unterschied in der Punktzahl kann also daran liegen."
+    ],
+    "ui.bench.compare.pick": [["what", "select", { "runs": ["Ihre Läufe"], "other": ["Dateien"] }]],
+    "ui.bench.compare.start": ["Vergleichen"],
+    "ui.bench.compare.tasks": [
+      [
+        "tasks",
+        "select",
+        {
+          "same": ["Die Aufgaben sind dieselben, die Zahlen lassen sich also vergleichen."],
+          "different": [
+            "Die Aufgaben sind verschieden, die Zahlen lassen sich also nicht vergleichen. Jede Tabelle steht für sich."
+          ],
+          "other": [
+            "Mindestens einer der Läufe nennt seine Aufgaben nicht, die Zahlen lassen sich also nicht vergleichen. Jede Tabelle steht für sich."
+          ]
+        }
+      ]
+    ],
+    "ui.bench.compare.unreadable": [
+      [
+        "part",
+        "select",
+        {
+          "size": ["Die Dateien sind zusammen größer als 8 MiB."],
+          "other": [["name"], " ist keine aus einem Bench-Lauf gespeicherte Datei."]
+        }
+      ]
+    ],
     "ui.bench.confirm": ["Hinzufügen"],
     "ui.bench.cut": [
       "Nur ein Teil ist zu sehen, weil die Datei zu lang ist. Die ganze Datei liegt in ",
@@ -862,6 +906,22 @@
     ],
     "ui.bench.run.suite-configs": ["Konfigurationen der Suite"],
     "ui.bench.run.tasks": ["Aufgaben"],
+    "ui.bench.save": ["Als Datei speichern"],
+    "ui.bench.save.about": [
+      [
+        "titles",
+        "select",
+        {
+          "with": [
+            "Titel können Namen von Personen, Kunden, Repositorys oder Rechnern enthalten. Lesen Sie sie hier, bevor Sie die Datei weitergeben."
+          ],
+          "other": [
+            "Das ist die ganze Datei. Kein Code, Prompt, Log oder Name von Ihnen steht darin, und jede Aufgabe ist eine Nummer. CedarLoom sendet sie nirgendwohin: Speichern Sie sie und geben Sie sie selbst weiter, wenn Sie möchten."
+          ]
+        }
+      ]
+    ],
+    "ui.bench.save.titles": ["Titel der Aufgaben aufnehmen"],
     "ui.bench.scope": ["Suite-Ordner"],
     "ui.bench.scope-option": [
       [
@@ -879,6 +939,7 @@
         "select",
         {
           "runs": ["Läufe"],
+          "compare": ["Läufe und Dateien vergleichen"],
           "setups": ["Die Setups im Vergleich"],
           "chart": ["Punktzahl gegen Kosten, Tokens oder Zeit"],
           "spend": ["Kosten je Modell"],
