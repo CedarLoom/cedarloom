@@ -60,6 +60,7 @@ export const ChoicesReplayed = z.object({
   same: z.int().nonnegative(),
   notReplayable: z.int().nonnegative(),
 });
+export type ChoicesReplayed = z.infer<typeof ChoicesReplayed>;
 
 /** A read of the defaults taken: how far back it goes, as `cedarloom choices --since` takes it. */
 export const ChoiceQuery = z.strictObject({ since: z.enum(['24h', '7d', '30d']) });

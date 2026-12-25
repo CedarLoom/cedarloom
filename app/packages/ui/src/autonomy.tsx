@@ -18,6 +18,7 @@ import { Anchor, Radio, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { type AskedChange, ChangeBar, type Said, useAskedChange } from './asked-change.tsx';
+import { AutonomyReplay } from './autonomy-replay.tsx';
 import { ActionsTable } from './autonomy-table.tsx';
 import { APP_REPO_URL } from './github-page.ts';
 import { text } from './message.ts';
@@ -100,47 +101,52 @@ const actionWords = ({ before, value, undo, isAsked }: Said): string => {
   });
 };
 
-// The level with the place that asks before it is saved; `shown` is the user config with the picked level.
+// The level with the place that asks before it is saved, and beside it what it would have done; `shown` is the user config with the picked level.
 const LevelForm = ({
+  client,
   title,
   user,
   shown,
   change,
   disabled,
 }: {
+  client: Api;
   title: string | undefined;
   user: SettingValues;
   shown: SettingValues;
   change: AskedChange;
   disabled: boolean;
-}): ReactNode => (
-  <div className="autonomy-level">
-    <Stack gap="xs">
-      <Levels
-        title={title}
-        levels={autonomyLevels(user)}
-        picked={autonomyLevel(shown)}
-        disabled={disabled || change.saving.sending}
-        pick={(next) => (next === autonomyLevel(user) ? change.cancel() : change.start(next))}
-      />
-      <Anchor size="sm" href={YOURS_URL}>
-        {text('ui.autonomy.yours')}
-      </Anchor>
-      <div className="autonomy-bar" aria-live="polite">
-        <ChangeBar
-          change={change}
-          name="autonomy.level"
-          words={levelWords}
-          blocked={levelProblem(shown)}
-          hint={text('ui.autonomy.level.hint')}
-          isQuiet
+}): ReactNode => {
+  const blocked = levelProblem(shown);
+  const replayed = change.asked === null || blocked !== null ? null : autonomyLevel(shown);
+  return (
+    <div className="autonomy-level">
+      <Stack gap="xs">
+        <Levels
+          title={title}
+          levels={autonomyLevels(user)}
+          picked={autonomyLevel(shown)}
+          disabled={disabled || change.saving.sending}
+          pick={(next) => (next === autonomyLevel(user) ? change.cancel() : change.start(next))}
         />
-      </div>
-    </Stack>
-    {/* The place of "What would have happened?", kept so that it moves nothing once it shows. */}
-    <div />
-  </div>
-);
+        <Anchor size="sm" href={YOURS_URL}>
+          {text('ui.autonomy.yours')}
+        </Anchor>
+        <div className="autonomy-bar" aria-live="polite">
+          <ChangeBar
+            change={change}
+            name="autonomy.level"
+            words={levelWords}
+            blocked={blocked}
+            hint={text('ui.autonomy.level.hint')}
+            isQuiet
+          />
+        </div>
+      </Stack>
+      <AutonomyReplay client={client} level={replayed} />
+    </div>
+  );
+};
 
 // A change without its Undo while the other one is asked about, so one question is open at a time.
 const alone = (change: AskedChange, other: AskedChange): AskedChange =>
@@ -162,6 +168,7 @@ const Form = ({ client, read, level, actions }: FormProps): ReactNode => {
   return (
     <>
       <LevelForm
+        client={client}
         title={level.node.title}
         user={user}
         shown={shown}

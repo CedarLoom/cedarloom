@@ -1,0 +1,27 @@
+/* A place of a fixed height that scrolls its own content: below the level a height of its own, beside it the level's. */
+.autonomy-replay {
+  height: 20rem;
+  overflow: auto;
+  padding: var(--cl-space-md);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--mantine-radius-default);
+}
+
+@media (min-width: 75em) {
+  .autonomy-level .autonomy-replay {
+    height: auto;
+    contain: size;
+  }
+}
+
+.autonomy-replay ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.autonomy-replay li {
+  padding-block: var(--cl-space-xs);
+  border-top: 1px solid var(--cl-line);
+  overflow-wrap: anywhere;
+}

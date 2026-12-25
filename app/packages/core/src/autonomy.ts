@@ -67,6 +67,12 @@ export interface ActionRow {
   narrowable: boolean;
 }
 
+/** An action's name for a reader; one this app does not know as cedarloom names it. */
+export const actionTitle = (action: string): string => {
+  const known = ACTIONS.find((one) => one === action);
+  return known === undefined ? action : ACTION_TITLES[known];
+};
+
 /** The levels a user config may take: the built-in ones, the strictest first, then its own by name. */
 export const autonomyLevels = (user: SettingValues): string[] => [...AUTONOMY, ...ownLevels(user)];
 
