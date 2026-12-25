@@ -2,7 +2,7 @@
 // state folder, its Claude Code settings, the checks of its reads, its brief and the merge into its worktree. The built-in
 // session providers, the bench and the dev container script import it; it starts no worker and reads no credential.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -29,6 +29,16 @@ export const workerEnv = (): NodeJS.ProcessEnv => {
 
 // A worker shares the repository's git config: no hook, fsmonitor, replace ref or lazy fetch it configured runs here.
 export const git = (dir: string, ...args: string[]) => hookFreeGit(dir)(...args).trim();
+
+// Makes git forget the worktree of repo that was at worktree, whose folder is gone, and no other: `git worktree prune` also drops the
+// record of each one it cannot see now, as on a disk that is not mounted. A folder there is a later start's and stays; a locked record
+// stays too, and one git has forgotten already is no error.
+export function forgetWorktree(repo: string, worktree: string) {
+  if (existsSync(worktree)) return;
+  try { git(repo, 'worktree', 'remove', '--force', worktree); } catch (e) {
+    if (!/is not a working tree|cannot remove a locked working tree/.test(String((e as { stderr?: unknown }).stderr ?? ''))) throw e;
+  }
+}
 
 const STATE = stateFolder();
 // A provider's folder of job folders: session/<provider>.

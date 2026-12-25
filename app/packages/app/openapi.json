@@ -9921,8 +9921,10 @@
           "schema2": {
             "type": "object",
             "properties": {
+              "title": { "type": "string" },
               "type": { "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] },
               "enum": { "type": "array", "items": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] } },
+              "const": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
               "properties": {
                 "type": "object",
                 "propertyNames": { "type": "string" },
@@ -9933,8 +9935,14 @@
                 "propertyNames": { "type": "string" },
                 "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
               },
+              "additionalProperties": {
+                "anyOf": [{ "type": "boolean" }, { "$ref": "#/components/schemas/__shared/$defs/schema2" }]
+              },
+              "propertyNames": { "$ref": "#/components/schemas/__shared/$defs/schema2" },
               "required": { "type": "array", "items": { "type": "string" } },
               "items": { "$ref": "#/components/schemas/__shared/$defs/schema2" },
+              "prefixItems": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema2" } },
+              "minItems": { "type": "number" },
               "default": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
               "description": { "type": "string" },
               "oneOf": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema2" } },

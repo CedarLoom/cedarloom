@@ -258,6 +258,18 @@ test('trigger runner skips: an issue with cl:session or cl:needs-human, or one a
   }
 });
 
+test('trigger runner gone issue: an event of a deleted issue is passed over and a later one starts its run, while a failed read waits for the next poll', () => {
+  const cfg = configure({ vanished: { enabled: true, trigger: 'issue.opened', flow: 'builtin/implement-review' } });
+  const p = poll();
+  fire(cfg, p, T(0), io([]).io);
+  const { starts, io: given } = io([issueEvent(31, 5), issueEvent(32, 6)]);
+  const read = (stderr: string): TriggerIo => ({ ...given, issue: (repo, n) => { if (n === 31) throw Object.assign(new Error('Command failed: gh api'), { stderr }); return given.issue(repo, n); } });
+  fire(cfg, p, T(10), read('gh: Bad gateway (HTTP 502)'));
+  assert.deepEqual([starts.length, triggerCursor('o/r', 'vanished', 'issue.opened')], [0, '2026-12-01T10:00:00.000Z']);
+  fire(cfg, p, T(11), read('gh: This issue was deleted (HTTP 410)'));
+  assert.deepEqual([starts.map((s) => s.issue), triggerCursor('o/r', 'vanished', 'issue.opened')], [[32], '2026-12-01T10:06:00.000Z']);
+});
+
 // A flow run of o/r of template on issue (null for none) that ended with outcome, depth deep in its chain.
 const endedRun = (runId: string, template: string, outcome: string, issue: number | null = null, depth = 0) => {
   appendEvent(runId, { event: 'run.started', repo: 'o/r', template, risk: 'routine', issue, pr: null, branch: `b/${runId}`, taskKeys: issue === null ? [] : [`o/r#${String(issue)}`], ...(depth ? { parentRunId: 'flow-1-root0000', chainDepth: depth } : {}) });

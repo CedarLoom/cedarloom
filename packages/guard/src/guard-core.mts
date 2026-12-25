@@ -80,9 +80,13 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
       Object.assign(decision, await refusal(command, allow, (read) => (consent ??= consented(command, read, runGh)), ready, decision.calls, (text, read) => unmarked(text, read, folder, 'warning' in loaded ? () => true : loaded.settings.watches, decision.origin, env), env, folder));
     } else if (typeof command === 'string') decision.calls.push(command.trim().split(/ +/));
     const tool = input?.tool_input;
-    if (typeof command !== 'string' && tool !== null && typeof tool === 'object') {
+    if (typeof command !== 'string') {
+      const targets = tool !== null && typeof tool === 'object' ? writeTargets(input?.tool_name, tool) : [];
+      // Each hooked tool names a shell command or the files it writes; Claude Code's Monitor may open a WebSocket in place of a command.
+      const read = targets.length > 0 || typeof tool?.command === 'string' || typeof tool?.patchText === 'string' || (input?.tool_name === 'Monitor' && tool?.command === undefined && Object(tool?.ws) === tool?.ws);
+      if (!read) throw new Error('the call names no command and no file');
       const keys = disk();
-      const rule = writesOwnerFile(writeTargets(input?.tool_name, tool), folder, env, keys) ?? switchedByFile(input?.tool_name, tool, folder, env, keys);
+      const rule = writesOwnerFile(targets, folder, env, keys) ?? switchedByFile(input?.tool_name, tool, folder, env, keys);
       if (rule) decision.refused = refuse(rule);
     }
   } catch (error) {

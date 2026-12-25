@@ -1,6 +1,6 @@
 // The CLI tests' fixtures: a home with this repository's plugin installed, a faked repository and issue provider, and a faked latest release.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -132,6 +132,14 @@ export type HostData = {
   owned?: ByRepo<object[]>; permission?: ByRepo<string>; created?: string; questions?: ByRepo<object>; loggedOut?: boolean; unread?: string[]; offline?: boolean;
 };
 
+// Has the host-rules.mts of fakeHost's plugin answer with answers, by repository; one without an answer gets none.
+export function fakeHostRules(home: string, answers: Record<string, object>) {
+  const watcher = join(home, 'host', 'packages', 'watcher'), own = realpathSync(watcher);
+  rmSync(watcher);
+  mkdirSync(join(watcher, 'src'), { recursive: true });
+  for (const entry of readdirSync(join(own, 'src'))) if (entry !== 'host-rules.mts') symlinkSync(join(own, 'src', entry), join(watcher, 'src', entry));
+  writeFileSync(join(watcher, 'src', 'host-rules.mts'), `const answers = ${JSON.stringify(answers)};\nfor (const repo of process.argv.slice(2)) if (answers[repo]) console.log(JSON.stringify({ repo, ...answers[repo] }));\n`);
+}
 // A fakeHost answer from data: the open pull requests by repository (open), with a later state by owner/repo#n (state); each run's
 // head repository (heads); a default branch's file by repo/path (files); the issues a pull request closes (closing) and those an issue
 // blocks (blocking) by owner/repo#n; the open issues of a repository by label (issues) and an issue read alone by owner/repo#n (items);

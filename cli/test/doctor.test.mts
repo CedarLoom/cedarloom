@@ -439,3 +439,16 @@ test('cli: doctor reports requested extensions', () => {
     rmSync(repoDir, { recursive: true, force: true });
   }
 });
+
+test('cli: doctor warns of a required check that is bound to no app, and names it', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/bound': {}, 'o/loose': {} } } }));
+  const folder = copyPlugin(join(home, 'copy'));
+  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
+  writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
+  const met = { branch: 'main', guarded: true, missing: [], unread: [], uncertain: [], bypassed: [], unbound: [], optional: [], checked: true, refs: {}, changed: null };
+  const answers = { 'o/bound': met, 'o/loose': { ...met, unbound: ['test', 'lint'] } };
+  writeFileSync(join(home, 'copy', 'packages', 'watcher', 'src', 'host-rules.mts'), `for (const repo of process.argv.slice(2)) console.log(JSON.stringify({ repo, ...${JSON.stringify(answers)}[repo] }));\n`);
+  const checks = Object.fromEntries(JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.map((c: { id: unknown }) => [c.id, c]));
+  assert.deepEqual([checks['ruleset:o/bound'].status, checks['ruleset:o/loose'].status], ['pass', 'warn']);
+  assert.equal(checks['ruleset:o/loose'].text, 'o/loose: main has the host rules CedarLoom relies on. required, but bound to no app, so any app or commit status may report it: test, lint');
+});

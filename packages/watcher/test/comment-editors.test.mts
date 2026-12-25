@@ -85,7 +85,7 @@ test('comment editors: a review bot\'s edited review goes to the owner, and so d
 });
 
 test('comment editors: a follow-up count another account wrote into a comment answers no change request', () => {
-  const count = `CedarLoom follow-up 1 of 2 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.`;
+  const count = `CedarLoom follow-up 1 of 2 at ${'b'.repeat(40)}: CI red: checks. A worker is on it. It got the trusted text up to 2026-12-01T10:00:00Z.`;
   assert.equal(decide(pr(), context([review([]), said(count, '2026-12-01T11:00:00Z')])).action, 'merge');
   assert.equal(decide(pr(), context([review([]), said(count, '2026-12-01T11:00:00Z', stranger)])).action, 'follow-up');
 });
