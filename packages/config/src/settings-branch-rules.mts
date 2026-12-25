@@ -1,7 +1,7 @@
 // The owner's own word on the host's branch rules: each rule's check turned off, or a rule checked beside what the host has.
 import { noRules } from '@cedarloom/contracts/tracker';
 import { BRANCH_RULE_NAMES, type BranchRuleName, joined, type NamePattern, type OwnBranchRules, rulePattern, type RuleSet } from '@cedarloom/contracts/tracker-rules';
-import { bool, type Effect, entries, fields, type Found, isObject, type Layer, type Layers, ruled, type Schema, strings, whole } from './values.mts';
+import { bool, type Effect, entries, fields, type Found, isObject, type Layer, type Layers, named, ruled, type Schema, strings, whole } from './values.mts';
 
 export type BranchRuleSettings = { branchRules: OwnBranchRules };
 export const BRANCH_RULE_EFFECTS: Record<string, Effect[]> = { branchRules: ['merging'] };
@@ -40,19 +40,19 @@ const list = (items: Schema): Schema => ({ type: 'array', minItems: 1, items });
 const patterns = list({ type: 'object', additionalProperties: false, required: ['operator', 'pattern'], properties: { operator: { enum: [...OPERATORS] }, pattern: strings, negate: { type: 'boolean' } } });
 const PATTERNS = 'a non-empty list of { "operator", "pattern", "negate" }, the operator starts_with, ends_with, contains or regex';
 export const branchRuleForms = (): Record<string, Schema> => ({
-  branchRules: fields({
-    signedCommits: bool('Each commit needs a verified signature. Its worker re-signs.'),
-    linearHistory: bool('No merge commit lands on the branch.'),
-    mergeMethods: orOff('a non-empty list of merge, squash and rebase', list({ enum: [...METHODS] }), 'The merge methods allowed; the watcher merges by squash.'),
-    requiredChecks: orOff('a non-empty list of check names', list(strings), 'Checks that must be green, by name.'),
-    upToDate: bool('The head must hold the tip of the branch it merges into.'),
-    approvals: orOff(`a whole number from ${RANGE.approvals[0]} to ${RANGE.approvals[1]}`, whole(RANGE.approvals, 'The approvals.'), 'The approving reviews a pull request needs.'),
-    codeOwners: offOnly('false: a missing code owner review is not named.'),
-    lastPushApproval: offOnly('false: a missing approval after the last push is not named.'),
-    resolvedThreads: bool('Every review thread must be resolved.'),
-    requiredReviewers: offOnly('false: a missing review of a team the host requires by path is not named.'),
-    commitPattern: orOff(PATTERNS, patterns, 'What each commit message must match, or with negate must not. A regex is RE2, as GitHub reads it.'),
-    branchPattern: orOff(PATTERNS, patterns, 'What the name of a pushed branch must match, or with negate must not.'),
-    pathLimits: orOff('an object of paths, extensions, maxPathLength and maxFileSize', { type: 'object', additionalProperties: false, minProperties: 1, properties: { paths: list(strings), extensions: list(strings), maxPathLength: whole(RANGE.maxPathLength, 'Characters.'), maxFileSize: whole(RANGE.maxFileSize, 'Bytes.') } }, 'Path globs and extensions no commit may change, the longest path in characters and the largest file in bytes.'),
-  }, 'The checks of the host\'s branch rules. Unset, a rule is checked where the host has it; false turns its check off; any other value is checked beside the host\'s, and the stricter of the two holds. A project config only adds.'),
+  branchRules: named('Branch rule checks', fields({
+    signedCommits: named('Require signed commits', bool('Each commit needs a verified signature. Its worker re-signs.')),
+    linearHistory: named('Forbid merge commits', bool('No merge commit lands on the branch.')),
+    mergeMethods: named('Allowed merge methods', orOff('a non-empty list of merge, squash and rebase', list({ enum: [...METHODS] }), 'The merge methods allowed; the watcher merges by squash.')),
+    requiredChecks: named('Required green checks', orOff('a non-empty list of check names', list(strings), 'Checks that must be green, by name.')),
+    upToDate: named('Require up-to-date branch', bool('The head must hold the tip of the branch it merges into.')),
+    approvals: named('Required approvals', orOff(`a whole number from ${RANGE.approvals[0]} to ${RANGE.approvals[1]}`, whole(RANGE.approvals, 'The approvals.'), 'The approving reviews a pull request needs.')),
+    codeOwners: named('Code owner review', offOnly('false: a missing code owner review is not named.')),
+    lastPushApproval: named('Approval after last push', offOnly('false: a missing approval after the last push is not named.')),
+    resolvedThreads: named('Require resolved review threads', bool('Every review thread must be resolved.')),
+    requiredReviewers: named('Required team reviews', offOnly('false: a missing review of a team the host requires by path is not named.')),
+    commitPattern: named('Commit message pattern', orOff(PATTERNS, patterns, 'What each commit message must match, or with negate must not. A regex is RE2, as GitHub reads it.')),
+    branchPattern: named('Branch name pattern', orOff(PATTERNS, patterns, 'What the name of a pushed branch must match, or with negate must not.')),
+    pathLimits: named('File and path limits', orOff('an object of paths, extensions, maxPathLength and maxFileSize', { type: 'object', additionalProperties: false, minProperties: 1, properties: { paths: list(strings), extensions: list(strings), maxPathLength: whole(RANGE.maxPathLength, 'Characters.'), maxFileSize: whole(RANGE.maxFileSize, 'Bytes.') } }, 'Path globs and extensions no commit may change, the longest path in characters and the largest file in bytes.')),
+  }, 'The checks of the host\'s branch rules. Unset, a rule is checked where the host has it; false turns its check off; any other value is checked beside the host\'s, and the stricter of the two holds. A project config only adds.')),
 });

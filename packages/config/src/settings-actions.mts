@@ -3,7 +3,7 @@ import { OWNER_KIND_NAMES } from '@cedarloom/contracts/owner-paths';
 import { globMatcher } from '@cedarloom/shared/glob';
 import { actionsOf, needsHumanOf, type Watch as Watched } from '@cedarloom/shared/order';
 import { type Answer, ANSWERS, ASKS_FROM, belowHigh, type Level, NEEDS_HUMAN, type NeedsHuman, rankOf, REPO_LEVELS, type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { type Effect, entries, fields, inCode, isObject, type Layer, type Layers, oneOf, type Schema, shown, type Sources, unknownKeys } from './values.mts';
+import { type Effect, entries, fields, inCode, isObject, type Layer, type Layers, named, oneOf, type Schema, shown, type Sources, unknownKeys } from './values.mts';
 
 // The errors of a repository's needsHuman at path: one of REPO_LEVELS or, outside the project config, a level of the user config's levels
 // (named); never only at the user config's top level.
@@ -251,6 +251,13 @@ export function resolveActions({ user, repo, repoFile }: Layers, watch: Watched)
   };
 }
 
+const ACTION_TITLES: Record<Action, string> = {
+  questions: 'Decide worker questions', merge: 'Merge risky changes', sensitivePaths: 'Merge sensitive paths', ciPaths: 'Merge CI changes',
+  hookPaths: 'Merge hook changes', gatePaths: 'Merge gate changes', trustPaths: 'Merge access changes', providerPaths: 'Merge provider changes',
+  supplyChainPaths: 'Merge update bot changes', closes: 'Close finished issues', removals: 'Remove files and data', cappedStop: 'Continue after a cap',
+  release: 'Publish releases and tags', dispatch: 'Start other workflows', dependencies: 'Add new dependencies', configEdits: 'Change CedarLoom settings',
+  ready: 'Mark issues ready', plans: 'Accept proposed plans',
+};
 // The form of an actions object: a row per action.
 export function actionsForm(description: string): Schema {
   const answer: Schema = { enum: [...ANSWERS] };
@@ -264,10 +271,10 @@ export function actionsForm(description: string): Schema {
   const row: Schema = { anyOf: [answer, fields(risks, ROW)] };
   // One field per map, keyed by action: a Settings view edits it whole, also below a repository name with dots. allOf gives each
   // action its own row, which a validator reads and the Settings view does not.
-  return { type: 'object', propertyNames: { enum: [...ACTIONS] }, additionalProperties: { anyOf: [row, ...SCOPED.map(scopedRow)] }, allOf: [{ type: 'object', properties: Object.fromEntries(ACTIONS.map((a) => [a, a in MATCH_FIELDS ? scopedRow(a as Scoped) : row])) }], description };
+  return { type: 'object', propertyNames: { enum: [...ACTIONS] }, additionalProperties: { anyOf: [row, ...SCOPED.map(scopedRow)] }, allOf: [{ type: 'object', properties: Object.fromEntries(ACTIONS.map((a) => [a, named(ACTION_TITLES[a], a in MATCH_FIELDS ? scopedRow(a as Scoped) : row)])) }], description };
 }
 export const actionForms = (): Record<string, Schema> => ({
-  needsHuman: inCode('it may name a level of the config\'s own levels', { anyOf: [{ enum: ['never'] }, { type: 'string', description: 'A name of levels.' }], description: 'never or a level of levels, which overrides every repository\'s needsHuman level; a repository\'s level goes on its watch entry or in its project config.' }),
-  actions: inCode('a row\'s things and its order over the classes differ per action', actionsForm('What CedarLoom does without you, per action: ask, notify or allow, or one of them per risk class, over the level\'s rows in every repository; a watch entry\'s actions go over these.')),
-  levels: inCode('as actions', { type: 'object', additionalProperties: actionsForm('A level\'s rows per action; a row or class it leaves out asks.'), description: 'Your own needsHuman levels by name: tables of what CedarLoom does without you per action and risk class.' }),
+  needsHuman: named('When you are asked', inCode('it may name a level of the config\'s own levels', { anyOf: [{ enum: ['never'] }, { type: 'string', description: 'A name of levels.' }], description: 'never or a level of levels, which overrides every repository\'s needsHuman level; a repository\'s level goes on its watch entry or in its project config.' })),
+  actions: named('What runs without asking', inCode('a row\'s things and its order over the classes differ per action', actionsForm('What CedarLoom does without you, per action: ask, notify or allow, or one of them per risk class, over the level\'s rows in every repository; a watch entry\'s actions go over these.'))),
+  levels: named('Your own levels', inCode('as actions', { type: 'object', additionalProperties: actionsForm('A level\'s rows per action; a row or class it leaves out asks.'), description: 'Your own needsHuman levels by name: tables of what CedarLoom does without you per action and risk class.' })),
 });

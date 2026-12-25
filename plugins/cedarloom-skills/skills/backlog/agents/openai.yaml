@@ -1,0 +1,5 @@
+interface:
+  display_name: "Backlog"
+  short_description: "Evidence-based issue backlog cleanup"
+policy:
+  allow_implicit_invocation: false
