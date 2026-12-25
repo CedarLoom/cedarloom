@@ -18,6 +18,7 @@ import {
   boxOf,
   tilesOf,
   recordedRead,
+  unmoved,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -130,8 +131,10 @@ for (const width of [1280, 390]) {
       return boxes.map(({ x, y, width: wide, height }) => [x, y - (boxes[0]?.y ?? 0), wide, height].map(Math.round));
     };
     const before = await places();
-    await panel.getByLabel('Created by').selectOption({ label: 'Outside (2)' });
-    await expect(names).toHaveText(['acme/site#11', 'acme/site#7']);
+    await unmoved(page, async () => {
+      await panel.getByLabel('Created by').selectOption({ label: 'Outside (2)' });
+      await expect(names).toHaveText(['acme/site#11', 'acme/site#7']);
+    });
     await panel.getByRole('button', { name: 'More filters' }).click();
     await page.getByLabel('Problem').selectOption({ label: 'First checks red (1)' });
     await expect(names).toHaveText(['acme/site#7']);

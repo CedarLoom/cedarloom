@@ -10,6 +10,7 @@ import {
   endedTask,
   stubOpen,
   openPalette,
+  fitsPhone,
 } from './fixtures.ts';
 import { USER_CONFIG, featuresOf, settingsRead, projectAnswers } from './view-fixtures.ts';
 
@@ -37,6 +38,7 @@ test('the command palette suggests turning on the feature of its view, asks firs
     if (request.method() === 'POST' && !request.url().endsWith('/api/session')) sent.push(request.postDataJSON());
   });
   await expect(page.getByRole('group', { name: 'The bench feature is off' })).toBeVisible();
+  await fitsPhone(page);
   const { palette, search } = await openPalette(page);
   const suggested = palette.getByRole('group', { name: 'Suggested' });
   await expect(suggested.getByRole('option').first()).toHaveAccessibleName(/^Turn on bench/);
