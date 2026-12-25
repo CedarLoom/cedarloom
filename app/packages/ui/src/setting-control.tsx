@@ -14,6 +14,8 @@ import {
 } from '@mantine/core';
 import { type ChangeEvent, type FocusEvent, type KeyboardEvent, type ReactNode, useState } from 'react';
 import { text } from './message.ts';
+import { type OffOr, valueField } from './off-or-value.ts';
+import { OffOrValue } from './off-or-value.tsx';
 import {
   type DraftKind,
   listItemChoices,
@@ -22,12 +24,28 @@ import {
   mapKeyFits,
   stringSuggestions,
 } from './setting-draft.ts';
+import type { TokenDraft, TokenForms } from './token-source.ts';
+import { TokenControl } from './token-source.tsx';
+
+/**
+ * The switch of a setting that is off or a value, with the draft of the value, and what changed it last: null as the scope has it. An
+ * `inner` that holds no value yet is a switch turned on whose value is still to be entered.
+ */
+export interface OffOrDraft {
+  kind: 'offOr';
+  form: OffOr;
+  on: boolean;
+  inner: FieldDraft;
+  by: 'switch' | 'value' | null;
+}
 
 /** Draft state held by one `Setting` row: the control's kind and its input; undefined is a value the scope does not set. */
 export type FieldDraft =
   | { kind: 'boolean'; value: boolean | undefined }
   | { kind: 'list'; items: string[] | undefined }
   | { kind: 'map'; map: MapSchema; entries: MapEntry[] | undefined }
+  | OffOrDraft
+  | { kind: 'token'; forms: TokenForms; source: TokenDraft }
   | { kind: 'string'; text: string | undefined }
   | { kind: 'enum' | 'integer' | 'number' | 'json'; text: string };
 
@@ -420,8 +438,14 @@ interface SettingControlProps {
   ending?: Ending | undefined;
 }
 
-/** Dispatches a `SettingField` to the typed control matching its schema kind. */
-export const SettingControl = ({ field, draft, disabled, onChange, ending }: SettingControlProps): ReactNode => {
+// The control of a setting of one kind of value.
+const ValueControl = ({
+  field,
+  draft,
+  disabled,
+  onChange,
+  ending,
+}: SettingControlProps & { draft: Exclude<FieldDraft, { kind: 'offOr' | 'token' }> }): ReactNode => {
   if (draft.kind === 'boolean')
     return (
       <BooleanControl
@@ -460,4 +484,37 @@ export const SettingControl = ({ field, draft, disabled, onChange, ending }: Set
       ending={ending}
     />
   );
+};
+
+/** Dispatches a `SettingField` to the typed control matching its schema kind. */
+export const SettingControl = ({ field, draft, disabled, onChange, ending }: SettingControlProps): ReactNode => {
+  if (draft.kind === 'offOr')
+    return (
+      <OffOrValue
+        field={field}
+        on={draft.on}
+        disabled={disabled}
+        flip={(on) => onChange({ ...draft, on, by: 'switch' })}
+      >
+        <SettingControl
+          field={valueField(field, draft.form)}
+          draft={draft.inner}
+          disabled={disabled}
+          onChange={(inner) => onChange({ ...draft, inner, by: 'value' })}
+          ending={ending}
+        />
+      </OffOrValue>
+    );
+  if (draft.kind === 'token')
+    return (
+      <TokenControl
+        label={<Code fz="inherit">{field.path.join('.')}</Code>}
+        description={field.node.description}
+        forms={draft.forms}
+        draft={draft.source}
+        disabled={disabled}
+        edit={(source) => onChange({ ...draft, source })}
+      />
+    );
+  return <ValueControl field={field} draft={draft} disabled={disabled} onChange={onChange} ending={ending} />;
 };

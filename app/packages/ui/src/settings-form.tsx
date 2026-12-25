@@ -20,9 +20,10 @@ import { inTurn } from './in-turn.ts';
 import { Failed, focused, type Received, refusalText } from './load.tsx';
 import { text } from './message.ts';
 import { SettingSearch } from './setting-search.tsx';
+import { offOrOf, startOfValue, valueField } from './off-or-value.ts';
 import { Refused, useRequest } from './request.ts';
 import { Overridden } from './overridden.tsx';
-import { type Ending, type FieldDraft, SettingControl } from './setting-control.tsx';
+import { type Ending, type FieldDraft, type OffOrDraft, SettingControl } from './setting-control.tsx';
 import {
   booleanDraftOf,
   draftKind,
@@ -37,12 +38,20 @@ import {
   settingSections,
   stringDraftValue,
 } from './setting-draft.ts';
+import { tokenDraftOf, tokenDraftValue, tokenOf } from './token-source.ts';
 import { SavedLine, useLastChange, useLastKey } from './undo.tsx';
 
 /** A setting's control state from the value its scope holds. */
 export const initialDraft = (field: SettingField): FieldDraft => {
   const map = mapOf(field.node);
   if (map !== null) return { kind: 'map', map, entries: mapDraftOf(map, field.value) };
+  const form = offOrOf(field.node);
+  if (form !== null) {
+    const { on, value } = startOfValue(field, form);
+    return { kind: 'offOr', form, on, inner: initialDraft({ ...valueField(field, form), value }), by: null };
+  }
+  const forms = tokenOf(field.node);
+  if (forms !== null) return { kind: 'token', forms, source: tokenDraftOf(field.value) };
   const kind = draftKind(field.node);
   if (kind === 'boolean') return { kind, value: booleanDraftOf(field.value) };
   if (kind === 'list') return { kind, items: listDraftOf(field.value) };
@@ -50,11 +59,21 @@ export const initialDraft = (field: SettingField): FieldDraft => {
   return { kind, text: draftOf(kind, field.value) };
 };
 
+// The value of a setting that is off or a value: none while it is on without one, as with an emptied list that takes no empty one.
+const offOrValue = (field: SettingField, { form, on, inner, by }: OffOrDraft): JsonValue | undefined => {
+  if (by === null) return field.value;
+  if (!on) return form.off;
+  const value = currentDraftValue(valueField(field, form), inner);
+  return Array.isArray(value) && value.length < (form.value.minItems ?? 0) ? undefined : value;
+};
+
 /** The value a setting's control holds, undefined while it holds none of its kind. */
 export const currentDraftValue = (field: SettingField, draft: FieldDraft): JsonValue | undefined => {
   if (draft.kind === 'boolean') return draft.value;
   if (draft.kind === 'list') return draft.items;
   if (draft.kind === 'map') return mapDraftValue(draft.map, draft.entries);
+  if (draft.kind === 'offOr') return offOrValue(field, draft);
+  if (draft.kind === 'token') return tokenDraftValue(draft.forms, draft.source);
   if (draft.kind === 'string') return stringDraftValue(field.node, draft.text);
   return draftValue(draft.kind, draft.text);
 };
@@ -267,12 +286,29 @@ const SAVES = {
   integer: 'left',
   number: 'left',
   map: 'button',
+  token: 'button',
   json: 'button',
-} as const satisfies Record<FieldDraft['kind'], 'now' | 'left' | 'button'>;
+} as const satisfies Record<Exclude<FieldDraft['kind'], 'offOr'>, 'now' | 'left' | 'button'>;
 
-// How the setting's control saves: a secret list by its Save button, as the page never gets the items it would add one to.
-const savesAs = ({ path }: SettingField, kind: FieldDraft['kind']): 'now' | 'left' | 'button' =>
-  kind === 'list' && isSecretSetting(path[0] ?? '') ? 'button' : SAVES[kind];
+// How the setting's control saves: a secret list by its Save button, as the page never gets the items it would add one to; off or a
+// value as its switch is flipped, else as the control of the value does.
+const savesAs = (field: SettingField, draft: FieldDraft): 'now' | 'left' | 'button' => {
+  if (draft.kind === 'offOr') return draft.by === 'switch' ? 'now' : savesAs(field, draft.inner);
+  return draft.kind === 'list' && isSecretSetting(field.path[0] ?? '') ? 'button' : SAVES[draft.kind];
+};
+
+// The draft of what is typed: the value's, for a setting that is off or a value.
+const typedIn = (draft: FieldDraft): FieldDraft => (draft.kind === 'offOr' ? draft.inner : draft);
+
+// Whether a switch was turned on whose value is still to be entered, so there is nothing to save yet.
+const isOpened = (field: SettingField, draft: FieldDraft): boolean =>
+  draft.kind === 'offOr' && draft.by === 'switch' && currentDraftValue(field, draft) === undefined;
+
+// Whether the setting is off or a value, and off.
+const isOff = (field: SettingField): boolean => {
+  const held = initialDraft(field);
+  return held.kind === 'offOr' && !held.on;
+};
 
 // Gives the focus back to the control a change came from, which was disabled meanwhile, unless the focus moved on.
 const useFocusBack = (busy: boolean) => {
@@ -296,10 +332,11 @@ const pickedValue = (field: SettingField, next: FieldDraft): JsonValue | undefin
 };
 
 // Whether what is typed changes nothing: it is blank where that is no value or nothing is held, or what the scope holds.
-const isNoChange = (field: SettingField, draft: FieldDraft, value: JsonValue | undefined): boolean =>
-  value === undefined || (value === '' && field.value === undefined)
-    ? 'text' in draft && (draft.text ?? '').trim() === ''
-    : !settingActions(field, value).showSave;
+const isNoChange = (field: SettingField, draft: FieldDraft, value: JsonValue | undefined): boolean => {
+  if (value !== undefined && (value !== '' || field.value !== undefined)) return !settingActions(field, value).showSave;
+  const typed = typedIn(draft);
+  return 'text' in typed && (typed.text ?? '').trim() === '';
+};
 
 // What is typed and not saved; `tried`: it was sent or cannot be, so leaving the field again does not send it.
 interface Typed {
@@ -319,10 +356,11 @@ const useEditing = (
   start: (value: JsonValue) => void,
 ) => {
   const onChange = (next: FieldDraft): void => {
-    if (savesAs(field, next.kind) !== 'now') {
+    if (isOpened(field, next) || savesAs(field, next) !== 'now') {
       setTyped({ draft: next, tried: false });
       return;
     }
+    setTyped(null);
     const picked = pickedValue(field, next);
     if (picked === undefined) return;
     keepFocus(document.activeElement);
@@ -331,7 +369,8 @@ const useEditing = (
   const leave: Ending['leave'] = (from, entered) => {
     if (typed === null || (typed.tried && !entered)) return;
     if (isNoChange(field, draft, value)) {
-      setTyped(null);
+      // A switch turned on stays so while its value is still to be entered.
+      if (!isOff(field)) setTyped(null);
       return;
     }
     setTyped({ ...typed, tried: true });
@@ -354,7 +393,7 @@ const changedBy = (
 
 /**
  * A setting's control that saves by itself, and the change it makes: a switch, a choice and a list save at once, a text or
- * number as its field is left, a map, JSON or a secret list by its Save button. `shown` is the setting with the value the control starts
+ * number as its field is left, a map, JSON, a token's source or a secret list by its Save button. `shown` is the setting with the value the control starts
  * from. What was typed stays after a refusal; a switch or choice shows what the scope holds.
  */
 export const useSettingEdit = (
@@ -380,7 +419,7 @@ export const useSettingEdit = (
     keepFocus(document.activeElement);
     change.start(next, goes);
   };
-  const byButton = savesAs(field, draft.kind) === 'button';
+  const byButton = savesAs(field, draft) === 'button';
   const sends = byButton && !isNoChange(field, draft, value);
   return {
     ...change,
@@ -413,7 +452,10 @@ export const SavingControl = ({
     {invalid && (
       <Failed
         focus={false}
-        message={text('ui.settings.not-number', { key: control.field.path.join('.'), kind: control.draft.kind })}
+        message={text('ui.settings.not-number', {
+          key: control.field.path.join('.'),
+          kind: typedIn(control.draft).kind,
+        })}
       />
     )}
     {save !== null && (

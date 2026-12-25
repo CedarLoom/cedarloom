@@ -431,6 +431,66 @@ test('settings: a change is saved as its field is left, and Undo writes the form
   expect(sent).toEqual([30, null, 30, 7, 30].map((value) => ({ path: ['daysKept'], scope: 'user', value })));
 });
 
+test('settings: a switch turned off writes false, and turned on its first value or, without one, the value entered', async ({
+  page,
+}) => {
+  const sent: unknown[] = [];
+  let user: Record<string, unknown> = { ...settingsRead.values.user };
+  const read = (): Reply => [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
+  await viewWith(
+    page,
+    {
+      'GET /api/settings': read,
+      'POST /api/settings': (request) => {
+        const { path, value }: { path: string[]; value: unknown } = request.postDataJSON();
+        sent.push([path.join('.'), value]);
+        user = path[0] === 'caps' ? { ...user, caps: { waits: value } } : { ...user, mergeHours: value };
+        return read();
+      },
+    },
+    '/settings',
+  );
+  const waits = page.getByRole('group', { name: 'caps.waits', exact: true });
+  const waitsOn = waits.getByRole('switch');
+  await expect(waitsOn).toBeChecked();
+  await waitsOn.press('Space');
+  await expect(waits).toContainText('Off here.');
+  await expect(waits.getByRole('spinbutton')).toHaveCount(0);
+  await waitsOn.press('Space');
+  await expect(waits.getByRole('spinbutton')).toHaveValue('24');
+  await expect(waits).toContainText('24 here.');
+  const hours = page.getByRole('group', { name: 'mergeHours', exact: true }).last();
+  await hours.getByRole('switch').press('Space');
+  await expect(hours.getByRole('switch')).toBeChecked();
+  await accessible(page);
+  await hours.getByRole('textbox').fill('22:00-06:00');
+  await hours.getByRole('textbox').press('Enter');
+  await hours.getByRole('button', { name: 'Make the change' }).click();
+  await expect(hours.getByRole('status')).toBeVisible();
+  expect(sent).toEqual([
+    ['caps.waits', false],
+    ['caps.waits', 24],
+    ['mergeHours', '22:00-06:00'],
+  ]);
+});
+
+test('settings: the source of a token is saved by its Save button once its fields fit', async ({ page }) => {
+  const sent = await settingsWith(page, [[200, settingsRead]]);
+  const github = page.getByRole('group', { name: 'workers.tokens.github' });
+  await github.getByLabel('workers.tokens.github').selectOption('App');
+  await github.getByLabel('Client ID of the app').fill('Iv1.example');
+  await github.getByLabel('Private key of the app').selectOption('File');
+  await github.getByLabel('Path of the file').fill('ghp_example');
+  await expect(github.getByRole('button', { name: 'Save' })).toHaveCount(0);
+  await github.getByLabel('Path of the file').fill('/keys/app.pem');
+  await accessible(page);
+  await github.getByRole('button', { name: 'Save' }).click();
+  await github.getByRole('button', { name: 'Make the change' }).click();
+  await expect(github.getByRole('status')).toBeVisible();
+  const value = { app: { client: 'Iv1.example', key: { file: '/keys/app.pem' } } };
+  expect(sent).toEqual([{ path: ['workers', 'tokens', 'github'], scope: 'user', value }]);
+});
+
 test('settings: a secret list is saved whole by its Save button', async ({ page }) => {
   const sent = await settingsWith(page, [[200, settingsRead]]);
   const command = page.getByRole('group', { name: 'notify.command' });

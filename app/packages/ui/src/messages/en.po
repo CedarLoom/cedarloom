@@ -2008,6 +2008,10 @@ msgid "ui.settings.not-number"
 msgstr "{key} takes a {kind, select, integer {whole number} other {number}}."
 
 #. js-lingui-explicit-id
+msgid "ui.settings.token"
+msgstr "{part, select, none {Pick a source} file {File} command {Command} app {App} path {Path of the file} client {Client ID of the app} key {Private key of the app} other {Program and arguments, one on each line}}"
+
+#. js-lingui-explicit-id
 msgid "ui.settings.close"
 msgstr "Close"
 

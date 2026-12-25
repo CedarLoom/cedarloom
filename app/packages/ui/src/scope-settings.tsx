@@ -28,9 +28,8 @@ import {
   type SettingRow,
   valueAt,
 } from './setting-rows.ts';
-import { draftKind, mapOf } from './setting-draft.ts';
 import { SettingSearch } from './setting-search.tsx';
-import { Ask, Effects, Outcome, SavingControl, useSettingEdit } from './settings-form.tsx';
+import { Ask, Effects, initialDraft, Outcome, SavingControl, useSettingEdit } from './settings-form.tsx';
 
 /** Saves `value` of a row's setting, or removes it with null, at the picked place; its refusal, or null once made. */
 export type SaveRow = (row: SettingRow, field: SettingField, value: JsonValue) => Promise<string | null>;
@@ -48,8 +47,9 @@ const Value = ({ name, value }: { name: string; value: JsonValue | undefined }):
 
 // The control starts from the place's own value, else from a single value in effect; a list starts empty, as most add to the other layers'.
 const startOf = (field: SettingField, { value }: SettingRow): SettingField => {
-  const kind = mapOf(field.node) === null ? draftKind(field.node) : 'json';
-  const taken = field.value === undefined && kind !== 'list' && kind !== 'json' ? value : field.value;
+  const { kind } = initialDraft(field);
+  const single = kind !== 'list' && kind !== 'map' && kind !== 'json';
+  const taken = field.value === undefined && single ? value : field.value;
   return { ...field, value: taken };
 };
 
@@ -156,8 +156,8 @@ const Changes = ({
     field,
     startOf(field, row),
     (value) => save(row, field, value),
-    // A list is often changed item by item.
-    draftKind(field.node) === 'list' ? undefined : close,
+    // A list is often changed item by item, and a switch turned on often gets another value.
+    ['list', 'offOr'].includes(initialDraft(field).kind) ? undefined : close,
   );
   const { saving, asked, start, confirm, cancel, reset } = change;
   const busy = saving.sending || asked !== null;

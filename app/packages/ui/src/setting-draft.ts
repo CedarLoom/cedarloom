@@ -43,8 +43,8 @@ export const listItemChoices = (node: SchemaNode): string[] =>
 
 const MAP_VALUES = ['integer', 'number', 'string'] as const;
 
-// Compiles a schema regex with the Unicode flag JSON Schema uses, or null when the pattern is invalid.
-const compiled = (pattern: string): RegExp | null => {
+/** Compiles a schema regex with the Unicode flag JSON Schema uses, or null when the pattern is invalid. */
+export const compiled = (pattern: string): RegExp | null => {
   try {
     return new RegExp(pattern, 'u');
   } catch {
