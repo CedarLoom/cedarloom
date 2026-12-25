@@ -3,6 +3,7 @@ import {
   type DismissType,
   Improvements,
   type JudgeWrong,
+  KaizenAutoState,
   type OwnerScore,
   ProposalDismissed,
   ProposalRestored,
@@ -58,6 +59,10 @@ export const improvements = (exec: Exec, since: MeasureWindow): Promise<Opened<I
 /** Each project with failures of the window and what finding their causes would take, from `cedarloom kaizen improve find --dry-run`, without calling a model. */
 export const causesPlan = (exec: Exec, since: MeasureWindow): Promise<Opened<CausesPlan>> =>
   whole(exec, 'cedarloom', ['kaizen', 'improve', 'find', '--dry-run', '--since', since], CausesPlan);
+
+/** What Kaizen does by itself and, while it is off, what waits, from `cedarloom kaizen auto`, without calling a model. */
+export const kaizenAuto = (exec: Exec): Promise<Opened<KaizenAutoState>> =>
+  whole(exec, 'cedarloom', ['kaizen', 'auto'], KaizenAutoState);
 
 /** The watcher's local proposals, open, filed and dismissed, from `cedarloom proposals list --status all --json`. */
 export const proposalList = (exec: Exec): Promise<Opened<ProposalList>> =>

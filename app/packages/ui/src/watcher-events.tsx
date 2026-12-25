@@ -5,7 +5,7 @@ import { type ReactNode, useEffect } from 'react';
 // it was closed.
 const PROPOSALS = [{ queryKey: ['proposals'] }];
 const RUNS = [{ queryKey: ['journal'] }, { queryKey: ['task-runs'] }];
-const STORE_KEYS = ['overview', 'pulls', 'pull', 'todo', 'projects', 'queue', 'tasks'];
+const STORE_KEYS = ['overview', 'pulls', 'pull', 'todo', 'projects', 'queue', 'tasks', 'kaizen-auto'];
 const STORE = STORE_KEYS.map((key) => ({ queryKey: [key] }));
 /** The first part of the key of each read that hangs on a config file or host.json. */
 export const CONFIG_READS: ReadonlySet<unknown> = new Set([
@@ -15,6 +15,7 @@ export const CONFIG_READS: ReadonlySet<unknown> = new Set([
   'config',
   'overrides',
   'guard',
+  'kaizen-auto',
 ]);
 const CONFIG = [...CONFIG_READS].map((key) => ({ queryKey: [key] }));
 // One on its way as the page opens the stream reads what is there now: asked twice, a page would load twice.

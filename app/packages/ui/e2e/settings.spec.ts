@@ -197,7 +197,7 @@ test('the features tab of Settings groups compact rows with toggles, shows confi
 
 const withPartOn = (
   states: ReturnType<typeof featuresOf>,
-  name: 'judge' | 'alerts' | 'schedules',
+  name: 'alerts' | 'schedules',
   key: string,
   layer: string,
 ) => ({
@@ -216,12 +216,11 @@ test('the features tab of Settings shows each automatic run under its feature an
   page,
 }) => {
   const before = featuresOf(true, 'user');
-  const afterScoringAuto = withPartOn(before, 'judge', 'scoring.auto', 'user');
   const afterAlertsOff = {
-    ...afterScoringAuto,
+    ...before,
     features: {
-      ...afterScoringAuto.features,
-      alerts: { ...afterScoringAuto.features.alerts, on: false, layer: 'user' },
+      ...before.features,
+      alerts: { ...before.features.alerts, on: false, layer: 'user' },
     },
   };
   const afterAlertsFix = withPartOn(afterAlertsOff, 'alerts', 'flow.triggers.alerts.enabled', 'user');
@@ -229,12 +228,9 @@ test('the features tab of Settings shows each automatic run under its feature an
   const sent = await featuresTab(
     page,
     before,
-    [afterScoringAuto, afterAlertsOff, afterAlertsFix, afterSchedule],
+    [afterAlertsOff, afterAlertsFix, afterSchedule],
     '/settings?tab=features',
   );
-  const auto = page.getByRole('group', { name: 'scoring.auto' }).getByRole('switch', { name: 'scoring.auto' });
-  await auto.click();
-  await expect(auto).toBeChecked();
   const alerts = page
     .getByRole('group', { name: 'alerts', exact: true })
     .getByRole('switch', { name: 'alerts', exact: true });
@@ -251,7 +247,6 @@ test('the features tab of Settings shows each automatic run under its feature an
   await maintain.click();
   await expect(maintain).toBeChecked();
   expect(sent).toEqual([
-    { feature: 'judge', part: 'scoring.auto', scope: 'user', on: true },
     { feature: 'alerts', scope: 'user', on: false },
     { feature: 'alerts', part: 'flow.triggers.alerts.enabled', scope: 'user', on: true },
     { feature: 'schedules', part: 'flow.triggers.maintain.enabled', scope: 'user', on: true },

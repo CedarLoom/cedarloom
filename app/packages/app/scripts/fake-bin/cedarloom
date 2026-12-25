@@ -187,6 +187,8 @@ const kaizenFind = () =>
         ],
       })
     : [{ step: 'read' }, { step: 'group', failures: 4 }, { step: 'done', causes: 2, proposals: 1, notes: [] }].map((step) => `${JSON.stringify(step)}\n`).join('');
+// kaizen auto: off, with work that waits.
+const kaizenAuto = () => JSON.stringify({ auto: null, spent: 0, limited: false, waits: { score: 3, causes: 2 } });
 // ext run cswap <command or action> --json: the recorded output of the sample extension; ext set cswap <setting> <value>:
 // stored, whatever the value.
 const extRun = () => recorded(`ext-run-${args[3]}.json`);
@@ -321,6 +323,7 @@ const answer =
     ? answers['run list --since']
     : undefined) ??
   (args[0] === 'score' && args.length >= 2 ? scoreTask : undefined) ??
+  (args[0] === 'kaizen' && args[1] === 'auto' && args.length === 2 ? kaizenAuto : undefined) ??
   (args[0] === 'kaizen' && args[1] === 'improve' && args[2] === 'find' ? kaizenFind : undefined) ??
   (args[0] === 'proposals' && args[1] === 'dismiss' && args.length === 6 && args[3] === '--type' ? answers['proposals dismiss'] : undefined) ??
   (args[0] === 'attention' && args.length >= 4 && args.at(-1) === '--json' ? answers.attention : undefined) ??

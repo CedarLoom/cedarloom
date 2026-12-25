@@ -292,6 +292,10 @@ msgid "attention.choices-critical"
 msgstr "{count, plural, one {# critical choice was} other {# critical choices were}} made for you in the last day."
 
 #. js-lingui-explicit-id
+msgid "attention.kaizen-waits"
+msgstr "{score, plural, =0 {} one {# finished task waits for a score.} other {# finished tasks wait for a score.}} {causes, plural, =0 {} one {# failure waits for a search for its cause.} other {# failures wait for a search for their causes.}}"
+
+#. js-lingui-explicit-id
 msgid "attention.choices-made"
 msgstr "{count, plural, one {# low, medium or high choice was} other {# low, medium or high choices were}} made for you in the last day."
 

@@ -3,6 +3,7 @@ import type { HealthReport, SetupChecks } from './machine.ts';
 import type { OwnerSteps, WatcherOverview, RunHistory } from './watcher-control.ts';
 import type { TaskRecords } from './measures.ts';
 import type { AccountsReport } from './capacity.ts';
+import type { KaizenAutoState } from './kaizen-runs.ts';
 import { choiceEntry, entryState, GAVE_UP, lastSign, type Marks, stepRef, taskRef } from './attention-entries.ts';
 import type { ChoiceMade } from './choices.ts';
 import type { Code, Finding, Params } from './finding.ts';
@@ -23,6 +24,7 @@ export interface AttentionReads {
   usageShows: UsageShows;
   runs: RunHistory | null;
   choices: readonly ChoiceMade[] | null;
+  kaizen: Pick<KaizenAutoState, 'waits'> | null;
   /** The owner's seen and resolved marks. */
   marks: Marks;
 }
@@ -182,11 +184,21 @@ const choiceItems = (reads: Pick<AttentionReads, 'choices' | 'marks'>, now: numb
   return critical ? [red('attention.choices-critical', { count })] : [amber('attention.choices-made', { count })];
 };
 
+// What waits while Kaizen does nothing by itself, with the start of the UTC week as its event: a marked entry is new again next Monday.
+const kaizenItems = (kaizen: AttentionReads['kaizen'], now: number): Finding[] => {
+  const waits = kaizen?.waits;
+  if (!waits || waits.score + waits.causes === 0) return [];
+  const day = new Date(now);
+  const monday = day.getUTCDate() - ((day.getUTCDay() + 6) % 7);
+  const week = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), monday)).toISOString();
+  return [amber('attention.kaizen-waits', { ...waits, week })];
+};
+
 /**
  * The attention list from the reads that answered, red before amber: the watcher stopped or without a sign of life
  * within the threshold, tasks that gave up within the threshold, failed checks and health checks, critical defaults taken for the owner in the last
  * day; then pull requests that need the owner, owner steps, checks with a warning, health checks with a warning, capped jobs, set-aside jobs, accounts
- * near their usage lines, the watcher's restarts of the last 24 hours and the other defaults of the last day. `now` in
+ * near their usage lines, the watcher's restarts of the last 24 hours, the other defaults of the last day and what waits for Kaizen while it does nothing by itself. `now` in
  * milliseconds.
  */
 export const attentionItems = (reads: AttentionReads, now: number): Finding[] => {
@@ -208,5 +220,6 @@ export const attentionItems = (reads: AttentionReads, now: number): Finding[] =>
     ...usageItems(reads, now),
     ...restartItems(runs, now),
     ...choiceItems(reads, now, false),
+    ...kaizenItems(reads.kaizen, now),
   ];
 };

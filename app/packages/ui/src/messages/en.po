@@ -1757,11 +1757,11 @@ msgstr "Review choices"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.group"
-msgstr "{kind, select, merge {Ready to merge} pull_needs_owner {Pull requests needing you} owner_issue {Issues needing you} owner_step {Owner steps} check_warned {Check warnings} health {Health warnings} job_capped {Jobs at usage cap} job_set_aside {Set-aside jobs} usage_near {Usage near limit} watcher_restarted {Watcher restarts} choices_made {Choices made for you} other {Waiting}}"
+msgstr "{kind, select, merge {Ready to merge} pull_needs_owner {Pull requests needing you} owner_issue {Issues needing you} owner_step {Owner steps} check_warned {Check warnings} health {Health warnings} job_capped {Jobs at usage cap} job_set_aside {Set-aside jobs} usage_near {Usage near limit} watcher_restarted {Watcher restarts} choices_made {Choices made for you} kaizen_waits {Waiting for Kaizen} other {Waiting}}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.pill"
-msgstr "{pill, select, needs_owner {Needs owner} needs_human {Needs human} merge_ready {Merge ready} release {Release} plan {Plan} owner_step {Owner step} check_warned {Warning} health {Health} job_capped {Usage cap} job_set_aside {Set aside} usage_near {Usage} watcher_restarted {Restarted} choices_made {Choices} other {Waiting}}"
+msgstr "{pill, select, needs_owner {Needs owner} needs_human {Needs human} merge_ready {Merge ready} release {Release} plan {Plan} owner_step {Owner step} check_warned {Warning} health {Health} job_capped {Usage cap} job_set_aside {Set aside} usage_near {Usage} watcher_restarted {Restarted} choices_made {Choices} kaizen_waits {Kaizen} other {Waiting}}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.pick"
@@ -2089,11 +2089,11 @@ msgstr "{area, select, sessions {Sessions and safety} scoring {Scoring} improvem
 
 #. js-lingui-explicit-id
 msgid "ui.settings.description"
-msgstr "{feature, select, rules {Adds CedarLoom's working rules to each session at start and after compaction.} guard {Refuses owner-only gh commands such as releases, admin settings and unmanaged merges.} away {Enables /away and refuses question prompts and plan mode while away.} alerts {Reads Dependabot, code scanning and secret scanning alerts and opens owner issues. Automatic fixes need the trigger alerts.} scores {Counts failed and repeated tool calls in each task's efficiency score.} judge {Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Automatic batches need scoring.auto.} bench {Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time.} kaizen {Ranks recurring mishap causes and files proposal issues for them.} monitor {Runs the usage scan, task tokens and daily mishap detectors.} schedules {Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below.} cswap {Shows the accounts of cswap on the Accounts page, switches between them and runs workers on them. Needs cswap installed and accounts.claude set to cswap/cswap; while that is set and this is off, no Claude worker starts.} ponytail {Adds the ponytail plugin to worker agents and shows its savings. Needs the ponytail package installed.} other {Feature switch in CedarLoom config.}}"
+msgstr "{feature, select, rules {Adds CedarLoom's working rules to each session at start and after compaction.} guard {Refuses owner-only gh commands such as releases, admin settings and unmanaged merges.} away {Enables /away and refuses question prompts and plan mode while away.} alerts {Reads Dependabot, code scanning and secret scanning alerts and opens owner issues. Automatic fixes need the trigger alerts.} scores {Counts failed and repeated tool calls in each task's efficiency score.} judge {Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Kaizen can do it by itself: switch that on there.} bench {Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time.} kaizen {Ranks recurring mishap causes and files proposal issues for them.} monitor {Runs the usage scan, task tokens and daily mishap detectors.} schedules {Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below.} cswap {Shows the accounts of cswap on the Accounts page, switches between them and runs workers on them. Needs cswap installed and accounts.claude set to cswap/cswap; while that is set and this is off, no Claude worker starts.} ponytail {Adds the ponytail plugin to worker agents and shows its savings. Needs the ponytail package installed.} other {Feature switch in CedarLoom config.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.part-description"
-msgstr "{part, select, scoring_auto {Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it.} flow_triggers_alerts_enabled {Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner issue. Off by default; needs alerts on.} flow_triggers_maintain_enabled {Starts a weekly maintain audit (builtin/maintain, Mon 04:00) when the default branch has new merges. Off by default.} flow_triggers_backlog_enabled {Starts a weekly backlog audit (builtin/backlog, Thu 04:00) when the repository has new changes. Off by default.} flow_triggers_maintain_merges_enabled {Starts a maintain audit (builtin/maintain) after 25 merges to the default branch. Off by default.} flow_triggers_backlog_merges_enabled {Starts a backlog audit (builtin/backlog) after 25 merges to the default branch. Off by default.} flow_triggers_triage_enabled {Labels the open tickets that lack a risk or a priority label, every day at 05:00 (builtin/triage). Off by default.} flow_triggers_triage_opened_enabled {Labels a new ticket that lacks a risk or a priority label as it opens (builtin/triage). Off by default.} flow_triggers_analyze_enabled {Runs the weekly analysis of this machine''s mishaps in this repository (builtin/analyze, Sat 04:00), whose drafts the watcher files as issues to plan. Off by default.} other {Lets the watcher start this feature's runs by itself.}}"
+msgstr "{part, select, flow_triggers_alerts_enabled {Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner issue. Off by default; needs alerts on.} flow_triggers_maintain_enabled {Starts a weekly maintain audit (builtin/maintain, Mon 04:00) when the default branch has new merges. Off by default.} flow_triggers_backlog_enabled {Starts a weekly backlog audit (builtin/backlog, Thu 04:00) when the repository has new changes. Off by default.} flow_triggers_maintain_merges_enabled {Starts a maintain audit (builtin/maintain) after 25 merges to the default branch. Off by default.} flow_triggers_backlog_merges_enabled {Starts a backlog audit (builtin/backlog) after 25 merges to the default branch. Off by default.} flow_triggers_triage_enabled {Labels the open tickets that lack a risk or a priority label, every day at 05:00 (builtin/triage). Off by default.} flow_triggers_triage_opened_enabled {Labels a new ticket that lacks a risk or a priority label as it opens (builtin/triage). Off by default.} flow_triggers_analyze_enabled {Runs the weekly analysis of this machine''s mishaps in this repository (builtin/analyze, Sat 04:00), whose drafts the watcher files as issues to plan. Off by default.} other {Lets the watcher start this feature's runs by itself.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.part-on"
@@ -2234,6 +2234,34 @@ msgstr "No project has a failure in this window."
 #. js-lingui-explicit-id
 msgid "ui.kaizen.proposals"
 msgstr "Show the proposals"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.auto"
+msgstr "Kaizen may work by itself"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.auto-about"
+msgstr "{on, select, yes {The watcher scores tasks and finds causes by itself within these rules, and never files an issue.} other {Off: nothing paid runs without a click, and once a week the Inbox says what waits.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.auto-field"
+msgstr "{field, select, tokens {Tokens in 7 days} actions {What it does} repos {Projects} all {All projects} from {From} until {Until} other {{field}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.auto-action"
+msgstr "{action, select, score {Score finished tasks (needs the judge feature)} causes {Find causes (needs the kaizen feature)} other {{action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.auto-save"
+msgstr "{on, select, yes {Save} other {Switch on}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.auto-spent"
+msgstr "{spent} of {limit} tokens spent by itself in the last 7 days"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.auto-limited"
+msgstr "Stopped at the limit. It goes on once enough of this is more than 7 days old, or with a higher limit."
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.result"

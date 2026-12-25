@@ -16,6 +16,7 @@ import {
   newChoices,
   type OwnerSteps,
   type HealthReport,
+  type KaizenAutoState,
   type SetupChecks,
   type TaskList,
   type UsageShows,
@@ -63,6 +64,7 @@ export interface AttentionAnswers {
   usage: Asked<AccountsReport>;
   runs: Asked<WatcherRuns>;
   choices: Asked<ChoicesMade>;
+  kaizen: Asked<KaizenAutoState>;
   marks: Asked<AttentionMarks>;
 }
 
@@ -72,14 +74,8 @@ const CHOICE_ROWS: Partial<Record<Finding['code'], 'critical' | undefined>> = {
   'attention.choices-made': undefined,
 };
 
-// Where an item leads: the choices it counts or the GitHub page of the task it names; null for neither.
-type Target = { choices: 'critical' | undefined } | { page: string } | null;
-const targetOf = ({ code, params }: Finding): Target => {
-  if (Object.hasOwn(CHOICE_ROWS, code)) return { choices: CHOICE_ROWS[code] };
-  const ref = typeof params['task'] === 'string' ? params['task'] : params['at'];
-  const page = typeof ref === 'string' ? referencePage(ref.replace(/\s+#(\d+).*$/, '#$1')) : null;
-  return page === null ? null : { page };
-};
+// Where an item leads: a tab of Kaizen, as for the choices it counts, or the GitHub page of the task it names; null for neither.
+type Target = { link: (props: Record<string, unknown>) => ReactNode } | { page: string } | null;
 
 // The router link to the last day's choices of a risk, for an Anchor's or a Button's renderRoot.
 const choicesLink =
@@ -87,6 +83,15 @@ const choicesLink =
   (props: Record<string, unknown>): ReactNode => (
     <Link to="/kaizen" search={{ tab: 'choices', since: '24h', risk }} {...props} />
   );
+const kaizenLink = (props: Record<string, unknown>): ReactNode => <Link to="/kaizen" {...props} />;
+
+const targetOf = ({ code, params }: Finding): Target => {
+  if (Object.hasOwn(CHOICE_ROWS, code)) return { link: choicesLink(CHOICE_ROWS[code]) };
+  if (code === 'attention.kaizen-waits') return { link: kaizenLink };
+  const ref = typeof params['task'] === 'string' ? params['task'] : params['at'];
+  const page = typeof ref === 'string' ? referencePage(ref.replace(/\s+#(\d+).*$/, '#$1')) : null;
+  return page === null ? null : { page };
+};
 
 /** An item's message, as a link to the page of the task it names or to the choices it counts. */
 export const ItemText = ({ item }: { item: Finding }): ReactNode => {
@@ -96,7 +101,7 @@ export const ItemText = ({ item }: { item: Finding }): ReactNode => {
   return 'page' in target ? (
     <Anchor href={target.page}>{message}</Anchor>
   ) : (
-    <Anchor renderRoot={choicesLink(target.choices)}>{message}</Anchor>
+    <Anchor renderRoot={target.link}>{message}</Anchor>
   );
 };
 
@@ -107,7 +112,7 @@ const OpenButton = ({ target }: { target: NonNullable<Target> }): ReactNode =>
       {text('ui.fix.owner', { label: 'open' })}
     </Button>
   ) : (
-    <Button renderRoot={choicesLink(target.choices)} size="compact-xs" variant="default">
+    <Button renderRoot={target.link} size="compact-xs" variant="default">
       {text('ui.attention.choices')}
     </Button>
   );
@@ -182,7 +187,10 @@ export const Problems = ({
   </ul>
 );
 
-/** The attention reads; overview, doctor and todo read GitHub, so only where `lists` asks, else they show an earlier read. */
+/**
+ * The attention reads; overview, doctor and todo read GitHub and kaizen reads every finished task, so only where `lists` asks,
+ * else they show an earlier read.
+ */
 export const useAttentionAnswers = (
   client: Api,
   lists: boolean,
@@ -196,6 +204,7 @@ export const useAttentionAnswers = (
   usage: useAccounts(client),
   runs: useAnswer(['runs'], () => client.GET('/api/watcher/runs'), REFRESH_MS),
   choices: useChoices(client, '24h'),
+  kaizen: useAnswer(['kaizen-auto'], lists ? () => client.GET('/api/kaizen-auto') : null),
   marks: useMarksAnswer(client),
 });
 
@@ -221,6 +230,7 @@ const readsOf = (answers: AttentionAnswers, usageShows: UsageShows): AttentionRe
     usageShows,
     runs: dataOf(answers.runs.answered),
     choices: dataOf(answers.choices.answered)?.choices ?? null,
+    kaizen: dataOf(answers.kaizen.answered),
     marks: dataOf(answers.marks.answered)?.marks ?? null,
   };
 };

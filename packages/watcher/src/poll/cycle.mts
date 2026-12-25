@@ -19,7 +19,7 @@ import { ownAnswers, pageAnswers } from '../records/page-answers.mts';
 import { writePulls } from '../records/pulls.mts';
 import { finishTake, markTaken, readActiveTakes, releaseOf, takenOf, takenStopped } from '../records/takes.mts';
 import { isTakeRun, unsandboxed } from '../run-journal.mts';
-import { pollLeftover } from '../runs.mts';
+import { pollKaizen } from '../runs.mts';
 import { clearEndedRuns } from '../runs/end.mts';
 import { flowHooks, settleFlowRuns } from '../runs/ended.mts';
 import { ALERT_POLL } from '../select/alert-runs.mts';
@@ -257,7 +257,7 @@ export function cycle(memory: Memory) {
   continueLimited(poll);
   startAll(poll);
   if (poll.lastReady) memory.lastReady = poll.lastReady;
-  try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e), 'error'); }
+  try { pollKaizen(poll, repos); } catch (e) { note(poll, 'kaizen run', message(e), 'error'); }
   reapServers(poll);
   writeJobs(jobs);
   delete memory.save;

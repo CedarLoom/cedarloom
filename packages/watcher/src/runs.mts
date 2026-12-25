@@ -1,30 +1,26 @@
-// The leftover runs on usage a reset would discard (pollLeftover) and their end, the issues the watcher files of this machine's health
-// checks (fileHealthIssues), and what a flow run's drafts file: a plan (filedPlan) or the weekly analysis's issues (filedAnalysis).
+// Kaizen's own runs (pollKaizen) and their end, the issues the watcher files of this machine's health
+// checks (fileHealthIssues), and what a done flow run's drafts file: a plan (filedPlan) or the weekly analysis's issues (filedAnalysis).
 import { spawn } from 'node:child_process';
 import { closeSync, openSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { running as workerRuns, startTime } from '@cedarloom/shared/lock';
 import { signalGroup } from '@cedarloom/shared/process-group';
-import { type Agent } from '@cedarloom/hosts/registry';
 import { budget } from '@cedarloom/providers/registry';
-import { burn, parseUsageSamples } from '@cedarloom/config/account-usage';
-import { measure, readings as hostReadings } from './capacity.mts';
 import { escaped } from '@cedarloom/shared/child';
 import { agentPost } from '@cedarloom/shared/thread';
-import { accountsMap, hookSettings, MAX_WORKERS } from '@cedarloom/config/config';
+import { hookSettings } from '@cedarloom/config/config';
+import { inHours } from '@cedarloom/config/grade';
 import { triggerState } from '@cedarloom/config/triggers';
 import { modeOf } from '@cedarloom/shared/order';
-import { begun, keptOf, leftover, nextRun } from './leftover.mts';
-import { CHILDREN, judges as judgesOf } from './judges.mts';
+import { CHILDREN, improvers, judges as judgesOf, modelName } from './judges.mts';
 import { fileRunPlan } from './schedules.mts';
 import { draftBody, skipped, toFile } from './analyze.mts';
 import { mishapCauses, openIssues } from './mishap-data.mts';
 import { appBotOf } from './issue-trust.mts';
 import type { Check } from '@cedarloom/shared/health-check';
 import { healthIssues } from './health-issues.mts';
-import { type Candidate, type Config, DIR, exec, HEALTH, KAIZEN, labelsOf, LEFTOVER, LEFTOVER_LOG, type Listing, loader, log, type Memory, message, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repoConfig, repositoryOf, trackerOf, watched, writeJson } from './common.mts';
-import { admitted } from './starts.mts';
+import { type Candidate, type Config, DIR, exec, HEALTH, KAIZEN, labelsOf, KAIZEN_AUTO, KAIZEN_AUTO_LOG, type Listing, loader, log, type Memory, message, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repoConfig, repositoryOf, trackerOf, watched, writeJson } from './common.mts';
+import { hostRoom } from './starts.mts';
 
 // The names an issue filed in repo must not name: the watched repositories and the other repositories of the watched owners (watched() lists
 // them, also on the first poll after a restart), the repositories of the last 7 days' jobs, which the analysis's rows name, each as owner/repo,
@@ -89,77 +85,68 @@ export function filedPlan(repo: string, kind: string, run: string, drafts: unkno
   const filed = out.added.length ? `items ${out.added.map((i) => i.n).join(', ')} filed in the plan ${out.plan}` : 'no new item';
   return [filed, ...out.skipped.map((i) => `${i.title} not filed: ${i.why}`), ...out.dropped.map((why) => `not filed: ${why}`)].join('; ');
 }
-// A leftover run as leftover.json records it: its process (pid and start time, as startTime of packages/shared/src/lock.mts reads them).
-type LeftoverRun = { pid: number; started: string };
-const SCORE = fileURLToPath(new URL('../../monitor/src/score.mts', import.meta.url));
-// The wrapper of a leftover run, which stops it at its 7-day reset, and the last line of leftover.log, which it writes with the
+// kaizen-auto.json: at, when Kaizen's last own run started, from which the next one waits an hour, and run, its process while it goes (pid
+// and start time, as startTime of packages/shared/src/lock.mts reads them).
+type AutoRun = { at?: string; run?: { pid: number; started: string } };
+const AUTO = fileURLToPath(new URL('../../monitor/src/kaizen-auto.mts', import.meta.url));
+// The wrapper of the run, which stops it at the end of kaizen.auto.hours, and the last line of kaizen-auto.log, which it writes with the
 // script's exit status.
-const LEFTOVER_RUN = fileURLToPath(new URL('leftover-run.mts', import.meta.url));
-const EXIT = /^leftover run exit (-?\d+)$/;
-// Stops the leftover run leftover.json names while it still runs (its process group, with SIGTERM), and gives what it stopped.
-export function stopLeftover(why: string): string | null {
-  const run = readJson<{ run?: LeftoverRun }>(LEFTOVER, {}).run;
+const TIMED_RUN = fileURLToPath(new URL('timed-run.mts', import.meta.url));
+const EXIT = /^run exit (-?\d+)$/;
+const EVERY = 3_600_000;
+const kaizenRun = () => readJson<AutoRun>(KAIZEN_AUTO, {});
+// Stops Kaizen's own run while it still goes (its process group, with SIGTERM), and gives what it stopped.
+export function stopKaizen(why: string): string | null {
+  const { run } = kaizenRun();
   if (!run || !workerRuns(run)) return null;
   signalGroup(run.pid, 'SIGTERM');
-  return `the scoring run ${run.pid} stopped: ${why}`;
+  return `the kaizen run ${run.pid} stopped: ${why}`;
 }
-// The leftover runs (leftover.mts): once no start of this poll waits for the host limit (hostWaits), one scoring batch on one judge agent
-// score.mts uses, of the jobs judged there, on room the next 7-day reset of that agent would discard. It needs features.judge,
-// scoring.auto and the host limit. One runs at a time, as its own process group, which is stopped once a start waits for the host
-// limit and stops itself at that reset (leftover-run.mts).
-export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
-  const at = 'leftover run';
-  const doc = readJson<Record<string, unknown>>(LEFTOVER, {});
-  let state = keptOf(doc);
-  const run = doc['run'] as LeftoverRun | undefined;
-  const save = (r: LeftoverRun | undefined) => writeJson(LEFTOVER, { ...state, ...(r ? { run: r } : {}) });
+// The first minute after now, which hours holds, that they no longer hold, in epoch ms. Minute by minute, as a clock change repeats or
+// skips local times.
+export function windowEnd(hours: string, now: Date): number {
+  let end = Math.floor(now.getTime() / 60_000) * 60_000;
+  do end += 60_000; while (inHours(hours, new Date(end)));
+  return end;
+}
+// What Kaizen does by itself (kaizen-auto.mts), while kaizen.auto is set: a run at most each hour, within its hours, which holds itself to the
+// week's tokens. It gives way to workers: none starts while a start waits for the host limit (hostWaits), and one that goes is
+// stopped then, as it is once kaizen.auto is gone. One goes at a time, as its own process group, on the models with room.
+export function pollKaizen(poll: Poll, repos: [string, string | undefined][]) {
+  const at = 'kaizen run', { cfg } = poll, { auto } = cfg.kaizen;
   // A ready issue read on an earlier poll may wait for the host limit (readyWaits) while this poll reads no ready issues. Only a
   // watched repository in work mode build counts: no other reads its ready issues again, which would clear its entry.
-  const readyWaits = [...poll.readyWaits].filter(([repo, host]) => host && modeOf(poll.cfg.watch, repo) === 'build' && repos.some(([r]) => r.toLowerCase() === repo)).map(([repo]) => repo);
+  const readyWaits = [...poll.readyWaits].filter(([repo, host]) => host && modeOf(cfg.watch, repo) === 'build' && repos.some(([r]) => r.toLowerCase() === repo)).map(([repo]) => repo);
   const waits = [...poll.hostWaits][0] ?? (readyWaits.length ? `a ready issue of ${readyWaits.join(', ')} waits for room` : undefined);
+  const { at: last, run } = kaizenRun(), now = new Date();
+  if (run && workerRuns(run)) return note(poll, at, (!auto ? stopKaizen('kaizen.auto is off') : waits ? stopKaizen(`a start waits (${waits})`) : null) ?? `the kaizen run ${run.pid} goes`);
   if (run) {
-    if (workerRuns(run)) {
-      return note(poll, at, (waits ? stopLeftover(`a start waits (${waits})`) : null) ?? `the scoring run ${run.pid} runs`);
-    }
-    let last = '';
-    try { last = readFileSync(LEFTOVER_LOG, 'utf8').trimEnd().split('\n').at(-1) ?? ''; } catch { /* no output */ }
-    const exit = EXIT.exec(last)?.[1];
-    log(`${at}: the scoring run ${run.pid} ended${exit === undefined ? ' without an exit status' : ` with exit status ${exit}`}, its output in ${LEFTOVER_LOG}`);
-    save(undefined);
+    let lines: string[] = [];
+    try { lines = readFileSync(KAIZEN_AUTO_LOG, 'utf8').trimEnd().split('\n'); } catch { /* no output */ }
+    const exit = EXIT.exec(lines.at(-1) ?? '')?.[1];
+    log(`${at}: ${run.pid} ended${exit === undefined ? ' without an exit status' : ` with exit status ${exit}`}${lines.length > 1 ? `, last: ${escaped(lines.at(-2)!)}` : ''}; its output in ${KAIZEN_AUTO_LOG}`);
+    writeJson(KAIZEN_AUTO, { at: last });
   }
-  const { cfg } = poll;
-  if (!hookSettings().features.judge || !cfg.scoring.auto) return;
+  if (!auto || (auto.hours !== null && !inHours(auto.hours, now)) || now.getTime() - Date.parse(last ?? '') < EVERY) return;
   if (waits) return noteHeld(poll, at, `held: a start waits (${waits})`);
-  // A leftover run spends a child-run judge agent's usage room; a batch provider's judge has none, so cedarloom score runs it.
-  const judges = judgesOf().filter((j) => Object.hasOwn(CHILDREN, j.agent));
-  const agents = [...new Set(judges.map((j) => j.agent as Agent))];
-  if (!agents.length) return;
-  const measured = measure(DIR, agents, () => hostReadings(accountsMap(cfg.accounts)));
-  let samples: ReturnType<typeof parseUsageSamples> = null;
-  try { samples = parseUsageSamples(readFileSync(join(DIR, 'usage-samples.json'), 'utf8')); } catch { /* no burn measured yet */ }
-  // The most build workers: maxWorkers, else host.json's, else the host's cores, as the host limit counts them.
-  const max = typeof cfg.maxWorkers === 'number' ? cfg.maxWorkers : measured.config?.maxWorkers;
-  const workers = Math.min(MAX_WORKERS, typeof max === 'number' ? max : measured.machine?.cores ?? MAX_WORKERS);
-  const now = Date.now();
-  const left = (agent: Agent) => leftover(measured.usage, agent, burn(samples?.[agent]?.samples ?? []), workers, cfg.usage.lines[agent], now);
-  const judgeLeft = judges.map((j) => ({ agent: j.agent as Agent, left: left(j.agent as Agent) }));
-  const next = nextRun(state, judgeLeft);
-  const judge = judges.find((j) => j.agent === next?.agent);
-  if (!next || !judge) return note(poll, at, 'no room a 7-day reset would discard beyond what build workers could use');
-  const room = admitted(poll, { build: { candidates: [judge as Candidate] }, judge: true });
-  if (!room.fits) return noteHeld(poll, at, `held: ${room.line}`);
-  const out = openSync(LEFTOVER_LOG, 'w');
+  // A batch provider's judge has no usage room to read, so cedarloom score runs it.
+  const candidates = [...(auto.actions.includes('score') ? judgesOf() : []), ...(auto.actions.includes('causes') && hookSettings().features.kaizen ? improvers() : [])];
+  const models = [...new Map(candidates.filter((c) => Object.hasOwn(CHILDREN, c.agent)).map((c) => [modelName(c), c as Candidate]))];
+  if (!models.length) return note(poll, at, 'nothing it may do: features.judge and features.kaizen are off, or their models name no agent it runs on', 'warn');
+  const rooms = models.map(([model, c]) => ({ model, room: hostRoom(poll, { build: { candidates: [c] }, judge: true }) }));
+  const free = rooms.filter(({ room }) => room.fits);
+  if (!free.length) return noteHeld(poll, at, `held: ${rooms[0]!.room.line}`);
+  const out = openSync(KAIZEN_AUTO_LOG, 'w');
   let pid: number | undefined;
   try {
-    const child = spawn(process.execPath, [LEFTOVER_RUN, String(next.until), SCORE, '--agent', next.agent], { cwd: DIR, detached: true, stdio: ['ignore', out, out], windowsHide: true });
+    const child = spawn(process.execPath, [TIMED_RUN, String(auto.hours === null ? Infinity : windowEnd(auto.hours, now)), AUTO, 'run', ...free.flatMap(({ model }) => ['--model', model])], { cwd: DIR, detached: true, stdio: ['ignore', out, out], windowsHide: true });
     child.on('error', (e) => log(`${at}: ${message(e)}`, 'warn'));
     child.unref();
     pid = child.pid;
   } finally { closeSync(out); }
   const started = pid === undefined ? null : startTime(pid);
-  if (pid === undefined || started === null) return note(poll, at, 'the scoring run did not start', 'warn');
-  // The window counts as used at the start, so a run that fails does not start again on each poll.
-  state = begun(state, next.agent, next.until);
-  save({ pid, started });
-  log(`${at}: started the scoring run ${pid} of the jobs judged on ${next.agent}, at most ${next.hours} hours before the 7-day reset at ${new Date(next.until).toISOString()}`);
+  // Its start counts even when it failed, so it is not tried again on each poll.
+  writeJson(KAIZEN_AUTO, { at: now.toISOString(), ...(started === null ? {} : { run: { pid, started } }) });
+  if (started === null) return note(poll, at, 'it did not start', 'warn');
+  log(`${at}: started ${pid} on ${free.map(({ model }) => model).join(', ')}`);
 }

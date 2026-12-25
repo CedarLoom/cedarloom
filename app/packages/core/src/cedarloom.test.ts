@@ -120,7 +120,6 @@ const featuresIn = (layer: Layer, repo: string | null): FeatureStates => ({
       model: true,
       scopes: [...OWNER_SCOPES],
       project: null,
-      parts: [partOf('scoring.auto', USER_SCOPE, null)],
     }),
     kaizen: featOf({ key: 'features.kaizen', model: true, scopes: [...USER_SCOPE], project: null }),
     alerts: featOf({
@@ -209,10 +208,6 @@ const MAINTAIN = { feature: 'schedules', part: 'flow.triggers.maintain.enabled' 
 describe('the scopes a feature part may use', () => {
   it('part switch: respects each part scope list, project direction, overriding layer, and repository requirement', () => {
     const states = featuresIn('local', 'acme/app');
-    expect(partReason(states, { feature: 'judge', part: 'scoring.auto', scope: 'user' })).toBeNull();
-    expect(partReason(states, { feature: 'judge', part: 'scoring.auto', scope: 'owner' })).toBe('user_only');
-    expect(partReason(states, { feature: 'judge', part: 'scoring.auto', scope: 'local' })).toBe('user_only');
-    expect(partReason(states, { feature: 'judge', part: 'scoring.auto', scope: 'project' })).toBe('user_only');
     expect(partRefusal(states, { feature: 'judge', part: 'merge.auto', scope: 'user', on: true })).toEqual({
       code: 'config.feature',
       params: { key: 'merge.auto' },
