@@ -641,7 +641,7 @@ export const PROJECT: Record<string, unknown> = {
       needsHuman: byDefault('needsHuman', 'critical'),
       session: byUser('session', 'terminal'),
       maxWorkers: byUser('maxWorkers', 3),
-      maxOpenPullRequests: byDefault('maxOpenPullRequests', 2),
+      maxOpenPullRequests: byDefault('maxOpenPullRequests', 20),
       areas: byDefault('areas', {}),
       'flow.default': { value: 'builtin/implement', layer: 'default', key: ['flow', 'default'] },
       'flow.select': { value: [], layer: 'default', key: ['flow', 'select'] },

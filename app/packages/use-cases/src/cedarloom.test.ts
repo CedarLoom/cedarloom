@@ -146,7 +146,7 @@ const write = async (role: ModelRole, value: JsonValue) => {
     'cedarloom config show --json': printed(recorded('config-show.json')),
     [set]: printed('written\n'),
   });
-  const saved = await settingSet(exec, userConfig, { path: ['models', role], scope: 'user', value });
+  const saved = await settingSet(exec, userConfig, {}, { path: ['models', role], scope: 'user', value });
   expect(saved.ok).toBe(true);
   return ran.filter((line) => line.startsWith('cedarloom config set '));
 };

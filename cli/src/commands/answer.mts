@@ -1,5 +1,6 @@
 // cedarloom answer: posts the owner's choice on a question.
 import { REPO_NAME } from '@cedarloom/contracts/names';
+import { dispatchedWorker } from '@cedarloom/providers/session/dispatched';
 import { entryOf } from '@cedarloom/watcher/queue';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
@@ -9,8 +10,10 @@ import { printable } from '../values.mts';
 import { wake } from '../wake.mts';
 
 // Reads the newest CedarLoom question on an open pull request or issue again, validates the choice through the installed plugin's
-// question script, posts the letter (and optional text) as the host login with no agent marker, and wakes the watcher.
+// question script, posts the letter (and optional text) as the host login with no agent marker, and wakes the watcher. The choice is the
+// owner's: in a worker the watcher or an orchestrator started, where no person answers, it posts nothing.
 async function answer(c: Answer) {
+  if (process.env['CEDARLOOM_WORKER'] || dispatchedWorker(process.env)) throw new Error(`${c.target}: not answered: this session is a worker, and the answer is the owner's`);
   const script = pluginScript('packages/shared/src/question.mts');
   // An outside tracker's issue goes by KEY-n, its key a providers.issueMap key; its labels are those of the repository the map names.
   const key = c.target.includes('#') ? null : /^(.+)-(\d+)$/.exec(c.target);

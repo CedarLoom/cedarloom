@@ -4,6 +4,9 @@
   "title": "cedarloom config schema --json",
   "type": "object",
   "properties": {
+    "title": {
+      "type": "string"
+    },
     "type": {
       "anyOf": [
         {
@@ -28,6 +31,14 @@
         ]
       }
     },
+    "const": {
+      "allOf": [
+        {},
+        {
+          "$ref": "#/$defs/JsonValue"
+        }
+      ]
+    },
     "properties": {
       "type": "object",
       "propertyNames": {
@@ -46,6 +57,19 @@
         "$ref": "#"
       }
     },
+    "additionalProperties": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#"
+        }
+      ]
+    },
+    "propertyNames": {
+      "$ref": "#"
+    },
     "required": {
       "type": "array",
       "items": {
@@ -54,6 +78,15 @@
     },
     "items": {
       "$ref": "#"
+    },
+    "prefixItems": {
+      "type": "array",
+      "items": {
+        "$ref": "#"
+      }
+    },
+    "minItems": {
+      "type": "number"
     },
     "default": {
       "allOf": [

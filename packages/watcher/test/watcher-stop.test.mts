@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { startTime } from '@cedarloom/shared/lock';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { stopAfter } from '../../shared/test/leftovers.mts';
 import type { Job } from '../src/common.mts';
@@ -99,6 +101,19 @@ test('watcher stop: skips handled jobs with missing state, marks already-ended j
       { job: 'live-build', status: 'stopped' },
     ],
   );
+});
+
+test('watcher stop: a watcher that exited counts as not running while nothing reaps it', async (t) => {
+  const { watcherDir, run } = setup();
+  // sh forks a child that exits at once, then becomes sleep, which never reaps it: the child stays a zombie.
+  const parent = spawn('sh', ['-c', 'sleep 0 & echo $!; exec sleep 120'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  t.after(() => parent.kill('SIGKILL'));
+  const pid = Number(await new Promise((resolve) => parent.stdout.once('data', resolve)));
+  const state = () => execFileSync('ps', ['-o', 'state=', '-p', String(pid)], { encoding: 'utf8' }).trim();
+  for (let i = 0; i < 100 && !state().startsWith('Z'); i++) await sleep(50);
+  assert.match(state(), /^Z/);
+  writeFileSync(join(watcherDir, 'watcher.json'), JSON.stringify({ pid, started: startTime(pid) }));
+  assert.equal(run('stop').out.watcher, 'not running');
 });
 
 test('watcher stop: keeps an unhandled worker that refuses stop in notStopped and running in list', () => {

@@ -170,9 +170,23 @@ test('watcher queue: an outside edit of a trusted author\'s title or body by an 
   } finally { rmSync(join(root, 'edits.json'), { force: true }); }
 });
 
-test('watcher limits: a low repository starts one issue at a time, its default maxWorkers, and the log names that limit', () => {
-  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'off' }, 'o/lo': { workMode: 'build', path: join(root, 'lo'), priority: 'low', maxOpenPullRequests: 2 } } } }));
+test('watcher start order: with one slot free, a low repository with nothing in hand starts before a high one with an open pull request, which starts first without it', () => {
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: join(root, 'hi'), priority: 'low' }, 'o/lo': { workMode: 'build', path: join(root, 'lo'), priority: 'high' } } } }));
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  assert.deepEqual(run().started, [['o/lo', 1]]);
+  writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9')]));
+  try {
+    built();
+    assert.deepEqual(run([], true).started, [['o/hi', 2]]);
+  } finally { rmSync(join(root, 'prs-lo.json')); }
+});
+
+test('watcher limits: a low repository without a number starts as many issues as the host has room for, and its own maxWorkers holds the second, which the log names', () => {
+  const config = (limits: object) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'off' }, 'o/lo': { workMode: 'build', path: join(root, 'lo'), priority: 'low', ...limits } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
+  config({});
+  assert.deepEqual(run().started.map(([, n]) => n).sort((a, b) => Number(a) - Number(b)), [1, 3]);
+  config({ maxWorkers: 1 });
   const { lines, started } = run();
   assert.deepEqual(started, [['o/lo', 3]]);
   assert.ok(lines.some((l) => l.startsWith('o/lo#1: not picked: it waits for room under repo o/lo maxWorkers 1 (')), lines.join('\n'));
@@ -193,7 +207,7 @@ test('watcher limits: only a pull request a worker opened counts toward maxOpenP
 });
 
 test('watcher limits: an alert fix skips open limit, so in a low repository at its open limit a critical alert\'s fix starts and a ready issue stays held; it waits while what Dependabot did is unread or its pull request passes, and starts once that fails a required check', () => {
-  const config = (alerts: object = {}) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, session: provider, flow: { triggers: { implement: { enabled: true }, alerts: { enabled: true, ...alerts } } }, watch: { repos: { 'o/hi': { workMode: 'off' }, 'o/lo': { workMode: 'build', path: join(root, 'lo'), priority: 'low', maxWorkers: 3 } } } }));
+  const config = (alerts: object = {}) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, session: provider, flow: { triggers: { implement: { enabled: true }, alerts: { enabled: true, ...alerts } } }, watch: { repos: { 'o/hi': { workMode: 'off' }, 'o/lo': { workMode: 'build', path: join(root, 'lo'), priority: 'low', maxWorkers: 3, maxOpenPullRequests: 1 } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
   // Dependabot's pull request #8 for the alert: its check ci, which main requires of the app 15, is in state, and lint and another app's ci fail. The list holds none.
   const bump = (state: string) => writeFileSync(join(root, 'checks-lo.json'), [['ci', state], ['lint', 'FAILURE']].map(([context, s]) => `${JSON.stringify({ context, state: s, createdAt: '2026-12-01T00:00:00Z', targetUrl: '' })}\n`).join('') + `${JSON.stringify({ name: 'ci', status: 'COMPLETED', conclusion: 'FAILURE', startedAt: '2026-12-01T00:00:00Z', completedAt: '2026-12-01T00:01:00Z', detailsUrl: '', checkSuite: { app: { slug: 'other', databaseId: 99 }, workflowRun: null } })}\n`);

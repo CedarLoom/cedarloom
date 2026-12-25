@@ -2,6 +2,8 @@
 # Runs every gate of the app: the npm tools of package.json and typos from tools/requirements.txt. The repository's
 # check (.github/scripts/check.mjs) runs it as its app group, beside the checks every file gets: forbidden characters,
 # the pnpm version, and in CI REUSE, actionlint and zizmor.
+# Usage: check.sh [--changed [<test file>...]]
+#   --changed  of the tests, only the given files, and no packed tarball: CI runs the rest.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -62,10 +64,15 @@ step contract contract_fresh
 step typecheck pnpm run typecheck
 step lint pnpm run lint
 step format pnpm run format:check
-step test pnpm run test
-step packed sh scripts/packed.sh
+if [ "${1:-}" = --changed ]; then
+  shift
+  [ $# -eq 0 ] || step test pnpm exec vitest run "$@"
+else
+  step test pnpm run test
+  step packed sh scripts/packed.sh
+fi
 step jscpd pnpm run jscpd
 step licenses pnpm run licenses
 step audit pnpm audit --audit-level high
 step typos tool typos
-echo "check: all gates passed"
+echo "check: every gate that ran passed"

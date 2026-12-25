@@ -564,6 +564,17 @@ test('plain provider: cleanup keeps a worktree that is not the job\'s own any mo
   assert.ok(existsSync(join(session, 'plain', away.id, 'job.json')));
 });
 
+test('plain provider: cleanup of a job whose worktree is gone makes git forget that worktree alone, not another whose folder is missing, and takes a locked or forgotten one', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'plain-forget-'))), clone = clonedRepo(root), git = gitAt(clone);
+  const [own, locked, other] = ['own', 'locked', 'other'].map((name) => join(root, name)) as [string, string, string];
+  for (const path of [own, locked, other]) git('worktree', 'add', '-q', '--detach', path, 'origin/HEAD');
+  git('worktree', 'lock', locked);
+  for (const path of [own, locked, other]) rmSync(path, { recursive: true });
+  // The second time git knows it no more.
+  for (const path of [own, own, locked]) dropWorktree(clone, path, false, false);
+  assert.deepEqual(git('worktree', 'list', '--porcelain').toString().split('\n').filter((l) => l.startsWith('worktree ')), [`worktree ${clone}`, `worktree ${locked}`, `worktree ${other}`]);
+});
+
 // A Claude Code session id, as Claude Code names one.
 const SESSION = '596beaa6-1d50-456c-aa11-aa29e85e6bcc';
 // A Claude Code fake that ends each turn without a result file, with a result object on session SESSION, or on a session id of

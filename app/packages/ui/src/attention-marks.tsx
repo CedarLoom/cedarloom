@@ -167,9 +167,9 @@ const shownIf = (shows: boolean): { style: { visibility: 'hidden' } } | undefine
 
 /**
  * An item's marks, in slots that keep their width in every state: Mark seen or the state's name, Dismiss or Approve
- * while new or, where the view `lists` seen items, seen, and Restore once marked.
+ * until resolved, and Restore once marked.
  */
-export const MarkButtons = <T,>({ marks, item, lists }: { marks: Marks<T>; item: T; lists: boolean }): ReactNode => {
+export const MarkButtons = <T,>({ marks, item }: { marks: Marks<T>; item: T }): ReactNode => {
   const { sending, failed, send } = useSend(marks);
   const state = marks.stateOf(item);
   const approve = marks.approves(item);
@@ -195,11 +195,7 @@ export const MarkButtons = <T,>({ marks, item, lists }: { marks: Marks<T>; item:
           </Text>
         </span>
         {marks.resolves &&
-          button(
-            'resolve',
-            text('ui.attention.resolve', { approve: String(approve) }),
-            state === 'new' || (state === 'seen' && lists),
-          )}
+          button('resolve', text('ui.attention.resolve', { approve: String(approve) }), state !== 'resolved')}
         {button('restore', text('ui.attention.restore'), state !== 'new' && marks.restores(item))}
       </span>
       {failed !== null && <Failed message={failed} focus={false} />}

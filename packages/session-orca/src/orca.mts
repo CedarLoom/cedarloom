@@ -10,7 +10,7 @@ import { agent } from '@cedarloom/hosts/agent/contract';
 import { HOSTS, workerOf, type Agent, type Worker } from '@cedarloom/hosts/registry';
 import { MAX_RESET_MS } from '@cedarloom/hosts/agent/usage';
 import { ENV_FILE, envOf, pinEnv, quoted, settingsOf } from '@cedarloom/providers/session/pinned-env';
-import { capabilitiesAgent, checkReads, continuedBrief, git, inside, mergeArg, mergeInto, NUDGE, otherHolder, realOr, refuseUnloaded, stateDir, workerEnv, workerSettings, workerStyle } from '@cedarloom/providers/session/worker';
+import { capabilitiesAgent, checkReads, continuedBrief, forgetWorktree, git, inside, mergeArg, mergeInto, NUDGE, otherHolder, realOr, refuseUnloaded, stateDir, workerEnv, workerSettings, workerStyle } from '@cedarloom/providers/session/worker';
 import { BRIEF, clearRun, FLOW_DRAFT, PR_FIELDS, readBrief, readResult, RESULT, SCREENSHOTS, writeBrief, type Result } from '@cedarloom/providers/session/worker-files';
 import { createdSince, jobContainers, removeContainers } from '@cedarloom/providers/session/containers';
 import { JOB_ID } from '@cedarloom/providers/session/process';
@@ -491,7 +491,7 @@ function cleanup(id: string, mode: Mode) {
     if (!gone(e)) throw e;
     // Orca no longer knows the worktree: git removes what is left of it.
     if (existsSync(job.worktree)) git(job.repo, 'worktree', 'remove', '--force', job.worktree);
-    else git(job.repo, 'worktree', 'prune');
+    else forgetWorktree(job.repo, job.worktree);
   }
   rmSync(join(jobsDir(), id), { recursive: true, force: true });
   return { job: id, removed: true, ...(go.salvaged ? { salvaged: go.salvaged } : {}), containers: removeContainers(containers) };
