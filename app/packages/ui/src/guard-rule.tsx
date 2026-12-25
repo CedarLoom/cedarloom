@@ -1,8 +1,10 @@
 import type { GuardList } from '@cedarloom/core';
 import { Anchor, Code, List, Stack, Text, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
-import { Fragment, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import type { Api } from './api.ts';
 import { CopyLine } from './copy-line.tsx';
+import { GuardSwitch } from './guard-switch.tsx';
 import { Empty } from './listing.tsx';
 import { text } from './message.ts';
 import type { GuardsSearch } from './view-search.ts';
@@ -48,39 +50,26 @@ const Examples = ({ title, examples }: { title: string; examples: readonly Examp
     </Part>
   );
 
-// Each setting that decides the rule, with the line that sets it to the other answer: its row of actions, which decides nothing
-// while the rule is off, and its switch; or that no setting does.
-const Settings = ({ rule: { id, row, action, state } }: { rule: Rule }): ReactNode => {
-  if (state === 'locked') return <Text size="sm">{text('ui.guards.fixed')}</Text>;
-  const off = state === 'off';
-  const settings = [
-    ...(row === null || off
-      ? []
-      : [{ message: 'ui.guards.row' as const, key: `actions.${row}`, answer: action === 'allow' ? 'ask' : 'allow' }]),
-    { message: 'ui.guards.rule-switch' as const, key: `guard.rules.${id}.enabled`, answer: String(off) },
-  ];
-  return settings.map(({ message, key, answer }) => (
-    <Fragment key={key}>
-      <Text size="sm">{text(message, { key, answer })}</Text>
+// The row of autonomy.actions that decides the rule while it is on, with the line that sets it to the other answer.
+const Row = ({ row, action }: { row: string; action: Rule['action'] }): ReactNode => {
+  const key = `autonomy.actions.${row}`;
+  const answer = action === 'allow' ? 'ask' : 'allow';
+  return (
+    <Part title={text('ui.guards.part', { part: 'setting' })}>
+      <Text size="sm">{text('ui.guards.row', { key, answer })}</Text>
       <CopyLine line={`cedarloom config set ${key} ${answer}`} />
-    </Fragment>
-  ));
+    </Part>
+  );
 };
 
-const Opened = ({ rule }: { rule: Rule }): ReactNode => {
-  const { id, description, reason, match, logs, examples } = rule;
+const Details = ({ rule }: { rule: Rule }): ReactNode => {
+  const { reason, match, logs, row, action, state, examples } = rule;
   // The first entry says all of it in words.
   const patterns = match
     .map((fields) => Object.entries(fields).filter(([field]) => field !== 'check'))
     .filter((fields) => fields.length > 0);
   return (
     <Stack gap="sm">
-      <div>
-        <Title order={2} size="h5">
-          <Code fz="inherit">{id}</Code>
-        </Title>
-        <Text size="sm">{description}</Text>
-      </div>
       <Part title={text('ui.guards.part', { part: 'reason' })}>
         <Text size="sm">{reason}</Text>
       </Part>
@@ -103,22 +92,41 @@ const Opened = ({ rule }: { rule: Rule }): ReactNode => {
       <Examples title={text('ui.guards.part', { part: 'passes' })} examples={examples.passes} />
       {examples.when !== null && <Text size="sm">{text('ui.guards.when', { when: examples.when })}</Text>}
       {logs !== null && <Text size="sm">{text('ui.guards.logs', { logs })}</Text>}
-      <Part title={text('ui.guards.part', { part: 'setting' })}>
-        <Settings rule={rule} />
-      </Part>
+      {row !== null && state !== 'off' && <Row row={row} action={action} />}
     </Stack>
   );
 };
 
-/** The rule `id` names, read-only, or that none is picked. */
-export const OpenRule = ({ rules, id }: { rules: readonly Rule[]; id: string | undefined }): ReactNode => {
-  const rule = rules.find((one) => one.id === id);
+type OpenedProps = { client: Api; guard: GuardList; rule: Rule };
+
+const Opened = ({ client, guard, rule }: OpenedProps): ReactNode => (
+  <Stack gap="sm">
+    <div>
+      <Title order={2} size="h5">
+        <Code fz="inherit">{rule.id}</Code>
+      </Title>
+      <Text size="sm">{rule.description}</Text>
+    </div>
+    <GuardSwitch
+      client={client}
+      guard={guard}
+      rule={rule}
+      examples={<Examples title={text('ui.guards.off.passes')} examples={rule.examples.refused} />}
+    >
+      <Details rule={rule} />
+    </GuardSwitch>
+  </Stack>
+);
+
+/** The rule `id` names, with its switch, or that none is picked. */
+export const OpenRule = ({ id, ...shown }: Omit<OpenedProps, 'rule'> & { id: string | undefined }): ReactNode => {
+  const rule = shown.guard.rules.find((one) => one.id === id);
   return (
     <section className="guards-rule" tabIndex={0} aria-label={text('ui.guards.open')}>
       {rule === undefined ? (
         <Empty>{id === undefined ? text('ui.guards.pick') : text('ui.guards.unknown', { id })}</Empty>
       ) : (
-        <Opened key={rule.id} rule={rule} />
+        <Opened key={rule.id} rule={rule} {...shown} />
       )}
     </section>
   );
