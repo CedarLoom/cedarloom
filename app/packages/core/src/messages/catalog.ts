@@ -80,6 +80,7 @@ export const MESSAGE_IDS = [
   'run.unknown',
   'server.listen-failed',
   'server.port-in-use',
+  'session.agent',
   'session.cookie',
   'session.csrf',
   'session.host',
@@ -172,6 +173,7 @@ export interface MessagePlaceholders {
   'run.unknown': 'run';
   'server.listen-failed': 'error' | 'port';
   'server.port-in-use': 'port';
+  'session.agent': never;
   'session.cookie': never;
   'session.csrf': never;
   'session.host': never;

@@ -1,4 +1,4 @@
-import type { SettingField } from '@cedarloom/core';
+import type { JsonValue, SettingField } from '@cedarloom/core';
 import {
   Button,
   Code,
@@ -339,6 +339,12 @@ interface ScalarControlProps {
   ending: Ending | undefined;
 }
 
+// A choice as its word: a switch as on or off.
+const choiceText = (item: JsonValue): string => {
+  if (typeof item === 'boolean') return text('ui.project.switch', { on: String(item) });
+  return typeof item === 'string' ? item : JSON.stringify(item);
+};
+
 // Scalar and fallback JSON controls: enum select, numeric input, text input, or JSON textarea.
 const ScalarControl = ({ kind, ...input }: ScalarControlProps): ReactNode => {
   if (kind === 'string') return <StringControl {...input} />;
@@ -354,7 +360,7 @@ const ScalarControl = ({ kind, ...input }: ScalarControlProps): ReactNode => {
       { value: '', label: text('ui.settings.none') },
       ...(field.node.enum ?? []).map((item) => ({
         value: JSON.stringify(item),
-        label: typeof item === 'string' ? item : JSON.stringify(item),
+        label: choiceText(item),
       })),
     ];
     return <NativeSelect {...shared} data={data} value={value} onChange={(event) => edit(event.currentTarget.value)} />;

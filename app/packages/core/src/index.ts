@@ -5,6 +5,7 @@ export {
   agentSetupOf,
   ConfigShow,
   EFFORT_LEVELS,
+  inSession,
   KnownAgent,
   ModelGrade,
   type ModelInEffect,
@@ -12,6 +13,7 @@ export {
   removeCandidate,
   reorderCandidates,
   roleAllowedInProject,
+  SESSION_MARKS,
   takesEffort,
 } from './agents.ts';
 export {
@@ -115,6 +117,7 @@ export {
   ConfigFeatures,
   ConfigLayer,
   ConfigScope,
+  SettingScope,
   ConfigThresholds,
   FeatureStates,
   FeatureSwitch,
@@ -312,6 +315,7 @@ export {
   SchemaNode,
   type SettingField,
   settingFields,
+  needsRepo,
   settingRefusal,
   valueRefusal,
   VALUE_MAX,

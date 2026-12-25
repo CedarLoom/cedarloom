@@ -1941,7 +1941,7 @@ msgstr "{key, select, blocked {Durch ein Issue blockiert} starts_after {Startet 
 
 #. js-lingui-explicit-id
 msgid "ui.settings.all"
-msgstr "Jede Einstellung, die Ihre Benutzerkonfiguration enthalten darf, für jedes Projekt auf diesem Rechner, mit ihrem Wert und ihrem Standard. Eine Änderung wird sofort mit cedarloom config set gespeichert, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; „Rückgängig“ nimmt die letzte Änderung zurück, und „Standard verwenden“ nimmt den Wert wieder heraus. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Was ein einzelnes Projekt oder eine Organisation setzt, steht auf ihrer Seite unter Projekte. Die Beschreibungen stammen von cedarloom, auf Englisch."
+msgstr "Jede Einstellung, die Ihre Benutzerkonfiguration enthalten darf, für jedes Projekt auf diesem Rechner, mit ihrem Wert und ihrem Standard. Eine Änderung wird sofort mit cedarloom config set gespeichert, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; „Rückgängig“ nimmt die letzte Änderung zurück, und „Standard verwenden“ nimmt den Wert wieder heraus. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Was ein einzelnes Projekt oder eine Organisation setzt, steht auf ihrer Seite unter Projekte. Die Grenzen dieses Computers, die der Watcher in host.json hält, sind der letzte Abschnitt. Die Beschreibungen stammen von cedarloom, auf Englisch."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.unavailable"
@@ -2153,7 +2153,7 @@ msgstr "Entfernen"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.saved"
-msgstr "{removed, select, true {{key} aus der {scope}-Konfiguration entfernt.} other {{key} in der {scope}-Konfiguration gespeichert.}}"
+msgstr "{scope, select, host {{removed, select, true {{key} aus host.json entfernt.} other {{key} in host.json gespeichert.}}} other {{removed, select, true {{key} aus der {scope}-Konfiguration entfernt.} other {{key} in der {scope}-Konfiguration gespeichert.}}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.undo"
@@ -5062,3 +5062,11 @@ msgstr "{removed, select, true {Der gespeicherte Wert wurde inzwischen entfernt.
 #. js-lingui-explicit-id
 msgid "ui.settings.undo-changed"
 msgstr "{removed, select, true {Kein Rückgängig: {key} wurde seither entfernt.} other {Kein Rückgängig: {key} wurde seither zu {value} geändert.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.user-wins"
+msgstr "Ihre Benutzerkonfiguration setzt {key} auf {value}; dieser Wert gilt statt des Werts hier."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.host-refused"
+msgstr "Der Watcher lehnt diese Datei ab, daher startet kein Worker: {reason}. Sie wird nicht überschrieben. Korrigieren Sie {file} von Hand, dann erscheinen ihre Einstellungen wieder hier."

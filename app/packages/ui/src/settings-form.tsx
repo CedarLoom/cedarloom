@@ -1,8 +1,8 @@
 import {
-  ConfigScope,
   isSecretSetting,
   type JsonValue,
   type SettingField,
+  type SettingScope,
   type SettingsRead,
   settingFields,
   settingSection,
@@ -17,6 +17,7 @@ import { BackLink, valueText } from './back-link.tsx';
 import { CloneContext, cloneQuery, configKey } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
 import { FoldSection } from './fold-section.tsx';
+import { HostSection, UserWins } from './host-settings.tsx';
 import { inTurn } from './in-turn.ts';
 import { Failed, focused, type Received, refusalText } from './load.tsx';
 import { text } from './message.ts';
@@ -33,7 +34,7 @@ import { riskDraftOf, riskValue } from './setting-risk.ts';
 import { onTriggersPage } from './setting-rows.ts';
 import type { Ending } from './setting-simple-control.tsx';
 import { tokenDraftOf, tokenDraftValue, tokenOf } from './token-source.ts';
-import { SavedLine, useLastChange, useLastKey } from './undo.tsx';
+import { SavedLine, useIsLast, useLastChange } from './undo.tsx';
 
 // The state of a setting that is off or a value, null for any other.
 const offOrDraft = (field: SettingField): OffOrDraft | null => {
@@ -129,7 +130,7 @@ export const Ask = ({
   cancel,
 }: {
   field: Pick<SettingField, 'path' | 'effects'>;
-  scope: ConfigScope;
+  scope: SettingScope;
   value: JsonValue;
   send: () => void;
   cancel: () => void;
@@ -171,7 +172,7 @@ export const AskWrite = ({
 export const saveSetting = (
   client: Api,
   queries: QueryClient,
-  { path, scope, value, feature = false }: { path: string[]; scope: ConfigScope; value: JsonValue; feature?: boolean },
+  { path, scope, value, feature = false }: { path: string[]; scope: SettingScope; value: JsonValue; feature?: boolean },
   clone?: string,
 ): Promise<string | null> =>
   inTurn('settings', async () => {
@@ -231,7 +232,7 @@ export const Outcome = ({
     'saving' | 'last' | 'undo' | 'moved' | 'cancelled' | 'undoCancelled'
   >;
   field: Pick<SettingField, 'path'>;
-  scope: ConfigScope;
+  scope: SettingScope;
 }): ReactNode => {
   const { error, sending } = saving;
   if (sending) return null;
@@ -263,7 +264,7 @@ const undoOf = (held: JsonValue | undefined, last: (SettingChange & { before: Js
 // Sends a change through `save`, and keeps the last one made with what the scope held before it, and whether it is the
 // page's last one.
 const useSentChange = (
-  { path, value: held, hidden }: Pick<SettingField, 'path' | 'value' | 'hidden'>,
+  { path, scope, value: held, hidden }: Pick<SettingField, 'path' | 'scope' | 'value' | 'hidden'>,
   save: (value: JsonValue) => Promise<string | null>,
 ) => {
   const { isLast, mark } = useLastChange();
@@ -272,7 +273,7 @@ const useSentChange = (
   const saving = useRequest(async (change: SettingChange) => {
     const failed = await save(change.value);
     if (failed !== null) throw new Refused(failed);
-    mark(path.join('.'));
+    mark({ path, scope });
     const before = hidden ? undefined : (held ?? null);
     setLast((now) => ({ ...change, before, count: (now?.count ?? 0) + 1 }));
     return change;
@@ -287,14 +288,14 @@ const useSentChange = (
  * for a secret, whose value the page never gets, and once the value changed since, which `moved` then words. `cancelled`: a question was, so the button it came from takes the focus back.
  */
 export const useSettingChange = (
-  { path, effects, value: held, hidden }: Pick<SettingField, 'path' | 'effects' | 'value' | 'hidden'>,
+  { path, scope, effects, value: held, hidden }: Pick<SettingField, 'path' | 'scope' | 'effects' | 'value' | 'hidden'>,
   save: (value: JsonValue) => Promise<string | null>,
   made: (value: JsonValue) => void,
 ) => {
   // The change that affects security or merging and is asked about before it is sent.
   const [asked, setAsked] = useState<SettingChange | null>(null);
   const [cancelled, setCancelled] = useState<SettingChange | null>(null);
-  const { isLast, last, saving } = useSentChange({ path, value: held, hidden }, save);
+  const { isLast, last, saving } = useSentChange({ path, scope, value: held, hidden }, save);
   const send = async (change: SettingChange): Promise<void> => {
     setAsked(null);
     if (await saving.send(change)) made(change.value);
@@ -582,16 +583,15 @@ interface SettingProps {
   client: Api;
   read: SettingsRead;
   field: SettingField;
+  scope: 'user' | 'host';
 }
 
-// A setting of the user config: its typed control, what the config holds, who sets it for themselves and the link back to the default; security/merging asks first.
-const Setting = ({ client, read, field }: SettingProps): ReactNode => {
+// A setting of the user config or of host.json: its typed control, what the file holds, what sets it over that and the link back to the default; security/merging asks first.
+const Setting = ({ client, read, field, scope }: SettingProps): ReactNode => {
   const queries = useQueryClient();
-  const write = (value: JsonValue) => settingWrite(read, 'user', field, value);
+  const write = (value: JsonValue) => settingWrite(read, scope, field, value);
   const { control, ...change } = useSettingEdit(field, field, (value) =>
-    inOrder(settingWrites(read, 'user', field, value), (one) =>
-      saveSetting(client, queries, { ...one, scope: 'user' }),
-    ),
+    inOrder(settingWrites(read, scope, field, value), (one) => saveSetting(client, queries, { ...one, scope })),
   );
   const { asked, saving, start, confirm, cancel } = change;
   const id = useId();
@@ -600,9 +600,9 @@ const Setting = ({ client, read, field }: SettingProps): ReactNode => {
       <SettingName id={id} title={field.node.title} settingKey={field.path.join('.')} />
       <SavingControl {...control} field={{ ...control.field, headedBy: namedBy(id) }} />
       <Held field={field} />
-      <Overridden settingKey={field.path.join('.')} />
+      {scope === 'user' ? <Overridden settingKey={field.path.join('.')} /> : <UserWins read={read} field={field} />}
       {asked !== null && (
-        <AskWrite field={field} write={write(asked.value)} scope="user" send={confirm} cancel={cancel} />
+        <AskWrite field={field} write={write(asked.value)} scope={scope} send={confirm} cancel={cancel} />
       )}
       {settingActions(field, undefined).showRemove && !holdsEntries(field) && (
         <Group>
@@ -614,7 +614,7 @@ const Setting = ({ client, read, field }: SettingProps): ReactNode => {
           />
         </Group>
       )}
-      {asked === null && <Outcome change={change} field={field} scope="user" />}
+      {asked === null && <Outcome change={change} field={field} scope={scope} />}
     </Stack>
   );
 };
@@ -675,7 +675,9 @@ const Section = ({ client, read, name, fields, forceOpen, block }: SectionProps)
       {name === 'models' ? <ModelsLink /> : block}
       {name !== 'models' &&
         block === undefined &&
-        rows.map((field) => <Setting key={field.path.join('.')} client={client} read={read} field={field} />)}
+        rows.map((field) => (
+          <Setting key={field.path.join('.')} client={client} read={read} field={field} scope="user" />
+        ))}
       {name === 'flow' && <TriggersLink />}
     </FoldSection>
   );
@@ -693,19 +695,22 @@ interface SettingsFormProps {
 /**
  * The All settings tab, every setting of the user config: schema-driven typed inputs (toggle, enum, number, text, list),
  * searchable and collapsible sections and a set-only filter, saving at once with Undo through `cedarloom config set`, with
- * security/merge confirmations. A setting some project or organization sets itself names them.
+ * security/merge confirmations. A setting some project or organization sets itself names them. The limits of this computer,
+ * which host.json holds, come last.
  */
 export const SettingsForm = ({ client, read, field, blocks = {} }: SettingsFormProps): ReactNode => {
   const [query, setQuery] = useState(field ?? '');
   const [setOnly, setSetOnly] = useState(false);
-  const lastKey = useLastKey();
-  const all = settingFields(read, 'user');
-  const shown = new Set(filterSettingFields(all, { query, setOnly }));
-  // The setting changed last stays with its Undo, also once it is no longer set.
-  const visible = filterSettingFields(all, { query, setOnly: false }).filter(
-    (one) => shown.has(one) || one.path.join('.') === lastKey,
-  );
-  const sections = settingSections(visible);
+  const isLast = useIsLast();
+  const visible = (scope: SettingScope): SettingField[] => {
+    const all = settingFields(read, scope);
+    const shown = new Set(filterSettingFields(all, { query, setOnly }));
+    // The setting changed last stays with its Undo, also once it is no longer set.
+    return filterSettingFields(all, { query, setOnly: false }).filter((one) => shown.has(one) || isLast(one));
+  };
+  const sections = settingSections(visible('user'));
+  const host = visible('host');
+  const forceOpen = query.trim() !== '';
   return (
     <Stack gap="md">
       <Text>{text('ui.settings.all')}</Text>
@@ -718,20 +723,22 @@ export const SettingsForm = ({ client, read, field, blocks = {} }: SettingsFormP
           pb={4}
         />
       </Group>
-      {sections.length === 0 ? (
-        <Text c="dimmed">{text('ui.settings.no-matches')}</Text>
-      ) : (
-        sections.map(({ name, fields }) => (
-          <Section
-            key={name}
-            client={client}
-            read={read}
-            name={name}
-            fields={fields}
-            forceOpen={query.trim() !== ''}
-            block={blocks[name]}
-          />
-        ))
+      {sections.length + host.length === 0 && <Text c="dimmed">{text('ui.settings.no-matches')}</Text>}
+      {sections.map(({ name, fields }) => (
+        <Section
+          key={name}
+          client={client}
+          read={read}
+          name={name}
+          fields={fields}
+          forceOpen={forceOpen}
+          block={blocks[name]}
+        />
+      ))}
+      {(host.length > 0 || read.host.error !== null) && (
+        <HostSection read={read} fields={host} forceOpen={forceOpen}>
+          {(limit) => <Setting key={limit.path.join('.')} client={client} read={read} field={limit} scope="host" />}
+        </HostSection>
       )}
     </Stack>
   );

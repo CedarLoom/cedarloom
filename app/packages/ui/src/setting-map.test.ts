@@ -83,6 +83,7 @@ const readOf = (user: Record<string, JsonValue>): SettingsRead => ({
   resolved: {},
   inEffect: {},
   repo: null,
+  host: { file: '/state/host.json', values: {}, error: null },
 });
 const writeOf = (user: Record<string, JsonValue>, key: string, value: JsonValue) => {
   const read = readOf(user);

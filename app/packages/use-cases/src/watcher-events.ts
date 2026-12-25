@@ -109,11 +109,12 @@ export const watchWatcher = (
 // How often a config file is looked at.
 const CONFIG_MS = 1000;
 
-// Calls `changed` once one of `files` holds something else or appears, also by a rename; one that is gone is not told of,
-// so a page keeps what it showed. A file is looked at, not watched, as it and its folder may be missing or linked.
+// Calls `changed` once one of `files` holds something else, appears, also by a rename, or goes. A file is looked at, not
+// watched, as it and its folder may be missing or linked.
 const watchFiles = (files: readonly string[], changed: () => void, every: number): (() => void) => {
-  const listener = ({ nlink }: Stats): void => {
-    if (nlink > 0) changed();
+  // The first look at a file that is missing calls it too.
+  const listener = (now: Stats, before: Stats): void => {
+    if (now.nlink > 0 || before.nlink > 0) changed();
   };
   for (const file of files) watchFile(file, { interval: every }, listener);
   return () => {

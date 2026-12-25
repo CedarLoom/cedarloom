@@ -994,6 +994,7 @@ export const MESSAGE_IDS = [
   'ui.settings.effect',
   'ui.settings.first-match',
   'ui.settings.held',
+  'ui.settings.host-refused',
   'ui.settings.intro',
   'ui.settings.list-add',
   'ui.settings.list-item',
@@ -1030,6 +1031,7 @@ export const MESSAGE_IDS = [
   'ui.settings.undo-changed',
   'ui.settings.undone',
   'ui.settings.unfinished',
+  'ui.settings.user-wins',
   'ui.show-all',
   'ui.sidebar.link',
   'ui.skip',
@@ -2266,6 +2268,7 @@ export interface MessagePlaceholders {
   'ui.settings.effect': 'effect';
   'ui.settings.first-match': never;
   'ui.settings.held': 'held' | 'value';
+  'ui.settings.host-refused': 'file' | 'reason';
   'ui.settings.intro': 'file';
   'ui.settings.list-add': never;
   'ui.settings.list-item': 'key';
@@ -2302,6 +2305,7 @@ export interface MessagePlaceholders {
   'ui.settings.undo-changed': 'key' | 'removed' | 'value';
   'ui.settings.undone': 'key';
   'ui.settings.unfinished': never;
+  'ui.settings.user-wins': 'key' | 'value';
   'ui.show-all': 'count';
   'ui.sidebar.link': 'link';
   'ui.skip': never;

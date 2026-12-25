@@ -32,6 +32,10 @@ msgid "session.csrf"
 msgstr "Die Sitzungsprüfung der Anfrage passte nicht. Versuchen Sie es erneut."
 
 #. js-lingui-explicit-id
+msgid "session.agent"
+msgstr "Diese App wurde aus einer Agentensitzung gestartet oder aus einem Terminal, das eine geöffnet hat, daher liest sie nur. Um etwas zu ändern, starten Sie cedarloom-app in einem neuen eigenen Terminal."
+
+#. js-lingui-explicit-id
 msgid "server.port-in-use"
 msgstr "Port {port} ist belegt. Wählen Sie mit --port einen anderen, oder lassen Sie die Option weg, um einen freien Port zu verwenden."
 

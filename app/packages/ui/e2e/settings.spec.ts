@@ -497,10 +497,13 @@ test('settings: a value changed outside shows, a field with an unsaved draft kee
 });
 
 // All settings over a user config that holds what is written to it, with the bodies of the writes.
-const editedSettings = async (page: Page): Promise<unknown[]> => {
+const editedSettings = async (page: Page, own: Record<string, unknown> = {}): Promise<unknown[]> => {
   const sent: unknown[] = [];
-  let user: Record<string, unknown> = settingsRead.values.user;
-  const read = (): Reply => [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
+  const saved: Record<string, Record<string, unknown>> = { user: { ...settingsRead.values.user, ...own }, host: {} };
+  const read = (): Reply => {
+    const { user, host: values } = saved;
+    return [200, { ...settingsRead, values: { ...settingsRead.values, user }, host: { ...settingsRead.host, values } }];
+  };
   const put = (at: Record<string, unknown>, [key = '', ...rest]: string[], value: unknown): Record<string, unknown> => {
     const { [key]: held, ...others } = at;
     const under = typeof held === 'object' ? { ...held } : {};
@@ -512,9 +515,9 @@ const editedSettings = async (page: Page): Promise<unknown[]> => {
     {
       'GET /api/settings': read,
       'POST /api/settings': (request) => {
-        const body: { path: string[]; value: unknown } = request.postDataJSON();
+        const body: { path: string[]; scope: string; value: unknown } = request.postDataJSON();
         sent.push(body);
-        user = put(user, body.path, body.value);
+        saved[body.scope] = put(saved[body.scope] ?? {}, body.path, body.value);
         return read();
       },
     },
@@ -670,6 +673,45 @@ test('settings: a limit switched from auto starts empty, and nothing is saved un
   await limit.press('Enter');
   await expect(workers).toContainText('4 here.');
   expect(sent).toEqual([{ path: ['maxWorkers'], scope: 'user', value: 4 }]);
+});
+
+test('settings: a limit of this computer is saved in host.json and undone, beside the user config that wins over one', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const sent = await editedSettings(page, { maxWorkers: 3 });
+  const host = page.getByRole('group', { name: 'This computer', exact: true });
+  const wins = 'Your user config sets maxWorkers to 3, which wins over the value here.';
+  await expect(host.getByRole('group', { name: 'maxWorkers', exact: true })).toContainText(wins);
+  const hold = host.getByRole('group', { name: 'cpu.holdPct', exact: true });
+  await expect(hold).toContainText('Not set here. Default: 85.');
+  await hold.getByRole('spinbutton').fill('90');
+  await hold.getByRole('spinbutton').press('Enter');
+  await expect(hold).toContainText('90 here.');
+  await fits(page);
+  await accessible(page);
+  await hold.getByRole('button', { name: 'Undo: cpu.holdPct' }).press('Enter');
+  await expect(hold).toContainText('Not set here.');
+  await host.getByRole('combobox').selectOption('Off');
+  await expect(host.getByRole('group', { name: 'usage.enabled', exact: true })).toContainText('Off here.');
+  expect(sent).toEqual([
+    { path: ['cpu', 'holdPct'], scope: 'host', value: 90 },
+    { path: ['cpu', 'holdPct'], scope: 'host', value: null },
+    { path: ['usage', 'enabled'], scope: 'host', value: false },
+  ]);
+});
+
+test('settings: a host.json the watcher refuses says why, and shows nothing that could write over it', async ({
+  page,
+}) => {
+  const error = 'host.json cpu.hardPct must be at least cpu.holdPct';
+  const refused = { ...settingsRead, host: { ...settingsRead.host, error } };
+  await viewWith(page, { 'GET /api/settings': () => [200, refused] }, '/settings');
+  const host = page.getByRole('group', { name: 'This computer', exact: true });
+  await expect(host.getByRole('alert')).toContainText(error);
+  await expect(host.getByRole('alert')).toContainText(settingsRead.host.file);
+  await expect(host.getByRole('spinbutton')).toHaveCount(0);
+  await expect(host.getByRole('switch')).toHaveCount(0);
 });
 
 test('settings: the source of a token is saved by its Save button once its fields fit', async ({ page }) => {

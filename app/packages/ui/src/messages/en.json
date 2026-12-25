@@ -4040,7 +4040,7 @@
       " No data is deleted."
     ],
     "ui.settings.all": [
-      "Every setting your user config may hold, for every project on this machine, with its value and its default. A change is saved at once with cedarloom config set, which checks the result and keeps the file before it as a .bak file; Undo takes the last change back, and Use the default takes the value out again. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The descriptions come from cedarloom, in English."
+      "Every setting your user config may hold, for every project on this machine, with its value and its default. A change is saved at once with cedarloom config set, which checks the result and keeps the file before it as a .bak file; Undo takes the last change back, and Use the default takes the value out again. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The limits of this computer, which the watcher keeps in host.json, are the last section. The descriptions come from cedarloom, in English."
     ],
     "ui.settings.area": [
       [
@@ -4167,6 +4167,13 @@
         }
       ]
     ],
+    "ui.settings.host-refused": [
+      "The watcher refuses this file, so no worker starts: ",
+      ["reason"],
+      ". Nothing is written over it. Correct ",
+      ["file"],
+      " by hand, and its settings show here again."
+    ],
     "ui.settings.intro": [
       "Switch CedarLoom features on or off for every project on this machine. A switch writes to ",
       ["file"],
@@ -4242,11 +4249,26 @@
     "ui.settings.save": ["Save"],
     "ui.settings.saved": [
       [
-        "removed",
+        "scope",
         "select",
         {
-          "true": ["Removed ", ["key"], " from the ", ["scope"], " config."],
-          "other": ["Saved ", ["key"], " in the ", ["scope"], " config."]
+          "host": [
+            [
+              "removed",
+              "select",
+              { "true": ["Removed ", ["key"], " from host.json."], "other": ["Saved ", ["key"], " in host.json."] }
+            ]
+          ],
+          "other": [
+            [
+              "removed",
+              "select",
+              {
+                "true": ["Removed ", ["key"], " from the ", ["scope"], " config."],
+                "other": ["Saved ", ["key"], " in the ", ["scope"], " config."]
+              }
+            ]
+          ]
         }
       ]
     ],
@@ -4299,6 +4321,13 @@
     ],
     "ui.settings.undone": [["key"], " is as it was before."],
     "ui.settings.unfinished": ["Not saved yet: fill in each row, at least the fields marked with *."],
+    "ui.settings.user-wins": [
+      "Your user config sets ",
+      ["key"],
+      " to ",
+      ["value"],
+      ", which wins over the value here."
+    ],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.sidebar.link": [
       [

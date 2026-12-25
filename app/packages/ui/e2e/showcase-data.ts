@@ -513,6 +513,7 @@ export const ANSWERS: Record<string, unknown> = {
     resolved: { 'autonomy.actions': { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
     inEffect: { merge: true, mode: 'away' },
     repo: APP,
+    host: { file: '/state/host.json', values: {}, error: null },
   }),
   'GET /api/watcher/repos': WatchedRepos.parse({
     repos: [FIELD, TIDE, APP, CLI].map((repo) => ({

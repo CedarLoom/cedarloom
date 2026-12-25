@@ -47,6 +47,7 @@ const read: SettingsRead = {
     project: {},
   },
   hidden: { user: [], owner: [], local: [], project: [] },
+  host: { file: '/state/host.json', values: {}, error: null },
 };
 
 const by = (layer: 'default' | 'user', name: string) => ({

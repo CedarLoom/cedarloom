@@ -105,6 +105,7 @@ export const settingsRead = {
     project: { merge: true },
   },
   hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
+  host: { file: '/state/host.json', values: {}, error: null },
 };
 
 // What two roles and a command reviewer run.
