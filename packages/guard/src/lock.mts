@@ -236,7 +236,7 @@ ${steps(LOCKED.map(({ agent, lock }) => `${HOSTS[agent].name}: ${lock.shared ? `
 
 A BROKEN FILE
 
-- guard.json missing, broken, with a key, a rule or a value it may not hold, or open to a change by the session's user: the guard stays on, with every rule.
+- guard.json missing, broken, a link, with a key, a rule or a value it may not hold, or open to a change by the session's user: the guard stays on, with every rule.
 - guard.sh, the code or Node.js missing or broken: every shell and file call of the agents is refused until an administrator repairs it.
 ${LOCKED.map(({ agent, lock }) => `- ${lock.file(process.platform)}: ${lock.broken} (${HOSTS[agent].name})`).join('\n')}
 `;

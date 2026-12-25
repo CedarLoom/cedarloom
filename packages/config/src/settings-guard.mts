@@ -141,6 +141,15 @@ export function guardRuleErrors(guard: unknown, prefix: string, layer: Layer, ig
 // The section without the entries of rules this version does not know, whose form a newer version may have changed.
 export const knownRules = (guard: unknown): unknown => (isObject(guard) && isObject(guard['rules']) ? { ...guard, rules: Object.fromEntries(Object.entries(guard['rules']).filter(([id]) => Object.hasOwn(RULES, id))) } : guard);
 
+/** What layers, in their order, switch of the guard's rules. */
+export function rulesOf(layers: { layer: Layer | 'lock'; settings: { guard?: unknown } }[]): GuardRules {
+  const rules: GuardRules = {};
+  for (const { layer, settings } of layers) {
+    const { rules: set = {} } = (knownRules(settings.guard) ?? {}) as { rules?: Record<string, { enabled?: boolean }> };
+    for (const [id, { enabled }] of Object.entries(set)) if (enabled !== undefined) rules[id as RuleId] = { enabled, layer };
+  }
+  return rules;
+}
 // lock: the locked settings of the guard, which alone say what holds of its rules on a machine that has them.
 export function resolveGuard({ found, owners }: Layers, lock?: { guard?: unknown }): GuardSettings {
   const labels = Object.fromEntries(LABEL_ROLES.map((r) => [r, lastOf<string>(owners, ['labels', r], LABELS[r])])) as Labels;
@@ -154,12 +163,7 @@ export function resolveGuard({ found, owners }: Layers, lock?: { guard?: unknown
     const on = found.findLast(({ settings }) => typeof (settings['features'] as Partial<Features> | undefined)?.[key] === 'boolean')?.settings['features'] as Features | undefined;
     if (on) features[key] = on[key];
   }
-  const rules: GuardRules = {};
-  for (const { layer, settings } of lock ? [{ layer: 'lock' as const, settings: lock }] : found) {
-    const { rules: set = {} } = (knownRules(settings['guard']) ?? {}) as { rules?: Record<string, { enabled?: boolean }> };
-    for (const [id, { enabled }] of Object.entries(set)) if (enabled !== undefined) rules[id as RuleId] = { enabled, layer };
-  }
-  return { features, mode: lastOf(found, ['mode'], 'here'), dispatchWorkflows: addedUp(found, ['dispatchWorkflows']), labels, guard: { rules } };
+  return { features, mode: lastOf(found, ['mode'], 'here'), dispatchWorkflows: addedUp(found, ['dispatchWorkflows']), labels, guard: { rules: rulesOf(lock ? [{ layer: 'lock', settings: lock }] : found) } };
 }
 
 const FEATURE_TITLES: Record<keyof Features, string> = {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -72,6 +72,11 @@ void test('guard rules: locked settings the session\'s own user can change loose
   const { settings, problem } = lockedSettings(file, root);
   assert.deepEqual(settings, {});
   assert.match(problem ?? '', /can change it/);
+  // Nor does a link, whatever it leads to.
+  const link = join(root, 'linked');
+  mkdirSync(link);
+  symlinkSync(file, join(link, 'guard.json'));
+  assert.match(lockedSettings(join(link, 'guard.json'), link).problem ?? '', /guard\.json: is a link/);
 });
 
 void test('guard rules: a hook has every rule on while a config file is refused', () => {
