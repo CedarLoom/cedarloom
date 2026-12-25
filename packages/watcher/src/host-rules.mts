@@ -13,7 +13,7 @@ import { refWarnings, rulesCovering } from '@cedarloom/contracts/tracker-rules';
 import { budget } from '@cedarloom/providers/registry';
 import { printableJson } from '@cedarloom/shared/child';
 import { help } from '@cedarloom/shared/help';
-import { refreshedBranchRules } from './branch-rules.mts';
+import { learnedBranchRules, refreshedBranchRules } from './branch-rules.mts';
 import { message, namesOf, repositoryOf } from './common.mts';
 
 type BranchRule = 'pull' | 'checks' | 'force' | 'deletion';
@@ -92,21 +92,24 @@ function partsOf(repo: string) {
   return {
     settings: once(() => provider.repositorySettings(repo)),
     rules: once(() => {
-      const branch = provider.repository(repo).defaultBranch;
-      return { branch, ...refreshedBranchRules(provider, provider.login(), repo, branch, now) };
+      const branch = provider.repository(repo).defaultBranch, login = provider.login();
+      const read = refreshedBranchRules(provider, login, repo, branch, now);
+      return { branch, ...read, learned: learnedBranchRules(provider, login, repo, branch) };
     }),
     rulesets: once(() => provider.rulesets(repo)),
     tag: once(() => provider.latestRelease(repo)),
     stable: once(() => host === 'github' && provider.branchHead(repo, 'stable') !== null),
   };
 }
+// The line also has rules, the rules of the default branch as the host gives them, and learned, those a refused merge named, both for
+// cedarloom project --branch-rules.
 function read(repo: string, parts: ReturnType<typeof partsOf>) {
   const provider = repositoryOf(repo), host = namesOf(repo).repository;
   // First, as its error names a repository that is gone and a plan without rulesets.
   const rulesets = parts.rulesets();
-  const { branch, rules, changed } = parts.rules();
+  const { branch, rules, changed, learned } = parts.rules();
   const facts = { repo, branch, rules, rulesets, tag: parts.tag(), stable: parts.stable(), settings: parts.settings() };
-  return { ...compared(host, facts), pages: { rules: provider.webUrl(repo, { kind: 'rules' }), settings: provider.webUrl(repo, { kind: 'settings' }) }, changed };
+  return { ...compared(host, facts), pages: { rules: provider.webUrl(repo, { kind: 'rules' }), settings: provider.webUrl(repo, { kind: 'settings' }) }, changed, rules, learned };
 }
 function print(repos: string[]) {
   const listed = repos.map((repo) => ({ repo, parts: once(() => partsOf(repo)) }));
