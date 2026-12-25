@@ -7,15 +7,15 @@ The bench's first step, in a clone: runs the plugin's `bench.mts`, which writes 
 - It prints each task's checks, the runs `bench run` plans and, while `features.bench` is off, the command that turns it on; it never turns it on.
 - It refuses to replace your `default` suite ([Bench](../plugins/bench.md#bench)).
 
-## `cedarloom bench run [<suite>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier] [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <id>] [--review <agent>:<model>[:<effort>]] [--set <key>=<JSON>]... [--k <n>] [--split dev|heldout|all] [--risk low|medium|high|critical] [--compare <version>] [--dry-run [--json]]`
+## `cedarloom bench run [<suite>] [--task <title>]... [--config <agent>:<model>[:<effort>] | <JSON>]... [--grade fast|standard|frontier] [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <id>] [--review <agent>:<model>[:<effort>]] [--set <key>=<JSON>]... [--k <n>] [--split dev|heldout|all] [--risk low|medium|high|critical] [--compare <version>] [--dry-run [--json]]`
 
 Runs the plugin's `bench.mts` in the current repository: each task of the suite (a suite name, the repository's suite of that name, else yours; a suite file; the first of `bench.suites` without one) in the split, `dev` by default (the tasks without `split:heldout`; `heldout`: the held-out tasks; `all`: every task) and, with `--risk`, of that risk class (a task without a `risk:` tag is `medium`), in each of its configurations `k` times (`bench.k` by default), and with `--compare` also each Claude Code configuration pinned to that CedarLoom tag, branch, commit or `pull/<n>`, each run a Claude Code, Codex or Antigravity worker in a new clone at the task's commit, stopped unsolved at the suite's or its configuration's token cap and graded by the task's checks.
 
 - `--task` (repeatable) runs only the named tasks: a task's title, an `owner/repo#n` one in any case, whatever its split. It refuses a name the suite lacks, and `--split` beside it.
-- `--config` (repeatable) runs these configurations in place of the suite's; `--grade` runs, for each agent of the suite's configurations, the model and effort `grades` names for that grade. Give one of them. `--effort` takes one effort or a comma list (`--effort medium,high`) and runs each configuration in each listed effort its agent takes, so two models and two efforts plan four configurations; an effort no configuration takes is refused. Each configuration is checked as a worker takes it.
+- `--config` (repeatable) runs these configurations in place of the suite's, each as `agent:model[:effort]` or, with its flow, reviewer, settings or token cap, as the JSON object a suite file holds; `--grade` runs, for each agent of the suite's configurations, the model and effort `grades` names for that grade. Give one of them. `--effort` takes one effort or a comma list (`--effort medium,high`) and runs each configuration in each listed effort its agent takes, so two models and two efforts plan four configurations; an effort no configuration takes is refused. Each configuration is checked as a worker takes it.
 - `--mode replay` runs each configuration as one worker session; `--mode flow` runs each as a flow run of `--flow` (`builtin/implement-review`; without it, the configuration's own flow, else `builtin/implement-review`) through the watcher's flow runner, with no forge ([Bench](../plugins/bench.md)). `--flow` takes any flow that builds the task, yours too; a flow chain and a flow that files tickets are refused. Without `--mode`, a configuration with a `flow` field runs as a flow run.
 - `--review <agent>:<model>[:<effort>]` makes that model the one reviewer of each configuration. `--set <key>=<JSON>` (repeatable) runs each configuration with that setting in place of your config's, as `--set flow.gates.high.fixRounds=1`; your config file stays as it is ([Settings of a configuration](../plugins/bench.md#settings-of-a-configuration)).
-- `--dry-run` prints the planned runs and starts none; with `--json` it prints `{ "suite", "tasks", "configurations", "k", "runs", "estimate" }`, where `estimate` holds `tokens`, the median tokens of each configuration's earlier error-free, uncontaminated runs of the suite in the same repository times its planned runs, and `unestimated`, the configurations with no earlier run.
+- `--dry-run` prints the planned runs and starts none; with `--json` it prints `{ "suite", "tasks", "configurations", "k", "runs", "estimate" }`, where `estimate` holds, from the median of each configuration's earlier error-free, uncontaminated runs of the suite in the same repository times its planned runs, `tokens`, `usd` (`null` where a run has no price) and `ms` (the runs one after another), and `unestimated`, the configurations with no earlier run.
 - Before the first run it refuses a suite with a task whose checks pass at its start or fail at its merge.
 - It appends each run to `bench.jsonl` and prints a matrix of tasks by configurations, then each cell's pass@k, pass^k, tokens per solved task by agent and account, and wall time ([Bench](../plugins/bench.md#bench)).
 - It starts no run once its runs have spent `bench.maxTokens`.
@@ -67,14 +67,27 @@ One rescore runs at a time; a second one is refused.
 Runs the plugin's `bench.mts`, which lists the bench runs in `bench.jsonl`, the newest first: the run's id, suite, state, configurations, solved tries, time, tokens and list price. It needs no `features.bench`.
 
 - The state is `running`, `done`, or `stopped` before its planned tries.
-- `--json` prints `{ "runs" }` ([Runs and tries](../plugins/bench.md#runs-and-tries)).
+- It says when your models, flow or rules changed since the last run, or a new model appeared.
+- `--json` prints `{ "runs", "changed" }` ([Runs and tries](../plugins/bench.md#runs-and-tries)).
 
 ## `cedarloom bench show <run> [<try>] [--json]`
 
-Prints one bench run by its id: each configuration's [measures](../plugins/bench.md#measures) with their likely range, what they advise, and its tries. With a try's number, prints that try: its setup, score, checks, findings, time, cost, changes and the last 100 lines of its log. It needs no `features.bench`.
+Prints one bench run by its id: each configuration's [measures](../plugins/bench.md#measures) with their likely range, what they advise, the best setup with the cheapest and fastest as good as it, and its tries. With a try's number, prints that try: its setup, score, checks, findings, time, cost, changes and the last 100 lines of its log. It needs no `features.bench`.
 
-- `--json` prints `{ "run", "advice", "setups", "tasks", "parts", "judge", "tries" }`, and for a try `{ "run", "try" }` with its log ([Runs and tries](../plugins/bench.md#runs-and-tries)).
+- `--json` prints `{ "run", "advice", "named", "setups", "tasks", "parts", "judge", "tries" }`, and for a try `{ "run", "try" }` with its log ([Runs and tries](../plugins/bench.md#runs-and-tries)).
 - It exits 1 for a run or try that is not recorded.
+
+## `cedarloom bench use <run> [--json]`
+
+Prints, per risk class of one bench run, the setup that won and the `cedarloom config set` lines that would build such tasks in it, which it never runs: the model, also per issue size, the reviewer and the flow, each with its value now ([Use a result](../plugins/bench.md#use-a-result)). It runs in a clone of the run's repository and needs no `features.bench`.
+
+- It says where the data is too thin to be sure of the winner.
+- `--json` prints `{ "run", "classes", "set" }`.
+- It exits 1 while the run still runs.
+
+## `cedarloom bench today [<suite name or file>] [--json]`
+
+Prints the configuration your config runs most of the suite's tasks in now, by their risk class: the first `models.build` candidate, in the flow of that class. `--json` prints `{ "suite", "today", "models", "k" }`, where `models` lists the models of your build role and `grades` on an agent whose tokens the bench can read, and `k` is `bench.k`.
 
 ## `cedarloom bench export <run> [--with-titles] [--dry-run]`
 
@@ -107,9 +120,10 @@ Runs the plugin's `bench.mts`, which reads `bench.jsonl` (with `--latest`, each 
 
 Runs the plugin's `bench.mts`, which prints, per risk class of the suite's held-out runs, each configuration's solve rate with its 95% interval, tokens and minutes per solved task and its verdict against the best; the pick, the cheapest configuration as good as the best, or the `k` that would decide it; and the `cedarloom config set models.build.<risk>` and `models.review.<risk>` lines a decided pick suggests, which it never runs ([Bench promote](../plugins/bench.md#bench-promote)).
 
-## `cedarloom bench suggest [--repo <owner/repo>] [--pick <n>]`
+## `cedarloom bench suggest [--repo <owner/repo>] [--pick <n>] [--json]`
 
 Prints the merged tasks of the current clone's repository (or of `--repo`) in the watcher's task records whose issue `bench add` would take and no suite holds, only one of titles that read alike, by kind and size, several tries and the lowest task scores first, then the newest, with each row's reason in `WHY`.
 
-- `bench suggest --pick <n>` picks a representative set of n: kinds and sizes in proportion, each kind and each size at least once while n allows.
+- `bench suggest --pick <n>` picks a representative set of n: kinds and sizes in proportion, each kind, each size and then each risk class at least once while n allows.
+- `--json` prints an array of `{ "task", "title", "kind", "size", "risk", "reason" }`.
 - It adds none.

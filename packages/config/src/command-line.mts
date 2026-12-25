@@ -15,6 +15,7 @@ import { readJson } from './files.mts';
 import { BATCH_RISKS, GATE_FIELDS, POINT_NAMES } from './flow.mts';
 import { capabilitiesOf, gatesLine, modelLine, modelOf, writeSessionEnv } from './hook-output.mts';
 import { cut, leftOut } from './hook-settings.mts';
+import { hostShown } from './host.mts';
 import { DEFAULTS } from './layers.mts';
 import { originOnce } from './origin.mts';
 import { type Resolved, resolveConfig, resolveFull } from './resolve.mts';
@@ -164,7 +165,8 @@ function main() {
     for (const { shown: text } of warnings) console.error(text);
     return console.log(`${modelLine(result, name as Agent)}\n${gatesLine(result.flow)}`);
   }
-  const printed = printedOf(result, lookup.repo, lists);
+  const host = hostShown(process.env);
+  const printed = { ...printedOf(result, lookup.repo, lists), host };
   const { instructions } = printed;
   if (json) return console.log(JSON.stringify(printed, null, 2));
   if (get !== undefined) {
@@ -243,6 +245,7 @@ function main() {
   console.log(`usage.lines: ${Object.entries(result.usage.lines).map(([agent, l]) => `${agent} ${l.fiveHour}/${l.weekly} (${l.layer})`).join(', ')}`);
   console.log(`caps: ${METRICS.map((m) => `${m} ${result.caps[m] ? 'on' : 'off'}`).join(', ')}, waits ${result.caps.waits === false ? 'off' : `${result.caps.waits} hours`}, progress ${result.caps.progress ? 'on' : 'off'}`);
   console.log(`maxWorkers: ${result.maxWorkers}`);
+  console.log(`host.json (${shown(host.file)}): ${host.error ? `${host.error}, so no worker starts` : Object.entries(host.settings).map(([key, { value, layer }]) => `${key} ${value} (${layer})`).join(', ')}`);
   console.log(`maxOpenPullRequests: ${result.maxOpenPullRequests}`);
   console.log(`maxNeedsOwner: ${result.maxNeedsOwner}`);
   console.log(`mergeHours: ${result.mergeHours || 'off'}`);

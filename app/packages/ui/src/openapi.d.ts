@@ -5225,6 +5225,117 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/bench/today': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          repo: string;
+          suite: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['BenchToday'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/bench/suggested': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          repo: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['BenchSuggested'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/bench/suites': {
     parameters: {
       query?: never;
@@ -5845,7 +5956,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/bench/promote': {
+  '/api/bench/runs/{run}/use': {
     parameters: {
       query?: never;
       header?: never;
@@ -5856,10 +5967,11 @@ export interface paths {
       parameters: {
         query: {
           repo: string;
-          suite: string;
         };
         header?: never;
-        path?: never;
+        path: {
+          run: string;
+        };
         cookie?: never;
       };
       requestBody?: never;
@@ -5870,7 +5982,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['BenchPromote'];
+            'application/json': components['schemas']['BenchUse'];
           };
         };
         /** @description Default Response */
@@ -5898,12 +6010,14 @@ export interface paths {
       parameters: {
         query?: never;
         header?: never;
-        path?: never;
+        path: {
+          run: string;
+        };
         cookie?: never;
       };
       requestBody: {
         content: {
-          'application/json': components['schemas']['BenchPromoteApplyInput'];
+          'application/json': components['schemas']['BenchUseApplyInput'];
         };
       };
       responses: {
@@ -5913,7 +6027,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['BenchPromote'];
+            'application/json': components['schemas']['BenchUse'];
           };
         };
         /** @description Default Response */
@@ -7058,9 +7172,9 @@ export interface components {
         | 'attention.usage-near'
         | 'attention.watcher-restarted'
         | 'attention.watcher-stopped'
-        | 'bench.no-suggestion'
         | 'bench.not-running'
         | 'bench.running'
+        | 'bench.use-changed'
         | 'cli.bad-value'
         | 'cli.flag-conflict'
         | 'cli.internal'
@@ -7272,9 +7386,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -7373,9 +7487,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -7491,9 +7605,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -7844,9 +7958,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -7995,9 +8109,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -8247,9 +8361,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -8353,9 +8467,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -9109,9 +9223,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -9315,9 +9429,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -9530,9 +9644,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -9683,6 +9797,10 @@ export interface components {
         tokens: number | null;
         usd: number | null;
       }[];
+      changed: {
+        parts: ('models' | 'flow' | 'rules')[];
+        models: string[];
+      } | null;
     };
     BenchShowInput: {
       run: {
@@ -9735,6 +9853,14 @@ export interface components {
           value: number;
         } | null;
       };
+      named: {
+        /** @enum {string} */
+        as: 'best' | 'cheapest' | 'fastest';
+        setup: string;
+        measure: string;
+        value: number;
+        clear: boolean;
+      }[];
       setups: {
         setup: string;
         configuration: {
@@ -10090,13 +10216,24 @@ export interface components {
       repo: string;
       suite: string;
       tasks: string[];
-      configs: string[];
-      grade: ('fast' | 'standard' | 'frontier') | null;
-      efforts: ('low' | 'medium' | 'high' | 'xhigh' | 'max')[];
-      k: number | null;
-      mode: ('replay' | 'flow') | null;
-      flow: string | null;
-      review: string | null;
+      configs: {
+        agent: string;
+        model: string;
+        effort?: string;
+        variant: string;
+        review?: {
+          agent: string;
+          model: string;
+          effort?: string;
+        };
+        flow?: string;
+        tokenCap?: number;
+        settings?: {
+          [key: string]: components['schemas']['JsonValueInput'];
+        };
+        version?: string;
+      }[];
+      k: number;
     };
     BenchPlanInput: {
       suite: string;
@@ -10106,86 +10243,111 @@ export interface components {
       runs: number;
       estimate: {
         tokens: number;
+        usd: number | null;
+        ms: number;
         unestimated: string[];
       };
     };
-    BenchPromoteInput: {
+    BenchTodayInput: {
       suite: string;
-      margin: number;
+      today: {
+        agent: string;
+        model: string;
+        effort?: string;
+        variant: string;
+        review?: {
+          agent: string;
+          model: string;
+          effort?: string;
+        };
+        flow?: string;
+        tokenCap?: number;
+        settings?: {
+          [key: string]: components['schemas']['JsonValueInput'];
+        };
+        version?: string;
+      } | null;
+      models: {
+        agent: string;
+        model: string;
+        effort?: string;
+      }[];
+      k: number;
+    };
+    BenchSuggestedInput: {
+      task: string;
+      title: string;
+      kind: string | null;
+      size: string | null;
+      risk: ('low' | 'medium' | 'high' | 'critical') | null;
+      reason: string;
+    }[];
+    BenchUseInput: {
+      run: string;
       classes: {
         /** @enum {string} */
-        risk: 'low' | 'medium' | 'high' | 'critical' | 'unknown';
-        configurations: {
-          configuration: string;
-          tasks: number;
-          runs: number;
-          solved: number;
-          rate: number | null;
-          low: number | null;
-          high: number | null;
-          tokensPerSolved: number | null;
-          minutesPerSolved: number | null;
-          roundsPerRun: number | null;
-          /** @enum {string} */
-          verdict: 'best' | 'as good' | 'worse' | 'undecided';
-          k: number | null;
-        }[];
+        risk: 'low' | 'medium' | 'high' | 'critical';
+        tasks: number;
         pick: string | null;
-        decided: boolean;
-        k: number | null;
-        undecided: ('alone' | 'tasks' | 'cheaper') | null;
-        changes: {
-          /** @constant */
-          scope: 'user';
-          /** @enum {string} */
-          key:
-            | 'models.build.low'
-            | 'models.build.medium'
-            | 'models.build.high'
-            | 'models.build.critical'
-            | 'models.review.low'
-            | 'models.review.medium'
-            | 'models.review.high'
-            | 'models.review.critical';
-          current: {
+        configuration: {
+          agent: string;
+          model: string;
+          effort?: string;
+          variant: string;
+          review?: {
             agent: string;
             model: string;
             effort?: string;
-          }[];
-          value:
+          };
+          flow?: string;
+          tokenCap?: number;
+          settings?: {
+            [key: string]: components['schemas']['JsonValueInput'];
+          };
+          version?: string;
+        } | null;
+        undecided: ('alone' | 'tasks' | 'cheaper') | null;
+        k: number | null;
+        changes: {
+          /** @enum {string} */
+          key: 'build' | 'review' | 'flow';
+          current: (
             | {
                 agent: string;
                 model: string;
                 effort?: string;
-              }[]
+                size?: string;
+              }
+            | {
+                command: string;
+              }
+            | {
+                flow: string;
+              }
+          )[];
+          value: (
             | {
                 agent: string;
                 model: string;
                 effort?: string;
-              }[][];
+                size?: string;
+              }
+            | {
+                command: string;
+              }
+            | {
+                flow: string;
+              }
+          )[];
         }[];
         held: {
           /** @enum {string} */
-          key:
-            | 'models.build.low'
-            | 'models.build.medium'
-            | 'models.build.high'
-            | 'models.build.critical'
-            | 'models.review.low'
-            | 'models.review.medium'
-            | 'models.review.high'
-            | 'models.review.critical';
+          key: 'build' | 'review' | 'flow';
           /** @enum {string} */
-          reason: 'variant' | 'flow' | 'layer' | 'flat' | 'effort' | 'sized' | 'pair';
+          reason: 'variant' | 'layer' | 'flat' | 'effort' | 'pair' | 'trigger';
         }[];
       }[];
-    };
-    BenchPromoteApplyInput: {
-      repo: string;
-      suite: string;
-      /** @enum {string} */
-      risk: 'low' | 'medium' | 'high' | 'critical';
-      changes: {
+      set: {
         /** @enum {string} */
         key:
           | 'models.build.low'
@@ -10195,18 +10357,40 @@ export interface components {
           | 'models.review.low'
           | 'models.review.medium'
           | 'models.review.high'
-          | 'models.review.critical';
-        value:
+          | 'models.review.critical'
+          | 'flow.select';
+        value: (
           | {
-              agent: string;
-              model: string;
-              effort?: string;
+              [key: string]: components['schemas']['JsonValueInput'];
+            }
+          | {
+              [key: string]: components['schemas']['JsonValueInput'];
             }[]
+        )[];
+      }[];
+    };
+    BenchUseApplyInput: {
+      repo: string;
+      set: {
+        /** @enum {string} */
+        key:
+          | 'models.build.low'
+          | 'models.build.medium'
+          | 'models.build.high'
+          | 'models.build.critical'
+          | 'models.review.low'
+          | 'models.review.medium'
+          | 'models.review.high'
+          | 'models.review.critical'
+          | 'flow.select';
+        value: (
           | {
-              agent: string;
-              model: string;
-              effort?: string;
-            }[][];
+              [key: string]: components['schemas']['JsonValueInput'];
+            }
+          | {
+              [key: string]: components['schemas']['JsonValueInput'];
+            }[]
+        )[];
       }[];
     };
     SavedInput: {
@@ -10222,7 +10406,12 @@ export interface components {
         name: string;
         /** @enum {string} */
         scope: 'user' | 'project';
-        tasks: string[];
+        tasks: {
+          title: string;
+          heading: string | null;
+          risk: ('low' | 'medium' | 'high' | 'critical') | null;
+          size: string | null;
+        }[];
         configurations: {
           agent: string;
           model: string;
@@ -10264,9 +10453,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -10429,9 +10618,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -10564,9 +10753,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -10861,9 +11050,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -11348,9 +11537,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -11807,9 +11996,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -12096,9 +12285,9 @@ export interface components {
         | 'attention.usage-near'
         | 'attention.watcher-restarted'
         | 'attention.watcher-stopped'
-        | 'bench.no-suggestion'
         | 'bench.not-running'
         | 'bench.running'
+        | 'bench.use-changed'
         | 'cli.bad-value'
         | 'cli.flag-conflict'
         | 'cli.internal'
@@ -12310,9 +12499,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -12411,9 +12600,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -12529,9 +12718,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -12882,9 +13071,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -13033,9 +13222,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -13285,9 +13474,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -13391,9 +13580,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -14147,9 +14336,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -14353,9 +14542,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -14568,9 +14757,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -14721,6 +14910,10 @@ export interface components {
         tokens: number | null;
         usd: number | null;
       }[];
+      changed: {
+        parts: ('models' | 'flow' | 'rules')[];
+        models: string[];
+      } | null;
     };
     BenchShow: {
       run: {
@@ -14773,6 +14966,14 @@ export interface components {
           value: number;
         } | null;
       };
+      named: {
+        /** @enum {string} */
+        as: 'best' | 'cheapest' | 'fastest';
+        setup: string;
+        measure: string;
+        value: number;
+        clear: boolean;
+      }[];
       setups: {
         setup: string;
         configuration: {
@@ -15128,13 +15329,24 @@ export interface components {
       repo: string;
       suite: string;
       tasks: string[];
-      configs: string[];
-      grade: ('fast' | 'standard' | 'frontier') | null;
-      efforts: ('low' | 'medium' | 'high' | 'xhigh' | 'max')[];
-      k: number | null;
-      mode: ('replay' | 'flow') | null;
-      flow: string | null;
-      review: string | null;
+      configs: {
+        agent: string;
+        model: string;
+        effort?: string;
+        variant: string;
+        review?: {
+          agent: string;
+          model: string;
+          effort?: string;
+        };
+        flow?: string;
+        tokenCap?: number;
+        settings?: {
+          [key: string]: components['schemas']['JsonValue'];
+        };
+        version?: string;
+      }[];
+      k: number;
     };
     BenchPlan: {
       suite: string;
@@ -15144,86 +15356,111 @@ export interface components {
       runs: number;
       estimate: {
         tokens: number;
+        usd: number | null;
+        ms: number;
         unestimated: string[];
       };
     };
-    BenchPromote: {
+    BenchToday: {
       suite: string;
-      margin: number;
+      today: {
+        agent: string;
+        model: string;
+        effort?: string;
+        variant: string;
+        review?: {
+          agent: string;
+          model: string;
+          effort?: string;
+        };
+        flow?: string;
+        tokenCap?: number;
+        settings?: {
+          [key: string]: components['schemas']['JsonValue'];
+        };
+        version?: string;
+      } | null;
+      models: {
+        agent: string;
+        model: string;
+        effort?: string;
+      }[];
+      k: number;
+    };
+    BenchSuggested: {
+      task: string;
+      title: string;
+      kind: string | null;
+      size: string | null;
+      risk: ('low' | 'medium' | 'high' | 'critical') | null;
+      reason: string;
+    }[];
+    BenchUse: {
+      run: string;
       classes: {
         /** @enum {string} */
-        risk: 'low' | 'medium' | 'high' | 'critical' | 'unknown';
-        configurations: {
-          configuration: string;
-          tasks: number;
-          runs: number;
-          solved: number;
-          rate: number | null;
-          low: number | null;
-          high: number | null;
-          tokensPerSolved: number | null;
-          minutesPerSolved: number | null;
-          roundsPerRun: number | null;
-          /** @enum {string} */
-          verdict: 'best' | 'as good' | 'worse' | 'undecided';
-          k: number | null;
-        }[];
+        risk: 'low' | 'medium' | 'high' | 'critical';
+        tasks: number;
         pick: string | null;
-        decided: boolean;
-        k: number | null;
-        undecided: ('alone' | 'tasks' | 'cheaper') | null;
-        changes: {
-          /** @constant */
-          scope: 'user';
-          /** @enum {string} */
-          key:
-            | 'models.build.low'
-            | 'models.build.medium'
-            | 'models.build.high'
-            | 'models.build.critical'
-            | 'models.review.low'
-            | 'models.review.medium'
-            | 'models.review.high'
-            | 'models.review.critical';
-          current: {
+        configuration: {
+          agent: string;
+          model: string;
+          effort?: string;
+          variant: string;
+          review?: {
             agent: string;
             model: string;
             effort?: string;
-          }[];
-          value:
+          };
+          flow?: string;
+          tokenCap?: number;
+          settings?: {
+            [key: string]: components['schemas']['JsonValue'];
+          };
+          version?: string;
+        } | null;
+        undecided: ('alone' | 'tasks' | 'cheaper') | null;
+        k: number | null;
+        changes: {
+          /** @enum {string} */
+          key: 'build' | 'review' | 'flow';
+          current: (
             | {
                 agent: string;
                 model: string;
                 effort?: string;
-              }[]
+                size?: string;
+              }
+            | {
+                command: string;
+              }
+            | {
+                flow: string;
+              }
+          )[];
+          value: (
             | {
                 agent: string;
                 model: string;
                 effort?: string;
-              }[][];
+                size?: string;
+              }
+            | {
+                command: string;
+              }
+            | {
+                flow: string;
+              }
+          )[];
         }[];
         held: {
           /** @enum {string} */
-          key:
-            | 'models.build.low'
-            | 'models.build.medium'
-            | 'models.build.high'
-            | 'models.build.critical'
-            | 'models.review.low'
-            | 'models.review.medium'
-            | 'models.review.high'
-            | 'models.review.critical';
+          key: 'build' | 'review' | 'flow';
           /** @enum {string} */
-          reason: 'variant' | 'flow' | 'layer' | 'flat' | 'effort' | 'sized' | 'pair';
+          reason: 'variant' | 'layer' | 'flat' | 'effort' | 'pair' | 'trigger';
         }[];
       }[];
-    };
-    BenchPromoteApply: {
-      repo: string;
-      suite: string;
-      /** @enum {string} */
-      risk: 'low' | 'medium' | 'high' | 'critical';
-      changes: {
+      set: {
         /** @enum {string} */
         key:
           | 'models.build.low'
@@ -15233,18 +15470,40 @@ export interface components {
           | 'models.review.low'
           | 'models.review.medium'
           | 'models.review.high'
-          | 'models.review.critical';
-        value:
+          | 'models.review.critical'
+          | 'flow.select';
+        value: (
           | {
-              agent: string;
-              model: string;
-              effort?: string;
+              [key: string]: components['schemas']['JsonValue'];
+            }
+          | {
+              [key: string]: components['schemas']['JsonValue'];
             }[]
+        )[];
+      }[];
+    };
+    BenchUseApply: {
+      repo: string;
+      set: {
+        /** @enum {string} */
+        key:
+          | 'models.build.low'
+          | 'models.build.medium'
+          | 'models.build.high'
+          | 'models.build.critical'
+          | 'models.review.low'
+          | 'models.review.medium'
+          | 'models.review.high'
+          | 'models.review.critical'
+          | 'flow.select';
+        value: (
           | {
-              agent: string;
-              model: string;
-              effort?: string;
-            }[][];
+              [key: string]: components['schemas']['JsonValue'];
+            }
+          | {
+              [key: string]: components['schemas']['JsonValue'];
+            }[]
+        )[];
       }[];
     };
     Saved: {
@@ -15260,7 +15519,12 @@ export interface components {
         name: string;
         /** @enum {string} */
         scope: 'user' | 'project';
-        tasks: string[];
+        tasks: {
+          title: string;
+          heading: string | null;
+          risk: ('low' | 'medium' | 'high' | 'critical') | null;
+          size: string | null;
+        }[];
         configurations: {
           agent: string;
           model: string;
@@ -15302,9 +15566,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -15475,9 +15739,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -15610,9 +15874,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -15907,9 +16171,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -16394,9 +16658,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -16853,9 +17117,9 @@ export interface components {
           | 'attention.usage-near'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
           | 'bench.not-running'
           | 'bench.running'
+          | 'bench.use-changed'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'

@@ -1,9 +1,9 @@
 // The end of a flow run's step worker: its usage cap, its question or done issue, and the step's result.
-import { levelAt } from '@cedarloom/config/config';
+import { levelAt, levelFor } from '@cedarloom/config/config';
 import type { Status } from '@cedarloom/contracts/session';
 import { agentPost } from '@cedarloom/shared/thread';
 import { capOf } from '../caps.mts';
-import { askOf, homeOf, type Job, labelsOf, live, log, message, note, ownerLabel, ownerLift, trackerOf, writeJobs } from '../common.mts';
+import { answersOf, homeOf, type Job, labelsOf, live, log, message, note, ownerLabel, ownerLift, trackerOf, writeJobs } from '../common.mts';
 import { closeDone, defaulted, setAside, wait } from '../ends.mts';
 import { defaultComment, questionComment } from '../merge/comments.mts';
 import { refOf } from '../queue.mts';
@@ -98,7 +98,7 @@ export function issueStep(p: JobsPoll, job: IssueStep, read: Status, now: number
     else running.add(live(job));
     return null;
   }
-  const { question, taken } = workerEnd(s, false, () => levelAt(askOf(job.repo, 'questions'), job.role?.risk ?? 'medium'));
+  const { question, taken } = workerEnd(s, false, () => levelAt(levelFor(answersOf(job.repo), 'questions'), job.role?.risk ?? 'medium'));
   if (question && job.flow.asks) {
     if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: worker ${job.job} not stopped: ${message(e)}`, 'warn'); } }
     // The label first, as adding it again changes nothing: a poll that fails between the two posts the question once.

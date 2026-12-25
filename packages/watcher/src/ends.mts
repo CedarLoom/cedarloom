@@ -12,7 +12,7 @@ import { accountName, resetOf } from '@cedarloom/config/account-usage';
 import { measure, readings as hostReadings, reserved } from './capacity.mts';
 import { writers } from '@cedarloom/shared/precheck';
 import { agentPost, byAgent } from '@cedarloom/shared/thread';
-import { accountsMap, levelFor } from '@cedarloom/config/config';
+import { accountsMap, answerAt } from '@cedarloom/config/config';
 import { choiceOf, rowOfTaken, type Taken } from './choices.mts';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { type NeedsHuman } from '@cedarloom/shared/ranks';
@@ -137,7 +137,7 @@ export function closeOutside(tracker: string, issue: number, url: string) {
   if (trackerOf(tracker).view(tracker, issue).state === 'OPEN') trackerOf(tracker).close(tracker, issue, { reason: 'completed', comment: agentPost(`Its CedarLoom worker's pull request merged: ${url}`) });
   dropLabel(tracker, issue, 'issue', labelsOf(tracker).session);
 }
-// Where the closes row reaches never (no class asks), the issue of a flow run whose step's worker reports every done check passing at sha (a full commit id) closes as completed,
+// Where the closes row does not ask at critical, the issue of a flow run whose step's worker reports every done check passing at sha (a full commit id) closes as completed,
 // with the commit in its close comment, when sha is on the default branch, the issue is unfinished, not queued by the owner and its
 // text trusted (issue-trust.mts). The
 // close's log line, or null, and nothing changed, where the issue goes to the owner. No done check runs here: a reopen undoes it.
@@ -145,7 +145,7 @@ export function closeOutside(tracker: string, issue: number, url: string) {
 export function closeDone(job: Pick<Job, 'repo' | 'issue' | 'queued'> & { ready: string }, sha: string, appBot: string | null | undefined): string | null | undefined {
   if (job.issue === undefined || job.queued) return null;
   const found = repoConfig(job.repo);
-  if (!found || levelFor(found.cfg.answers, 'closes') !== 'never' || !unfinished(job.repo, job.issue)) return null;
+  if (!found || answerAt(found.cfg.answers, 'closes', 'critical') === 'ask' || !unfinished(job.repo, job.issue)) return null;
   const item = trackerOf(job.repo).read(job.repo, job.issue, true);
   const trust = issueTrust({ repo: job.repo, home: job.repo, cfg: found.cfg, appBot, writes: writers((login) => repositoryOf(job.repo).permission(job.repo, login)) });
   if (!trust.counts(item)) return trust.waits(item) ? undefined : null;

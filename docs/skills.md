@@ -4,6 +4,18 @@ A skill is a set of instructions Claude loads for one kind of work. This page li
 
 The `cedarloom` plugin ([install](../README.md#install)) brings these skills to Claude Code, Codex, Antigravity, OpenCode and Copilot CLI. The `cedarloom-skills` plugin, which also installs and runs without CedarLoom, brings the others. Every skill is user-only (`disable-model-invocation: true`, and `allow_implicit_invocation: false` for Codex): none starts on its own, so none sits in a session's listing and costs context there. You start one by its command, or a flow step or a watcher brief brings its text. A skill or a plugin text that uses another skill reads that skill's file or runs its script. Antigravity documents no such switch ([its skills](https://antigravity.google/docs/skills)), so its agent can still pick a skill by its description. In Claude Code a skill starts by its bare name, such as `/audit`, or by its namespaced form: `/cedarloom:<name>` for `cedarloom` skills and `/cedarloom-skills:<name>` for `@cedarloom/skills` skills (such as `/cedarloom-skills:audit`), which works even where another plugin has a command of that name; Codex takes `$cedarloom:<name>` or `$cedarloom-skills:<name>` (such as `$cedarloom-skills:audit`; Codex 0.174 requires the prefix for plugin skills), Antigravity lists bare `/audit` (without `/cedarloom-skills:`), OpenCode `@cedarloom-<name>` or `@cedarloom-skills-<name>` (such as `@cedarloom-skills-audit`), and Copilot CLI `/audit` or, where it has a command of that name, `/cedarloom-skills/<name>`.
 
+## Install the skills alone
+
+`cedarloom-skills` needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, and nothing else of CedarLoom:
+
+- **Claude Code:** `claude plugin marketplace add CedarLoom/cedarloom#stable`, then `claude plugin install cedarloom-skills@cedarloom`.
+- **Codex:** `codex plugin marketplace add CedarLoom/cedarloom@stable`, then `codex plugin add cedarloom-skills@cedarloom`.
+- **Antigravity:** `agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/cedarloom-skills`.
+- **Copilot CLI:** in your home folder, `copilot plugin marketplace add CedarLoom/cedarloom#stable`, then `copilot plugin install cedarloom-skills@cedarloom`.
+- **OpenCode:** `npm install @cedarloom/skills`, then add its `skills` folder to `skills` in `opencode.json` ([OpenCode skills](https://opencode.ai/docs/skills)). The `cedarloom` plugin registers them itself.
+
+## All skills
+
 The table comes from each skill's front matter; CI fails when this page differs from it (`node .github/scripts/skills-doc.mjs` rewrites it).
 
 <!-- generated:skills -->

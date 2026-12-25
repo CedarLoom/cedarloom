@@ -443,7 +443,7 @@ test('kaizen: reference prune: --propose records one proposal for a reference fi
   // One session that read a file of the skill x days days ago.
   const reads = (days: number, file: string) => put(join(root, 'claude', 'projects', '-w-alpha', `s${days}.jsonl`), JSON.stringify({ type: 'assistant', cwd: '/w/alpha', timestamp: new Date(Date.now() - days * 86_400_000).toISOString(), message: { id: `m${days}`, content: [{ type: 'tool_use', id: `t${days}`, name: 'Read', input: { file_path: `/p/skills/x/${file}` } }] } }) + '\n');
   const propose = () => {
-    const r = spawnSync(process.execPath, [SCRIPT, '--propose', '--repo', 'CedarLoom/skills'], { env, encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [SCRIPT, '--propose', '--repo', 'CedarLoom/cedarloom'], { env, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     return { ...(JSON.parse(r.stdout) as { added: { repo: string; title: string }[]; skipped: unknown[] }), stderr: r.stderr };
   };
@@ -458,7 +458,8 @@ test('kaizen: reference prune: --propose records one proposal for a reference fi
   reads(31, 'references/unread.md');
   // The ended event of a job whose transcripts went with its sandbox.
   put(join(root, 'state', 'cedarloom', 'watcher', 'tasks.jsonl'), JSON.stringify({ event: 'ended', at: new Date(Date.now() - 86_400_000).toISOString(), repo: 'o/r', issue: 1, pr: null, job: 'b1', references: ['x/job.md'] }) + '\n');
-  assert.deepEqual(propose().added.map((a) => [a.repo, a.title]), [['CedarLoom/skills', 'Remove the reference file skills/x/references/unread.md: no read in 30 days']]);
+  const first = propose();
+  assert.deepEqual(first.added.filter((a) => a.title.includes('/skills/x/')).map((a) => [a.repo, a.title]), [['CedarLoom/cedarloom', 'Remove the reference file plugins/cedarloom-skills/skills/x/references/unread.md: no read in 30 days']]);
   const again = propose();
-  assert.deepEqual([again.added.length, again.skipped.length], [0, 1]);
+  assert.deepEqual([again.added.length, again.skipped.length], [0, first.added.length]);
 });

@@ -1199,6 +1199,8 @@ test('guard: a session changes no owner setting: config set of one outside the p
     'cedarloom config set repos.o/r.models.light standard',
     `cedarloom config set flow.triggers.nightly.filter.labels '["bug"]'`,
     'cedarloom config set mode away',
+    'cedarloom config set --scope host cpu.holdPct 90',
+    'cedarloom config set --scope=host maxWorkers 128',
   ]) assert.match(await guard(command) ?? '', /refused a change of a user or local config setting/, command);
   for (const command of [
     `cedarloom config set --scope project sensitivePaths '["docs/"]'`,
@@ -1265,8 +1267,8 @@ test('guard: the ready label passes only where every layer answers other than as
   // An option that takes the next word, even one that starts with -, hides no label option after it.
   for (const command of ['gh issue edit 5 -R o/r -t --add-label --add-label cl:ready-for-agent', 'gh issue edit 5 -R o/r -m -- --add-label cl:ready-for-agent', 'gh issue create -R o/r -t -l -l cl:ready-for-agent']) assert.match(await strict(command) ?? '', /refused an addition of the ready label/, command);
   assert.equal(await critical(forms[0]!), null);
-  assert.equal(await critical('cedarloom ready o/r#5'), null);
-  for (const command of ['cedarloom ready o/r#7', 'cedarloom ready 5', 'cedarloom issue split o/r#5 a.md --label cl:ready-for-agent', 'cedarloom ready o/r#5 --now']) assert.match(await critical(command) ?? '', READY, command);
+  for (const command of ['cedarloom ready o/r#5', 'cedarloom queue add o/r#5', 'cedarloom queue add o/r#5 1', 'cedarloom queue move o/r#7 1', 'cedarloom queue remove o/r#7']) assert.equal(await critical(command), null, command);
+  for (const command of ['cedarloom queue add o/r#7', 'cedarloom queue add KEY-5', 'cedarloom queue "$VERB" o/r#5', 'cedarloom ready o/r#7', 'cedarloom ready 5', 'cedarloom issue split o/r#5 a.md --label cl:ready-for-agent', 'cedarloom ready o/r#5 --now']) assert.match(await critical(command) ?? '', READY, command);
   assert.equal(await critical('cedarloom ready --help'), null);
   // A backlog plan's approved actions name the issues.
   const planned = (...actions: [number, ...string[]][]) => {

@@ -43,6 +43,28 @@ test('guard: a look-alike letter in an owner file\'s name or folder names the fi
   }
 });
 
+test('guard: a find that removes is refused from an owner\'s folder or one above it, unless its -path leaves the folder out', async (t) => {
+  const { home, shell } = owner(t, true), own = '~/.config/cedarloom', all = "! -path '*/.*'";
+  for (const command of [`find ${own} -delete`, `find -- ${own} -type f -delete`, `find ~/.config -iname CEDARLOOM -exec rm -rf {} +`, `find ${own} -exec sh -c 'r""m "$@"' _ {} +`, `find ${own} -exec cat {} \\; -exec shred -u {} +`, 'find ~ -name lint.flow.json -delete',
+    "find ~ ! -path '*/.config/*' -delete", "find ~ ! -path '~/.*' -delete", "find ~ ! -path '$HOME/.*' -delete", `find ~ ${all} -o -delete`, `find ~ ${all} -exec rm -rf {} +`, `find ~ -delete ${all}`, "find ~ -path '*/.*' -prune -o -delete"]) assert.match(await shell(command) ?? '', REFUSED, command);
+  for (const command of [`find ~ -type f ${all} -name x -delete`, `find ${own} -name '*.json'`, `find ${own} -type f -exec cat {} +`, 'find ~/Downloads -mtime +30 -delete', 'find -L ~/Downloads -type l -delete']) assert.equal(await shell(command), null, command);
+  // The files it removes, or the folders it starts in, are not in the command.
+  for (const command of ['find -L ~/Downloads -type f -exec rm {} +', 'find ~/Downloads -follow -delete', 'find -files0-from list -delete', 'find . -type f -delete;'.repeat(1500)]) assert.match(await shell(command, join(home, 'repo')) ?? '', /could not check this command/, command.slice(0, 80));
+});
+
+test('guard: a find that removes in the folder it stands in is judged by the folder the last cd leads to', async (t) => {
+  const { home, shell } = owner(t, true), config = join(home, '.config'), repo = join(home, 'code', 'repo');
+  mkdirSync(repo, { recursive: true });
+  for (const command of ['cd code/repo && find . -type f -delete', 'cd code/repo; find . -delete', 'cd / && ls; cd ~/code/repo && find . -delete']) assert.equal(await shell(command), null, command);
+  assert.match(await shell('cd ~/.config && find . -delete', repo) ?? '', REFUSED);
+  // A cd in a shell of its own, or one that may not run, leaves the find where it was.
+  for (const command of ['(cd /); find . -delete', "bash -c 'cd ~/code/repo'; find . -delete", 'false && cd ~/code/repo; find . -delete', 'true ||\ncd ~/code/repo\nfind . -delete', 'cd ~/code/repo | cat; find . -delete','cd ~/code/none; find . -delete', 'cd ~/code/repo; cd -; find . -delete', 'if false\nthen\ncd ~/code/repo\nfi\nfind . -delete']) assert.match(await shell(command, config) ?? '', REFUSED, command);
+  // A host whose shell keeps its folder.
+  const kept = (command: string) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: repo, tool_input: { command } }), { env: { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined, CEDARLOOM_SHELL_FOLDER: 'kept' } });
+  assert.equal(await kept('find . -type f -delete'), null);
+  for (const command of ['cd cedarloom && find . -delete', 'find .config -delete']) assert.match(await kept(command) ?? '', REFUSED, command);
+});
+
 test('guard: an owner file is refused by whichever path reaches it: a hard link, a linked folder, a link to a file not there yet', async (t) => {
   const { home, config, files, write, shell } = owner(t, true);
   for (const [i, file] of files.slice(0, 2).entries()) {
@@ -111,9 +133,9 @@ test('guard: a write of the hooks\' compiled code is refused through the XDG var
   }
 });
 
-test('guard: the watcher\'s usage caps and its record of the last worker without a sandbox are owner files, its other state is not', async (t) => {
+test('guard: the watcher\'s usage caps, its record of the last worker without a sandbox and this machine\'s limits are owner files, its other state is not', async (t) => {
   const { state, write, shell } = owner(t, false);
-  for (const name of ['caps.json', 'unsandboxed.json']) {
+  for (const name of ['caps.json', 'unsandboxed.json', 'host.json']) {
     const file = join(state, 'watcher', name);
     assert.match(await write(file) ?? '', REFUSED, name);
     for (const command of [`echo '{}' > ~/.local/state/cedarloom/watcher/${name}`, `cd ~/.local/state/cedarloom/watcher && rm ${name}`, `cp x "$XDG_STATE_HOME/cedarloom/watcher/${name}"`]) assert.match(await shell(command) ?? '', REFUSED, command);
@@ -147,7 +169,7 @@ test('guard: a copy or a read in another folder of the config folder passes besi
 test('guard: an owner file of each kind is refused by a path that leads back to the folder', async (t) => {
   const { shell } = owner(t, false);
   const config = '~/.config/cedarloom', state = '~/.local/state/cedarloom';
-  for (const [top, file] of [[config, 'cedarloom.json'], [config, 'flows/lint.flow.json'], [config, 'rules/org.md'], [state, 'watcher/caps.json'], [state, 'watcher/overrides.json'], [state, 'watcher/unsandboxed.json'], [state, 'extensions/store.json']]) {
+  for (const [top, file] of [[config, 'cedarloom.json'], [config, 'flows/lint.flow.json'], [config, 'rules/org.md'], [state, 'watcher/caps.json'], [state, 'watcher/overrides.json'], [state, 'watcher/unsandboxed.json'], [state, 'watcher/host.json'], [state, 'extensions/store.json']]) {
     for (const command of [
       `cd ${top}/other/.. && cp ~/x ${file}`, `D=${top}/other; cp x "\${D%other}${file}"`, `D=${top}/other; cp x "\${D%%other}${file}"`, `D=${top}/other; cp x "\${D%/*}/${file}"`, `D=${top}/other; cp x "\${D/other/${file}}"`,
       `D=${top}/other; cp x $D:h/${file}`, `D=${top}/other; cp x \${D:h}/${file}`, `cp x "$(dirname ${top}/other)/${file}"`, `cp x "$(echo ${top}/other | sed 's,other,,')${file}"`,

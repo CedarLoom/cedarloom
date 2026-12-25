@@ -296,11 +296,10 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
     assert.equal(out.status, 0, out.stderr);
     assert.equal(out.calls, [
       'claude plugin marketplace add CedarLoom/cedarloom#plugin-v9.11.0',
-      'claude plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.10.0',
       'claude plugin update cedarloom@cedarloom --scope user',
-      'claude plugin update cedarloom-skills@cedarloom-skills --scope user',
+      'claude plugin install cedarloom-skills@cedarloom --scope user',
       'agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v9.11.0/plugins/antigravity',
-      'agy plugin install https://github.com/CedarLoom/skills/tree/cedarloom-skills--v0.10.0',
+      'agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v9.11.0/plugins/cedarloom-skills',
       '',
     ].join('\n'));
   }
@@ -330,16 +329,13 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
     'codex plugin marketplace remove cedarloom',
     'codex plugin marketplace add CedarLoom/cedarloom@plugin-v9.11.0',
     'codex plugin add cedarloom@cedarloom',
-    'codex plugin marketplace remove cedarloom-skills',
-    'codex plugin marketplace add CedarLoom/skills@cedarloom-skills--v0.10.0',
-    'codex plugin add cedarloom-skills@cedarloom-skills',
+    'codex plugin add cedarloom-skills@cedarloom',
     'agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v9.11.0/plugins/antigravity',
-    'agy plugin install https://github.com/CedarLoom/skills/tree/cedarloom-skills--v0.10.0',
+    'agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v9.11.0/plugins/cedarloom-skills',
     // Claude Code, which the user config's agents name by default, has no install: it takes one.
     'claude plugin marketplace add CedarLoom/cedarloom#plugin-v9.11.0',
-    'claude plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.10.0',
     'claude plugin install cedarloom@cedarloom --scope user',
-    'claude plugin update cedarloom-skills@cedarloom-skills --scope user',
+    'claude plugin install cedarloom-skills@cedarloom --scope user',
     '',
   ].join('\n'));
   const agyUpdate = run('antigravity', 'update', noClaude);
@@ -348,16 +344,13 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
     'codex plugin marketplace remove cedarloom',
     'codex plugin marketplace add CedarLoom/cedarloom@plugin-v9.11.0',
     'codex plugin add cedarloom@cedarloom',
-    'codex plugin marketplace remove cedarloom-skills',
-    'codex plugin marketplace add CedarLoom/skills@cedarloom-skills--v0.10.0',
-    'codex plugin add cedarloom-skills@cedarloom-skills',
+    'codex plugin add cedarloom-skills@cedarloom',
     'agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v9.11.0/plugins/antigravity',
-    'agy plugin install https://github.com/CedarLoom/skills/tree/cedarloom-skills--v0.10.0',
+    'agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v9.11.0/plugins/cedarloom-skills',
     // Claude Code, which the user config's agents name by default, has no install: it takes one.
     'claude plugin marketplace add CedarLoom/cedarloom#plugin-v9.11.0',
-    'claude plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.10.0',
     'claude plugin install cedarloom@cedarloom --scope user',
-    'claude plugin update cedarloom-skills@cedarloom-skills --scope user',
+    'claude plugin install cedarloom-skills@cedarloom --scope user',
     '',
   ].join('\n'));
 
@@ -371,36 +364,22 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   assert.match(elsewhere.stderr, /not installed in Claude Code, the plugin agent \(pluginAgent in .*\); it is installed in Codex \("pluginAgent": "codex"\): claude plugin/);
 });
 
-test('cli: update uses marketplace update when Claude extraKnownMarketplaces declares a registered marketplace, and warns on version drift; a skills marketplace the user settings pin to an older tag moves to the pinned release', () => {
+test('cli: update uses marketplace update when Claude extraKnownMarketplaces declares a registered marketplace, and warns on version drift', () => {
   const { home, cli } = setup('{}\n');
   const bin = join(home, 'bin');
   mkdirSync(bin);
   const calls = join(home, 'calls');
   const marketDir = join(home, 'claude', 'plugins', 'marketplaces', 'cedarloom');
-  const skillsMarketDir = join(home, 'claude', 'plugins', 'marketplaces', 'cedarloom-skills');
-  mkdirSync(join(marketDir, 'plugins', 'claude-code'), { recursive: true });
-  mkdirSync(skillsMarketDir, { recursive: true });
-  writeFileSync(join(marketDir, 'plugins', 'claude-code', 'skills-version.json'), JSON.stringify({
-    package: '@cedarloom/skills',
-    version: '0.10.0',
-    constraint: '~0.10.0',
-    repo: 'CedarLoom/skills',
-    marketplace: 'cedarloom-skills',
-    bundle: 'cedarloom-skills',
-  }));
+  mkdirSync(marketDir, { recursive: true });
   const knownFile = join(home, 'claude', 'plugins', 'known_marketplaces.json');
   writeFileSync(knownFile, JSON.stringify({
     cedarloom: { installLocation: marketDir },
-    'cedarloom-skills': { installLocation: skillsMarketDir },
   }));
-  // The user settings link to a file kept elsewhere, as a dotfiles folder does.
-  const settingsFile = join(home, 'dotfiles-settings.json');
-  symlinkSync(settingsFile, join(home, 'claude', 'settings.json'));
+  const settingsFile = join(home, 'claude', 'settings.json');
   // Include a leading UTF-8 BOM to verify settings parsing handles BOM-prefixed JSON files.
   writeFileSync(settingsFile, `\uFEFF${JSON.stringify({
     extraKnownMarketplaces: {
       cedarloom: { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'stable' } },
-      'cedarloom-skills': { source: { source: 'github', repo: 'CedarLoom/skills', ref: 'v0.10.0' } },
     },
   })}`);
   npmServing(home, bin, '9.11.0');
@@ -421,26 +400,19 @@ if [ "$2" = update ] && [ "$3" = "cedarloom@cedarloom" ] && [ -n "$FAKE_CLAUDE_V
 fi
 `, { mode: 0o755 });
 
-  // Case 1: Both marketplaces are declared in the user settings and registered -> cedarloom uses `marketplace update`; the
-  // skills declaration moves to the pinned release, which `marketplace add` then takes.
+  // Case 1: Declared in the user settings and registered -> `marketplace update`.
   const ok = cli.env({ PATH: `${bin}:/usr/bin:/bin`, FAKE_CLAUDE_VER: '9.11.0' })('update');
   assert.equal(ok.status, 0, ok.stderr);
   assert.equal(readFileSync(calls, 'utf8'), [
     'claude plugin marketplace update cedarloom',
-    'claude plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.10.0',
     'claude plugin update cedarloom@cedarloom --scope user',
-    'claude plugin update cedarloom-skills@cedarloom-skills --scope user',
+    'claude plugin install cedarloom-skills@cedarloom --scope user',
     '',
   ].join('\n'));
   assert.equal(ok.stderr, '');
-  assert.deepEqual(JSON.parse(readFileSync(settingsFile, 'utf8')).extraKnownMarketplaces, {
-    cedarloom: { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'stable' } },
-    'cedarloom-skills': { source: { source: 'github', repo: 'CedarLoom/skills', ref: 'cedarloom-skills--v0.10.0' } },
-  });
-  assert.ok(lstatSync(join(home, 'claude', 'settings.json')).isSymbolicLink());
+  assert.match(readFileSync(settingsFile, 'utf8'), /"ref":"stable"/);
 
   // Case 2: Declared marketplace whose ref moved ahead of npm -> warns and does not claim "installed everywhere".
-  // A skills marketplace declared at the pinned release but NOT registered in known_marketplaces.json -> `marketplace add` at it.
   writeFileSync(knownFile, JSON.stringify({ cedarloom: { installLocation: marketDir } }));
   // The plugin behind npm again, so the update has steps to run.
   writeFileSync(installedFile, JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
@@ -449,9 +421,7 @@ fi
   assert.equal(drifted.status, 0, drifted.stderr);
   assert.equal(readFileSync(calls, 'utf8'), [
     'claude plugin marketplace update cedarloom',
-    'claude plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.10.0',
     'claude plugin update cedarloom@cedarloom --scope user',
-    'claude plugin update cedarloom-skills@cedarloom-skills --scope user',
     '',
   ].join('\n'));
   assert.match(drifted.stderr, /warning: Claude Code installed 9\.12\.0 instead of 9\.11\.0 because extraKnownMarketplaces/);
@@ -499,7 +469,9 @@ test('cli: update moves a cedarloom marketplace the user settings declare at an 
   mkdirSync(marketDir, { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({ cedarloom: { installLocation: marketDir } }));
   // The declaration an earlier update left: Claude Code records `marketplace add CedarLoom/cedarloom#plugin-v9.10.0` there.
-  const settingsFile = join(home, 'claude', 'settings.json');
+  // The user settings link to a file kept elsewhere, as a dotfiles folder does.
+  const settingsFile = join(home, 'dotfiles-settings.json');
+  symlinkSync(settingsFile, join(home, 'claude', 'settings.json'));
   writeFileSync(settingsFile, JSON.stringify({ extraKnownMarketplaces: { cedarloom: { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'plugin-v9.10.0' } } } }));
   npmServing(home, bin, '9.11.0');
   // Fake claude refuses `marketplace add` at another ref while the settings still declare v9.10.0, as Claude Code does.
@@ -511,46 +483,21 @@ if [ "$2 $3" = "marketplace add" ] && grep -q v9.10.0 '${settingsFile}'; then ex
   assert.equal(out.status, 0, out.stderr);
   assert.ok(readFileSync(calls, 'utf8').startsWith('claude plugin marketplace add CedarLoom/cedarloom#plugin-v9.11.0\n'), readFileSync(calls, 'utf8'));
   assert.deepEqual(JSON.parse(readFileSync(settingsFile, 'utf8')).extraKnownMarketplaces.cedarloom, { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'plugin-v9.11.0' } });
+  assert.ok(lstatSync(join(home, 'claude', 'settings.json')).isSymbolicLink());
 });
 
-test('cli: update moves a skills marketplace hand-added at an older tag as a git URL or in another case, keeping the form the settings declare', () => {
-  for (const source of [{ source: 'git', url: 'https://github.com/CedarLoom/skills.git' }, { source: 'github', repo: 'cedarloom/skills' }]) {
-    const { home, cli } = setup('{}\n');
-    const bin = join(home, 'bin');
-    mkdirSync(bin);
-    const calls = join(home, 'calls');
-    const marketDir = join(home, 'claude', 'plugins', 'marketplaces', 'cedarloom');
-    mkdirSync(join(marketDir, 'plugins', 'claude-code'), { recursive: true });
-    writeFileSync(join(marketDir, 'plugins', 'claude-code', 'skills-version.json'), JSON.stringify({ package: '@cedarloom/skills', version: '0.10.0', constraint: '~0.10.0', repo: 'CedarLoom/skills', marketplace: 'cedarloom-skills', bundle: 'cedarloom-skills' }));
-    writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({ cedarloom: { installLocation: marketDir }, 'cedarloom-skills': { installLocation: join(home, 'skills-market') } }));
-    const settingsFile = join(home, 'claude', 'settings.json');
-    writeFileSync(settingsFile, JSON.stringify({ extraKnownMarketplaces: { 'cedarloom-skills': { source: { ...source, ref: 'v0.5.0' } } } }));
-    npmServing(home, bin, '9.11.0');
-    // Fake claude refuses `marketplace add` at another ref while the settings still declare v0.5.0, as Claude Code does.
-    writeFileSync(join(bin, 'claude'), `#!/bin/sh
-echo "claude $*" >> '${calls}'
-if [ "$2 $3" = "marketplace add" ] && [ "\${4%%#*}" != CedarLoom/cedarloom ] && grep -q v0.5.0 '${settingsFile}'; then exit 1; fi
-`, { mode: 0o755 });
-    const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('update');
-    assert.equal(out.status, 0, out.stderr);
-    const added = source.source === 'git' ? 'https://github.com/CedarLoom/skills.git' : 'cedarloom/skills';
-    assert.ok(readFileSync(calls, 'utf8').includes(`claude plugin marketplace add ${added}#cedarloom-skills--v0.10.0\n`), readFileSync(calls, 'utf8'));
-    assert.deepEqual(JSON.parse(readFileSync(settingsFile, 'utf8')).extraKnownMarketplaces['cedarloom-skills'], { source: { ...source, ref: 'cedarloom-skills--v0.10.0' } });
-  }
-});
-
-test('cli: update refreshes a skills marketplace in place when the user settings that declare it cannot be written', { skip: process.getuid?.() === 0 && 'root writes a read-only folder' }, () => {
+test('cli: update refreshes the marketplace in place when the user settings that declare it cannot be written', { skip: process.getuid?.() === 0 && 'root writes a read-only folder' }, () => {
   const { home, cli } = setup('{}\n');
   const bin = join(home, 'bin');
   mkdirSync(bin);
   const calls = join(home, 'calls');
-  const skillsMarketDir = join(home, 'claude', 'plugins', 'marketplaces', 'cedarloom-skills');
-  mkdirSync(skillsMarketDir, { recursive: true });
-  writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({ 'cedarloom-skills': { installLocation: skillsMarketDir } }));
+  const marketDir = join(home, 'claude', 'plugins', 'marketplaces', 'cedarloom');
+  mkdirSync(marketDir, { recursive: true });
+  writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({ cedarloom: { installLocation: marketDir } }));
   // The user settings link into a folder the user cannot write, as a read-only dotfiles checkout is.
   const dotfiles = join(home, 'dotfiles');
   mkdirSync(dotfiles);
-  const declared = { extraKnownMarketplaces: { 'cedarloom-skills': { source: { source: 'github', repo: 'CedarLoom/skills', ref: 'main' } } } };
+  const declared = { extraKnownMarketplaces: { cedarloom: { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'plugin-v9.10.0' } } } };
   writeFileSync(join(dotfiles, 'settings.json'), JSON.stringify(declared));
   symlinkSync(join(dotfiles, 'settings.json'), join(home, 'claude', 'settings.json'));
   chmodSync(dotfiles, 0o555);
@@ -558,8 +505,8 @@ test('cli: update refreshes a skills marketplace in place when the user settings
   writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho "claude $*" >> '${calls}'\n`, { mode: 0o755 });
   try {
     const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('update');
-    assert.match(out.stderr, /warning: cedarloom-skills not moved to cedarloom-skills--v\d+\.\d+\.\d+, the Claude Code user settings were not written: EACCES/);
-    assert.ok(readFileSync(calls, 'utf8').includes('claude plugin marketplace update cedarloom-skills\n'));
+    assert.match(out.stderr, /warning: cedarloom not moved to plugin-v9\.11\.0, the Claude Code user settings were not written: EACCES/);
+    assert.ok(readFileSync(calls, 'utf8').includes('claude plugin marketplace update cedarloom\n'));
     assert.ok(readFileSync(calls, 'utf8').includes('claude plugin update cedarloom@cedarloom --scope user\n'));
     assert.deepEqual(readdirSync(dotfiles), ['settings.json']);
     assert.deepEqual(JSON.parse(readFileSync(join(dotfiles, 'settings.json'), 'utf8')), declared);
@@ -742,7 +689,7 @@ esac
   assert.equal(existsSync(calls), false);
 });
 
-test('cli: update moves the command first, so a command whose reader refuses the new plugin\'s skills-version.json still ends with the plugin, the command and every agent at the new release', () => {
+test('cli: update moves the command first, so the plugin steps are the new release\'s own and a command whose steps no longer fit still ends with every agent at the new release', () => {
   const { home, env } = setup('{}\n');
   const bin = join(home, 'bin');
   mkdirSync(bin);
@@ -750,20 +697,12 @@ test('cli: update moves the command first, so a command whose reader refuses the
   const codex = join(home, 'codex');
   const cache = join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom');
   mkdirSync(join(cache, '0.0.1'), { recursive: true });
-  // The new release's plugin, whose pin holds no skills list.
   const release = join(home, 'release');
   mkdirSync(join(release, 'hooks'), { recursive: true });
   writeFileSync(join(release, 'hooks', 'config.mts'), '');
-  writeFileSync(join(release, 'skills-version.json'), JSON.stringify({ package: '@cedarloom/skills', version: '0.10.0', constraint: '~0.10.0', repo: 'CedarLoom/skills', marketplace: 'cedarloom-skills', bundle: 'cedarloom-skills' }));
-  // The old command, whose reader requires that list.
+  // The old command, whose own steps fail.
   const { folder: command, run } = globalCommand(join(home, 'global'), '0.0.1', env);
-  const reader = join(command, 'src', 'plugin.mts');
-  const source = readFileSync(reader, 'utf8');
-  const refusing = source.replace("|| typeof raw.bundle !== 'string'", "|| !('skills' in raw)\n    || typeof raw.bundle !== 'string'");
-  assert.notEqual(refusing, source);
-  writeFileSync(reader, refusing);
-  // Claude Code's marketplace holds no pin where the command reads one.
-  writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({ cedarloom: { installLocation: join(home, 'market') } }));
+  writeFileSync(join(command, 'src', 'plugin-update.mts'), "const fail = () => { throw new Error('old steps'); };\nexport const UPDATES = { claude: fail, codex: fail, antigravity: fail, copilot: fail };\n");
   const installed = join(home, 'claude', 'plugins', 'installed_plugins.json');
   const plugin = (installPath: string, version: string) => JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath, version }] } });
   writeFileSync(installed, plugin(join(PLUGINS, 'cedarloom'), '0.0.1'));
@@ -817,15 +756,14 @@ esac
   assert.equal(out.status, 0, out.stderr);
   const log = readFileSync(calls, 'utf8').trim().split('\n');
   assert.equal(log[0], 'npm view @cedarloom/cli version');
-  assert.ok(log.includes('claude plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.10.0'));
   assert.ok(log.includes('claude plugin marketplace add CedarLoom/cedarloom#plugin-v0.4.0'));
   assert.ok(log.includes('claude plugin update cedarloom@cedarloom --scope user'));
+  assert.ok(log.includes('claude plugin install cedarloom-skills@cedarloom --scope user'));
   assert.ok(log.includes('codex plugin marketplace add CedarLoom/cedarloom@plugin-v0.4.0'));
   assert.ok(log.includes('codex plugin add cedarloom@cedarloom'));
-  assert.ok(log.includes('codex plugin marketplace add CedarLoom/skills@cedarloom-skills--v0.10.0'));
-  assert.ok(log.includes('codex plugin add cedarloom-skills@cedarloom-skills'));
+  assert.ok(log.includes('codex plugin add cedarloom-skills@cedarloom'));
   assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v0.4.0/plugins/antigravity'));
-  assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/skills/tree/cedarloom-skills--v0.10.0'));
+  assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v0.4.0/plugins/cedarloom-skills'));
   assert.ok(log.includes('npm install --global @cedarloom/cli@0.4.0'));
   assert.ok(!log.some((l) => l.includes('1.0.0') || l.includes('stable')));
 });
@@ -858,7 +796,7 @@ esac
   assert.equal(existsSync(calls), false);
 });
 
-test('cli: cedarloom-skills plugin update and doctor presence detection on Codex, Antigravity and Copilot CLI', () => {
+test('cli: doctor names the skills plugin missing on Codex, Antigravity and Copilot CLI, and update moves an install from its earlier marketplace', () => {
   const { home, cli } = setup('{}\n');
   const bin = join(home, 'bin');
   mkdirSync(bin);
@@ -890,14 +828,28 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
     'skills:missing-bundle:copilot',
   ]);
 
-  // Installing cedarloom-skills clears missing-bundle advice across Codex, Antigravity and Copilot CLI.
-  mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom-skills', 'cedarloom-skills', '0.5.0'), { recursive: true });
+  // The skills from their earlier marketplace do not count.
   mkdirSync(join(copilot, 'installed-plugins', 'cedarloom-skills', 'cedarloom-skills'), { recursive: true });
+  writeFileSync(join(codex, 'config.toml'), '[marketplaces.cedarloom-skills]\nsource = "x"\n[plugins."cedarloom-skills@cedarloom-skills"]\nenabled = true\n');
+  writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({ 'cedarloom-skills': { installLocation: join(home, 'market') } }));
+  const envOld = {
+    ...envMissing,
+    FAKE_AGY_PLUGINS: JSON.stringify([
+      { name: 'cedarloom', path: join(PLUGINS, 'cedarloom'), version: VERSION },
+      { name: 'cedarloom-skills', path: join(home, 'agy-skills'), version: '0.10.0' },
+    ]),
+  };
+  const docOld = JSON.parse(cli.env(envOld)('doctor', '--json').stdout);
+  assert.equal(docOld.checks.filter((c: { id: string }) => c.id.startsWith('skills:missing-bundle:')).length, 3);
+
+  // Installing cedarloom-skills clears missing-bundle advice across Codex, Antigravity and Copilot CLI.
+  mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom-skills', VERSION), { recursive: true });
+  mkdirSync(join(copilot, 'installed-plugins', 'cedarloom', 'cedarloom-skills'), { recursive: true });
   const envClean = {
     ...envMissing,
     FAKE_AGY_PLUGINS: JSON.stringify([
       { name: 'cedarloom', path: join(PLUGINS, 'cedarloom'), version: VERSION },
-      { name: 'cedarloom-skills', path: join(home, 'agy-skills'), version: '0.5.0' },
+      { name: 'cedarloom-skills', path: join(home, 'agy-skills'), version: VERSION },
     ]),
   };
   const docClean = JSON.parse(cli.env(envClean)('doctor', '--json').stdout);
@@ -906,41 +858,34 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
   const updated = cli.env(envClean)('update');
   assert.equal(updated.status, 0, updated.stderr);
   const log = readFileSync(calls, 'utf8').trim().split('\n');
-  assert.ok(log.includes('codex plugin add cedarloom-skills@cedarloom-skills'));
-  assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/skills/tree/cedarloom-skills--v0.10.0'));
+  // Each host's earlier copy goes once the new one is in.
+  assert.deepEqual(log.filter((l) => l.startsWith('codex ')).slice(-3), [
+    'codex plugin add cedarloom-skills@cedarloom',
+    'codex plugin remove cedarloom-skills@cedarloom-skills',
+    'codex plugin marketplace remove cedarloom-skills',
+  ]);
+  assert.deepEqual(log.filter((l) => l.startsWith('claude ')).slice(-2), [
+    'claude plugin install cedarloom-skills@cedarloom --scope user',
+    'claude plugin marketplace remove cedarloom-skills',
+  ]);
+  assert.ok(log.includes(`agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v${VERSION}/plugins/cedarloom-skills`));
   // Copilot keys a marketplace by its name and refuses a second add, so the one at the old tag goes first.
   assert.deepEqual(log.filter((l) => l.startsWith('copilot ')), [
     'copilot plugin marketplace remove cedarloom --force',
     `copilot plugin marketplace add CedarLoom/cedarloom#plugin-v${VERSION}`,
     'copilot plugin install cedarloom@cedarloom',
+    'copilot plugin install cedarloom-skills@cedarloom',
     'copilot plugin marketplace remove cedarloom-skills --force',
-    'copilot plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.10.0',
-    'copilot plugin install cedarloom-skills@cedarloom-skills',
   ]);
 
-  // Without the plugin in Copilot CLI, update leaves Copilot alone, its skills bundle too, and a marketplace pin bump on Claude Code resolves the new skills tag before updating cedarloom@cedarloom.
+  // Without the plugin in Copilot CLI, update leaves Copilot alone, its skills too; with no earlier copy left, no step names one.
   rmSync(calls, { force: true });
-  rmSync(join(copilot, 'installed-plugins', 'cedarloom'), { recursive: true });
-  const marketDir = join(home, 'market-cedarloom');
-  mkdirSync(join(marketDir, 'plugins', 'claude-code'), { recursive: true });
-  writeFileSync(join(marketDir, 'plugins', 'claude-code', 'skills-version.json'), JSON.stringify({
-    package: '@cedarloom/skills',
-    version: '0.7.1',
-    constraint: '~0.7.1',
-    repo: 'CedarLoom/skills',
-    marketplace: 'cedarloom-skills',
-    bundle: 'cedarloom-skills',
-  }));
-  writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({
-    cedarloom: { installLocation: marketDir },
-  }));
-  const updatedBump = cli.env(envClean)('update');
-  assert.equal(updatedBump.status, 0, updatedBump.stderr);
-  const bumpLog = readFileSync(calls, 'utf8').trim().split('\n');
-  assert.ok(bumpLog.indexOf(`claude plugin marketplace add CedarLoom/cedarloom#v${VERSION}`) < bumpLog.indexOf('claude plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.7.1'));
-  assert.ok(bumpLog.indexOf('claude plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.7.1') < bumpLog.indexOf('claude plugin update cedarloom@cedarloom --scope user'));
-  assert.ok(bumpLog.includes('claude plugin update cedarloom-skills@cedarloom-skills --scope user'));
-  assert.ok(!bumpLog.some((l) => l.startsWith('copilot ')));
+  rmSync(join(copilot, 'installed-plugins'), { recursive: true });
+  rmSync(join(codex, 'config.toml'));
+  writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), '{}');
+  const again = cli.env(envClean)('update');
+  assert.equal(again.status, 0, again.stderr);
+  assert.deepEqual(readFileSync(calls, 'utf8').split('\n').filter((l) => l.startsWith('copilot ') || (l.includes(' remove ') && l.includes('cedarloom-skills'))), []);
 });
 
 test('cli: update goes on past a Copilot CLI that fails or is missing, and names it when it is left without the plugin', () => {

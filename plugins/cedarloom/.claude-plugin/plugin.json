@@ -15,9 +15,7 @@
   },
   "dependencies": [
     {
-      "name": "cedarloom-skills",
-      "marketplace": "cedarloom-skills",
-      "version": "~0.10.0"
+      "name": "cedarloom-skills"
     }
   ],
   "agents": [

@@ -224,8 +224,8 @@ msgid "setting.file"
 msgstr "Die Konfigurationsdatei {path} ist nicht lesbar: {reason, select, name {sie ist kein absoluter Pfad zu einer cedarloom.json} kind {sie ist keine reguläre Datei} link {die Projektkonfiguration ist ein Link, den cedarloom nicht liest} size {sie ist größer als 1.000.000 Bytes} json {sie enthält kein JSON-Objekt} access {cedarloom darf sie nicht lesen} other {{reason}}}"
 
 #. js-lingui-explicit-id
-msgid "bench.no-suggestion"
-msgstr "Der Bench schlägt die bestätigte Änderung für {risk}-Arbeit in der Suite {suite} nicht mehr vor. Prüfen Sie seinen Vergleich erneut."
+msgid "bench.use-changed"
+msgstr "Die Einstellungen aus diesem Lauf sind nicht mehr die bestätigten. Prüfen Sie sie erneut."
 
 #. js-lingui-explicit-id
 msgid "bench.not-running"

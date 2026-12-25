@@ -1,9 +1,10 @@
 // The owner's settings as the watcher last saw them (docs/plugins/github.md#guard): each owner setting of the user config
-// (packages/config/src/settings-guard.mts OWNER_SETTINGS) and overrides.json, in owner-settings.json in the watcher's state folder. The guard refuses a session's
+// (packages/config/src/settings-guard.mts OWNER_SETTINGS), overrides.json and host.json, in owner-settings.json in the watcher's state folder. The guard refuses a session's
 // change of them that it reads; this notes any change, its own included, so one through a route the guard cannot read reaches the owner.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ownerPath } from '@cedarloom/config/config';
+import { hostFile } from '@cedarloom/config/host';
 import { ownerFiles } from '@cedarloom/shared/state';
 import { DIR, log, readJson, writeJson } from './common.mts';
 
@@ -18,14 +19,14 @@ function settingsOf(doc: unknown, path: string[] = []): Record<string, string> {
   return Object.assign({}, ...Object.entries(doc).map(([k, v]) => settingsOf(v, [...path, k])));
 }
 
-// The settings now: the user config's owner settings, and overrides.json whole. A file that does not parse counts by its text.
+// The settings now: the user config's owner settings, and overrides.json and host.json whole. A file that does not parse counts by its text.
 function ownerSettingsNow(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const [config = '', overrides = ''] = ownerFiles(env);
   const text = textOf(config);
   let parsed: Record<string, string>;
   try { parsed = text === null ? {} : settingsOf(JSON.parse(text)); } catch { parsed = { [config]: text ?? '' }; }
-  const kept = textOf(overrides);
-  return { ...parsed, ...(kept === null ? {} : { 'overrides.json': kept }) };
+  const kept = textOf(overrides), host = textOf(hostFile(env));
+  return { ...parsed, ...(kept === null ? {} : { 'overrides.json': kept }), ...(host === null ? {} : { 'host.json': host }) };
 }
 
 // Logs one warning per change since the last poll, naming the settings that changed, and keeps the settings now. The first poll keeps

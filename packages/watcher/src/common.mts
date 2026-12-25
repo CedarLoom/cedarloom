@@ -29,12 +29,11 @@ import { BRANCH, keep } from '@cedarloom/config/policy';
 import { escaped, watcherEnv } from '@cedarloom/shared/child';
 import { logger, parsed as parsedLine, type Level, type LogLevel } from '@cedarloom/shared/log';
 import { agentPost } from '@cedarloom/shared/thread';
-import { levelFor, Refused, resolveConfig, type Action, type Answers, type DecisionTarget, type ReviewFindings, type OwnerPaths, type ActionScope, type Scoped, type Grades, type Labels, type Reviewer as ConfigReviewer, type TrackerEntry } from '@cedarloom/config/config';
+import { ASKS_ALL, Refused, resolveConfig, type Answers, type DecisionTarget, type ReviewFindings, type OwnerPaths, type ActionScope, type Scoped, type Grades, type Labels, type Reviewer as ConfigReviewer, type TrackerEntry } from '@cedarloom/config/config';
 import type { DiskUse } from './disk-use.mts';
 import { type Pull } from './events.mts';
 import { type Incident } from './machine.mts';
 import { type Limits, type Mode, modeOf, type Priority, type Scope, type Source, type Start, type Watch } from '@cedarloom/shared/order';
-import { type NeedsHuman } from '@cedarloom/shared/ranks';
 import { type Caps } from './caps.mts';
 import { type AnyCandidate, type ServerPools } from './model-servers.mts';
 import { type FableFallback } from '@cedarloom/config/model-pick';
@@ -632,12 +631,12 @@ export function defaultBranch(ref: { name: string } | null | undefined): string 
 // plugin version (`cedarloom update` restarts it).
 const ignoredLogged = new Set<string>();
 export const VERSION = (JSON.parse(readFileSync(join(PLUGIN, 'release.json'), 'utf8')) as { version: string }).version;
-// The built-in level repo's row of action reaches (packages/config/src/config.mts levelFor) by the config its default branch holds; always when that
-// config cannot be read.
-export function askOf(repo: string, action: Action): NeedsHuman {
-  try { const cfg = repoConfig(repo)?.cfg; return cfg ? levelFor(cfg.answers, action) : 'always'; } catch (e) {
+// What each action does in repo without the owner (packages/config/src/settings-actions.mts answerAt), by the config its default branch holds; every one asks when
+// that config cannot be read.
+export function answersOf(repo: string): Answers {
+  try { return repoConfig(repo)?.cfg.answers ?? ASKS_ALL; } catch (e) {
     log(`${repo}: needsHuman not read, always: ${message(e)}`, 'warn');
-    return 'always';
+    return ASKS_ALL;
   }
 }
 // The default branch, its newest commit (defaultHead), its CODEOWNERS file, and the config with the cedarloom.json the default branch holds, never a pull request's

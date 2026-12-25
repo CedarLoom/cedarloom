@@ -175,7 +175,7 @@ test('working rules hook: a missing local rules file is not added, warns the use
   assert.ok(out.hookSpecificOutput.additionalContext.includes('Do no work in this session'));
 });
 
-test('workflow risk-classes script loads the canonical risk classes from @cedarloom/skills', () => {
+test('workflow risk-classes script loads the canonical risk classes of the cedarloom-skills plugin', () => {
   const pkg = mkdtempSync(join(tmpdir(), 'working-rules-skills-'));
   writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: '@cedarloom/skills', version: '0.1.0' }));
   mkdirSync(join(pkg, 'skills', 'spec', 'references'), { recursive: true });
@@ -204,5 +204,5 @@ test('workflow risk-classes script loads the canonical risk classes from @cedarl
 
   const missing = spawnSync(process.execPath, [script], { env: { ...ENV, CEDARLOOM_SKILLS_DIR: join(pkg, 'absent'), HOME: join(pkg, 'empty-home'), CLAUDE_CONFIG_DIR: join(pkg, 'empty-claude'), CODEX_HOME: join(pkg, 'empty-codex'), ANTIGRAVITY_HOME: join(pkg, 'empty-agy'), COPILOT_HOME: join(pkg, 'empty-copilot') }, encoding: 'utf8' });
   assert.equal(missing.status, 1);
-  assert.match(missing.stderr, /@cedarloom\/skills@\d+\.\d+\.\d+/);
+  assert.match(missing.stderr, /install the cedarloom-skills plugin/);
 });

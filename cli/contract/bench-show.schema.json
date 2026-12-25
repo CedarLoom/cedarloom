@@ -310,6 +310,42 @@
         "other"
       ]
     },
+    "named": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "as": {
+            "type": "string",
+            "enum": [
+              "best",
+              "cheapest",
+              "fastest"
+            ]
+          },
+          "setup": {
+            "type": "string"
+          },
+          "measure": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number",
+            "minimum": 0
+          },
+          "clear": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "as",
+          "setup",
+          "measure",
+          "value",
+          "clear"
+        ]
+      }
+    },
     "setups": {
       "type": "array",
       "items": {
@@ -1205,6 +1241,7 @@
   "required": [
     "run",
     "advice",
+    "named",
     "setups",
     "tasks",
     "parts",
