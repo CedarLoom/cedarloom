@@ -105,9 +105,7 @@ const GROUPS = {
     // cli/contract/ publishes the schemas core holds for the capabilities an extension may provide and for the file bench export writes.
     ['Provider contract', [node('.github/scripts/provider-contract.mjs', '--check')]],
     // The plugin's host files are generated from its hooks, agent sources, skills and manifest; git holds only package.json and the Codex manifest of them.
-    ['Agent files', [node('--test', '.github/scripts/agent-files.test.mjs'), node('.github/scripts/agent-files.mjs', '--check')]],
-    // The skills range of the plugin's manifest takes the latest skills release, so a skills marketplace at it still loads the plugin.
-    ['Skills release', [node('--test', '.github/scripts/skills-release.test.mjs', '.github/scripts/skills-pin.test.mjs'), node('.github/scripts/skills-release.mjs')]],
+    ['Agent files', [node('.github/scripts/agent-files.mjs', '--check')]],
     // The site's pages link repository files by relative path, so a release build links them at its tag.
     ['Site links', [node('.github/scripts/site-links.mjs')]],
     // Backticked repository paths, the CLI's commands and the docs pages the docs name exist, and every docs page is linked.

@@ -1,6 +1,6 @@
 // Each agent's CedarLoom keys against the suggested values.
 import { type SpawnOptions } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,7 @@ import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
 import { AGY_INSTALL, agyListed, claudeInstall, codexHome, codexInstall, configuredHosts, copilotHome, installedList, installOf, MARKETPLACE, PLUGIN, PLUGIN_AGENTS, pluginAgent, scriptIn, SOURCE, userFile, versionOf } from './plugin.mts';
 import { onPath, started } from './process.mts';
 import { releasedTag } from './release.mts';
-import { tomlTables } from './skills-bundle.mts';
+import { codexTables } from './skills-bundle.mts';
 import { type Doc, isObject, quoted, readJson, same } from './values.mts';
 
 // A host as the rows name it: by its plugin bundle.
@@ -96,8 +96,7 @@ export async function compare(agyPlugins = agyListed()): Promise<{ rows: Row[]; 
     installedAgents.push('codex');
     folders.codex = inCodex.folder;
     const configFile = join(codexHome(), 'config.toml');
-    let tables = new Map<string, Record<string, string>>();
-    try { tables = tomlTables(readFileSync(configFile, 'utf8')); } catch { /* no config: nothing set */ }
+    const tables = codexTables();
     const market = tables.get(`marketplaces.${MARKETPLACE}`);
     const id = `${PLUGIN}@${MARKETPLACE}`;
     const enabled = tables.get(`plugins."${id}"`)?.['enabled'];

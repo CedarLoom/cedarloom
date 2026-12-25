@@ -9,7 +9,7 @@ metadata:
 
 # Backlog cleanup
 
-Target: $ARGUMENTS (Codex: the text after the skill name). Run in a clone of the repository whose issues you review. `bl` below is `node <skill folder>/scripts/backlog.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`), run in that clone. Under `node_modules` Node runs no `.mts`: run the `.mjs` beside each script.
+Target: $ARGUMENTS (Codex: the text after the skill name). Run in a clone of the repository whose issues you review. `bl` below is `node <skill folder>/scripts/backlog.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`), run in that clone.
 
 When CedarLoom is active (`CedarLoom: active` in session context, `CEDARLOOM_ACTIVE=1`, or `bl mode --json` reports `"mode": "cedarloom"`), first read [references/cedarloom.md](references/cedarloom.md).
 
