@@ -72,8 +72,9 @@ export function mergeHold(files: ComparedFile[] | string, tree: [string, () => s
     ...(weakened.length ? [[`weakened tests ${weakened.join(', ')}`, 'merge'] as const] : []),
     ...(added.length ? [[`new dependencies ${added.map(({ path, names }) => `${path} ${names.join(', ')}`).join('; ')}`, 'dependencies'] as const] : []),
   ];
-  const [owner, asking] = held.find(([, action]) => asks(action) || (action === 'dependencies' && outside)) ?? [null, null];
-  return owner === null && held.length ? { owner, by: null, taken: held.map(([why]) => why).join('; '), took: held.map(([, action]) => action) } : { owner, by: asking, taken: null, took: [] };
+  const beyond = (action: Action) => action === 'dependencies' && outside;
+  const [owner, asking] = held.find(([, action]) => asks(action) || beyond(action)) ?? [null, null];
+  return owner === null && held.length ? { owner, by: null, taken: held.map(([why]) => why).join('; '), took: held.map(([, action]) => action) } : { owner, by: asking !== null && beyond(asking) ? null : asking, taken: null, took: [] };
 }
 
 // How the files of a comparison weaken tests, as "<file> <how>": a test file removed or renamed away, an added line in one with

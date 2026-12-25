@@ -23,7 +23,7 @@ import { type Event, type WaitCause } from '@cedarloom/shared/task-record';
 import { currentWords, TOOK } from './merge/comments.mts';
 import { capStopped } from './watch.mts';
 import { type Text } from './records/pull-request.mts';
-import { isTaken, addLabel, answersOf, append, CAPS, CHOICES, committedConfig, QUEUE, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
+import { isTaken, addLabel, append, CAPS, CHOICES, committedConfig, QUEUE, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
 import { issueTrust } from './issue-trust.mts';
 import { hostedCandidates, type AnyCandidate } from './model-servers.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
@@ -51,8 +51,8 @@ export function chose(c: Taken, url: string | null, answers?: Config['answers'])
   try { append(CHOICES, { ...choiceOf(c, url), ...decided }); } catch (e) { log(`${c.repo}#${c.n}: default taken not recorded: ${message(e)}`, 'error'); }
 }
 // The line of a stop for the owner in choices.jsonl, once it took effect: on issue or pull request n of repo, by the row of action at risk.
-// None where that row does not ask, as the owner gets such a stop at every answer. answers, where given, are the rows it was judged by.
-export function recordAsk({ repo, n, issue, reason, action, risk }: { repo: string; n: number; issue?: true; reason: string; action: Action; risk: Risk }, answers: Config['answers'] = answersOf(repo)) {
+// None where that row does not ask, as the owner gets such a stop at every answer. answers: the rows it was judged by.
+export function recordAsk({ repo, n, issue, reason, action, risk }: { repo: string; n: number; issue?: true; reason: string; action: Action; risk: Risk }, answers: Config['answers']) {
   if (answerAt(answers, action, risk) !== 'ask') return;
   const decided: Decided = { pull: issue ? null : n, row: { action, risk, answer: 'ask' } };
   try { append(CHOICES, { at: new Date().toISOString(), task: `${repo}#${n}`, reason, ...decided }); } catch (e) { log(`${repo}#${n}: stop for the owner not recorded: ${message(e)}`, 'error'); }

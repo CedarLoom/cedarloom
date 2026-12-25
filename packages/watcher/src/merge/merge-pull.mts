@@ -158,7 +158,7 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   if (owed && !lastPost(all, poll.self ?? '', `${ROWS_HELD} ${pr.headRefOid}:`)) {
     const open = !asksCritical && hold.owner === null && !asksHigh;
     const say = () => comment(repo, pr.number, rowsComment(pr.headRefOid, firstRows, rows.length - firstRows.length, open ? null : names.needsHuman, gate && hold.owner === null && rows.length <= ROWS_SHOWN && (asked === '' || coversRows) ? at : null));
-    if (open) defaulted({ repo, n: pr.number, kind: 'left open', ask: 'never', reason: unmet }, say, cfg.answers); else say();
+    if (open) defaulted({ repo, n: pr.number, kind: 'left open', action: 'merge', ask: 'never', reason: unmet }, say, cfg.answers); else say();
     fence();
   }
   let holds: Hold[] = [];

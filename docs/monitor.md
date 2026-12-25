@@ -424,7 +424,7 @@ Each line also names the row of [`actions`](watcher/config.md#levels-and-actions
 `choices.jsonl` holds two more kinds of lines, which `cedarloom choices` and `cedarloom history` leave out:
 
 - **`answer` `allow`**: a default taken without telling you.
-- **`answer` `ask`**: a stop that went to you because its row asks, with `at`, `task`, `reason`, `pull` and `row` alone. It is written once as the pull request or issue gets `cl:needs-human`, not again on later polls. A stop that goes to you at every answer writes none, as for a changed manifest or a run you cancelled.
+- **`answer` `ask`**: a stop that went to you because its row asks, with `at`, `task`, `reason`, `pull` and `row` alone. It is written once as the pull request or issue gets `cl:needs-human`, not again on later polls. Where several rows hold one pull request, it names the first that asks. A stop that goes to you at every answer writes none, as for a changed manifest or a run you cancelled.
 
 A plan or a release pull request that waits as its row asks, and what the guard refuses or lets through but for the ready label, write no line.
 

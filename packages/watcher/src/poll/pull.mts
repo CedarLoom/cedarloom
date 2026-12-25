@@ -207,8 +207,6 @@ function actOn(a: PullAct, decided: Decision, wait: ReturnType<typeof greenWait>
     if (typeof merged === 'string') return merged;
     d = handedBack(d, names.needsHuman);
   }
-  // What decide hands to the owner it leaves open where the questions row does not ask at critical.
-  const byRow = d === decided;
   if (d.action === 'rerun') return rerunLost(a, d);
   if (d.action === 'dequeue') return leaveQueue(a, d);
   if (d.action === 'follow-up') return followUpPull(a, d);
@@ -225,7 +223,8 @@ function actOn(a: PullAct, decided: Decision, wait: ReturnType<typeof greenWait>
     if (d.comment) comment(repo, pr.number, d.comment);
     fence();
     ownerTakes(a, `${d.action}: ${d.reason}`);
-    if (byRow) recordAsk({ repo, n: pr.number, reason: d.reason, action: 'questions', risk: 'critical' }, cfg.answers);
+    // Any other it leaves open where the questions row does not ask at critical.
+    if (!d.always) recordAsk({ repo, n: pr.number, reason: d.reason, action: 'questions', risk: 'critical' }, cfg.answers);
     if (stage === 'merge' && newest) {
       delete newest.stage;
       writeJobs(poll.jobs);
