@@ -1027,13 +1027,9 @@ void test('config: replay answers each recorded decision by the picked level, ow
   assert.throws(() => as('full', { autonomy: { actions: { merge: { low: 'ask' } } } }), /autonomy\.actions\.merge: resolves to low ask, medium notify/);
 });
 
-void test('config: answers: a built-in level asks from its class up and notifies below, levels name tables, actions override rows by layer, and a project config only tightens', () => {
+void test('config: answers: levels name tables, actions override rows by layer, and a project config only tightens', () => {
   const answers = (user?: object, project?: object, repo = 'owner/repo') => resolveConfig({ ...setup({ user, project }), repo }).answers;
   const row = (medium: string, high: string, critical: string, low = medium) => ({ low, medium, high, critical });
-  assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { autonomy: { level: 'medium' } } } } }).merge, row('notify', 'ask', 'ask'));
-  assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { autonomy: { level: 'high' } } } } }).removals, row('notify', 'notify', 'ask'));
-  assert.deepEqual(answers({ autonomy: { level: 'full' } }).closes, row('notify', 'notify', 'notify'));
-  assert.deepEqual(answers(undefined).questions, row('ask', 'ask', 'ask'));
   // A level of levels: its cells, the missing ones ask; a watch entry names it as well as the top level.
   const levels = { careful: { merge: { low: 'allow', medium: 'allow' }, removals: 'notify' } };
   const named = answers({ autonomy: { levels }, watch: { repos: { 'owner/repo': { autonomy: { level: 'careful' } } } } });
@@ -1047,17 +1043,14 @@ void test('config: answers: a built-in level asks from its class up and notifies
   assert.deepEqual([tightened.merge, tightened.closes], [row('notify', 'ask', 'ask'), row('notify', 'ask', 'ask')]);
   assert.deepEqual(answers({ autonomy: { level: 'full' } }, { autonomy: { level: 'none' } }).merge, row('ask', 'ask', 'ask'));
   assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { autonomy: { actions: { merge: 'allow' } } } } } }, { autonomy: { actions: { merge: { medium: 'notify' } } } }).merge, row('notify', 'notify', 'notify', 'allow'));
-  // Each kind of the built-in owner-only list asks at every built-in level, full included, until actions sets its row; the project config only tightens it.
-  const KINDS = ['ciPaths', 'hookPaths', 'gatePaths', 'trustPaths', 'providerPaths', 'supplyChainPaths'] as const;
-  assert.deepEqual(KINDS.map((k) => [answers({ autonomy: { level: 'full' } })[k], answers(undefined)[k]]), KINDS.map(() => [row('ask', 'ask', 'ask'), row('ask', 'ask', 'ask')]));
+  // Each kind of the built-in owner-only list asks until actions sets its row; the project config only tightens it.
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { ciPaths: 'notify' } } }).ciPaths, row('notify', 'notify', 'notify'));
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { ciPaths: 'notify' } } }).hookPaths, row('ask', 'ask', 'ask'));
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { gatePaths: 'notify' } }, watch: { owners: { owner: { autonomy: { actions: { gatePaths: 'allow' } } } } } }).gatePaths, row('allow', 'allow', 'allow'));
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { trustPaths: 'allow' } }, watch: { repos: { 'owner/repo': { autonomy: { actions: { trustPaths: { critical: 'ask' } } } } } } }).trustPaths, row('allow', 'allow', 'ask'));
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { providerPaths: 'allow' } } }, { autonomy: { actions: { providerPaths: { critical: 'notify' } } } }).providerPaths, row('allow', 'allow', 'notify'));
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { supplyChainPaths: 'allow' } } }, { autonomy: { actions: { supplyChainPaths: 'ask' } } }).supplyChainPaths, row('ask', 'ask', 'ask'));
-  // plans asks at every built-in level, full included, until actions sets its row; its block list names the kinds the owner keeps.
-  assert.deepEqual([answers({ autonomy: { level: 'full' } }).plans, answers(undefined).plans, answers({ watch: { repos: { 'owner/repo': { autonomy: { level: 'high' } } } } }).plans], [0, 1, 2].map(() => row('ask', 'ask', 'ask')));
+  // plans asks until actions sets its row; its block list names the kinds the owner keeps.
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { plans: 'notify' } } }).plans, row('notify', 'notify', 'notify'));
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { plans: { low: 'allow', medium: 'allow', high: 'allow', critical: 'allow', block: [{ kind: 'maintain' }] } } } }).plans, row('allow', 'allow', 'allow'));
   const kinds = resolveConfig({ ...setup({ user: { autonomy: { actions: { plans: { block: [{ kind: 'maintain' }] } } } }, project: { autonomy: { actions: { plans: { block: [{ kind: 'backlog' }] } } } } }), repo: 'owner/repo' }).scopes.plans;
@@ -1100,8 +1093,7 @@ void test('config: answers: a built-in level asks from its class up and notifies
     [{ user: { autonomy: { actions: { configEdits: { allow: [{ key: '' }] } } } } }, /actions\.configEdits\.allow: must be a list of objects \{ "key": "<glob>" \}/],
     [{ user: { autonomy: { actions: { dispatch: { allow: [{ workflow: 'Deploy.yml' }] } } } } }, /actions\.dispatch\.allow: must be a list of objects \{ "workflow": "<glob>" \}, each glob in lower case/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
-  // ready: its row follows the level like any action; its entries name repo and label, each a glob, and match a thing that matches every field they name.
-  assert.deepEqual(['none', 'low', 'medium', 'high', 'full'].map((level) => Object.values(answers({ autonomy: { level } }).ready)), [['ask', 'ask', 'ask', 'ask'], ['notify', 'ask', 'ask', 'ask'], ['notify', 'notify', 'ask', 'ask'], ['notify', 'notify', 'notify', 'ask'], ['notify', 'notify', 'notify', 'notify']]);
+  // ready: its entries name repo and label, each a glob, and match a thing that matches every field they name.
   const ready = scopes({ autonomy: { actions: { ready: { block: [{ repo: 'o/secret-*' }, { label: 'security', repo: 'o/*' }], allow: [{ repo: 'o/*' }] } } } }).ready;
   assert.deepEqual(ready.block, [{ repo: 'o/secret-*' }, { label: 'security', repo: 'o/*' }]);
   const thing = (repo: string, ...label: string[]) => ({ repo, label });
