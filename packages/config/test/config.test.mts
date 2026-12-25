@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import type { AgentUsage, Windows } from '@cedarloom/hosts/agent/contract';
 import type { Agent } from '@cedarloom/hosts/registry';
 import type { Usage } from '../src/account-usage.mts';
-import { buildFor, configFacts, configSchema, inScope, levelAt, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../src/config.mts';
+import { buildFor, configFacts, configSchema, answerAt, ASKS_ALL, inScope, levelAt, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../src/config.mts';
 import type { Resolved } from '../src/resolve.mts';
 import type { Reviewer, Role } from '../src/settings-roles.mts';
 
@@ -1705,6 +1705,12 @@ void test('config: bench.retainTrials user only: the user config sets it, a proj
     [{ project: { bench: { retainTrials: 2 } } }, /cedarloom\.json: bench: set it in the user or local config/],
     [{ user: { bench: { retainTrials: -1 } } }, /bench\.retainTrials: must be a whole number from 0 to 1000/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
+});
+
+void test('answerAt: a low task asks where its row first asks at medium', () => {
+  const merge = { low: 'notify', medium: 'ask', high: 'ask', critical: 'ask' } as const;
+  assert.equal(answerAt({ ...ASKS_ALL, merge }, 'merge', 'low'), 'ask');
+  assert.equal(answerAt({ ...ASKS_ALL, merge: { ...merge, medium: 'notify' } }, 'merge', 'low'), 'notify');
 });
 
 void test('levelAt: a check below critical asks where its action asks at the task\'s class, else keeps its level', () => {
