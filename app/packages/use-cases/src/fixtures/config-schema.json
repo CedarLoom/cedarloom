@@ -675,6 +675,50 @@
           ],
           "title": "Hooks and features"
         },
+        "guard": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "rules": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {},
+                "^(?!//)": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "enum": [true],
+                      "default": true,
+                      "description": "true keeps the rule on in this repository where your user config switches it off.",
+                      "title": "Rule is on"
+                    }
+                  },
+                  "description": "A guard rule by its id, as cedarloom guard list prints it."
+                }
+              },
+              "description": "The guard rules that stay on in this repository, by id. A locked rule takes no entry.",
+              "examples": [
+                {
+                  "github-admin": {
+                    "enabled": true
+                  }
+                }
+              ],
+              "title": "Built-in guard rules"
+            }
+          },
+          "description": "The rules of the guard. This file may only switch a rule on that your user config switches off.",
+          "title": "Guard rules"
+        },
         "merge": {
           "type": "boolean",
           "default": false,
@@ -5641,6 +5685,43 @@
               },
               "description": "The hooks and features, each on or off."
             },
+            "guard": {
+              "title": "Guard rules",
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {}
+              },
+              "properties": {
+                "rules": {
+                  "title": "Built-in guard rules",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {},
+                    "^(?!\\/\\/)": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "patternProperties": {
+                        "^//": {}
+                      },
+                      "properties": {
+                        "enabled": {
+                          "title": "Rule is on",
+                          "type": "boolean",
+                          "default": true,
+                          "description": "false: the guard no longer refuses what this rule matches. Only the top level of the user config sets false.",
+                          "x-on-only": true
+                        }
+                      },
+                      "description": "A guard rule by its id, as cedarloom guard list prints it."
+                    }
+                  },
+                  "description": "The guard rules switched on or off, by id. A locked rule takes no entry."
+                }
+              },
+              "description": "What the guard refuses; features.guard switches the whole guard."
+            },
             "mode": {
               "title": "How sessions start",
               "enum": ["here", "away"],
@@ -9229,6 +9310,43 @@
               },
               "description": "The hooks and features, each on or off."
             },
+            "guard": {
+              "title": "Guard rules",
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {}
+              },
+              "properties": {
+                "rules": {
+                  "title": "Built-in guard rules",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {},
+                    "^(?!\\/\\/)": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "patternProperties": {
+                        "^//": {}
+                      },
+                      "properties": {
+                        "enabled": {
+                          "title": "Rule is on",
+                          "type": "boolean",
+                          "default": true,
+                          "description": "false: the guard no longer refuses what this rule matches. Only the top level of the user config sets false.",
+                          "x-on-only": true
+                        }
+                      },
+                      "description": "A guard rule by its id, as cedarloom guard list prints it."
+                    }
+                  },
+                  "description": "The guard rules switched on or off, by id. A locked rule takes no entry."
+                }
+              },
+              "description": "What the guard refuses; features.guard switches the whole guard."
+            },
             "mode": {
               "title": "How sessions start",
               "enum": ["here", "away"],
@@ -12701,6 +12819,48 @@
       "x-effect": ["security"],
       "x-project": {
         "$ref": "#/$defs/project/properties/features"
+      }
+    },
+    "guard": {
+      "title": "Guard rules",
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "rules": {
+          "title": "Built-in guard rules",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {},
+            "^(?!\\/\\/)": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {}
+              },
+              "properties": {
+                "enabled": {
+                  "title": "Rule is on",
+                  "type": "boolean",
+                  "default": true,
+                  "description": "false: the guard no longer refuses what this rule matches. Only the top level of the user config sets false.",
+                  "x-on-only": true
+                }
+              },
+              "description": "A guard rule by its id, as cedarloom guard list prints it."
+            }
+          },
+          "description": "The guard rules switched on or off, by id. A locked rule takes no entry."
+        }
+      },
+      "description": "What the guard refuses; features.guard switches the whole guard.",
+      "x-scopes": ["user", "owner", "local", "project"],
+      "x-effect": ["security"],
+      "x-project": {
+        "$ref": "#/$defs/project/properties/guard"
       }
     },
     "mode": {

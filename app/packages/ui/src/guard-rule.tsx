@@ -1,7 +1,7 @@
 import type { GuardList } from '@cedarloom/core';
 import { Anchor, Code, List, Stack, Text, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { CopyLine } from './copy-line.tsx';
 import { Empty } from './listing.tsx';
 import { text } from './message.ts';
@@ -48,16 +48,21 @@ const Examples = ({ title, examples }: { title: string; examples: readonly Examp
     </Part>
   );
 
-// The row of actions that decides the rule, with the line that sets it to the other answer, or that no setting does.
-const Setting = ({ rule: { row, action, state } }: { rule: Rule }): ReactNode => {
-  if (row === null) return <Text size="sm">{text('ui.guards.fixed', { state })}</Text>;
-  const answer = action === 'allow' ? 'ask' : 'allow';
-  return (
-    <>
-      <Text size="sm">{text('ui.guards.row', { key: `actions.${row}`, answer })}</Text>
-      <CopyLine line={`cedarloom config set actions.${row} ${answer}`} />
-    </>
-  );
+// Each setting that decides the rule, with the line that sets it to the other answer: its row of actions, which decides nothing
+// while the rule is off, and its switch; or that no setting does.
+const Settings = ({ rule: { id, row, action, state } }: { rule: Rule }): ReactNode => {
+  if (state === 'locked') return <Text size="sm">{text('ui.guards.fixed')}</Text>;
+  const off = state === 'off';
+  const settings = [
+    ...(row === null || off ? [] : [{ key: `actions.${row}`, answer: action === 'allow' ? 'ask' : 'allow' }]),
+    { key: `guard.rules.${id}.enabled`, answer: String(off) },
+  ];
+  return settings.map(({ key, answer }) => (
+    <Fragment key={key}>
+      <Text size="sm">{text('ui.guards.row', { key, answer })}</Text>
+      <CopyLine line={`cedarloom config set ${key} ${answer}`} />
+    </Fragment>
+  ));
 };
 
 const Opened = ({ rule }: { rule: Rule }): ReactNode => {
@@ -97,7 +102,7 @@ const Opened = ({ rule }: { rule: Rule }): ReactNode => {
       {examples.when !== null && <Text size="sm">{text('ui.guards.when', { when: examples.when })}</Text>}
       {logs !== null && <Text size="sm">{text('ui.guards.logs', { logs })}</Text>}
       <Part title={text('ui.guards.part', { part: 'setting' })}>
-        <Setting rule={rule} />
+        <Settings rule={rule} />
       </Part>
     </Stack>
   );

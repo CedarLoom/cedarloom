@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { holding } from '@cedarloom/config/guard-names';
 import { BadInput, numberFromUrl, parseBlockerRef, parseIssueFile, parseRef, runIssue } from '../src/tracker/issue.mts';
 
 const GUARD = fileURLToPath(new URL('../../../plugins/cedarloom/hooks/guard/guard.mts', import.meta.url));
@@ -114,6 +115,29 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
     assert.equal(plainOut[0].includes('\r'), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('issue cli: a guard rule the config switches off is off here too, and each other one holds', () => {
+  const home = mkdtempSync(join(tmpdir(), 'issue-cli-rules-')), edits = [];
+  mkdirSync(join(home, 'cedarloom'));
+  const off = (...ids) => writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ guard: { rules: Object.fromEntries(ids.map((id) => [id, { enabled: false }])) } }));
+  const env = { ...process.env, XDG_CONFIG_HOME: home, XDG_STATE_HOME: home };
+  const issue = { state: 'OPEN', stateReason: null, title: 'T', body: 'Body', labels: [], milestone: null, createdAt: '', updatedAt: '' };
+  const edit = (name, ...args) => runIssue(['edit', 'o/r#5', ...args], { provider: () => ({ name, session: 'cl:session', issues: { view: () => issue, edit: (...call) => { edits.push(call.slice(0, 2)); } } }), env, cwd: home, print: () => {} });
+  try {
+    off('cedarloom-owner-label', 'jira-body');
+    assert.equal(edit('github', '--add-label', 'cl:uncapped'), 0);
+    assert.equal(edit('jira', '--body', 'New'), 0);
+    assert.equal(edits.length, 2);
+    assert.throws(() => edit('github', '--add-label', 'cl:ready-for-agent'), /\[cedarloom-ready\]/);
+    assert.throws(() => edit('azure', '--body', 'New'), /\[azure-body\]/);
+    assert.equal(edits.length, 2);
+    off('cedarloom-ready');
+    assert.equal(edit('github', '--add-label', 'cl:ready-for-agent'), 0);
+  } finally {
+    holding(() => true);
+    rmSync(home, { recursive: true, force: true });
   }
 });
 

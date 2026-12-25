@@ -46,6 +46,49 @@
           "rules": true
         }
       ]
+    },
+    "guard": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "rules": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {},
+            "^(?!//)": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {}
+              },
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "enum": [
+                    true
+                  ],
+                  "default": true,
+                  "description": "true keeps the rule on in this repository where your user config switches it off."
+                }
+              },
+              "description": "A guard rule by its id, as cedarloom guard list prints it."
+            }
+          },
+          "description": "The guard rules that stay on in this repository, by id. A locked rule takes no entry.",
+          "examples": [
+            {
+              "github-admin": {
+                "enabled": true
+              }
+            }
+          ]
+        }
+      },
+      "description": "The rules of the guard. This file may only switch a rule on that your user config switches off."
     }
   }
 }

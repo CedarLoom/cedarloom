@@ -1817,7 +1817,7 @@ export interface MessagePlaceholders {
   'ui.gates.decided': 'decision';
   'ui.gates.title': never;
   'ui.guards.action': 'action';
-  'ui.guards.fixed': 'state';
+  'ui.guards.fixed': never;
   'ui.guards.general': never;
   'ui.guards.layer': 'layer';
   'ui.guards.left-out': never;

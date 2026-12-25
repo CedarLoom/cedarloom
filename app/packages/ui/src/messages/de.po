@@ -4709,7 +4709,7 @@ msgstr "{agent}: {state, select, locked {gesperrt.} outdated {gesperrt, mit ande
 
 #. js-lingui-explicit-id
 msgid "ui.guards.left-out"
-msgstr "Der Guard konnte Ihre Konfiguration nicht ganz lesen. Bis das behoben ist, fragt jede Aktion."
+msgstr "Der Guard konnte Ihre Konfiguration nicht ganz lesen. Bis das behoben ist, fragt jede Aktion, und jede Regel ist an."
 
 #. js-lingui-explicit-id
 msgid "ui.guards.lock-how"
@@ -4781,7 +4781,7 @@ msgstr "Im Log des Watchers vermerkt: {logs}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.fixed"
-msgstr "{state, select, locked {Diese Regel ist gesperrt: Keine Einstellung kann sie ändern.} other {Keine Einstellung ändert diese Regel.}}"
+msgstr "Diese Regel ist gesperrt: Keine Einstellung kann sie ändern."
 
 #. js-lingui-explicit-id
 msgid "ui.guards.row"

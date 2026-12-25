@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { guardProblem } from '@cedarloom/hosts/agent/guard-probe';
 import { type Check, type CheckModule, line } from '../doctor.mts';
-import { configuredHosts, installOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, scriptIn, stateFolder } from '../plugin.mts';
+import { configuredHosts, installOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, resolving, scriptIn, stateFolder } from '../plugin.mts';
 import { started } from '../process.mts';
 import { HOUR, isObject, printable } from '../values.mts';
 
@@ -33,15 +33,30 @@ const LOCK: Record<Lock['state'], [Check['status'], string]> = {
   faulty: ['fail', 'the lock has a fault'],
   none: ['advice', 'not locked, so a setting of the user config switches it off: cedarloom guard lock prints how an administrator locks it'],
 };
-/** The lock of each agent of the user config that has one. probe: runs the lock's hook once with a planted call. */
-export async function lockChecks(probe: boolean): Promise<Check[]> {
-  const out = await started(process.execPath, [pluginScript('packages/guard/src/lock.mts'), 'state', ...(probe ? ['--probe'] : [])], { timeout: 60_000, killSignal: 'SIGKILL' });
+/** The lock of each agent of the user config that has one, and the guard rules the user config switches off, none where it is refused, as every rule then
+ *  holds. probe: runs the lock's hook once with a planted call. */
+export async function settingChecks(probe: boolean): Promise<Check[]> {
+  // A plugin of another version may know no guard rules.
+  const [out, config] = await Promise.all([
+    started(process.execPath, [pluginScript('packages/guard/src/lock.mts'), 'state', ...(probe ? ['--probe'] : [])], { timeout: 60_000, killSignal: 'SIGKILL' }),
+    resolving().catch(() => undefined),
+  ]);
+  const off = Object.entries(config?.guard?.rules ?? {}).flatMap(([id, { enabled }]) => (enabled ? [] : [id]));
   let locks: Lock[];
-  try { locks = JSON.parse(out.stdout) as Lock[]; } catch { return [line('guard-lock', false, `guard: its lock was not read: ${printable(out.stderr.split('\n').find(Boolean) ?? 'no output')}`)]; }
+  try { locks = JSON.parse(out.stdout) as Lock[]; } catch { return [line('guard-lock', false, `guard: its lock was not read: ${printable(out.stderr.split('\n').find(Boolean) ?? 'no output')}`), ...offLines(off, [])]; }
   const hosts: string[] = configuredHosts();
   const used = locks.filter(({ agent }) => hosts.includes(agent));
-  if (!used.length) return [];
-  if (used.every(({ state }) => state === 'none')) return [{ id: 'guard-lock', status: LOCK.none[0], text: `guard: ${LOCK.none[1]}` }];
-  return used.map(({ agent, state, problems }) => ({ id: `guard-lock:${agent}`, status: LOCK[state][0], text: printable(`guard in ${PLUGIN_AGENTS[agent as keyof typeof PLUGIN_AGENTS].name}: ${[LOCK[state][1], ...problems].join('; ')}`) }));
+  // With a lock whose hook runs, no rule is off for its agent; an agent that can have none follows the config.
+  const strict = used.filter(({ state }) => state !== 'none' && state !== 'faulty').map(({ agent }) => agent);
+  const offs = config?.agents.every((agent) => strict.includes(agent)) ? [] : offLines(off, strict);
+  if (!used.length) return offs;
+  if (used.every(({ state }) => state === 'none')) return [{ id: 'guard-lock', status: LOCK.none[0], text: `guard: ${LOCK.none[1]}` }, ...offs];
+  return [...used.map(({ agent, state, problems }) => ({ id: `guard-lock:${agent}`, status: LOCK[state][0], text: printable(`guard in ${nameOf(agent)}: ${[LOCK[state][1], ...problems].join('; ')}`) })), ...offs];
 }
-export default { order: 70, run: async ({ own }) => (own ? [check(), ...await lockChecks(true)] : []) } satisfies CheckModule;
+const nameOf = (agent: string) => PLUGIN_AGENTS[agent as PluginAgent].name;
+// strict: the agents whose lock keeps every rule on.
+const offLines = (off: string[], strict: string[]): Check[] => [
+  ...(off.length ? [{ id: 'guard-rules', status: 'advice' as const, text: printable(`guard: ${off.length} built-in rule${off.length === 1 ? '' : 's'} off${strict.length ? `, but not in ${strict.map(nameOf).join(' and ')}, where the lock keeps every rule on` : ''}: ${off.join(', ')}`) }] : []),
+  ...(off.includes('shell-unread') ? [{ id: 'guard-rules:shell-unread', status: 'warn' as const, text: 'guard: shell-unread is off, so rules may miss commands the guard cannot read' }] : []),
+];
+export default { order: 70, run: async ({ own }) => (own ? [check(), ...await settingChecks(true)] : []) } satisfies CheckModule;
