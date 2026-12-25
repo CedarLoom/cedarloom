@@ -84,6 +84,11 @@ test('Guards: a filter leaves the list and the test box in place, and a link wit
   await expect(rules.getByLabel('Search', { exact: true })).toHaveValue('merge');
   await expect(page.getByRole('region', { name: 'Open rule' })).toContainText('gh pr merge 5 --squash');
   await inBothSchemes(page, 'guards');
+
+  await page.goto(new URL('/settings?tab=guards&search=github-ready&rule=github-ready', target.url).href);
+  const setting = page.getByRole('region', { name: 'Open rule' }).getByRole('link', { name: 'Settings', exact: true });
+  await setting.scrollIntoViewIfNeeded();
+  await inBothSchemes(page, 'guards-setting');
 });
 
 test('Guards: a rule shows how often it refused something and its newest examples, and a log without a count no zero', async ({

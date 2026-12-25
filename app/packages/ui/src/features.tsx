@@ -46,7 +46,7 @@ const useMade = (key: string) => {
   const { isLast, mark } = useLastChange();
   const [changed, setChanged] = useState<Changed | null>(null);
   const made = (one: Made): void => {
-    mark(key);
+    mark({ path: key.split('.') });
     setChanged((now) => ({ ...one, count: (now?.count ?? 0) + 1 }));
   };
   return { isLast, changed, made };

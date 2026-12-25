@@ -717,5 +717,10 @@
     }
   ],
   "instructionLimit": 9500,
-  "repo": "acme/app"
+  "repo": "acme/app",
+  "host": {
+    "file": "/home/sam/.local/state/cedarloom/watcher/host.json",
+    "settings": {},
+    "error": "host.json cpu.hardPct must be at least cpu.holdPct"
+  }
 }

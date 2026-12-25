@@ -1,4 +1,4 @@
-import { type ConfigScope } from '@cedarloom/core';
+import { needsRepo, type SettingScope } from '@cedarloom/core';
 import {
   agentSetup,
   featureStates,
@@ -22,10 +22,10 @@ import { replies } from './replies.ts';
 import { type Machine, watchLists, type Listed, cloneRoot } from './route-context.ts';
 import { BODIES, read } from './route-schema.ts';
 
-/** A config write's key and scope, which a write without a watched repository may only make in the user scope. */
+/** A config write's key and scope, which without a watched repository is one that needs none. */
 export interface Written {
   key: string;
-  scope: ConfigScope;
+  scope: SettingScope;
 }
 
 /** Runs a config read, or the write `written`, in a watched repository's clone, or in the home folder without one. */
@@ -36,7 +36,7 @@ type InClone = <T extends { repo: string | null }>(
 ) => Promise<Opened<T>>;
 
 export const userOnlyRefusal = (written: Written | undefined): Opened<never> | null =>
-  written !== undefined && written.scope !== 'user'
+  written !== undefined && needsRepo(written.scope)
     ? {
         ok: false,
         refusal: {

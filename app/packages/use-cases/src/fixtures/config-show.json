@@ -356,5 +356,59 @@
   },
   "instructions": [],
   "instructionLimit": 9500,
-  "repo": "acme/app"
+  "repo": "acme/app",
+  "host": {
+    "file": "/home/sam/.local/state/cedarloom/watcher/host.json",
+    "settings": {
+      "maxWorkers": {
+        "value": "auto",
+        "layer": "default"
+      },
+      "memory.reservePct": {
+        "value": 10,
+        "layer": "default"
+      },
+      "memory.compressorPct": {
+        "value": 25,
+        "layer": "default"
+      },
+      "memory.hardCompressorPct": {
+        "value": 35,
+        "layer": "default"
+      },
+      "memory.minFreeMiB": {
+        "value": 64,
+        "layer": "default"
+      },
+      "memory.hardMinFreeMiB": {
+        "value": 16,
+        "layer": "default"
+      },
+      "cpu.holdPct": {
+        "value": 90,
+        "layer": "host"
+      },
+      "cpu.hardPct": {
+        "value": 98,
+        "layer": "default"
+      },
+      "load.holdPerCore": {
+        "value": 1,
+        "layer": "default"
+      },
+      "load.hardPerCore": {
+        "value": 2,
+        "layer": "default"
+      },
+      "containers.idleMinutes": {
+        "value": 60,
+        "layer": "default"
+      },
+      "usage.enabled": {
+        "value": "auto",
+        "layer": "default"
+      }
+    },
+    "error": null
+  }
 }

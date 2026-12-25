@@ -13,7 +13,7 @@ const write = (file: string, text: string): void => {
 // Long enough for several looks at each file.
 const looked = () => new Promise((done) => setTimeout(done, 200));
 
-it('events settings changed: tells of the user config and of a clone it names, not of a file that went', async () => {
+it('events settings changed: tells of the user config and of a clone it names, also of one that went', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-configs-'));
   onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
   const clone = join(folder, 'clone');
@@ -46,6 +46,5 @@ it('events settings changed: tells of the user config and of a clone it names, n
 
   changed.mockClear();
   rmSync(userConfig);
-  await looked();
-  expect(changed).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(changed).toHaveBeenCalled());
 });

@@ -16,15 +16,18 @@ const MAX_STREAMS = 16;
 // Maximum chunks drained after a run ends so a malformed mock cannot loop forever.
 const MAX_FINAL_CHUNKS = 64;
 
-const STREAM = z.string().meta({
-  description:
-    'Server-sent events: `log` with `{"step","text","next"}` as new redacted lines arrive from `cedarloom run log --json`, and `end` with `{"outcome"}` when the run ends.',
-});
+// One event of the stream, as OpenAPI describes a stream before 3.2.
+const STREAM = z
+  .object({ event: z.enum(['log', 'end']), data: z.string().meta({ contentMediaType: 'application/json' }) })
+  .meta({
+    description:
+      'Server-sent events: `log` with `{"step","text","next"}` as new redacted lines arrive from `cedarloom run log --json`, and `end` with `{"outcome"}` when the run ends.',
+  });
 
+const eventFrame = ({ event, data }: z.infer<typeof STREAM>): string => `event: ${event}\ndata: ${data}\n\n`;
 const logFrame = ({ step, text, next }: Pick<RunLog, 'step' | 'text' | 'next'>): string =>
-  `event: log\ndata: ${JSON.stringify({ step, text, next })}\n\n`;
-
-const endFrame = (outcome: string | null): string => `event: end\ndata: ${JSON.stringify({ outcome })}\n\n`;
+  eventFrame({ event: 'log', data: JSON.stringify({ step, text, next }) });
+const endFrame = (outcome: string | null): string => eventFrame({ event: 'end', data: JSON.stringify({ outcome }) });
 const retryFrame = `retry: ${String(RETRY_MS)}\n\n`;
 
 const exitCodeOf = (refusal: { code: string; params: Record<string, unknown> }): number | null =>
