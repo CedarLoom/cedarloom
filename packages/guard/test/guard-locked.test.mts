@@ -37,6 +37,11 @@ test('locked guard: a user config that switches the guard off counts only where 
   assert.equal(locked(MERGE, OFF, OFF), null);
 });
 
+test('locked guard: a rule the user config switches off stays on, whatever the locked settings are', () => {
+  const user = '{"guard":{"rules":{"github-merge":{"enabled":false}}}}';
+  for (const settings of ['{}', ON, OFF, null, '{"features":']) assert.match(locked(MERGE, user, settings) ?? '', /\[github-merge\]$/, String(settings));
+});
+
 test('locked guard: a user config may be stricter than the locked settings', () => {
   assert.match(locked(MERGE, ON, OFF) ?? '', /\[github-merge\]$/);
 });

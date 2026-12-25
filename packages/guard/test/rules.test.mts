@@ -135,3 +135,15 @@ test('guard list: the layer that sets an actions row decides a rule\'s action, a
   assert.equal(broken.warnings.length, 1);
   assert.match(broken.warnings[0], /cedarloom\.json.*actions\.release/);
 });
+
+test('guard list and test: a rule that is off shows as such with its layer, for the repository asked about, and is named where it would refuse', () => {
+  const off = (id: string) => ({ [id]: { enabled: false } }), shown = (rules: Record<string, unknown>[]) => rules.map((r) => [r['id'], r['action'], r['state'], r['layer']]);
+  const { rules } = sandbox({ guard: { rules: { ...off('cedarloom-model'), ...off('shell-unread') } }, repos: { 'o/r': { guard: { rules: { 'cedarloom-model': { enabled: true } } } } } });
+  const model = (...args: string[]) => shown(rules('list', ...args).rules).find(([id]) => id === 'cedarloom-model');
+  assert.deepEqual(model(), ['cedarloom-model', 'allow', 'off', 'user']);
+  assert.deepEqual(model('--repo', 'o/r'), ['cedarloom-model', 'refuse', 'on', 'local']);
+  assert.deepEqual(model('--repo', 'o/other'), ['cedarloom-model', 'allow', 'off', 'user']);
+  const asked = (command: string) => { const { outcome, rule, rules: met } = rules('test', command); return [outcome, rule, shown(met)]; };
+  assert.deepEqual(asked('gh pr "$VERB" 5'), ['passes', null, [['shell-unread', 'allow', 'off', 'user']]]);
+  assert.deepEqual(asked('gh pr merge 5 && cedarloom model set o/r#5 model:frontier'), ['refused', 'github-merge', [['github-merge', 'refuse', 'on', 'default'], ['cedarloom-model', 'allow', 'off', 'user']]]);
+});
