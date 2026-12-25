@@ -303,12 +303,21 @@ export const usage = {
 const watcherRuns = {
   running: true,
   started: '2026-11-15T06:00:00.000Z',
+  polled: '2026-11-19T05:58:00.000Z',
+  began: null,
+  beat: null,
+  waiting: 3,
+  scopes: [{ name: 'host', workers: 2, room: { limit: 2, limitedBy: 'cpu' } }],
   runs: [
     { start: '2026-11-12T06:00:00.000Z', end: '2026-11-15T05:00:00.000Z', cause: 'signal SIGTERM' },
     { start: '2026-11-15T06:00:00.000Z', end: null, cause: null },
   ],
   findings: [],
 };
+// What CedarLoom uses on the machine: the sandbox, three workers and the watcher, as cedarloom resources --json prints it.
+export const resources = JSON.parse(
+  readFileSync(new URL('../../use-cases/src/fixtures/resources.json', import.meta.url), 'utf8'),
+) as unknown;
 export const dashboards: Answers = {
   'GET /api/accounts': () => [200, usage],
   'GET /api/health': () => [200, healthReport],

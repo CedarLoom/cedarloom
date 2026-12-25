@@ -103,11 +103,11 @@ export function ownerIssue(repo: string, { title, body }: { title: string; body:
   ownerStep(step, repo, n, 'issue');
   return n;
 }
-// Whether issue n is open with no open or merged pull request from the repository itself that closes it (a worker's `Closes` line
-// links one; an outsider's comes from a fork) and not yet labelled needs-human. A deleted or moved issue is not.
+// Whether issue n is open with no open pull request from the repository itself that closes it (a worker's `Closes` line links one; an
+// outsider's comes from a fork) and not yet labelled needs-human. A merged one is an earlier turn's: the issue was opened again since. A deleted or moved issue is not.
 function unfinished(repo: string, n: number): boolean {
   const issue = trackerOf(repo).closing(repo, n);
-  return issue !== null && issue.state === 'OPEN' && !issue.labels.some((l) => sameLabel(l, labelsOf(repo).needsHuman)) && !issue.closedBy.some((pr) => pr.state !== 'CLOSED' && !pr.isCrossRepository);
+  return issue !== null && issue.state === 'OPEN' && !issue.labels.some((l) => sameLabel(l, labelsOf(repo).needsHuman)) && !issue.closedBy.some((pr) => pr.state === 'OPEN' && !pr.isCrossRepository);
 }
 // Issue n of repo goes to the owner when it is unfinished (above): one comment that says why (none when why is null, after `stop`) and
 // quotes detail, then needs-human, which ends unfinished, so a failed comment is posted again next poll. The retry names its ready

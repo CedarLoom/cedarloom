@@ -700,7 +700,10 @@ test('flow step kinds: with the keyboard, a person adds Command, Skill and File 
   await route(page, 'instruction-1', 'ok', 'build');
   await route(page, 'instruction-1', 'fail', 'failed');
   await page.getByRole('button', { name: 'Preview & save' }).press('Enter');
-  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).press('Enter');
+  const save = page.getByRole('dialog').getByRole('button', { name: 'Save' });
+  // Disabled until the preview is read, and a key pressed on a disabled button is lost.
+  await expect(save).toBeEnabled();
+  await save.press('Enter');
   await expect.poll(() => saved.body).toBeTruthy();
   expect(saved.body).toMatchObject({
     template: {

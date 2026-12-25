@@ -19,11 +19,11 @@ import { prober, waker } from '../events.mts';
 import { advanceFlowRuns } from '../flow-runner.mts';
 import { heartbeat, writeNotes } from '../records/pulls.mts';
 import { alive, isStopIntent, matchesTargets, resources, SUPERVISOR, takeStopIntent, type TargetProc } from '../records/watcher-process.mts';
-import { keepPoll } from '../resources.mts';
+import { keepPoll, withoutCpu } from '../resources.mts';
 import { unsandboxed } from '../run-journal.mts';
 import { fileHealthIssues } from '../runs.mts';
 import { flowHooks } from '../runs/ended.mts';
-import { DISK_FLOOR } from '../starts.mts';
+import { DISK_FLOOR } from '../capacity.mts';
 import { took } from '../supervisor.mts';
 import { stepSent, unsentSteps } from '../unsent-steps.mts';
 import { type Budget, pace, POLL } from '../watch.mts';
@@ -185,7 +185,7 @@ export async function run(level: LogLevel) {
       if (file) { if (!refusedBy.has(file)) refusedBy.set(file, new Set()); note(memory, file, message(e).slice(file.length + 2), 'error', 'owner'); } else log(`poll failed: ${message(e)}`, 'error');
     }
     if (!pollDone) pollEnded(true);
-    keepPoll(RESOURCES, () => resources([]), (line) => log(line, 'warn'));
+    keepPoll(RESOURCES, () => resources([], withoutCpu), (line) => log(line, 'warn'));
     // A budget short of its reset holds every GitHub call for the wait pace gives, for workers and the owner; the polls go on, so
     // workers are still checked and stopped, and the machine check and heartbeat run.
     const after = rateLimits();

@@ -19,6 +19,80 @@
         }
       ]
     },
+    "polled": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "began": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "beat": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "waiting": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "workers": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "room": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "limit": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "limitedBy": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "limit",
+                  "limitedBy"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "workers"
+        ]
+      }
+    },
     "runs": {
       "type": "array",
       "items": {
@@ -66,6 +140,11 @@
   "required": [
     "running",
     "started",
+    "polled",
+    "began",
+    "beat",
+    "waiting",
+    "scopes",
     "runs"
   ]
 }
