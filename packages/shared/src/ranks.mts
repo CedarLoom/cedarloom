@@ -40,19 +40,17 @@ export const EFFORT_ORDER = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export const SIZES = ['S', 'M', 'L'] as const;
 // The grades of a merge, the safest first (packages/config/src/grade.mts).
 export const MERGE_GRADES = ['low', 'medium', 'high'] as const;
-// How much the watcher asks the owner, the strictest first (docs/watcher/config.md#needs-human): always for every stop; elevated and
-// critical take a recorded default for a capped worker's pull request without a red check and a failed build run (one retry); never,
-// which only the user config's top-level needsHuman sets for every repository, a default in place of every stop on an owner ask.
-export const NEEDS_HUMAN = ['always', 'elevated', 'critical', 'never'] as const;
-export type NeedsHuman = (typeof NEEDS_HUMAN)[number];
-// The risk class each built-in level asks from, that class and up; null: at none.
-export const ASKS_FROM: Readonly<Record<NeedsHuman, Risk | null>> = { always: 'low', elevated: 'high', critical: 'critical', never: null };
-// A repository's level: any but never.
-export type Level = Exclude<NeedsHuman, 'never'>;
-export const REPO_LEVELS = NEEDS_HUMAN.filter((l): l is Level => l !== 'never');
+// The levels of autonomy, the strictest first, each named after the highest risk class it decides without the owner
+// (docs/watcher/config.md#autonomy).
+export const AUTONOMY = ['none', 'low', 'medium', 'high', 'full'] as const;
+export type Autonomy = (typeof AUTONOMY)[number];
+// The risk class each level asks from, that class and up; null: at none.
+export const ASKS_FROM: Readonly<Record<Autonomy, Risk | null>> = { none: 'low', low: 'medium', medium: 'high', high: 'critical', full: null };
+// The levels a project config may set: any but full.
+export type ProjectLevel = Exclude<Autonomy, 'full'>;
+export const PROJECT_LEVELS = AUTONOMY.filter((l): l is ProjectLevel => l !== 'full');
+// The loosest level that still asks at risk.
+export const loosestAsking = (risk: Risk): ProjectLevel => PROJECT_LEVELS.findLast((l) => ASKS_FROM[l] === risk)!;
 
-// A value's place in its list, -1 for one it does not hold; without a list, a needs human level's place in NEEDS_HUMAN: the higher, the
-// less it asks.
-export function rankOf(level: NeedsHuman): number;
-export function rankOf(value: string, list: readonly string[]): number;
-export function rankOf(value: string, list: readonly string[] = NEEDS_HUMAN) { return list.indexOf(value); }
+// A value's place in its list, -1 for one it does not hold.
+export const rankOf = (value: string, list: readonly string[]) => list.indexOf(value);

@@ -57,9 +57,9 @@ test('cli: config set names a file of the rules folder in the user and local sco
 test('cli: config changes made at the same moment all stay', async () => {
   const { file, env } = setup('{}\n');
   const set = (key: string, value: string) => once(spawn(process.execPath, [CLI, 'config', 'set', key, value], { env, stdio: 'ignore' }), 'close');
-  const ends = await Promise.all([set('maxWorkers', '2'), set('watch.cleanupTime', '04:30'), set('needsHuman', 'never')]);
+  const ends = await Promise.all([set('maxWorkers', '2'), set('watch.cleanupTime', '04:30'), set('autonomy.level', 'full')]);
   assert.deepEqual(ends.map(([code]) => code), [0, 0, 0]);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { maxWorkers: 2, watch: { cleanupTime: '04:30' }, needsHuman: 'never' });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { maxWorkers: 2, watch: { cleanupTime: '04:30' }, autonomy: { level: 'full' } });
 });
 
 test('cli: config set keeps the file it replaces as cedarloom.json.bak with its mode, writes the new file with that mode, a new file private in a private folder and without backup, and a refused set writes none', () => {

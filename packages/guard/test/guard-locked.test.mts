@@ -60,7 +60,7 @@ test('locked guard: the session\'s variables name the host of a call, but not th
 });
 
 test('locked guard: it logs what it passes only where the user config switches the plugin\'s guard off', () => {
-  const removals = '"actions":{"removals":"allow"}', log = (home: string) => join(home, 'cedarloom', 'watcher', 'watcher.log');
+  const removals = '"autonomy":{"actions":{"removals":"allow"}}', log = (home: string) => join(home, 'cedarloom', 'watcher', 'watcher.log');
   const close = 'gh issue close 5 -R o/r --reason "not planned"';
   assert.equal(locked(close, `{${removals}}`, ON), null);
   assert.equal(existsSync(log(last)), false);

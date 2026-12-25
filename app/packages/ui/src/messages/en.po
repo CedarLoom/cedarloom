@@ -37,7 +37,7 @@ msgstr "{risk, select, low {Nothing runs differently, undone in a minute. Exampl
 
 #. js-lingui-explicit-id
 msgid "ui.choices.level"
-msgstr "{level, select, elevated {needsHuman elevated} critical {needsHuman critical} never {needsHuman never} other {Every level}}"
+msgstr "{level, select, low {autonomy low} medium {autonomy medium} high {autonomy high} full {autonomy full} other {Every level}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.none"

@@ -23,7 +23,7 @@ void test('a missing, broken or outdated validators.mts reads no config, and the
   const project = join(root, 'project');
   mkdirSync(project);
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ needsHuman: 'never', actions: { release: 'allow' } }));
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ autonomy: { level: 'full', actions: { release: 'allow' } } }));
   const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state') };
   const load = () => spawnSync(process.execPath, [join(root, 'packages/config/src/config.mts'), project, '--get', 'mode'], { encoding: 'utf8', env });
   const refused = () => {

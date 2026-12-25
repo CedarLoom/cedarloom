@@ -203,7 +203,7 @@ const settingsUnder = async (schema: SchemaNode, exec: Exec, config: ConfigRead)
         project: shownProject.hidden,
       },
       sources,
-      resolved: { actions: answers },
+      resolved: { 'autonomy.actions': answers },
       inEffect: valuesInEffect(schema, read.value.shown),
       repo,
     },

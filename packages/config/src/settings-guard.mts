@@ -193,7 +193,7 @@ export const guardForms = (d: GuardSettings): Record<string, Schema> => ({
 // role, so a session cannot add one in any repository whatever folder it runs in.
 // model, effort and vendor hold prefixes: any label <prefix>:<value> is the owner's (overrideLabel). risk holds prefixes too: a label
 // <prefix>:<class> sets a task's risk class (riskLabel), the highest one counting, so a session may add one (sessionRisks) and remove none.
-// ready holds the ready label, which a session adds only where actions.ready passes it (not an owner's label).
+// ready holds the ready label, which a session adds only where autonomy.actions.ready passes it (not an owner's label).
 export type OwnerLabels = Record<'removalOk' | 'planAccepted' | 'uncapped' | 'ready' | 'model' | 'effort' | 'vendor' | 'risk', string[]>;
 export const overrideLabel = (o: Pick<OwnerLabels, 'model' | 'effort' | 'vendor'>, name: string) => [...o.model, ...o.effort, ...o.vendor].some((prefix) => fold(name).startsWith(`${prefix}:`));
 export const riskLabel = (o: OwnerLabels, name: string) => o.risk.some((prefix) => fold(name).startsWith(`${prefix}:`));
@@ -218,8 +218,8 @@ export function ownersOf(env: Env): OwnerLabels {
 // The settings only the owner changes, as dotted paths: what CedarLoom may do without the owner, what it spends, whose work it takes and
 // what steers its sessions; the keys with an effect (config-schema.mts) but models, monitor and the flows a session picks. The guard refuses a session's cedarloom
 // config set of one, or of a key above one, in the user, owner and local scopes (packages/guard/src/cedarloom.mts); a project config, a file
-// the owner merges unless actions.trustPaths passes it (packages/contracts/src/owner-paths.mts), may change them only through a pull request. The watcher notes each change.
-const OWNER_SETTINGS = ['guard', 'rules', 'needsHuman', 'levels', 'actions', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'branchRules', 'resumeOnReply', 'stacks', 'sensitivePaths', 'generated', 'ownerPaths', 'dispatchWorkflows', 'reviewFindings', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'features.cswap', 'features.ponytail', 'flow.gates', 'flow.points', 'flow.triggers.pull-requests'];
+// the owner merges unless autonomy.actions.trustPaths passes it (packages/contracts/src/owner-paths.mts), may change them only through a pull request. The watcher notes each change.
+const OWNER_SETTINGS = ['guard', 'rules', 'autonomy', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'branchRules', 'resumeOnReply', 'stacks', 'sensitivePaths', 'generated', 'ownerPaths', 'dispatchWorkflows', 'reviewFindings', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'features.cswap', 'features.ponytail', 'flow.gates', 'flow.points', 'flow.triggers.pull-requests'];
 const OWNER_PATHS = OWNER_SETTINGS.map((s) => s.split('.'));
 // A path below a repos or owners entry, from its first repository-level key: a repository name may hold dots.
 export function settingPath(path: string[]): string[] {

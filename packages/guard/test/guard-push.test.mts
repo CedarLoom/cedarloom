@@ -38,7 +38,7 @@ test('guard push: a push the guard cannot tell is not called a release, and the 
   const passing = (release: unknown) => {
     const home = mkdtempSync(join(tmpdir(), 'guard-push-config-'));
     mkdirSync(join(home, 'cedarloom'));
-    writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ needsHuman: 'never', actions: { release } }));
+    writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ autonomy: { level: 'full', actions: { release } } }));
     return { XDG_CONFIG_HOME: home, XDG_STATE_HOME: home };
   };
   const [allowed, listed] = [passing('allow'), passing({ low: 'allow', medium: 'allow', high: 'allow', critical: 'allow', allow: [{ tag: 'v*' }] })];

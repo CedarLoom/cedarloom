@@ -377,7 +377,7 @@ test('bench settings: a configuration sets any setting of the user config but th
   // The settings go over the user config's, an object field by field.
   const user = { flow: { gates: { high: { fixRounds: 3 }, critical: { fixRounds: 3 } } } };
   assert.deepEqual(harness(read(settings), user, [], '').user, { flow: { gates: { high: { fixRounds: 1 }, critical: { fixRounds: 3 } } }, rules: { extra: '/rules.md' } });
-  for (const [path, refused] of [['features.guard', { features: { guard: false } }], ['sandbox', { sandbox: 'none' }], ['workerPermissionMode', { workerPermissionMode: 'bypassPermissions' }], ['watch', { watch: {} }], ['actions', { actions: { merge: 'never' } }], ['repos', { repos: {} }], ['maxWorkers', { maxWorkers: 2 }]] as const) {
+  for (const [path, refused] of [['features.guard', { features: { guard: false } }], ['sandbox', { sandbox: 'none' }], ['workerPermissionMode', { workerPermissionMode: 'bypassPermissions' }], ['watch', { watch: {} }], ['autonomy', { autonomy: { actions: { merge: 'notify' } } }], ['repos', { repos: {} }], ['maxWorkers', { maxWorkers: 2 }]] as const) {
     assert.throws(() => read(refused), new RegExp(`settings: ${path}: a bench takes it from your config alone`));
   }
   assert.throws(() => read({ models: { '// why': 'x' } }), /comments/);
@@ -526,8 +526,8 @@ test('bench: a run reads a copy of each rules file its config names, in the rule
   writeFileSync(org, 'Org rule.\n');
   writeFileSync(local, 'App rule.\n');
   const env = { XDG_CONFIG_HOME: join(dir, 'none'), HOME: dir };
-  const folder = configFolder(dir, env, { needsHuman: 'never', rules: { extra: org }, repos: { 'acme/app': { rules: { extra: local } }, 'acme/web': {} } });
+  const folder = configFolder(dir, env, { autonomy: { level: 'full' }, rules: { extra: org }, repos: { 'acme/app': { rules: { extra: local } }, 'acme/web': {} } });
   const rules = join(folder, 'cedarloom', 'rules');
-  assert.deepEqual(JSON.parse(readFileSync(join(folder, 'cedarloom', 'cedarloom.json'), 'utf8')), { needsHuman: 'never', rules: { extra: join(rules, '1-org.md') }, repos: { 'acme/app': { rules: { extra: join(rules, '2-app.md') } }, 'acme/web': {} } });
+  assert.deepEqual(JSON.parse(readFileSync(join(folder, 'cedarloom', 'cedarloom.json'), 'utf8')), { autonomy: { level: 'full' }, rules: { extra: join(rules, '1-org.md') }, repos: { 'acme/app': { rules: { extra: join(rules, '2-app.md') } }, 'acme/web': {} } });
   assert.deepEqual([readFileSync(join(rules, '1-org.md'), 'utf8'), readFileSync(join(rules, '2-app.md'), 'utf8')], ['Org rule.\n', 'App rule.\n']);
 });

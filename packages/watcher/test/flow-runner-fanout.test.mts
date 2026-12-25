@@ -224,10 +224,10 @@ test('flow run build start: a build step of a small issue starts on the model a 
       return line!.match(/--model (\S+)/)?.[1];
     };
     assert.deepEqual([await modelOf({}), await modelOf({ retry: true }), await modelOf({ risk: 'critical' })], ['sonnet', 'opus', 'opus']);
-    // A worker that ends failed without a result file fails its run, which has no pull request: by needsHuman elevated, its issue gets its ready
+    // A worker that ends failed without a result file fails its run, which has no pull request: at autonomy medium, its issue gets its ready
     // label again and the retry comment, once.
-    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models, watch: { repos: { 'o/r': { ...JSON.parse(before).watch.repos['o/r'], needsHuman: 'elevated' } } } }));
-    gh({ needsHuman: 'elevated', answers: [['closedByPullRequestsReferences', { data: { repository: { issue: { state: 'OPEN', title: 'x', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', body: small, labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } }]] });
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models, watch: { repos: { 'o/r': { ...JSON.parse(before).watch.repos['o/r'], autonomy: { level: 'medium' } } } } }));
+    gh({ autonomy: { level: 'medium' }, answers: [['closedByPullRequestsReferences', { data: { repository: { issue: { state: 'OPEN', title: 'x', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', body: small, labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } }]] });
     const failing = async () => {
       const runId = startFlowRun(start('sized', { body: small }));
       await advanceFlowRun(runId);

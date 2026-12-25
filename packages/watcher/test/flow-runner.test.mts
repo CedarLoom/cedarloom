@@ -623,19 +623,19 @@ test('flow runner step question: a step worker\'s question goes to the issue\'s 
   const brief = readFileSync(join(root, `brief-${next.job}`), 'utf8');
   assert.ok(brief.includes('\n> B\n'), brief);
   assert.match(readFileSync(join(root, 'gh.log'), 'utf8'), /DELETE repos\/o\/r\/issues\/1\/labels\/cl%3Aneeds-human/);
-  // A default the repository's needsHuman allows is posted, and the step goes on.
+  // A default the repository's autonomy allows is posted, and the step goes on.
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   const user = JSON.parse(before);
-  writeFileSync(config, JSON.stringify({ ...user, watch: { repos: { 'o/r': { ...user.watch.repos['o/r'], needsHuman: 'elevated' } } } }));
+  writeFileSync(config, JSON.stringify({ ...user, watch: { repos: { 'o/r': { ...user.watch.repos['o/r'], autonomy: { level: 'medium' } } } } }));
   try {
-    gh({ needsHuman: 'elevated' });
+    gh({ autonomy: { level: 'medium' } });
     status(next.job, { status: 'done', result: { summary: 'built', default: 'Took the other way.', reason: null } });
     poll();
   } finally { writeFileSync(config, before); }
   const choices = readFileSync(join(watcher, 'choices.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   assert.deepEqual([choices.at(-1)?.choice, stateOf(runId).steps.find((s) => s.step === 'build')!.transition], ['Took the other way.', 'ok']);
-  // A done commit, at needsHuman always, ends the run escalated, to the owner.
-  gh({ needsHuman: 'always' });
+  // A done commit, at autonomy none, ends the run escalated, to the owner.
+  gh({ autonomy: { level: 'none' } });
   const done = startFlowRun(start('skill-look'));
   await advanceFlowRun(done);
   poll();

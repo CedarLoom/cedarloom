@@ -1,15 +1,15 @@
-import { NEEDS_HUMAN, RISKS } from '@cedarloom/shared/ranks';
+import { AUTONOMY, RISKS } from '@cedarloom/shared/ranks';
 import { z } from 'zod';
 
 /** The risk class of a default CedarLoom took in place of asking the owner, the least first. */
 export const ChoiceRisk = z.enum(RISKS);
 export type ChoiceRisk = z.infer<typeof ChoiceRisk>;
 
-/** The needsHuman levels, the strictest first. */
-const NeedsHuman = z.enum(NEEDS_HUMAN);
+/** The levels of autonomy, the strictest first. */
+const Autonomy = z.enum(AUTONOMY);
 
-/** The needsHuman level that took a default: elevated, critical or never. */
-export const ChoiceLevel = NeedsHuman.exclude(['always']);
+/** The level of autonomy that took a default: any but none, which takes none. */
+export const ChoiceLevel = Autonomy.exclude(['none']);
 export type ChoiceLevel = z.infer<typeof ChoiceLevel>;
 
 /**
@@ -21,7 +21,7 @@ const ChoiceMade = z.object({
   task: z.string(),
   reason: z.string(),
   ask: ChoiceLevel,
-  asks: NeedsHuman.exclude(['never']),
+  asks: Autonomy.exclude(['full']),
   choice: z.string(),
   url: z.url({ protocol: /^https$/ }).nullable(),
   risk: ChoiceRisk,
@@ -39,11 +39,11 @@ export type ChoiceQuery = z.infer<typeof ChoiceQuery>;
 export const ChoicesMade = z.strictObject({ choices: z.array(ChoiceMade) });
 export type ChoicesMade = z.infer<typeof ChoicesMade>;
 
-/** Whether the user config sets needsHuman to never, under which the watcher asks the owner nothing. */
+/** Whether the user config sets autonomy.level to full, under which the watcher asks the owner nothing. */
 export const NeedsHumanNever = z.strictObject({ never: z.boolean() });
 export type NeedsHumanNever = z.infer<typeof NeedsHumanNever>;
 
-/** `cedarloom config show --json`: its needsHuman, never or none. */
+/** `cedarloom config show --json`: its level of autonomy, full or another. */
 export const ConfigNever = z
-  .object({ needsHuman: z.string().nullish() })
-  .transform(({ needsHuman }): NeedsHumanNever => ({ never: needsHuman === 'never' }));
+  .object({ autonomy: z.object({ level: z.string() }).optional() })
+  .transform(({ autonomy }): NeedsHumanNever => ({ never: autonomy?.level === 'full' }));

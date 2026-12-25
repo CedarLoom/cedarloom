@@ -271,21 +271,13 @@ export const projectSettings = (exec: Exec, repo: string): Promise<Opened<Projec
 
 /**
  * Sets a setting of a watched repository's own `watch` entry in the user config, or removes it with null, beside the
- * workMode key `cedarloom project` names. A needsHuman of the whole user config overrides every
- * entry's, so an entry's own is refused under one.
+ * workMode key `cedarloom project` names.
  */
 export const entrySet = async (exec: Exec, { repo, setting, value }: EntryChange): Promise<Opened<null>> => {
   const before = await projectSettings(exec, repo);
   if (!before.ok) return before;
-  const { workMode, needsHuman } = before.value.settings;
-  const path = [...workMode.key.slice(0, -1), setting];
-  const key = path.join('.');
-  if (setting === 'needsHuman' && value !== null && needsHuman.key[0] !== 'watch')
-    return {
-      ok: false,
-      refusal: { code: 'config.scope', params: { key, scope: 'local', reason: 'overridden', layer: 'user' } },
-    };
+  const path = [...before.value.settings.workMode.key.slice(0, -1), ...setting.split('.')];
   const tooLong = valueRefusal({ path, value });
   if (tooLong !== null) return { ok: false, refusal: tooLong };
-  return configSet(exec, 'user', key, JSON.stringify(value));
+  return configSet(exec, 'user', path.join('.'), JSON.stringify(value));
 };

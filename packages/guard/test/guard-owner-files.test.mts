@@ -149,7 +149,7 @@ test('guard: the owner alone changes the rule texts: a session neither sets rule
   const { home, config, write, shell } = owner(t, false);
   mkdirSync(join(config, 'rules'), { recursive: true });
   // A config that lets a session edit the settings that are not the owner's.
-  writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ needsHuman: 'never', actions: { configEdits: 'allow' } }));
+  writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ autonomy: { level: 'full', actions: { configEdits: 'allow' } } }));
   assert.equal(await shell('cedarloom config set models.light standard'), null);
   for (const command of ['cedarloom config set rules.extra /tmp/x.md', 'cedarloom config set --scope local rules.extra /tmp/x.md', 'cedarloom config set repos.o/r.rules.extra /tmp/x.md', "cedarloom config set rules '{}'"]) assert.match(await shell(command) ?? '', /refused a change of the owner's settings/, command);
   assert.match(await write(join(config, 'rules', 'org.md')) ?? '', REFUSED);

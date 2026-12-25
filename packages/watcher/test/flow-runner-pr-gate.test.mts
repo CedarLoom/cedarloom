@@ -321,8 +321,8 @@ test('flow runner pull request body: the build step\'s worker gives the title an
       mkdirSync(join(s.clone, '.github'), { recursive: true });
       writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
     }
-    // A done commit reads the needsHuman of the default branch's config.
-    gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [], ...(done ? { needsHuman: 'always' } : {}), ...ctl });
+    // A done commit reads the autonomy of the default branch's config.
+    gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [], ...(done ? { autonomy: { level: 'none' } } : {}), ...ctl });
     const runId = startFlowRun(s);
     await advanceFlowRun(runId);
     poll();
