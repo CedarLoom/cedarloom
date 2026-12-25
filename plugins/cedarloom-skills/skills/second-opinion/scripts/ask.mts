@@ -15,7 +15,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs, stripVTControlCharacters } from 'node:util';
 import { executable, gitEnv, openNoFollow, repoFiles } from '../../../lib/git.mts';
-import { help, isMain } from '../../../lib/help.mts';
+import { help } from '@cedarloom/shared/help';
+import { isMain } from '../../../lib/main.mts';
 import { crossSpawn } from '../../../lib/start.mts';
 
 class BadInput extends Error {}
@@ -188,7 +189,7 @@ function askOne(name: string, vendor: Vendor, model: string | null, prompt: stri
   if (!bin) return Promise.resolve({ vendor: name, model, status: 'missing', seconds: 0, reason: `${vendor.bin} is not on PATH` });
   const started = Date.now();
   return new Promise<Result>((done) => {
-    const child = crossSpawn().spawn(bin, vendor.args(model ? ['--model', model] : [], prompt), {
+    const child = crossSpawn.spawn(bin, vendor.args(model ? ['--model', model] : [], prompt), {
       cwd,
       env: gitEnv(),
       detached: process.platform !== 'win32',

@@ -135,7 +135,7 @@ npm() { echo "$1" >> calls; case "$1" in view) ${onNpm ? 'echo 1.2.3' : 'return 
   }
 }
 
-for (const [jobName, step, name] of [['npm', 'Publish the cedarloom command', '@cedarloom/cli'], ['app-npm', 'Publish the app', '@cedarloom/app']]) {
+for (const [jobName, step, name] of [['npm', 'Publish the cedarloom command', '@cedarloom/cli'], ['skills-npm', 'Publish the skills', '@cedarloom/skills'], ['app-npm', 'Publish the app', '@cedarloom/app']]) {
   const good = { name, version: '1.2.3', publishConfig: { access: 'public' } };
   test(`release.yml publishes the checked package in the job ${jobName}, and a rerun skips a version on npm`, () => {
     assert.deepEqual(publishStep(step, { package: good }), { status: 0, calls: 'view publish' });
@@ -198,35 +198,6 @@ test('release.yml sets up the jobs that build a package with the setup action, w
 test('release.yml sets up Node.js without a package cache in the jobs that keep their own setup', () => {
   for (const name of ['release-please', 'stable-install', 'app-smoke'])
     assert.match(job(name), /actions\/setup-node@\S+ # v[\d.]+\n {8}with:\n {10}node-version: [\d.]+\n {10}package-manager-cache: false\n/, name);
-});
-
-// gh api prints a 404's body to stdout and exits 1. Stubs: git names main's commit, gh logs each call into calls.
-test('skills-pin.yml creates the pin branch from main when GitHub has none, and turns auto-merge on for its commit', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'skills-pin-step-'));
-  try {
-    writeFileSync(join(dir, 'pin.json'), JSON.stringify({ title: 't', body: 'b', additions: [] }));
-    const stubs = `git() { echo mainsha; }
-node() { echo "node $*" >> calls; return 2; }
-gh() {
-  echo "gh $*" >> calls
-  case "$*" in
-    *git/ref/heads/*) echo '{"message":"Not Found","status":"404"}'; return 1 ;;
-    *'graphql --input'*) cat > /dev/null; echo pinsha ;;
-    'pr list'*id,autoMergeRequest*) echo PR_1 ;;
-  esac
-}
-`;
-    const run = spawnSync('bash', ['-c', stubs + runBlock(workflow('skills-pin.yml'), 'Commit the pin and open its pull request')], {
-      cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, RUNNER_TEMP: dir, GH_REPO: 'o/r', VERSION: '0.8.0', BOT: 'app[bot]', COMMITS: 'q', RESET: 'm', ENABLE: 'enable' },
-    });
-    assert.equal(run.status, 0, run.stderr);
-    const calls = readFileSync(join(dir, 'calls'), 'utf8');
-    assert.match(calls, /^gh api repos\/o\/r\/git\/refs -f ref=refs\/heads\/skills-pin\/0\.8\.0 -f sha=mainsha$/m);
-    assert.match(calls, /^gh api graphql --input /m);
-    assert.match(calls, /^gh api graphql -f id=PR_1 -f head=pinsha -f query=enable$/m);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });
 
 test('the setup action pins the setup-node and Node.js of release.yml, and caches only where its input says so', () => {

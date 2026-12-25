@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Prints the canonical risk-class rules from @cedarloom/skills (spec/references/risk-classes.md) for the workflow skill.
+// Prints the canonical risk-class rules of the cedarloom-skills plugin (spec/references/risk-classes.md) for the workflow skill.
 // Usage: node risk-classes.mts [--help]
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { help } from '@cedarloom/shared/help';
-import { loadRiskClasses, skillsVersion } from '@cedarloom/shared/skills';
+import { loadRiskClasses } from '@cedarloom/shared/skills';
 
 function isMain(url: string): boolean {
   if (!process.argv[1]) return false;
@@ -18,8 +18,7 @@ function isMain(url: string): boolean {
 if (isMain(import.meta.url) && !help(import.meta.url, process.argv.slice(2))) {
   const loaded = loadRiskClasses();
   if (!loaded) {
-    const pin = skillsVersion();
-    process.stderr.write(`risk-classes.mts: could not locate ${pin.package}@${pin.version} (spec/references/risk-classes.md); install ${pin.package}@${pin.version} or ${pin.bundle}@${pin.marketplace}.\n`);
+    process.stderr.write('risk-classes.mts: no spec/references/risk-classes.md: install the cedarloom-skills plugin, or set CEDARLOOM_SKILLS_DIR\n');
     process.exitCode = 1;
   } else {
     process.stdout.write(loaded.text.endsWith('\n') ? loaded.text : `${loaded.text}\n`);

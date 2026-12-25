@@ -251,7 +251,7 @@ test('orca provider: a start is refused, and its worktree removed, where Claude 
   const launched = orca().agents.length;
   const r = spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/unloaded', '--brief-file', join(root, 'brief.md')], { env: provider.env, encoding: 'utf8' });
   assert.equal(r.status, 2);
-  assert.match(r.stderr, /refused start: Claude Code would run the worker without CedarLoom: Dependency "cedarloom-skills@cedarloom-skills" is disabled/);
+  assert.match(r.stderr, /refused start: Claude Code would run the worker without CedarLoom: Dependency "cedarloom-skills@cedarloom" is disabled/);
   assert.deepEqual([orca().log.at(-1)?.slice(0, 2), orca().agents.length], [['worktree', 'rm'], launched]);
 });
 
@@ -307,7 +307,7 @@ test('orca provider: a refused continue claims no settings file in a worktree it
 test('orca provider: start names the worktree after the repository, the issue and the job, and gives a Claude Code worker its settings', () => {
   const { orca, job, worktree } = setup();
   assert.ok(orca().log.find((a) => a[0] === 'worktree' && a[1] === 'create')?.includes(`--name=repo-12-${job.slice(0, 8)}`));
-  assert.deepEqual(JSON.parse(readFileSync(join(worktree, '.claude/settings.local.json'), 'utf8')).enabledPlugins, { 'other@market': false, 'cedarloom@cedarloom': true, 'cedarloom-skills@cedarloom-skills': true });
+  assert.deepEqual(JSON.parse(readFileSync(join(worktree, '.claude/settings.local.json'), 'utf8')).enabledPlugins, { 'other@market': false, 'cedarloom@cedarloom': true, 'cedarloom-skills@cedarloom': true });
 });
 
 test('orca provider: continue refuses a live worker, then starts a new agent in the stopped job\'s worktree', () => {

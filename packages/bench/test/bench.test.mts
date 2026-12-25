@@ -24,7 +24,7 @@ test('bench: cell metrics of a fake worker that solves 2 of 3 runs', async () =>
 
 test('bench flow configuration: two configurations that differ in their flow each run the task as a flow run in the task\'s clone, apart from the machine\'s watcher, fail at the step that fails, and the matrix labels them by flow', async () => {
   const { repo, suite } = machine('pass,pass,pass,pass,pass,pass,pass,pass');
-  // The flow's classify step reads the risk classes of @cedarloom/skills.
+  // The flow's classify step reads the risk classes of the cedarloom-skills plugin.
   const skills = mkdtempSync(join(tmpdir(), 'bench-skills-'));
   writeFileSync(join(skills, 'package.json'), JSON.stringify({ name: '@cedarloom/skills', version: '0.1.0' }));
   mkdirSync(join(skills, 'skills', 'spec', 'references'), { recursive: true });
@@ -106,7 +106,7 @@ test('bench: a Claude run\'s tokens are the result\'s modelUsage over all its mo
 test('bench: a Claude Code run that did not load CedarLoom is an error, not a result', async () => {
   const { repo, suite, lines } = machine('unloaded,pass');
   await runSuite(suite, { repo, k: 2, log: () => {} });
-  assert.deepEqual(lines().map((l) => [l.error, l.solved, l.checks]), [['Claude Code ran without CedarLoom: Dependency "cedarloom-skills@cedarloom-skills" is disabled', false, []], [null, true, [0]]]);
+  assert.deepEqual(lines().map((l) => [l.error, l.solved, l.checks]), [['Claude Code ran without CedarLoom: Dependency "cedarloom-skills@cedarloom" is disabled', false, []], [null, true, [0]]]);
 });
 
 test('bench: a run stops at its configuration\'s token cap unsolved, without its checks', async () => {
@@ -339,6 +339,13 @@ test('bench: suggest picks kinds and sizes in proportion, several tries first, t
   const cover = uneven('suggest', '--pick', '2');
   assert.equal(cover.status, 0, cover.stderr);
   assert.deepEqual(cover.stdout.trim().split('\n').slice(1).map((l) => l.split(/ {2,}/).slice(0, 3)), [['feat', 'M', 'acme/widget#4'], ['fix', 'S', 'acme/widget#6']]);
+});
+
+test('bench: suggest picks a task of each risk class while there is room', () => {
+  const { bench } = widgetHome({ issues: { 1: widget('fix: one', 'S', 'critical'), 2: widget('fix: two', 'S'), 3: widget('fix: three', 'S'), 4: widget('fix: four', 'S') }, events: ['01', '02', '03', '04'].flatMap((day, i) => merged(i + 1, day, 1)) });
+  const out = bench('suggest', '--pick', '2', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual((JSON.parse(out.stdout) as { task: string; risk: string }[]).map((s) => [s.task, s.risk]), [['acme/widget#4', 'medium'], ['acme/widget#1', 'critical']]);
 });
 
 test('bench: suggest skips a task a suite holds and a title alike without its conventional prefix', () => {

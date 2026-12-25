@@ -5,8 +5,6 @@ import {
   BenchComparison,
   BenchExport,
   BenchPlan,
-  BenchPromote,
-  type BenchPromoteApply,
   BenchConfiguration,
   BenchRunList,
   type BenchRunPicks,
@@ -14,8 +12,13 @@ import {
   BenchScope,
   BenchShow,
   BenchShowTry,
+  BenchSuggested,
   BenchSuiteName,
   type BenchSuites,
+  BenchToday,
+  BenchUse,
+  type BenchUseApply,
+  ChoiceRisk,
 } from '@cedarloom/core';
 import { z } from 'zod';
 import { type Exec, type Start } from './command-runner.ts';
@@ -38,6 +41,21 @@ const benchAddArgs = ({ issue, suite, scope }: BenchAdd): string[] => [
 export const benchAdd = (exec: Exec, add: BenchAdd): Promise<Opened<string>> =>
   printed(exec, 'cedarloom', benchAddArgs(add));
 
+// The value of a task's tag `<name>:<value>`, null without one.
+const tagOf = (tags: readonly string[], name: string): string | null =>
+  tags.find((tag) => tag.startsWith(`${name}:`))?.slice(name.length + 1) ?? null;
+
+// A task of a suite, whose own risk class counts before the suite's.
+const taskOf = (
+  { title, heading, tags }: { title: string; heading?: string | undefined; tags: string[] },
+  risk: ChoiceRisk | undefined,
+) => ({
+  title,
+  heading: heading ?? null,
+  risk: ChoiceRisk.safeParse(tagOf(tags, 'risk')).data ?? risk ?? null,
+  size: tagOf(tags, 'size'),
+});
+
 // Each suite file of `cedarloom bench list --json` with its scope, or with why the command refused it. bench add --suite
 // <name> writes <name>.json, so a suite goes by its file's name, not the name inside it; a file no --suite names is left out.
 export const BenchList = z
@@ -46,15 +64,18 @@ export const BenchList = z
       scope: BenchScope,
       file: z.string(),
       error: z.string().optional(),
-      tasks: z.array(z.object({ title: z.string() })).default([]),
+      risk: ChoiceRisk.optional(),
+      tasks: z
+        .array(z.object({ title: z.string(), heading: z.string().optional(), tags: z.array(z.string()).default([]) }))
+        .default([]),
       configurations: z.array(BenchConfiguration).default([]),
     }),
   )
   .transform((listed) => ({
-    suites: listed.flatMap(({ scope, file, error, tasks, configurations }) => {
+    suites: listed.flatMap(({ scope, file, error, risk, tasks, configurations }) => {
       const name = /([^/\\]+)\.json$/.exec(file)?.[1] ?? '';
       return error === undefined && BenchSuiteName.safeParse(name).success
-        ? [{ name, scope, tasks: tasks.map(({ title }) => title), configurations }]
+        ? [{ name, scope, tasks: tasks.map((task) => taskOf(task, risk)), configurations }]
         : [];
     }),
   }));
@@ -64,59 +85,54 @@ export const benchSuites = (exec: Exec): Promise<Opened<BenchSuites>> =>
   partial(exec, ['bench', 'list', '--json'], BenchList);
 
 // The arguments of `cedarloom bench run` for the picks; the clone it runs in is the repository's.
-const benchRunArgs = ({
-  suite,
-  tasks,
-  configs,
-  grade,
-  efforts,
-  k,
-  mode,
-  flow: template,
-  review,
-}: BenchRunPicks): string[] => [
+const benchRunArgs = ({ suite, tasks, configs, k }: BenchRunPicks): string[] => [
   'bench',
   'run',
   suite,
   ...tasks.flatMap((task) => ['--task', task]),
-  ...configs.flatMap((config) => ['--config', config]),
-  ...(grade === null ? [] : ['--grade', grade]),
-  ...(efforts.length === 0 ? [] : ['--effort', efforts.join(',')]),
-  ...(k === null ? [] : ['--k', String(k)]),
-  ...(mode === null ? [] : ['--mode', mode]),
-  ...(template === null ? [] : ['--flow', template]),
-  ...(review === null ? [] : ['--review', review]),
+  ...configs.flatMap((config) => ['--config', JSON.stringify(config)]),
+  '--k',
+  String(k),
 ];
 
 /** The runs a bench run of the picks would start, from `cedarloom bench run --dry-run --json`, which starts none. */
 export const benchPlan = (exec: Exec, picks: BenchRunPicks): Promise<Opened<BenchPlan>> =>
   whole(exec, 'cedarloom', [...benchRunArgs(picks), '--dry-run', '--json'], BenchPlan);
 
-/** The comparison `cedarloom bench promote --json` gives of a suite's held-out runs; it applies nothing. */
-export const benchPromote = (exec: Exec, suite: string): Promise<Opened<BenchPromote>> =>
-  whole(exec, 'cedarloom', ['bench', 'promote', suite, '--json'], BenchPromote);
+/** The configuration most tasks of a suite run in now, and the models a run can take, from `cedarloom bench today --json`. */
+export const benchToday = (exec: Exec, suite: string): Promise<Opened<BenchToday>> =>
+  whole(exec, 'cedarloom', ['bench', 'today', suite, '--json'], BenchToday);
+
+// The finished tasks the app suggests at once, as many as `cedarloom bench init` takes.
+const SUGGESTED = 12;
+
+/** Finished tasks to add to a suite, a mix of sizes and risk classes, from `cedarloom bench suggest --json`, which reads GitHub. */
+export const benchSuggested = (exec: Exec): Promise<Opened<BenchSuggested>> =>
+  whole(exec, 'cedarloom', ['bench', 'suggest', '--pick', String(SUGGESTED), '--json'], BenchSuggested);
+
+/** The settings that would build tasks in the setups that won a bench run, from `cedarloom bench use --json`; it sets none. */
+export const benchUse = (exec: Exec, run: string): Promise<Opened<BenchUse>> =>
+  whole(exec, 'cedarloom', ['bench', 'use', run, '--json'], BenchUse);
 
 /**
- * Applies each models change `cedarloom bench promote` suggests now for the risk class with `cedarloom config set`, so only a
- * change the bench decided reaches the config; refused where its changes now differ from the ones the owner confirmed, as after
- * new runs. Answers the comparison after the change.
+ * Sets what `cedarloom bench use` names for the run now with `cedarloom config set`, so only a setting the run gives reaches the user
+ * config; refused where that differs from what the owner confirmed. Answers what is left to change after it.
  */
-export const benchPromoteApply = async (
+export const benchUseApply = async (
   exec: Exec,
-  { suite, risk, changes: confirmed }: Pick<BenchPromoteApply, 'suite' | 'risk' | 'changes'>,
-): Promise<Opened<BenchPromote>> => {
-  const now = await benchPromote(exec, suite);
+  run: string,
+  confirmed: BenchUseApply['set'],
+): Promise<Opened<BenchUse>> => {
+  const now = await benchUse(exec, run);
   if (!now.ok) return now;
-  const changes = now.value.classes.find((c) => c.risk === risk)?.changes ?? [];
-  const shown = JSON.stringify(changes.map(({ key, value }) => ({ key, value })));
-  if (changes.length === 0 || shown !== JSON.stringify(confirmed))
-    return { ok: false, refusal: { code: 'bench.no-suggestion', params: { suite, risk } } };
-  for (const { scope, key, value } of changes) {
+  if (JSON.stringify(now.value.set) !== JSON.stringify(confirmed))
+    return { ok: false, refusal: { code: 'bench.use-changed', params: {} } };
+  for (const { key, value } of confirmed) {
     // oxlint-disable-next-line no-await-in-loop -- each config set writes the same file, so they run one after another
-    const done = await configSet(exec, scope, key, JSON.stringify(value));
+    const done = await configSet(exec, 'user', key, JSON.stringify(value));
     if (!done.ok) return done;
   }
-  return benchPromote(exec, suite);
+  return benchUse(exec, run);
 };
 
 /** Every recorded bench run, the newest first, from `cedarloom bench runs --json`. */
@@ -203,10 +219,6 @@ export const BenchDryRun = z.object({
   task: z.object({ successCriteria: z.array(z.string()), tags: z.array(z.string()) }),
   reason: z.string().nullable(),
 });
-
-// The value of a task's tag `<name>:<value>`, null without one.
-const tagOf = (tags: readonly string[], name: string): string | null =>
-  tags.find((tag) => tag.startsWith(`${name}:`))?.slice(name.length + 1) ?? null;
 
 /** What adding the task of an issue to a suite of a scope would add, from `cedarloom bench add --dry-run --json`, which writes nothing. */
 export const benchCandidate = async (exec: Exec, add: BenchAdd): Promise<Opened<BenchCandidate>> => {

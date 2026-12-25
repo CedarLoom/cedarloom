@@ -48,10 +48,10 @@ test('bench: a task names its repository, and bench run refuses one of another r
 
 test('bench: a version Claude Code loads with an error is refused', async () => {
   const { repo, suite } = machine('pass');
-  process.env['FAKE_UNMET'] = 'Dependency "cedarloom-skills@cedarloom-skills" is disabled';
+  process.env['FAKE_UNMET'] = 'Dependency "cedarloom-skills@cedarloom" is disabled';
   try {
     const { runs, refused } = await runSuite({ ...suite, configurations: [{ ...CLAUDE, version: 'v1' }] }, { repo, k: 1, log: () => {}, source: cedarloom() });
-    assert.match(refused.get('claude/opus/high/full@v1')!, /"cedarloom-skills@cedarloom-skills" is disabled/);
+    assert.match(refused.get('claude/opus/high/full@v1')!, /"cedarloom-skills@cedarloom" is disabled/);
     assert.deepEqual(runs, []);
   } finally { delete process.env['FAKE_UNMET']; }
 });

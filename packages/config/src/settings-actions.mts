@@ -3,7 +3,7 @@ import { OWNER_KIND_NAMES } from '@cedarloom/contracts/owner-paths';
 import { globMatcher } from '@cedarloom/shared/glob';
 import { actionsOf, needsHumanOf, type Watch as Watched } from '@cedarloom/shared/order';
 import { type Answer, ANSWERS, ASKS_FROM, belowHigh, type Level, NEEDS_HUMAN, type NeedsHuman, rankOf, REPO_LEVELS, type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { type Effect, entries, fields, inCode, isObject, type Layer, type Layers, oneOf, type Schema, shown, type Sources, unknownKeys } from './values.mts';
+import { type Effect, entries, fields, inCode, isObject, type Layer, type Layers, named, oneOf, type Schema, shown, type Sources, unknownKeys } from './values.mts';
 
 // The errors of a repository's needsHuman at path: one of REPO_LEVELS or, outside the project config, a level of the user config's levels
 // (named); never only at the user config's top level.
@@ -144,8 +144,13 @@ function answersOf(level: string, levels: Record<string, Overrides>, overrides: 
     return [a, Object.fromEntries(RISKS.map((r) => [r, below = stricter(stricter(stricter(row[r], floor[r]), own[r]), below)]))];
   })) as Answers;
 }
+// Every action asks at every class: the answers of a repository whose config cannot be read.
+export const ASKS_ALL: Answers = answersOf('always', {}, []);
+// What CedarLoom does for action at risk: at the class a check judges, its task's where that is higher. A low
+// task is read as medium, so a row that first asks at medium asks for it too.
+export const answerAt = (answers: Answers, action: Action, risk: Risk): Answer => answers[action][risk === 'low' ? 'medium' : risk];
 // The built-in level an action's row reaches: always where low or medium asks, else elevated where high asks, else critical
-// where critical asks, else never. The watcher's checks compare this level as they compare needsHuman.
+// where critical asks, else never: for a text, a log line or a record that names it. What needs no name reads answerAt.
 const rowLevel = (row: AnswerRow): NeedsHuman => {
   const from = RISKS.find((r) => row[r] === 'ask');
   return from === undefined ? 'never' : from === 'critical' ? 'critical' : belowHigh(from) ? 'always' : 'elevated';
@@ -153,8 +158,8 @@ const rowLevel = (row: AnswerRow): NeedsHuman => {
 // The level a pass of a row is recorded under: elevated too where only low passes, as always takes nothing.
 export const takenAt = (row: AnswerRow): NeedsHuman => { const level = rowLevel(row); return level === 'always' && row.low !== 'ask' ? 'elevated' : level; };
 export const levelFor = (answers: Answers, action: Action): NeedsHuman => rowLevel(answers[action]);
-// The level a check below critical compares for a task of class risk: always where the action's row (level, levelFor) asks at that
-// class, so the check asks, as it reads its row at the higher of its own class and the task's; else level.
+// The level under which a default for a task of class risk is taken and recorded: always, which takes none, where the action's row
+// (level, levelFor) asks at that class; else level.
 export const levelAt = (level: NeedsHuman, risk: Risk): NeedsHuman => (asksAt(level, risk) ? 'always' : level);
 
 // The shape of an entry of action a as an error names it.
@@ -246,6 +251,13 @@ export function resolveActions({ user, repo, repoFile }: Layers, watch: Watched)
   };
 }
 
+const ACTION_TITLES: Record<Action, string> = {
+  questions: 'Decide worker questions', merge: 'Merge risky changes', sensitivePaths: 'Merge sensitive paths', ciPaths: 'Merge CI changes',
+  hookPaths: 'Merge hook changes', gatePaths: 'Merge gate changes', trustPaths: 'Merge access changes', providerPaths: 'Merge provider changes',
+  supplyChainPaths: 'Merge update bot changes', closes: 'Close finished issues', removals: 'Remove files and data', cappedStop: 'Continue after a cap',
+  release: 'Publish releases and tags', dispatch: 'Start other workflows', dependencies: 'Add new dependencies', configEdits: 'Change CedarLoom settings',
+  ready: 'Mark issues ready', plans: 'Accept proposed plans',
+};
 // The form of an actions object: a row per action.
 export function actionsForm(description: string): Schema {
   const answer: Schema = { enum: [...ANSWERS] };
@@ -259,10 +271,10 @@ export function actionsForm(description: string): Schema {
   const row: Schema = { anyOf: [answer, fields(risks, ROW)] };
   // One field per map, keyed by action: a Settings view edits it whole, also below a repository name with dots. allOf gives each
   // action its own row, which a validator reads and the Settings view does not.
-  return { type: 'object', propertyNames: { enum: [...ACTIONS] }, additionalProperties: { anyOf: [row, ...SCOPED.map(scopedRow)] }, allOf: [{ type: 'object', properties: Object.fromEntries(ACTIONS.map((a) => [a, a in MATCH_FIELDS ? scopedRow(a as Scoped) : row])) }], description };
+  return { type: 'object', propertyNames: { enum: [...ACTIONS] }, additionalProperties: { anyOf: [row, ...SCOPED.map(scopedRow)] }, allOf: [{ type: 'object', properties: Object.fromEntries(ACTIONS.map((a) => [a, named(ACTION_TITLES[a], a in MATCH_FIELDS ? scopedRow(a as Scoped) : row)])) }], description };
 }
 export const actionForms = (): Record<string, Schema> => ({
-  needsHuman: inCode('it may name a level of the config\'s own levels', { anyOf: [{ enum: ['never'] }, { type: 'string', description: 'A name of levels.' }], description: 'never or a level of levels, which overrides every repository\'s needsHuman level; a repository\'s level goes on its watch entry or in its project config.' }),
-  actions: inCode('a row\'s things and its order over the classes differ per action', actionsForm('What CedarLoom does without you, per action: ask, notify or allow, or one of them per risk class, over the level\'s rows in every repository; a watch entry\'s actions go over these.')),
-  levels: inCode('as actions', { type: 'object', additionalProperties: actionsForm('A level\'s rows per action; a row or class it leaves out asks.'), description: 'Your own needsHuman levels by name: tables of what CedarLoom does without you per action and risk class.' }),
+  needsHuman: named('When you are asked', inCode('it may name a level of the config\'s own levels', { anyOf: [{ enum: ['never'] }, { type: 'string', description: 'A name of levels.' }], description: 'never or a level of levels, which overrides every repository\'s needsHuman level; a repository\'s level goes on its watch entry or in its project config.' })),
+  actions: named('What runs without asking', inCode('a row\'s things and its order over the classes differ per action', actionsForm('What CedarLoom does without you, per action: ask, notify or allow, or one of them per risk class, over the level\'s rows in every repository; a watch entry\'s actions go over these.'))),
+  levels: named('Your own levels', inCode('as actions', { type: 'object', additionalProperties: actionsForm('A level\'s rows per action; a row or class it leaves out asks.'), description: 'Your own needsHuman levels by name: tables of what CedarLoom does without you per action and risk class.' })),
 });

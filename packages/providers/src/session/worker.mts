@@ -144,12 +144,12 @@ export function wrapped(account: WorkerAccount, args: string[], interactive = fa
   }
 }
 
-// The plugins CedarLoom's own manifest names as dependencies, by id: while one is off, Claude Code loads no CedarLoom.
+// The plugins CedarLoom's own manifest names as dependencies, by id, all of its own marketplace: while one is off, Claude Code loads no CedarLoom.
 function dependencies(): string[] {
   const folder = hostPlugin('claude');
   if (!folder) return [];
-  const { dependencies: named = [] } = JSON.parse(readFileSync(join(folder, '.claude-plugin', 'plugin.json'), 'utf8')) as { dependencies?: { name: string; marketplace: string }[] };
-  return named.map((d) => `${d.name}@${d.marketplace}`);
+  const { dependencies: named = [] } = JSON.parse(readFileSync(join(folder, '.claude-plugin', 'plugin.json'), 'utf8')) as { dependencies?: { name: string }[] };
+  return named.map((d) => `${d.name}@cedarloom`);
 }
 
 // What claude plugin list --json prints in worktree, started with args, a worker's --settings and --plugin-dir options. When account is

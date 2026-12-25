@@ -15,7 +15,7 @@ Before its first edit or command, the session writes one line: `Risk: <low|mediu
 | high | Can break the build, the release or another part, or changes shared behavior or a dependency. Example: a shared module. | default |
 | critical | Can harm people, security, data or money, or cannot be undone. Example: the guard, a migration. | critical |
 
-- The classes come from [`@cedarloom/skills`](https://github.com/CedarLoom/skills): the workflow's `risk-classes.mts` prints them when the session classifies its task.
+- The classes come from [`@cedarloom/skills`](../plugins/cedarloom-skills): the workflow's `risk-classes.mts` prints them when the session classifies its task.
 - A change to authentication, permissions, secrets, input validation, production data or deploy configuration is critical.
 - A change to a file under `sensitivePaths` of `cedarloom.json` is critical ([Config](watcher/config.md#keys)): the workflow's `gate.mts --risk <class>` exits 1 for a lower class and names the files, before any command runs.
 - When two classes fit, the higher one holds. When the session is unsure whether a task is critical, it is critical.
@@ -211,7 +211,7 @@ Fails when: a finding survives the last round (it goes to the owner, and the pul
 
 ## Settle
 
-An interview that settles a task before work starts: for critical work without a ready issue, or a request that reads two ways. The `spec` skill of [`@cedarloom/skills`](https://github.com/CedarLoom/skills) holds it and writes the spec from its result.
+An interview that settles a task before work starts: for critical work without a ready issue, or a request that reads two ways. The `spec` skill of [`@cedarloom/skills`](../plugins/cedarloom-skills) holds it and writes the spec from its result.
 
 It settles four points:
 
@@ -252,7 +252,7 @@ Example: a pass over the README and the settings page finds a default the config
 
 ## Research
 
-Research is for outside dependencies and hard exploration. A question the code answers needs none: the session reads the code. Its text lives in the `research` skill of [`@cedarloom/skills`](https://github.com/CedarLoom/skills).
+Research is for outside dependencies and hard exploration. A question the code answers needs none: the session reads the code. Its text lives in the `research` skill of [`@cedarloom/skills`](../plugins/cedarloom-skills).
 
 - Research makes no branch and no repository edit. Notes go to a scratch folder outside the repository, unless the user asks for them in it.
 - A result a later task builds on goes into the repository as a named note file that names the feature it serves. The implementation task reads it, and its issue or pull request names it. The pull request that finishes the feature deletes the note.

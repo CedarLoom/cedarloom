@@ -100,7 +100,7 @@ test('opencode shim: a skill only the user starts does not invoke itself', async
   assert.equal(skills.has('cedarloom-workflow'), true);
 });
 
-test('opencode shim: registers @cedarloom/skills bundle alongside own skills and warns when absent', async () => {
+test('opencode shim: registers the skills of cedarloom-skills alongside own skills and warns when absent', async () => {
   machineConfig();
   const pkg = mkdtempSync(join(tmpdir(), 'opencode-skills-bundle-'));
   writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: '@cedarloom/skills', version: '0.1.0' }));
@@ -136,7 +136,7 @@ test('opencode shim: registers @cedarloom/skills bundle alongside own skills and
     } finally {
       process.stderr.write = origWrite;
     }
-    assert.match(stderr, /@cedarloom\/skills@\S+ is not installed/);
+    assert.match(stderr, /no cedarloom-skills folder/);
   } finally {
     if (prevDir === undefined) delete process.env['CEDARLOOM_SKILLS_DIR'];
     else process.env['CEDARLOOM_SKILLS_DIR'] = prevDir;
