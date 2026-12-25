@@ -1,7 +1,11 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setTimeout } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { closeOnSignal, installedVersion, probe, respawner, run } from './index.ts';
 import type { AppIo } from './start.ts';
 
@@ -72,5 +76,26 @@ describe('the restart', () => {
     const stop = respawner(ended.resolve)(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], '');
     stop();
     expect(await ended.promise).toBe(1);
+  });
+
+  // Windows has no SIGUSR1: kill() throws there for a signal it does not know.
+  it.skipIf(process.platform === 'win32')('opens no debugger on SIGUSR1', async () => {
+    const bin = fileURLToPath(new URL('../bin/cedarloom-app.js', import.meta.url));
+    const root = mkdtempSync(join(tmpdir(), 'cedarloom-app-'));
+    folders.push(root);
+    const args = ['--inspect-port=0', bin, '--no-open', '--json', '--port', '0'];
+    const app = spawn(process.execPath, args, { cwd: root, env: { HOME: root, CEDARLOOM_STATE_DIR: root } });
+    onTestFinished(() => void app.kill('SIGKILL'));
+    let errors = '';
+    app.stderr.on('data', (chunk) => {
+      errors += chunk;
+    });
+    await once(app.stdout, 'data');
+    app.kill('SIGUSR1');
+    // Node opens it on a thread of its own, within a few milliseconds.
+    await setTimeout(300);
+    app.kill('SIGTERM');
+    await once(app, 'exit');
+    expect(errors).not.toContain('Debugger');
   });
 });

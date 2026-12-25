@@ -128,12 +128,31 @@ const outside = (req: FastifyRequest, session: Session, port: number): Denial | 
   return [403, 'session.csrf'];
 };
 
-/** Checks every request, unknown paths too: the Host and Origin rules, then the session cookie and the CSRF header. */
+// The POST routes that change nothing: what an app that an agent's session started still answers beside GET and HEAD.
+const READING = new Set([
+  '/api/session',
+  '/api/metrics',
+  '/api/guard/test',
+  '/api/flows/validate',
+  '/api/flows/preview',
+  '/api/triggers/preview',
+  '/api/triggers/:name/test',
+  '/api/bench/compare',
+  '/api/bench/plan',
+]);
+const writes = (req: FastifyRequest): boolean =>
+  !SAFE_METHODS.has(req.method) && !(req.method === 'POST' && READING.has(req.routeOptions.url ?? ''));
+
+/** Checks every request, unknown paths too: the Host and Origin rules, then the session cookie and the CSRF header, then,
+ *  with `readOnly`, that it changes nothing. */
 export const guard =
-  (session: Session) =>
+  (session: Session, readOnly: boolean) =>
   async (req: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> => {
     const port = portOf(req.server.server);
-    const denial = foreign(req, `127.0.0.1:${port}`) ?? outside(req, session, port);
+    const denial =
+      foreign(req, `127.0.0.1:${port}`) ??
+      outside(req, session, port) ??
+      (readOnly && writes(req) ? ([403, 'session.agent'] satisfies Denial) : null);
     if (denial === null) return undefined;
     // Sent before the body is read: on an open connection Node would go on parsing the refused request's body.
     return reply.code(denial[0]).header('connection', 'close').send({ code: denial[1], params: {} });
