@@ -1,12 +1,12 @@
 name: Pull request pictures
 
 # Writes the before and after pictures of the screenshots a pull request changes into its text (.github/scripts/pr-pictures.mjs), when
-# its CI run starts; the job `pictures` of ci.yml fails a changed view without one. It runs the default branch's script alone and reads
+# its CI run starts, also the one of a changed base; the job `pictures` of ci.yml fails a changed view without one. It runs the default branch's script alone and reads
 # the pull request through the API. An edit made with the job's token starts no run. A pull request from a fork gets none: its author
 # adds the pictures. GitHub blocks `pull_request_target` in public repositories by default, so the CI run is the trigger.
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers] checks out the default branch, never the pull request
-    workflows: [CI]
+    workflows: [CI, Base change]
     types: [requested]
 
 permissions: {}
