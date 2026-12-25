@@ -45,7 +45,7 @@ export type FieldDraft =
   | { kind: 'list'; items: string[] | undefined }
   | { kind: 'map'; map: MapSchema; entries: MapEntry[] | undefined }
   | OffOrDraft
-  | { kind: 'token'; forms: TokenForms; source: TokenDraft }
+  | { kind: 'token'; forms: TokenForms; source: TokenDraft; touched: boolean }
   | { kind: 'string'; text: string | undefined }
   | { kind: 'enum' | 'integer' | 'number' | 'json'; text: string };
 
@@ -513,7 +513,7 @@ export const SettingControl = ({ field, draft, disabled, onChange, ending }: Set
         forms={draft.forms}
         draft={draft.source}
         disabled={disabled}
-        edit={(source) => onChange({ ...draft, source })}
+        edit={(source) => onChange({ ...draft, source, touched: true })}
       />
     );
   return <ValueControl field={field} draft={draft} disabled={disabled} onChange={onChange} ending={ending} />;

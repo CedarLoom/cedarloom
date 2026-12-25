@@ -25,7 +25,7 @@ export const startOfValue = (
   { value, resolved, node }: SettingField,
   form: OffOr,
 ): { on: boolean; value: JsonValue | undefined } => {
-  const applies = value ?? resolved ?? node.default;
+  const applies = [value, resolved, node.default].find((one) => one !== undefined);
   if (applies !== undefined && applies !== form.off) return { on: true, value: applies };
   const first = [resolved, node.default, form.value.default, form.value.minimum];
   return { on: false, value: first.find((one) => one !== undefined && one !== form.off) };

@@ -51,7 +51,8 @@ export const initialDraft = (field: SettingField): FieldDraft => {
     return { kind: 'offOr', form, on, inner: initialDraft({ ...valueField(field, form), value }), by: null };
   }
   const forms = tokenOf(field.node);
-  if (forms !== null) return { kind: 'token', forms, source: tokenDraftOf(field.value) };
+  const source = forms && tokenDraftOf(field.value);
+  if (forms !== null && source !== null) return { kind: 'token', forms, source, touched: false };
   const kind = draftKind(field.node);
   if (kind === 'boolean') return { kind, value: booleanDraftOf(field.value) };
   if (kind === 'list') return { kind, items: listDraftOf(field.value) };
@@ -73,7 +74,7 @@ export const currentDraftValue = (field: SettingField, draft: FieldDraft): JsonV
   if (draft.kind === 'list') return draft.items;
   if (draft.kind === 'map') return mapDraftValue(draft.map, draft.entries);
   if (draft.kind === 'offOr') return offOrValue(field, draft);
-  if (draft.kind === 'token') return tokenDraftValue(draft.forms, draft.source);
+  if (draft.kind === 'token') return draft.touched ? tokenDraftValue(draft.forms, draft.source) : field.value;
   if (draft.kind === 'string') return stringDraftValue(field.node, draft.text);
   return draftValue(draft.kind, draft.text);
 };
@@ -291,9 +292,10 @@ const SAVES = {
 } as const satisfies Record<Exclude<FieldDraft['kind'], 'offOr'>, 'now' | 'left' | 'button'>;
 
 // How the setting's control saves: a secret list by its Save button, as the page never gets the items it would add one to; off or a
-// value as its switch is flipped, else as the control of the value does.
+// value as its switch is flipped, else as the control of the value does, but a list by Save, as its items take effect together.
 const savesAs = (field: SettingField, draft: FieldDraft): 'now' | 'left' | 'button' => {
-  if (draft.kind === 'offOr') return draft.by === 'switch' ? 'now' : savesAs(field, draft.inner);
+  if (draft.kind === 'offOr' && draft.by === 'switch') return 'now';
+  if (draft.kind === 'offOr') return draft.inner.kind === 'list' ? 'button' : savesAs(field, draft.inner);
   return draft.kind === 'list' && isSecretSetting(field.path[0] ?? '') ? 'button' : SAVES[draft.kind];
 };
 

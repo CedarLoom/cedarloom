@@ -1,7 +1,7 @@
 import { NativeSelect, Stack, Textarea, TextInput } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
-import { fitsProgram, fitsText, type TokenBy, type TokenDraft, tokenDraftOf, type TokenForms } from './token-source.ts';
+import { fitsProgram, fitsText, NO_TOKEN, type TokenBy, type TokenDraft, type TokenForms } from './token-source.ts';
 
 interface TokenControlProps {
   label: ReactNode;
@@ -55,7 +55,7 @@ const Fields = ({ forms, draft, disabled, edit }: Omit<TokenControlProps, 'label
         label={text('ui.settings.token', { part: 'key' })}
         description={undefined}
         forms={forms.app.key}
-        draft={key ?? tokenDraftOf(undefined)}
+        draft={key ?? NO_TOKEN}
         disabled={disabled}
         edit={(next) => edit({ ...draft, key: next })}
       />
