@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { Refused, resolveConfig } from '@cedarloom/config/config';
 import type { Pattern } from '@cedarloom/config/guard-patterns';
-import { type RuleId, type RuleProvider, RULES } from '@cedarloom/config/guard-rules';
+import { type RuleExample, type RuleId, type RuleProvider, RULES } from '@cedarloom/config/guard-rules';
 import { hookConfig } from '@cedarloom/config/hook-config';
 import { removalOkFor } from '@cedarloom/config/hook-settings';
 import { DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/registry';
@@ -24,15 +24,17 @@ import { patternsOf, providerOf, textOf } from './texts.mts';
 // A rule as list and test print it. match: what it matches, in words (check) and by each pattern it holds as data, whose fields must
 // all match. action: what the guard does with a match now; row: the row of the actions setting that decides it. logs: what a call it reads
 // and passes leaves in the watcher log. lifts: the rules an allow lifts. layer: the config layer that sets it. state: locked for a rule
-// no setting may change.
-type RuleRow = { id: RuleId; provider: RuleProvider; description: string; kind: 'pattern' | 'check' | 'both'; match: [{ check: string }, ...Pattern[]]; action: 'refuse' | 'allow'; row: string | null; reason: string; logs: string | null; lifts: RuleId[]; layer: 'default'; state: 'on' | 'locked' };
+// no setting may change. examples: calls it refuses and calls it lets pass; when: what must hold for them, or null.
+type RuleRow = { id: RuleId; provider: RuleProvider; description: string; kind: 'pattern' | 'check' | 'both'; match: [{ check: string }, ...Pattern[]]; action: 'refuse' | 'allow'; row: string | null; reason: string; logs: string | null; lifts: RuleId[]; layer: 'default'; state: 'on' | 'locked'; examples: { refused: RuleExample[]; passes: RuleExample[]; when: string | null } };
+/** An example in one line. */
+export const exampleText = (example: RuleExample) => (typeof example === 'string' ? example : `write ${example.text} to ${example.path}`);
 // Whether a row of the actions setting passes a session's call.
 type Passes = (row: NonNullable<(typeof RULES)[RuleId]['action']>) => boolean;
 
 // The row of a rule, whose text is loaded (forges.mts load).
 function ruleRow(id: RuleId, passes: Passes): RuleRow {
-  const { kind, action, locked } = RULES[id], { description, reason, match, logs } = textOf(id);
-  return { id, provider: providerOf(id), description, kind, match: [{ check: match }, ...patternsOf(id)], action: action && passes(action) ? 'allow' : 'refuse', row: action ?? null, reason, logs: logs ?? null, lifts: [], layer: 'default', state: locked ? 'locked' : 'on' };
+  const { kind, action, locked } = RULES[id], { description, reason, match, logs, examples: { refused, passes: passing, when } } = textOf(id);
+  return { id, provider: providerOf(id), description, kind, match: [{ check: match }, ...patternsOf(id)], action: action && passes(action) ? 'allow' : 'refuse', row: action ?? null, reason, logs: logs ?? null, lifts: [], layer: 'default', state: locked ? 'locked' : 'on', examples: { refused, passes: passing, when: [action && `actions.${action} asks`, when].filter(Boolean).join(', and ') || null } };
 }
 /** Every rule, by default as the guard has it without a config. */
 export async function ruleRows(passes: Passes = () => false): Promise<RuleRow[]> {
@@ -118,7 +120,7 @@ async function main([verb, ...rest]: string[]): Promise<void> {
     const rules = await ruleRows(passesIn(loaded));
     if (values.json) return say(printableJson({ on, locked, lock, repo: values.repo ?? null, rules }, 2));
     say(`the guard is ${on ? 'on' : 'off'}; ${lock.map(({ agent, state, problems }) => `${HOSTS[agent].name}: ${LOCK_STATES[state]}${problems.length ? ` (${problems.join('; ')})` : ''}`).join(', ')}`);
-    for (const r of rules) say(`${r.id.padEnd(26)}${`${r.action}${r.row ? ` (actions.${r.row})` : r.state === 'locked' ? ' (locked)' : ''}`.padEnd(30)}${r.match[0].check}${r.logs ? `. Logged: ${r.logs}` : ''}`);
+    for (const r of rules) say(`${r.id.padEnd(26)}${`${r.action}${r.row ? ` (actions.${r.row})` : r.state === 'locked' ? ' (locked)' : ''}`.padEnd(30)}${r.match[0].check}${r.logs ? `. Logged: ${r.logs}` : ''}${(['refused', 'passes'] as const).map((k) => r.examples[k].map((e) => `\n    ${k}: ${exampleText(e)}`).join('')).join('')}${r.examples.when ? `\n    when: ${r.examples.when}` : ''}`);
     return;
   }
   const [command] = positionals;
