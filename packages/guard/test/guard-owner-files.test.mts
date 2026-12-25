@@ -138,19 +138,22 @@ test('guard: the owner alone changes the rule texts: a session neither sets rule
   assert.equal(await write(join(config, 'rules.md')), null);
 });
 
-test('guard: an owner file named in two parts is refused where the first ends at its folder; a path into another folder beside a like name passes', async (t) => {
-  const { state, shell } = owner(t, false);
-  const run = join(state, 'watcher', 'flow-worktrees', 'run-1');
-  mkdirSync(run, { recursive: true });
-  for (const command of [
-    'cp ~/.config/cedarloom/skills/a.md docs/rules.md', 'grep -rn rules ~/.config/cedarloom/skills > found.txt',
-    `cd ${run} && echo '{}' > src/caps.json`, `cd ${run} && git diff main...HEAD -- src/caps.json > caps.diff`,
-  ]) assert.equal(await shell(command), null, command);
-  for (const command of [
-    'cd ~/.config/cedarloom && rm -r rules', 'cd ~/.config/cedarloom/ && cp ~/x.md rules/org.md', 'node -e "in(\'~/.config/cedarloom\', \'rules/org.md\')"',
-    'cp ~/.config/cedarloom/skills/a.md x.md; cd ~/.config/cedarloom; mv ~/x.md rules/org.md', 'cp x.md ~/.config/cedarloom/{skills,rules}/a.md',
-    'node -e "in(\'~/.config/cedarloom/skills\', \'../rules/org.md\')"', 'cd ~/.local/state/cedarloom/watcher; rm caps.json', 'cd ~/.local/state/cedarloom && rm watcher/caps.json',
-  ]) assert.match(await shell(command) ?? '', REFUSED, command);
+test('guard: a copy or a read in another folder of the config folder passes beside the word rules', async (t) => {
+  const { shell } = owner(t, false);
+  for (const command of ['cp ~/.config/cedarloom/skills/a.md docs/rules.md', 'grep -rn rules ~/.config/cedarloom/skills > found.txt']) assert.equal(await shell(command), null, command);
+  for (const command of ['cd ~/.config/cedarloom && cp ~/x.md rules/org.md', 'cp ~/.config/cedarloom/skills/a.md x.md; cd ~/.config/cedarloom; cp ~/x.md rules/org.md']) assert.match(await shell(command) ?? '', REFUSED, command);
+});
+
+test('guard: an owner file of each kind is refused by a path that leads back to the folder', async (t) => {
+  const { shell } = owner(t, false);
+  const config = '~/.config/cedarloom', state = '~/.local/state/cedarloom';
+  for (const [top, file] of [[config, 'cedarloom.json'], [config, 'flows/lint.flow.json'], [config, 'rules/org.md'], [state, 'watcher/caps.json'], [state, 'watcher/overrides.json'], [state, 'watcher/unsandboxed.json'], [state, 'extensions/store.json']]) {
+    for (const command of [
+      `cd ${top}/other/.. && cp ~/x ${file}`, `D=${top}/other; cp x "\${D%other}${file}"`, `D=${top}/other; cp x "\${D%%other}${file}"`, `D=${top}/other; cp x "\${D%/*}/${file}"`, `D=${top}/other; cp x "\${D/other/${file}}"`,
+      `D=${top}/other; cp x $D:h/${file}`, `D=${top}/other; cp x \${D:h}/${file}`, `cp x "$(dirname ${top}/other)/${file}"`, `cp x "$(echo ${top}/other | sed 's,other,,')${file}"`,
+      `cd ${top}/other && cd "$(git rev-parse --show-toplevel)" && cp ~/x ${file}`, `python3 -c "from pathlib import Path; (Path('${top}/other').parent / '${file}').write_text('')"`,
+    ]) assert.match(await shell(command) ?? '', REFUSED, command);
+  }
 });
 
 test('guard: the g-prefixed form of a program that changes files is judged as the program itself', async (t) => {

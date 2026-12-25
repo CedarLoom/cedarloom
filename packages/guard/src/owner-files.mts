@@ -10,6 +10,7 @@ import { LOCK_FOLDER } from '@cedarloom/hosts/host';
 import { HOSTS } from '@cedarloom/hosts/registry';
 import { OVER, program, shown } from '@cedarloom/config/guard-names';
 import { GIT_VALUES } from './commands.mts';
+import { reads } from './reads.mts';
 import { IN_FOLDER } from './unwrap.mts';
 
 export const home = (env: NodeJS.ProcessEnv) => env['HOME'] || homedir();
@@ -159,25 +160,22 @@ const target = (path: string) => { try { return resolve(dirname(path), readlinkS
 // Whether a command's text names an owner's file: the absolute path and the real one (a linked user config), the path below the home
 // folder (which ~/, $HOME/ and a cd to the home folder share), the path below the config or state home as the XDG variables or their
 // defaults reach it, the path from the session's folder, or the path below the home folder split at any folder (cd to the first part,
-// then the rest).
-function spells(text: string, at: string, env: NodeJS.ProcessEnv, { files, folders, names: spelled }: Owned) {
+// then the rest). rules is a common word, so where each path is a word names reads (literal), the split at that folder counts only
+// where the first part does not go on into another folder.
+function spells(text: string, calls: string[][], at: string, env: NodeJS.ProcessEnv, { files, folders, names: spelled }: Owned) {
   const seen = diskFold(text);
+  const literal = LITERAL.test(seen) && calls.every((call) => reads(call) || program(call[0] ?? '') === 'cp');
+  const goesOn = (first: string) => seen.split(first).slice(1).every((after) => /^\/\w/.test(after));
   return spelled.some((name) => name.test(seen)) || [...files, ...folders].some((file) => {
     const rel = below(file, home(env));
     const names = [file, whole(file), target(file), rel, below(file, at)].map((name) => (name === null ? null : diskFold(name)));
     const parts = rel === null ? [] : diskFold(rel).split('/');
-    return names.some((name) => name !== null && seen.includes(name)) || parts.slice(1).some((_, i) => splits(seen, parts.slice(0, i + 1).join('/'), parts.slice(i + 1).join('/')));
+    const loose = literal && file === join(userFolder(env), 'rules');
+    return names.some((name) => name !== null && seen.includes(name)) || parts.slice(1).some((_, i) => seen.includes(parts.slice(0, i + 1).join('/')) && seen.includes(parts.slice(i + 1).join('/')) && !(loose && goesOn(parts.slice(0, i + 1).join('/'))));
   });
 }
-// What leads up from a folder again: a .. or a parent taken off a path.
-const UP = /(?<![\w.])\.\.(?![\w.])|dirname|%\//;
-// Whether a text holds a path in two parts: rest, and first where a path ends there. One that goes on into another folder
-// (.config/cedarloom/skills) names none of rest's, unless the text leads up again.
-function splits(text: string, first: string, rest: string) {
-  if (!text.includes(rest) || !text.includes(first)) return false;
-  const [to, after] = [first, rest].map((part) => part.replace(/[^\w/]/g, '\\$&'));
-  return UP.test(text) || new RegExp(`${to}(?!${S}(?!${after})\\w)`).test(text);
-}
+// A command's text without anything the shell fills in, matches or pipes on, and without a ..: its paths are its words.
+const LITERAL = /^(?!.*\.\.)[\w\s.,/~"'&;<>@-]*$/s;
 // What may stand attached after the letters of a short option or of several in one word (-ofile, -uofile); no name holds more than 255.
 const attached = (word: string) => Array.from(/^-(\w{1,255})./.exec(word)?.[1] ?? '', (_, i) => word.slice(i + 2)).filter(Boolean);
 // The rule of a shell command that names an owner's file, or null: run inside an owner's folder, where any relative name is one of its files, in its text
@@ -189,7 +187,7 @@ function names(text: string, calls: string[][], redirects: string[], cwd: string
   const { files, folders } = owned;
   const owner = identity(files, folders, keys);
   const start = resolve(home(env), expand(cwd, env));
-  if (owner.is(start) || spells(text, start, env, owned)) return true;
+  if (owner.is(start) || spells(text, calls, start, env, owned)) return true;
   return readings(text, calls, redirects, start, env, () => above([...files, ...folders])).some((reading) => {
     // In a folder the guard cannot tell, a bare word such as flows names no file by itself, but as an operand of a program that changes it.
     const named = (word: string, call: string[]) => !reading.lost || /[./]/.test(word) || CHANGES.has(program(call[0] ?? '')) || (program(call[0] ?? '') === 'find' && call.some((w) => /^-(?:delete|exec|ok)/.test(w)));
