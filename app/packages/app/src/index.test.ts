@@ -78,7 +78,8 @@ describe('the restart', () => {
     expect(await ended.promise).toBe(1);
   });
 
-  it('opens no debugger on SIGUSR1', async () => {
+  // Windows has no SIGUSR1: kill() throws there for a signal it does not know.
+  it.skipIf(process.platform === 'win32')('opens no debugger on SIGUSR1', async () => {
     const bin = fileURLToPath(new URL('../bin/cedarloom-app.js', import.meta.url));
     const root = mkdtempSync(join(tmpdir(), 'cedarloom-app-'));
     folders.push(root);
