@@ -2228,6 +2228,7 @@
           "owner": ["Organization"],
           "local": ["Local"],
           "project": ["Project"],
+          "lock": ["Lock"],
           "other": [["layer"]]
         }
       ]
@@ -2276,7 +2277,7 @@
     "ui.guards.row": [["key"], " decides what the guard does here. This command sets it to ", ["answer"], ":"],
     "ui.guards.rule-switch": [
       ["key"],
-      " switches this rule on or off. An organization, a project or a lock can keep it on. This command sets it to ",
+      " switches this rule on or off. An organization or a project can keep it on. On a machine with a lock, only the lock decides. This command sets it to ",
       ["answer"],
       ":"
     ],

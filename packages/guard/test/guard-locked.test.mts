@@ -42,6 +42,25 @@ test('locked guard: a rule the user config switches off stays on, whatever the l
   for (const settings of ['{}', ON, OFF, null, '{"features":']) assert.match(locked(MERGE, user, settings) ?? '', /\[github-merge\]$/, String(settings));
 });
 
+test('locked guard: a rule the locked settings switch off is off whatever the user config says, and each other rule holds', () => {
+  const settings = '{"guard":{"rules":{"github-merge":{"enabled":false}}}}', user = '{"guard":{"rules":{"github-merge":{"enabled":true},"github-release":{"enabled":false}}}}';
+  assert.equal(locked(MERGE, user, settings), null);
+  assert.match(locked(`${MERGE} && gh release create v1`, user, settings) ?? '', /\[github-release\]$/);
+});
+
+test('locked guard: locked settings with one mistake switch no rule off', () => {
+  const off = '"github-merge":{"enabled":false}';
+  for (const settings of [
+    `{"guard":{"rules":{${off},"guard-files":{"enabled":false}}}}`,
+    `{"guard":{"rules":{${off},"github-merg":{"enabled":false}}}}`,
+    `{"guard":{"rules":{${off},"github-release":{"enabled":"no"}}}}`,
+    `{"guard":{"rules":{${off}},"other":1}}`,
+    `{"guard":{"rules":{${off}}},"features":{"guard":true,"rules":false}}`,
+    `{"guard":{"rules":{${off}}},"mode":"here"}`,
+    `[{"guard":{"rules":{${off}}}}]`,
+  ]) assert.match(locked(MERGE, ON, settings) ?? '', /\[github-merge\]$/, settings);
+});
+
 test('locked guard: a user config may be stricter than the locked settings', () => {
   assert.match(locked(MERGE, ON, OFF) ?? '', /\[github-merge\]$/);
 });

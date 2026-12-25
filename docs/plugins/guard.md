@@ -91,11 +91,11 @@ cedarloom config set guard.rules.cedarloom-model.enabled false
 ```
 
 - **Effect.** The guard no longer refuses what the rule matches. Every other rule still holds for the same call, and the [action log](../monitor.md#action-log) goes on. A call the rule matched also leaves no record of its own: no line in `watcher.log` for a removal `actions.removals` passes, and nothing for a ready label `actions.ready` passes, in `cedarloom choices` or in `watcher.log`. A text edit the guard reads, and every `gh pr edit`, is still logged. A `gh issue edit` it cannot read is logged only where `actions.removals` passes. `cedarloom issue edit` and `issue split`, which check labels and texts themselves, follow the setting.
-- **Layers.** Only the top level of the user config switches a rule off. An `owners` or `repos` section of it and a project config may only set `true`, which keeps the rule on there. As in the rest of the config, the folder a session runs in decides which sections count, not the repository a call names.
+- **Layers.** Only the top level of the user config switches a rule off; on a machine with a [lock](#lock-the-guard), only the [locked settings](#locked-settings) do. An `owners` or `repos` section of it and a project config may only set `true`, which keeps the rule on there. As in the rest of the config, the folder a session runs in decides which sections count, not the repository a call names.
 - **Refused entries.** An entry for a locked rule is an error, and so is an id no rule has, which names the closest ones. A project config's unknown id is ignored and named, as a newer version may know it. While a config file is refused, every rule is on.
 - **Rules for what the guard cannot read.** `shell-unread` and the other rules with `unread` in their id refuse a call because a part of it is hidden from the guard. With one off, such a call passes, whatever that part holds.
 - **Who changes it.** You do: the guard refuses a session's change of `guard` (`guard-settings`).
-- **Where it shows.** `cedarloom guard list` and `guard test` print the rule as `off` with the layer that set it, `cedarloom config show` lists it, and `cedarloom doctor` and `cedarloom status` name the rules that are off. For an agent with a [lock](#lock-the-guard) no rule is off.
+- **Where it shows.** `cedarloom guard list` and `guard test` print the rule as `off` with the layer that set it, `cedarloom config show` lists it, and `cedarloom doctor` and `cedarloom status` name the rules that are off.
 
 ## Lock the guard
 
@@ -106,12 +106,12 @@ Without a lock, `features.guard: false` in the user config switches the guard of
 | File | What it holds |
 | --- | --- |
 | `/etc/cedarloom/plugin/` | A copy of the plugin, whose guard the lock runs |
-| `/etc/cedarloom/guard.json` | The locked settings: `features.guard` |
+| `/etc/cedarloom/guard.json` | The [locked settings](#locked-settings): `features.guard` and `guard.rules` |
 | `/etc/cedarloom/guard.sh` | Starts the guard |
 | `/etc/claude-code/managed-settings.d/50-cedarloom.json` | The hook of Claude Code ([managed settings](https://code.claude.com/docs/en/managed-settings)) |
 | `/etc/codex/requirements.toml` | The hook of Codex ([hooks](https://learn.chatgpt.com/docs/hooks)), beside the administrator's other requirements |
 
-- **Settings.** The guard is off only where the user config and `guard.json` both say so. The user config may be stricter than `guard.json`: a rule it [switches off](#switch-a-rule-off) stays on. The levels and `actions` of the config count as before.
+- **Settings.** The guard is off only where the user config and `guard.json` both say so. Which rules are off, [`guard.json`](#locked-settings) alone says. The levels and `actions` of the config count as before.
 - **Hooks.** The lock adds a hook and leaves every other one on. The plugin's own guard hook goes on beside it and writes the logs; where the user config switches that one off, the locked guard writes them.
 - **Node.js.** The lock needs a Node.js only an administrator can write, such as one of the system's packages in `/usr/bin`. Where there is none, the command prints how to install one into `/etc/cedarloom`.
 - **Environment.** Node.js starts with an empty environment and loads code from the locked copy alone. The session's variables reach the guard as data, so it knows which host `gh` asks. It asks the `gh` and `git` on the session's `PATH`, so what it looks up, such as a label with your consent, is as safe as the folders there. An agent may not set `PATH` in the `env` of Claude Code's settings (`guard-path`). The home folder comes from the system's user database. `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `CEDARLOOM_STATE_DIR` count only as `guard.sh` sets them; the command prints them in where they are set.
@@ -123,13 +123,30 @@ What a broken file does:
 
 | File | Effect |
 | --- | --- |
-| `guard.json` missing, broken or with an unknown key | The guard stays on |
+| `guard.json` missing, broken or with a key, a rule or a value it may not hold | The guard stays on, with every rule |
 | `guard.sh`, the copy or Node.js missing or broken | Every shell and file call of the agent is refused |
 | Claude Code's file is no JSON | Claude Code does not start |
 | The user may not read Claude Code's file | Claude Code warns and runs without the lock |
 | Codex's file is no TOML, or the user may not read it | Codex does not start |
 
 `cedarloom doctor` names each of these faults, a file, folder or Node.js that others can write, and a hook that lets a planted change of the guard's settings through ([doctor](../cli/doctor.md)). Remove the agents' files before the folder.
+
+### Locked settings
+
+`/etc/cedarloom/guard.json` holds `features.guard` and `guard.rules` in the form of the user config. This one keeps the guard on and switches one rule off:
+
+```json
+{
+  "features": { "guard": true },
+  "guard": { "rules": { "cedarloom-model": { "enabled": false } } }
+}
+```
+
+- **Effect.** A rule the file switches off is off on this machine, whatever another config says. Every rule it does not name is on: beside a lock, `guard.rules` in the user config or a project config changes nothing.
+- **Every agent.** The plugin's own guard follows the file too, so it gives the same answer as the lock and logs it. So does the guard of an agent that has no lock. `features.guard: false` in the user config still switches the guard off for such an agent.
+- **A mistake.** A key other than these two, an id no rule has, an entry for a locked rule or a value of the wrong kind leaves the whole file out: the guard is on, with every rule. `cedarloom guard list`, `cedarloom doctor` and `cedarloom status` name the first mistake.
+- **Who writes it.** An administrator, in a terminal outside every agent session. No command of CedarLoom writes it, and the guard refuses a session's change (`guard-files`). A change holds from the next call.
+- **Where it shows.** `cedarloom guard list` and `guard test` name the file for each rule it switches off, as the layer `lock` in `--json`. `cedarloom doctor` and `cedarloom status` name it with the rules that are off.
 
 ## Extensions
 

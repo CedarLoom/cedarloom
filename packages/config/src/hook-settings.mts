@@ -19,13 +19,13 @@ export const cut = (text: string) => (text.length > 300 ? `${text.slice(0, 300)}
 
 // The config of project for a hook: a refused user config or project config does not fail a session, it is left out with a
 // warning and the other layers apply.
-export function leftOut(project: string, env: Env = process.env): { result: Resolved; warnings: Warning[] } {
+export function leftOut(project: string, env: Env = process.env, lock?: string): { result: Resolved; warnings: Warning[] } {
   const origin = originOnce(project);
   const skip = { skipUser: false, skipProject: false };
   const warnings: Warning[] = [];
   for (;;) {
     try {
-      return { result: resolveConfig({ project, env, origin, ...skip }), warnings };
+      return { result: resolveConfig({ project, env, origin, lock, ...skip }), warnings };
     } catch (error) {
       const key = error instanceof Refused && error.file ? (error.file === 'user' ? 'skipUser' : 'skipProject') : undefined;
       if (!key || skip[key]) throw error;
@@ -57,11 +57,11 @@ const NOTHING_PASSES: Pick<Resolved, 'passes' | 'scopes' | 'readyAt' | 'actionLa
 // in project reads before anything else. A refused file is left out, as for the SessionStart hook, which warns of it; a config that
 // cannot be resolved at all gives the defaults, no workflow, no passed action and the error. owners is null where the user config is
 // left out or not read, as its names are then unknown: the guard counts every label as the owner's. rules: the guard rules a layer
-// switches; none where a file is left out, as what it switches on is unknown, so every rule holds. actionLayers:
+// switches; none where a file is left out, as what it switches on is unknown, so every rule holds. lock: the locked settings file, this machine's by default. actionLayers:
 // the layer that decides each guarded action and ready. leftOut: what the user reads of each file left out.
-export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; passes: (action: Guarded, thing?: string | null) => boolean; ready: (thing: Thing, risk: Risk) => { answer: Answer; level: NeedsHuman }; owners: OwnerLabels | null; watches: (repo?: string) => boolean; rules: GuardRules; actionLayers: Record<Guarded | 'ready', Layer>; leftOut: string[]; error?: string } {
+export function hookSettings(project = '.', env: Env = process.env, lock?: string): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; passes: (action: Guarded, thing?: string | null) => boolean; ready: (thing: Thing, risk: Risk) => { answer: Answer; level: NeedsHuman }; owners: OwnerLabels | null; watches: (repo?: string) => boolean; rules: GuardRules; actionLayers: Record<Guarded | 'ready', Layer>; leftOut: string[]; error?: string } {
   try {
-    const { result, warnings } = leftOut(project, env);
+    const { result, warnings } = leftOut(project, env, lock);
     const { features, monitor, mode, dispatchWorkflows, watch } = result;
     const user = warnings.some((w) => w.layer === 'user');
     // Which guarded actions a session in project may take without the owner (GUARDED). The guard cannot tell which repository a call

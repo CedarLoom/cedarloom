@@ -49,6 +49,17 @@ void test('guard rules: a locked rule holds whatever the guard is told of the ot
   holding(() => true);
 });
 
+void test('guard rules: with locked settings they alone say which rules are off, for every load', () => {
+  const lock = join(root, 'guard.json'), off = set('github-admin', false), env = { HOME: root, XDG_CONFIG_HOME: join(root, 'locked') };
+  mkdirSync(join(root, 'locked', 'cedarloom'), { recursive: true });
+  writeFileSync(join(root, 'locked', 'cedarloom', 'cedarloom.json'), JSON.stringify(off));
+  const locked = (settings: object) => { writeFileSync(lock, JSON.stringify(settings)); return resolveConfig({ project: null, env, lock }).guard.rules; };
+  assert.deepEqual(locked({}), {});
+  assert.deepEqual(locked(set('github-merge', false)), { 'github-merge': { enabled: false, layer: 'lock' } });
+  assert.deepEqual(locked({ ...set('github-merge', false), mode: 'here' }), {});
+  assert.deepEqual(hookSettings(root, env, lock).rules, {});
+});
+
 void test('guard rules: a hook has every rule on while a config file is refused', () => {
   const off = set('github-admin', false);
   assert.deepEqual(machine(off).hook().rules, { 'github-admin': { enabled: false, layer: 'user' } });
