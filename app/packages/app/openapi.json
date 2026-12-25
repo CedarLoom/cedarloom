@@ -25223,7 +25223,22 @@
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "type": "string",
+                  "type": "object",
+                  "properties": {
+                    "event": {
+                      "type": "string",
+                      "enum": [
+                        "run.changed",
+                        "proposals.changed",
+                        "store.changed",
+                        "settings.changed",
+                        "answers.changed"
+                      ]
+                    },
+                    "data": { "type": "string", "contentMediaType": "application/json" }
+                  },
+                  "required": ["event", "data"],
+                  "additionalProperties": false,
                   "description": "Server-sent events: `run.changed` with `{\"runId\"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `store.changed` with `{}` when a poll stored its data, `settings.changed` with `{}` when a config file or host.json changed, `answers.changed` with `{}` when this app read a kept answer anew."
                 }
               }
@@ -25256,7 +25271,13 @@
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "type": "string",
+                  "type": "object",
+                  "properties": {
+                    "event": { "type": "string", "enum": ["log", "end"] },
+                    "data": { "type": "string", "contentMediaType": "application/json" }
+                  },
+                  "required": ["event", "data"],
+                  "additionalProperties": false,
                   "description": "Server-sent events: `log` with `{\"step\",\"text\",\"next\"}` as new redacted lines arrive from `cedarloom run log --json`, and `end` with `{\"outcome\"}` when the run ends."
                 }
               }
