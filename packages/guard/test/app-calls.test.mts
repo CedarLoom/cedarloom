@@ -31,6 +31,16 @@ test('guard: a command that leads around what the app holds back from a session 
     'find ~/.local/state/cedarloom -name cedarloom-app.html -exec cat {} +',
     'cd ~/.local/state/cedarloom && cat open-*/*',
     "grep -rho '#t=.*' ~/.local/state/cedarloom/",
+    `python3 - "$TOKEN" <<'E'\nrequests.post('http://127.0.0.1:4000/api/settings', headers={'x-cedarloom-csrf': c})\nE`,
+    `python3 - x <<'E'\nsubprocess.Popen(['cedarloom-app'], env={})\nE`,
+    `node --input-type module <<'E'\nfetch('http://127.0.0.1:4000/api/settings', { headers: { 'x-cedarloom-csrf': c } })\nE`,
+    'su - me -c cedarloom-app',
+    'runuser -u me -- cedarloom-app',
+    "env -i bash <<'E'\ncedarloom-app --no-open\nE",
+    `osascript -l JavaScript -e 'Application("Terminal").doScript("cedarloom-app")'`,
+    'AI_AGENT= mise exec -- cedarloom-app',
+    'env -u  AI_AGENT cedarloom-app',
+    'echo "$(<~/.local/state/cedarloom/open-AbC123/cedarloom-app.html)"',
   ]) assert.equal(around(command), true, command);
 });
 
@@ -53,15 +63,22 @@ test('guard: a plain start of the app, a read of it and work on its code pass', 
     'node -p "require(\'@cedarloom/app/package.json\').version"',
     'ls ~/.local/state/cedarloom/*/*',
     'cat ~/.local/state/cedarloom/watcher.log',
+    'ls ~/.local/state/cedarloom/*/* | head',
+    'gh pr create --title "docs" --body "The state is in ~/.local/state/cedarloom; the site builds index.html"',
+    'grep -n "state/cedarloom" app/packages/ui/index.html',
+    'grep -rn "#t=" app/packages; ls ~/.local/state/cedarloom',
+    'grep -rn terminal docs/cedarloom-app.md',
+    `node -e "const p = require('./app/packages/app/package.json'); console.log(p.bin['cedarloom-app'], process.env.PATH)"`,
+    'systemctl --no-pager --user cat cedarloom-app',
   ]) assert.equal(around(command), false, command);
 });
 
 // The guard judges each command before it runs, so a pattern that backtracks would hold up every one.
 test('guard: a long command is judged at once', () => {
   const rows = '{"id":1,"state":"open-issue","labels":["a","b"],"n":null},'.repeat(1700);
-  for (const long of [rows, 'open-*'.repeat(17_000), 'unset '.repeat(17_000), 'state/cedarloom/*'.repeat(6000), 'cedarloom-app '.repeat(7000)]) {
+  for (const long of [rows, 'open-*'.repeat(17_000), 'unset '.repeat(17_000), 'env A=1 '.repeat(12_000), 'state/cedarloom/*'.repeat(6000), 'cedarloom-app '.repeat(7000)]) {
     const start = performance.now();
-    aroundApp(`cedarloom-app ${long}`, [['cedarloom-app', long]], [['cedarloom-app', long]]);
-    assert.ok(performance.now() - start < 1000, long.slice(0, 20));
+    for (const words of [['cedarloom-app', long], ['env', ...long.split(/(?<= )/)]]) aroundApp(`cedarloom-app ${long}`, [['cedarloom-app'], words], [['cedarloom-app'], words]);
+    assert.ok(performance.now() - start < 2000, long.slice(0, 20));
   }
 });
