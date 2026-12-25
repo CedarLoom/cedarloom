@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { credentialed, refuseOtherOrigin, sandboxOrigin } from './origin.mts';
 import { mainCheckout } from './pinned-env.mts';
 import { readSmall } from './salvage.mts';
-import { git, inside, mergeInto, otherHolder, realOr, refusal } from './worker.mts';
+import { forgetWorktree, git, inside, mergeInto, otherHolder, realOr, refusal } from './worker.mts';
 import { clearRun } from './worker-files.mts';
 
 // A sandboxed job's worktree is a clone of its own (prepareJob); every other job's is a linked worktree of the clone.
@@ -18,7 +18,7 @@ export function dropWorktree(repo: string, worktree: string, clone: boolean, the
   if (there && clone) rmSync(worktree, { recursive: true, force: true });
   else if (there) git(repo, 'worktree', 'remove', '--force', worktree);
   // A clone that is gone too holds no record.
-  else if (existsSync(repo)) git(repo, 'worktree', 'prune');
+  else if (existsSync(repo)) forgetWorktree(repo, worktree);
 }
 
 // Where worktree is, by its real path, of the places a start makes one: state, the job folder id of root or root's slots, or clone,
@@ -154,7 +154,7 @@ export function prepareJob({ repo, from, merge, beside, root, excluded, clone }:
     // folder git never took: it goes as a folder, and git forgets a linked worktree it added.
     try {
       rmSync(worktree, { recursive: true, force: true });
-      if (!clone) git(repo, 'worktree', 'prune');
+      if (!clone) forgetWorktree(repo, worktree);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

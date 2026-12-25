@@ -93,6 +93,20 @@ test('usage limit: without a reset in the output the pause lasts until the readi
 });
 
 const no = () => false;
+test('usage limit: a hold of the signed-in account is dropped once the reading is of another login, and kept while a window is used up, resets with the hold or is not read', () => {
+  const day = 86_400_000, until = at + 5 * day;
+  const signedIn = (over: Partial<Account> = {}): Usage => ({ state: 'on', agents: [{ agent: 'claude', reader: 'claude get_usage', state: 'read', accounts: [{ agent: 'claude', id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0, five: { pct: 3, resetsAt: two }, seven: { pct: 3, resetsAt: at + 6 * day }, models: { opus: { five: null, seven: { pct: 0, resetsAt: null } } }, ...over }] }] });
+  const held = (usage: Usage, reset = until) => { const { paused, settled } = heldBy(usage, { 'claude@signed-in': reset }, at, no); return [paused, settled]; };
+  assert.deepEqual(held(signedIn()), [{}, ['claude@signed-in']]);
+  const kept = [{ claude: until }, []];
+  assert.deepEqual(held(signedIn({ seven: { pct: 100, resetsAt: at + 6 * day } })), kept);
+  assert.deepEqual(held(signedIn({ seven: { pct: 99, resetsAt: until - 240_000 } })), kept);
+  assert.deepEqual(held(signedIn({ models: { opus: { five: null, seven: { pct: 100, resetsAt: null } } } })), kept);
+  assert.deepEqual(held(signedIn({ models: { opus: { five: null, seven: null } } })), kept);
+  assert.deepEqual(held(signedIn({ age: 3600 })), kept);
+  // A hold without a known reset lasts an hour.
+  assert.deepEqual(held(signedIn(), at + 3_600_000), [{ claude: at + 3_600_000 }, []]);
+});
 test('usage limit: a limit held on two accounts leaves the signed-in one with room to start, and holds claude while the signed-in one is held', () => {
   const until = Date.parse('2026-12-21T06:59:59.732Z');
   const pooled = (id: string, active: boolean, p5: number, p7: number): Account => ({ agent: 'claude', id, active, disabled: false, status: 'ok', age: 0, five: { pct: p5, resetsAt: two }, seven: { pct: p7, resetsAt: until }, models: {} });

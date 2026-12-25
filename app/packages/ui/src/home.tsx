@@ -402,7 +402,22 @@ const Held = ({ starts }: { starts: Watched['held'] }): ReactNode => (
   </Section>
 );
 
-// The next starts in scope keep their positions in the whole start order.
+/** The next starts in scope, which keep their positions in the whole start order. */
+export const Next = ({ starts, keep }: { starts: Watched['next']; keep: (ref: string) => boolean }): ReactNode => (
+  <Section title={text('ui.overview.section', { section: 'next' })}>
+    <ShowAll items={starts.flatMap((start, index) => (keep(start.repo) ? [{ start, index }] : []))} count={FIRST}>
+      {(first) => (
+        <Listing
+          columns={START_COLUMNS}
+          numbers={['position']}
+          empty={text('ui.empty')}
+          rows={first.map(({ start, index }) => [String(index), ...startCells(start, index)])}
+        />
+      )}
+    </ShowAll>
+  </Section>
+);
+
 const Watcher = ({
   client,
   overview,
@@ -438,16 +453,7 @@ const Watcher = ({
       <Merged since={since} pulls={merged} />
       {trends !== null && <TasksPerDay trends={trends} />}
       <Held starts={held} />
-      <Section title={text('ui.overview.section', { section: 'next' })}>
-        <Listing
-          columns={START_COLUMNS}
-          numbers={['position']}
-          empty={text('ui.empty')}
-          rows={next.flatMap((start, index) =>
-            keep(start.repo) ? [[String(index), ...startCells(start, index)]] : [],
-          )}
-        />
-      </Section>
+      <Next starts={next} keep={keep} />
     </WithFindings>
   );
 };

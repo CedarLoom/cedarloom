@@ -1,7 +1,7 @@
 {
   "specs": {
     "accounts.spec.ts": ["accounts.tsx"],
-    "bench.spec.ts": ["bench.tsx", "settings.tsx"],
+    "bench.spec.ts": ["bench-show.tsx", "bench-try.tsx", "bench.tsx", "settings.tsx"],
     "board.spec.ts": ["bench.tsx", "board-tabs.tsx", "home.tsx", "settings.tsx"],
     "cost.spec.ts": [
       "cost-tabs.tsx",

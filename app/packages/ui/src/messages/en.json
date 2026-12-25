@@ -303,28 +303,124 @@
     "ui.attention.restore": ["Restore"],
     "ui.attention.restore-picked": ["Restore selected (", ["count"], ")"],
     "ui.attention.show-resolved": ["Show resolved (", ["count"], ")"],
-    "ui.bench.add": ["Add to bench"],
-    "ui.bench.axis": [
+    "ui.bench.absent": ["Not in the chart, as a value is missing: ", ["setups"]],
+    "ui.bench.action": [["kind", "select", { "stop": ["Stop"], "again": ["Run again"], "other": ["Score again"] }]],
+    "ui.bench.action.ask": [
       [
-        "axis",
+        "kind",
         "select",
         {
-          "passAtK": ["pass@k"],
-          "passHatK": ["pass^k"],
-          "tokensPerSolved": ["Tokens per solved task"],
-          "other": ["Wall time per run"]
+          "stop": ["Stop this run? Its ended tries stay, the ones that run now are lost."],
+          "again": [
+            "Run the same tasks and setups again as a new run, ",
+            ["tries", "plural", { "one": ["#", " try"], "other": ["#", " tries"] }],
+            "? This spends usage: ",
+            ["done", "plural", { "one": ["#", " try"], "other": ["#", " tries"] }],
+            " of this run took ",
+            ["tokens"],
+            " tokens, ",
+            ["cost"],
+            " and ",
+            ["time"],
+            "."
+          ],
+          "other": [
+            "Score this run again? Only kept tries without a score, or whose checks, review or judge changed since, are graded, and their new scores replace the old ones. This can spend usage."
+          ]
         }
       ]
     ],
-    "ui.bench.card": [
+    "ui.bench.action.done": [
       [
-        "card",
+        "kind",
+        "select",
+        { "stop": ["Stopping…"], "again": ["Started, see all runs."], "other": ["Started, scores show at the end."] }
+      ]
+    ],
+    "ui.bench.add": ["Add to bench"],
+    "ui.bench.advice": [
+      [
+        "kind",
         "select",
         {
-          "pass": ["Highest solve rate"],
-          "tokens": ["Fewest tokens per solved task"],
-          "other": ["Fewest tokens per run"]
+          "use": ["Use ", ["setup"]],
+          "keep": ["Keep what you have: ", ["setup"]],
+          "close": ["Too close to call"],
+          "alone": ["Nothing to compare yet"],
+          "other": ["No setup solved a task"]
         }
+      ]
+    ],
+    "ui.bench.advice.label": ["Recommendation"],
+    "ui.bench.advice.running": ["The bench still runs, so this can change."],
+    "ui.bench.advice.why": [
+      [
+        "part",
+        "select",
+        {
+          "use_quality": [
+            "It is clearly the best. ",
+            ["measure"],
+            ": ",
+            ["value"],
+            ", the next best setup, ",
+            ["other"],
+            ", has ",
+            ["against"],
+            "."
+          ],
+          "use_cost": [
+            "It is about as good as the best and clearly cheaper. ",
+            ["measure"],
+            ": ",
+            ["value"],
+            ", the next cheapest setup, ",
+            ["other"],
+            ", has ",
+            ["against"],
+            "."
+          ],
+          "keep_quality": [
+            "The setup you use today is clearly the best. ",
+            ["measure"],
+            ": ",
+            ["value"],
+            ", the next best setup, ",
+            ["other"],
+            ", has ",
+            ["against"],
+            "."
+          ],
+          "keep_cost": [
+            "The setup you use today is about as good as the best and clearly cheaper. ",
+            ["measure"],
+            ": ",
+            ["value"],
+            ", the next cheapest setup, ",
+            ["other"],
+            ", has ",
+            ["against"],
+            "."
+          ],
+          "close_today": [
+            "Keep what you have, ",
+            ["setup"],
+            ": no other setup is clearly better or cheaper. The table shows what a clear answer needs."
+          ],
+          "alone_none": ["Fewer than two setups have tries that count."],
+          "unsolved_none": ["Keep what you have: these tasks show no difference between the setups."],
+          "other": ["No setup is clearly better or cheaper. The table shows what a clear answer needs."]
+        }
+      ]
+    ],
+    "ui.bench.all-runs": ["All runs"],
+    "ui.bench.all-tries": ["Show all tries"],
+    "ui.bench.axis": ["Horizontal axis"],
+    "ui.bench.beside": [
+      [
+        "part",
+        "select",
+        { "same": ["Try ", ["number"], ", same setup"], "other": ["Try ", ["number"], ", ", ["setup"]] }
       ]
     ],
     "ui.bench.cell": [
@@ -332,26 +428,25 @@
         "part",
         "select",
         {
-          "solved": [["solved"], " of ", ["k"], " solved"],
-          "pass": ["pass@", ["k"], " ", ["passAtK"], " · pass^", ["k"], " ", ["passHatK"]],
-          "checks": [["passed"], " of ", ["count"], " checks passed"],
-          "errors": [["count", "plural", { "one": ["#", " error"], "other": ["#", " errors"] }]],
-          "missing": [["count", "plural", { "one": ["#", " run not recorded"], "other": ["#", " runs not recorded"] }]],
-          "incomplete": ["Incomplete"],
-          "legend": [
-            "Each cell: a dot per run, filled green solved, hollow unsolved, amber capped or out of time, red error, dashed not recorded. Open a cell for its runs."
-          ],
-          "close": ["Close the runs"],
-          "none": ["No run in this configuration"],
-          "open": ["Runs of ", ["task"], " in ", ["configuration"]],
-          "help": [
-            "pass@k is 1 when at least one of the k runs solved the task, pass^k is 1 when every run solved it. A run that ended in an error counts in neither."
-          ],
-          "other": [["time"], " · ", ["tokens"], " tokens a run"]
+          "open": [["a"], " of ", ["b"], " tries done"],
+          "uncounted": [["a"], " of ", ["b"], " solved, others not counted"],
+          "other": [["a"], " of ", ["b"], " solved"]
         }
       ]
     ],
-    "ui.bench.chart": [["y"], " against ", ["x"], " per configuration"],
+    "ui.bench.chart": [["y"], " against ", ["x"], " per setup, with likely ranges"],
+    "ui.bench.check": [
+      [
+        "part",
+        "select",
+        {
+          "name": ["Check ", ["number"]],
+          "passed": ["Passed"],
+          "timeout": ["Time limit reached"],
+          "other": ["Failed, exit code ", ["number"]]
+        }
+      ]
+    ],
     "ui.bench.checks": [
       [
         "count",
@@ -363,42 +458,154 @@
       ]
     ],
     "ui.bench.confirm": ["Add"],
-    "ui.bench.contaminated": [
-      ["runs", "plural", { "one": ["#", " contaminated run is"], "other": ["#", " contaminated runs are"] }],
-      " left out: the worker may have read the answer."
+    "ui.bench.cut": ["Only a part is shown, as the file is too long. The whole file is in ", ["folder"], "."],
+    "ui.bench.empty": ["No bench runs yet. This command runs a suite:"],
+    "ui.bench.extra": [
+      [
+        "part",
+        "select",
+        {
+          "no_plugins": ["without plugins"],
+          "no_rules": ["without rules"],
+          "no_review": ["without review"],
+          "no_recheck": ["without recheck"],
+          "flow": ["flow ", ["value"]],
+          "review": ["reviewed by ", ["value"]],
+          "cap": ["at most ", ["value"], " tokens"],
+          "version": ["CedarLoom ", ["value"]],
+          "other": [["value"]]
+        }
+      ]
     ],
-    "ui.bench.empty": [
-      "No bench runs yet. This command runs a suite and records each run in bench.jsonl in the CedarLoom state folder:"
+    "ui.bench.fact": [
+      [
+        "fact",
+        "select",
+        {
+          "start": ["Start"],
+          "end": ["End"],
+          "duration": ["Duration"],
+          "cost": ["Cost (estimate)"],
+          "tasks": ["Tasks"],
+          "tries": ["Tries"],
+          "score": ["Score"],
+          "checks": ["Checks passed"],
+          "time": ["Time"],
+          "tokens": ["Tokens"],
+          "other": ["Files changed"]
+        }
+      ]
     ],
     "ui.bench.file": ["Adds the task to ", ["file"], "."],
-    "ui.bench.filter": [
-      ["filter", "select", { "suite": ["Suite"], "x": ["Horizontal axis"], "other": ["Vertical axis"] }]
+    "ui.bench.grid-note": [
+      "Each cell: the mean score from 0 to 1 and the solved tries. Green from 0.75, yellow from 0.5, red below. Open a cell for its tries."
     ],
-    "ui.bench.interval": [["low"], " to ", ["high"]],
-    "ui.bench.legend": ["Configurations"],
+    "ui.bench.group": [
+      [
+        "group",
+        "select",
+        {
+          "quality": ["Quality"],
+          "reliability": ["Reliability"],
+          "stability": ["Stability"],
+          "time": ["Time"],
+          "cost": ["Cost"],
+          "independence": ["Independence"],
+          "other": ["Scope"]
+        }
+      ]
+    ],
+    "ui.bench.head": [["column", "select", { "measure": ["Measure"], "other": ["How clear"] }]],
+    "ui.bench.kept": [
+      [
+        "kept",
+        "select",
+        {
+          "deleted": ["The files of this try were deleted to save space. Its measures stay."],
+          "never": ["No files were kept for this try."],
+          "other": ["Nothing here: this try left none."]
+        }
+      ]
+    ],
+    "ui.bench.legend": ["Setups"],
+    "ui.bench.mark": [["mark", "select", { "today": ["Today"], "recommended": ["Recommended"], "other": ["Best"] }]],
+    "ui.bench.measure": [
+      [
+        "key",
+        "select",
+        {
+          "solved": ["Solved tries"],
+          "score": ["Score"],
+          "checksPassed": ["Checks passed"],
+          "olderBroken": ["Older tests broken"],
+          "blocking": ["Blocking findings"],
+          "important": ["Important findings"],
+          "minor": ["Minor findings"],
+          "solvedEveryTry": ["Tasks solved in every try"],
+          "crashed": ["Crashed tries"],
+          "timedOut": ["Tries out of time"],
+          "capped": ["Tries over the token cap"],
+          "scoreSpread": ["Spread of the score"],
+          "timeSpread": ["Spread of the time"],
+          "costSpread": ["Spread of the cost"],
+          "time": ["Time per try"],
+          "working": ["Working time"],
+          "waiting": ["Waiting time"],
+          "medianTime": ["Median time"],
+          "slowestTenth": ["Slowest tenth"],
+          "tokensPerSolved": ["Tokens per solved try"],
+          "usdPerSolved": ["Cost per solved try"],
+          "questions": ["Questions asked"],
+          "fixRounds": ["Fix rounds"],
+          "repeats": ["Repeated tool calls"],
+          "refused": ["Refused commands"],
+          "files": ["Files changed"],
+          "lines": ["Lines changed"],
+          "added": ["Lines added"],
+          "removed": ["Lines removed"],
+          "other": [["key"]]
+        }
+      ]
+    ],
+    "ui.bench.more": [
+      [
+        "part",
+        "select",
+        {
+          "none": ["No single best one"],
+          "unknown": ["More tries alone would not decide it"],
+          "priced": [
+            "At least ",
+            ["tries", "plural", { "one": ["#", " more try"], "other": ["#", " more tries"] }],
+            ", ",
+            ["cost"],
+            ", ",
+            ["time"]
+          ],
+          "other": [
+            "At least ",
+            ["tries", "plural", { "one": ["#", " more try"], "other": ["#", " more tries"] }],
+            ", ",
+            ["time"],
+            ", cost unknown"
+          ]
+        }
+      ]
+    ],
     "ui.bench.name-rule": [
       "A suite name starts with a letter or digit and holds only letters, digits, - and _, at most 64."
     ],
     "ui.bench.new-name": ["Name of the new suite"],
     "ui.bench.new-suite": ["New suite"],
-    "ui.bench.progress": [
-      "The latest run of this suite, started ",
-      ["started"],
-      ", recorded ",
-      ["recorded"],
-      " of ",
-      ["planned"],
-      " planned runs. ",
-      [
-        "status",
-        "select",
-        {
-          "running": ["It is still running."],
-          "stopped": ["It stopped: ", ["error"]],
-          "other": ["Whether it still runs is unknown: no state names it."]
-        }
-      ]
+    "ui.bench.no-findings": [
+      ["read", "select", { "yes": ["The review found nothing."], "other": ["No review read this try."] }]
     ],
+    "ui.bench.no-try": ["No try has ended yet."],
+    "ui.bench.not-scored": ["not scored"],
+    "ui.bench.of": [["part"], " of ", ["whole"]],
+    "ui.bench.open-cell": [["task"], " with ", ["setup"], ": ", ["score"], ", ", ["solved"]],
+    "ui.bench.path": ["Where you are"],
+    "ui.bench.picked": ["Only the tries of ", ["task"], " with ", ["setup"], "."],
     "ui.bench.promote.about": [
       "Per risk class of the suite's held-out runs: each configuration's solve rate with its 95% interval, and tokens and minutes per solved task. The pick is the cheapest configuration as good as the best: on 6 shared tasks or more, the 95% interval of their difference and its mean less 3 over the tasks each reach at most ",
       ["margin"],
@@ -489,6 +696,7 @@
     "ui.bench.promote.verdict": [
       ["verdict", "select", { "best": ["Best"], "worse": ["Worse"], "undecided": ["Undecided"], "other": ["As good"] }]
     ],
+    "ui.bench.range": [["low"], " to ", ["high"]],
     "ui.bench.reason": ["Why it is a candidate: ", ["reason"], "."],
     "ui.bench.result": [
       [
@@ -496,14 +704,17 @@
         "select",
         {
           "solved": ["Solved"],
-          "unsolved": ["Unsolved"],
+          "unsolved": ["Not solved"],
           "capped": ["Token cap reached"],
           "timed_out": ["Time limit reached"],
-          "error": ["Error"],
-          "other": ["Not recorded"]
+          "crashed": ["Crashed"],
+          "limit": ["Usage limit or signed out"],
+          "other": ["Bench failed"]
         }
       ]
     ],
+    "ui.bench.run-in": ["Repository: ", ["repo"], ". Run ", ["run"], "."],
+    "ui.bench.run-name": [["bench"], ", ", ["started"]],
     "ui.bench.run.about": ["Runs cedarloom bench run in the clone of the repository."],
     "ui.bench.run.all-tasks": ["Every task of the dev split"],
     "ui.bench.run.configs": ["Configurations to run"],
@@ -584,7 +795,7 @@
       ["source", "select", { "suite": ["The suite's"], "grade": ["One grade per agent"], "other": ["Picked here"] }]
     ],
     "ui.bench.run.start": ["Start run"],
-    "ui.bench.run.started": ["The bench run started. Its runs show below as each ends."],
+    "ui.bench.run.started": ["The bench run started. It shows in the list above."],
     "ui.bench.run.stopped": [
       "The latest run of the suite ",
       ["suite"],
@@ -611,21 +822,23 @@
         "section",
         "select",
         {
-          "compare": ["Cheapest configuration as good as the best"],
+          "runs": ["Runs"],
+          "setups": ["How the setups compare"],
+          "chart": ["Score against cost, tokens or time"],
+          "spend": ["Cost per model"],
           "run": ["Start a bench run"],
-          "picks": ["Picks"],
-          "chart": ["Cost against quality"],
-          "matrix": ["Tasks by configuration"],
-          "other": ["Totals per configuration"]
+          "other": ["Cheapest configuration as good as the best"]
         }
       ]
     ],
+    "ui.bench.severity": [
+      ["severity", "select", { "blocking": ["Blocking"], "important": ["Important"], "other": ["Minor"] }]
+    ],
+    "ui.bench.state": [["state", "select", { "running": ["Running"], "done": ["Done"], "other": ["Stopped"] }]],
     "ui.bench.suite": ["Suite"],
-    "ui.bench.summary": [
-      ["tokens"],
-      " tokens over ",
-      ["runs", "plural", { "one": ["#", " run"], "other": ["#", " runs"] }],
-      " done in this suite."
+    "ui.bench.tab": [["tab", "select", { "tasks": ["Tasks"], "tries": ["Tries"], "other": ["Setups"] }]],
+    "ui.bench.table-note": [
+      "Below each value: its likely range, from two tasks on. A setup that solved nothing is never marked best."
     ],
     "ui.bench.tags": [
       "Kind: ",
@@ -634,38 +847,53 @@
       ["size", "select", { "none": ["none"], "other": [["size"]] }],
       "."
     ],
+    "ui.bench.try": ["Try ", ["number"]],
+    "ui.bench.try-tab": [
+      [
+        "tab",
+        "select",
+        {
+          "checks": ["Checks"],
+          "findings": ["Findings"],
+          "changes": ["Changes"],
+          "measures": ["Measures"],
+          "output": ["Output of the checks"],
+          "other": ["Log"]
+        }
+      ]
+    ],
+    "ui.bench.uncounted": ["Not counted"],
     "ui.bench.unranked": ["The watcher's task log holds no merge of this task, so it has no tries or score."],
-    "ui.bench.unseparated": [
+    "ui.bench.verdict": [
+      ["verdict", "select", { "clear": ["Clear"], "close": ["Too close"], "other": ["Nothing to compare"] }]
+    ],
+    "ui.bench.why": [
       [
-        "part",
+        "by",
         "select",
         {
-          "title": ["Not separable"],
-          "few": [["first"], " and ", ["second"], " share fewer than two tasks, too few to separate them."],
-          "other": [
-            ["first"],
-            " differs from ",
-            ["second"],
-            " by ",
-            ["difference"],
-            " on the tasks both ran, and the 95% interval of that difference, ",
-            ["interval"],
-            ", does not lie above 0."
-          ]
+          "error": ["It ended with an error: ", ["reason"]],
+          "none": ["Not scored yet."],
+          "checks": ["Score 0, as it did not solve the task."],
+          "owner": ["You gave this score. ", ["reason"]],
+          "other": ["The judge says: ", ["reason"]]
         }
       ]
     ],
-    "ui.bench.value": [
+    "ui.bench.why-uncounted": [
       [
-        "card",
+        "uncounted",
         "select",
         {
-          "pass": ["solve rate ", ["rate"], ", 95% interval ", ["interval"]],
-          "tokens": [["tokens"], " per solved task"],
-          "other": [["tokens"], " per run"]
+          "limit": ["Not counted: its agent reached the usage limit or was signed out."],
+          "contaminated": ["Not counted: the worker may have read the answer."],
+          "other": ["Not counted: the bench itself failed."]
         }
-      ]
+      ],
+      " ",
+      ["error"]
     ],
+    "ui.bench.with": ["Compare with another run"],
     "ui.board.blocked-by": ["Blocked by ", ["blocker"]],
     "ui.board.done-more": [
       ["count", "plural", { "one": ["Show ", "#", " more in Tasks"], "other": ["Show ", "#", " more in Tasks"] }]
@@ -927,20 +1155,12 @@
           "build": ["Build"],
           "follow_up": ["Follow-up"],
           "conflict": ["Conflict"],
-          "variant": ["Variant"],
           "version": ["CedarLoom version"],
-          "pass_at_k": ["pass@k"],
-          "pass_hat_k": ["pass^k"],
-          "per_solved": ["Tokens per solved task"],
-          "per_run": ["Tokens per run"],
-          "wall": ["Wall time per run"],
           "runs": ["Runs"],
           "scope": ["Scope"],
           "workers": ["Workers"],
           "open_pulls": ["Open pull requests"],
           "held": ["Held starts"],
-          "solve_rate": ["Solve rate"],
-          "interval": ["95% interval"],
           "scorer": ["Scorer"],
           "graded": ["Graded"],
           "passed": ["Passed"],
@@ -1007,10 +1227,15 @@
           "clone": ["Clone"],
           "created_by": ["Created by"],
           "active": ["Active time"],
-          "configuration": ["Configuration"],
           "judge": ["Judge"],
           "shared_tasks": ["Tasks you both scored"],
           "agreement": ["Agrees with you"],
+          "bench": ["Bench"],
+          "setup": ["Setup"],
+          "setups": ["Setups"],
+          "solved": ["Solved"],
+          "try": ["Try"],
+          "tries": ["Tries"],
           "other": [["column"]]
         }
       ]
@@ -3590,6 +3815,7 @@
         }
       ]
     ],
+    "ui.settings.triggers-link": ["Edit triggers on the Triggers page"],
     "ui.settings.unavailable": ["The local and project configs belong to a watched repository: pick one with a clone."],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.sidebar.link": [

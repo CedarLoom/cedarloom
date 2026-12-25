@@ -12,7 +12,8 @@ import { Failed } from './load.tsx';
 import { text } from './message.ts';
 import { isPluginsTab, type PluginsTab } from './plugins-tab.ts';
 import {
-  benchSearch,
+  benchRunSearch,
+  benchTrySearch,
   type ChoicesSearch,
   choicesSearch,
   costSearch,
@@ -248,10 +249,32 @@ const routeTree = root.addChildren([
       return route;
     }),
   ),
-  createRoute({ getParentRoute: () => root, path: '/bench', validateSearch: benchSearch }).lazy(() =>
+  createRoute({ getParentRoute: () => root, path: '/bench' }).lazy(() =>
     import('./bench.tsx').then(({ Bench }) =>
       createLazyRoute('/bench')({ component: () => <Bench client={useClient()} watched={useWatched()} /> }),
     ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/bench/$run', validateSearch: benchRunSearch }).lazy(() =>
+    import('./bench-show.tsx').then(({ BenchRunPage }) => {
+      const route = createLazyRoute('/bench/$run')({
+        component: () => {
+          const { run } = route.useParams();
+          return <BenchRunPage key={run} client={useClient()} run={run} />;
+        },
+      });
+      return route;
+    }),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/bench/$run/$try', validateSearch: benchTrySearch }).lazy(() =>
+    import('./bench-try.tsx').then(({ BenchTryPage }) => {
+      const route = createLazyRoute('/bench/$run/$try')({
+        component: () => {
+          const { run, try: number } = route.useParams();
+          return <BenchTryPage key={`${run}/${number}`} client={useClient()} run={run} number={number} />;
+        },
+      });
+      return route;
+    }),
   ),
 ]);
 
