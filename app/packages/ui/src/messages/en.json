@@ -4018,6 +4018,22 @@
         }
       ]
     ],
+    "ui.settings.token": [
+      [
+        "part",
+        "select",
+        {
+          "none": ["Pick a source"],
+          "file": ["File"],
+          "command": ["Command"],
+          "app": ["App"],
+          "path": ["Path of the file"],
+          "client": ["Client ID of the app"],
+          "key": ["Private key of the app"],
+          "other": ["Program and arguments, one on each line"]
+        }
+      ]
+    ],
     "ui.settings.triggers-link": ["Edit triggers on the Triggers page"],
     "ui.settings.unavailable": ["The local and project configs belong to a watched repository: pick one with a clone."],
     "ui.settings.undo": [["key", "select", { "none": ["Undo"], "other": ["Undo: ", ["key"]] }]],

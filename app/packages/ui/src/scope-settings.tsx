@@ -172,7 +172,8 @@ const Changes = ({
     field,
     startOf(field, row),
     (value) => save(row, write(value)),
-    ITEMS.has(kindOf(field)) ? undefined : close,
+    // A switch turned on often gets another value.
+    ITEMS.has(kindOf(field)) || kindOf(field) === 'offOr' ? undefined : close,
   );
   const { asked, start, confirm, cancel, reset } = change;
   const toggle = (): void => {

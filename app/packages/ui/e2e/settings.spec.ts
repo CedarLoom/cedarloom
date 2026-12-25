@@ -517,6 +517,51 @@ test('settings: a row of a table picks its kind first, which decides its fields'
   ]);
 });
 
+test('settings: a switch turned off writes false, and turned on its first value or, without one, the value entered', async ({
+  page,
+}) => {
+  const sent = await editedSettings(page);
+  const waits = page.getByRole('group', { name: 'caps.waits', exact: true });
+  const waitsOn = waits.getByRole('switch');
+  await expect(waitsOn).toBeChecked();
+  await waitsOn.press('Space');
+  await expect(waits).toContainText('Off here.');
+  await expect(waits.getByRole('spinbutton')).toHaveCount(0);
+  await waitsOn.press('Space');
+  await expect(waits.getByRole('spinbutton')).toHaveValue('24');
+  await expect(waits).toContainText('24 here.');
+  const hours = page.getByRole('group', { name: 'mergeHours', exact: true }).last();
+  await hours.getByRole('switch').press('Space');
+  await expect(hours.getByRole('switch')).toBeChecked();
+  await accessible(page);
+  await hours.getByRole('textbox').fill('22:00-06:00');
+  await hours.getByRole('textbox').press('Enter');
+  await hours.getByRole('button', { name: 'Make the change' }).click();
+  await expect(hours.getByRole('status')).toBeVisible();
+  expect(sent).toEqual([
+    { path: ['caps', 'waits'], scope: 'user', value: false },
+    { path: ['caps', 'waits'], scope: 'user', value: 24 },
+    { path: ['mergeHours'], scope: 'user', value: '22:00-06:00' },
+  ]);
+});
+
+test('settings: the source of a token is saved by its Save button once its fields fit', async ({ page }) => {
+  const sent = await settingsWith(page, [[200, settingsRead]]);
+  const github = page.getByRole('group', { name: 'workers.tokens.github' });
+  await github.getByLabel('workers.tokens.github').selectOption('App');
+  await github.getByLabel('Client ID of the app').fill('Iv1.example');
+  await github.getByLabel('Private key of the app').selectOption('File');
+  await github.getByLabel('Path of the file').fill('ghp_example');
+  await expect(github.getByRole('button', { name: 'Save' })).toHaveCount(0);
+  await github.getByLabel('Path of the file').fill('/keys/app.pem');
+  await accessible(page);
+  await github.getByRole('button', { name: 'Save' }).click();
+  await github.getByRole('button', { name: 'Make the change' }).click();
+  await expect(github.getByRole('status')).toBeVisible();
+  const value = { app: { client: 'Iv1.example', key: { file: '/keys/app.pem' } } };
+  expect(sent).toEqual([{ path: ['workers', 'tokens', 'github'], scope: 'user', value }]);
+});
+
 test('settings: a secret list is saved whole by its Save button', async ({ page }) => {
   const sent = await settingsWith(page, [[200, settingsRead]]);
   const command = page.getByRole('group', { name: 'notify.command' });
