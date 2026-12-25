@@ -2258,17 +2258,13 @@ describe('settings apply', () => {
     ],
   ])('sets %j with config set and its value as JSON, then answers the settings read again', async (payload, line) => {
     const { send, ran } = await served({ ...settingsAnswers(), ...IN_APP, [line]: 'written\n' }, configs);
+    // The page read the settings before, so the write uses the schema of that read.
+    await send('GET', '/api/settings?clone=acme/app');
+    ran.length = 0;
     const [status, body] = await send('POST', '/api/settings?clone=acme/app', payload);
     expect([status, body.hidden.user]).toEqual([200, ['notify.ntfy']]);
     expect(JSON.stringify(body)).not.toContain(NTFY);
-    expect(commands(ran)).toEqual([
-      'watch list',
-      'config schema',
-      'config show',
-      'config set',
-      'config schema',
-      'config show',
-    ]);
+    expect(commands(ran)).toEqual(['watch list', 'config show', 'config set', 'config show']);
   });
 });
 
@@ -2315,14 +2311,7 @@ describe('config set null and scope', () => {
     const { send, ran } = await served({ ...settingsAnswers(), ...IN_APP, [line]: 'written\n' }, configs);
     const [status] = await send('POST', '/api/settings?clone=acme/app', payload);
     expect(status).toBe(200);
-    expect(commands(ran)).toEqual([
-      'watch list',
-      'config schema',
-      'config show',
-      'config set',
-      'config schema',
-      'config show',
-    ]);
+    expect(commands(ran)).toEqual(['watch list', 'config schema', 'config show', 'config set', 'config show']);
   });
 });
 

@@ -78,7 +78,7 @@ const defaults = (): Sources => {
     // shortcut: a CedarLoom process outside the watcher, its workers and the app counts, as resources.mts attributes it.
     orphans: () => {
       const w = json<{ pid?: number; started?: string; supervisor?: { pid: number; started: string } }>(join(folder, 'watcher.json'));
-      const up = (p?: { pid?: number; started?: string } | null) => (p?.pid !== undefined && startTime(p.pid) === p.started ? p.pid : null);
+      const up = (p?: { pid?: number; started?: string } | null) => (p?.pid !== undefined && startTime(p.pid, { excludeExited: true }) === p.started ? p.pid : null);
       const jobs = liveJobs(folder).map((j) => ({ job: j.job, repo: j.repo ?? '', number: j.pr ?? j.issue ?? null, agent: j.agent ?? null, model: j.model ?? null, started: j.started ?? '', worktree: j.worktree ?? null }));
       // A container's processes are in this process table on Linux alone: elsewhere they run in a VM, and their listing, which takes seconds on a loaded machine, tells nothing here.
       const rs = readResources({ jobs, supervisor: up(w?.supervisor), run: up(w), plugin: PLUGIN, folder }, undefined, undefined, undefined, process.platform === 'linux' ? undefined : () => null);
@@ -114,7 +114,7 @@ export function health(src: Sources = defaults()): Health {
 
   guard('watcher', ['watcher-alive', 'watcher-poll-age', 'watcher-poll-duration'], () => {
     const w = json<{ pid?: number; started?: string; polled?: string }>(join(folder, 'watcher.json'));
-    const alive = w?.pid !== undefined && startTime(w.pid) === w.started;
+    const alive = w?.pid !== undefined && startTime(w.pid, { excludeExited: true }) === w.started;
     const age = w?.polled === undefined ? null : (now - Date.parse(w.polled)) / 60_000;
     const poll = json<{ ms?: number }>(join(folder, 'poll.json'));
     return [

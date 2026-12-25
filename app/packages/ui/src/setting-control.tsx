@@ -61,7 +61,7 @@ const BooleanControl = ({
     label={<Code fz="inherit">{field.path.join('.')}</Code>}
     description={field.node.description}
     disabled={disabled}
-    checked={value ?? field.node.default === true}
+    checked={value ?? (field.resolved ?? field.node.default) === true}
     onChange={(event) => edit(event.currentTarget.checked)}
   />
 );

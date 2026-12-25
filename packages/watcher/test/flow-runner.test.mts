@@ -11,6 +11,7 @@ import { gitProgram } from '@cedarloom/shared/git';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import type { Config, Job, Poll } from '../src/common.mts';
+import { endFlowRun } from '../src/runs/end.mts';
 import type { FlowStart } from '../src/runs/facts.mts';
 import type { TriggerIo } from '../src/trigger-runner.mts';
 import { pollOf } from './poll-memory.mts';
@@ -1162,6 +1163,25 @@ test('batch ready check: a batch of two ready issues passes, and one whose secon
   assert.equal(bad.reason, 'o/r#2: size: no Size line, not S, M or L; done[0]: no Check: with the command in a code span');
 });
 
+test('batch stale work: a ticket done elsewhere leaves its batch, and the others get their ready label back, at the stale check and before the pull request', async () => {
+  template('stale-first', 'stale', [{ id: 'stale', kind: 'script', script: 'stale-check', writeAccess: 'read-only', transitions: { ok: 'look', rejected: 'stopped', fail: 'failed' } }, skillStep('look', 'read-only', 'done'), end('done', 'done'), end('stopped', 'stopped'), end('failed', 'failed')]);
+  const body = '**Goal:** Build it.\n', ticket = [' n=2', { data: { repository: { issue: { state: 'CLOSED', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } }];
+  for (const id of ['stale-first', 'checks']) {
+    const run = loose(id, { taskKeys: ['o/r#1', 'o/r#2'], batch: { issues: [{ number: 2, title: 'Second', body }], hardFiles: 100 } });
+    run.forge({ answers: [ticket] });
+    const { outcome, pr } = await advanceFlowRun(run.runId, { ended: flowEnded });
+    assert.deepEqual([outcome, pr], ['stopped', null], id);
+    const sent = readFileSync(join(root, 'gh.log'), 'utf8'), ready = (n: number) => sent.includes(`api -X POST repos/o/r/issues/${n}/labels -f labels[]=cl:ready-for-agent`);
+    assert.deepEqual([ready(1), ready(2)], [true, false], sent);
+  }
+  // A branch on origin, as after a push whose pull request was not opened, holds the work of both: a next run would go on from it.
+  const pushed = loose('checks', { taskKeys: ['o/r#1', 'o/r#2'], batch: { issues: [{ number: 2, title: 'Second', body }], hardFiles: 100 } });
+  inTree(pushed.tree, 'push', '-q', join(root, `origin-${n}`), `HEAD:refs/heads/${stateOf(pushed.runId).branch}`);
+  pushed.forge({ answers: [ticket] });
+  assert.equal((await advanceFlowRun(pushed.runId, { ended: flowEnded })).outcome, 'stopped');
+  assert.doesNotMatch(readFileSync(join(root, 'gh.log'), 'utf8'), /labels\[\]=cl:ready-for-agent/);
+});
+
 // An Implement run of a routine issue whose build, on model, ended with a changed CODEOWNERS file, which is critical.
 const builtPlain = async (t: TestContext, model: string) => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
@@ -1358,6 +1378,10 @@ test('flow runner checks gate follow-up: the head the watcher\'s follow-up on th
     gh({ origin, branch, checks: [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }] });
     state = await advanceFlowRun(runId);
     assert.deepEqual([state.outcome, state.steps.at(-1)!.transition], ['done', 'approved']);
+    // A regenerate job's push is the run's too.
+    const regenerated = await pushedOn();
+    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), { ...followUp, followUp: undefined, regenerate: { base: head, files: ['a.lock'], count: '' }, head: regenerated.head, handled: true, left: [regenerated.next] }]));
+    assert.deepEqual([(await advanceFlowRun(regenerated.runId)).status, pushes(regenerated.runId)], ['open', [regenerated.head, regenerated.next]]);
     // A push onto the run's pull request after the watcher's follow-up there left its head as it was is no longer the run's.
     const other = await pushedOn();
     writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), { ...followUp, head: other.head, handled: true, left: [other.head] }]));
@@ -1943,7 +1967,7 @@ test('flow runner unreadable journal: the run still counts for its pull request,
   rmSync(journalPath(run.runId));
 });
 
-test('flow runner end without a sandbox: a good end fires its trigger once the forge passes the gates before it, never where the journal alone gives it, and holds back no other end', async () => {
+test('flow runner end without a sandbox: a good end fires its trigger once the forge passes the gates before it, any other once the watcher ended the run, never where the journal alone gives it, and it holds back no other end', async () => {
   const base = configWith(), cfg = { ...base, flow: { ...base.flow, triggers: { next: { enabled: true, trigger: 'run.ended', flow: 'skill-look' } } } } as unknown as Config;
   const p = { ...pollOf(cfg), jobs: [{ job: 'loose', repo: 'o/r', sandbox: 'none', handled: true, started: new Date(0).toISOString() } as Job] }, after: (string | undefined)[] = [];
   let refused = '';
@@ -1953,12 +1977,13 @@ test('flow runner end without a sandbox: a good end fires its trigger once the f
     return [...after];
   };
   fired();
-  const [run, forged, failed] = [loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] })];
+  const [run, forged, failed, forgedFail] = [loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] })];
   run.forge({ checks: [GREEN] });
   assert.equal((await run.advance()).outcome, 'done');
   forge(forged.runId, 'checks');
   appendEvent(forged.runId, { event: 'run.ended', outcome: 'done' });
-  appendEvent(failed.runId, { event: 'run.ended', outcome: 'failed' });
+  appendEvent(forgedFail.runId, { event: 'run.ended', outcome: 'failed' });
+  endFlowRun(failed.runId, 'failed', 'a step failed', {});
   run.forge({ checks: [RED] });
   assert.deepEqual(fired(), [failed.runId]);
   assert.deepEqual(fired(), []);
@@ -1970,7 +1995,7 @@ test('flow runner end without a sandbox: a good end fires its trigger once the f
   const [first, second] = [loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] })];
   first.forge({ checks: [GREEN] });
   assert.equal((await first.advance()).outcome, 'done');
-  appendEvent(second.runId, { event: 'run.ended', outcome: 'failed' });
+  endFlowRun(second.runId, 'failed', 'a step failed', {});
   first.forge({ checks: [RED] });
   refused = second.runId;
   assert.deepEqual(fired(), []);

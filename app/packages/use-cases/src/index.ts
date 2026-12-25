@@ -5,6 +5,7 @@ export {
   type ConfigRead,
   featureStates,
   featureSwitch,
+  type KeptSchema,
   settingSet,
   settingOverrides,
   settingsRead,

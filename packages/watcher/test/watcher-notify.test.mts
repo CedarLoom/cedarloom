@@ -43,6 +43,22 @@ test('watcher owner step notifies once: one notice per kind and number to the de
   assert.ok(existsSync(join(state, 'notices.json')));
 });
 
+test('watcher owner step of a poll that a stop cut off: its notice goes out once after the next start', async (t) => {
+  // The watcher before: it ends between the step and sendNotices.
+  const common = new URL('../src/common.mts', import.meta.url).href;
+  const before = spawnSync(process.execPath, ['--input-type=module', '-e', `const { ownerStep } = await import(${JSON.stringify(common)}); ownerStep('needs-human', 'acme/widget', 9, 'issue');`], { encoding: 'utf8' });
+  assert.equal(before.status, 0, before.stderr);
+  const user = join(root, 'after-stop.json');
+  writeFileSync(user, JSON.stringify({ notify: { ntfy: 'https://ntfy.sh/cl-topic' } }));
+  const posted: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url: string, init?: { body?: string }) => { posted.push(String(init?.body)); return new Response('OK'); });
+  t.mock.method(console, 'log', () => {});
+  const { sendNotices } = await import('../src/poll/loop.mts');
+  await sendNotices(user);
+  await sendNotices(user);
+  assert.deepEqual(posted, ['CedarLoom owner step, needs-human: acme/widget#9 https://github.com/acme/widget/issues/9']);
+});
+
 test('watcher heartbeat keeps the last ping: its time and whether it was sent in heartbeat.json, without the URL', async (t) => {
   const { heartbeat } = await import('../src/records/pulls.mts');
   const user = join(root, 'heartbeat.json');

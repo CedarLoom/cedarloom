@@ -137,6 +137,8 @@ function regenerateJob({ jobs, running, merging }: JobsPoll, job: PullJob & { re
     merging.add(job.repo.toLowerCase());
     return;
   }
+  // Before the count, which can throw: a flow run takes the pushed head as its own (runs/checks-gate.mts followUpOf).
+  noteHead(job, s);
   if (s.status === 'done') counted(job.repo, job.pr, job.regenerate.count, true);
   job.handled = true;
   writeJobs(jobs);
@@ -281,7 +283,7 @@ function goesOn(p: JobsPoll, job: Job, s: Status, now: number): boolean {
 function noteHead(job: Job, s: Status) {
   const what = whatOf(job);
   const clean = s.result !== null && !s.result.question && !s.result.reason && !s.result.rerun;
-  if (job.followUp && job.pr !== undefined && !job.review && job.left === undefined && s.status === 'done' && clean && !job.stopped && !job.outOfTime && !job.cancelled && job.worktree) {
+  if ((job.followUp || job.regenerate) && job.pr !== undefined && !job.review && job.left === undefined && s.status === 'done' && clean && !job.stopped && !job.outOfTime && !job.cancelled && job.worktree) {
     try {
       const head = hookFreeGit(job.worktree)('rev-parse', 'HEAD').trim();
       if (COMMIT.test(head)) job.left = [head];
