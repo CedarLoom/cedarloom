@@ -3602,7 +3602,7 @@
       " No data is deleted."
     ],
     "ui.settings.all": [
-      "Every setting your user config may hold, for every project on this machine, with its value and its default. Save runs cedarloom config set, which checks the result and keeps the file before it as a .bak file; Use the default takes the value out again. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The descriptions come from cedarloom, in English."
+      "Every setting your user config may hold, for every project on this machine, with its value and its default. A change is saved at once with cedarloom config set, which checks the result and keeps the file before it as a .bak file; Undo takes the last change back, and Use the default takes the value out again. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The descriptions come from cedarloom, in English."
     ],
     "ui.settings.area": [
       [
@@ -3648,6 +3648,7 @@
     "ui.settings.ask.label": ["Confirm the change"],
     "ui.settings.clone": ["Repository"],
     "ui.settings.clone-none": ["None, the user config only"],
+    "ui.settings.close": ["Close"],
     "ui.settings.confirm": ["Make the change"],
     "ui.settings.confirm-off": [
       "Turn ",
@@ -3733,6 +3734,12 @@
     "ui.settings.models-link": ["Edit models in the Agents tab"],
     "ui.settings.no-matches": ["No settings match the current filter."],
     "ui.settings.none": ["Not set"],
+    "ui.settings.not-number": [
+      ["key"],
+      " takes a ",
+      ["kind", "select", { "integer": ["whole number"], "other": ["number"] }],
+      "."
+    ],
     "ui.settings.overridden": ["Overridden in:"],
     "ui.settings.part-description": [
       [
@@ -3802,6 +3809,8 @@
     ],
     "ui.settings.triggers-link": ["Edit triggers on the Triggers page"],
     "ui.settings.unavailable": ["The local and project configs belong to a watched repository: pick one with a clone."],
+    "ui.settings.undo": [["key", "select", { "none": ["Undo"], "other": ["Undo: ", ["key"]] }]],
+    "ui.settings.undone": [["key"], " is as it was before."],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.sidebar.link": [
       [

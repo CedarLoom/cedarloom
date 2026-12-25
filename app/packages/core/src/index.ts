@@ -301,6 +301,7 @@ export {
   SettingSet,
   SettingsRead,
   SettingValues,
+  isSecretSetting,
   withoutSecrets,
 } from './settings.ts';
 export { overridesOf, SettingOverrides } from './setting-overrides.ts';
