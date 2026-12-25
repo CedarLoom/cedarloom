@@ -1,0 +1,5 @@
+interface:
+  display_name: "Triggers"
+  short_description: "Create, change, test and remove flow triggers"
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,14 @@
+{
+  "name": "cedarloom-skills",
+  "version": "0.66.0",
+  "description": "Portable agent skills for Claude Code, Codex, Antigravity, Copilot CLI and OpenCode: research, scout, kaizen, refine, spec, shape, backlog, audit, maintain, restructure, revive, second-opinion and catch-up.",
+  "author": {
+    "name": "CedarLoom",
+    "url": "https://github.com/CedarLoom"
+  },
+  "homepage": "https://github.com/CedarLoom/cedarloom/blob/main/docs/skills.md",
+  "repository": "https://github.com/CedarLoom/cedarloom",
+  "license": "MIT",
+  "skills": "./skills/",
+  "hooks": "./hooks/codex.json"
+}
