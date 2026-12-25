@@ -27,7 +27,8 @@ import { type ChoiceContext, ChoiceEditor } from './model-choice.tsx';
 import { Overridden } from './overridden.tsx';
 import { InEffect, valueText } from './role-effect.tsx';
 import { type Back, backFrom } from './setting-rows.ts';
-import { Ask, saveSetting, useSettingChange } from './settings-form.tsx';
+import { sameSaved } from './setting-map.ts';
+import { Ask, ChangedUnder, saveSetting, useSettingChange } from './settings-form.tsx';
 
 // The `models.<role>` value a config layer holds.
 const heldIn = (settings: SettingsRead, scope: ConfigScope, role: ModelRole): JsonValue | undefined => {
@@ -169,7 +170,9 @@ const Actions = ({
 
 // The unsaved choice and the change that writes it, asked first; a write made drops the draft, so the layer's value shows again.
 const useLayerDraft = ({ client, settings, role, scope }: EditorProps) => {
-  const [draft, setDraft] = useState<ModelChoice | null>(null);
+  // The unsaved choice, over the value the layer held as it was first picked.
+  const [picked, setPicked] = useState<{ draft: ModelChoice; over: JsonValue | undefined } | null>(null);
+  const draft = picked?.draft ?? null;
   const queries = useQueryClient();
   const clone = use(CloneContext);
   const field = {
@@ -181,9 +184,16 @@ const useLayerDraft = ({ client, settings, role, scope }: EditorProps) => {
   const change = useSettingChange(
     field,
     (value) => saveSetting(client, queries, { path: field.path, scope, value }, clone),
-    () => setDraft(null),
+    () => setPicked(null),
   );
-  return { draft, setDraft, field, ...change };
+  const setDraft = (next: ModelChoice | null): void =>
+    setPicked(next && { draft: next, over: picked === null ? field.value : picked.over });
+  // The line that says so once the layer's value changed under the unsaved choice.
+  const under = picked !== null &&
+    !change.saving.sending &&
+    !sameSaved(picked.over, field.value) &&
+    !sameSaved(valueOf(role, picked.draft), field.value) && <ChangedUnder value={field.value} />;
+  return { draft, under, setDraft, field, ...change };
 };
 
 // The layer's choice in its form, or as written where no form shows it in full.
@@ -224,7 +234,7 @@ const Choice = ({
 const LayerEditor = (props: EditorProps): ReactNode => {
   const { setup, settings, role, scope } = props;
   const held = heldIn(settings, scope, role);
-  const { draft, setDraft, field, saving, asked, cancelled, start, confirm, cancel } = useLayerDraft(props);
+  const { draft, under, setDraft, field, saving, asked, cancelled, start, confirm, cancel } = useLayerDraft(props);
   const issue = agentScopeRefusal(setup.repo, scope, `models.${role}`, roleAllowedInProject(role));
   const refused = issue !== null;
   // A draft over nothing held counts even while it sets nothing yet, so Reset leads back.
@@ -251,6 +261,7 @@ const LayerEditor = (props: EditorProps): ReactNode => {
       ) : (
         <Ask field={field} scope={scope} value={asked.value} send={confirm} cancel={cancel} />
       )}
+      {under}
       {issue !== null && (
         <Text size="sm" c="dimmed">
           {text(issue.code, issue.params)}

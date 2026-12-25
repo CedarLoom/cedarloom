@@ -4749,7 +4749,7 @@ msgstr "{action, select, refuse {Refuse} ask {Ask} allow {Allow} other {{action}
 
 #. js-lingui-explicit-id
 msgid "ui.guards.layer"
-msgstr "{layer, select, default {Built-in} user {User} owner {Organization} local {Local} project {Project} other {{layer}}}"
+msgstr "{layer, select, default {Built-in} user {User} owner {Organization} local {Local} project {Project} lock {Lock} other {{layer}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.state"
@@ -4793,7 +4793,7 @@ msgstr "{key} decides what the guard does here. This command sets it to {answer}
 
 #. js-lingui-explicit-id
 msgid "ui.guards.rule-switch"
-msgstr "{key} switches this rule on or off. An organization, a project or a lock can keep it on. This command sets it to {answer}:"
+msgstr "{key} switches this rule on or off. An organization or a project can keep it on. On a machine with a lock, only the lock decides. This command sets it to {answer}:"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.test"
@@ -4882,3 +4882,11 @@ msgstr "{state, select, ok {New tasks wait from {limit}} compressed {New tasks w
 #. js-lingui-explicit-id
 msgid "ui.machine.room"
 msgstr "Room for about {more, plural, one {# more task} other {# more tasks}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.changed-under"
+msgstr "{removed, select, true {The saved value was removed meanwhile.} other {The saved value changed meanwhile to {value}.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.undo-changed"
+msgstr "{removed, select, true {No Undo: {key} was removed since.} other {No Undo: {key} changed since, to {value}.}}"

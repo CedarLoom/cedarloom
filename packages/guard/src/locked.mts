@@ -4,18 +4,6 @@
 import { readFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
-
-/** The locked settings in file: off, whether they switch the guard off, and what is wrong with them. A file with a problem switches nothing off. */
-export function lockedSettings(file: string): { off: boolean; problem: string | null } {
-  let settings: unknown;
-  try { settings = JSON.parse(readFileSync(file, 'utf8')); } catch (e) {
-    return { off: false, problem: `${file} ${e instanceof SyntaxError ? 'is no JSON' : `cannot be read (${(e as NodeJS.ErrnoException).code})`}` };
-  }
-  const off = isDeepStrictEqual(settings, { features: { guard: false } });
-  const known = off || isDeepStrictEqual(settings, {}) || isDeepStrictEqual(settings, { features: { guard: true } });
-  return { off, problem: known ? null : `${file} holds more than features.guard, true or false` };
-}
 
 /** The session id of the call the lock's state plants, which no log keeps (lock.mts). */
 export const PROBE = 'cedarloom-probe';

@@ -65,6 +65,8 @@ export interface AppIo extends SessionSource {
   home: string;
   /** The watcher's state folder. */
   watcher: string;
+  /** The user config, which may not exist. */
+  userConfig: string;
   /** Reads a cedarloom.json that cedarloom config show names. */
   config: ConfigRead;
   platform: NodeJS.Platform;
@@ -230,6 +232,7 @@ const machineOf = (io: AppIo, restart: Machine['restart']): Machine => {
     spawn: io.spawn(io.home),
     startIn: io.startIn,
     watcher: io.watcher,
+    userConfig: io.userConfig,
     config: io.config,
     now: io.now,
     answered: new EventEmitter<{ read: [] }>().setMaxListeners(0),

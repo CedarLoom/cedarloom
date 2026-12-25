@@ -2354,6 +2354,7 @@
           "owner": ["Organisation"],
           "local": ["Lokal"],
           "project": ["Projekt"],
+          "lock": ["Sperre"],
           "other": [["layer"]]
         }
       ]
@@ -2404,7 +2405,7 @@
     "ui.guards.row": [["key"], " entscheidet, was der Guard hier tut. Dieser Befehl setzt es auf ", ["answer"], ":"],
     "ui.guards.rule-switch": [
       ["key"],
-      " schaltet diese Regel an oder aus. Eine Organisation, ein Projekt oder eine Sperre kann sie eingeschaltet halten. Dieser Befehl setzt es auf ",
+      " schaltet diese Regel an oder aus. Eine Organisation oder ein Projekt kann sie eingeschaltet halten. Auf einem Rechner mit einer Sperre entscheidet nur die Sperre. Dieser Befehl setzt es auf ",
       ["answer"],
       ":"
     ],
@@ -4074,6 +4075,16 @@
       ]
     ],
     "ui.settings.ask.label": ["Die Änderung bestätigen"],
+    "ui.settings.changed-under": [
+      [
+        "removed",
+        "select",
+        {
+          "true": ["Der gespeicherte Wert wurde inzwischen entfernt."],
+          "other": ["Der gespeicherte Wert wurde inzwischen zu ", ["value"], " geändert."]
+        }
+      ]
+    ],
     "ui.settings.clone": ["Repository"],
     "ui.settings.clone-none": ["Keines, nur die Benutzerkonfiguration"],
     "ui.settings.close": ["Schließen"],
@@ -4272,6 +4283,16 @@
       "Die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository: Wählen Sie eines mit Klon."
     ],
     "ui.settings.undo": [["key", "select", { "none": ["Rückgängig"], "other": ["Rückgängig: ", ["key"]] }]],
+    "ui.settings.undo-changed": [
+      [
+        "removed",
+        "select",
+        {
+          "true": ["Kein Rückgängig: ", ["key"], " wurde seither entfernt."],
+          "other": ["Kein Rückgängig: ", ["key"], " wurde seither zu ", ["value"], " geändert."]
+        }
+      ]
+    ],
     "ui.settings.undone": [["key"], " ist wieder wie zuvor."],
     "ui.settings.unfinished": ["Noch nicht gespeichert: Fülle jede Zeile aus, mindestens die Felder mit *."],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
