@@ -6,16 +6,16 @@ const made = (task: string, risk: ChoiceMade['risk'], ask: ChoiceMade['ask']): C
   task,
   reason: 'a reason',
   ask,
-  asks: 'critical',
+  asks: 'high',
   choice: 'merge',
   url: null,
   risk,
 });
 const choices = [
-  made('acme/app#45', 'medium', 'elevated'),
-  made('acme/site#7', 'critical', 'never'),
-  made('acme/app#89', 'high', 'critical'),
-  made('beta/api#12', 'critical', 'never'),
+  made('acme/app#45', 'medium', 'medium'),
+  made('acme/site#7', 'critical', 'full'),
+  made('acme/app#89', 'high', 'high'),
+  made('beta/api#12', 'critical', 'full'),
 ];
 const tasks = (kept: readonly ChoiceMade[]) => kept.map(({ task }) => task);
 const every = () => true;
@@ -31,8 +31,8 @@ describe('choices made: filtered rows', () => {
     ]);
   });
 
-  it('keeps the critical never choices of the repositories the filter keeps, in their order', () => {
-    expect(tasks(keptChoices(choices, { risk: 'critical', level: 'never' }, acme))).toEqual(['acme/site#7']);
-    expect(tasks(keptChoices(choices, { risk: undefined, level: 'critical' }, every))).toEqual(['acme/app#89']);
+  it('keeps the critical choices taken at full of the repositories the filter keeps, in their order', () => {
+    expect(tasks(keptChoices(choices, { risk: 'critical', level: 'full' }, acme))).toEqual(['acme/site#7']);
+    expect(tasks(keptChoices(choices, { risk: undefined, level: 'high' }, every))).toEqual(['acme/app#89']);
   });
 });

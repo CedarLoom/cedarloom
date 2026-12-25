@@ -4,10 +4,9 @@ import { refusal, REPO_NAME } from '@cedarloom/contracts/names';
 import { LEVELS, type LogLevel } from '@cedarloom/shared/log';
 import { CAPS, type Metric, METRICS, WAIT_HOURS } from '@cedarloom/shared/metrics';
 import { entryOf, entryValue, HOST_OPEN, type Limits, limitsOf, type Mode, modeOf, MODES, type Priority, PRIORITY, SHARED, type Watch as Watched } from '@cedarloom/shared/order';
-import { REPO_LEVELS } from '@cedarloom/shared/ranks';
 import { formErrors } from './check.mts';
 import { HOURS } from './grade.mts';
-import { actionsErrors, actionsForm, askErrors } from './settings-actions.mts';
+import { autonomyErrors, ownLevels, watchAutonomy } from './settings-actions.mts';
 import { sandboxSessionWhy, SESSION_FORM } from './settings-session.mts';
 import { ABSOLUTE, bool, type Effect, entries, fields, GLOB, inCode, isObject, isStrings, keyed, type Layer, type Layers, named, pattern, REPOSITORY, ruled, type Schema, shown, type Sources, unknownKeys, whole } from './values.mts';
 
@@ -87,17 +86,16 @@ function areaErrors(areas: unknown, path: string): string[] {
   });
 }
 
-// What the form of a watch entry at path (WATCH_OWNER, WATCH_REPO) cannot state: the levels it may name (named, the user config's), its
+// What the form of a watch entry at path (WATCH_OWNER, WATCH_REPO) cannot state: the levels it may name (own, the user config's), its
 // actions, the sandbox its session goes with, its clone's path and its areas.
-function watchEntryErrors(entry: unknown, path: string, form: 'watch.owners' | 'watch.repos', named: string[], sandbox?: string): string[] {
+function watchEntryErrors(entry: unknown, path: string, form: 'watch.owners' | 'watch.repos', own: string[], sandbox?: string): string[] {
   const found = formErrors(form, form === 'watch.owners' ? WATCH_OWNER : WATCH_REPO, entry, path);
   if (!isObject(entry)) return found;
   const { session } = entry;
   const why = sandbox !== undefined && session !== undefined && refusal('session', session) === null ? sandboxSessionWhy(sandbox, String(session)) : null;
   return [
     ...found,
-    ...askErrors(entry['needsHuman'], `${path}.needsHuman`, named),
-    ...actionsErrors(entry['actions'], `${path}.actions`),
+    ...autonomyErrors(entry['autonomy'], `${path}.autonomy`, 'watch', own),
     ...(why ? [`sandbox: ${why}, and ${path}.session is ${shown(String(session))}`] : []),
     ...(form === 'watch.repos' && entry['path'] !== undefined && !(typeof entry['path'] === 'string' && isAbsolute(entry['path'])) ? [`${path}.path: must be the absolute path of the repository's clone`] : []),
     ...(form === 'watch.repos' && entry['areas'] !== undefined ? areaErrors(entry['areas'], `${path}.areas`) : []),
@@ -113,12 +111,12 @@ export function watchErrors(doc: Record<string, unknown>): string[] {
   const watch = doc['watch'];
   if (!isObject(watch)) return [];
   const found: string[] = [];
-  const named = isObject(doc['levels']) ? Object.keys(doc['levels']) : [];
+  const own = ownLevels(doc);
   const box = doc['sandbox'];
   const activeBox = typeof box === 'string' && refusal('sandbox', box) === null ? box : undefined;
   // The owners with an entry, in lower case.
   const owners = new Set<string>();
-  const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, 'watch.repos', named, activeBox))
+  const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, 'watch.repos', own, activeBox))
     .concat(isObject(repos) ? entries(repos).flatMap(([name]) => (owner === undefined || name.toLowerCase().startsWith(`${owner.toLowerCase()}/`) ? [] : [`${at}[${JSON.stringify(shown(name))}]: not a repository of ${shown(owner)}`])) : []);
   const ownerMap = watch['owners'];
   if (ownerMap !== undefined && !isObject(ownerMap)) found.push('watch.owners: must be an object keyed by GitHub user or organization login');
@@ -127,7 +125,7 @@ export function watchErrors(doc: Record<string, unknown>): string[] {
     if (!LOGIN.test(login)) { found.push(`${at}: must name a GitHub user or organization login`); continue; }
     if (owners.has(login.toLowerCase())) found.push(`${at}: names the same owner as another key`);
     owners.add(login.toLowerCase());
-    found.push(...watchEntryErrors(entry, at, 'watch.owners', named, activeBox));
+    found.push(...watchEntryErrors(entry, at, 'watch.owners', own, activeBox));
     if (isObject(entry) && entry['repos'] !== undefined) found.push(...repoEntries(entry['repos'], `${at}.repos`, login));
   }
   if (watch['repos'] !== undefined) {
@@ -195,8 +193,7 @@ const LIMITS = fields({ ...LIMIT_FORMS, maxWorkers: named('Most workers at once'
 const ENTRY: Record<string, Schema> = {
   workMode: named('What the watcher does', { enum: [...MODES], description: 'What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository\'s own beats its owner\'s; fix where neither sets one.' }),
   priority: named('Start priority', { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }),
-  needsHuman: named('When you are asked', inCode('it may name a level of the config\'s own levels', { anyOf: [{ enum: [...REPO_LEVELS] }, { type: 'string', description: 'A name of levels.' }], description: `How much the watcher asks the owner there: ${REPO_LEVELS.join(', ')} or a level of levels.` })),
-  actions: named('What runs without asking', inCode('settings-actions.mts checks the rows of every layer', actionsForm('Rows over its level\'s, per action; the repository\'s entry\'s over its owner\'s.'))),
+  autonomy: watchAutonomy(),
   session: named('Where sessions run', SESSION_FORM), ...LIMIT_FORMS,
 };
 const AREA_PATHS: Schema = { type: 'array', minItems: 1, items: { type: 'string', pattern: GLOB.source }, description: 'Path globs from the repository root, such as apps/web/**.' };

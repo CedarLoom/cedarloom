@@ -11,7 +11,7 @@ export const SettingOverrides = z.strictObject({
 export type SettingOverrides = z.infer<typeof SettingOverrides>;
 
 // The settings of a watch entry that a top-level key of the user config also sets; its others are limits of their own.
-const OF_ENTRY = ['session', 'actions', 'needsHuman'] as const;
+const OF_ENTRY = ['session', 'autonomy'] as const;
 
 const isObject = (value: JsonValue | undefined): value is SettingValues =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -25,20 +25,13 @@ const keysOf = (value: JsonValue, path: readonly string[] = []): string[] =>
       )
     : [path.join('.')];
 
-// `values` without the needsHuman that one of the user config holds over.
-const underUser = ({ needsHuman, ...values }: SettingValues, user: SettingValues): SettingValues =>
-  needsHuman === undefined || user['needsHuman'] !== undefined ? values : { ...values, needsHuman };
-
 // The settings a watch entry holds over the user config's.
-const ofEntry = (entry: JsonValue, user: SettingValues): SettingValues =>
-  underUser(
-    Object.fromEntries(
-      OF_ENTRY.flatMap((name) => {
-        const value = section(entry)[name];
-        return value === undefined ? [] : [[name, value]];
-      }),
-    ),
-    user,
+const ofEntry = (entry: JsonValue): SettingValues =>
+  Object.fromEntries(
+    OF_ENTRY.flatMap((name) => {
+      const value = section(entry)[name];
+      return value === undefined ? [] : [[name, value]];
+    }),
   );
 
 /**
@@ -59,13 +52,10 @@ export const overridesOf = (
     ...Object.entries(section(user['owners'])),
     ...Object.entries(section(user['repos'])),
     ...[...owners, ...owners.flatMap(([, owner]) => Object.entries(section(section(owner)['repos'])))].map(
-      ([name, entry]): [string, JsonValue] => [name, ofEntry(entry, user)],
+      ([name, entry]): [string, JsonValue] => [name, ofEntry(entry)],
     ),
-    ...Object.entries(section(watch['repos'])).map(([name, entry]): [string, JsonValue] => [
-      name,
-      ofEntry(entry, user),
-    ]),
-    ...[...projects].map(([name, values]): [string, JsonValue] => [name, underUser(values, user)]),
+    ...Object.entries(section(watch['repos'])).map(([name, entry]): [string, JsonValue] => [name, ofEntry(entry)]),
+    ...[...projects].map(([name, values]): [string, JsonValue] => [name, values]),
   ];
   const by = new Map<string, Set<string>>();
   for (const [given, values] of held) {

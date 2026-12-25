@@ -8,7 +8,7 @@
 // <ref>: <repo>#<n> (owner/repo#n, group/sub/project#n, org/project/repo#n) or <KEY>-<n> (Linear/Jira key).
 // <blocker>: <ref>, or a bare issue number in the same repository.
 // Exit 0 ok, 1 provider or runtime error, 2 bad input or guard refusal.
-import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -24,7 +24,6 @@ import { ownerLabels, quickCategory } from '@cedarloom/config/guard-calls';
 import { held, holding, passingFor } from '@cedarloom/config/guard-names';
 import { passedBy, type RuleId } from '@cedarloom/config/guard-rules';
 import type { IssueProvider } from '@cedarloom/contracts/tracker';
-import { LOCK_FOLDER } from '@cedarloom/hosts/host';
 import { fold } from '@cedarloom/shared/fold';
 import { sameRepo } from '@cedarloom/shared/repository';
 
@@ -143,8 +142,8 @@ function defaultProvider(cwd: string, env: NodeJS.ProcessEnv): (repo: string) =>
 
 function readGuardPolicy(cwd: string, env: NodeJS.ProcessEnv): GuardPolicy {
   const settings = hookSettings(cwd, env);
-  // The guard rules the config switches off are off here too, but on a machine with the lock of an administrator, as in the locked guard.
-  if (!existsSync(LOCK_FOLDER)) holding((id) => settings.rules[id]?.enabled !== false);
+  // The guard rules that are off for the hook are off here too.
+  holding((id) => settings.rules[id]?.enabled !== false);
   const edited: GuardPolicy['edited'] = (repo, number, change) => logBodyEdit(repo, String(number), change, env);
   if (settings.error) return { guard: true, passes: () => false, owners: null, edited };
   return { guard: settings.features.guard, passes: settings.passes, ready: settings.ready, owners: settings.owners, removed: (repo, number, command) => logRemoval(repo, String(number), command, env), edited };
@@ -170,7 +169,7 @@ function checkReady(labels: string[], at: { repo: string; number: number | null 
   const { owners } = policy;
   if (!policy.guard || !held('cedarloom-ready') || owners === null || !labels.some((l) => owners.ready.includes(fold(l)))) return [];
   const existing = at.number === null ? [] : issues.view(at.repo, at.number).labels.map((l) => l.name);
-  const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing, added: labels }], command, (has, added) => readyClass(owners, has, added), policy.ready ?? (() => ({ answer: 'ask', level: 'always' })));
+  const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing, added: labels }], command, (has, added) => readyClass(owners, has, added), policy.ready ?? (() => ({ answer: 'ask', level: 'none' })));
   if (refused) throw new Refused('refused by guard: the ready label needs actions.ready to pass it for this issue in the user config [cedarloom-ready]');
   return passes;
 }

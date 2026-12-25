@@ -27,8 +27,7 @@ const GROUP_OF: Partial<Record<string, SettingGroup>> = {
   areas: 'work',
   limits: 'work',
   mode: 'work',
-  needsHuman: 'merging',
-  actions: 'merging',
+  autonomy: 'merging',
   merge: 'merging',
   branchRules: 'merging',
   sensitivePaths: 'merging',
@@ -49,8 +48,11 @@ const GROUP_OF: Partial<Record<string, SettingGroup>> = {
   features: 'features',
 };
 
-/** The group a top-level key of the config, or a setting of a `watch` entry, shows in. */
-const groupOf = (key: string): SettingGroup => (Object.hasOwn(GROUP_OF, key) ? GROUP_OF[key] : undefined) ?? 'other';
+/** The group a dotted key of the config, or a setting of a `watch` entry, shows in. */
+const groupOf = (id: string): SettingGroup => {
+  const key = id.split('.')[0] ?? '';
+  return (Object.hasOwn(GROUP_OF, key) ? GROUP_OF[key] : undefined) ?? 'other';
+};
 
 /** The value that applies once a config no longer sets a setting, undefined where only cedarloom knows it, and the layer it comes from. */
 export interface Back {
@@ -62,15 +64,12 @@ export interface Back {
 export interface SettingRow {
   id: string;
   group: SettingGroup;
-  /**
-   * The setting as the picked place holds it; null where that place cannot hold it or, for a setting of the `watch` entry, the
-   * user config decides it for every repository.
-   */
+  /** The setting as the picked place holds it; null where that place cannot hold it. */
   field: SettingField | null;
   description: string | undefined;
   value: JsonValue | undefined;
   origin: ConfigLayer;
-  /** The setting of the `watch` entry a change writes, or that the user config decides for every one; null for one a config scope holds. */
+  /** The setting of the `watch` entry a change writes; null for one a config scope holds. */
   entry: EntrySetting | null;
   /** The value cedarloom.json of the local copy sets, where another one is in effect. */
   copy?: JsonValue | undefined;
@@ -106,10 +105,10 @@ const entryFields = (read: SettingsRead, path: readonly string[]): Map<EntrySett
   const fields = settingFields({ ...read, values: { ...read.values, user: isObject(user) ? user : {} } }, 'user');
   return new Map(
     fields.flatMap((field) => {
-      const name = EntrySetting.safeParse(field.path.at(-1));
-      if (!name.success || field.path.length !== path.length + 1 || !path.every((key, at) => field.path[at] === key))
-        return [];
-      return [[name.data, { ...field, path: [name.data] }] as const];
+      const own = field.path.slice(path.length);
+      const name = EntrySetting.safeParse(own.join('.'));
+      if (!name.success || !path.every((key, at) => field.path[at] === key)) return [];
+      return [[name.data, { ...field, path: own }] as const];
     }),
   );
 };
@@ -175,7 +174,7 @@ const scopeRows = (
     .toSorted(([, a], [, b]) => rank(a) - rank(b))
     .map(([id, any]) => {
       const { value, origin } = inEffect(read, layers, any);
-      const group = groupOf(any.path[0] ?? '');
+      const group = groupOf(id);
       const back = backFrom(read, place, any.path, any.node.default);
       const field = held.get(id) ?? null;
       return { id, group, field, description: any.node.description, entry: null, value, origin, back };
@@ -185,7 +184,7 @@ const scopeRows = (
 // The key of cedarloom.json that sets the same as a setting of the `watch` entry.
 const IN_PROJECT: Partial<Record<EntrySetting, string>> = {
   priority: 'priority',
-  needsHuman: 'needsHuman',
+  'autonomy.level': 'autonomy.level',
   maxWorkers: 'limits.maxWorkers',
   maxOpenPullRequests: 'limits.maxOpenPullRequests',
 };
@@ -198,7 +197,7 @@ const answers = (under: JsonValue | undefined, over: JsonValue): JsonValue =>
 
 // The actions the user config and then each of `held` set, the later ones over the earlier, action by action and risk by risk.
 const actionsOf = (read: SettingsRead, held: readonly (JsonValue | undefined)[]): JsonValue | undefined => {
-  const set = [read.values.user['actions'], ...held].filter(isObject);
+  const set = [valueAt(read.values.user, ['autonomy', 'actions']), ...held].filter(isObject);
   if (set.length === 0) return undefined;
   const all: Record<string, JsonValue> = {};
   for (const layer of set) for (const [action, over] of Object.entries(layer)) all[action] = answers(all[action], over);
@@ -209,7 +208,7 @@ const actionsOf = (read: SettingsRead, held: readonly (JsonValue | undefined)[])
 // its limits count all its repositories together, so neither is a repository's.
 const ofOwner = (read: SettingsRead, entry: readonly string[], name: EntrySetting): JsonValue | undefined =>
   entry.length > 3 && name !== 'maxWorkers' && name !== 'maxOpenPullRequests'
-    ? valueAt(read.values.user, [...entry.slice(0, -2), name])
+    ? valueAt(read.values.user, [...entry.slice(0, -2), ...name.split('.')])
     : undefined;
 
 // The value and layer of a setting of a repository's `watch` entry, whose own value reads as set here, not as the user config's.
@@ -219,23 +218,23 @@ const entryInEffect = (
   entry: readonly string[],
   name: EntrySetting,
 ): { value: JsonValue | undefined; origin: ConfigLayer } => {
-  const own = valueAt(read.values.user, [...entry, name]);
+  const own = valueAt(read.values.user, [...entry, ...name.split('.')]);
   const owner = ofOwner(read, entry, name);
   const nearest = owner === undefined ? undefined : 'owner';
-  if (name === 'actions') {
-    const user = read.values.user['actions'] === undefined ? 'default' : 'user';
+  if (name === 'autonomy.actions') {
+    const user = forAll(read, name) === undefined ? 'default' : 'user';
     return { value: actionsOf(read, [owner, own]), origin: own === undefined ? (nearest ?? user) : 'local' };
   }
   const { value, layer } = settings[name];
   // A project config only narrows an entry.
-  if (layer === 'project' || forEvery(read, name)) return { value, origin: layer };
+  if (layer === 'project') return { value, origin: layer };
   return { value, origin: own === undefined ? (nearest ?? layer) : 'local' };
 };
 
 // The keys of a `watch` entry that the user config also sets for every repository.
 const forAll = (read: SettingsRead, name: EntrySetting): JsonValue | undefined =>
-  name === 'needsHuman' || name === 'actions' || name === 'session' || name === 'maxOpenPullRequests'
-    ? read.values.user[name]
+  name === 'autonomy.level' || name === 'autonomy.actions' || name === 'session' || name === 'maxOpenPullRequests'
+    ? valueAt(read.values.user, name.split('.'))
     : undefined;
 
 // The default of a setting of a `watch` entry: the open pull requests of the whole machine hold where an entry sets none.
@@ -250,17 +249,13 @@ const entryBack = (
   { name, node, place }: { name: EntrySetting; node: SettingField['node']; place: 'local' | 'project' },
 ): Back => {
   const under: [ConfigLayer, JsonValue | undefined][] = [
-    ['local', place === 'project' ? valueAt(read.values.user, [...entry, name]) : undefined],
+    ['local', place === 'project' ? valueAt(read.values.user, [...entry, ...name.split('.')]) : undefined],
     ['owner', ofOwner(read, entry, name)],
     ['user', forAll(read, name)],
   ];
   const [origin, value] = under.find(([, held]) => held !== undefined) ?? ['default', defaultOf(read, name, node)];
   return { value, origin };
 };
-
-// Whether the user config decides `name` for every repository, over their entries.
-const forEvery = (read: SettingsRead, name: EntrySetting): boolean =>
-  name === 'needsHuman' && read.values.user['needsHuman'] !== undefined;
 
 /**
  * Every setting of the watched repository `project` reads, as a change at `place` finds it. `read` is of its clone, or of
@@ -276,7 +271,6 @@ export const projectRows = (read: SettingsRead, project: ProjectSettings, place:
     const copy = valueAt(read.values.project, (IN_PROJECT[name] ?? name).split('.'));
     const back = entryBack(read, entry, { name, node: field.node, place });
     const shown = { id: name, group: groupOf(name), description: field.node.description, value, origin, back };
-    if (forEvery(read, name)) return Object.assign(shown, { field: null, entry: name });
     if (place === 'local') return Object.assign(shown, { field, entry: name, copy: copy === value ? undefined : copy });
     const held = inProject.get(IN_PROJECT[name] ?? '') ?? null;
     return Object.assign(shown, { field: held, entry: null, copy: copy === value ? undefined : copy });
@@ -305,16 +299,16 @@ export const ownerRows = (read: SettingsRead, owner: string): SettingRow[] => {
   const path = ownerEntry(read, owner);
   const entries = [...(path === null ? [] : entryFields(read, path))].map(([name, field]): SettingRow => {
     const user = forAll(read, name);
-    const own = forEvery(read, name) ? undefined : field.value;
+    const own = field.value;
     const origin = user === undefined ? 'default' : 'user';
     const under = user ?? defaultOf(read, name, field.node);
     return {
       id: name,
       group: groupOf(name),
-      field: forEvery(read, name) ? null : field,
+      field,
       description: field.node.description,
       entry: name,
-      value: name === 'actions' ? actionsOf(read, [own]) : (own ?? under),
+      value: name === 'autonomy.actions' ? actionsOf(read, [own]) : (own ?? under),
       origin: own === undefined ? origin : 'owner',
       back: { value: under, origin },
     };

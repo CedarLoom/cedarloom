@@ -77,12 +77,12 @@ export type WatchedRepos = z.infer<typeof WatchedRepos>;
 /** Sets the work mode of a watched repository. */
 export const ModeChange = z.strictObject({ repo: RepoName, workMode: WorkMode });
 
-/** The settings of a `watch` entry of the user config, an owner's or a repository's; areas is a repository's alone. */
+/** The settings of a `watch` entry of the user config, an owner's or a repository's, by dotted key; areas is a repository's alone. */
 export const EntrySetting = z.enum([
   'workMode',
   'priority',
-  'needsHuman',
-  'actions',
+  'autonomy.level',
+  'autonomy.actions',
   'session',
   'maxWorkers',
   'maxOpenPullRequests',
@@ -105,7 +105,7 @@ export const ProjectSettings = z.object({
     workMode: projectSetting(WorkMode),
     merge: projectSetting(z.boolean()),
     priority: projectSetting(z.enum(PRIORITY)),
-    needsHuman: projectSetting(z.string()),
+    'autonomy.level': projectSetting(z.string()),
     session: projectSetting(z.string()),
     // auto: no limit of its own, the host's worker cap decides.
     maxWorkers: projectSetting(z.union([z.int().min(1), z.literal('auto')])),
@@ -225,7 +225,7 @@ export const WatcherOverview = z.object({
         .optional(),
     }),
   ),
-  // The guard's action log, per day newest first: the calls of each action key or unclassified; null where it was not read.
+  // The guard's action log, per day newest first: the calls of each action key, unclassified or other (a refusal of none); null where it was not read.
   actions: z.object({ days: z.array(z.object({ day: z.string(), counts: z.record(z.string(), z.int()) })) }).nullable(),
   inProgress: z.array(
     z.object({

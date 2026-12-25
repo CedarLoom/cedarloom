@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test';
 import { hookSettings } from '../src/hook-settings.mts';
 
 const { openSync } = fs;
-const PASSING = { actions: { removals: 'allow', ready: 'allow' } };
+const PASSING = { autonomy: { actions: { removals: 'allow', ready: 'allow' } } };
 
 // The settings of a project whose user config and project config hold these texts, and how often its project config was opened since.
 function load(t: TestContext, user: string, project: string) {
@@ -43,6 +43,6 @@ void test('hook settings: no action passes while the project config or the user 
   for (const [user, project] of [[JSON.stringify(PASSING), '{"mode":"here"}'], [JSON.stringify({ ...PASSING, mode: 'nowhere' }), '{}']] as const) {
     const { settings } = load(t, user, project);
     assert.equal(settings.passes('removals'), false);
-    assert.deepEqual(settings.ready({ repo: 'acme/site', labels: [] }, 'medium'), { answer: 'ask', level: 'always' });
+    assert.deepEqual(settings.ready({ repo: 'acme/site', labels: [] }, 'medium'), { answer: 'ask', level: 'none' });
   }
 });

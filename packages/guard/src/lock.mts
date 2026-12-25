@@ -11,12 +11,13 @@ import { userInfo } from 'node:os';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { lockedSettings } from '@cedarloom/config/guard-lock';
 import { type Host, LOCK_FOLDER } from '@cedarloom/hosts/host';
 import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { help } from '@cedarloom/shared/help';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { stateFolder, userFolder } from '@cedarloom/shared/state';
-import { lockedSettings, PLACES, PROBE } from './locked.mts';
+import { PLACES, PROBE } from './locked.mts';
 
 const HOOK = 'hooks/guard/guard.mts';
 const CODE = new Set(['.mts', '.mjs', '.js', '.cjs']);
@@ -142,9 +143,9 @@ export function lockStates({ env = process.env, probed = false, plugin = PLUGIN,
   const idle = !found.some(({ set }) => set);
   if (idle && !existsSync(folder)) return found.map(({ agent }) => ({ agent, state: 'none', problems: [] }));
   const shared = idle ? null : folderState(folder, admin, plugin, env);
-  const { off } = lockedSettings(join(folder, 'guard.json'));
+  const settings = lockedSettings(join(folder, 'guard.json')), off = settings.settings.features?.guard === false;
   return found.map(({ agent, run, shell, set, problem }): LockState => {
-    if (!shared) return { agent, state: 'faulty', problems: [`${folder} is there, but no settings of the agent run it`] };
+    if (!shared) return { agent, state: 'faulty', problems: [`${folder} is there, but no settings of the agent run it`, ...(settings.problem ? [settings.problem] : [])] };
     if (!set) return { agent, state: 'none', problems: [] };
     const problems = [...(problem ? [problem] : []), ...shared.problems];
     const failed = probed && !problems.length && !off ? probe(run, shell, env) : null;
@@ -154,8 +155,6 @@ export function lockStates({ env = process.env, probed = false, plugin = PLUGIN,
 }
 /** Whether the lock keeps the guard on for some agent on this machine, whatever the user config says. */
 export const locksOn = (states: LockState[]): boolean => states.some(({ state }) => state === 'locked' || state === 'outdated');
-/** Whether the lock's hook runs for some agent on this machine: with it no rule is off while the guard is on. */
-export const locksRules = (states: LockState[]): boolean => locksOn(states) || states.some(({ state }) => state === 'open');
 
 export const LOCK_STATES = { locked: 'locked', outdated: 'locked, with other guard code than the installed plugin: follow Update', open: 'not locked, as guard.json lets the user config switch the guard off', faulty: 'faulty', none: 'not locked' };
 const steps = (lines: string[]) => lines.map((l) => `  ${l}`).join('\n');
@@ -193,7 +192,7 @@ ${steps(lockStates({ env }).map(({ agent, state, problems }) => `${HOSTS[agent].
 
 This command only prints. An administrator runs the steps in a terminal, outside every agent session.
 ${process.platform === 'linux' ? '' : 'The lock is tried on Linux only: check it with `cedarloom doctor` before you rely on it here.\n'}With the lock, the guard stays on whatever the user config says, unless guard.json also holds {"features": {"guard": false}}.
-A setting of the user config can still make the guard stricter. The plugin's own hook goes on beside the lock.
+Which rules are off, guard.json alone says, for every agent on this machine. The plugin's own hook goes on beside the lock.
 What the lock does not cover: https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/guard.md#lock-the-guard
 
 SET UP
@@ -215,6 +214,10 @@ ${copy}
 ${written(join(LOCK_FOLDER, 'guard.json'), `${JSON.stringify({ features: { guard: true } }, null, 2)}\n`)}
 ${written(join(LOCK_FOLDER, 'guard.sh'), scriptOf(LOCK_FOLDER, node ?? own, set))}
 
+To switch a rule off on this machine, name it in guard.json by its id (\`cedarloom guard list\`), as in the user config.
+On a machine with a lock, follow UPDATE first: guard code of another version may refuse what the file holds.
+${steps(JSON.stringify({ features: { guard: true }, guard: { rules: { 'cedarloom-model': { enabled: false } } } }, null, 2).split('\n'))}
+
 4. The settings of each agent you use, last, as they start the lock
 
 ${hosts.join('\n\n')}
@@ -233,7 +236,7 @@ ${steps(LOCKED.map(({ agent, lock }) => `${HOSTS[agent].name}: ${lock.shared ? `
 
 A BROKEN FILE
 
-- guard.json missing, broken or with an unknown key: the guard stays on.
+- guard.json missing, broken, with a key, a rule or a value it may not hold, or open to a change by the session's user: the guard stays on, with every rule.
 - guard.sh, the code or Node.js missing or broken: every shell and file call of the agents is refused until an administrator repairs it.
 ${LOCKED.map(({ agent, lock }) => `- ${lock.file(process.platform)}: ${lock.broken} (${HOSTS[agent].name})`).join('\n')}
 `;

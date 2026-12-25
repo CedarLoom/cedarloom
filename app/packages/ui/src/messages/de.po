@@ -37,7 +37,7 @@ msgstr "{risk, select, low {Nichts läuft anders, in einer Minute rückgängig g
 
 #. js-lingui-explicit-id
 msgid "ui.choices.level"
-msgstr "{level, select, elevated {needsHuman elevated} critical {needsHuman critical} never {needsHuman never} other {Jede Stufe}}"
+msgstr "{level, select, low {autonomy low} medium {autonomy medium} high {autonomy high} full {autonomy full} other {Jede Stufe}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.none"
@@ -4761,7 +4761,7 @@ msgstr "{action, select, refuse {Ablehnen} ask {Fragen} allow {Erlauben} other {
 
 #. js-lingui-explicit-id
 msgid "ui.guards.layer"
-msgstr "{layer, select, default {Standard} user {Benutzer} owner {Organisation} local {Lokal} project {Projekt} other {{layer}}}"
+msgstr "{layer, select, default {Standard} user {Benutzer} owner {Organisation} local {Lokal} project {Projekt} lock {Sperre} other {{layer}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.state"
@@ -4805,7 +4805,7 @@ msgstr "{key} entscheidet, was der Guard hier tut. Dieser Befehl setzt es auf {a
 
 #. js-lingui-explicit-id
 msgid "ui.guards.rule-switch"
-msgstr "{key} schaltet diese Regel an oder aus. Eine Organisation, ein Projekt oder eine Sperre kann sie eingeschaltet halten. Dieser Befehl setzt es auf {answer}:"
+msgstr "{key} schaltet diese Regel an oder aus. Eine Organisation oder ein Projekt kann sie eingeschaltet halten. Auf einem Rechner mit einer Sperre entscheidet nur die Sperre. Dieser Befehl setzt es auf {answer}:"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.test"

@@ -7806,8 +7806,8 @@ export interface components {
       setting:
         | 'workMode'
         | 'priority'
-        | 'needsHuman'
-        | 'actions'
+        | 'autonomy.level'
+        | 'autonomy.actions'
         | 'session'
         | 'maxWorkers'
         | 'maxOpenPullRequests'
@@ -7837,7 +7837,7 @@ export interface components {
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           key: string[];
         };
-        needsHuman: {
+        'autonomy.level': {
           value: string;
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
@@ -11434,9 +11434,9 @@ export interface components {
         task: string;
         reason: string;
         /** @enum {string} */
-        ask: 'elevated' | 'critical' | 'never';
+        ask: 'low' | 'medium' | 'high' | 'full';
         /** @enum {string} */
-        asks: 'always' | 'elevated' | 'critical';
+        asks: 'none' | 'low' | 'medium' | 'high';
         choice: string;
         url: string | null;
         /** @enum {string} */
@@ -11977,6 +11977,10 @@ export interface components {
       }[];
       repo: string | null;
       warnings: string[];
+      refusals: {
+        since: string;
+        problem: string | null;
+      };
       rules: {
         id: string;
         provider: string;
@@ -12020,6 +12024,13 @@ export interface components {
           )[];
           when: string | null;
         };
+        refusals: {
+          count: number;
+          examples: {
+            at: string;
+            commands: string[];
+          }[];
+        } | null;
       }[];
     };
     GuardTestInput: {
@@ -13034,8 +13045,8 @@ export interface components {
       setting:
         | 'workMode'
         | 'priority'
-        | 'needsHuman'
-        | 'actions'
+        | 'autonomy.level'
+        | 'autonomy.actions'
         | 'session'
         | 'maxWorkers'
         | 'maxOpenPullRequests'
@@ -13065,7 +13076,7 @@ export interface components {
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           key: string[];
         };
-        needsHuman: {
+        'autonomy.level': {
           value: string;
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
@@ -16670,9 +16681,9 @@ export interface components {
         task: string;
         reason: string;
         /** @enum {string} */
-        ask: 'elevated' | 'critical' | 'never';
+        ask: 'low' | 'medium' | 'high' | 'full';
         /** @enum {string} */
-        asks: 'always' | 'elevated' | 'critical';
+        asks: 'none' | 'low' | 'medium' | 'high';
         choice: string;
         url: string | null;
         /** @enum {string} */
@@ -17213,6 +17224,10 @@ export interface components {
       }[];
       repo: string | null;
       warnings: string[];
+      refusals: {
+        since: string;
+        problem: string | null;
+      };
       rules: {
         id: string;
         provider: string;
@@ -17256,6 +17271,13 @@ export interface components {
           )[];
           when: string | null;
         };
+        refusals: {
+          count: number;
+          examples: {
+            at: string;
+            commands: string[];
+          }[];
+        } | null;
       }[];
     };
     GuardTest: {

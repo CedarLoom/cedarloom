@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { lockedSettings } from '../src/guard-lock.mts';
 import { held, holding } from '../src/guard-names.mts';
 import { hookSettings } from '../src/hook-settings.mts';
 import { resolveConfig } from '../src/resolve.mts';
@@ -47,6 +48,30 @@ void test('guard rules: a locked rule holds whatever the guard is told of the ot
   holding(() => false);
   assert.deepEqual([held('guard-settings'), held('github-merge')], [true, false]);
   holding(() => true);
+});
+
+void test('guard rules: with locked settings they alone say which rules are off, for every load', () => {
+  const lock = join(root, 'guard.json'), off = set('github-admin', false), env = { HOME: root, XDG_CONFIG_HOME: join(root, 'locked') };
+  mkdirSync(join(root, 'locked', 'cedarloom'), { recursive: true });
+  writeFileSync(join(root, 'locked', 'cedarloom', 'cedarloom.json'), JSON.stringify(off));
+  const locked = (settings: object) => { writeFileSync(lock, JSON.stringify(settings)); return resolveConfig({ project: null, env, lock }).guard.rules; };
+  assert.deepEqual(locked({}), {});
+  assert.deepEqual(locked(set('github-merge', false)), { 'github-merge': { enabled: false, layer: 'lock' } });
+  assert.deepEqual(locked({ ...set('github-merge', false), mode: 'here' }), {});
+  assert.deepEqual(hookSettings(root, env, lock).rules, {});
+  // Also while a config file is refused.
+  locked(set('github-merge', false));
+  writeFileSync(join(root, 'locked', 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...off, mode: 'nowhere' }));
+  assert.deepEqual(hookSettings(root, env, lock).rules, { 'github-merge': { enabled: false, layer: 'lock' } });
+});
+
+void test('guard rules: locked settings the session\'s own user can change loosen nothing', { skip: !process.getuid?.() }, () => {
+  const file = join(root, 'guard.json');
+  writeFileSync(file, JSON.stringify(set('github-merge', false)));
+  assert.equal(lockedSettings(file).problem, null);
+  const { settings, problem } = lockedSettings(file, root);
+  assert.deepEqual(settings, {});
+  assert.match(problem ?? '', /can change it/);
 });
 
 void test('guard rules: a hook has every rule on while a config file is refused', () => {

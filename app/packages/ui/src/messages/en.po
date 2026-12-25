@@ -37,7 +37,7 @@ msgstr "{risk, select, low {Nothing runs differently, undone in a minute. Exampl
 
 #. js-lingui-explicit-id
 msgid "ui.choices.level"
-msgstr "{level, select, elevated {needsHuman elevated} critical {needsHuman critical} never {needsHuman never} other {Every level}}"
+msgstr "{level, select, low {autonomy low} medium {autonomy medium} high {autonomy high} full {autonomy full} other {Every level}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.none"
@@ -4761,7 +4761,7 @@ msgstr "{action, select, refuse {Refuse} ask {Ask} allow {Allow} other {{action}
 
 #. js-lingui-explicit-id
 msgid "ui.guards.layer"
-msgstr "{layer, select, default {Built-in} user {User} owner {Organization} local {Local} project {Project} other {{layer}}}"
+msgstr "{layer, select, default {Built-in} user {User} owner {Organization} local {Local} project {Project} lock {Lock} other {{layer}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.state"
@@ -4805,7 +4805,7 @@ msgstr "{key} decides what the guard does here. This command sets it to {answer}
 
 #. js-lingui-explicit-id
 msgid "ui.guards.rule-switch"
-msgstr "{key} switches this rule on or off. An organization, a project or a lock can keep it on. This command sets it to {answer}:"
+msgstr "{key} switches this rule on or off. An organization or a project can keep it on. On a machine with a lock, only the lock decides. This command sets it to {answer}:"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.test"

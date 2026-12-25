@@ -43,9 +43,10 @@ test('lock: set up as printed it holds for both agents, and its hook refuses wit
 test('lock: each fault is named', () => {
   const settings = join(folder, 'guard.json'), script = join(folder, 'guard.sh'), core = join(copy, '../../packages/guard/src/guard-core.mts');
   const faults: [path: string, change: () => void, problem: RegExp, probed?: boolean][] = [
-    [settings, () => rmSync(settings), /guard\.json cannot be read \(ENOENT\)/],
-    [settings, () => writeFileSync(settings, '{'), /guard\.json is no JSON/],
-    [settings, () => writeFileSync(settings, '{"features":{"guard":true},"x":1}'), /guard\.json holds more than features\.guard/],
+    [settings, () => rmSync(settings), /guard\.json: cannot be read: ENOENT/],
+    [settings, () => writeFileSync(settings, '{'), /guard\.json: not valid JSON/],
+    [settings, () => writeFileSync(settings, '{"features":{"guard":true},"x":1}'), /guard\.json: x: unknown key/],
+    [settings, () => writeFileSync(settings, '{"guard":{"rules":{"github-merge":{"enabled":false},"guard-files":{"enabled":false}}}}'), /guard\.json: guard\.rules\.guard-files: /],
     [settings, () => chmodSync(settings, 0o666), /guard\.json can be written by other users/],
     [script, () => writeFileSync(script, ''), /guard\.sh is not as cedarloom guard lock prints it/],
     [script, () => writeFileSync(script, scriptOf(folder, node, [...SET, ['NODE_OPTIONS', '--require=/x.cjs']])), /guard\.sh is not as cedarloom guard lock prints it/],
@@ -84,6 +85,8 @@ test('lock: an agent without its settings is not locked, also beside other setti
   }
   changed(CODEX, () => rmSync(CODEX), () => changed(CLAUDE, () => rmSync(CLAUDE), () => {
     assert.deepEqual(states().map((s) => s.state), ['faulty', 'faulty']);
+    const settings = join(folder, 'guard.json');
+    changed(settings, () => writeFileSync(settings, '{'), () => assert.match(states()[0]!.problems.join('; '), /guard\.json: not valid JSON/));
     renameSync(folder, `${folder}.away`);
     try { assert.deepEqual(states().map((s) => s.state), ['none', 'none']); } finally { renameSync(`${folder}.away`, folder); }
   }));

@@ -60,9 +60,10 @@ export type Limits = { maxWorkers: number | 'auto'; maxOpenPullRequests: number 
 // A monorepo's area in a repository entry: its path globs from the repository root, alone or with the area's own limits.
 type AreaEntry = string[] | (Partial<Limits> & { paths: string[] });
 // A repository entry of the user config's watch, alone (watch.repos) or under its owner (watch.owners.<login>.repos).
-// needsHuman: a level of NEEDS_HUMAN or of the user config's levels; actions: rows over that level's (packages/config/src/settings-actions.mts answersOf).
-type Entry = Partial<Limits> & { path?: string; workMode?: Mode; priority?: Priority; needsHuman?: string; actions?: Record<string, unknown>; session?: string; areas?: Record<string, AreaEntry> };
-export type Watch = { owners: Record<string, Partial<Limits> & { workMode?: Mode; priority?: Priority; needsHuman?: string; actions?: Record<string, unknown>; session?: string; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
+// autonomy: its level, one of AUTONOMY or of the user config's own, and rows over that level's (packages/config/src/settings-actions.mts answersOf).
+type EntryAutonomy = { level?: string; actions?: Record<string, unknown> };
+type Entry = Partial<Limits> & { path?: string; workMode?: Mode; priority?: Priority; autonomy?: EntryAutonomy; session?: string; areas?: Record<string, AreaEntry> };
+export type Watch = { owners: Record<string, Partial<Limits> & { workMode?: Mode; priority?: Priority; autonomy?: EntryAutonomy; session?: string; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
 
 // The value of name in record, its key compared without case, as GitHub compares names.
 const named = <T,>(record: Record<string, T> | undefined, name: string): T | undefined => Object.entries(record ?? {}).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1];
@@ -73,17 +74,17 @@ export function priorityOf(watch: Watch, repo: string, committed?: Priority | nu
   const own = entryValue(watch, repo, 'priority') ?? 'normal';
   return committed && PRIORITY.indexOf(committed) > PRIORITY.indexOf(own) ? committed : own;
 }
-// repo's needsHuman: its own entry's, under its owner or alone, else its owner's, else always.
-export function needsHumanOf(watch: Watch, repo: string): string {
-  return entryValue(watch, repo, 'needsHuman') ?? 'always';
+// repo's level of autonomy: its own entry's, under its owner or alone, else its owner's; undefined where neither sets one.
+export function autonomyOf(watch: Watch, repo: string): string | undefined {
+  return entryOf(watch, repo)?.autonomy?.level ?? named(watch.owners, repo.split('/')[0] ?? '')?.autonomy?.level;
 }
 // repo's actions layers, the most general first: its owner's entry's, then its own entry's, under its owner or alone.
 export function actionsOf(watch: Watch, repo: string): (Record<string, unknown> | undefined)[] {
   const owner = named(watch.owners, repo.split('/')[0] ?? '');
-  return [owner?.actions, named(owner?.repos, repo)?.actions ?? named(watch.repos, repo)?.actions];
+  return [owner?.autonomy?.actions, entryOf(watch, repo)?.autonomy?.actions];
 }
 // The value the watch entries set for repo at key: its own entry's, under its owner or alone, else its owner's; undefined where neither sets one.
-export function entryValue<K extends 'workMode' | 'priority' | 'session' | 'needsHuman'>(watch: Watch, repo: string, key: K): Entry[K] | undefined {
+export function entryValue<K extends 'workMode' | 'priority' | 'session'>(watch: Watch, repo: string, key: K): Entry[K] | undefined {
   const owner = named(watch.owners, repo.split('/')[0] ?? '');
   return named(owner?.repos, repo)?.[key] ?? named(watch.repos, repo)?.[key] ?? owner?.[key];
 }
