@@ -91,6 +91,7 @@
     "packages/watcher": {
       "entry": [
         "src/history.mts",
+        "src/replay.mts",
         "src/run-show.mts",
         "test/*.test.mts"
       ]

@@ -1,6 +1,6 @@
 # Watcher: start order and limits
 
-This page states what the [watcher](index.md) starts and when: the order of each poll's starts, the worker cap, the limits per scope, a task's model override, your local queue, the ready issues it builds and a monorepo's areas. It also states how a worker's run ends early: at its agent's usage limit, on a stall or past its usage cap. The other watcher pages: [the overview](index.md), [follow-ups and merges](follow-ups.md), [scheduled work](scheduled.md), [config](config.md).
+This page states what the [watcher](index.md) starts and when: the order of each poll's starts, the worker cap, the limits per scope, a task's model override, your local queue, the ready issues it builds and a monorepo's areas. It also states how a worker's run ends early: at its agent's usage limit, on a stall or past its usage cap. Where it names a level of `autonomy`, it means the answers that level gives; a row of `autonomy.actions` replaces them for its action ([Levels and actions](config.md#levels-and-actions)). The other watcher pages: [the overview](index.md), [follow-ups and merges](follow-ups.md), [scheduled work](scheduled.md), [config](config.md).
 
 ## Start order
 

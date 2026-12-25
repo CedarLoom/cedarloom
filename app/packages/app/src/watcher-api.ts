@@ -98,18 +98,22 @@ const controlRoutes = (
 };
 
 // GET /api/cli/compat: the installed command's version against the app's. POST /api/cli/update and /api/fix: the CLI's
-// update, the only route that runs it, and its allowlisted fix actions; a successful update or watcher start/stop drops every
-// kept answer, so the next read is fresh.
+// update, the only route that runs it, and its allowlisted fix actions; a successful update drops the kept answers that name
+// what is installed (`installed`), a watcher start or stop every one, so the next read is fresh.
 const cliRoutes = (
   app: FastifyInstance,
   { exec, version, restart, stored }: Machine,
-  controls: { log: (error: unknown) => void; reset: ((log: (error: unknown) => void) => void)[] },
+  {
+    log,
+    installed,
+    others,
+  }: { log: (error: unknown) => void } & Record<'installed' | 'others', Remembered<unknown>['reset'][]>,
 ): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const { output, refuse } = replies(version);
   routes.get('/api/cli/compat', read(BODIES.cliCompat), async () => cliCompatibility(exec, version));
   const forgetAnswers = (): void => {
-    for (const reset of controls.reset) reset(controls.log);
+    for (const reset of [...installed, ...others]) reset(log);
     // Also the stored answers of a window, scope or clone this app was not asked for yet.
     stored.clear();
   };
@@ -118,7 +122,7 @@ const cliRoutes = (
   routes.post('/api/cli/update', read(BODIES.cliUpdated), async (_req, reply) => {
     const done = await cliUpdate(exec);
     if (!done.ok) return refuse(reply, done.refusal);
-    forgetAnswers();
+    for (const reset of installed) reset(log);
     const compat = await cliCompatibility(exec, version);
     const target = compat.status === 'mismatch' && compat.version !== null ? extractCliVersion(compat.version) : null;
     const planned = target === null ? null : await restart(target);
@@ -310,10 +314,11 @@ export const watcherRoutes = (
   // Only a window and a level of the fixed lists reach the command line.
   const logs = { schema: { querystring: LogQuery, response: { 200: BODIES.logs, ...ERRORS } } };
   routes.get('/api/logs', logs, async ({ query }, reply) => answer(reply, await logLines(exec, query)));
-  const reset = [resetCompare, resetSteps, ...resetPulls, projects.reset, setup.reset, repos.reset];
+  const installed = [resetCompare, resetSteps, setup.reset];
+  const others = [...resetPulls, projects.reset, repos.reset];
   controlRoutes(app, machine, repos, log);
-  cliRoutes(app, machine, { log, reset });
-  measureRoutes(app, machine, reset);
+  cliRoutes(app, machine, { log, installed, others });
+  measureRoutes(app, machine, others);
   kaizenRoutes(app, machine);
   kaizenRunRoutes(app, machine);
   proposalRoutes(app, machine);
@@ -322,7 +327,7 @@ export const watcherRoutes = (
   journalRoutes(app, machine);
   for (const add of [flowRoutes, benchRoutes, benchRunRoutes, guardRulesRoutes]) add(app, machine, lists);
   featureRoutes(app, machine, clones);
-  settingsRoutes(app, machine, { clones, repos, stale: staleRepos, reset });
+  settingsRoutes(app, machine, { clones, repos, stale: staleRepos, reset: installed });
   usageRoutes(app, machine);
   choiceRoutes(app, machine);
   // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.

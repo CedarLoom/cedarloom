@@ -46,7 +46,7 @@ const LOOSEST: Taking = 'full';
 export const asksNobody = (ask: Taking) => ask === LOOSEST;
 const workerRisk = (ask: Taking): Risk => RISKS[AUTONOMY.indexOf(ask) - 1]!;
 export type Kind = keyof typeof KINDS | 'worker';
-// The action each kind's default is taken under and the risk class its row is read at (packages/config/src/settings-actions.mts ACTIONS), as its check reads it;
+// The action each kind's default is taken under and the risk class its row is read at (packages/config/src/action-rows.mts ACTIONS), as its check reads it;
 // a worker's default at the class its level lets the worker decide.
 const ROWS: Record<keyof typeof KINDS, readonly [Action, Risk]> = {
   'usage cap': ['cappedStop', 'low'],
@@ -107,12 +107,17 @@ function main(args: string[]) {
   const rows = [['TIME', 'TASK', 'RISK', 'LEVEL', 'ASKS', 'CHOICE', 'REASON', 'LINK'], ...list.map((c) => [
     c.at.slice(0, 16).replace('T', ' '), c.task, c.risk, c.ask, c.asks, cut(c.choice), cut(c.reason), c.url ?? '',
   ])];
+  printRows(rows);
+}
+
+// Prints rows, the head first, each column as wide as its widest cell.
+export function printRows(rows: string[][]) {
   const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => r[i]!.length)));
   for (const r of rows) console.log(r.map((c, i) => c.padEnd(widths[i]!)).join('  ').trimEnd());
 }
 
 // A text's first line, at most 60 characters, for the table.
-const cut = (text: string) => {
+export const cut = (text: string) => {
   const line = text.trim().split('\n')[0] ?? '';
   return line.length > 60 ? `${line.slice(0, 57)}...` : line;
 };

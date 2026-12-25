@@ -45,6 +45,7 @@ export const copilot = {
       'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': 'ask_user',
     },
     folder: false,
+    asks: false,
   },
   // The tools are Copilot's aliases, which cover each shell and edit tool (https://docs.github.com/en/copilot/reference/custom-agents-configuration#tool-aliases).
   agents: {

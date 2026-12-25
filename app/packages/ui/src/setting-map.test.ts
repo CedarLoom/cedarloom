@@ -1,6 +1,6 @@
 import { type JsonValue, type SchemaNode, type SettingsRead, settingFields } from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
-import { mapDraftOf, mapDraftValue, mapOf, settingWrite } from './setting-map.ts';
+import { mapDraftOf, mapDraftValue, mapOf, settingWrite, settingWrites } from './setting-map.ts';
 
 describe('map setting', () => {
   const limits: SchemaNode = {
@@ -99,6 +99,15 @@ describe('the write of a map', () => {
       path: entry,
       value: null,
     });
+  });
+
+  it('takes a map out after its entries, and leaves an emptied one', () => {
+    const read = readOf({ modelServers: { local: 'llama/server' } });
+    const field = settingFields(read, 'user').find(({ path }) => path[0] === 'modelServers');
+    if (field === undefined) throw new Error('missing field modelServers');
+    const entry = { path: ['modelServers', 'local'], value: null };
+    expect(settingWrites(read, 'user', field, null)).toEqual([entry, { path: ['modelServers'], value: null }]);
+    expect(settingWrites(read, 'user', field, {})).toEqual([entry]);
   });
 
   it('is the whole map with its comments where the key holds a dot, which would be read as a path', () => {

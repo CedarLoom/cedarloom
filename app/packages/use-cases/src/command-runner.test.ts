@@ -209,6 +209,26 @@ describe('execIn stdin', () => {
   });
 });
 
+describe('execIn stopped by its signal', () => {
+  it('ends the command, which then counts as failed', async () => {
+    const { bin, empty } = withCedarloom(
+      `require('node:fs').writeFileSync(process.argv[2], String(process.pid)); setInterval(() => {}, 1000);`,
+    );
+    vi.stubEnv('PATH', bin);
+    const file = join(empty, 'pid');
+    const left = new AbortController();
+    const run = execIn(tmpdir())('cedarloom', [file], undefined, left.signal);
+    const pid = await vi.waitFor(() => {
+      const written = Number(existsSync(file) && readFileSync(file, 'utf8'));
+      if (written === 0) throw new Error('not started');
+      return written;
+    }, 5000);
+    left.abort();
+    expect(await run).toEqual({ exitCode: 130, stdout: '', stderr: '' });
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow('ESRCH'), 5000);
+  }, 15_000);
+});
+
 // The runs started, each by its folder and arguments, and how to end the oldest one still running.
 const started = () => {
   const runs: string[] = [];

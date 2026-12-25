@@ -14,12 +14,14 @@ let passing: (id: RuleId, thing?: string) => boolean = () => false;
 // Whether a rule may refuse the call. Every place that finds a rule asks this before it names the rule, and else goes on with the rest of the
 // call and of the command: a rule that does not hold hides no other. So no check may lean on an earlier rule having refused what it cannot read.
 export const held = (id: RuleId, thing?: string) => holds(id) && !passing(id, thing);
-// Judges as if every rule held, for the action log, which names what a call does whether or not a rule may refuse it.
-export function everyHeld<T>(judge: () => T): T {
+function judgedBy<T>(which: typeof holds, judge: () => T): T {
   const was = holds;
-  holds = () => true;
+  holds = which;
   try { return judge(); } finally { holds = was; }
 }
+// Judges as if every rule held, for the action log, which names what a call does whether or not a rule may refuse it, or as if one alone did.
+export const everyHeld = <T,>(judge: () => T): T => judgedBy(() => true, judge);
+export const onlyHeld = <T,>(rule: RuleId, judge: () => T): T => judgedBy((id) => id === rule, judge);
 export function passingFor<T>(pass: (id: RuleId, thing?: string) => boolean, judge: () => T): T {
   const was = passing;
   passing = pass;

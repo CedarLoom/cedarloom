@@ -1,0 +1,212 @@
+/* The level beside the place of what it would have changed, one below the other on a narrow screen. */
+.autonomy-level {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--cl-space-md);
+}
+
+@media (min-width: 75em) {
+  .autonomy-level {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Room of a fixed height for a question and its buttons; one that needs more grows over the page, away from the control it is about. */
+.autonomy-bar {
+  position: relative;
+  height: 5rem;
+}
+
+@media (max-width: 48em) {
+  .autonomy-bar {
+    height: 8rem;
+  }
+}
+
+.autonomy-bar[data-sticky] {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  height: 2.75rem;
+  display: flex;
+  align-items: center;
+  background: var(--cl-surface);
+  border-top: 1px solid var(--cl-line);
+}
+
+.autonomy-said {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  padding-block: var(--cl-space-2xs);
+  background: var(--cl-surface);
+}
+
+.autonomy-bar[data-sticky] .autonomy-said {
+  inset: auto 0 0;
+  min-height: 100%;
+  border-top: 1px solid var(--cl-line);
+}
+
+.autonomy-table-box {
+  container-type: inline-size;
+}
+
+.autonomy-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.autonomy-table th {
+  text-align: left;
+  font-weight: inherit;
+}
+
+.autonomy-table thead th {
+  width: 6.5rem;
+  font-size: var(--cl-type-caption-font-size);
+  color: var(--cl-ink-2);
+}
+
+.autonomy-table thead th:first-child {
+  width: auto;
+}
+
+.autonomy-table thead td {
+  width: 6rem;
+}
+
+.autonomy-table tbody tr {
+  border-top: 1px solid var(--cl-line);
+}
+
+.autonomy-table tbody :is(th, td) {
+  padding-block: var(--cl-space-xs);
+  vertical-align: top;
+}
+
+.autonomy-table tbody th > span {
+  display: block;
+}
+
+.autonomy-table .autonomy-group {
+  padding-top: var(--cl-space-md);
+  font-weight: 600;
+}
+
+/* Every text it may show lies in one place, so its height is the tallest one's. */
+.autonomy-table .autonomy-steady {
+  display: grid;
+}
+
+.autonomy-steady > * {
+  grid-area: 1 / 1;
+}
+
+.autonomy-steady > :not([data-shown]),
+.autonomy-own:not([data-shown]),
+.autonomy-back:not([data-shown]) > * {
+  visibility: hidden;
+}
+
+.autonomy-cell {
+  display: flex;
+  align-items: center;
+}
+
+.autonomy-cell > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.autonomy-own {
+  width: 1rem;
+  text-align: center;
+  font-size: 0.625rem;
+  color: var(--cl-accent);
+}
+
+/* The focused control stays clear of the bar that sticks to the bottom. */
+.autonomy-table :is(select, button) {
+  scroll-margin-block: 1rem 4rem;
+}
+
+/* A preview is read, so a cell that takes no pick keeps its contrast. */
+.autonomy-table select:disabled {
+  opacity: 1;
+  color: var(--cl-ink);
+}
+
+/* A risk the action is never read at. */
+.autonomy-table [data-unread] select {
+  border-style: dashed;
+  color: var(--cl-ink-2);
+}
+
+/* Each action as a card where its columns do not fit: its name and the way back, then its four risks under their names. */
+@container (max-width: 44rem) {
+  .autonomy-table,
+  .autonomy-table tbody {
+    display: block;
+  }
+
+  .autonomy-table thead {
+    display: none;
+  }
+
+  .autonomy-table tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding-block: var(--cl-space-2xs);
+  }
+
+  .autonomy-table tbody :is(th, td) {
+    padding-block: var(--cl-space-2xs);
+  }
+
+  .autonomy-table th {
+    grid-area: 1 / 1 / auto / span 3;
+  }
+
+  .autonomy-table .autonomy-group {
+    grid-column: 1 / -1;
+  }
+
+  .autonomy-table .autonomy-back {
+    grid-area: 1 / 4;
+    justify-self: end;
+  }
+
+  .autonomy-table td[data-label]::before {
+    content: attr(data-label);
+    font-size: var(--cl-type-caption-font-size);
+    color: var(--cl-ink-2);
+  }
+}
+
+/* On a phone each answer keeps its word: the mark moves up beside the risk, and the arrows go. */
+@container (max-width: 26rem) {
+  .autonomy-cell [data-position="right"] {
+    display: none;
+  }
+
+  .autonomy-table select {
+    padding-inline: 0.375rem;
+  }
+
+  .autonomy-table td[data-label] {
+    position: relative;
+    padding-right: var(--cl-space-xs);
+  }
+
+  .autonomy-own {
+    position: absolute;
+    top: var(--cl-space-2xs);
+    right: 0.75rem;
+  }
+}

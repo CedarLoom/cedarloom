@@ -5,14 +5,15 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { escaped } from '@cedarloom/shared/child';
 import { program } from '@cedarloom/config/guard-names';
-import { type RuleId, RULES } from '@cedarloom/config/guard-rules';
+import { type RuleHolds, type RuleId, RULES } from '@cedarloom/config/guard-rules';
 import { CLIENTS } from './http.mts';
 import { redact } from '@cedarloom/shared/redact';
 import { stateFolder } from '@cedarloom/shared/state';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 export type Action = { kind: string; action: string };
-export type ActionEntry = Action & { refused: boolean; rule?: RuleId; command: string };
+// rule: the rule the command met, with what the settings have it do (answer) and the config layer that sets that.
+export type ActionEntry = Action & { refused: boolean; rule?: RuleId; answer?: RuleHolds['answer']; layer?: RuleHolds['layer']; command: string };
 
 // A word that can name a subcommand, and so goes into a kind: no option, path, URL, number or text a session wrote.
 const SUB = /^[a-z][a-z0-9-]*$/;
@@ -152,7 +153,7 @@ function table(name: string, args: string[]): [string, string[]] | null {
 // The action a rule of the guard stands for, where one covers it: the row that passes it, else what it keeps for the owner.
 const covers = (id: RuleId) => RULES[id].action ?? (id.endsWith('-merge') ? 'merge' : id.endsWith('-owner-label') ? 'ownerLabels' : id === 'cedarloom-owner-settings' || id === 'guard-settings' ? 'configEdits' : undefined);
 
-/** The action of a refusal none of its calls has an entry for: no kind an owner could classify, so never unclassified. */
+/** The action of a rule none of its calls has an entry for: no kind an owner could classify, so never unclassified. */
 export const refusalAction = (id: RuleId) => covers(id) ?? 'other';
 
 // The action of one shell call (its words, program first), or null for a read or a local step. rule: the guard judge's rule
@@ -175,12 +176,14 @@ const shapeOf = (command: string, kind: string) => {
   const words = command.split(' ').slice(1).map((w) => (w.startsWith('-') ? option(w) : w === subs[0] ? subs.shift()! : '…'));
   return [program, ...words].join(' ').replace(/…( …)+/g, '…');
 };
-/** The shape of a call the table does not know: its program, the subcommand words of a known CLI and its option names. */
-export function callShape(words: string[]): string {
-  const name = program(words[0] ?? '');
-  // A word with a space in it is a text, whose later parts may look like options.
-  return shapeOf(words.map((w) => w.split(/\s/, 1)[0]).join(' '), [/^[\w.-]+$/.test(name) ? name : '…', ...(VALUES[name] ? lead(name, words.slice(1)).slice(0, 2) : [])].join(' '));
+/** The kind of a call by its program and the subcommand words of a known CLI, up to an option the log does not know, whose next word may be a secret. */
+export function callKind(words: string[]): string {
+  const name = program(words[0] ?? ''), args = words.slice(1), values = VALUES[name];
+  const unknown = args.findIndex((w) => w.startsWith('-') && !values?.has(w));
+  return [/^[\w.-]+$/.test(name) ? name : '…', ...(values ? lead(name, unknown < 0 ? args : args.slice(0, unknown)).slice(0, 2) : [])].join(' ');
 }
+/** The shape of a call: its kind and its option names. A word with a space in it is a text, whose later parts may look like options. */
+export const callShape = (words: string[]): string => shapeOf(words.map((w) => w.split(/\s/, 1)[0]).join(' '), callKind(words));
 // The kinds whose calls carry a secret as a value: the log keeps their shape alone.
 const SECRET_KINDS = /^(gh (secret|variable) set|glab variable (set|update)|(tea|fj|gt) (secrets?|variables?) (set|add|create)|az keyvault secret set|(docker|podman) login)$/;
 
@@ -194,7 +197,7 @@ export function logActions(entries: ActionEntry[], env: NodeJS.ProcessEnv = proc
   if (!entries.length) return;
   const at = new Date().toISOString();
   try {
-    appendFileSync(join(privateDir(env), `actions-${at.slice(0, 10)}.jsonl`), entries.map((e) => `${JSON.stringify({ at, action: e.action, kind: e.kind, refused: e.refused, ...(e.rule ? { rule: e.rule } : {}), command: redact(SECRET_KINDS.test(e.kind) ? shapeOf(e.command, e.kind) : e.command).slice(0, 500) })}\n`).join(''), { mode: 0o600 });
+    appendFileSync(join(privateDir(env), `actions-${at.slice(0, 10)}.jsonl`), entries.map((e) => `${JSON.stringify({ at, action: e.action, kind: e.kind, refused: e.refused, ...(e.rule ? { rule: e.rule, answer: e.answer, layer: e.layer } : {}), command: redact(SECRET_KINDS.test(e.kind) ? shapeOf(e.command, e.kind) : e.command).slice(0, 500) })}\n`).join(''), { mode: 0o600 });
   } catch {
     // The log only observes: a write that fails drops these lines and changes no decision of the guard.
   }

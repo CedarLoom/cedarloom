@@ -24,7 +24,7 @@ test('action log: the guard records each outward call with its action, kind and 
   assert.deepEqual(lines(home).map(({ at: _at, ...line }) => line), [
     { action: 'unclassified', kind: 'gh issue comment', refused: false, command: 'gh issue comment 1 --body [redacted]' },
     { action: 'dependencies', kind: 'npm install', refused: false, command: 'npm install left-pad' },
-    { action: 'merge', kind: 'gh pr merge', refused: true, rule: 'github-merge', command: 'gh pr merge 3 --squash' },
+    { action: 'merge', kind: 'gh pr merge', refused: true, rule: 'github-merge', answer: 'refuse', layer: 'default', command: 'gh pr merge 3 --squash' },
     { action: 'unclassified', kind: 'curl', refused: false, command: 'curl -H [redacted] -X POST https://example.com' },
   ]);
 });
@@ -40,9 +40,9 @@ test('action log: a refusal no call stands for leaves one line: the path of a fi
   assert.notEqual(await guardCommand(`echo "- hunter2 --hunter2" hunter2 > ${config}`, env), null);
   assert.notEqual(await guardCommand('gh pr "$VERB" 5 --body hunter2', env), null);
   assert.deepEqual(lines(home).map(({ at: _at, ...line }) => line), [
-    { action: 'other', kind: 'Write', refused: true, rule: 'guard-files', command: config },
-    { action: 'other', kind: 'Bash', refused: true, rule: 'guard-files', command: 'echo - …' },
-    { action: 'other', kind: 'Bash', refused: true, rule: 'shell-unread', command: 'gh pr … --body …' },
+    { action: 'other', kind: 'Write', refused: true, rule: 'guard-files', answer: 'refuse', layer: 'default', command: config },
+    { action: 'other', kind: 'Bash', refused: true, rule: 'guard-files', answer: 'refuse', layer: 'default', command: 'echo - …' },
+    { action: 'other', kind: 'Bash', refused: true, rule: 'shell-unread', answer: 'refuse', layer: 'default', command: 'gh pr … --body …' },
   ]);
   assert.deepEqual(actionNotices(env), []);
 });

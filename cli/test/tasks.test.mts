@@ -6,11 +6,11 @@ import { fakeCcusage, parses, setup } from './fixtures.mts';
 
 test('tasks: its arguments, and the wrong ones refused', async () => {
   await parses([
-    [['tasks'], { name: 'tasks', breakdown: false, args: [] }],
-    [['tasks', '--since', '7d', '--json'], { name: 'tasks', breakdown: false, args: ['--since=7d', '--json'] }],
-    [['tasks', '--breakdown', '--repo', 'o/r', '--repo', 'o/s', '--risk', 'critical'], { name: 'tasks', breakdown: true, args: ['--repo=o/r', '--repo=o/s', '--risk=critical'] }],
-    [['tasks', '--created-by', 'outside', '--built-by', 'cedarloom', '--search', 'export'], { name: 'tasks', breakdown: false, args: ['--created-by=outside', '--built-by=cedarloom', '--search=export'] }],
-    [['tasks', '--search', '-retry'], { name: 'tasks', breakdown: false, args: ['--search=-retry'] }],
+    [['tasks'], { name: 'tasks', breakdown: false, local: false, args: [] }],
+    [['tasks', '--since', '7d', '--json'], { name: 'tasks', breakdown: false, local: false, args: ['--since=7d', '--json'] }],
+    [['tasks', '--breakdown', '--repo', 'o/r', '--repo', 'o/s', '--risk', 'critical'], { name: 'tasks', breakdown: true, local: false, args: ['--repo=o/r', '--repo=o/s', '--risk=critical'] }],
+    [['tasks', '--created-by', 'outside', '--built-by', 'cedarloom', '--search', 'export'], { name: 'tasks', breakdown: false, local: false, args: ['--created-by=outside', '--built-by=cedarloom', '--search=export'] }],
+    [['tasks', '--search', '-retry'], { name: 'tasks', breakdown: false, local: false, args: ['--search=-retry'] }],
   ], [
     ['tasks', '--since'], ['tasks', '--yaml'], ['tasks', '--since=7d'], ['tasks', '--breakdown', '--breakdown'], ['tasks', '--repo']
   ]);
@@ -61,7 +61,8 @@ test('cli: tasks --json gives each job and task its cost: its own session\'s, a 
   assert.equal(JSON.parse(measured.stdout).weeks.length, 8);
   // An hour later the job without a price is priced again.
   const file = join(home, 'state', 'cedarloom', 'watcher', 'job-costs.json');
-  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), at: 1 }));
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), at: 1, asked: Date.now() }));
   const newer = cli.env(fakeCcusage(home, { claude: [session('s5', 'opus', 9, 9), session('s6', 'new', 3, 10)] }));
+  assert.deepEqual(JSON.parse(newer('tasks', '--json', '--local').stdout).map((t: { cost_usd: unknown }) => t.cost_usd), [4, null], '--local waits for no pricing');
   assert.deepEqual(JSON.parse(newer('tasks', '--json').stdout).map((t: { cost_usd: unknown }) => t.cost_usd), [4, 3]);
 });

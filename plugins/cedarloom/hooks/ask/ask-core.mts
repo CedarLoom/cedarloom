@@ -11,8 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { unattended, unattendedStart } from '@cedarloom/guard/attended';
 import { AGENTS, DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/registry';
-import { FORMS, HERE, SESSION, alone, away, awayUntil, everyone, returnLine } from './window.mts';
-import { awayEnd, machineDir, machineEnd, machineFile, machineText, processId, startsAway, windowDir, windowFile } from './window-file.mts';
+import { awayEnd, machineDir, machineEnd, machineFile, machineText, processId, SESSION, startsAway, windowDir, windowFile } from '@cedarloom/guard/window-file';
+import { FORMS, HERE, alone, away, awayUntil, everyone, returnLine } from './window.mts';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 // The hook input fields this hook reads; JSON.parse gives them unchecked.

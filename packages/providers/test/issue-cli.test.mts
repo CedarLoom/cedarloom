@@ -118,10 +118,11 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
   }
 });
 
-test('issue cli: a guard rule the config switches off is off here too, and each other one holds', () => {
+test('issue cli: a guard rule the config switches off or lets pass does not hold here, and one that asks and each other one do', () => {
   const home = mkdtempSync(join(tmpdir(), 'issue-cli-rules-')), edits = [];
   mkdirSync(join(home, 'cedarloom'));
-  const off = (...ids) => writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ guard: { rules: Object.fromEntries(ids.map((id) => [id, { enabled: false }])) } }));
+  const set = (fields, ...ids) => writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ guard: { rules: Object.fromEntries(ids.map((id) => [id, fields])) } }));
+  const off = (...ids) => set({ enabled: false }, ...ids);
   const env = { ...process.env, XDG_CONFIG_HOME: home, XDG_STATE_HOME: home };
   const issue = { state: 'OPEN', stateReason: null, title: 'T', body: 'Body', labels: [], milestone: null, createdAt: '', updatedAt: '' };
   const edit = (name, ...args) => runIssue(['edit', 'o/r#5', ...args], { provider: () => ({ name, session: 'cl:session', issues: { view: () => issue, edit: (...call) => { edits.push(call.slice(0, 2)); } } }), env, cwd: home, print: () => {} });
@@ -135,6 +136,10 @@ test('issue cli: a guard rule the config switches off is off here too, and each 
     assert.equal(edits.length, 2);
     off('cedarloom-ready');
     assert.equal(edit('github', '--add-label', 'cl:ready-for-agent'), 0);
+    set({ action: 'allow' }, 'cedarloom-owner-label');
+    assert.equal(edit('github', '--add-label', 'cl:uncapped'), 0);
+    set({ action: 'ask' }, 'cedarloom-owner-label');
+    assert.throws(() => edit('github', '--add-label', 'cl:uncapped'), /\[cedarloom-owner-label\]/);
   } finally {
     holding(() => true);
     rmSync(home, { recursive: true, force: true });

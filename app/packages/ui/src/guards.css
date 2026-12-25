@@ -33,12 +33,43 @@
   overflow-wrap: anywhere;
 }
 
+/* What a write came to, as high without it; the text of a long refusal scrolls. */
+.guards-said {
+  height: 3rem;
+  overflow-y: auto;
+}
+
+/* The question before a rule goes off lies over the details, which keep their place. */
+.guards-details {
+  display: grid;
+}
+
+.guards-details > * {
+  grid-area: 1 / 1;
+  align-self: start;
+  min-width: 0;
+}
+
+.guards-details[data-asked] > :first-child {
+  visibility: hidden;
+}
+
+/* The question's buttons stay in view while its text scrolls under them. */
+.guards-details .confirm-box > * > :last-child {
+  position: sticky;
+  bottom: 0;
+  width: 100%;
+  padding-block: var(--cl-space-xs);
+  background: var(--cl-warn-fill);
+}
+
 .guards-code {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .guards-result:focus-visible,
+.guards-said:focus-visible,
 .guards-rule:focus-visible {
   outline: 2px solid var(--cl-focus);
   outline-offset: 2px;
@@ -55,12 +86,12 @@
     table-layout: fixed;
   }
 
-  .guards-rows th:nth-child(1) {
-    width: 4rem;
+  .guards-rows th:nth-child(2) {
+    width: 5rem;
   }
 
   .guards-rows th:nth-child(3) {
-    width: 5rem;
+    width: 6rem;
   }
 
   .guards-rows th:nth-child(4) {
@@ -75,7 +106,8 @@
 @media (min-width: 75em) {
   .guards {
     grid-template: "list test" auto "list rule" minmax(0, 1fr) / minmax(0, 1fr) 21rem;
-    height: max(42rem, calc(100dvh - 11rem));
+    /* No higher than what a window of 720 pixels leaves, so the open rule scrolls by itself and the page stays. */
+    height: max(34rem, calc(100dvh - 11rem));
   }
 
   .guards-list {

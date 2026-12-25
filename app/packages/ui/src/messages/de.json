@@ -319,6 +319,149 @@
     "ui.attention.restore": ["Wiederherstellen"],
     "ui.attention.restore-picked": ["Auswahl wiederherstellen (", ["count"], ")"],
     "ui.attention.show-resolved": ["Erledigte zeigen (", ["count"], ")"],
+    "ui.autonomy.action": ["Aktion"],
+    "ui.autonomy.actions": ["Was jede Aktion tut"],
+    "ui.autonomy.answer": [["answer", "select", { "ask": ["Fragen"], "notify": ["Melden"], "other": ["Tun"] }]],
+    "ui.autonomy.answers.about": [
+      "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. ● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt. Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen. CedarLoom merged nur, wo merge eingeschaltet ist."
+    ],
+    "ui.autonomy.back": [["action", "select", { "none": ["Wie Stufe"], "other": ["Wie Stufe: ", ["action"]] }]],
+    "ui.autonomy.cell": [
+      ["action"],
+      ", ",
+      ["risk"],
+      ["own", "select", { "true": [", Ihre eigene Antwort"], "other": [] }]
+    ],
+    "ui.autonomy.cell.hint": [
+      [
+        "preview",
+        "select",
+        {
+          "true": ["Speichern oder verwerfen Sie zuerst die Stufe oben."],
+          "other": ["Eine Wahl fragt zuerst und speichert dann nur dieses Feld."]
+        }
+      ]
+    ],
+    "ui.autonomy.cell.said": [
+      [
+        "said",
+        "select",
+        {
+          "asked": [["undo", "select", { "true": ["Zurücknehmen: "], "other": [] }]],
+          "other": [["undo", "select", { "true": ["Zurückgenommen. "], "other": ["Gespeichert. "] }]]
+        }
+      ],
+      [
+        "to",
+        "select",
+        {
+          "cell": [["action"], " bei ", ["risk"], ": ", ["answer"], "."],
+          "cellLevel": [["action"], " bei ", ["risk"], " folgt der Stufe."],
+          "row": [["action"], " hat eigene Antworten."],
+          "other": [["action"], " folgt der Stufe."]
+        }
+      ],
+      ["said", "select", { "asked": [" Es ändert, was ohne Sie läuft und gemergt wird."], "other": [] }]
+    ],
+    "ui.autonomy.first": [
+      ["answer"],
+      " (zuerst ",
+      ["risk"],
+      " ändern",
+      ["at", "select", { "entry": [" in ", ["of"]], "other": [] }],
+      ")"
+    ],
+    "ui.autonomy.group": [
+      [
+        "group",
+        "select",
+        { "merges": ["Merges"], "work": ["Arbeit an Issues"], "other": ["Issues, Releases und Einstellungen"] }
+      ]
+    ],
+    "ui.autonomy.level": [
+      [
+        "level",
+        "select",
+        {
+          "none": ["Keine"],
+          "low": ["Niedrig"],
+          "medium": ["Mittel"],
+          "high": ["Hoch"],
+          "full": ["Voll"],
+          "other": [["level"]]
+        }
+      ]
+    ],
+    "ui.autonomy.level.about": [
+      [
+        "level",
+        "select",
+        {
+          "none": ["Fragt Sie bei allem."],
+          "low": ["Entscheidet bei niedrigem Risiko, fragt ab mittlerem."],
+          "medium": ["Entscheidet bis zu mittlerem Risiko, fragt bei hohem und kritischem."],
+          "high": ["Entscheidet bis zu hohem Risiko, fragt nur bei kritischem."],
+          "full": ["Entscheidet alles und meldet es Ihnen danach. Einige Schritte bleiben immer Ihre."],
+          "other": ["Ihre eigene Stufe. Die Tabelle unten zeigt, was sie entscheidet und was sie fragt."]
+        }
+      ]
+    ],
+    "ui.autonomy.level.blocked": [
+      "Nicht mit Ihren eigenen Antworten: ",
+      ["action"],
+      " wäre bei ",
+      ["lower"],
+      " strenger als bei ",
+      ["higher"],
+      [
+        "at",
+        "select",
+        {
+          "entry": [" in ", ["of"], ". Ändern Sie zuerst diese Zeile oder die Antworten von ", ["of"], "."],
+          "other": [". Ändern Sie zuerst diese Zeile."]
+        }
+      ]
+    ],
+    "ui.autonomy.level.hint": ["Wählen Sie eine Stufe, um ihre Antworten unten zu sehen, bevor Sie sie speichern."],
+    "ui.autonomy.level.label": ["Was CedarLoom ohne Sie entscheidet"],
+    "ui.autonomy.level.said": [
+      [
+        "said",
+        "select",
+        {
+          "asked": [
+            [
+              "undo",
+              "select",
+              {
+                "true": ["Zurück zu ", ["level"], "?"],
+                "other": ["Die Tabelle zeigt ", ["level"], ", noch nicht gespeichert."]
+              }
+            ],
+            " Es ändert, was ohne Sie läuft und gemergt wird."
+          ],
+          "other": [
+            [
+              "undo",
+              "select",
+              {
+                "true": ["Die Stufe ist wieder ", ["level"], "."],
+                "other": ["Gespeichert. Die Stufe ist ", ["level"], "."]
+              }
+            ]
+          ]
+        }
+      ]
+    ],
+    "ui.autonomy.moved": ["Kein Rückgängig: Das wurde seitdem anderswo geändert."],
+    "ui.autonomy.narrowed": ["In jedem Repository strenger, weil ein Projekt oder eine Organisation es so einstellt."],
+    "ui.autonomy.read-at": ["Zählt immer als ", ["risk"]],
+    "ui.autonomy.scope": [
+      ["only", "select", { "all": [], "other": ["Nur ", ["allow"], ". "] }],
+      ["never", "select", { "none": [], "other": ["Fragt immer bei ", ["block"], "."] }]
+    ],
+    "ui.autonomy.stale": ["Das wurde inzwischen anderswo geändert, daher wurde nichts gespeichert. Wählen Sie neu."],
+    "ui.autonomy.yours": ["Was immer Ihre Sache bleibt"],
     "ui.bench.absent": ["Nicht im Diagramm, weil ein Wert fehlt: ", ["setups"]],
     "ui.bench.action": [
       ["kind", "select", { "stop": ["Stoppen"], "again": ["Erneut starten"], "other": ["Neu bewerten"] }]
@@ -1369,6 +1512,7 @@
           "tries": ["Versuche"],
           "switch": ["An"],
           "rule": ["Regel"],
+          "refused_7": ["Abgelehnt, 7 Tage"],
           "other": [["column"]]
         }
       ]
@@ -2348,8 +2492,34 @@
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Ablehnen"], "ask": ["Fragen"], "allow": ["Erlauben"], "other": [["action"]] }]
     ],
-    "ui.guards.fixed": ["Diese Regel ist gesperrt: Keine Einstellung kann sie ändern."],
+    "ui.guards.fixed": [
+      [
+        "by",
+        "select",
+        {
+          "lock": [
+            "Auf diesem Rechner entscheidet die Sperre eines Administrators, welche Regeln aus sind, daher können Sie sie hier nicht schalten."
+          ],
+          "config": [
+            "Eine Konfigurationsdatei hat einen Fehler, daher ist jede Regel an. Beheben Sie ihn zuerst, dann können Sie hier Regeln schalten."
+          ],
+          "other": ["Diese Regel schützt den Guard selbst, daher kann nichts sie ausschalten."]
+        }
+      ]
+    ],
     "ui.guards.general": ["Allgemein"],
+    "ui.guards.kept": [
+      [
+        "scope",
+        "select",
+        {
+          "project": ["Die Konfiguration des Projekts"],
+          "local": ["Ihre Konfiguration für dieses Projekt"],
+          "other": ["Ihre Konfiguration für diese Organisation"]
+        }
+      ],
+      " hält diese Regel hier an, was der Schalter auch sagt."
+    ],
     "ui.guards.layer": [
       [
         "layer",
@@ -2366,7 +2536,7 @@
       ]
     ],
     "ui.guards.left-out": [
-      "Der Guard konnte Ihre Konfiguration nicht ganz lesen. Bis das behoben ist, fragt jede Aktion, und jede Regel ist an."
+      "Der Guard konnte Ihre Konfiguration nicht ganz lesen. Bis das behoben ist, fragt jede Aktion, und jede Regel ist an, außer einer, die die Sperre eines Administrators ausschaltet."
     ],
     "ui.guards.lock": [
       ["agent"],
@@ -2390,6 +2560,17 @@
     ],
     "ui.guards.logs": ["Im Log des Watchers vermerkt: ", ["logs"]],
     "ui.guards.none": ["Keine Regel passt zur Suche und zu den Filtern."],
+    "ui.guards.off": ["Regel ausschalten"],
+    "ui.guards.off.ask": [
+      "Ist diese Regel aus, lehnt der Guard Folgendes nicht mehr ab: ",
+      ["description"],
+      ". Jede Sitzung kann das dann ohne Sie tun, außer eine andere Regel lehnt es ab."
+    ],
+    "ui.guards.off.passes": ["Diese Regel lehnt dann zum Beispiel nicht mehr ab"],
+    "ui.guards.off.unread": ["Der Guard übersieht dann Befehle, die er nicht lesen kann"],
+    "ui.guards.off.unread.why": [
+      "Ein Teil eines solchen Befehls ist für den Guard verborgen. Ist diese Regel aus, geht er durch, was dieser Teil auch tut, selbst was andere Regeln ablehnen."
+    ],
     "ui.guards.on": [["on", "select", { "true": ["Der Guard ist an."], "other": ["Der Guard ist aus."] }]],
     "ui.guards.open": ["Geöffnete Regel"],
     "ui.guards.part": [
@@ -2408,14 +2589,33 @@
     ],
     "ui.guards.pick": ["Wählen Sie eine Regel in der Liste, um sie hier zu sehen."],
     "ui.guards.providers": ["Anbieter"],
-    "ui.guards.row": [["key"], " entscheidet, was der Guard hier tut. Dieser Befehl setzt es auf ", ["answer"], ":"],
-    "ui.guards.rule-switch": [
-      ["key"],
-      " schaltet diese Regel an oder aus. Eine Organisation oder ein Projekt kann sie eingeschaltet halten. Auf einem Rechner mit einer Sperre entscheidet nur die Sperre. Dieser Befehl setzt es auf ",
-      ["answer"],
-      ":"
+    "ui.guards.refusals": [
+      [
+        "count",
+        "plural",
+        {
+          "0": ["In den letzten sieben Tagen nichts abgelehnt"],
+          "one": ["In den letzten sieben Tagen einmal abgelehnt"],
+          "other": ["In den letzten sieben Tagen ", "#", "-mal abgelehnt"]
+        }
+      ]
     ],
+    "ui.guards.reset": ["Zurücksetzen"],
+    "ui.guards.row": [["key"], " entscheidet, was der Guard hier tut. Dieser Befehl setzt es auf ", ["answer"], ":"],
     "ui.guards.rules": ["Regeln"],
+    "ui.guards.said": ["Letzte Änderung"],
+    "ui.guards.saved": [
+      [
+        "on",
+        "select",
+        {
+          "true": ["Gespeichert: in Ihrer Konfiguration an."],
+          "false": ["Gespeichert: in Ihrer Konfiguration aus."],
+          "other": ["Zurückgesetzt: Ihre Konfiguration setzt diese Regel nicht mehr."]
+        }
+      ]
+    ],
+    "ui.guards.saving": ["Wird gespeichert"],
     "ui.guards.shown": [
       ["all", "plural", { "one": [["shown"], " von ", "#", " Regel"], "other": [["shown"], " von ", "#", " Regeln"] }]
     ],
@@ -2426,7 +2626,7 @@
         { "on": ["An"], "off": ["Aus"], "changed": ["Geändert"], "locked": ["Gesperrt"], "other": [["state"]] }
       ]
     ],
-    "ui.guards.switch": ["Regel ", ["id"]],
+    "ui.guards.switch": ["Regel ist an"],
     "ui.guards.test": ["Einen Befehl oder Pfad testen"],
     "ui.guards.test.empty": ["Tippen Sie, um die Antwort des Guards zu sehen. Nichts davon wird ausgeführt."],
     "ui.guards.test.kind": [["kind", "select", { "command": ["Befehl"], "other": ["Pfad"] }]],
@@ -2453,6 +2653,7 @@
       ]
     ],
     "ui.guards.test.result": ["Testergebnis"],
+    "ui.guards.uncounted": ["Wie oft eine Regel etwas abgelehnt hat, ist nicht bekannt: ", ["problem"], "."],
     "ui.guards.unknown": ["Der Guard hat keine Regel ", ["id"], "."],
     "ui.guards.when": ["Die Beispiele gelten, wenn: ", ["when"]],
     "ui.guards.write": ["In ", ["path"], " schreiben: ", ["content"]],
@@ -4196,6 +4397,7 @@
     "ui.settings.effect": [
       ["effect", "select", { "security": ["Betrifft die Sicherheit"], "other": ["Betrifft das Mergen"] }]
     ],
+    "ui.settings.first-match": ["Die erste passende Zeile gilt."],
     "ui.settings.held": [
       [
         "held",
@@ -4275,9 +4477,11 @@
     "ui.settings.remove": ["Entfernen"],
     "ui.settings.row": ["Zeile ", ["n"], " von ", ["key"]],
     "ui.settings.row-add": ["Zeile zu ", ["key"], " hinzufügen"],
+    "ui.settings.row-down": ["Zeile ", ["n"], " von ", ["key"], " nach unten"],
     "ui.settings.row-kind": ["Art"],
     "ui.settings.row-kinds": [["kind", "select", { "run": ["Befehl"], "ext": ["Erweiterung"], "other": [["kind"]] }]],
     "ui.settings.row-remove": ["Zeile ", ["n"], " aus ", ["key"], " entfernen"],
+    "ui.settings.row-up": ["Zeile ", ["n"], " von ", ["key"], " nach oben"],
     "ui.settings.save": ["Speichern"],
     "ui.settings.saved": [
       [

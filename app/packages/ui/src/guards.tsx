@@ -1,6 +1,6 @@
 import './guards.css';
 import { GuardRule, type GuardList } from '@cedarloom/core';
-import { Alert, SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core';
+import { Alert, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -16,7 +16,7 @@ import { text } from './message.ts';
 import { useVisit } from './use-visit.ts';
 import type { GuardsSearch } from './view-search.ts';
 
-const COLUMNS = ['switch', 'rule', 'action', 'layer', 'state'] as const;
+const COLUMNS = ['rule', 'action', 'layer', 'refused_7', 'state'] as const;
 
 // The providers' own names, the same in every language; one this app does not know shows its id.
 const PROVIDERS = new Map([
@@ -136,19 +136,14 @@ const Rules = ({ rules, search }: { rules: readonly Rule[]; search: GuardsSearch
     <Listing
       cards
       columns={COLUMNS}
+      numbers={['refused_7']}
       empty={text('ui.guards.none')}
       rows={rules.map((rule) => [
         rule.id,
-        <Switch
-          key="switch"
-          checked={rule.state !== 'off'}
-          disabled
-          readOnly
-          aria-label={text('ui.guards.switch', { id: rule.id })}
-        />,
         <RuleCell key="rule" rule={rule} search={search} />,
         text('ui.guards.action', { action: rule.action }),
         text('ui.guards.layer', { layer: rule.layer }),
+        rule.refusals && String(rule.refusals.count),
         <StatusBadge key="state" kind="guard" status={rule.state}>
           {text('ui.guards.state', { state: rule.state })}
         </StatusBadge>,
@@ -158,8 +153,8 @@ const Rules = ({ rules, search }: { rules: readonly Rule[]; search: GuardsSearch
 );
 
 /**
- * The guard's rules as `cedarloom guard list --json` prints them, read-only: the filtered list beside a box that tests a command
- * or a path, and the open rule below it. The filters, the search and the open rule are in the address.
+ * The guard's rules as `cedarloom guard list --json` prints them: the filtered list beside a box that tests a command or a path,
+ * and the open rule with its switch below it. The filters, the search and the open rule are in the address.
  */
 export const GuardRules = ({ client, search }: { client: Api; search: GuardsSearch }): ReactNode => {
   const { key, query } = useConfigClone('guard');
@@ -182,6 +177,9 @@ export const GuardRules = ({ client, search }: { client: Api; search: GuardsSear
             <section className="guards-list" aria-label={text('ui.guards.rules')}>
               <LeftOut warnings={guard.warnings} />
               <LockLine guard={guard} />
+              {guard.refusals.problem !== null && (
+                <Text size="sm">{text('ui.guards.uncounted', { problem: guard.refusals.problem })}</Text>
+              )}
               {/* Another history entry starts from its address, not from what was typed. */}
               <Filters key={visit} rules={guard.rules} search={search} show={show} />
               {/* No status role, which marks a view that still loads. */}
@@ -190,7 +188,7 @@ export const GuardRules = ({ client, search }: { client: Api; search: GuardsSear
               </Text>
               <Rules rules={shown} search={search} />
             </section>
-            <OpenRule rules={guard.rules} id={search.rule} />
+            <OpenRule client={client} guard={guard} id={search.rule} />
           </div>
         );
       }}
