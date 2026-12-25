@@ -302,9 +302,9 @@ const savesAs = (field: SettingField, draft: FieldDraft): 'now' | 'left' | 'butt
 // The draft of what is typed: the value's, for a setting that is off or a value.
 const typedIn = (draft: FieldDraft): FieldDraft => (draft.kind === 'offOr' ? draft.inner : draft);
 
-// Whether a switch was turned on whose value is still to be entered, so there is nothing to save yet.
+// Whether a switch is on whose value is still to be entered, so there is nothing to save yet.
 const isOpened = (field: SettingField, draft: FieldDraft): boolean =>
-  draft.kind === 'offOr' && draft.by === 'switch' && currentDraftValue(field, draft) === undefined;
+  draft.kind === 'offOr' && currentDraftValue(field, draft) === undefined;
 
 // Whether the setting is off or a value, and off.
 const isOff = (field: SettingField): boolean => {
