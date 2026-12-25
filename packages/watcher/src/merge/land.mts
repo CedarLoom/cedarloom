@@ -1,5 +1,5 @@
 // What a merge would land, judged at the tip of the base, and the merge itself; and the merge of the base into a head behind it.
-import { type Action, levelFor } from '@cedarloom/config/config';
+import { type Action, answerAt } from '@cedarloom/config/config';
 import { checkStates } from '@cedarloom/config/merge';
 import { BRANCH } from '@cedarloom/config/policy';
 import { OWNER_KIND_NAMES, type OwnerKind } from '@cedarloom/contracts/owner-paths';
@@ -17,12 +17,12 @@ import { classOf } from './grade.mts';
 import type { OwnerLists } from './hold.mts';
 import type { Release } from './release.mts';
 
-// The kinds of the built-in owner-only list (packages/contracts/src/owner-paths.mts) with the level each row reaches and the config's paths for each.
+// The kinds of the built-in owner-only list (packages/contracts/src/owner-paths.mts) with whether each row asks at critical and the config's paths for each.
 export const isOwnerKind = (a: Action): a is OwnerKind => (OWNER_KIND_NAMES as readonly string[]).includes(a);
-export const ownerListsOf = (cfg: Pick<Config, 'answers' | 'ownerPaths'>): OwnerLists => Object.fromEntries(OWNER_KIND_NAMES.map((kind) => [kind, { level: levelFor(cfg.answers, kind), ...cfg.ownerPaths[kind] }])) as OwnerLists;
-// A default taken by a merge at never, said after the merge in one comment and recorded; the merge stands without its comment, so a
+export const ownerListsOf = (cfg: Pick<Config, 'answers' | 'ownerPaths'>): OwnerLists => Object.fromEntries(OWNER_KIND_NAMES.map((kind) => [kind, { asks: answerAt(cfg.answers, kind, 'critical') === 'ask', ...cfg.ownerPaths[kind] }])) as OwnerLists;
+// A default taken by a merge in place of the owner, said after the merge in one comment and recorded; the merge stands without its comment, so a
 // failed post (said, the log) is recorded without a link and not posted again.
-export function mergedAtNever(c: Taken, body: string, said: (e: unknown) => void, answers?: Config['answers']) {
+export function mergedPast(c: Taken, body: string, said: (e: unknown) => void, answers?: Config['answers']) {
   try { defaulted(c, (allow) => (allow ? '' : comment(c.repo, c.n, body)), answers); } catch (e) {
     said(e);
     chose(c, null, answers);

@@ -15,7 +15,7 @@ import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
 import { TEMPLATE } from '../run-journal.mts';
 
 const POINT = 'merge.before';
-// The comment that names the steps holding a head at needsHuman never, once per head.
+// The comment that names the steps holding a head where nobody is asked, once per head.
 export const MERGE_HELD = 'CedarLoom merge.before held';
 
 // What the steps see of the merge: the pull request, its head and the head's tree, the base's branch and tip, and the files the merge

@@ -1,5 +1,5 @@
 // The poll of one open pull request: who holds it, the decision (decide-pull.mts) and what it starts, merges or leaves to the owner.
-import { answerAt, levelFor } from '@cedarloom/config/config';
+import { answerAt } from '@cedarloom/config/config';
 import { checkStates } from '@cedarloom/config/merge';
 import { keep } from '@cedarloom/config/policy';
 import type { FlowStep } from '@cedarloom/config/flow';
@@ -192,7 +192,7 @@ function pullHold(p: PullPoll): PullHold {
   const lead = running ? null : leadAt(pr);
   const heldBy = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? (lead ? `a session works on its branch in ${lead}; no follow-up or merge until no process has worked there for ${WORKTREE_MINUTES} minutes` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names, release);
   // An approval changes nothing GitHub showed on the pull request, so it is part of the state a cached skip holds for.
-  const state = JSON.stringify([capRaised, redo, unpushed, lifted, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.branchRules, cfg.flow.followUps, careHeld?.why, cfg.flow.triggers[CARE_TRIGGER]?.flow, running, waits, repoBot, release && [release.provider.name, release.passes], watchOnly, pr.headRefOid, levelFor(cfg.answers, 'questions')]);
+  const state = JSON.stringify([capRaised, redo, unpushed, lifted, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.branchRules, cfg.flow.followUps, careHeld?.why, cfg.flow.triggers[CARE_TRIGGER]?.flow, running, waits, repoBot, release && [release.provider.name, release.passes], watchOnly, pr.headRefOid, cfg.answers.questions]);
   const skipped = heldBy ?? (quiet?.state === state ? quiet.reason : null);
   return { running, waiting, waits, releaseFor, release, newest, stage, capRaised, redo, unpushed, openThreads, state, skipped };
 }
@@ -230,9 +230,9 @@ function actOn(a: PullAct, decided: Decision, wait: ReturnType<typeof greenWait>
       writeJobs(poll.jobs);
     }
   } else if ('took' in d && d.comment) {
-    // needsHuman never leaves it open: why, once per head.
+    // Left open without asking: why, once per head.
     const said = d.comment;
-    defaulted({ repo, n: pr.number, ask: 'never', ...d.took }, () => comment(repo, pr.number, said));
+    defaulted({ repo, n: pr.number, ...d.took }, () => comment(repo, pr.number, said));
   } else if (d.action === 'lift') {
     ownerLift(repo, pr.number, 'pull request');
     pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
