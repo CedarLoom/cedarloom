@@ -2600,7 +2600,7 @@
       ]
     ],
     "ui.guards.reset": ["Zurücksetzen"],
-    "ui.guards.row": [["key"], " entscheidet, was der Guard hier tut. Dieser Befehl setzt es auf ", ["answer"], ":"],
+    "ui.guards.row": [["key"], " entscheidet, was der Guard hier tut. Zu ändern unter:"],
     "ui.guards.rules": ["Regeln"],
     "ui.guards.said": ["Letzte Änderung"],
     "ui.guards.saved": [

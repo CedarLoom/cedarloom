@@ -1909,7 +1909,7 @@ export interface MessagePlaceholders {
   'ui.guards.providers': never;
   'ui.guards.refusals': 'count';
   'ui.guards.reset': never;
-  'ui.guards.row': 'answer' | 'key';
+  'ui.guards.row': 'key';
   'ui.guards.rules': never;
   'ui.guards.said': never;
   'ui.guards.saved': 'on';
