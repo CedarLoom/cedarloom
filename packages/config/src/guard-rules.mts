@@ -1,6 +1,7 @@
 // The guard's rules by id, each table of a provider in guard-rules/: the config loader knows them here, as it imports no forge. What a rule
 // says stands beside its judge (RuleText).
 import type { Guarded } from './action-rows.mts';
+import type { Layer as ConfigLayer } from './values.mts';
 import { azure } from './guard-rules/azure.mts';
 import { cedarloom } from './guard-rules/cedarloom.mts';
 import { general } from './guard-rules/general.mts';
@@ -20,6 +21,22 @@ export type Rule = { kind: 'pattern' | 'check' | 'both'; action?: Guarded | 'rea
 export const RULES: Record<RuleId, Rule> = { ...general, ...git, ...cedarloom, ...github, ...gitlab, ...gitea, ...azure, ...jira, ...linear };
 // The row of the actions setting that passes a rule for a session, but ready, whose answer hangs on the issue.
 export const passedBy = (id: RuleId): Guarded | undefined => { const { action } = RULES[id]; return action === 'ready' ? undefined : action; };
+
+// What guard.rules sets of each rule, each field with the layer that decides it (settings-guard.mts resolveGuard): one of the config, or lock, the
+// locked settings (guard-lock.mts).
+type Layer = ConfigLayer | 'lock';
+export const RULE_ACTIONS = ['refuse', 'ask', 'allow'] as const;
+export type RuleAction = (typeof RULE_ACTIONS)[number];
+type RuleFields = { enabled?: boolean; action?: RuleAction; reason?: string; layers: { enabled?: Layer; action?: Layer; reason?: Layer } };
+export type GuardRules = Partial<Record<RuleId, RuleFields>>;
+// What holds of a rule, the one reading of its entry. answer: off, or what the guard does with a call the rule matches; layer: what decides that;
+// reason: the owner's own, null where the rule's holds. A locked rule reads no entry.
+export type RuleHolds = { answer: RuleAction | 'off'; layer: Layer; reason: string | null };
+export function ruleHolds(rules: GuardRules, id: RuleId): RuleHolds {
+  const { enabled, action = 'refuse', reason, layers }: RuleFields = (RULES[id].locked ? undefined : rules[id]) ?? { layers: {} };
+  const off = enabled === false;
+  return { answer: off ? 'off' : action, layer: (off ? layers.enabled : layers.action ?? layers.enabled) ?? 'default', reason: reason ?? null };
+}
 
 // What a rule says. description: what the guard refused, as its refusal names it. reason: what a session does instead. match: what the rule
 // matches, in words. logs: what a call it reads and passes leaves in the watcher log.
