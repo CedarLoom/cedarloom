@@ -144,7 +144,7 @@ export const KINDS: Record<string, Kind> = {
   },
   pr: {
     fields: {
-      summary: SUMMARY('the result first, then what changed and why, for a reader new to the work'),
+      summary: SUMMARY('the problem and its effect first, then how the change ends it, for a reader new to the work; no list of edits'),
       changes: {
         about: 'one row per behaviour that changes, in user-visible words; left out for a refactor, CI or docs-only change, which renders as No user-visible change',
         optional: true,
