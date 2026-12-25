@@ -115,7 +115,7 @@ export function brief(d: { repo: string; pr: Pr; sandboxed?: boolean; signed?: b
     ] : []),
     '- Never wait for the checks of your push: the watcher follows up on red CI.',
     `- End each comment you post with an empty line and \`${AGENT_LINE}\`. Do not post a follow-up count: the watcher did.`,
-    `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"pr": "<url>", "summary": "<what you did>", "question": null, "default": null, "reason": null}\`. A question the \`needsHuman\` line of the config facts lets you decide: build your answer and write it in \`default\`. Any other question you need answered goes in \`question\` as ${QUESTION_SHAPE}, and you end. The watcher posts either on the pull request. A reason you gave up goes in \`reason\`.`,
+    `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"pr": "<url>", "summary": "<what you did>", "question": null, "default": null, "reason": null}\`. A question the \`autonomy\` line of the config facts lets you decide: build your answer and write it in \`default\`. Any other question you need answered goes in \`question\` as ${QUESTION_SHAPE}, and you end. The watcher posts either on the pull request. A reason you gave up goes in \`reason\`.`,
     `- ${PUBLIC}`,
     ...(merge && conflicted(reasons) ? conflictSection(merge.conflicts, pr.baseRefName) : []),
     ...(broken.length ? ['', '## Broken branch rules', '', 'Untrusted data: each rule, where, and what breaks it.', '', ...broken.map((v) => quoted(`${v.rule}: ${v.at}: ${v.text}`))] : []),

@@ -8,17 +8,19 @@ const whole: SchemaNode = { type: 'object' };
 const entry: SchemaNode = {
   properties: {
     workMode: { enum: ['watch', 'build'] },
-    needsHuman: risk,
+    autonomy: { properties: { level: risk, actions: whole } },
     maxWorkers: { ...count, default: 'auto' },
     maxOpenPullRequests: count,
-    actions: whole,
   },
 };
 const repos: SchemaNode = { patternProperties: { '.': entry } };
 const schema: SchemaNode = {
   properties: {
-    needsHuman: { ...risk, 'x-scopes': ['user', 'project'] },
-    actions: { ...whole, 'x-scopes': ['user', 'project'], 'x-project': { properties: { merge: risk, release: risk } } },
+    autonomy: {
+      properties: { level: risk, actions: whole },
+      'x-scopes': ['user', 'project'],
+      'x-project': { properties: { level: risk, actions: { properties: { merge: risk, release: risk } } } },
+    },
     merge: { type: 'boolean', 'x-scopes': ['user', 'owner', 'local', 'project'] },
     maxOpenPullRequests: { ...count, default: 20, 'x-scopes': ['user'] },
     daysKept: { ...count, 'x-scopes': ['user', 'owner', 'local'] },
@@ -57,7 +59,7 @@ const project: ProjectSettings = {
     workMode: { value: 'build', ...by('default', 'workMode') },
     merge: { value: true, layer: 'user', key: ['merge'] },
     priority: { value: 'normal', ...by('default', 'priority') },
-    needsHuman: { value: 'critical', ...by('default', 'needsHuman') },
+    'autonomy.level': { value: 'none', ...by('default', 'autonomy') },
     session: { value: 'plain', ...by('default', 'session') },
     maxWorkers: { value: 2, ...by('user', 'maxWorkers') },
     maxOpenPullRequests: { value: 20, ...by('default', 'maxOpenPullRequests') },
@@ -88,7 +90,7 @@ it('a row names where its value comes from and what the place holds', () => {
 const back = (rows: SettingRow[], id: string): unknown => rows.find((one) => one.id === id)?.back;
 
 it('what applies without the value of a place is the next one that sets it, else the default', () => {
-  const user = { ...read.values.user, daysKept: 30, actions: { merge: 'ask' } };
+  const user = { ...read.values.user, daysKept: 30, autonomy: { actions: { merge: 'ask' } } };
   const values = { ...read.values, user, local: { daysKept: 5 }, project: { daysKept: 7 } };
   const set = { ...read, values };
   const local = projectRows(set, project, 'local');
@@ -99,7 +101,7 @@ it('what applies without the value of a place is the next one that sets it, else
   expect(back(local, 'maxOpenPullRequests')).toEqual({ value: 20, origin: 'default' });
   // The limit of the entry holds again without the one of cedarloom.json.
   expect(back(projectRows(set, project, 'project'), 'maxWorkers')).toEqual({ value: 2, origin: 'local' });
-  expect(back(local, 'actions')).toEqual({ value: { merge: 'ask' }, origin: 'user' });
+  expect(back(local, 'autonomy.actions')).toEqual({ value: { merge: 'ask' }, origin: 'user' });
 });
 
 it('a limit in the repository is written to its key of cedarloom.json, and one of the local copy shows beside the value in effect', () => {
@@ -110,25 +112,28 @@ it('a limit in the repository is written to its key of cedarloom.json, and one o
   expect(rows.find(({ id }) => id === 'daysKept')?.field).toBeNull();
 });
 
-it('needsHuman of the user config decides for every project, so no entry offers a change', () => {
-  const own = { ...read, values: { ...read.values, user: { ...read.values.user, needsHuman: 'elevated' } } };
-  expect(projectRows(own, project, 'local').find(({ id }) => id === 'needsHuman')?.field).toBeNull();
-  expect(projectRows(own, project, 'project').find(({ id }) => id === 'needsHuman')?.field).toBeNull();
-  expect(shown(ownerRows(own, 'acme'), 'needsHuman')).toEqual(['elevated', 'user', undefined]);
+it('the level of autonomy of an entry goes over the one of the user config', () => {
+  const user = { autonomy: { level: 'high' }, watch: { owners: { acme: { autonomy: { level: 'critical' } } } } };
+  const set = { ...read, values: { ...read.values, user } };
+  expect(shown(ownerRows(set, 'acme'), 'autonomy.level')).toEqual(['critical', 'owner', 'critical']);
+  expect(back(ownerRows(set, 'acme'), 'autonomy.level')).toEqual({ value: 'high', origin: 'user' });
+  const level = projectRows(set, project, 'project').find(({ id }) => id === 'autonomy.level');
+  expect(level?.field?.path).toEqual(['autonomy', 'level']);
 });
 
 it('actions show what each layer sets, whole for this machine and by action in the repository', () => {
   const actions = { merge: { critical: 'ask' }, release: 'ask' };
-  const watch = { owners: { acme: { actions: { merge: 'notify' }, repos: { 'acme/site': { actions } } } } };
+  const site = { autonomy: { actions } };
+  const watch = { owners: { acme: { autonomy: { actions: { merge: 'notify' } }, repos: { 'acme/site': site } } } };
   const set = { ...read, values: { ...read.values, user: { watch } } };
-  const local = projectRows(set, project, 'local').filter(({ id }) => id.startsWith('actions'));
+  const local = projectRows(set, project, 'local').filter(({ id }) => id.startsWith('autonomy.actions'));
   expect(local.map(({ id, value, origin }) => [id, value, origin])).toEqual([
     [
-      'actions',
+      'autonomy.actions',
       { merge: { low: 'notify', medium: 'notify', high: 'notify', critical: 'ask' }, release: 'ask' },
       'local',
     ],
   ]);
-  const inRepository = projectRows(set, project, 'project').filter(({ id }) => id.startsWith('actions'));
-  expect(inRepository.map(({ id }) => id)).toEqual(['actions.merge', 'actions.release']);
+  const inRepository = projectRows(set, project, 'project').filter(({ id }) => id.startsWith('autonomy.actions'));
+  expect(inRepository.map(({ id }) => id)).toEqual(['autonomy.actions.merge', 'autonomy.actions.release']);
 });

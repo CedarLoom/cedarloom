@@ -903,8 +903,8 @@
             "enum": [
               "workMode",
               "priority",
-              "needsHuman",
-              "actions",
+              "autonomy.level",
+              "autonomy.actions",
               "session",
               "maxWorkers",
               "maxOpenPullRequests",
@@ -953,7 +953,7 @@
                 },
                 "required": ["value", "layer", "key"]
               },
-              "needsHuman": {
+              "autonomy.level": {
                 "type": "object",
                 "properties": {
                   "value": { "type": "string" },
@@ -1030,7 +1030,7 @@
               "workMode",
               "merge",
               "priority",
-              "needsHuman",
+              "autonomy.level",
               "session",
               "maxWorkers",
               "maxOpenPullRequests",
@@ -8632,8 +8632,8 @@
                 },
                 "task": { "type": "string" },
                 "reason": { "type": "string" },
-                "ask": { "type": "string", "enum": ["elevated", "critical", "never"] },
-                "asks": { "type": "string", "enum": ["always", "elevated", "critical"] },
+                "ask": { "type": "string", "enum": ["low", "medium", "high", "full"] },
+                "asks": { "type": "string", "enum": ["none", "low", "medium", "high"] },
                 "choice": { "type": "string" },
                 "url": { "anyOf": [{ "type": "string", "format": "uri" }, { "type": "null" }] },
                 "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"] }
@@ -11554,8 +11554,8 @@
             "enum": [
               "workMode",
               "priority",
-              "needsHuman",
-              "actions",
+              "autonomy.level",
+              "autonomy.actions",
               "session",
               "maxWorkers",
               "maxOpenPullRequests",
@@ -11607,7 +11607,7 @@
                 "required": ["value", "layer", "key"],
                 "additionalProperties": false
               },
-              "needsHuman": {
+              "autonomy.level": {
                 "type": "object",
                 "properties": {
                   "value": { "type": "string" },
@@ -11691,7 +11691,7 @@
               "workMode",
               "merge",
               "priority",
-              "needsHuman",
+              "autonomy.level",
               "session",
               "maxWorkers",
               "maxOpenPullRequests",
@@ -19601,8 +19601,8 @@
                 },
                 "task": { "type": "string" },
                 "reason": { "type": "string" },
-                "ask": { "type": "string", "enum": ["elevated", "critical", "never"] },
-                "asks": { "type": "string", "enum": ["always", "elevated", "critical"] },
+                "ask": { "type": "string", "enum": ["low", "medium", "high", "full"] },
+                "asks": { "type": "string", "enum": ["none", "low", "medium", "high"] },
                 "choice": { "type": "string" },
                 "url": { "anyOf": [{ "type": "string", "format": "uri" }, { "type": "null" }] },
                 "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"] }

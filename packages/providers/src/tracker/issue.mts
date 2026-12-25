@@ -169,7 +169,7 @@ function checkReady(labels: string[], at: { repo: string; number: number | null 
   const { owners } = policy;
   if (!policy.guard || !held('cedarloom-ready') || owners === null || !labels.some((l) => owners.ready.includes(fold(l)))) return [];
   const existing = at.number === null ? [] : issues.view(at.repo, at.number).labels.map((l) => l.name);
-  const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing, added: labels }], command, (has, added) => readyClass(owners, has, added), policy.ready ?? (() => ({ answer: 'ask', level: 'always' })));
+  const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing, added: labels }], command, (has, added) => readyClass(owners, has, added), policy.ready ?? (() => ({ answer: 'ask', level: 'none' })));
   if (refused) throw new Refused('refused by guard: the ready label needs actions.ready to pass it for this issue in the user config [cedarloom-ready]');
   return passes;
 }

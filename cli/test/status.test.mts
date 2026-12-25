@@ -71,7 +71,7 @@ test('cli: status --json exits 1 after a warning with its document whole, the pa
   assert.deepEqual(JSON.parse(broken.stdout), { error: { code: 'failed', params: {} } });
 });
 
-test('cli: status names needsHuman never while the user config sets it, which config set writes there and refuses for a repository, and config set writes a watch entry\'s actions', () => {
+test('cli: status names autonomy full while the user config sets it, and config set writes autonomy at the top level and in a watch entry and refuses the keys it took the place of', () => {
   const { home, file, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
@@ -80,18 +80,18 @@ test('cli: status names needsHuman never while the user config sets it, which co
   mkdirSync(dirname(counts), { recursive: true });
   writeFileSync(counts, JSON.stringify({ at: new Date().toISOString(), running: 0, steps: 0, next: null, red: [] }));
   const status = () => cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status').stdout.split('\n');
-  assert.ok(!status().includes('needsHuman: never'));
-  const refused = cli('config', 'set', 'watch.repos.o/r.needsHuman', 'never');
-  assert.match(refused.stderr, /needsHuman: "never" is set only as the user config's top-level needsHuman/);
-  assert.match(cli('config', 'set', 'watch.repos.o/r.needsHuman', 'every').stderr, /watch\.repos\["o\/r"\]\.needsHuman: "every" is now "always"/);
-  const set = cli('config', 'set', 'needsHuman', 'never');
+  assert.ok(!status().includes('autonomy: full'));
+  assert.match(cli('config', 'set', 'needsHuman', 'never').stderr, /needsHuman: autonomy\.level, autonomy\.levels and autonomy\.actions take the place of/);
+  const set = cli('config', 'set', 'autonomy.level', 'full');
   assert.equal(set.status, 0, set.stderr);
-  assert.equal(JSON.parse(readFileSync(file, 'utf8')).needsHuman, 'never');
-  assert.ok(status().includes('needsHuman: never'));
-  // A watch entry's actions is one of its keys, not part of the repository's name.
-  const actions = cli('config', 'set', 'watch.repos.o/r.actions', '{"removals":"ask"}');
-  assert.equal(actions.status, 0, actions.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).watch.repos, { 'o/r': { path: '/tmp/o-r', actions: { removals: 'ask' } } });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).autonomy, { level: 'full' });
+  assert.ok(status().includes('autonomy: full'));
+  // A watch entry's autonomy is one of its keys, not part of the repository's name, and so is each key below it.
+  for (const [key, value] of [['level', 'low'], ['actions.removals', 'ask']] as const) {
+    const own = cli('config', 'set', `watch.repos.o/r.autonomy.${key}`, value);
+    assert.equal(own.status, 0, own.stderr);
+  }
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).watch.repos, { 'o/r': { path: '/tmp/o-r', autonomy: { level: 'low', actions: { removals: 'ask' } } } });
 });
 
 test('cli: status shows the compressor, free memory and load from the machine-wide readings', () => {

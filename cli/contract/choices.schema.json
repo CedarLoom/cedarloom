@@ -20,17 +20,19 @@
       "ask": {
         "type": "string",
         "enum": [
-          "elevated",
-          "critical",
-          "never"
+          "low",
+          "medium",
+          "high",
+          "full"
         ]
       },
       "asks": {
         "type": "string",
         "enum": [
-          "always",
-          "elevated",
-          "critical"
+          "none",
+          "low",
+          "medium",
+          "high"
         ]
       },
       "choice": {

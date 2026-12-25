@@ -82,7 +82,7 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
       const ready = (words: string[], added: Added) => {
         const call = readyCall(words);
         const owners = 'warning' in loaded ? null : loaded.settings.owners;
-        const decided = readyDecision(readyTargets(call.refs, added), logged(words), (labels, risks) => readyClass(owners, labels, risks), (thing, risk) => ('warning' in loaded ? { answer: 'ask', level: 'always' } : loaded.settings.ready(thing, risk)));
+        const decided = readyDecision(readyTargets(call.refs, added), logged(words), (labels, risks) => readyClass(owners, labels, risks), (thing, risk) => ('warning' in loaded ? { answer: 'ask', level: 'none' } : loaded.settings.ready(thing, risk)));
         return call.record ? decided : { ...decided, passes: [] };
       };
       Object.assign(decision, await refusal(command, allow, (read) => (consent ??= consented(command, read, runGh)), ready, decision.calls, (text, read) => unmarked(text, read, folder, 'warning' in loaded ? () => true : loaded.settings.watches, decision.origin, env), env, folder));
@@ -114,7 +114,7 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
   // The plugin's own guard judges the same call and keeps these logs, unless the user config switches it off.
   const logs = locked === undefined || !('warning' in loaded || loaded.settings.features.guard);
   if (logs) try {
-    // Each removal that passes by actions.removals goes in the watcher log before it runs; a failed write refuses the command.
+    // Each removal that passes by autonomy.actions.removals goes in the watcher log before it runs; a failed write refuses the command.
     for (const call of decision.removals) logRemoval(...removalTarget(call, origin), call, options.env);
     for (const e of decision.edited) logBodyEdit(e.repo, e.n, e.change, options.env);
     for (const pass of decision.readied) logReady(pass, options.env);

@@ -52,8 +52,8 @@ export const validators: Record<string, Validator | undefined> = {
   "app": { form: 'f0aaade8dd1ad50a4e269521e5151d9388eb1c19bf060a12f5fda66fee60c3ac', check: validate195 },
   "priority": { form: '4d415d799e8d8a6fe205d517f6eb0f7e0acae5055e2f23465d4b99211d54d5d9', check: validate199 },
   "limits": { form: '5177a88a1847e2bf2cb0d29db4073c88c093c821939279615dc2dd994576cc04', check: validate200 },
-  "watch.owners": { form: '79a68eff4be4c0ff30ffbe24f8f71364207b5f9601f449ac81be8ad7a7284f71', check: validate203 },
-  "watch.repos": { form: '097e3ffa84889b28c7e234a58f70e00c956ea7a2461f8a850d0d425493ef652c', check: validate211 },
+  "watch.owners": { form: '3772a9a2c3bd967cf8fe2446b70ea920a828268830a1e6b3922ea7cce89558e5', check: validate203 },
+  "watch.repos": { form: '5087d054c2b48bf11b37c520486482570922c67d946466e37972ff889c1faf2d', check: validate211 },
   "watch.areas": { form: '652032964bb689194326f624db24cf15f16f0c9ce06633492739e451738298f3', check: validate215 },
   "flow.select": { form: '91532659abba0451073f97dc39205db8d754f3e071d7e4acf1c7dc3e2cdc9784', check: validate218 },
   "flow.triggers": { form: '88e95e6b743519ab0762bbec5b65b34a5b2eea15b5fc2227ef88f98c48048942', check: validate223 },
@@ -3521,7 +3521,7 @@ let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
-if(!(((((((((key0 === "workMode") || (key0 === "priority")) || (key0 === "needsHuman")) || (key0 === "actions")) || (key0 === "session")) || (key0 === "maxWorkers")) || (key0 === "maxOpenPullRequests")) || (key0 === "repos")) || (pattern3.test(key0)))){
+if(!((((((((key0 === "workMode") || (key0 === "priority")) || (key0 === "autonomy")) || (key0 === "session")) || (key0 === "maxWorkers")) || (key0 === "maxOpenPullRequests")) || (key0 === "repos")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
 vErrors = joined(vErrors, [err0]);
 errors++;
@@ -3572,14 +3572,13 @@ return errors === 0;
 }
 
 
-const schema91 = {"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"path":{},"workMode":{"enum":["off","watch","fix","build"]},"priority":{"enum":["high","normal","low"]},"needsHuman":{},"actions":{},"session":{"$ref":"shared21"},"maxWorkers":{"$ref":"shared22"},"maxOpenPullRequests":{"$ref":"shared10"},"areas":{}}};
 
 function validate211(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
-if(!((func0.call(schema91.properties, key0)) || (pattern3.test(key0)))){
+if(!(((((((((key0 === "path") || (key0 === "workMode")) || (key0 === "priority")) || (key0 === "autonomy")) || (key0 === "session")) || (key0 === "maxWorkers")) || (key0 === "maxOpenPullRequests")) || (key0 === "areas")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
 vErrors = joined(vErrors, [err0]);
 errors++;
