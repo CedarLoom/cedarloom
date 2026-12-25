@@ -79,7 +79,8 @@ const defaultOf = ({ value, node, resolved }: SettingField): JsonValue | undefin
 const Held = ({ field }: { field: SettingField }): ReactNode => {
   const fallback = defaultOf(field);
   return (
-    <Text size="sm" c="dimmed">
+    // A default of several parts has no space to break at.
+    <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
       {text('ui.settings.held', { held: heldAs(field), value: worded(field.value ?? null) })}
       {fallback !== undefined && ` ${text('ui.settings.default', { value: worded(fallback) })}`}
     </Text>
@@ -102,7 +103,7 @@ export const Ask = ({
 }): ReactNode => (
   <Paper withBorder p="sm" role="group" aria-label={text('ui.settings.ask.label')}>
     <Stack gap="xs" align="flex-start">
-      <Text tabIndex={-1} ref={focused}>
+      <Text tabIndex={-1} ref={focused} style={{ overflowWrap: 'anywhere' }}>
         {text('ui.settings.ask', {
           key: field.path.join('.'),
           value: JSON.stringify(value),

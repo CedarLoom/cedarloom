@@ -324,16 +324,18 @@ export const dashboards: Answers = {
 
 // Neither the page nor a table in it scrolls sideways.
 export const fits = async (page: Page): Promise<void> => {
-  const wide = await page
-    .getByRole('main')
-    .evaluate(
-      (main) =>
-        document.documentElement.scrollWidth > document.documentElement.clientWidth ||
-        [main, ...main.querySelectorAll('*')].some(
-          (box) => box.scrollWidth > box.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(box).overflowX),
-        ),
+  // What scrolls, and with the page what reaches past its edge, by its text.
+  const wide = await page.getByRole('main').evaluate((main) => {
+    const { scrollWidth, clientWidth } = document.documentElement;
+    const boxes = [main, ...main.querySelectorAll('*')].filter(
+      (box) =>
+        (box.scrollWidth > box.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(box).overflowX)) ||
+        (scrollWidth > clientWidth && box.getBoundingClientRect().right > clientWidth),
     );
-  expect(wide).toBe(false);
+    const found = boxes.map((box) => `${box.tagName} ${box.textContent.slice(0, 80)}`);
+    return scrollWidth > clientWidth ? ['the page', ...found] : found;
+  });
+  expect(wide).toEqual([]);
 };
 
 // The page in a color scheme passes axe.
