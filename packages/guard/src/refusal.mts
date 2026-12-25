@@ -15,7 +15,7 @@ import { known } from './known-values.mts';
 import { logged } from './logged.mts';
 import { disk, namesOwnerFile } from './owner-files.mts';
 import { type Added, relabels, riskRefs } from './ready-call.mts';
-import { reads } from './reads.mts';
+import { onlyReads, reads } from './reads.mts';
 import { refuse, type Refused } from './texts.mts';
 import { shellCategory } from './unread.mts';
 
@@ -69,7 +69,7 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   const ran = held('cedarloom-ext-run') ? ranExtension(command, raw, calls, cwd, env, keys) : null;
   if (ran) return stop('cedarloom-ext-run', ran.words.join(' '), ran.said);
   const owned = namesOwnerFile(command, calls, redirects, cwd, env, keys);
-  if (owned && (writes || calls.some((words) => !reads(words)))) return stop(owned, command);
+  if (owned && (writes || (calls.some((words) => !reads(words)) && !onlyReads(command, raw)))) return stop(owned, command);
   const switched = switchedByShell(command, calls, written, cwd, env, keys);
   if (switched) return stop(switched, command);
   for (const [n, words] of calls.entries()) {
