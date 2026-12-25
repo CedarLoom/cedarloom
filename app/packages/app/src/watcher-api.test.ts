@@ -322,10 +322,13 @@ describe('the answer stored before a start', () => {
     expect(kept.has('todo')).toBe(false);
   });
 
-  it('a CLI update drops the stored answers no page asked for yet', async () => {
-    const kept = new Map<string, unknown>([['report 7d', {}]]);
-    const { send } = await served({ 'cedarloom update': 'updated\n' }, {}, undefined, storeOf(kept));
+  it('a CLI update drops the stored answers that name what is installed, a watcher start every one', async () => {
+    const kept = new Map<string, unknown>(['setup', 'todo', 'overview', 'report 7d'].map((name) => [name, {}]));
+    const done = { 'cedarloom update': 'updated\n', 'cedarloom start': 'watcher: started\n' };
+    const { send } = await served(done, {}, undefined, storeOf(kept));
     expect((await send('POST', '/api/cli/update'))[0]).toBe(200);
+    expect([...kept.keys()]).toEqual(['overview', 'report 7d']);
+    expect((await send('POST', '/api/fix', { kind: 'watcher-start' }))[0]).toBe(200);
     expect(kept.size).toBe(0);
   });
 });
@@ -436,10 +439,10 @@ describe('a first read that failed', () => {
 describe('a command output of another shape', () => {
   it('cli compat version equal: answers 502 naming the field and both versions when cedarloom at the app version prints a document of another shape', async () => {
     const { send } = await served({
-      'cedarloom config show --json': JSON.stringify({ models: { build: { layer: 'user' } } }),
+      'cedarloom config show --json --local': JSON.stringify({ models: { build: { layer: 'user' } } }),
       'cedarloom capabilities --json': '{"version": "0.9.0"}',
     });
-    const command = 'cedarloom config show --json';
+    const command = 'cedarloom config show --json --local';
     const params = {
       command,
       field: '$.repo',
@@ -484,7 +487,7 @@ describe('findings of a page', () => {
 describe('CLI compatibility routes', () => {
   it('cli compat mismatch: answers 502 with cli.mismatch on shape mismatch, reports compat and runs cedarloom update behind CSRF', async () => {
     const { send, post, ran } = await served({
-      'cedarloom config show --json': JSON.stringify({ models: { build: { layer: 'user' } } }),
+      'cedarloom config show --json --local': JSON.stringify({ models: { build: { layer: 'user' } } }),
       'cedarloom capabilities --json': '{"version": "0.8.0"}',
       'cedarloom update': 'updated cedarloom\n',
     });
@@ -613,7 +616,7 @@ describe('the watcher routes', () => {
 
   it("answers GET /api/thresholds with Home's thresholds as config show prints them under app", async () => {
     const shown = { models: {}, app: { stalePollMinutes: 30, failedTaskHours: 24, usageNearPoints: 8 } };
-    const { send } = await served({ 'cedarloom config show --json': JSON.stringify(shown) });
+    const { send } = await served({ 'cedarloom config show --json --local': JSON.stringify(shown) });
     expect(await send('GET', '/api/thresholds')).toEqual([
       200,
       { stalePollMinutes: 30, failedTaskHours: 24, usageNearPoints: 8 },
@@ -1110,7 +1113,7 @@ const INVENTORY_READS = {
       { agent: 'codex', key: 'mode', suggested: 'here', actual: 'away', state: 'differs' },
     ],
   }),
-  'cedarloom config show --json': JSON.stringify({
+  'cedarloom config show --json --local': JSON.stringify({
     instructions: [
       { name: 'working rules', file: '/plugin/instructions/global.md' },
       { name: 'organization', file: '/org/rules.md', error: 'ENOENT' },
@@ -1296,7 +1299,7 @@ describe('the payload of the api metrics route', () => {
       'cedarloom measures --json --since 7d': JSON.stringify(
         measuresOf('2026-12-07T00:00:00.000Z', '2026-12-09T00:00:00.000Z'),
       ),
-      'cedarloom tasks --json': '[]',
+      'cedarloom tasks --json --local': '[]',
     });
     const [metricsStatus, flow] = await send('GET', '/api/metrics?since=7d');
     expect([metricsStatus, flow.repos]).toEqual([200, ['acme/site', 'acme/app']]);
@@ -1327,7 +1330,7 @@ describe('the api metrics route', () => {
       ),
       'cedarloom measures --json --since 30d --by day': '[]',
       'cedarloom measures --json --since 30d --rows': '[]',
-      'cedarloom tasks --json': '[]',
+      'cedarloom tasks --json --local': '[]',
     });
     expect(await send('GET', '/api/metrics?since=1y')).toEqual([
       400,
@@ -1762,7 +1765,7 @@ describe('the bench form reads', () => {
 });
 
 const SET = 'cedarloom config set --scope user features.bench true';
-const SHOW = 'cedarloom config show --json';
+const SHOW = 'cedarloom config show --json --local';
 const SCHEMA = 'cedarloom config schema --json';
 // The config schema, which marks the guard and monitor as affecting security.
 const schemaOf = JSON.stringify({

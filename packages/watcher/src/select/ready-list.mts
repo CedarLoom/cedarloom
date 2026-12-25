@@ -45,6 +45,13 @@ export type ReadyList = ReadyInput & {
   waiting: (host: boolean) => void;
   board: (blockersOf: (i: ListedIssue) => string[] | null, started?: number[]) => void;
 };
+// Drops the repositories the watcher does not poll (repos: those it does) from ready.json: no poll keeps the state of their issues, so
+// each overview would ask the host for every one.
+export function dropUnpolledReady(repos: string[]) {
+  const polled = new Set(repos.map((repo) => repo.toLowerCase()));
+  const board = Object.entries(readJson<Record<string, unknown>>(READY, {})), kept = board.filter(([repo]) => polled.has(repo));
+  if (kept.length < board.length) writeJson(READY, Object.fromEntries(kept));
+}
 // The ready issues of home as this poll lists them, on the board (ready.json); null for none.
 export function readyList(input: ReadyInput): ReadyList | null {
   const { repo, home, prs, cfg, poll, queued, labelled } = input;
@@ -72,7 +79,7 @@ export function readyList(input: ReadyInput): ReadyList | null {
   const free = (i: ListedIssue) => !i.labels.some((l) => [names.session, names.needsHuman].some((name) => sameLabel(l.name, name)));
   // A labelled read into ready.json (a queue-only read lists no labelled issue), without the issues a worker took, each with its
   // labels, risk class (null without a risk label), Goal line and the first line of each Done when item; blockers null where it read none (a held issue, or no room). An unreadable file is this file's own cache, so it starts over.
-  // shortcut: a repository whose ready issues are no longer read keeps its last entry, with its read time; drop it when that misleads.
+  // shortcut: a watched repository whose ready issues are no longer read keeps its last entry, with its read time; drop it when that misleads.
   const board = (blockersOf: (i: ListedIssue) => string[] | null, started: number[] = []) => {
     if (!labelled) return;
     let kept: unknown = {};

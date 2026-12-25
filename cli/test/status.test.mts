@@ -10,10 +10,10 @@ import { parses, PLUGINS, setup, updatingClaude } from './fixtures.mts';
 
 test('status: its arguments, and the wrong ones refused', async () => {
   await parses([
-    [['status', '--json'], { name: 'status', json: true, refresh: false }],
-    [['status', '--refresh'], { name: 'status', json: false, refresh: true }],
+    [['status', '--json'], { name: 'status', json: true, refresh: false, local: false }],
+    [['status', '--refresh'], { name: 'status', json: false, refresh: true, local: false }],
   ], [
-    ['status', '--json=1']
+    ['status', '--json=1'], ['status', '--refresh', '--local']
   ]);
 });
 
@@ -65,6 +65,11 @@ test('cli: status --json exits 1 after a warning with its document whole, the pa
   assert.equal(warned.status, 1, warned.stderr);
   assert.match(warned.stderr, /^warning: /m);
   assert.equal(JSON.parse(warned.stdout).counts, null);
+  // --local asks no host, so the missing counts are no failed read.
+  const local = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json', '--local');
+  assert.equal(local.status, 0, local.stderr);
+  const { counts, resources, memory } = JSON.parse(local.stdout);
+  assert.deepEqual([counts, resources, memory], [null, null, null]);
   writeFileSync(file, '{');
   const broken = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json');
   assert.notEqual(broken.status, 0);

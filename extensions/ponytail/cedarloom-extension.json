@@ -121,7 +121,8 @@
     {
       "name": "boards",
       "kind": "cards",
-      "command": "boards"
+      "command": "boards",
+      "refresh": 60
     }
   ],
   "actions": [

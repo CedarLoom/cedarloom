@@ -40,7 +40,7 @@ export const inventory = async (exec: Exec): Promise<Opened<Inventory>> => {
   const [skills, compare, rules, extensions] = await Promise.all([
     whole(exec, 'cedarloom', ['capabilities', '--json'], ActiveSkills),
     configCompare(exec),
-    whole(exec, 'cedarloom', ['config', 'show', '--json'], RuleLayers),
+    whole(exec, 'cedarloom', ['config', 'show', '--json', '--local'], RuleLayers),
     extensionList(exec),
   ]);
   if (!skills.ok) return skills;
@@ -70,12 +70,9 @@ const approvedEntry = <T>(
       };
 };
 
-// The command a view of the list runs and its kind, refused for a kind the app does not draw and for a command an action
-// shares its name with, which `ext run` could take for the action and run unconfirmed.
-const declaredView = (
-  list: ExtensionList,
-  { id, view }: ExtensionViewPath,
-): Opened<{ kind: string; command: string }> => {
+// The kind of a view of the list, refused for one the app does not draw and for a view whose command shares its name with an
+// action, which `ext view` could take for the action and run unconfirmed.
+const viewKind = (list: ExtensionList, { id, view }: ExtensionViewPath): Opened<string> => {
   const unknown: Refusal = { code: 'extension.unknown', params: { id, view } };
   const named = ({ views, actions }: ExtensionList[number]) => {
     const found = views.find(({ name }) => name === view);
@@ -86,21 +83,22 @@ const declaredView = (
   const { kind, command, action } = declared.value;
   if (action) return { ok: false, refusal: { code: 'extension.ambiguous', params: { id, view, command } } };
   return Object.hasOwn(VIEW_DATA, kind)
-    ? { ok: true, value: { kind, command } }
+    ? { ok: true, value: kind }
     : { ok: false, refusal: { code: 'extension.kind', params: { id, view, kind } } };
 };
 
 /**
- * A view of an extension: the output of the command it names, from `cedarloom ext run`, checked against the view's kind.
+ * A view of an extension: the output of the command it names, from `cedarloom ext view`, which prints the watcher's last
+ * refresh of a view with `refresh`, checked against the view's kind.
  * Only an approved extension's command runs; a refused view and data its kind refuses each show only their refusal.
  */
 export const extensionView = async (exec: Exec, path: ExtensionViewPath): Promise<Opened<ExtensionViewData>> => {
   const list = await extensionList(exec);
   if (!list.ok) return list;
-  const declared = declaredView(list.value, path);
+  const declared = viewKind(list.value, path);
   if (!declared.ok) return declared;
-  const { kind, command } = declared.value;
-  const ran = await whole(exec, 'cedarloom', ['ext', 'run', path.id, command, '--json'], z.json());
+  const kind = declared.value;
+  const ran = await whole(exec, 'cedarloom', ['ext', 'view', path.id, path.view, '--json'], z.json());
   if (!ran.ok) return ran;
   const drawn = ExtensionViewData.safeParse({ kind, data: ran.value });
   if (drawn.success) return { ok: true, value: drawn.data };

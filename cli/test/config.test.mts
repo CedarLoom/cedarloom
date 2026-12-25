@@ -8,8 +8,9 @@ import { CLI, codexPlugin, inRepository, parses, PLUGINS, released, setup } from
 
 test('config: its arguments, and the wrong ones refused', async () => {
   await parses([
-    [['config', 'show'], { name: 'config show', json: false }],
-    [['config', 'show', '--json'], { name: 'config show', json: true }],
+    [['config', 'show'], { name: 'config show', json: false, local: false }],
+    [['config', 'show', '--json'], { name: 'config show', json: true, local: false }],
+    [['config', 'show', '--json', '--local'], { name: 'config show', json: true, local: true }],
     [['config', 'set', 'maxWorkers', '2'], { name: 'config set', scope: 'user', key: ['maxWorkers'], value: 2 }],
     [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', scope: 'user', key: ['watch', 'cleanupTime'], value: '04:30' }],
     [['config', 'set', 'session', 'null'], { name: 'config set', scope: 'user', key: ['session'], value: null }],
@@ -25,6 +26,19 @@ test('config: its arguments, and the wrong ones refused', async () => {
     ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'],
     ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope']
   ]);
+});
+
+test('cli: config show --local starts no other agent\'s program', () => {
+  const { home, cli } = setup(JSON.stringify({ agents: ['claude', 'antigravity'] }));
+  const bin = join(home, 'bin'), started = join(home, 'started');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh\ntouch '${started}'\nexit 1\n`, { mode: 0o755 });
+  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  const local = run('config', 'show', '--json', '--local');
+  assert.equal(local.status, 0, local.stderr);
+  assert.equal(existsSync(started), false);
+  assert.equal(run('config', 'show', '--json').status, 0);
+  assert.equal(existsSync(started), true);
 });
 
 test('cli: config set writes only what the loader accepts, and names the user config in a refusal', () => {
