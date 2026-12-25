@@ -3,7 +3,7 @@
 // Usage: node rules.mts list [--repo <owner/repo>] [--json]
 //        node rules.mts test (<command> | - | --path <path>) [--json]; - reads the command from stdin
 import { realpathSync } from 'node:fs';
-import { text } from 'node:stream/consumers';
+import { buffer } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { Refused, resolveConfig } from '@cedarloom/config/config';
@@ -135,7 +135,7 @@ async function main([verb, ...rest]: string[]): Promise<void> {
   const [command] = positionals;
   if (verb !== 'test' || values.repo !== undefined || positionals.length > 1 || (command === undefined) === (values.path === undefined)) throw new Refused('usage: rules.mts list | test, see --help');
   const none: Answer = { outcome: 'passes', otherwise: null, rule: null, reason: null, asks: [], rules: [] };
-  const found = !on ? none : command === undefined ? await writeAnswer(values.path!, loaded) : await answer({ tool: 'Bash', input: { command: command === '-' ? await text(process.stdin) : command } }, loaded);
+  const found = !on ? none : command === undefined ? await writeAnswer(values.path!, loaded) : await answer({ tool: 'Bash', input: { command: command === '-' ? (await buffer(process.stdin)).toString() : command } }, loaded);
   if (values.json) return say(printableJson({ on, locked, ...found }, 2));
   if (!on) return say('passes: the guard is off');
   say(found.outcome === 'depends' ? `depends: refused, or ${found.otherwise} by what this did not ask: ${escaped(found.asks.join('; '))}` : found.outcome);
