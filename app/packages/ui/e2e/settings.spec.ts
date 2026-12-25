@@ -424,6 +424,60 @@ test('settings: a change is saved as its field is left, and Undo writes the form
   expect(sent).toEqual([30, null, 30, 7, 30].map((value) => ({ path: ['daysKept'], scope: 'user', value })));
 });
 
+test('settings: a value changed outside shows, a field with an unsaved draft keeps it, and Undo says why not', async ({
+  page,
+}) => {
+  let user: object = settingsRead.values.user;
+  let refused = false;
+  const read = (): Reply =>
+    refused
+      ? [502, { code: 'setting.file', params: { path: '/home/cedarloom.json', reason: 'json' } }]
+      : [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
+  await viewWith(
+    page,
+    {
+      'GET /api/settings': read,
+      'POST /api/settings': (request) => {
+        const { value }: { value: number } = request.postDataJSON();
+        user = { ...user, daysKept: value };
+        return read();
+      },
+    },
+    '/settings',
+  );
+  // The server's event, as the tab that holds the stream passes it on.
+  const changedOutside = () =>
+    page.evaluate(() => {
+      const channel = new BroadcastChannel('cedarloom-events');
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel takes no target origin
+      channel.postMessage('settings.changed');
+      channel.close();
+    });
+  const days = page.getByRole('group', { name: 'daysKept', exact: true }).last();
+  const input = days.getByLabel('daysKept', { exact: true });
+  await input.fill('30');
+  await input.press('Enter');
+  await expect(days.getByRole('button', { name: 'Undo: daysKept' })).toBeVisible();
+
+  user = { ...user, daysKept: 7 };
+  await changedOutside();
+  await expect(input).toHaveValue('7');
+  await expect(days).toContainText('No Undo: daysKept changed since, to 7.');
+  await expect(days.getByRole('button', { name: 'Undo: daysKept' })).toHaveCount(0);
+
+  await input.fill('90');
+  user = { ...user, daysKept: 14 };
+  await changedOutside();
+  await expect(days).toContainText('The saved value changed meanwhile to 14.');
+  await expect(input).toHaveValue('90');
+  await accessible(page);
+
+  refused = true;
+  await changedOutside();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(input).toHaveValue('90');
+});
+
 // All settings over a user config that holds what is written to it, with the bodies of the writes.
 const editedSettings = async (page: Page): Promise<unknown[]> => {
   const sent: unknown[] = [];

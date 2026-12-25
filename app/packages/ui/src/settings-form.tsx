@@ -26,7 +26,15 @@ import { Overridden } from './overridden.tsx';
 import { type FieldDraft, type OffOrDraft, SettingControl } from './setting-control.tsx';
 import { fieldsDraftOf, fieldsValue, type RowChange, tableDraftOf, tableValue } from './setting-cells.ts';
 import { filterSettingFields, settingActions, settingSections, simpleDraft, simpleValue } from './setting-draft.ts';
-import { holdsEntries, mapDraftOf, mapDraftValue, mapOf, settingWrite, settingWrites } from './setting-map.ts';
+import {
+  holdsEntries,
+  mapDraftOf,
+  mapDraftValue,
+  mapOf,
+  sameSaved,
+  settingWrite,
+  settingWrites,
+} from './setting-map.ts';
 import { riskDraftOf, riskValue } from './setting-risk.ts';
 import { onTriggersPage } from './setting-rows.ts';
 import type { Ending } from './setting-simple-control.tsx';
@@ -211,13 +219,23 @@ const lineTakesFocus = (
   { cancelled, undoCancelled }: { cancelled: boolean; undoCancelled: boolean },
 ): boolean => (cancelled ? undoCancelled : undo || value === null || byButton);
 
+/** The line under an unsaved draft once the saved value changed under it: the draft stays. */
+export const ChangedUnder = ({ value }: { value: JsonValue | undefined }): ReactNode => (
+  <Text size="sm" c="dimmed" role="status" style={{ overflowWrap: 'anywhere' }}>
+    {text('ui.settings.changed-under', { removed: String(value === undefined), value: worded(value ?? null) })}
+  </Text>
+);
+
 /** The refusal of the last change, and the line that says the last one made is, with Undo while it is the page's last one. */
 export const Outcome = ({
-  change: { saving, last, undo, ...question },
+  change: { saving, last, undo, moved, ...question },
   field,
   scope,
 }: {
-  change: Pick<ReturnType<typeof useSettingChange>, 'saving' | 'last' | 'undo' | 'cancelled' | 'undoCancelled'>;
+  change: Pick<
+    ReturnType<typeof useSettingChange>,
+    'saving' | 'last' | 'undo' | 'moved' | 'cancelled' | 'undoCancelled'
+  >;
   field: Pick<SettingField, 'path'>;
   scope: ConfigScope;
 }): ReactNode => {
@@ -229,29 +247,31 @@ export const Outcome = ({
       {error !== null && <Failed message={error} focus />}
       {last !== null && (
         <SavedLine key={last.count} name={key} undo={undo} focus={error === null && lineTakesFocus(last, question)}>
-          {last.undo
-            ? text('ui.settings.undone', { key })
-            : text('ui.settings.saved', { key, scope, removed: `${last.value === null}` })}
+          {moved !== null && text('ui.settings.undo-changed', { key, ...moved })}
+          {moved === null &&
+            (last.undo
+              ? text('ui.settings.undone', { key })
+              : text('ui.settings.saved', { key, scope, removed: `${last.value === null}` }))}
         </SavedLine>
       )}
     </>
   );
 };
 
-/**
- * A change of a setting through `save`, which gives its refusal or null once made: `start` sends a value, or null to remove
- * the setting, and asks first where the setting affects security or merging; `made` runs after each change made, `last`. `undo`
- * writes what the field held before the page's last change, or removes it where it held nothing; null for another change and
- * for a secret, whose value the page never gets. `cancelled`: a question was, so the button it came from takes the focus back.
- */
-export const useSettingChange = (
-  { path, effects, value: held, hidden }: Pick<SettingField, 'path' | 'effects' | 'value' | 'hidden'>,
+// What Undo of the last change `last` writes while the scope holds `held`, or why there is none once the value changed
+// since: Undo would overwrite that change. Until the read after the save arrives, the scope still holds what was before.
+const undoOf = (held: JsonValue | undefined, last: (SettingChange & { before: JsonValue | undefined }) | null) => {
+  const before = last?.undo === false ? last.before : undefined;
+  if (before === undefined || sameSaved(held, last?.value) || sameSaved(held, before)) return { before, moved: null };
+  return { before: undefined, moved: { removed: String(held === undefined), value: worded(held ?? null) } };
+};
+
+// Sends a change through `save`, and keeps the last one made with what the scope held before it, and whether it is the
+// page's last one.
+const useSentChange = (
+  { path, value: held, hidden }: Pick<SettingField, 'path' | 'value' | 'hidden'>,
   save: (value: JsonValue) => Promise<string | null>,
-  made: (value: JsonValue) => void,
 ) => {
-  // The change that affects security or merging and is asked about before it is sent.
-  const [asked, setAsked] = useState<SettingChange | null>(null);
-  const [cancelled, setCancelled] = useState<SettingChange | null>(null);
   const { isLast, mark } = useLastChange();
   // The last change made, which a later one that is refused or cancelled leaves, and what the scope held before it.
   const [last, setLast] = useState<(SettingChange & { before: JsonValue | undefined; count: number }) | null>(null);
@@ -263,6 +283,24 @@ export const useSettingChange = (
     setLast((now) => ({ ...change, before, count: (now?.count ?? 0) + 1 }));
     return change;
   });
+  return { isLast, last, saving };
+};
+
+/**
+ * A change of a setting through `save`, which gives its refusal or null once made: `start` sends a value, or null to remove
+ * the setting, and asks first where the setting affects security or merging; `made` runs after each change made, `last`. `undo`
+ * writes what the field held before the page's last change, or removes it where it held nothing; null for another change and
+ * for a secret, whose value the page never gets, and once the value changed since, which `moved` then words. `cancelled`: a question was, so the button it came from takes the focus back.
+ */
+export const useSettingChange = (
+  { path, effects, value: held, hidden }: Pick<SettingField, 'path' | 'effects' | 'value' | 'hidden'>,
+  save: (value: JsonValue) => Promise<string | null>,
+  made: (value: JsonValue) => void,
+) => {
+  // The change that affects security or merging and is asked about before it is sent.
+  const [asked, setAsked] = useState<SettingChange | null>(null);
+  const [cancelled, setCancelled] = useState<SettingChange | null>(null);
+  const { isLast, last, saving } = useSentChange({ path, value: held, hidden }, save);
   const send = async (change: SettingChange): Promise<void> => {
     setAsked(null);
     if (await saving.send(change)) made(change.value);
@@ -281,12 +319,13 @@ export const useSettingChange = (
     setCancelled(asked);
     setAsked(null);
   };
-  const before = isLast && asked === null && last?.undo === false ? last.before : undefined;
+  const { before, moved } = undoOf(held, isLast && asked === null && !saving.sending ? last : null);
   return {
     saving,
     last,
     reset,
     asked,
+    moved,
     cancelled: cancelled !== null,
     undoCancelled: cancelled?.undo === true,
     start: (value: JsonValue, byButton = false) => request({ value, undo: false, byButton }),
@@ -371,9 +410,11 @@ const isNoChange = (field: SettingField, draft: FieldDraft, value: JsonValue | u
   return 'text' in typed && (typed.text ?? '').trim() === '';
 };
 
-// What is typed and not saved; `tried`: it was sent or cannot be, so leaving the field again does not send it.
+// What is typed and not saved, over the value the scope held as the typing began; `tried`: it was sent or cannot be, so
+// leaving the field again does not send it.
 interface Typed {
   draft: FieldDraft;
+  over: JsonValue | undefined;
   tried: boolean;
 }
 
@@ -388,12 +429,14 @@ const useEditing = (
   [typed, setTyped]: [Typed | null, (next: Typed | null) => void],
   start: (value: JsonValue, byButton?: boolean) => void,
 ) => {
+  const keep = (next: FieldDraft): void =>
+    setTyped({ draft: next, tried: false, over: typed === null ? field.value : typed.over });
   // Sends rows of which one was added or removed; what else is typed in them stays until that is made.
   const sendRows = (next: FieldDraft, change: RowChange): void => {
     const rows = rowsValue(field, next);
     const held = rows !== undefined && areHeld(field, rows);
     if (held) setTyped(null);
-    else if (typed !== null || rows === undefined) setTyped({ draft: next, tried: false });
+    else if (typed !== null || rows === undefined) keep(next);
     if (held || rows === undefined) return;
     keepFocus(document.activeElement);
     start(rows, change === 'removed');
@@ -404,7 +447,7 @@ const useEditing = (
       return;
     }
     if (isOpened(field, next) || savesAs(field, next) !== 'now') {
-      setTyped({ draft: next, tried: false });
+      keep(next);
       return;
     }
     setTyped(null);
@@ -428,6 +471,10 @@ const useEditing = (
   };
   return { onChange, leave };
 };
+
+// Whether the scope's value changed under what is typed, to another than it: not by the control's own save.
+const changedUnder = (field: SettingField, typed: Typed | null, value: JsonValue | undefined): boolean =>
+  typed !== null && !field.hidden && !sameSaved(typed.over, field.value) && !sameSaved(value, field.value);
 
 // The setting as a change that is asked about or sent leaves it, so its control shows that change meanwhile.
 const changedBy = (
@@ -495,6 +542,7 @@ export const useSettingEdit = (
       onChange,
       ending: { leave, drop },
       ...problems,
+      under: !saving.sending && changedUnder(field, typed, value) ? { value: field.value } : null,
       save: waits && value !== undefined ? () => start(value, true) : null,
     },
   };
@@ -505,6 +553,7 @@ export const SavingControl = ({
   invalid,
   unfinished,
   save,
+  under,
   ...control
 }: ReturnType<typeof useSettingEdit>['control']): ReactNode => (
   <>
@@ -523,6 +572,7 @@ export const SavingControl = ({
         {text('ui.settings.unfinished')}
       </Text>
     )}
+    {under !== null && <ChangedUnder value={under.value} />}
     {save !== null && (
       <Group>
         <Button size="xs" disabled={control.disabled} onClick={save}>

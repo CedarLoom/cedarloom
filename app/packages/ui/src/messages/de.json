@@ -4073,6 +4073,16 @@
       ]
     ],
     "ui.settings.ask.label": ["Die Änderung bestätigen"],
+    "ui.settings.changed-under": [
+      [
+        "removed",
+        "select",
+        {
+          "true": ["Der gespeicherte Wert wurde inzwischen entfernt."],
+          "other": ["Der gespeicherte Wert wurde inzwischen zu ", ["value"], " geändert."]
+        }
+      ]
+    ],
     "ui.settings.clone": ["Repository"],
     "ui.settings.clone-none": ["Keines, nur die Benutzerkonfiguration"],
     "ui.settings.close": ["Schließen"],
@@ -4274,6 +4284,16 @@
       "Die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository: Wählen Sie eines mit Klon."
     ],
     "ui.settings.undo": [["key", "select", { "none": ["Rückgängig"], "other": ["Rückgängig: ", ["key"]] }]],
+    "ui.settings.undo-changed": [
+      [
+        "removed",
+        "select",
+        {
+          "true": ["Kein Rückgängig: ", ["key"], " wurde seither entfernt."],
+          "other": ["Kein Rückgängig: ", ["key"], " wurde seither zu ", ["value"], " geändert."]
+        }
+      ]
+    ],
     "ui.settings.undone": [["key"], " ist wieder wie zuvor."],
     "ui.settings.unfinished": ["Noch nicht gespeichert: Fülle jede Zeile aus, mindestens die Felder mit *."],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],

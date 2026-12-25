@@ -4894,3 +4894,11 @@ msgstr "{state, select, ok {Ab {limit} warten neue Aufgaben} compressed {Neue Au
 #. js-lingui-explicit-id
 msgid "ui.machine.room"
 msgstr "Platz für etwa {more, plural, one {# weitere Aufgabe} other {# weitere Aufgaben}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.changed-under"
+msgstr "{removed, select, true {Der gespeicherte Wert wurde inzwischen entfernt.} other {Der gespeicherte Wert wurde inzwischen zu {value} geändert.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.undo-changed"
+msgstr "{removed, select, true {Kein Rückgängig: {key} wurde seither entfernt.} other {Kein Rückgängig: {key} wurde seither zu {value} geändert.}}"
