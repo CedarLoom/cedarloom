@@ -162,7 +162,7 @@ test('cli: doctor guard: a released install, which holds .mjs files alone, clear
 });
 
 test('cli: doctor and status say where no administrator locked the guard, and which of its rules are off', () => {
-  const { home, cli } = setup('{"guard":{"rules":{"shell-unread":{"enabled":false}}}}');
+  const { home, cli } = setup('{"guard":{"rules":{"shell-unread":{"enabled":false},"github-admin":{"action":"ask"},"github-merge":{"reason":"Mine."}}}}');
   const run = cli.env({ PATH: `${join(home, 'none')}:/usr/bin:/bin` });
   const checks: { id: string; status: string; text: string }[] = JSON.parse(run('doctor', '--json').stdout).checks, lines = run('status').stdout.split('\n');
   for (const [id, status] of [['guard-lock', 'advice'], ['guard-rules', 'advice'], ['guard-rules:shell-unread', 'warn']]) {
@@ -170,6 +170,7 @@ test('cli: doctor and status say where no administrator locked the guard, and wh
     assert.equal(check?.status, status, id);
     assert.ok(lines.includes(check!.text), id);
   }
+  assert.match(checks.find((x) => x.id === 'guard-rules')!.text, /^guard: 2 built-in rules .*: shell-unread \(off, user config\), github-admin \(ask, user config\)$/);
 });
 
 test('cli: doctor guard: the failure is read in the folder an absolute CEDARLOOM_STATE_DIR names, and a relative one is ignored', () => {

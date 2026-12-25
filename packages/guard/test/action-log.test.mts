@@ -24,7 +24,7 @@ test('action log: the guard records each outward call with its action, kind and 
   assert.deepEqual(lines(home).map(({ at: _at, ...line }) => line), [
     { action: 'unclassified', kind: 'gh issue comment', refused: false, command: 'gh issue comment 1 --body [redacted]' },
     { action: 'dependencies', kind: 'npm install', refused: false, command: 'npm install left-pad' },
-    { action: 'merge', kind: 'gh pr merge', refused: true, rule: 'github-merge', command: 'gh pr merge 3 --squash' },
+    { action: 'merge', kind: 'gh pr merge', refused: true, rule: 'github-merge', answer: 'refuse', layer: 'default', command: 'gh pr merge 3 --squash' },
     { action: 'unclassified', kind: 'curl', refused: false, command: 'curl -H [redacted] -X POST https://example.com' },
   ]);
 });

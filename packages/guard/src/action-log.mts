@@ -173,6 +173,12 @@ const shapeOf = (command: string, kind: string) => {
   const words = command.split(' ').slice(1).map((w) => (w.startsWith('-') ? option(w) : w === subs[0] ? subs.shift()! : '…'));
   return [program, ...words].join(' ').replace(/…( …)+/g, '…');
 };
+/** The shape of a call the table does not know: its program, the subcommand words of a known CLI and its option names. */
+export function callShape(words: string[]): string {
+  const name = program(words[0] ?? '');
+  // A word with a space in it is a text, whose later parts may look like options.
+  return shapeOf(words.map((w) => w.split(/\s/, 1)[0]).join(' '), [/^[\w.-]+$/.test(name) ? name : '…', ...(VALUES[name] ? lead(name, words.slice(1)).slice(0, 2) : [])].join(' '));
+}
 // The kinds whose calls carry a secret as a value: the log keeps their shape alone.
 const SECRET_KINDS = /^(gh (secret|variable) set|glab variable (set|update)|(tea|fj|gt) (secrets?|variables?) (set|add|create)|az keyvault secret set|(docker|podman) login)$/;
 
