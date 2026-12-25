@@ -23,7 +23,7 @@ export const viewLink = (page: Page, view: string) =>
 export const filterButton = (page: Page) => page.getByRole('group', { name: 'Filter' }).getByRole('button');
 export const filterOptions = (page: Page) =>
   page
-    .getByRole('listbox', { name: 'Repositories' })
+    .getByRole('listbox', { name: 'Projects' })
     .getByRole('option')
     .evaluateAll((options) =>
       options.map((option) => {

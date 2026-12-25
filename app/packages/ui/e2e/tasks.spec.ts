@@ -351,7 +351,7 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
   await expect(panel.locator('#overview-held tbody tr')).toHaveCount(11);
 
   await viewLink(page, 'Board').click();
-  const boardTable = panel.getByRole('table', { name: 'Tasks by repository and state' });
+  const boardTable = panel.getByRole('table', { name: 'Tasks by project and state' });
   const detail = panel.getByRole('complementary');
   await boardTable.getByRole('button', { name: /acme\/site, Done, 24 h: 12/ }).click();
   await expect(detail.locator('li')).toHaveCount(10);

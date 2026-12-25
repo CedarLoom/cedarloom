@@ -129,7 +129,7 @@ test('Cost and Metrics ask the server for the chosen repositories and say what t
   // Neither holds a count per repository, so the filter offers the names alone.
   await expect.poll(() => asked).toContain('/api/metrics?since=7d');
   await filterButton(page).click();
-  await expect.poll(() => filterOptions(page)).toEqual(['acme, all its repositories', 'acme/app', 'acme/site']);
+  await expect.poll(() => filterOptions(page)).toEqual(['acme, all its projects', 'acme/app', 'acme/site']);
   await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: 'Cost', exact: true }).click();
   await expect
@@ -207,7 +207,7 @@ test('the Usage report view sums the window, and the filter narrows all but held
   await expect(tile('Tool calls')).toContainText('56');
   await expect(tile('Tool error rate')).toContainText('9%');
   await expect(tile('Tokens')).toContainText('2.1M');
-  await expect(page.getByRole('row', { name: /No repository/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /No project/ })).toBeVisible();
   await expect(page.getByRole('link', { name: 'acme/docs#7' })).toHaveAttribute('href', /\/tasks\/scored\?/);
   await expect(page.getByRole('row', { name: /flaky-test/ })).toBeVisible();
   await expect(page.getByRole('row', { name: /old-cause/ })).toHaveCount(0);
@@ -222,7 +222,7 @@ test('the Usage report view sums the window, and the filter narrows all but held
   await page.goto(new URL('/cost?tab=usage&repo=acme/site', target.url).href);
   await expect(tile('Sessions')).toContainText('4');
   await expect(tile('Tool calls')).toContainText('40');
-  await expect(page.getByRole('row', { name: /No repository/ })).toHaveCount(0);
+  await expect(page.getByRole('row', { name: /No project/ })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'acme/docs#7' })).toHaveCount(0);
   await expect(page.getByRole('row', { name: /cap/ })).toBeVisible();
   await accessible(page);

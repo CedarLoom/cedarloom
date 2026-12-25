@@ -169,7 +169,7 @@ test('the factory map and the board matrix group repositories by collapsible own
     page.getByRole('navigation', { name: 'Groups' }).getByRole('link', { name: 'Ready to merge 1' }),
   ).toHaveAttribute('aria-current', 'page');
   await page.goto(new URL('/board', target.url).href);
-  const table = page.getByRole('table', { name: 'Tasks by repository and state' });
+  const table = page.getByRole('table', { name: 'Tasks by project and state' });
   await expect(table.getByRole('link', { name: 'acme on GitHub' })).toHaveAttribute('href', 'https://github.com/acme');
   await expect(table.getByRole('link', { name: 'app', exact: true })).toHaveAttribute(
     'href',
@@ -237,7 +237,7 @@ test('the home factory map filters tasks, fades other repositories and opens tas
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   await viewWith(page, { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: homeTasks }] }, '/');
   const factory = page.locator('section[aria-labelledby="factory-heading"]');
-  await expect(factory).toContainText('6 tasks across 2 repositories');
+  await expect(factory).toContainText('6 tasks across 2 projects');
   const square = factory.getByRole('button', { name: /acme\/app#20, In review/ });
   await square.focus();
   await expect(factory.locator('.factory-card')).toContainText('acme/app#20');

@@ -103,7 +103,7 @@ test('the inbox lists each group by owner and repository with counts as filters,
   ]);
   await expect(groups.first()).toHaveAttribute('aria-current', 'page');
   await expectProblemCards(panel.locator('.problem-card'));
-  const repos = panel.getByRole('navigation', { name: 'Repositories' });
+  const repos = panel.getByRole('navigation', { name: 'Projects' });
   await expect(repos.getByRole('link', { name: 'acme on GitHub' })).toHaveAttribute('href', 'https://github.com/acme');
   await expect(repos.getByRole('link', { name: 'app 6' })).toHaveAttribute('href', 'https://github.com/acme/app');
   await repos.getByRole('button', { name: 'acme 6' }).click();
