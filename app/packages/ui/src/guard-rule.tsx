@@ -79,16 +79,18 @@ const Opened = ({ rule }: { rule: Rule }): ReactNode => {
       </Part>
       <Part title={text('ui.guards.part', { part: 'match' })}>
         <Text size="sm">{match.flatMap(({ check }) => check ?? []).join(' ')}</Text>
-        <List size="sm" className="guards-code">
-          {patterns.map((fields) => {
-            const shown = fields.map(([field, value]) => `${field}: ${value}`).join(', ');
-            return (
-              <List.Item key={shown}>
-                <Code>{shown}</Code>
-              </List.Item>
-            );
-          })}
-        </List>
+        {patterns.length > 0 && (
+          <List size="sm" className="guards-code">
+            {patterns.map((fields) => {
+              const shown = fields.map(([field, value]) => `${field}: ${value}`).join(', ');
+              return (
+                <List.Item key={shown}>
+                  <Code>{shown}</Code>
+                </List.Item>
+              );
+            })}
+          </List>
+        )}
       </Part>
       <Examples title={text('ui.guards.part', { part: 'refused' })} examples={examples.refused} />
       <Examples title={text('ui.guards.part', { part: 'passes' })} examples={examples.passes} />
