@@ -10,13 +10,14 @@ import {
   machine,
   usage,
   dashboards,
+  resources,
   accessibleInBoth,
+  inBothSchemes,
   stubOpen,
   boxOf,
   tasksView,
   usageAccount,
   usageAgent,
-  inBothSchemes,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -248,6 +249,39 @@ test.describe('the usage chip in UTC', () => {
   });
 });
 
+const gate = (id: string, percent: number, limit: number, state = 'ok') => ({ id, percent, limit, state, by: 'use' });
+const machineChip = (page: Page) => page.getByRole('region', { name: 'Status' }).locator('a.top-machine');
+// The width of the computer chip while the server answers with `gates`, once it shows `label` in `tone`.
+const chipWidth = async (page: Page, gates: unknown[], label: string, tone: string) => {
+  await page.unrouteAll();
+  await viewWith(
+    page,
+    { ...machine, ...dashboards, 'GET /api/resources': () => [200, Object.assign({}, resources, { gates })] },
+    '/',
+  );
+  const chip = machineChip(page);
+  await expect(chip).toContainText(label);
+  await expect(chip).toHaveAttribute('data-tone', tone);
+  return (await boxOf(chip)).width;
+};
+
+test('the computer chip names the resource nearest to its limit, keeps its width and opens the resources', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  const cpu = gate('cpu', 40, 85);
+  const width = await chipWidth(page, [gate('cpu', 8, 85), gate('disk', 6, 96), gate('memory', 5, 90)], 'CPU 8%', 'ok');
+  const held = gate('disk', 97, 96, 'hold');
+  expect(await chipWidth(page, [held, gate('memory', 80, 90), cpu], 'Disk 97%', 'warn')).toBe(width);
+  expect(await chipWidth(page, [gate('memory', 100, 90, 'hard'), held, cpu], 'Memory 100%', 'bad')).toBe(width);
+  const chip = machineChip(page);
+  await chip.focus();
+  await expect(page.getByRole('tooltip')).toContainText(/CPU.*Memory.*Disk.*Workers.*Watcher.*Sandbox/);
+  await inBothSchemes(page, 'machine-card');
+  await chip.click();
+  await expect(page).toHaveURL(new URL('/health?tab=resources', target.url).href);
+});
+
 test.describe('in UTC', () => {
   test.use({ timezoneId: 'UTC' });
 
@@ -264,10 +298,13 @@ test.describe('in UTC', () => {
       '/',
     );
     const bar = page.getByRole('region', { name: 'Status' });
-    // The failed disk check of the doctor's read turns the watcher amber; the card names it with its reason.
-    const watcher = bar.locator('a[href="/#overview-watcher"]');
+    // The failed disk check stops new work, so the chip asks for a look and names it in plain words, without an id.
+    const watcher = bar.locator('.top-watcher > a');
     await expect(watcher).toHaveAttribute('data-tone', 'warn');
-    await expect(watcher).toContainText('disk');
+    await expect(watcher).toContainText('Needs a look');
+    await expect(watcher).toContainText('2 tasks running, 3 waiting. The computer is busy.');
+    await expect(watcher).toContainText('To fix: Free disk space');
+    await expect(watcher).not.toContainText(/4242|plain|worker/i);
     await expect(page.locator('#overview-watcher')).toContainText(/disk.*12 GiB.*20 GiB/);
     const bell = bar.getByRole('link', { name: '5 items wait for you, 2 of them problems' });
     await expect(bell).toHaveText('5');
@@ -280,7 +317,7 @@ test.describe('in UTC', () => {
     await expect(page.getByRole('main')).toBeFocused();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await watcher.click();
-    await expect(page).toHaveURL(new URL('/#overview-watcher', target.url).href);
+    await expect(page).toHaveURL(new URL('/health', target.url).href);
   });
 });
 
@@ -467,19 +504,19 @@ test('each address of a view that is a tab opens it on its page, and a pick keep
   await expect(shown).toBeFocused();
 });
 
-test('never banner: every view shows a compact needsHuman badge in the top bar linking to choices; none without it', async ({
+test('never chip: every view says that CedarLoom decides on its own, linking to the setting; none without it', async ({
   page,
 }) => {
   let never = true;
   await viewWith(page, { 'GET /api/needs-human-never': () => [200, { never }] });
-  const badge = page.getByRole('region', { name: 'Status' }).getByRole('link', { name: 'needsHuman: never' });
+  const badge = page.getByRole('region', { name: 'Status' }).getByRole('link', { name: /^Decides on its own/ });
   await expect(badge).toBeVisible();
   await accessibleInBoth(page);
   await badge.click();
-  await expect(page).toHaveURL(new URL('/kaizen?tab=choices', target.url).href);
+  await expect(page).toHaveURL(new URL('/settings?key=needsHuman', target.url).href);
   await expect(badge).toBeVisible();
   never = false;
   await page.reload();
-  await expect(page.getByRole('main').getByRole('tab', { selected: true })).toHaveText('Choices made for you');
+  await expect(page.getByRole('main').getByRole('tab', { selected: true })).toBeVisible();
   await expect(badge).toHaveCount(0);
 });

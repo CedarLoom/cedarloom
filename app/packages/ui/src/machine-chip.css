@@ -1,0 +1,50 @@
+/* The computer's chip keeps one width for every resource and percent. */
+.top-machine {
+  width: 9.5rem;
+}
+
+.machine-rows {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--cl-space-2xs) var(--cl-space-sm);
+  align-items: center;
+}
+
+.machine-title {
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
+
+.machine-bar {
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--cl-raised);
+}
+
+.machine-fill {
+  height: 100%;
+  background: var(--cl-success);
+}
+
+.machine-fill[data-tone="warn"] {
+  background: var(--cl-warn-line);
+}
+
+.machine-fill[data-tone="bad"] {
+  background: var(--cl-danger);
+}
+
+.machine-fill[data-tone="neutral"] {
+  background: var(--cl-accent);
+}
+
+.machine-value {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.machine-note {
+  grid-column: 1 / -1;
+  color: var(--cl-ink-2);
+}

@@ -1,5 +1,5 @@
 // The start order of the watcher's last poll.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stateFolder } from './plugin.mts';
 import { table } from './table.mts';
@@ -8,8 +8,11 @@ import { table } from './table.mts';
 // order, each held with its reason or null when it started; source queue marks the local queue's entries; issue, a ready start's issue
 // as the queue writes it (owner/repo#12, PROJ-12), else null.
 export type StartRow = { class: string; source: string; repo: string; number: number | null; issue: string | null; title: string; priority: string; held: string | null };
+const orderFile = () => join(stateFolder(), 'order.json');
+// Whether a poll wrote a start order yet: without one, how many starts wait is unknown, not none.
+export const startOrderWritten = () => existsSync(orderFile());
 export function startOrder(): StartRow[] {
-  const file = join(stateFolder(), 'order.json');
+  const file = orderFile();
   let rows: unknown = [];
   try { rows = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read: ${(e as Error).message}`); }
   const text = (v: unknown) => typeof v === 'string';

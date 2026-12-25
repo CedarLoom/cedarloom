@@ -9,7 +9,7 @@ const renderBanner = (never: boolean): Promise<string> =>
     [['needsHumanNever'], { answer: { response: new Response(null, { status: 200 }), data: { never } }, kept: null }],
   ]);
 
-it('banner choices link: links to the choices made for you while needsHuman is never, and shows nothing when off', async () => {
-  expect(await renderBanner(true)).toContain('href="/kaizen?tab=choices"');
+it('never chip: links to the setting while CedarLoom asks nothing, and shows nothing when it asks', async () => {
+  expect(await renderBanner(true)).toContain('href="/settings?key=needsHuman"');
   expect(await renderBanner(false)).not.toContain('<a');
 });

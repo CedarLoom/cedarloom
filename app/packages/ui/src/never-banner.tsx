@@ -10,8 +10,8 @@ import { TopChip } from './top-chip.tsx';
 const REFRESH_MS = 60_000;
 
 /**
- * While needsHuman is never, the one level that asks the owner nothing, a warning chip naming it, whose tooltip says what
- * it does and how to change it, linking to the choices made for the owner. Other levels still ask, so they show none.
+ * While CedarLoom asks the owner nothing, a chip that says so, linking to the setting. Every other level still asks, so it
+ * shows none.
  */
 export const NeverBanner = ({ client }: { client: Api }): ReactNode =>
   dataOf(useAnswer(['needsHumanNever'], () => client.GET('/api/needs-human-never'), REFRESH_MS).answered)?.never ===
@@ -21,7 +21,7 @@ export const NeverBanner = ({ client }: { client: Api }): ReactNode =>
       mark={<TriangleAlert size={14} strokeWidth={2.25} aria-hidden />}
       label={text('ui.never')}
       tip={text('ui.never.detail')}
-      link={{ to: '/kaizen', search: { tab: 'choices' } }}
+      link={{ to: '/settings', search: { key: 'needsHuman' } }}
     >
       <VisuallyHidden>{text('ui.never.detail')}</VisuallyHidden>
     </TopChip>
