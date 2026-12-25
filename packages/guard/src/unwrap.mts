@@ -20,6 +20,7 @@ const WRAPPERS = new Map(Object.entries({
   xargs: new Set(['--max-args', '--max-lines', '--max-procs', '--max-chars', '--delimiter', '--eof', '--arg-file', '--process-slot-var']),
   caffeinate: new Set(['-t', '-w']),
   setsid: new Set(),
+  noglob: new Set(),
   arch: new Set(['-arch', '-d', '-e']),
   // flock and script run the command after a file word (flock's lock, script's typescript), or a -c line.
   flock: new Set(['-w', '--wait', '--timeout', '-E', '--conflict-exit-code']),
@@ -85,6 +86,8 @@ function dashC(name: string, word: string, next: string | undefined) {
 // Shell words that can stand before a command.
 const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}']);
 export const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
+// The g a package manager puts before the GNU form of a wrapper (gtimeout, gxargs).
+const GNU = /^g(?=(?:env|nohup|time|nice|stdbuf|timeout|xargs)$)/;
 
 // Whether the shell fills in part of a word: a substitution, a parameter expansion or a wrapper's argument.
 export const filled = (word: string) => /[$`]/.test(word) || word.includes(FILLED) || word.includes(SPLIT);
@@ -100,7 +103,7 @@ export function unwrap(words: string[], folders: string[] = []): string[] | stri
   const filledIn = (rest: string[]) => !xargs || !rest.length ? rest : replace === null ? [...rest, RUN_FILL] : rest.map((w) => (w.includes(replace!) ? w.replaceAll(replace!, '$') + SPLIT : w));
   while (i < words.length) {
     const word = words[i] ?? '';
-    const name = program(word);
+    const name = program(word).replace(GNU, '');
     const takes = WRAPPERS.get(name), valued = VALUED[name];
     if (ASSIGNMENT.test(word) || KEYWORDS.has(word)) i++;
     else if (takes) {

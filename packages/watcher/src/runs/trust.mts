@@ -3,13 +3,13 @@
 // answer does not count (answerCounts). A checks, review or merged gate's answer is the forge's: the run passes it, and goes on past it
 // only while the forge gives the answer its journal holds (forgeHolds), and what follows its end starts by the same rules (endHolds).
 // The poll, which merges, reads the checks itself, and the approval of a review gate too (unapproved); class.mts readClass reads its class.
-import { BRANCH_SUCCESS_OUTCOMES, canReach, canReachInclusive, type FlowStep, FlowValidationError, GATE_PASS_OUTCOMES, type GateFlowStep, reachableIds, stepWorkerDemand } from '@cedarloom/config/flow';
+import { BRANCH_SUCCESS_OUTCOMES, canReach, canReachInclusive, extensionOf, type FlowStep, FlowValidationError, GATE_PASS_OUTCOMES, type GateFlowStep, reachableIds, stepWorkerDemand } from '@cedarloom/config/flow';
 import type { FlowPlan } from '@cedarloom/flow/flow-plan';
 import type { RunState } from '@cedarloom/flow/journal';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { log, message, readJobs } from '../common.mts';
 import { approvedAt, forgePasses } from './checks-gate.mts';
-import { runStart, startedOf, Unread } from './facts.mts';
+import { endedByWatcher, runStart, startedOf, Unread } from './facts.mts';
 import type { Place } from './places.mts';
 import { plansAt } from './plan.mts';
 
@@ -19,11 +19,16 @@ const passed = (state: RunState, g: GateFlowStep) => state.steps.some((s) => s.s
 const stepsById = (plan: Pick<FlowPlan, 'steps'>) => new Map(plan.steps.map((s) => [s.id, s]));
 const reached = (plan: FlowPlan, entry: string) => { const ids = reachableIds(stepsById(plan), entry); return plan.steps.filter((s) => ids.has(s.id)); };
 
-// The plan of each template the run had at risk, as of the commit the run started on, under the gates config of its start (plansAt).
+// The plan of each template the run had at risk, as of the commit the run started on, under the gates config of its start (plansAt). An
+// extension's folder holds the version approved last alone: a run that followed another one has no plan to be judged by.
 function plansHad(state: RunState, risk: Risk): FlowPlan[] {
   const { clone, base, review } = runStart(state), started = startedOf(state.runId), repo = state.repo ?? '';
   if (clone === null || base === null || review === null || started === undefined) throw new FlowValidationError('its start was not recorded');
-  return plansAt([started.template, ...state.escalations.flatMap((e) => e.template ?? [])], { clone, ref: base, repo, gates: review.gates }, risk);
+  const had = [started, ...state.escalations].flatMap(({ template, planHash }) => (template === undefined ? [] : [{ template, planHash }]));
+  const plans = plansAt(had.map((h) => h.template), { clone, ref: base, repo, gates: review.gates }, risk);
+  const other = had.find((h) => extensionOf(h.template) !== null && plans.find((p) => p.template === h.template)?.planHash !== h.planHash);
+  if (other) throw new FlowValidationError(`flow ${other.template} is no longer at the version the run followed`);
+  return plans;
 }
 // The gates of every template the run had: a forged escalation can name a template without a gate that the run's own has. A run that
 // started without a class is judged at critical, as its class is an entry of the journal too.
@@ -83,11 +88,14 @@ export function forgeHolds(state: RunState, plan: FlowPlan, at: At): boolean {
   });
 }
 
-// Whether the good end the journal gives a run untrusted for the reason why counts for what follows it: false while the forge does not
-// pass a gate on the way there now, and a FlowValidationError where it can count no more. An end without success counts, as any worker can
-// fail its run.
+// Whether the end the journal gives a run untrusted for the reason why counts for what follows it: a good end is false while the forge does
+// not pass a gate on the way there now, and a FlowValidationError where it can count no more. An end without success, which no gate of the
+// forge shows, counts where the watcher's own record has it (endedByWatcher).
 export function endHolds(state: RunState, why: string): boolean {
-  if (!(BRANCH_SUCCESS_OUTCOMES as ReadonlySet<string | null>).has(state.outcome)) return true;
+  if (!(BRANCH_SUCCESS_OUTCOMES as ReadonlySet<string | null>).has(state.outcome)) {
+    if (endedByWatcher(state.runId) === state.outcome) return true;
+    throw new FlowValidationError('the watcher did not end it so');
+  }
   const plan = plansHad(state, state.risk ?? 'critical').find((p) => p.template === state.template);
   if (!plan) throw new FlowValidationError(`its template ${state.template} was not read`);
   const at: At = (s) => s.kind === 'end' && s.outcome === state.outcome, fails = failsAt(state, plan, why, at);

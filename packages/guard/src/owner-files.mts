@@ -134,9 +134,9 @@ const XDG_NAMES = [
   CONFIG_NAME,
   ...COMPILED_NAMES,
   new RegExp(`(?:\\.config|xdg_config_home)\\}?${S}cedarloom${S}flows(?![\\w.-])`, 'i'),
-  new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}watcher${S}overrides\\.json`, 'i'),
+  new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}watcher${S}(?:overrides|caps|unsandboxed)\\.json`, 'i'),
   new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}extensions(?![\\w.-])`, 'i'),
-  new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}watcher${S}overrides\\.json`, 'i'),
+  new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}watcher${S}(?:overrides|caps|unsandboxed)\\.json`, 'i'),
   new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}extensions(?![\\w.-])`, 'i'),
 ];
 // The lock of an administrator (docs/plugins/guard.md): its files, by name, so that a folder cedarloom elsewhere is none, and each host's locked settings.
