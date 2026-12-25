@@ -2182,6 +2182,15 @@ const shownFiles = (files: object) =>
     workers: { githubToken: { file: '/home/sam/token' } },
     maxWorkers: 'auto',
     notify: { ntfy: NTFY },
+    host: {
+      file: '/state/host.json',
+      settings: {
+        maxWorkers: { value: 4, layer: 'host' },
+        'cpu.holdPct': { value: 85, layer: 'default' },
+        'cpu.hardPct': { value: 95, layer: 'host' },
+      },
+      error: null,
+    },
   });
 const NTFY = 'https://ntfy.example/secret-topic';
 const configs = {
@@ -2217,6 +2226,43 @@ describe('config routes', () => {
     expect(await send('POST', '/api/settings', { path: ['merge'], scope: 'project', value: false })).toEqual([
       409,
       { code: 'config.scope', params: { key: 'merge', scope: 'project', reason: 'no_repo', layer: null } },
+    ]);
+    expect(commands(ran)).toEqual(['config schema', 'config show']);
+  });
+});
+
+// What config show prints with `host` over its part of host.json.
+const shownHost = (host: object): string => {
+  const shown = JSON.parse(shownFiles({}));
+  return JSON.stringify({ ...shown, host: { ...shown.host, ...host } });
+};
+
+describe('the limits of this computer', () => {
+  it('reads what host.json sets, and writes a limit of this computer in the scope host, without a clone', async () => {
+    const line = 'cedarloom config set --scope host cpu.holdPct 90';
+    const after = shownHost({ settings: { 'cpu.holdPct': { value: 90, layer: 'host' } } });
+    const answers = { [SCHEMA]: SETTINGS_SCHEMA, [SHOW]: [shownHost({}), shownHost({}), after, after] };
+    const { send, ran } = await served({ ...answers, [line]: 'written\n' }, configs);
+    expect((await send('GET', '/api/settings'))[1].host).toEqual({
+      file: '/state/host.json',
+      values: { maxWorkers: 4, cpu: { hardPct: 95 } },
+      error: null,
+    });
+    const [status, body] = await send('POST', '/api/settings', { path: ['cpu', 'holdPct'], scope: 'host', value: 90 });
+    expect([status, body.host.values]).toEqual([200, { cpu: { holdPct: 90 } }]);
+    expect(commands(ran)).toEqual(['config schema', 'config show', 'config show', 'config set', 'config show']);
+    expect(await send('POST', '/api/settings', { path: ['merge'], scope: 'host', value: true })).toEqual([
+      409,
+      { code: 'setting.unknown', params: { key: 'merge' } },
+    ]);
+  });
+
+  it('writes nothing over a host.json the watcher refuses, not even what would mend it', async () => {
+    const reason = 'host.json cpu.hardPct must be at least cpu.holdPct';
+    const { send, ran } = await served({ [SCHEMA]: SETTINGS_SCHEMA, [SHOW]: shownHost({ error: reason }) }, configs);
+    expect(await send('POST', '/api/settings', { path: ['cpu', 'holdPct'], scope: 'host', value: null })).toEqual([
+      409,
+      { code: 'config.refused', params: { key: 'cpu.holdPct', reason } },
     ]);
     expect(commands(ran)).toEqual(['config schema', 'config show']);
   });

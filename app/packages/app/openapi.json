@@ -7264,9 +7264,19 @@
             "propertyNames": { "type": "string" },
             "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema4" }
           },
-          "repo": { "type": ["string", "null"] }
+          "repo": { "type": ["string", "null"] },
+          "host": {
+            "type": "object",
+            "properties": {
+              "file": { "type": "string" },
+              "values": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+              "error": { "type": ["string", "null"] }
+            },
+            "required": ["file", "values", "error"],
+            "additionalProperties": false
+          }
         },
-        "required": ["schema", "values", "hidden", "sources", "resolved", "inEffect", "repo"],
+        "required": ["schema", "values", "hidden", "sources", "resolved", "inEffect", "repo", "host"],
         "additionalProperties": false
       },
       "SettingOverridesInput": {
@@ -7414,7 +7424,7 @@
               "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
             }
           },
-          "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
+          "scope": { "type": "string", "enum": ["user", "owner", "local", "project", "host"] },
           "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
         },
         "required": ["path", "scope", "value"],
@@ -10681,10 +10691,11 @@
               },
               "x-scopes": {
                 "type": "array",
-                "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+                "items": { "type": "string", "enum": ["user", "owner", "local", "project", "host"] }
               },
               "x-effect": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
               "x-project": { "$ref": "#/components/schemas/__shared/$defs/schema2" },
+              "x-host": { "$ref": "#/components/schemas/__shared/$defs/schema2" },
               "x-on-only": { "type": "boolean" },
               "minimum": { "type": "number" },
               "maximum": { "type": "number" },
@@ -18288,9 +18299,23 @@
             "propertyNames": { "type": "string" },
             "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema5" }
           },
-          "repo": { "type": ["string", "null"] }
+          "repo": { "type": ["string", "null"] },
+          "host": {
+            "type": "object",
+            "properties": {
+              "file": { "type": "string" },
+              "values": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema3" }
+              },
+              "error": { "type": ["string", "null"] }
+            },
+            "required": ["file", "values", "error"],
+            "additionalProperties": false
+          }
         },
-        "required": ["schema", "values", "hidden", "sources", "resolved", "inEffect", "repo"],
+        "required": ["schema", "values", "hidden", "sources", "resolved", "inEffect", "repo", "host"],
         "additionalProperties": false
       },
       "SettingOverrides": {
@@ -18438,7 +18463,7 @@
               "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
             }
           },
-          "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
+          "scope": { "type": "string", "enum": ["user", "owner", "local", "project", "host"] },
           "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
         },
         "required": ["path", "scope", "value"],

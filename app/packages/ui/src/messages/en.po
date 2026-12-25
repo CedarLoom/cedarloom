@@ -1941,7 +1941,7 @@ msgstr "{key, select, blocked {Blocked by an issue} starts_after {Starts after a
 
 #. js-lingui-explicit-id
 msgid "ui.settings.all"
-msgstr "Every setting your user config may hold, for every project on this machine, with its value and its default. A change is saved at once with cedarloom config set, which checks the result and keeps the file before it as a .bak file; Undo takes the last change back, and Use the default takes the value out again. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The descriptions come from cedarloom, in English."
+msgstr "Every setting your user config may hold, for every project on this machine, with its value and its default. A change is saved at once with cedarloom config set, which checks the result and keeps the file before it as a .bak file; Undo takes the last change back, and Use the default takes the value out again. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The limits of this computer, which the watcher keeps in host.json, are the last section. The descriptions come from cedarloom, in English."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.unavailable"
@@ -2153,7 +2153,7 @@ msgstr "Remove"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.saved"
-msgstr "{removed, select, true {Removed {key} from the {scope} config.} other {Saved {key} in the {scope} config.}}"
+msgstr "{scope, select, host {{removed, select, true {Removed {key} from host.json.} other {Saved {key} in host.json.}}} other {{removed, select, true {Removed {key} from the {scope} config.} other {Saved {key} in the {scope} config.}}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.undo"
@@ -5058,3 +5058,11 @@ msgstr "{removed, select, true {The saved value was removed meanwhile.} other {T
 #. js-lingui-explicit-id
 msgid "ui.settings.undo-changed"
 msgstr "{removed, select, true {No Undo: {key} was removed since.} other {No Undo: {key} changed since, to {value}.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.user-wins"
+msgstr "Your user config sets {key} to {value}, which wins over the value here."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.host-refused"
+msgstr "The watcher refuses this file, so no worker starts: {reason}. Nothing is written over it. Correct {file} by hand, and its settings show here again."

@@ -10796,6 +10796,11 @@ export interface components {
         [key: string]: components['schemas']['__shared']['$defs']['schema4'];
       };
       repo: string | null;
+      host: {
+        file: string;
+        values: components['schemas']['JsonValueInput'];
+        error: string | null;
+      };
     };
     SettingOverridesInput: {
       overrides: {
@@ -10901,7 +10906,7 @@ export interface components {
     SettingSetInput: {
       path: string[];
       /** @enum {string} */
-      scope: 'user' | 'owner' | 'local' | 'project';
+      scope: 'user' | 'owner' | 'local' | 'project' | 'host';
       value: components['schemas']['JsonValueInput'];
     };
     FeatureSwitchInput: {
@@ -12565,9 +12570,10 @@ export interface components {
           $defs?: {
             [key: string]: components['schemas']['__shared']['$defs']['schema2'];
           };
-          'x-scopes'?: ('user' | 'owner' | 'local' | 'project')[];
+          'x-scopes'?: ('user' | 'owner' | 'local' | 'project' | 'host')[];
           'x-effect'?: ('security' | 'merging')[];
           'x-project'?: components['schemas']['__shared']['$defs']['schema2'];
+          'x-host'?: components['schemas']['__shared']['$defs']['schema2'];
           'x-on-only'?: boolean;
           minimum?: number;
           maximum?: number;
@@ -16091,6 +16097,13 @@ export interface components {
         [key: string]: components['schemas']['__shared']['$defs']['schema5'];
       };
       repo: string | null;
+      host: {
+        file: string;
+        values: {
+          [key: string]: components['schemas']['__shared']['$defs']['schema3'];
+        };
+        error: string | null;
+      };
     };
     SettingOverrides: {
       overrides: {
@@ -16196,7 +16209,7 @@ export interface components {
     SettingSet: {
       path: string[];
       /** @enum {string} */
-      scope: 'user' | 'owner' | 'local' | 'project';
+      scope: 'user' | 'owner' | 'local' | 'project' | 'host';
       value: components['schemas']['JsonValue'];
     };
     FeatureSwitch: {
