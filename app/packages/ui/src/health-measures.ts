@@ -31,6 +31,25 @@ export const checkList = <C extends { status: string }>(checks: readonly C[]): C
   };
 };
 
+// The checks whose failure stops no work: host rules, alerts, and what only tells the owner more.
+const ASIDE = new Set(['ruleset', 'required-check', 'alerts', 'heartbeat', 'otel', 'leftovers', 'memory-use']);
+
+/** The failed checks that stop or endanger work now; a warning is advice and never one. */
+export const stopping = <C extends { id: string; status: string }>(checks: readonly C[]): C[] =>
+  checks.filter(({ id, status }) => status === 'fail' && !ASIDE.has(id.split(':')[0] ?? ''));
+
+/**
+ * The advice by what it says: the checks of one kind over several projects as one entry. The ids of a check with a project
+ * read `<kind>:<owner/repo>` or `<kind>:<owner/repo>:<part>`.
+ */
+export const adviceGroups = <C extends { id: string }>(checks: readonly C[]): C[][] => [
+  // A check without a project stands alone, also beside another of its id.
+  ...Map.groupBy(checks, (check) => {
+    const grouped = check.id.replace(/:[^:/]+\/[^:]+/, ':*');
+    return grouped === check.id ? check : grouped;
+  }).values(),
+];
+
 /** A count against its cap: a number, `auto` or another word the watcher prints for a cap it sets itself. */
 export interface Gauge {
   used: number;
