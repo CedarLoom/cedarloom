@@ -24,7 +24,7 @@ import { kindOf, provider, startWorker } from '../starts.mts';
 import { brief } from './brief.mts';
 import type { StepLog } from './failed-runs.mts';
 
-// A count comment; a head it names is recorded first (restarted). One whose reasons take one more follow-up past the safety stop at never (moreOf) is a default taken. once: no
+// A count comment; a head it names is recorded first (restarted). One whose reasons take one more follow-up past the safety stop at full (moreOf) is a default taken. once: no
 // later poll posts it again, so a failed post still records the default, without a link.
 export const counted = (repo: string, n: number, body: string, once = false) => {
   const named = namedHead(body);

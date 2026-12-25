@@ -4841,7 +4841,7 @@ msgstr "{agent}: {state, select, locked {gesperrt.} outdated {gesperrt, mit ande
 
 #. js-lingui-explicit-id
 msgid "ui.guards.left-out"
-msgstr "Der Guard konnte Ihre Konfiguration nicht ganz lesen. Bis das behoben ist, fragt jede Aktion, und jede Regel ist an."
+msgstr "Der Guard konnte Ihre Konfiguration nicht ganz lesen. Bis das behoben ist, fragt jede Aktion, und jede Regel ist an, außer einer, die die Sperre eines Administrators ausschaltet."
 
 #. js-lingui-explicit-id
 msgid "ui.guards.lock-how"
@@ -4861,7 +4861,47 @@ msgstr "{all, plural, one {{shown} von # Regel} other {{shown} von # Regeln}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.switch"
-msgstr "Regel {id}"
+msgstr "Regel ist an"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.reset"
+msgstr "Zurücksetzen"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.off"
+msgstr "Regel ausschalten"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.off.ask"
+msgstr "Ist diese Regel aus, lehnt der Guard Folgendes nicht mehr ab: {description}. Jede Sitzung kann das dann ohne Sie tun, außer eine andere Regel lehnt es ab."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.off.passes"
+msgstr "Diese Regel lehnt dann zum Beispiel nicht mehr ab"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.off.unread"
+msgstr "Der Guard übersieht dann Befehle, die er nicht lesen kann"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.off.unread.why"
+msgstr "Ein Teil eines solchen Befehls ist für den Guard verborgen. Ist diese Regel aus, geht er durch, was dieser Teil auch tut, selbst was andere Regeln ablehnen."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.said"
+msgstr "Letzte Änderung"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.saving"
+msgstr "Wird gespeichert"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.saved"
+msgstr "{on, select, true {Gespeichert: in Ihrer Konfiguration an.} false {Gespeichert: in Ihrer Konfiguration aus.} other {Zurückgesetzt: Ihre Konfiguration setzt diese Regel nicht mehr.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.kept"
+msgstr "{scope, select, project {Die Konfiguration des Projekts} local {Ihre Konfiguration für dieses Projekt} other {Ihre Konfiguration für diese Organisation}} hält diese Regel hier an, was der Schalter auch sagt."
 
 #. js-lingui-explicit-id
 msgid "ui.guards.providers"
@@ -4913,15 +4953,11 @@ msgstr "Im Log des Watchers vermerkt: {logs}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.fixed"
-msgstr "Diese Regel ist gesperrt: Keine Einstellung kann sie ändern."
+msgstr "{by, select, lock {Auf diesem Rechner entscheidet die Sperre eines Administrators, welche Regeln aus sind, daher können Sie sie hier nicht schalten.} config {Eine Konfigurationsdatei hat einen Fehler, daher ist jede Regel an. Beheben Sie ihn zuerst, dann können Sie hier Regeln schalten.} other {Diese Regel schützt den Guard selbst, daher kann nichts sie ausschalten.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.row"
 msgstr "{key} entscheidet, was der Guard hier tut. Dieser Befehl setzt es auf {answer}:"
-
-#. js-lingui-explicit-id
-msgid "ui.guards.rule-switch"
-msgstr "{key} schaltet diese Regel an oder aus. Eine Organisation oder ein Projekt kann sie eingeschaltet halten. Auf einem Rechner mit einer Sperre entscheidet nur die Sperre. Dieser Befehl setzt es auf {answer}:"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.test"

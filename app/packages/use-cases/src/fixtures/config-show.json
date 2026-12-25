@@ -126,7 +126,7 @@
     "features.bench": "default",
     "features.kaizen": "default",
     "app": "default",
-    "levels": "default"
+    "autonomy.level": "default"
   },
   "features": {
     "rules": true,

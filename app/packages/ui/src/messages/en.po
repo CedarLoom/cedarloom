@@ -4841,7 +4841,7 @@ msgstr "{agent}: {state, select, locked {locked.} outdated {locked, with other g
 
 #. js-lingui-explicit-id
 msgid "ui.guards.left-out"
-msgstr "The guard could not read all of your config, so until it is fixed, every action asks and every rule is on."
+msgstr "The guard could not read all of your config, so until it is fixed, every action asks and every rule is on, except one an administrator's lock switches off."
 
 #. js-lingui-explicit-id
 msgid "ui.guards.lock-how"
@@ -4861,7 +4861,47 @@ msgstr "{all, plural, one {{shown} of # rule} other {{shown} of # rules}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.switch"
-msgstr "Rule {id}"
+msgstr "Rule is on"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.reset"
+msgstr "Reset"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.off"
+msgstr "Switch the rule off"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.off.ask"
+msgstr "With this rule off, the guard no longer refuses {description}. Every session can then do this without you, unless another rule refuses it."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.off.passes"
+msgstr "This rule then no longer refuses, for example"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.off.unread"
+msgstr "The guard then misses commands it cannot read"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.off.unread.why"
+msgstr "Part of such a command is hidden from the guard. With this rule off it passes, whatever that part does, even what other rules refuse."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.said"
+msgstr "Last change"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.saving"
+msgstr "Saving"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.saved"
+msgstr "{on, select, true {Saved: on in your config.} false {Saved: off in your config.} other {Reset: your config no longer sets this rule.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.kept"
+msgstr "{scope, select, project {The project's config} local {Your config for this project} other {Your config for this organization}} keeps this rule on here, whatever the switch says."
 
 #. js-lingui-explicit-id
 msgid "ui.guards.providers"
@@ -4913,15 +4953,11 @@ msgstr "Noted in the watcher's log: {logs}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.fixed"
-msgstr "This rule is locked: no setting can change it."
+msgstr "{by, select, lock {An administrator's lock decides on this machine which rules are off, so you cannot switch them here.} config {A config file has an error, so every rule is on. Fix it first, then you can switch rules here.} other {This rule protects the guard itself, so nothing can switch it off.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.row"
 msgstr "{key} decides what the guard does here. This command sets it to {answer}:"
-
-#. js-lingui-explicit-id
-msgid "ui.guards.rule-switch"
-msgstr "{key} switches this rule on or off. An organization or a project can keep it on. On a machine with a lock, only the lock decides. This command sets it to {answer}:"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.test"

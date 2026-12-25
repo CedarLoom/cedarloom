@@ -274,7 +274,7 @@ export function pollDecisionAnswer(runId: string, state: RunState): boolean {
   } catch { return false; }
 }
 
-// Checks whether a later run of a decision group changes its settled decision record (or adds another ADR). When the configured needsHuman
+// Checks whether a later run of a decision group changes its settled decision record (or adds another ADR). When the configured autonomy
 // level asks at the run's risk class, asks the owner once via question.asked in the run journal, posts on the issue, and waits until answered.
 export function checkDecisionChange(runId: string, state: RunState, tree: string, stepId: string, hooks: FlowHooks, changeNote?: string): 'ok' | 'pending' | 'rejected' {
   const dec = decisionStateOf(state);

@@ -10,7 +10,7 @@ import { azRestCategory, CLIENTS, forgesOf, httpCategory } from './http.mts';
 import { filled } from './unwrap.mts';
 
 // The judge of each program the guard reads, by its name: the rule of a call's words after the program, or null. command: the
-// whole tool command, read for GraphQL mutations so a query in a here-document counts too; allow: whether actions.removals passes the
+// whole tool command, read for GraphQL mutations so a query in a here-document counts too; allow: whether autonomy.actions.removals passes the
 // call's removal, which skips the removal rules and nothing else.
 type Judge = (args: string[], command: string, allow: boolean) => RuleId | null;
 export const JUDGES: Record<string, Judge> = {

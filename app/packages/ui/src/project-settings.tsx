@@ -97,7 +97,7 @@ const ProjectForm = ({
       return failed;
     }
     const failed = await saveSetting(client, queries, { path, scope: place, value }, repo);
-    // A limit or a needsHuman of cedarloom.json narrows the entry's.
+    // A limit or a level of autonomy of cedarloom.json narrows the entry's.
     if (failed === null) await queries.invalidateQueries({ queryKey: ['project', repo] });
     return failed;
   };
