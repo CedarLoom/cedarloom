@@ -136,7 +136,7 @@ async function main([verb, ...rest]: string[]): Promise<void> {
   if (!values.json && !('warning' in loaded)) for (const w of warnings) console.error(`warning: ${escaped(w)}`);
   const lock = lockStates(), locked = locksOn(lock);
   // Whether the hook of a lock with a fault still runs is not known, so neither answer is claimed.
-  const unsure = lock.some(({ state }) => state === 'faulty') ? ' in the config, but the lock with a fault may still refuse' : '';
+  const unsure = lock.some(({ state }) => state === 'faulty') ? '; the lock has a fault and may still refuse' : '';
   let on = locked || 'warning' in loaded || loaded.settings.features.guard;
   if (verb === 'list' && !positionals.length && values.path === undefined) {
     const named = locked || values.repo === undefined ? undefined : resolveConfig({ project: null, repo: values.repo, env: process.env });
@@ -153,7 +153,7 @@ async function main([verb, ...rest]: string[]): Promise<void> {
   const found = !on ? none : command === undefined ? await writeAnswer(values.path!, loaded) : await answer({ tool: 'Bash', input: { command: command === '-' ? (await buffer(process.stdin)).toString() : command } }, loaded);
   if (values.json) return say(printableJson({ on, locked, ...found }, 2));
   if (!on) return say(`passes: the guard is off${unsure}`);
-  say(found.outcome === 'depends' ? `depends: refused, or ${found.otherwise} by what this did not ask: ${escaped(found.asks.join('; '))}` : found.outcome);
+  say(found.outcome === 'depends' ? `depends: refused, or ${found.otherwise} by what this did not ask: ${escaped(found.asks.join('; '))}` : found.outcome === 'refused' ? found.outcome : `${found.outcome}${unsure}`);
   if (found.reason) say(escaped(found.reason));
   for (const r of found.rules) say(`${r.id === found.rule ? '*' : '-'} ${r.id}: ${r.action}${r.state !== 'off' && r.row ? ` (actions.${r.row})` : ''}, ${r.state}, layer ${r.layer === 'lock' ? layerText(r.layer) : r.layer}: ${r.description}`);
 }

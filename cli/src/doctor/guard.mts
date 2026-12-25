@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { guardProblem } from '@cedarloom/hosts/agent/guard-probe';
+import { resolveConfig } from '@cedarloom/config/resolve';
 import { LOCK_FOLDER } from '@cedarloom/hosts/host';
 import { type Check, type CheckModule, line } from '../doctor.mts';
 import { configuredHosts, installOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, resolving, scriptIn, stateFolder } from '../plugin.mts';
@@ -34,15 +35,15 @@ const LOCK: Record<Lock['state'], [Check['status'], string]> = {
   faulty: ['fail', 'the lock has a fault'],
   none: ['advice', 'not locked, so a setting of the user config switches it off: cedarloom guard lock prints how an administrator locks it'],
 };
-/** The lock of each agent of the user config that has one, any lock with a fault, and the guard rules that are off, none where the user config is
- *  refused, as every rule then holds. probe: runs the lock's hook once with a planted call. */
+/** The lock of each agent of the user config that has one, any lock with a fault, and the guard rules that are off: where the user config is
+ *  refused, those the locked settings switch off. probe: runs the lock's hook once with a planted call. */
 export async function settingChecks(probe: boolean): Promise<Check[]> {
   // A plugin of another version may know no guard rules.
   const [out, config] = await Promise.all([
     started(process.execPath, [pluginScript('packages/guard/src/lock.mts'), 'state', ...(probe ? ['--probe'] : [])], { timeout: 60_000, killSignal: 'SIGKILL' }),
-    resolving().catch(() => undefined),
+    resolving().catch(() => resolveConfig({ project: null, skipUser: true })),
   ]);
-  const offs = offLines(config?.guard?.rules ?? {});
+  const offs = offLines(config.guard?.rules ?? {});
   let locks: Lock[];
   try { locks = JSON.parse(out.stdout) as Lock[]; } catch { return [line('guard-lock', false, `guard: its lock was not read: ${printable(out.stderr.split('\n').find(Boolean) ?? 'no output')}`), ...offs]; }
   const hosts: string[] = configuredHosts();

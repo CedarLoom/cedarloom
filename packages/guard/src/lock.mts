@@ -214,7 +214,8 @@ ${copy}
 ${written(join(LOCK_FOLDER, 'guard.json'), `${JSON.stringify({ features: { guard: true } }, null, 2)}\n`)}
 ${written(join(LOCK_FOLDER, 'guard.sh'), scriptOf(LOCK_FOLDER, node ?? own, set))}
 
-To switch a rule off on this machine, name it in guard.json by its id (\`cedarloom guard list\`), as in the user config:
+To switch a rule off on this machine, name it in guard.json by its id (\`cedarloom guard list\`), as in the user config.
+On a machine with a lock, follow UPDATE first: guard code of another version may refuse what the file holds.
 ${steps(JSON.stringify({ features: { guard: true }, guard: { rules: { 'cedarloom-model': { enabled: false } } } }, null, 2).split('\n'))}
 
 4. The settings of each agent you use, last, as they start the lock
@@ -235,7 +236,7 @@ ${steps(LOCKED.map(({ agent, lock }) => `${HOSTS[agent].name}: ${lock.shared ? `
 
 A BROKEN FILE
 
-- guard.json missing, broken or with a key, a rule or a value it may not hold: the guard stays on, with every rule.
+- guard.json missing, broken, with a key, a rule or a value it may not hold, or open to a change by the session's user: the guard stays on, with every rule.
 - guard.sh, the code or Node.js missing or broken: every shell and file call of the agents is refused until an administrator repairs it.
 ${LOCKED.map(({ agent, lock }) => `- ${lock.file(process.platform)}: ${lock.broken} (${HOSTS[agent].name})`).join('\n')}
 `;

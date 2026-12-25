@@ -1,6 +1,6 @@
 // The locked settings of the guard (docs/plugins/guard.md#lock-the-guard): guard.json in the folder only an administrator writes. It holds
 // features.guard and guard.rules in the form of the user config, and is checked as that one is.
-import { accessSync, constants, existsSync, statSync } from 'node:fs';
+import { accessSync, constants, existsSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { LOCK_FOLDER } from '@cedarloom/hosts/host';
 import { readJson } from './files.mts';
@@ -20,7 +20,9 @@ function lockErrors(doc: unknown): string[] {
 function changeable(path: string): boolean {
   const uid = process.getuid?.();
   if (!uid) return false;
-  if (statSync(path).uid === uid) return true;
+  const { uid: owner, gid, mode } = statSync(path);
+  // The mode too, as a sandbox that denies the write to this process leaves it to the user's others.
+  if (owner === uid || (mode & 0o002) !== 0 || ((mode & 0o020) !== 0 && gid !== 0)) return true;
   try { accessSync(path, constants.W_OK); return true; } catch { return false; }
 }
 /** The locked settings in file, and what is wrong with them. A file with a problem holds nothing: the guard is on, with every rule. In folder, the
@@ -29,7 +31,7 @@ export function lockedSettings(file: string, folder: string = LOCK_FOLDER): { se
   try {
     const doc = readJson(file);
     if (doc === undefined) return { settings: {}, problem: `${file}: cannot be read: ENOENT` };
-    const loose = dirname(file) === folder ? [folder, file].find(changeable) : undefined;
+    const loose = dirname(file) === folder ? [folder, file, dirname(realpathSync(file))].find(changeable) : undefined;
     if (loose !== undefined) return { settings: {}, problem: `${loose}: this user can change it, so it loosens nothing` };
     const [first] = lockErrors(doc);
     return first === undefined ? { settings: doc as object, problem: null } : { settings: {}, problem: `${file}: ${first}` };

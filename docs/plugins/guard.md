@@ -144,7 +144,7 @@ What a broken file does:
 
 - **Effect.** A rule the file switches off is off on this machine, whatever another config says. Every rule it does not name is on: beside a lock, `guard.rules` in the user config or a project config changes nothing.
 - **Every agent.** The plugin's own guard follows the file too, so it gives the same answer as the lock and logs it. So does the guard of an agent that has no lock, which `features.guard: false` in the user config still switches off. A worker in a container does not see the file and follows the user config.
-- **A mistake.** A key other than these two, an id no rule has, an entry for a locked rule a value of the wrong kind, or a file or folder the session's user can change leaves the whole file out: the guard is on, with every rule. `cedarloom guard list`, `cedarloom doctor` and `cedarloom status` name the first mistake.
+- **A mistake.** A key other than these two, an id no rule has, an entry for a locked rule, a value of the wrong kind, or a file or folder the session's user can change leaves the whole file out: the guard is on, with every rule. `cedarloom guard list`, `cedarloom doctor` and `cedarloom status` name the first mistake.
 - **Who writes it.** An administrator, in a terminal outside every agent session. No command of CedarLoom writes it, and the guard refuses a session's change (`guard-files`). A change holds from the next call. Where `cedarloom doctor` says the copy holds other guard code, follow the update steps first: another version may refuse what the file holds.
 - **Where it shows.** `cedarloom guard list` and `guard test` name the file for each rule it switches off, as the layer `lock` in `--json`. `cedarloom doctor` and `cedarloom status` name it with the rules that are off.
 
