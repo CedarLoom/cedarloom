@@ -417,7 +417,16 @@ Each default the [watcher](watcher/index.md) takes in place of asking you, at `n
 | A merge the level lets run by itself ([Merges that wait](watcher/follow-ups.md#merges-that-wait)) | the merge's risk | `always`, `elevated`, `critical` by that risk |
 | At `never`: one more follow-up past the safety stop, a pull request left open at the stop, any other worker out of time, the issue of a build run left open | `high` | `critical` |
 | At `never`: a pull request left open for review threads no follow-up fixes, a merge past sensitive paths or weakened tests, an issue closed as completed | `critical` | `critical` |
-| A session's ready label the [guard](plugins/github.md#the-ready-label) passed where `actions.ready` answers `notify`, written by the guard when the call runs, with no `url`; `allow` writes `watcher.log` instead | the issue's class | `always`, `elevated`, `critical` by the level of the row |
+| A session's ready label the [guard](plugins/github.md#the-ready-label) passed where `actions.ready` answers `notify`, written by the guard when the call runs, with no `url` | the issue's class | `always`, `elevated`, `critical` by the level of the row |
+
+Each line also names the row of [`actions`](watcher/config.md#levels-and-actions) it was judged by: `row`, with its `action`, the `risk` it was read at and the `answer`, and `pull`, the number of the pull request, else `null`. `risk` above can be lower than the row's, which many checks read at `critical`.
+
+`choices.jsonl` holds two more kinds of lines, which `cedarloom choices` and `cedarloom history` leave out:
+
+- **`answer` `allow`**: a default taken without telling you.
+- **`answer` `ask`**: a stop that went to you because its row asks, with `at`, `task`, `reason`, `pull` and `row` alone. It is written once as the pull request or issue gets `cl:needs-human`, not again on later polls. Where several rows hold one pull request, it names the first that asks. A stop that goes to you at every answer writes none, as for a changed manifest or a run you cancelled.
+
+A plan or a release pull request that waits as its row asks, and what the guard refuses or lets through but for the ready label, write no line.
 
 ## Held starts
 

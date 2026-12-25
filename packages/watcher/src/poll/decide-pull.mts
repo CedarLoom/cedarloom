@@ -28,7 +28,7 @@ export const reviewThreads = (repo: string, n: number) => repositoryOf(repo).unr
 // What a pull request handed back at merge gets in place of a follow-up or review d.
 export function handedBack(d: On<'follow-up' | 'review'>, needsHuman: string): On<'needs-human'> {
   const why = `handed back at merge, it needs ${d.action === 'review' ? `a review follow-up: ${d.reason}` : `a follow-up for ${d.reasons.join('; ')}`}`;
-  return { action: 'needs-human', reason: why, comment: `CedarLoom leaves this pull request to you: it was ${why}, and \`--stage merge\` starts none. Push a fix or remove \`${needsHuman}\`, and its follow-ups go on by the usual rules.` };
+  return { action: 'needs-human', always: true, reason: why, comment: `CedarLoom leaves this pull request to you: it was ${why}, and \`--stage merge\` starts none. Push a fix or remove \`${needsHuman}\`, and its follow-ups go on by the usual rules.` };
 }
 // The checks of pr's head, all of them as commitChecks reads them once, and what keeps the red ones from a runner (lostRunner): null too where the host refuses to
 // say it, so the rules for a red check hold; another failed read holds the pull request until the next poll. The list holds the first 100 checks only, commitChecks all of them. pr.checks stays as read for pulls.json, so

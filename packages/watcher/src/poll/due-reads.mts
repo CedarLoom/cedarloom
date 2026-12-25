@@ -51,7 +51,7 @@ export function pollDue(r: RepoPoll) {
   if (issuesDue && !watchOnly) try { releaseStaleClaims(repo, cfg, poll); } catch (e) { note(poll, `${repo} issue claims`, message(e), 'error'); }
   // Accepted plans, with the ready issues' read; the mode's line stands for the chains, refine and shape issues and triggers above too.
   if (issuesDue && !builds) note(poll, `${repo} plans, chains and triggers`, held);
-  else if (issuesDue) try { pollPlans({ repo, gh: budget, ready: readyIsOn, trustedAuthors: cfg.trustedAuthors, appBot: poll.appBot, own: answerAt(cfg.answers, 'plans', 'high') !== 'ask', inScope: (kind) => inScope(cfg.scopes.plans, kind), log, chose: (n, kind) => chose({ repo, n, kind: 'plan accepted', ask: 'never', reason: `a ${kind} plan` }, null, cfg.answers), group: (issues) => { batchCommand(['start', ...issues.map((n) => refOf(repo, n, false))]); } }); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
+  else if (issuesDue) try { pollPlans({ repo, gh: budget, ready: readyIsOn, trustedAuthors: cfg.trustedAuthors, appBot: poll.appBot, own: answerAt(cfg.answers, 'plans', 'high') !== 'ask', inScope: (kind) => inScope(cfg.scopes.plans, kind), log, chose: (n, kind) => chose({ repo, n, issue: true, kind: 'plan accepted', ask: 'never', reason: `a ${kind} plan` }, null, cfg.answers), group: (issues) => { batchCommand(['start', ...issues.map((n) => refOf(repo, n, false))]); } }); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
   // Reverts of recent merges, with the ready issues' read.
   if (issuesDue) try { pollAfterMerge(repo, clone, base); } catch (e) { note(poll, `${repo} reverts and fixes after merge`, message(e), 'warn'); }
   // Held issues that left the queue without a worker, with the ready issues' read.

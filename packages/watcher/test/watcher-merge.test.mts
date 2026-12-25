@@ -178,7 +178,7 @@ writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', sessionProv
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { gateCommand } = await import('../src/commands/gate.mts');
-const { notes, writeJobs } = await import('../src/common.mts');
+const { notes, ownerLabel, ownerLift, writeJobs } = await import('../src/common.mts');
 const { merge } = await import('../src/poll.mts');
 const { RELEASE_PROVIDERS } = await import('../src/merge/release.mts');
 const { appendEvent, readJournal, recordArtifact, reduceRun, runDir } = await import('@cedarloom/flow/journal');
@@ -494,16 +494,16 @@ test('watcher merge: at needsHuman never a sensitivePaths file merges with a com
   assert.ok(said > taken.gh.findIndex((c) => c.startsWith('pr merge 10 ')) && taken.gh[said + 1]!.startsWith('input: CedarLoom decided without asking: the merge: sensitive paths a.txt.'), taken.gh.join('\n'));
   const { at, ...recorded } = JSON.parse(readFileSync(join(dir, 'choices.jsonl'), 'utf8').trim().split('\n').at(-1)!);
   assert.ok(Date.parse(at) > 0, at);
-  assert.deepEqual(recorded, { task: 'o/a#10', reason: 'sensitive paths a.txt', ask: 'never', asks: 'critical', choice: 'merge', url: 'https://github.com/o/a/pull/10#issuecomment-1', risk: 'critical' });
+  assert.deepEqual(recorded, { task: 'o/a#10', reason: 'sensitive paths a.txt', ask: 'never', asks: 'critical', choice: 'merge', url: 'https://github.com/o/a/pull/10#issuecomment-1', risk: 'critical', pull: 10, row: { action: 'sensitivePaths', risk: 'critical', answer: 'notify' } });
   // The sensitivePaths row alone, at the default level, lets the merge pass.
   const row = gate([10], { files, config: { sensitivePaths: ['a.txt'], actions: { sensitivePaths: 'notify' } } });
   assert.ok(row.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; actions took the merge past sensitive paths a.txt')), row.lines.join('\n'));
-  // At allow, read by the sensitivePaths row though the merge row asks, the merge posts no comment and lists no choice.
-  const listed = readFileSync(join(dir, 'choices.jsonl'), 'utf8');
+  // At allow, read by the sensitivePaths row though the merge row asks, the merge posts no comment, and its line says allow.
+  const listed = decisions();
   const quiet = gate([10], { files, config: { sensitivePaths: ['a.txt'], actions: { sensitivePaths: 'allow' } } });
   assert.ok(quiet.lines.some((l) => l.startsWith('o/a#10: merged ')), quiet.lines.join('\n'));
   assert.deepEqual(quiet.gh.filter((c) => c.startsWith('pr comment 10 ')), []);
-  assert.equal(readFileSync(join(dir, 'choices.jsonl'), 'utf8'), listed);
+  assert.deepEqual(decisions().slice(listed.length).map((d) => d['row']), [{ action: 'sensitivePaths', risk: 'critical', answer: 'allow' }]);
   const workflow = gate([10], { config: { needsHuman: 'never' } });
   assert.ok(workflow.lines.includes('o/a#10: not merged, labelled cl:needs-human: sensitive paths .github/workflows/ci.yml'), workflow.lines.join('\n'));
   assert.deepEqual(workflow.gh.filter((c) => c.startsWith('pr merge')), []);
@@ -521,6 +521,8 @@ const holdsMain = () => {
 const A_TXT = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
 const ONE_WAY = ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - a test covers it.', 'Door: one-way - it rewrites stored data.', 'Error detection: low - the test fails on a regression.'];
 
+// The lines of choices.jsonl.
+const decisions = (): Record<string, unknown>[] => (existsSync(join(dir, 'choices.jsonl')) ? readFileSync(join(dir, 'choices.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 // o/a at level, as its watch entry sets it.
 const atLevel = (level: string) => ({ watch: { repos: { 'o/a': { path: join(root, 'a'), needsHuman: level } } } });
 const asksAt = (risk: string) => `o/a#10: not merged, labelled cl:needs-human: merge at ${risk} risk asks you first at ${tip('feat/7-x')}`;
@@ -536,8 +538,8 @@ test('watcher merge: a merge follows the merge row at its task\'s risk: the stri
     if (merged) {
       const { lines } = at(merged);
       assert.ok(lines.includes(`o/a#10: merged ${tip('feat/7-x')}`), lines.join('\n'));
-      const { reason, risk, choice } = JSON.parse(readFileSync(join(dir, 'choices.jsonl'), 'utf8').trim().split('\n').at(-1)!);
-      assert.deepEqual([reason, risk, choice], [`a merge at ${merged} risk`, merged, 'merge']);
+      const { reason, risk, choice, pull, row } = decisions().at(-1)!;
+      assert.deepEqual([reason, risk, choice, pull, row], [`a merge at ${merged} risk`, merged, 'merge', 10, { action: 'merge', risk: merged, answer: 'notify' }]);
     }
     if (asked) {
       const { lines, gh } = at(asked);
@@ -555,6 +557,7 @@ test('watcher merge: a pull request whose merge waits gets one comment and the l
   const waits = { files: A_TXT, config: atLevel('always') };
   const writes = (gh: string[]) => gh.filter((c) => /^(pr (comment|merge|edit)|api -X)/.test(c) && !c.includes('/requested_reviewers '));
   const LABEL = 'api -X POST repos/o/a/issues/10/labels -f labels[]=cl:needs-human';
+  const before = decisions().length;
   const first = gate([10], waits);
   assert.deepEqual(writes(first.gh), ['pr comment 10 -R o/a --body-file -', LABEL]);
   const said = first.gh[first.gh.indexOf('pr comment 10 -R o/a --body-file -') + 1]!;
@@ -565,6 +568,8 @@ test('watcher merge: a pull request whose merge waits gets one comment and the l
     assert.deepEqual(writes(gate([10], waits).gh), [LABEL]);
     const m = memory(), labels = [{ name: 'cl:needs-human' }];
     for (let poll = 0; poll < 2; poll += 1) assert.deepEqual(writes(gate([10], { ...waits, labels, m }).gh), []);
+    // Each label is one stop on record, a poll while it is on none.
+    assert.deepEqual(decisions().slice(before).map(({ at: _at, ...d }) => d), Array.from({ length: 2 }, () => ({ task: 'o/a#10', reason: 'a merge at medium risk', pull: 10, row: { action: 'merge', risk: 'medium', answer: 'ask' } })));
   } finally { writeFileSync(issueComments, '0\n'); }
 });
 
@@ -579,6 +584,9 @@ test('watcher merge: where a flow run holds the pull request the ask opens its o
     const asked = gate([10], waits);
     assert.ok(asked.lines.includes(asksAt('medium')), asked.lines.join('\n'));
     assert.deepEqual(Object.values(reduceRun(runId, readJournal(runId).events).gates).map((g) => [g.status, g.headSha, g.summary]), [['open', head, 'merge at medium risk asks you first']]);
+    // An issue of the same number, as a GitLab project has beside a merge request, leaves the gate's record alone.
+    ownerLabel('o/a', 10, 'issue', 'a question');
+    ownerLift('o/a', 10, 'issue');
     const open = gate([10], { ...waits, labels: [owner], m: seen() });
     assert.deepEqual(open.gh.filter((c) => c.startsWith('pr merge')), []);
     writeFileSync(headFile, `${head}\n`);
