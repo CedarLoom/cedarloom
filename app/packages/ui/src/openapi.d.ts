@@ -11332,16 +11332,22 @@ export interface components {
               [key: string]: components['schemas']['__shared']['$defs']['schema1'];
             };
         schema2: {
+          title?: string;
           type?: string | string[];
           enum?: components['schemas']['JsonValue'][];
+          const?: components['schemas']['JsonValue'];
           properties?: {
             [key: string]: components['schemas']['__shared']['$defs']['schema2'];
           };
           patternProperties?: {
             [key: string]: components['schemas']['__shared']['$defs']['schema2'];
           };
+          additionalProperties?: boolean | components['schemas']['__shared']['$defs']['schema2'];
+          propertyNames?: components['schemas']['__shared']['$defs']['schema2'];
           required?: string[];
           items?: components['schemas']['__shared']['$defs']['schema2'];
+          prefixItems?: components['schemas']['__shared']['$defs']['schema2'][];
+          minItems?: number;
           default?: components['schemas']['JsonValue'];
           description?: string;
           oneOf?: components['schemas']['__shared']['$defs']['schema2'][];

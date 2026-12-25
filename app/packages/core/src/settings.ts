@@ -6,12 +6,18 @@ import type { Refusal } from './finding.ts';
 
 /** A node of `cedarloom config schema --json` (JSON Schema 2020-12): the keywords the Settings view reads. */
 export interface SchemaNode {
+  title?: string | undefined;
   type?: string | string[] | undefined;
   enum?: JsonValue[] | undefined;
+  const?: JsonValue | undefined;
   properties?: Record<string, SchemaNode> | undefined;
   patternProperties?: Record<string, SchemaNode> | undefined;
+  additionalProperties?: boolean | SchemaNode | undefined;
+  propertyNames?: SchemaNode | undefined;
   required?: string[] | undefined;
   items?: SchemaNode | undefined;
+  prefixItems?: SchemaNode[] | undefined;
+  minItems?: number | undefined;
   default?: JsonValue | undefined;
   description?: string | undefined;
   oneOf?: SchemaNode[] | undefined;
@@ -31,18 +37,30 @@ export interface SchemaNode {
 }
 
 export const SchemaNode: z.ZodType<SchemaNode> = z.object({
+  title: z.string().optional(),
   type: z.union([z.string(), z.array(z.string())]).optional(),
   enum: z.array(JsonValue).optional(),
+  const: JsonValue.optional(),
   get properties() {
     return z.record(z.string(), SchemaNode).optional();
   },
   get patternProperties() {
     return z.record(z.string(), SchemaNode).optional();
   },
+  get additionalProperties() {
+    return z.union([z.boolean(), SchemaNode]).optional();
+  },
+  get propertyNames() {
+    return SchemaNode.optional();
+  },
   required: z.array(z.string()).optional(),
   get items() {
     return SchemaNode.optional();
   },
+  get prefixItems() {
+    return z.array(SchemaNode).optional();
+  },
+  minItems: z.number().optional(),
   default: JsonValue.optional(),
   description: z.string().optional(),
   get oneOf() {
@@ -161,8 +179,30 @@ const patternsOf = (node: SchemaNode): [RegExp, SchemaNode][] =>
     .filter(([pattern]) => !pattern.startsWith('^//'))
     .map(([pattern, child]) => [new RegExp(pattern, 'u'), child]);
 
-// A setting the view edits whole: anything but an object of fixed keys or a map of entries.
-const isField = (node: SchemaNode): boolean => node.properties === undefined && patternsOf(node).length === 0;
+// A setting the view may edit whole: anything but an object of fixed keys, a map of entries included.
+const isField = (node: SchemaNode): boolean => node.properties === undefined;
+
+const fitsNames = (names: SchemaNode | undefined, key: string): boolean =>
+  (names?.enum === undefined || names.enum.includes(key)) &&
+  (names?.pattern === undefined || new RegExp(names.pattern, 'u').test(key));
+
+// The node of a map's entry by its key: one that fits a pattern, else any other key propertyNames allows.
+const entryAt = (node: SchemaNode, key: string): SchemaNode | undefined => {
+  if (key === '__proto__' || key.startsWith('//')) return undefined;
+  const fitting = patternsOf(node).find(([pattern]) => pattern.test(key))?.[1];
+  if (fitting !== undefined) return fitting;
+  const other = node.additionalProperties;
+  return typeof other === 'object' && fitsNames(node.propertyNames, key) ? other : undefined;
+};
+
+// The entries of a map of key patterns that `value` holds.
+const heldEntries = (node: SchemaNode, value: JsonValue | undefined) => {
+  const patterns = patternsOf(node);
+  return Object.entries(isObject(value) ? value : {}).flatMap(([key, entry]) => {
+    const child = own(node.properties, key) === undefined ? patterns.find(([pattern]) => pattern.test(key)) : undefined;
+    return child === undefined ? [] : [{ key, entry, child: child[1] }];
+  });
+};
 
 /** A setting of a scope as the Settings view shows it. */
 export interface SettingField {
@@ -191,13 +231,17 @@ export const settingSection = (schema: SchemaNode, name: string, scope: ConfigSc
 const unsetValue = ({ resolved: decided, sources, inEffect }: SettingsRead, key: string): JsonValue | undefined =>
   own(decided, key) ?? (sources[key] === 'default' ? own(inEffect, key) : undefined);
 
-/** Each setting a scope may set, in schema order, with the entries of its maps that the scope holds. */
+/**
+ * Each setting a scope may set, in schema order. A map of key patterns is listed by the entries the scope holds, and as one
+ * field where it holds none; a map of any other keys, such as actions, always as one field.
+ */
 export const settingFields = (read: SettingsRead, scope: ConfigScope): SettingField[] => {
   const { schema } = read;
   const hidden = read.hidden[scope];
   const fields: SettingField[] = [];
   const walk = (node: SchemaNode, path: string[], value: JsonValue | undefined, effects: SettingEffect[]): void => {
-    if (isField(node)) {
+    const entries = heldEntries(node, value);
+    if (isField(node) && entries.length === 0) {
       const key = path.join('.');
       fields.push({
         path,
@@ -211,12 +255,7 @@ export const settingFields = (read: SettingsRead, scope: ConfigScope): SettingFi
     }
     for (const [key, child] of Object.entries(node.properties ?? {}))
       walk(resolved(schema, child), [...path, key], isObject(value) ? own(value, key) : undefined, effects);
-    const patterns = patternsOf(node);
-    for (const [key, entry] of Object.entries(isObject(value) ? value : {})) {
-      const child =
-        own(node.properties, key) === undefined ? patterns.find(([pattern]) => pattern.test(key)) : undefined;
-      if (child !== undefined) walk(resolved(schema, child[1]), [...path, key], entry, effects);
-    }
+    for (const { key, entry, child } of entries) walk(resolved(schema, child), [...path, key], entry, effects);
   };
   for (const [key, top] of Object.entries(schema.properties ?? {})) {
     if (NOT_SETTINGS.has(key) || !(top['x-scopes'] ?? []).includes(scope)) continue;
@@ -231,26 +270,59 @@ export const featureEffects = (schema: SchemaNode, feature: string): SettingEffe
   own(schema.properties, feature)?.['x-effect'] ??
   [];
 
-// The node under `node` that a segment names, by a fixed key or an entry `value` holds, walking only own keys; null where none.
-// config set keeps the dots of an owner/repo segment only right before the entry's last key, `last` here.
-const childAt = (node: SchemaNode, value: JsonValue | undefined, key: string, last: boolean): SchemaNode | null => {
+// The node of a fixed key: of `node`, or, for a map's entry such as an action, of a form of its value that is an object.
+const fixedAt = (schema: SchemaNode, node: SchemaNode, key: string, isEntry: boolean): SchemaNode | undefined => {
   const fixed = own(node.properties, key);
-  if (fixed !== undefined) return key.includes('.') ? null : fixed;
-  if (!isObject(value) || !Object.hasOwn(value, key) || (key.includes('.') && !last)) return null;
-  return patternsOf(node).find(([pattern]) => pattern.test(key))?.[1] ?? null;
+  if (fixed !== undefined || !isEntry) return fixed;
+  for (const form of node.anyOf ?? []) {
+    const found = fixedAt(schema, resolved(schema, form), key, true);
+    if (found !== undefined) return found;
+  }
+  return undefined;
 };
 
-// The schema node a path names from its top-level node in a scope's values, walking only the entries they hold; null where none.
-const nodeAt = (schema: SchemaNode, start: SchemaNode, path: string[], values: SettingValues): SchemaNode | null => {
-  let node = start;
-  let value: JsonValue | undefined = own(values, path[0] ?? '');
-  for (const [index, key] of path.slice(1).entries()) {
-    const child = childAt(node, value, key, index === path.length - 3);
-    if (child === null) return null;
-    node = resolved(schema, child);
-    value = isObject(value) ? own(value, key) : undefined;
-  }
-  return node;
+// Whether cedarloom config set reads the entry key at `index` of a path back as this one. It splits a key at its dots, but takes an
+// owner/repo name in watch, whose owner has no dot, up to the last segment, or up to the one before where the last names a key of the
+// repository's entry.
+const isReadBack = (path: string[], index: number, entry: SchemaNode): boolean => {
+  const key = path[index] ?? '';
+  if (path[0] !== 'watch' || !/^[^./]+\//.test(key)) return !key.includes('.');
+  if (index === path.length - 2) return true;
+  return index === path.length - 1 && own(entry.properties, key.slice(key.lastIndexOf('.') + 1)) === undefined;
+};
+
+// What the segments of a path up to one name: its schema node and value, whether it is a map's entry, and whether the path runs
+// through an entry the scope does not hold yet.
+interface Target {
+  node: SchemaNode;
+  value: JsonValue | undefined;
+  isEntry: boolean;
+  isNew: boolean;
+}
+
+// The target the segment at `index` names under the one before it, walking only own keys; null where nothing. A new entry of fixed
+// keys, such as a watched repository, is written whole, so none of its keys is a target.
+const targetUnder = (schema: SchemaNode, from: Target, path: string[], index: number): Target | null => {
+  if (from.isNew && from.node.properties !== undefined) return null;
+  const key = path[index] ?? '';
+  const value = isObject(from.value) ? own(from.value, key) : undefined;
+  const fixed = fixedAt(schema, from.node, key, from.isEntry);
+  if (fixed !== undefined)
+    return key.includes('.') ? null : { node: resolved(schema, fixed), value, isEntry: false, isNew: from.isNew };
+  const entry = entryAt(from.node, key);
+  if (entry === undefined) return null;
+  const node = resolved(schema, entry);
+  return isReadBack(path, index, node)
+    ? { node, value, isEntry: true, isNew: from.isNew || value === undefined }
+    : null;
+};
+
+// What a path names from its top-level node in a scope's values; null where nothing.
+const targetAt = (schema: SchemaNode, node: SchemaNode, path: string[], values: SettingValues): Target | null => {
+  let target: Target | null = { node, value: own(values, path[0] ?? ''), isEntry: false, isNew: false };
+  for (let index = 1; index < path.length && target !== null; index += 1)
+    target = targetUnder(schema, target, path, index);
+  return target;
 };
 
 // A nested object of leaf fields (such as grades.<agent>.<grade>) may be removed whole with null, not a section or map container.
@@ -258,7 +330,9 @@ const isRemovableEntry = (schema: SchemaNode, node: SchemaNode, path: string[]):
   path.length >= 2 &&
   node.properties !== undefined &&
   patternsOf(node).length === 0 &&
-  Object.values(node.properties).every((child) => isField(resolved(schema, child)));
+  Object.values(node.properties)
+    .map((child) => resolved(schema, child))
+    .every((child) => isField(child) && patternsOf(child).length === 0);
 
 // Why a scope cannot take a top-level key here: the schema does not allow it there, a local or project scope without a
 // repository; else null.
@@ -281,13 +355,22 @@ const featureNullRefusal = (
   return reason === null ? null : { code: 'config.scope', params: { key, scope, reason, layer: null } };
 };
 
-const isAllowedTarget = (schema: SchemaNode, node: SchemaNode | null, path: string[], value: JsonValue | undefined) =>
-  node !== null && (isField(node) || (value === null && isRemovableEntry(schema, node, path)));
+const isAllowedTarget = (schema: SchemaNode, node: SchemaNode, path: string[], value: JsonValue | undefined) =>
+  isField(node) || (value === null && isRemovableEntry(schema, node, path));
+
+// Whether a target takes the value: as a field, or a new entry of fixed keys as a whole object. An entry the scope does not hold has
+// nothing to remove, and a map that holds entries is not removed as a whole.
+const takes = (schema: SchemaNode, target: Target, path: string[], value: JsonValue | undefined): boolean => {
+  const { node, isNew } = target;
+  if (value === null && (isNew || heldEntries(node, target.value).length > 0)) return false;
+  return isAllowedTarget(schema, node, path, value) || (isNew && isObject(value));
+};
 
 /**
  * Why a setting may not go to `cedarloom config set` from the Settings view, else null: a key the schema does not name as a
- * field (or removable nested entry / feature override when removing with null), or an entry its scope does not hold; a scope
- * the schema does not allow it in; a local or project scope without a repository.
+ * field (or removable nested entry / feature override when removing with null), a map entry whose key does not fit or that
+ * config set would read as another key, a key of a new entry of fixed keys, or a removal of an entry its scope does not hold
+ * or of a map that holds entries; a scope the schema does not allow it in; a local or project scope without a repository.
  */
 export const settingRefusal = (
   { schema, values, repo }: Omit<SettingsRead, 'hidden' | 'sources' | 'resolved' | 'inEffect'>,
@@ -300,8 +383,8 @@ export const settingRefusal = (
   if (top === undefined) return { code: 'setting.unknown', params: { key } };
   const reason = scopeReason(top, scope, repo);
   if (reason !== null) return { code: 'config.scope', params: { key, scope, reason, layer: null } };
-  const node = nodeAt(schema, topNode(schema, top, scope), path, values[scope]);
-  return isAllowedTarget(schema, node, path, value) ? null : { code: 'setting.unknown', params: { key } };
+  const target = targetAt(schema, topNode(schema, top, scope), path, values[scope]);
+  return target !== null && takes(schema, target, path, value) ? null : { code: 'setting.unknown', params: { key } };
 };
 
 /** The refusal of a value longer than a setting takes as JSON, else null. */
