@@ -37,6 +37,22 @@ test('cli: issue new files a ready body with the first line as its title and pri
   assert.deepEqual(writes(), created);
 });
 
+test('cli: issue new on GitLab refuses a ready body with a quick action the guard keeps from a session, before any request', () => {
+  const { home, cli } = setup(JSON.stringify({ providers: { issues: 'gitlab' } }));
+  const file = join(home, 'issue.md');
+  const filed = (line: string) => {
+    writeFileSync(file, `feat: widgets\n\n**Goal:** Widgets.\n\n**Done when:**\n- It lists. Check: \`true\`\n\n**Size:** S\n\n${line}\n`);
+    return cli.env({ GITLAB_HOST: 'http://127.0.0.1:1', GITLAB_TOKEN: 'test-token' })('issue', 'new', 'acme/site', file);
+  };
+  const refused = filed('/label ~"cl:removal-ok"');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /refused by guard: .*\[gitlab-owner-label\]/);
+  // Without one the call reaches the host, which is not there.
+  const sent = filed('/label ~bug');
+  assert.equal(sent.status, 1);
+  assert.doesNotMatch(sent.stderr, /refused by guard/);
+});
+
 test('cli: skill bridges forward kaizen improve, ready-check and issue view|edit|split|block arguments and exit codes', () => {
   const { home, env, cli } = setup(JSON.stringify({ features: { kaizen: false } }));
 

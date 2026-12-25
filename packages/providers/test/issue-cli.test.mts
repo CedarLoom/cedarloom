@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { holding } from '@cedarloom/config/guard-names';
 import { BadInput, numberFromUrl, parseBlockerRef, parseIssueFile, parseRef, runIssue } from '../src/tracker/issue.mts';
 
+const CALL = fileURLToPath(new URL('../src/call.mts', import.meta.url));
 const GUARD = fileURLToPath(new URL('../../../plugins/cedarloom/hooks/guard/guard.mts', import.meta.url));
 
 test('issue cli: parseRef and parseBlockerRef accept all provider reference shapes and refuse invalid refs', () => {
@@ -167,6 +168,23 @@ test('issue cli: with the guard off in the user config, beside a lock the checks
     assert.throws(() => edit({ lock }, '--add-label', 'cl:ready-for-agent'), /\[cedarloom-ready\]/);
   } finally {
     holding(() => true);
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('call: a comment on a GitLab issue, as cedarloom answer posts it, is refused with a quick action the guard keeps from a session', () => {
+  const home = mkdtempSync(join(tmpdir(), 'issue-call-'));
+  mkdirSync(join(home, 'cedarloom'));
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), '{"providers":{"issues":"gitlab"}}');
+  const comment = (body) => {
+    const r = spawnSync(process.execPath, [CALL, 'issues', 'comment'], { cwd: home, encoding: 'utf8', input: JSON.stringify([{ repo: 'o/r', args: ['o/r', 5, body] }]), env: { ...process.env, XDG_CONFIG_HOME: home, XDG_STATE_HOME: home, GITLAB_HOST: 'http://127.0.0.1:1', GITLAB_TOKEN: 'test-token' } });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout)[0].error;
+  };
+  try {
+    assert.match(comment('A\n\n/merge'), /refused by guard: .*\[gitlab-merge\]/);
+    assert.doesNotMatch(comment('A. go ahead'), /refused by guard/);
+  } finally {
     rmSync(home, { recursive: true, force: true });
   }
 });
