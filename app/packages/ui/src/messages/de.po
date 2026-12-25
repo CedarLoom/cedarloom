@@ -1141,7 +1141,7 @@ msgstr "Waagrechte Achse"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.section"
-msgstr "{section, select, runs {Läufe} setups {Die Setups im Vergleich} chart {Punktzahl gegen Kosten, Tokens oder Zeit} spend {Kosten je Modell} run {Bench-Lauf starten} other {Günstigste Konfiguration, so gut wie die beste}}"
+msgstr "{section, select, runs {Läufe} compare {Läufe und Dateien vergleichen} setups {Die Setups im Vergleich} chart {Punktzahl gegen Kosten, Tokens oder Zeit} spend {Kosten je Modell} run {Bench-Lauf starten} other {Günstigste Konfiguration, so gut wie die beste}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.chart"
@@ -1520,6 +1520,46 @@ msgid "ui.bench.try-tab"
 msgstr "{tab, select, checks {Prüfungen} findings {Befunde} changes {Änderungen} measures {Messwerte} output {Ausgabe der Prüfungen} other {Log}}"
 
 #. js-lingui-explicit-id
+msgid "ui.bench.save"
+msgstr "Als Datei speichern"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.save.titles"
+msgstr "Titel der Aufgaben aufnehmen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.save.about"
+msgstr "{titles, select, with {Titel können Namen von Personen, Kunden, Repositorys oder Rechnern enthalten. Lesen Sie sie hier, bevor Sie die Datei weitergeben.} other {Das ist die ganze Datei. Kein Code, Prompt, Log oder Name von Ihnen steht darin, und jede Aufgabe ist eine Nummer. CedarLoom sendet sie nirgendwohin: Speichern Sie sie und geben Sie sie selbst weiter, wenn Sie möchten.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.about"
+msgstr "Wählen Sie eigene Läufe, aus einem Lauf gespeicherte Dateien oder beides, insgesamt 2 bis {most}. Die Zahlen einer fremden Datei sind Angaben ihres Autors."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.pick"
+msgstr "{what, select, runs {Ihre Läufe} other {Dateien}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.start"
+msgstr "Vergleichen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.unreadable"
+msgstr "{part, select, size {Die Dateien sind zusammen größer als 8 MiB.} other {{name} ist keine aus einem Bench-Lauf gespeicherte Datei.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.file"
+msgstr "{name}: {tasks, plural, one {# Aufgabe} other {# Aufgaben}}, Versuche: {tries}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.tasks"
+msgstr "{tasks, select, same {Die Aufgaben sind dieselben, die Zahlen lassen sich also vergleichen.} different {Die Aufgaben sind verschieden, die Zahlen lassen sich also nicht vergleichen. Jede Tabelle steht für sich.} other {Mindestens einer der Läufe nennt seine Aufgaben nicht, die Zahlen lassen sich also nicht vergleichen. Jede Tabelle steht für sich.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.judges"
+msgstr "Mehr als ein Modell hat bewertet ({judges}), ein Unterschied in der Punktzahl kann also daran liegen."
+
+#. js-lingui-explicit-id
 msgid "ui.bench.with"
 msgstr "Mit einem anderen Lauf vergleichen"
 
@@ -1869,7 +1909,7 @@ msgstr "{key, select, blocked {Durch ein Issue blockiert} starts_after {Startet 
 
 #. js-lingui-explicit-id
 msgid "ui.settings.all"
-msgstr "Jede Einstellung, die Ihre Benutzerkonfiguration enthalten darf, für jedes Projekt auf diesem Rechner, mit ihrem Wert und ihrem Standard. Speichern führt cedarloom config set aus, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; „Standard verwenden“ nimmt den Wert wieder heraus. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Was ein einzelnes Projekt oder eine Organisation setzt, steht auf ihrer Seite unter Projekte. Die Beschreibungen stammen von cedarloom, auf Englisch."
+msgstr "Jede Einstellung, die Ihre Benutzerkonfiguration enthalten darf, für jedes Projekt auf diesem Rechner, mit ihrem Wert und ihrem Standard. Eine Änderung wird sofort mit cedarloom config set gespeichert, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; „Rückgängig“ nimmt die letzte Änderung zurück, und „Standard verwenden“ nimmt den Wert wieder heraus. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Was ein einzelnes Projekt oder eine Organisation setzt, steht auf ihrer Seite unter Projekte. Die Beschreibungen stammen von cedarloom, auf Englisch."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.unavailable"
@@ -1962,6 +2002,22 @@ msgstr "Entfernen"
 #. js-lingui-explicit-id
 msgid "ui.settings.saved"
 msgstr "{removed, select, true {{key} aus der {scope}-Konfiguration entfernt.} other {{key} in der {scope}-Konfiguration gespeichert.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.undo"
+msgstr "{key, select, none {Rückgängig} other {Rückgängig: {key}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.undone"
+msgstr "{key} ist wieder wie zuvor."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.not-number"
+msgstr "{key} nimmt eine {kind, select, integer {ganze Zahl} other {Zahl}}."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.close"
+msgstr "Schließen"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.intro"

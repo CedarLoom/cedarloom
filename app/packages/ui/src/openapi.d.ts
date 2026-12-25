@@ -5558,6 +5558,120 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/bench/runs/{run}/export': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          titles: 'with' | 'without';
+        };
+        header?: never;
+        path: {
+          run: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['BenchExport'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/bench/compare': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['BenchCompareInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['BenchComparison'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/bench/runs/{run}/stop': {
     parameters: {
       query?: never;
@@ -9891,6 +10005,75 @@ export interface components {
         log: string | null;
         cut: ('output' | 'changes' | 'log')[];
       };
+    };
+    BenchExportInput: {
+      schemaVersion: number;
+    } & {
+      [key: string]: unknown;
+    };
+    BenchCompareInput: {
+      runs: string[];
+      files: ({
+        schemaVersion: number;
+      } & {
+        [key: string]: unknown;
+      })[];
+    };
+    BenchComparisonInput: {
+      /** @enum {string} */
+      tasks: 'same' | 'different' | 'unknown';
+      judges: string[];
+      files: {
+        name: string;
+        tasks: number;
+        setups: number;
+        tries: number;
+        planned: number | null;
+      }[];
+      setups: {
+        setup: string;
+        file: number;
+        name: string;
+      }[];
+      parts: {
+        /** @enum {string} */
+        by: 'all' | 'risk' | 'size' | 'language';
+        name: string;
+        setups: {
+          setup: string;
+          tasks: number;
+          tries: number;
+          solved: number;
+          uncounted: number;
+        }[];
+        groups: {
+          /** @enum {string} */
+          group: 'quality' | 'reliability' | 'stability' | 'time' | 'cost' | 'independence' | 'scope';
+          key: string;
+        }[];
+        measures: {
+          key: string;
+          /** @enum {string} */
+          group: 'quality' | 'reliability' | 'stability' | 'time' | 'cost' | 'independence' | 'scope';
+          /** @enum {string} */
+          unit: 'share' | 'score' | 'count' | 'ms' | 'tokens' | 'usd';
+          /** @enum {string} */
+          better: 'high' | 'low';
+          best: string | null;
+          verdict: ('clear' | 'close') | null;
+          more: {
+            tries: number;
+            usd: number | null;
+            ms: number;
+          } | null;
+          setups: {
+            setup: string;
+            value: number | null;
+            low: number | null;
+            high: number | null;
+          }[];
+        }[];
+      }[];
     };
     BenchCloneInput: {
       repo: string;
@@ -14858,6 +15041,75 @@ export interface components {
         log: string | null;
         cut: ('output' | 'changes' | 'log')[];
       };
+    };
+    BenchExport: {
+      schemaVersion: number;
+    } & {
+      [key: string]: unknown;
+    };
+    BenchCompare: {
+      runs: string[];
+      files: ({
+        schemaVersion: number;
+      } & {
+        [key: string]: unknown;
+      })[];
+    };
+    BenchComparison: {
+      /** @enum {string} */
+      tasks: 'same' | 'different' | 'unknown';
+      judges: string[];
+      files: {
+        name: string;
+        tasks: number;
+        setups: number;
+        tries: number;
+        planned: number | null;
+      }[];
+      setups: {
+        setup: string;
+        file: number;
+        name: string;
+      }[];
+      parts: {
+        /** @enum {string} */
+        by: 'all' | 'risk' | 'size' | 'language';
+        name: string;
+        setups: {
+          setup: string;
+          tasks: number;
+          tries: number;
+          solved: number;
+          uncounted: number;
+        }[];
+        groups: {
+          /** @enum {string} */
+          group: 'quality' | 'reliability' | 'stability' | 'time' | 'cost' | 'independence' | 'scope';
+          key: string;
+        }[];
+        measures: {
+          key: string;
+          /** @enum {string} */
+          group: 'quality' | 'reliability' | 'stability' | 'time' | 'cost' | 'independence' | 'scope';
+          /** @enum {string} */
+          unit: 'share' | 'score' | 'count' | 'ms' | 'tokens' | 'usd';
+          /** @enum {string} */
+          better: 'high' | 'low';
+          best: string | null;
+          verdict: ('clear' | 'close') | null;
+          more: {
+            tries: number;
+            usd: number | null;
+            ms: number;
+          } | null;
+          setups: {
+            setup: string;
+            value: number | null;
+            low: number | null;
+            high: number | null;
+          }[];
+        }[];
+      }[];
     };
     BenchClone: {
       repo: string;
