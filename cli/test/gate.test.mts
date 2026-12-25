@@ -33,7 +33,7 @@ function ownerGate() {
     mkdirSync(run, { recursive: true, mode: 0o700 });
     const at = '2026-12-16T10:00:00.000Z';
     writeFileSync(join(run, 'journal.jsonl'), [
-      { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'routine', issue: 5, pr: null, branch: 'feat/5-x', taskKeys: ['o/r#5'] },
+      { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'medium', issue: 5, pr: null, branch: 'feat/5-x', taskKeys: ['o/r#5'] },
       { event: 'pr.pushed', pr: 9, headSha: a },
       { event: 'gate.opened', gateId: `owner-${a}`, kind: 'owner', headSha: a },
     ].map((e, i) => `${JSON.stringify({ seq: i + 1, at, ...e })}\n`).join(''), { mode: 0o600 });

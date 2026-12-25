@@ -204,7 +204,7 @@
                   "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze", "triage"]
                 },
                 "risk": {
-                  "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                  "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
                 },
                 "models": {
                   "type": "array",
@@ -1485,7 +1485,10 @@
                       },
                       "hold": { "type": ["boolean", "null"] },
                       "risk": {
-                        "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                        "anyOf": [
+                          { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+                          { "type": "null" }
+                        ]
                       },
                       "goal": { "type": ["string", "null"] },
                       "done": { "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }] },
@@ -4591,7 +4594,7 @@
                 },
                 "template": { "type": ["string", "null"] },
                 "risk": {
-                  "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                  "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
                 },
                 "step": { "type": ["string", "null"] },
                 "status": { "type": "string" },
@@ -5628,7 +5631,7 @@
                 "task": { "type": "string" },
                 "heading": { "type": ["string", "null"] },
                 "risk": {
-                  "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                  "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
                 },
                 "size": { "type": ["string", "null"] },
                 "language": { "type": ["string", "null"] },
@@ -5763,7 +5766,7 @@
                 "task": { "type": "string" },
                 "heading": { "type": ["string", "null"] },
                 "risk": {
-                  "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                  "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
                 },
                 "size": { "type": ["string", "null"] },
                 "language": { "type": ["string", "null"] },
@@ -6004,7 +6007,7 @@
               "task": { "type": "string" },
               "heading": { "type": ["string", "null"] },
               "risk": {
-                "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
               },
               "size": { "type": ["string", "null"] },
               "language": { "type": ["string", "null"] },
@@ -6447,7 +6450,7 @@
             "kind": { "type": ["string", "null"] },
             "size": { "type": ["string", "null"] },
             "risk": {
-              "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+              "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
             },
             "reason": { "type": "string" }
           },
@@ -6463,7 +6466,7 @@
             "items": {
               "type": "object",
               "properties": {
-                "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] },
+                "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
                 "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
                 "pick": { "type": ["string", "null"] },
                 "configuration": {
@@ -6590,11 +6593,13 @@
                 "key": {
                   "type": "string",
                   "enum": [
-                    "models.build.routine",
-                    "models.build.elevated",
+                    "models.build.low",
+                    "models.build.medium",
+                    "models.build.high",
                     "models.build.critical",
-                    "models.review.routine",
-                    "models.review.elevated",
+                    "models.review.low",
+                    "models.review.medium",
+                    "models.review.high",
                     "models.review.critical",
                     "flow.select"
                   ]
@@ -6652,11 +6657,13 @@
                 "key": {
                   "type": "string",
                   "enum": [
-                    "models.build.routine",
-                    "models.build.elevated",
+                    "models.build.low",
+                    "models.build.medium",
+                    "models.build.high",
                     "models.build.critical",
-                    "models.review.routine",
-                    "models.review.elevated",
+                    "models.review.low",
+                    "models.review.medium",
+                    "models.review.high",
                     "models.review.critical",
                     "flow.select"
                   ]
@@ -6728,7 +6735,10 @@
                       "title": { "type": "string" },
                       "heading": { "type": ["string", "null"] },
                       "risk": {
-                        "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                        "anyOf": [
+                          { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+                          { "type": "null" }
+                        ]
                       },
                       "size": { "type": ["string", "null"] }
                     },
@@ -7453,7 +7463,7 @@
       "ModelChoicesInput": {
         "type": "object",
         "properties": {
-          "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] },
+          "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
           "steps": { "type": "array", "items": { "type": "string", "enum": ["build", "review", "verify"] } },
           "grades": {
             "type": "object",
@@ -8367,7 +8377,7 @@
                 "asks": { "type": "string", "enum": ["always", "elevated", "critical"] },
                 "choice": { "type": "string" },
                 "url": { "anyOf": [{ "type": "string", "format": "uri" }, { "type": "null" }] },
-                "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] }
+                "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"] }
               },
               "required": ["at", "task", "reason", "ask", "asks", "choice", "url", "risk"]
             }
@@ -10362,7 +10372,7 @@
                   "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze", "triage"]
                 },
                 "risk": {
-                  "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                  "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
                 },
                 "models": {
                   "type": "array",
@@ -11680,7 +11690,10 @@
                       },
                       "hold": { "type": ["boolean", "null"] },
                       "risk": {
-                        "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                        "anyOf": [
+                          { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+                          { "type": "null" }
+                        ]
                       },
                       "goal": { "type": ["string", "null"] },
                       "done": { "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }] },
@@ -14905,7 +14918,7 @@
                 },
                 "template": { "type": ["string", "null"] },
                 "risk": {
-                  "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                  "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
                 },
                 "step": { "type": ["string", "null"] },
                 "status": { "type": "string" },
@@ -15986,7 +15999,7 @@
                 "task": { "type": "string" },
                 "heading": { "type": ["string", "null"] },
                 "risk": {
-                  "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                  "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
                 },
                 "size": { "type": ["string", "null"] },
                 "language": { "type": ["string", "null"] },
@@ -16130,7 +16143,7 @@
                 "task": { "type": "string" },
                 "heading": { "type": ["string", "null"] },
                 "risk": {
-                  "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                  "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
                 },
                 "size": { "type": ["string", "null"] },
                 "language": { "type": ["string", "null"] },
@@ -16380,7 +16393,7 @@
               "task": { "type": "string" },
               "heading": { "type": ["string", "null"] },
               "risk": {
-                "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
               },
               "size": { "type": ["string", "null"] },
               "language": { "type": ["string", "null"] },
@@ -16840,7 +16853,7 @@
             "kind": { "type": ["string", "null"] },
             "size": { "type": ["string", "null"] },
             "risk": {
-              "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+              "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
             },
             "reason": { "type": "string" }
           },
@@ -16857,7 +16870,7 @@
             "items": {
               "type": "object",
               "properties": {
-                "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] },
+                "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
                 "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
                 "pick": { "type": ["string", "null"] },
                 "configuration": {
@@ -17003,11 +17016,13 @@
                 "key": {
                   "type": "string",
                   "enum": [
-                    "models.build.routine",
-                    "models.build.elevated",
+                    "models.build.low",
+                    "models.build.medium",
+                    "models.build.high",
                     "models.build.critical",
-                    "models.review.routine",
-                    "models.review.elevated",
+                    "models.review.low",
+                    "models.review.medium",
+                    "models.review.high",
                     "models.review.critical",
                     "flow.select"
                   ]
@@ -17066,11 +17081,13 @@
                 "key": {
                   "type": "string",
                   "enum": [
-                    "models.build.routine",
-                    "models.build.elevated",
+                    "models.build.low",
+                    "models.build.medium",
+                    "models.build.high",
                     "models.build.critical",
-                    "models.review.routine",
-                    "models.review.elevated",
+                    "models.review.low",
+                    "models.review.medium",
+                    "models.review.high",
                     "models.review.critical",
                     "flow.select"
                   ]
@@ -17142,7 +17159,10 @@
                       "title": { "type": "string" },
                       "heading": { "type": ["string", "null"] },
                       "risk": {
-                        "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                        "anyOf": [
+                          { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+                          { "type": "null" }
+                        ]
                       },
                       "size": { "type": ["string", "null"] }
                     },
@@ -17887,7 +17907,7 @@
       "ModelChoices": {
         "type": "object",
         "properties": {
-          "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] },
+          "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
           "steps": { "type": "array", "items": { "type": "string", "enum": ["build", "review", "verify"] } },
           "grades": {
             "type": "object",
@@ -18842,7 +18862,7 @@
                 "asks": { "type": "string", "enum": ["always", "elevated", "critical"] },
                 "choice": { "type": "string" },
                 "url": { "anyOf": [{ "type": "string", "format": "uri" }, { "type": "null" }] },
-                "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] }
+                "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"] }
               },
               "required": ["at", "task", "reason", "ask", "asks", "choice", "url", "risk"],
               "additionalProperties": false

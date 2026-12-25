@@ -22,8 +22,8 @@
         "count",
         "plural",
         {
-          "one": ["#", " routinemäßige oder erhöhte Entscheidung wurde"],
-          "other": ["#", " routinemäßige oder erhöhte Entscheidungen wurden"]
+          "one": ["#", " Entscheidung mit niedrigem, mittlerem oder hohem Risiko wurde"],
+          "other": ["#", " Entscheidungen mit niedrigem, mittlerem oder hohem Risiko wurden"]
         }
       ],
       " am letzten Tag für Sie getroffen."

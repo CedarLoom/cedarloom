@@ -185,7 +185,7 @@ test('a queued task shows its board card: title, state, blockers, place in the s
   await expect(panel.getByRole('button', { name: 'Hold the start of acme/app#15' })).toBeVisible();
   await expect(panel).toContainText('Assigned to ada');
   await expect(panel).toContainText('area:files');
-  await expect(panel).toContainText('Routine');
+  await expect(panel).toContainText('Medium');
   await expect(panel).toContainText('Goal: Each exported file is named after its content.');
   await expect(panel.getByRole('list', { name: 'Done when' }).getByRole('listitem')).toHaveText([
     'The export names each file after its title.',
@@ -247,6 +247,8 @@ test('the runs of a task show each round of a review loop with its findings and 
 });
 
 test("the owner's score of a task is kept in two taps from its row, then its reasons and note", async ({ page }) => {
+  // Tall enough that nothing scrolls: scrolled to the row, a heading of the list lies half under the bar that stays on top.
+  await page.setViewportSize({ width: 1280, height: 2000 });
   const sent: unknown[] = [];
   const panel = await tasksView(page, {
     'GET /api/scores': () => [200, recordedRead('scores.json')],
@@ -264,11 +266,7 @@ test("the owner's score of a task is kept in two taps from its row, then its rea
   await expect(form.getByRole('button', { name: 'Bad' })).toHaveAttribute('aria-pressed', 'true');
   await form.getByRole('checkbox', { name: 'Too much code' }).check();
   await form.getByRole('textbox', { name: 'Note (optional)' }).fill('Two helpers nobody calls.');
-  // From the top: scrolled to the row, a heading of the list lies half under the bar that stays on top.
-  await panel.getByRole('heading', { level: 1 }).scrollIntoViewIfNeeded();
   await accessibleInBoth(page);
-  // The form hides while its row is out of view.
-  await row(/acme\/site#7/).scrollIntoViewIfNeeded();
   await form.getByRole('button', { name: 'Save reasons and note' }).click();
   await expect(form.getByRole('status')).toHaveText('Saved');
   const task = { task: 'acme/site#7', verdict: 'bad' };

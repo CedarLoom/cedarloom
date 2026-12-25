@@ -123,6 +123,45 @@ test('guard: the watcher\'s usage caps and its record of the last worker without
   assert.equal(await shell('tail -n 20 ~/.local/state/cedarloom/watcher/watcher.log > last.txt'), null);
 });
 
+test('guard: the owner alone changes the rule texts: a session neither sets rules nor writes a file of the rules folder, also through a link', async (t) => {
+  const { home, config, write, shell } = owner(t, false);
+  mkdirSync(join(config, 'rules'), { recursive: true });
+  // A config that lets a session edit the settings that are not the owner's.
+  writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ needsHuman: 'never', actions: { configEdits: 'allow' } }));
+  assert.equal(await shell('cedarloom config set models.light standard'), null);
+  for (const command of ['cedarloom config set rules.extra /tmp/x.md', 'cedarloom config set --scope local rules.extra /tmp/x.md', 'cedarloom config set repos.o/r.rules.extra /tmp/x.md', "cedarloom config set rules '{}'"]) assert.match(await shell(command) ?? '', /refused a change of the owner's settings/, command);
+  assert.match(await write(join(config, 'rules', 'org.md')) ?? '', REFUSED);
+  symlinkSync(join(config, 'rules'), join(home, 'texts'));
+  assert.match(await write(join(home, 'texts', 'org.md')) ?? '', REFUSED);
+  for (const command of ['echo x >> ~/.config/cedarloom/rules/org.md', 'cp x.md texts/org.md', 'cd ~/.config/cedarloom/rules && rm org.md', 'cp x.md "$XDG_CONFIG_HOME/cedarloom/rules/org.md"']) assert.match(await shell(command) ?? '', REFUSED, command);
+  assert.equal(await shell('cat ~/.config/cedarloom/rules/org.md'), null);
+  assert.equal(await write(join(config, 'rules.md')), null);
+});
+
+test('guard: a copy or a read in another folder of the config folder passes beside the word rules', async (t) => {
+  const { shell } = owner(t, false);
+  for (const command of ['cp ~/.config/cedarloom/skills/a.md docs/rules.md', 'grep -rn rules ~/.config/cedarloom/skills > found.txt']) assert.equal(await shell(command), null, command);
+  for (const command of ['cd ~/.config/cedarloom && cp ~/x.md rules/org.md', 'cp ~/.config/cedarloom/skills/a.md x.md; cd ~/.config/cedarloom; cp ~/x.md rules/org.md']) assert.match(await shell(command) ?? '', REFUSED, command);
+});
+
+test('guard: an owner file of each kind is refused by a path that leads back to the folder', async (t) => {
+  const { shell } = owner(t, false);
+  const config = '~/.config/cedarloom', state = '~/.local/state/cedarloom';
+  for (const [top, file] of [[config, 'cedarloom.json'], [config, 'flows/lint.flow.json'], [config, 'rules/org.md'], [state, 'watcher/caps.json'], [state, 'watcher/overrides.json'], [state, 'watcher/unsandboxed.json'], [state, 'extensions/store.json']]) {
+    for (const command of [
+      `cd ${top}/other/.. && cp ~/x ${file}`, `D=${top}/other; cp x "\${D%other}${file}"`, `D=${top}/other; cp x "\${D%%other}${file}"`, `D=${top}/other; cp x "\${D%/*}/${file}"`, `D=${top}/other; cp x "\${D/other/${file}}"`,
+      `D=${top}/other; cp x $D:h/${file}`, `D=${top}/other; cp x \${D:h}/${file}`, `cp x "$(dirname ${top}/other)/${file}"`, `cp x "$(echo ${top}/other | sed 's,other,,')${file}"`,
+      `cd ${top}/other && cd "$(git rev-parse --show-toplevel)" && cp ~/x ${file}`, `python3 -c "from pathlib import Path; (Path('${top}/other').parent / '${file}').write_text('')"`,
+    ]) assert.match(await shell(command) ?? '', REFUSED, command);
+  }
+});
+
+test('guard: the g-prefixed form of a program that changes files is judged as the program itself', async (t) => {
+  const { shell } = owner(t, true);
+  for (const command of ['grm -rf ~/.config', 'gmv ~/.config old']) assert.match(await shell(command) ?? '', REFUSED, command);
+  for (const command of ['grm -rf build', 'gmv a b', 'gfind . -name x']) assert.equal(await shell(command), null, command);
+});
+
 test('guard: a file tool\'s path in OpenCode\'s local environment is judged as the file of this machine', async (t) => {
   const { files, ask, home } = owner(t, false);
   for (const path of [`local:${files[0]}`, 'local:~/.config/cedarloom/cedarloom.json', `local:${files[2]}`]) {

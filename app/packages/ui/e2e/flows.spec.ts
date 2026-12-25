@@ -233,7 +233,7 @@ const runThrough = (template: string, issue: number, steps: string[], more: obje
   issue,
   pr: null,
   template,
-  risk: 'elevated',
+  risk: 'high',
   step: steps.at(-1),
   status: 'open',
   gates: {},

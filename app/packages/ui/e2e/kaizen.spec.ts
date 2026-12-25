@@ -122,7 +122,7 @@ const choicesMade = [
     asks: 'always',
     choice: 'resolve the review bot threads a follow-up answered',
     url: 'https://github.com/acme/app/pull/46#issuecomment-3301',
-    risk: 'routine',
+    risk: 'medium',
   },
   {
     at: '2026-12-14T11:20:43.090Z',
@@ -142,7 +142,7 @@ const choicesMade = [
     asks: 'elevated',
     choice: 'go on by the usual rules without needs-owner',
     url: null,
-    risk: 'elevated',
+    risk: 'high',
   },
 ];
 
@@ -346,9 +346,9 @@ test('choices view: newest first with level and risk, kept by risk and level, an
   await expect(panel.getByRole('tab', { selected: true })).toHaveText('Choices made for you');
   const rows = panel.locator('tbody tr');
   await expect(rows).toHaveText([
-    /^18 minutes ago.*acme\/app#45.*needsHuman elevated.*Routine.*resolve the review bot threads.*CommentMark seen/,
+    /^18 minutes ago.*acme\/app#45.*needsHuman elevated.*Medium.*resolve the review bot threads.*CommentMark seen/,
     /acme\/site#7.*needsHuman never.*Critical.*merge.*cedarloom\.json.*CommentMark seen/,
-    /acme\/app#89.*needsHuman critical.*Elevated.*go on by the usual rules.*tests red.*noneMark seen/,
+    /acme\/app#89.*needsHuman critical.*High.*go on by the usual rules.*tests red.*noneMark seen/,
   ]);
   await expect(rows.first().getByRole('link', { name: 'Comment' })).toHaveAttribute(
     'href',

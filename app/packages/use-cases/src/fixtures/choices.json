@@ -7,7 +7,7 @@
     "asks": "always",
     "choice": "resolve the review bot threads a follow-up answered",
     "url": "https://github.com/acme/app/pull/46#issuecomment-3301",
-    "risk": "routine"
+    "risk": "medium"
   },
   {
     "at": "2026-12-14T11:20:43.090Z",
@@ -27,7 +27,7 @@
     "asks": "elevated",
     "choice": "go on by the usual rules without needs-owner",
     "url": null,
-    "risk": "elevated"
+    "risk": "high"
   },
   {
     "at": "2026-12-12T17:41:12.775Z",

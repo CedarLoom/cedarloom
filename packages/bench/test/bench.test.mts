@@ -12,7 +12,7 @@ import { withLockAsync } from '@cedarloom/shared/lock';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { clean, findingsLeft, readsAnswer, rescore } from '../src/grade.mts';
 import { cellOf, estimateOf, keptLines, matrix, promote, stepReport, type Current, type Role } from '../src/report.mts';
-import { harness, usageRoom } from '../src/harness.mts';
+import { configFolder, harness, usageRoom } from '../src/harness.mts';
 import { partsOf } from '../src/measures.mts';
 import { readied, runSuite } from '../src/run.mts';
 import { compared, ofRisk, riskOf, splitOf, withPicks } from '../src/suite.mts';
@@ -184,7 +184,7 @@ if (n === 1) {
 } else if (n !== 3) {
   const found = require('node:path').join(require('node:os').tmpdir(), 'findings-' + process.pid + '.json');
   writeFileSync(found, JSON.stringify(n === 2 ? [{ id: 'fake-1', severity: 'Important', file: 'done', line: 1, text: 'not done', taken: true }] : []));
-  execFileSync(process.execPath, [process.env.REVIEW_MTS, 'verdict', 'origin/main', '--risk', 'elevated', '--reviewer', 'fake', '--findings', found]);
+  execFileSync(process.execPath, [process.env.REVIEW_MTS, 'verdict', 'origin/main', '--risk', 'high', '--reviewer', 'fake', '--findings', found]);
 }
 writeFileSync('.cedarloom/result.json', JSON.stringify({ summary: 'session ' + n }));
 process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: 'bench-' + n, plugins: [{ name: 'cedarloom' }] }) + '\n');
@@ -214,7 +214,7 @@ test('bench: a flow run of builtin/implement-review builds, reviews, fixes and r
 });
 
 test('bench: a flow run of builtin/implement has its task\'s risk class in place of a ticket\'s label, so it triages no ticket and builds', async () => {
-  const { repo, suite } = machine('', { risk: 'routine' });
+  const { repo, suite } = machine('', { risk: 'medium' });
   writeFileSync(join(dirname(repo), 'bin', 'claude'), `#!${process.execPath}\n${FLOW_FAKE}`, { mode: 0o755 });
   const { runs: [run] } = await runSuite({ ...suite, configurations: [{ ...CLAUDE, flow: 'builtin/implement' }] }, { repo, k: 1, log: () => {} });
   assert.deepEqual([run!.error, run!.solved, run!.steps!.map((s) => s.step)], [null, true, ['build']]);
@@ -570,7 +570,7 @@ function added(user: object = { models: { build: [{ agent: 'claude', model: 'son
   const { base, merge } = withMerge(repo, ['test/list.test.mjs', 'src/list.mjs', 'src/widget_test.go']);
   judging(bin);
   const files = [['test/list.test.mjs', 'MODIFIED'], ['src/list.mjs', 'MODIFIED'], ['test/old.test.mjs', 'DELETED'], ['src/widget_test.go', 'ADDED'], ['README.md', 'MODIFIED']].map(([path, changeType]) => ({ path, changeType }));
-  const issue = { title: 'feat(cli): widgets list', body: '**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n\n**Size:** S', labels: { nodes: [{ name: 'cl:risk:routine' }] }, closedByPullRequestsReferences: { nodes: [{ title: 'feat(cli): widgets list', merged: true, mergedAt: '2026-11-02T00:00:00Z', baseRefOid: base, mergeCommit: { oid: merge }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: files.length, files: { nodes: files } }] } };
+  const issue = { title: 'feat(cli): widgets list', body: '**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n\n**Size:** S', labels: { nodes: [{ name: 'cl:risk:medium' }] }, closedByPullRequestsReferences: { nodes: [{ title: 'feat(cli): widgets list', merged: true, mergedAt: '2026-11-02T00:00:00Z', baseRefOid: base, mergeCommit: { oid: merge }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: files.length, files: { nodes: files } }] } };
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}\nconsole.log(${JSON.stringify(JSON.stringify({ data: { repository: { nameWithOwner: 'acme/widget', i5: issue } } }))});\n`, { mode: 0o755 });
   const config = join(root, 'config');
   mkdirSync(join(config, 'cedarloom'), { recursive: true });
@@ -584,7 +584,7 @@ test('bench: a user suite saved with no config folder makes the user config fold
   const root = mkdtempSync(join(tmpdir(), 'bench-mode-'));
   const bin = join(root, 'bin'), repo = join(root, 'repo'), config = join(root, 'config');
   mkdirSync(bin);
-  const issue = { title: 'fix: count five', body: '**Done when:**\n- It counts. Check: `node --test test/count.test.mjs`\n\n**Size:** S', labels: { nodes: [{ name: 'cl:risk:routine' }] }, closedByPullRequestsReferences: { nodes: [{ title: 'fix: count five', merged: true, mergedAt: '2026-11-02T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: 0, files: { nodes: [] } }] } };
+  const issue = { title: 'fix: count five', body: '**Done when:**\n- It counts. Check: `node --test test/count.test.mjs`\n\n**Size:** S', labels: { nodes: [{ name: 'cl:risk:medium' }] }, closedByPullRequestsReferences: { nodes: [{ title: 'fix: count five', merged: true, mergedAt: '2026-11-02T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: 0, files: { nodes: [] } }] } };
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}\nconsole.log(${JSON.stringify(JSON.stringify({ data: { repository: { nameWithOwner: 'acme/widget', i5: issue } } }))});\n`, { mode: 0o755 });
   execFileSync('git', ['init', '-q', repo]);
   const add = (...scope: string[]) => spawnSync(process.execPath, [BENCH, 'add', 'acme/widget#5', ...scope], { cwd: repo, env: { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_CONFIG_HOME: config }, encoding: 'utf8' });
@@ -640,7 +640,7 @@ test('bench: held-out split: a title\'s split is stable, about one in three is h
   const held = titles.filter((t) => splitOf(t) === 'heldout');
   assert.ok(held.length > 160 && held.length < 240, `${held.length} of 600 held out`);
   assert.deepEqual(['acme/widget#3', 'acme/widget#4', 'Acme/Widget#4', 'acme/widget#5'].map(splitOf), ['dev', 'heldout', 'heldout', 'dev']);
-  assert.deepEqual(added().tasks[0]!.tags, ['kind:feat', 'size:S', 'language:javascript', 'risk:routine', 'split:dev']);
+  assert.deepEqual(added().tasks[0]!.tags, ['kind:feat', 'size:S', 'language:javascript', 'risk:medium', 'split:dev']);
   const suite = suiteOf({ name: 'core', configurations: [CLAUDE], tasks: ['dev', 'heldout', null].map((split, i) => ({ title: `t${i}`, prompt: 'Fix it.', successCriteria: ['true'], startingRepoRefs: ['main'], tags: split ? [`split:${split}`] : [] })) }, 'suite.json');
   assert.deepEqual((['dev', 'heldout', 'all'] as const).map((split) => ofSplit(suite, split).tasks.map((t) => t.title)), [['t0', 't2'], ['t1'], ['t0', 't1', 't2']]);
   assert.equal(matrix(ofSplit(suite, 'heldout'), 'heldout', []).split('\n')[0], 'TASK (heldout)  claude/opus/high/full');
@@ -784,7 +784,7 @@ test('bench: report calls the same difference on every task separable only from 
 });
 
 // An issue of acme/widget with one check, closed by a pull request merged at base and merge.
-const widget = (title: string, size: string, risk = 'routine') => ({ title, body: `**Done when:**\n- It works. Check: \`test -f done\`\n\n**Size:** ${size}`, labels: { nodes: [{ name: `cl:risk:${risk}` }] }, closedByPullRequestsReferences: { nodes: [{ title, merged: true, mergedAt: '2026-11-01T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: 1, files: { nodes: [{ path: 'test/w.test.mjs', changeType: 'ADDED' }] } }] } });
+const widget = (title: string, size: string, risk = 'medium') => ({ title, body: `**Done when:**\n- It works. Check: \`test -f done\`\n\n**Size:** ${size}`, labels: { nodes: [{ name: `cl:risk:${risk}` }] }, closedByPullRequestsReferences: { nodes: [{ title, merged: true, mergedAt: '2026-11-01T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: 1, files: { nodes: [{ path: 'test/w.test.mjs', changeType: 'ADDED' }] } }] } });
 // The task log's events of acme/widget#issue: its build workers from 2026-11-<day> 00:00, one per try, and its merge hours later.
 function merged(issue: number, day: string, hours: number, tries = 1) {
   const start = `2026-11-${day}T00:00:00.000Z`, end = new Date(Date.parse(start) + hours * 3_600_000).toISOString(), half = `2026-11-${day}T00:30:00.000Z`;
@@ -859,7 +859,7 @@ test('bench: suggest picks a task of each risk class while there is room', () =>
   const { bench } = widgetHome({ issues: { 1: widget('fix: one', 'S', 'critical'), 2: widget('fix: two', 'S'), 3: widget('fix: three', 'S'), 4: widget('fix: four', 'S') }, events: ['01', '02', '03', '04'].flatMap((day, i) => merged(i + 1, day, 1)) });
   const out = bench('suggest', '--pick', '2', '--json');
   assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual((JSON.parse(out.stdout) as { task: string; risk: string }[]).map((s) => [s.task, s.risk]), [['acme/widget#4', 'routine'], ['acme/widget#1', 'critical']]);
+  assert.deepEqual((JSON.parse(out.stdout) as { task: string; risk: string }[]).map((s) => [s.task, s.risk]), [['acme/widget#4', 'medium'], ['acme/widget#1', 'critical']]);
 });
 
 test('bench: suggest skips a task a suite holds and a title alike without its conventional prefix', () => {
@@ -910,7 +910,7 @@ test('bench: add dry run prints the task it would add with its reason as JSON, a
   const out = bench('add', 'acme/widget#2', '--dry-run', '--json');
   assert.equal(out.status, 0, out.stderr);
   const { file, task, reason } = JSON.parse(out.stdout);
-  assert.deepEqual([file, task.title, task.tags, task.successCriteria, task.startingRepoRefs, reason], [join(suites, 'default.json'), 'acme/widget#2', ['kind:feat', 'size:M', 'language:javascript', 'risk:routine', 'split:dev'], ['test -f done'], [base], 'several tries, score 100, merged 2026-11-02']);
+  assert.deepEqual([file, task.title, task.tags, task.successCriteria, task.startingRepoRefs, reason], [join(suites, 'default.json'), 'acme/widget#2', ['kind:feat', 'size:M', 'language:javascript', 'risk:medium', 'split:dev'], ['test -f done'], [base], 'several tries, score 100, merged 2026-11-02']);
   assert.equal(existsSync(suites), false);
 });
 
@@ -980,13 +980,13 @@ test('bench risk tag: add tags a task with the class of its issue\'s risk label'
 
 test('bench per risk class: run keeps one class\'s tasks and report gives each class its own rows', () => {
   const task = (title: string, tags: string[]) => ({ title, prompt: 'Fix it.', successCriteria: ['true'], startingRepoRefs: ['main'], tags });
-  const suite = suiteOf({ name: 'core', configurations: [CLAUDE], tasks: [task('a', ['risk:elevated']), task('b', []), task('c', ['risk:critical']), task('d', ['risk:elevated'])] }, 'suite.json');
-  assert.deepEqual(ofRisk(suite, 'elevated').tasks.map((t) => t.title), ['a', 'd']);
-  assert.deepEqual(ofRisk(suite, 'routine').tasks.map((t) => t.title), []);
-  assert.deepEqual(ofRisk({ ...suite, risk: 'routine' }, 'routine').tasks.map((t) => t.title), ['b']);
+  const suite = suiteOf({ name: 'core', configurations: [CLAUDE], tasks: [task('a', ['risk:high']), task('b', []), task('c', ['risk:critical']), task('d', ['risk:high'])] }, 'suite.json');
+  assert.deepEqual(ofRisk(suite, 'high').tasks.map((t) => t.title), ['a', 'd']);
+  assert.deepEqual(ofRisk(suite, 'medium').tasks.map((t) => t.title), []);
+  assert.deepEqual(ofRisk({ ...suite, risk: 'medium' }, 'medium').tasks.map((t) => t.title), ['b']);
   const run = (task: string, risk: Risk | undefined, solved: boolean) => ({ at: '2026-12-02T00:00:00.000Z', suite: 'core', task, configuration: CLAUDE, solved, error: null, tokens: NO_TOKENS, ...(risk ? { risk } : {}) }) as Run;
-  const classes = reportByRisk([run('b', undefined, true), run('a', 'elevated', true), run('d', 'elevated', false), run('c', 'critical', false)]);
-  assert.deepEqual(classes.map((c) => [c.risk, c.rates.map((r) => [r.tasks, r.rate])]), [['elevated', [[2, 0.5]]], ['critical', [[1, 0]]], ['unknown', [[1, 1]]]]);
+  const classes = reportByRisk([run('b', undefined, true), run('a', 'high', true), run('d', 'high', false), run('c', 'critical', false)]);
+  assert.deepEqual(classes.map((c) => [c.risk, c.rates.map((r) => [r.tasks, r.rate])]), [['high', [[2, 0.5]]], ['critical', [[1, 0]]], ['unknown', [[1, 1]]]]);
 });
 
 test('bench kept runs: a failed check\'s exit status and output are read back from the run\'s kept folder, which the report lists and bench clean removes after 14 days', async () => {
@@ -1086,10 +1086,10 @@ test('bench stop: a run at its usage limit or signed out stops the suite, which 
 test('bench risk of a task: its tag, else its suite\'s risk, else unknown', () => {
   const task = (title: string, tags: string[]) => ({ title, prompt: 'Fix it.', successCriteria: ['true'], startingRepoRefs: ['main'], tags });
   const doc = { name: 'core', configurations: [CLAUDE], tasks: [task('a', ['risk:critical']), task('b', [])] };
-  const plain = suiteOf(doc, 'suite.json'), classed = suiteOf({ ...doc, risk: 'elevated' }, 'suite.json');
+  const plain = suiteOf(doc, 'suite.json'), classed = suiteOf({ ...doc, risk: 'high' }, 'suite.json');
   assert.deepEqual(plain.tasks.map((t) => riskOf(t, plain)), ['critical', 'unknown']);
-  assert.deepEqual(classed.tasks.map((t) => riskOf(t, classed)), ['critical', 'elevated']);
-  assert.throws(() => suiteOf({ ...doc, risk: 'high' }, 'suite.json'), /risk: must be one of routine, elevated, critical/);
+  assert.deepEqual(classed.tasks.map((t) => riskOf(t, classed)), ['critical', 'high']);
+  assert.throws(() => suiteOf({ ...doc, risk: 'elevated' }, 'suite.json'), /risk: must be one of low, medium, high, critical/);
 });
 
 test('bench risk tag: add refuses an issue without a risk label', () => {
@@ -1103,14 +1103,14 @@ test('bench isolation: a run sees no forge token and no gh entry of the user con
   const { repo, suite, lines } = machine('pass,pass');
   const config = mkdtempSync(join(tmpdir(), 'bench-user-config-'));
   for (const name of ['gh', 'git', 'cedarloom']) mkdirSync(join(config, name));
-  const user = join(config, 'cedarloom', 'cedarloom.json'), yours = '{"flow":{"gates":{"elevated":{"fixRounds":3}}}}';
+  const user = join(config, 'cedarloom', 'cedarloom.json'), yours = '{"flow":{"gates":{"high":{"fixRounds":3}}}}';
   writeFileSync(user, yours);
   const seen = join(mkdtempSync(join(tmpdir(), 'bench-seen-')), 'seen.json'), tries: { folders: string[]; user: object }[] = [];
   const set = { XDG_CONFIG_HOME: config, XDG_DATA_HOME: join(config, 'data'), XDG_CACHE_HOME: join(config, 'cache'), CEDARLOOM_STATE_DIR: join(process.env['XDG_STATE_HOME']!, 'cedarloom'), FAKE_SEEN: seen, GH_TOKEN: 'ghp_secret', GITHUB_TOKEN: 'ghp_secret', GITLAB_TOKEN: 'glpat_secret', GITEA_TOKEN: 'secret' };
   const before = Object.fromEntries(Object.keys(set).map((v) => [v, process.env[v]]));
   Object.assign(process.env, set);
   try {
-    for (const configuration of [CLAUDE, { ...CLAUDE, settings: { flow: { gates: { elevated: { fixRounds: 1 } } } } }]) {
+    for (const configuration of [CLAUDE, { ...CLAUDE, settings: { flow: { gates: { high: { fixRounds: 1 } } } } }]) {
       await runSuite({ ...suite, configurations: [configuration] }, { repo, k: 1, log: () => {} });
       const { folders, user: own, ...rest } = JSON.parse(readFileSync(seen, 'utf8'));
       assert.deepEqual(rest, { forge: [], memory: [], git: '/dev/null', stateDir: false, config: ['cedarloom', 'git'] });
@@ -1123,8 +1123,8 @@ test('bench isolation: a run sees no forge token and no gh entry of the user con
   const all = tries.flatMap((t) => t.folders);
   assert.deepEqual([all.length, new Set(all).size, all.filter((f) => f.startsWith(config) || f === process.env['XDG_STATE_HOME'])], [8, 8, []]);
   // The settings reach the try's own user config and its line, never the user's file.
-  assert.deepEqual(tries.map((t) => t.user), [{ flow: { gates: { elevated: { fixRounds: 3 } } } }, { flow: { gates: { elevated: { fixRounds: 1 } } } }]);
-  assert.deepEqual(lines().map((l) => l.settings), [{}, { 'flow.gates.elevated.fixRounds': 1 }]);
+  assert.deepEqual(tries.map((t) => t.user), [{ flow: { gates: { high: { fixRounds: 3 } } } }, { flow: { gates: { high: { fixRounds: 1 } } } }]);
+  assert.deepEqual(lines().map((l) => l.settings), [{}, { 'flow.gates.high.fixRounds': 1 }]);
   assert.equal(readFileSync(user, 'utf8'), yours);
 });
 
@@ -1299,7 +1299,7 @@ function ready(c: Configuration, user: object = {}, home: Record<string, object>
     mkdirSync(dirname(join(config, 'cedarloom', name)), { recursive: true });
     writeFileSync(join(config, 'cedarloom', name), JSON.stringify(doc));
   }
-  const suite: Suite = { name: 's', configurations: [c], tasks: [{ title: 'Fix', prompt: 'p', successCriteria: [], startingRepoRefs: [], tags: ['risk:routine'] }], tokenCap: 1000 };
+  const suite: Suite = { name: 's', configurations: [c], tasks: [{ title: 'Fix', prompt: 'p', successCriteria: [], startingRepoRefs: [], tags: ['risk:medium'] }], tokenCap: 1000 };
   return readied(suite, repo, { ...process.env, XDG_CONFIG_HOME: config }, user as Record<string, unknown>).get(labelOf(c))!;
 }
 
@@ -1343,11 +1343,11 @@ test('bench flow: a run takes a flow that changes the code, the user\'s own too,
 test('bench settings: a configuration sets any setting of the user config but the refused ones, checked as the config is', () => {
   const tasks = [{ title: 'docs', prompt: 'Fix the docs.', successCriteria: ['true'], startingRepoRefs: ['main'] }];
   const read = (settings: unknown, more: object = {}) => suiteOf({ name: 'core', configurations: [{ ...CLAUDE, settings, ...more }], tasks }, 'suite.json').configurations[0]!;
-  const settings = { flow: { gates: { elevated: { fixRounds: 1 } } }, rules: { extra: '/rules.md' } };
-  assert.equal(labelOf(read(settings, { tokenCap: 500 })), 'claude/opus/high/full+cap:500+{flow.gates.elevated.fixRounds=1,rules.extra="/rules.md"}');
+  const settings = { flow: { gates: { high: { fixRounds: 1 } } }, rules: { extra: '/rules.md' } };
+  assert.equal(labelOf(read(settings, { tokenCap: 500 })), 'claude/opus/high/full+cap:500+{flow.gates.high.fixRounds=1,rules.extra="/rules.md"}');
   // The settings go over the user config's, an object field by field.
-  const user = { flow: { gates: { elevated: { fixRounds: 3 }, critical: { fixRounds: 3 } } } };
-  assert.deepEqual(harness(read(settings), user, [], '').user, { flow: { gates: { elevated: { fixRounds: 1 }, critical: { fixRounds: 3 } } }, rules: { extra: '/rules.md' } });
+  const user = { flow: { gates: { high: { fixRounds: 3 }, critical: { fixRounds: 3 } } } };
+  assert.deepEqual(harness(read(settings), user, [], '').user, { flow: { gates: { high: { fixRounds: 1 }, critical: { fixRounds: 3 } } }, rules: { extra: '/rules.md' } });
   for (const [path, refused] of [['features.guard', { features: { guard: false } }], ['sandbox', { sandbox: 'none' }], ['workerPermissionMode', { workerPermissionMode: 'bypassPermissions' }], ['watch', { watch: {} }], ['actions', { actions: { merge: 'never' } }], ['repos', { repos: {} }], ['maxWorkers', { maxWorkers: 2 }]] as const) {
     assert.throws(() => read(refused), new RegExp(`settings: ${path}: a bench takes it from your config alone`));
   }
@@ -1357,7 +1357,7 @@ test('bench settings: a configuration sets any setting of the user config but th
   assert.throws(() => read({ models: { review: 'frontier' } }, { review: { agent: 'claude', model: 'sonnet', effort: 'medium' } }), /models\.review is what review names/);
   // --set goes over a configuration's own settings, and configurations apart in their settings alone stay two.
   const suite: Suite = { name: 's', configurations: [CLAUDE, read(settings)], tasks: [], tokenCap: 1000 };
-  assert.deepEqual(withPicks(suite, { set: ['flow.gates.elevated.fixRounds=2'], review: 'claude:sonnet:medium' }, {}).configurations.map(labelOf), ['claude/opus/high/full+review:claude/sonnet/medium+{flow.gates.elevated.fixRounds=2}', 'claude/opus/high/full+review:claude/sonnet/medium+{flow.gates.elevated.fixRounds=2,rules.extra="/rules.md"}']);
+  assert.deepEqual(withPicks(suite, { set: ['flow.gates.high.fixRounds=2'], review: 'claude:sonnet:medium' }, {}).configurations.map(labelOf), ['claude/opus/high/full+review:claude/sonnet/medium+{flow.gates.high.fixRounds=2}', 'claude/opus/high/full+review:claude/sonnet/medium+{flow.gates.high.fixRounds=2,rules.extra="/rules.md"}']);
   assert.throws(() => withPicks(suite, { set: ['features.guard=false'] }, {}), /features\.guard: a bench takes it/);
   assert.throws(() => withPicks(suite, { set: ['flow.gates'] }, {}), /--set takes <key>=<JSON>/);
 });
@@ -1389,7 +1389,7 @@ test('bench run estimate: the median earlier tokens of each configuration times 
 });
 
 // The held-out runs of a configuration on each task by its shares: each share s of k 2 is 2 runs, 2s of them solved.
-function heldoutRuns(configuration: Configuration, shares: number[], { risk = 'elevated', tokens = 1000, split = 'heldout' }: { risk?: Risk; tokens?: number; split?: string } = {}) {
+function heldoutRuns(configuration: Configuration, shares: number[], { risk = 'high', tokens = 1000, split = 'heldout' }: { risk?: Risk; tokens?: number; split?: string } = {}) {
   return shares.flatMap((share, i) => [0, 1].map((run) => ({
     at: '2026-12-01T00:00:00Z', repo: 'acme/widget', suite: 's', task: `${split} ${i}`, configuration, risk, error: null, run, solved: run < share * 2,
     tokens: { input_tokens: tokens, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }, wallMs: 120_000,
@@ -1403,19 +1403,19 @@ const promoteSuite = (n: number): Suite => ({ name: 's', configurations: [], tok
 test('bench promote: the cheapest configuration not significantly worse than the best, per risk class, held-out runs only', () => {
   const opus = CLAUDE, sonnet = { ...CLAUDE, model: 'sonnet' }, haiku = { ...CLAUDE, model: 'haiku' };
   const all = Array(8).fill(1);
-  // elevated: Sonnet ties Opus for fewer tokens and is the pick; Haiku solves nothing held out, which its dev runs do not change.
+  // high: Sonnet ties Opus for fewer tokens and is the pick; Haiku solves nothing held out, which its dev runs do not change.
   const runs = [
     ...heldoutRuns(opus, all, { tokens: 5000 }), ...heldoutRuns(sonnet, all, { tokens: 1000 }), ...heldoutRuns(haiku, Array(8).fill(0), { tokens: 100 }),
     ...heldoutRuns(haiku, all, { tokens: 100, split: 'dev' }),
   ];
   const now = (candidates: Reviewer[]) => (): Current => ({ candidates, held: null });
-  const [elevated] = promote(runs, promoteSuite(8), 'Acme/Widget', now([opus]));
-  assert.ok(elevated);
-  assert.deepEqual(elevated.configurations.map((c) => [c.configuration, c.verdict, c.tokensPerSolved, c.minutesPerSolved]), [
+  const [high] = promote(runs, promoteSuite(8), 'Acme/Widget', now([opus]));
+  assert.ok(high);
+  assert.deepEqual(high.configurations.map((c) => [c.configuration, c.verdict, c.tokensPerSolved, c.minutesPerSolved]), [
     ['claude/opus/high/full', 'undecided', 5000, 2], ['claude/sonnet/high/full', 'best', 1000, 2], ['claude/haiku/high/full', 'worse', null, null],
   ]);
-  assert.deepEqual([elevated.pick, elevated.decided, elevated.undecided, elevated.k], ['claude/sonnet/high/full', true, null, null]);
-  assert.deepEqual(elevated.changes, [{ scope: 'user', key: 'models.build.elevated', current: [{ agent: 'claude', model: 'opus', effort: 'high' }], value: [{ agent: 'claude', model: 'sonnet', effort: 'high' }] }]);
+  assert.deepEqual([high.pick, high.decided, high.undecided, high.k], ['claude/sonnet/high/full', true, null, null]);
+  assert.deepEqual(high.changes, [{ scope: 'user', key: 'models.build.high', current: [{ agent: 'claude', model: 'opus', effort: 'high' }], value: [{ agent: 'claude', model: 'sonnet', effort: 'high' }] }]);
   // Sonnet's tokens unread, it may be the cheaper one, so nothing is decided; a crash that used none leaves its cost known.
   const [unread] = promote([...heldoutRuns(opus, all, { tokens: 5000 }), ...heldoutRuns(sonnet, all, { tokens: 0 })], promoteSuite(8), 'acme/widget', now([opus]));
   assert.deepEqual([unread!.pick, unread!.undecided, unread!.changes], ['claude/opus/high/full', 'cheaper', []]);
@@ -1445,7 +1445,7 @@ test('bench promote: the cheapest configuration not significantly worse than the
   assert.ok(flowed);
   const [layer] = promote(runs, promoteSuite(8), 'acme/widget', () => ({ candidates: [opus], held: 'layer' }));
   assert.ok(layer);
-  assert.deepEqual([variant.changes, variant.held, flowed.changes, flowed.held, layer.changes, layer.held], [[], [{ key: 'models.build.elevated', reason: 'variant' }], [], [{ key: 'models.build.elevated', reason: 'flow' }], [], [{ key: 'models.build.elevated', reason: 'layer' }]]);
+  assert.deepEqual([variant.changes, variant.held, flowed.changes, flowed.held, layer.changes, layer.held], [[], [{ key: 'models.build.high', reason: 'variant' }], [], [{ key: 'models.build.high', reason: 'flow' }], [], [{ key: 'models.build.high', reason: 'layer' }]]);
 });
 
 test('bench promote: a change already applied is not suggested again, and the build and reviewer changes are taken together or held together', () => {
@@ -1460,33 +1460,45 @@ test('bench promote: a change already applied is not suggested again, and the bu
   // Another reviewer stays installed beside it: the reviewer change is still due.
   const [more] = promote(runs, promoteSuite(8), 'acme/widget', at({ agent: 'claude', model: 'sonnet', effort: 'high' }, { candidates: [haiku], held: null, more: true }));
   assert.ok(more);
-  assert.deepEqual(more.changes.map((c) => c.key), ['models.review.elevated']);
+  assert.deepEqual(more.changes.map((c) => c.key), ['models.review.high']);
   // A held reviewer holds the build change too, as the pair was measured together.
   const [pair] = promote(runs, promoteSuite(8), 'acme/widget', at(CLAUDE, { candidates: [CLAUDE], held: 'layer' }));
   assert.ok(pair);
-  assert.deepEqual([pair.changes, pair.held], [[], [{ key: 'models.build.elevated', reason: 'pair' }, { key: 'models.review.elevated', reason: 'layer' }]]);
+  assert.deepEqual([pair.changes, pair.held], [[], [{ key: 'models.build.high', reason: 'pair' }, { key: 'models.review.high', reason: 'layer' }]]);
   // A build with candidates for one size is held, though its fallback is the pick: the reviewer alone would pair with the sized build.
   const [sized] = promote(runs, promoteSuite(8), 'acme/widget', (_risk, role) => (role === 'build' ? { candidates: [{ agent: 'claude', model: 'sonnet', effort: 'high' }], held: null, sized: true } : { candidates: [CLAUDE], held: null }));
   assert.ok(sized);
-  assert.deepEqual([sized.changes, sized.held], [[], [{ key: 'models.build.elevated', reason: 'sized' }, { key: 'models.review.elevated', reason: 'pair' }]]);
+  assert.deepEqual([sized.changes, sized.held], [[], [{ key: 'models.build.high', reason: 'sized' }, { key: 'models.review.high', reason: 'pair' }]]);
   // A pick that ran without an effort is no config candidate.
   const bare: Configuration = { agent: 'claude', model: 'sonnet', variant: 'full' };
   const [effort] = promote([...heldoutRuns(CLAUDE, Array(8).fill(1), { tokens: 5000 }), ...heldoutRuns(bare, Array(8).fill(1), { tokens: 1000 })], promoteSuite(8), 'acme/widget', () => ({ candidates: [CLAUDE], held: null }));
   assert.ok(effort);
-  assert.deepEqual([effort.changes, effort.held], [[], [{ key: 'models.build.elevated', reason: 'effort' }]]);
+  assert.deepEqual([effort.changes, effort.held], [[], [{ key: 'models.build.high', reason: 'effort' }]]);
 });
 
 test('bench promote apply: the suggested changes are the models.build and models.review rows of their class, which the loader reads as those candidates', () => {
   const sonnet: Configuration = { ...CLAUDE, model: 'sonnet', review: { agent: 'claude', model: 'sonnet', effort: 'medium' } };
   const runs = [...heldoutRuns(CLAUDE, Array(8).fill(1), { tokens: 5000 }), ...heldoutRuns(sonnet, Array(8).fill(1), { tokens: 1000 })];
   const { changes } = promote(runs, promoteSuite(8), 'acme/widget', () => ({ candidates: [CLAUDE], held: null }))[0]!;
-  assert.deepEqual(changes.map((c) => [c.scope, c.key]), [['user', 'models.build.elevated'], ['user', 'models.review.elevated']]);
+  assert.deepEqual(changes.map((c) => [c.scope, c.key]), [['user', 'models.build.high'], ['user', 'models.review.high']]);
   const root = mkdtempSync(join(tmpdir(), 'bench-apply-'));
   mkdirSync(join(root, 'cedarloom'));
   // As cedarloom config set writes each key's dotted path in the user config.
   const models = Object.fromEntries(changes.map(({ key, value }) => [key.split('.')[1], { [key.split('.')[2]!]: value }]));
   writeFileSync(join(root, 'cedarloom', 'cedarloom.json'), JSON.stringify({ models }));
   const config = resolveConfig({ project: root, skipProject: true, env: { ...process.env, XDG_CONFIG_HOME: root } });
-  assert.deepEqual(config.models.levels.build.elevated.candidates, [{ agent: 'claude', model: 'sonnet', effort: 'high' }]);
-  assert.deepEqual(config.models.levels.review.elevated.map((r) => 'candidates' in r && r.candidates.map(({ agent, model, effort }) => ({ agent, model, effort }))), [[{ agent: 'claude', model: 'sonnet', effort: 'medium' }]]);
+  assert.deepEqual(config.models.levels.build.high.candidates, [{ agent: 'claude', model: 'sonnet', effort: 'high' }]);
+  assert.deepEqual(config.models.levels.review.high.map((r) => 'candidates' in r && r.candidates.map(({ agent, model, effort }) => ({ agent, model, effort }))), [[{ agent: 'claude', model: 'sonnet', effort: 'medium' }]]);
+});
+
+test('bench: a run reads a copy of each rules file its config names, in the rules folder of its own config folder', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bench-rules-'));
+  const org = join(dir, 'org.md'), local = join(dir, 'app.md');
+  writeFileSync(org, 'Org rule.\n');
+  writeFileSync(local, 'App rule.\n');
+  const env = { XDG_CONFIG_HOME: join(dir, 'none'), HOME: dir };
+  const folder = configFolder(dir, env, { needsHuman: 'never', rules: { extra: org }, repos: { 'acme/app': { rules: { extra: local } }, 'acme/web': {} } });
+  const rules = join(folder, 'cedarloom', 'rules');
+  assert.deepEqual(JSON.parse(readFileSync(join(folder, 'cedarloom', 'cedarloom.json'), 'utf8')), { needsHuman: 'never', rules: { extra: join(rules, '1-org.md') }, repos: { 'acme/app': { rules: { extra: join(rules, '2-app.md') } }, 'acme/web': {} } });
+  assert.deepEqual([readFileSync(join(rules, '1-org.md'), 'utf8'), readFileSync(join(rules, '2-app.md'), 'utf8')], ['Org rule.\n', 'App rule.\n']);
 });

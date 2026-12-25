@@ -377,7 +377,7 @@ export const acceptedPlans = (repo: string, gh: Run) => {
 
 
 // One poll's work on the plans of repo. The plans an owner's planAccepted label runs, then, where own (actions.plans does not ask at
-// elevated), the plans of the kinds inScope that no owner is needed for, each accepted by acceptOwn and named to chose once: a plan the
+// high), the plans of the kinds inScope that no owner is needed for, each accepted by acceptOwn and named to chose once: a plan the
 // owner's label just ran or refused is not taken again in the same poll, and a plan that fails is logged and leaves the rest. ready: the
 // implement trigger is on; appBot: the App bot's login, null without one, undefined while unread.
 export function pollPlans({ repo, gh, ready: readyOn, trustedAuthors, appBot, own, inScope, log, chose }: { repo: string; gh: Run; ready: boolean; trustedAuthors: string[]; appBot: string | null | undefined; own: boolean; inScope: (kind: string) => boolean; log: (line: string, level?: 'warn' | 'error') => void; chose: (n: number, kind: string) => void }) {

@@ -755,7 +755,7 @@ const runOf = (runId: string, pr: number) => ({
   tracker: null,
   issue: null,
   pr,
-  risk: 'elevated',
+  risk: 'high',
   step: null,
   gates: {},
 });
@@ -1679,15 +1679,15 @@ describe('the use of a bench run', () => {
   it('sets what bench use names now where it is what the client confirmed, and refuses anything else', async () => {
     const at = `/api/bench/runs/${BENCH_RUN}/use`;
     const sonnet = { agent: 'claude', model: 'sonnet', effort: 'medium' };
-    const rule = { when: { risk: ['routine'] }, template: 'builtin/implement-review' };
+    const rule = { when: { risk: ['medium'] }, template: 'builtin/implement-review' };
     const set = [
-      { key: 'models.build.routine', value: [sonnet] },
+      { key: 'models.build.medium', value: [sonnet] },
       { key: 'flow.select', value: [rule] },
     ];
     const use = { run: BENCH_RUN, classes: [], set };
     const { send, ran, folders } = await served({
       [`cedarloom bench use ${BENCH_RUN} --json`]: JSON.stringify(use),
-      [`cedarloom config set --scope user models.build.routine ${JSON.stringify([sonnet])}`]: 'set\n',
+      [`cedarloom config set --scope user models.build.medium ${JSON.stringify([sonnet])}`]: 'set\n',
       [`cedarloom config set --scope user flow.select ${JSON.stringify([rule])}`]: 'set\n',
       ...IN_APP,
     });
@@ -2175,7 +2175,7 @@ const shownFiles = (files: object) =>
     files,
     repo: 'acme/app',
     sources: { merge: 'user', workers: 'user' },
-    answers: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } },
+    answers: { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } },
     merge: false,
     workers: { githubToken: { file: '/home/sam/token' } },
   });
@@ -2232,7 +2232,7 @@ describe('settings apply', () => {
       },
       hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
       sources: { merge: 'user' },
-      resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
+      resolved: { actions: { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
       repo: 'acme/app',
     });
     // The value in effect of each key a repository's config may set, so none of workers.

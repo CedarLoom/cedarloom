@@ -110,7 +110,7 @@ const TaskPicker = ({
   left: ReadonlySet<string>;
   setLeft: (left: ReadonlySet<string>) => void;
 }): ReactNode => (
-  <SimpleGrid cols={{ base: 1, md: 3 }}>
+  <SimpleGrid cols={{ base: 1, md: 2 }}>
     {[...ChoiceRisk.options, null]
       .map((risk) => ({ risk, own: tasks.filter((task) => task.risk === risk) }))
       .filter(({ own }) => own.length > 0)

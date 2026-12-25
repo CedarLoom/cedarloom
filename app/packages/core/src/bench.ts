@@ -108,11 +108,13 @@ const UsedKey = z.enum(['build', 'review', 'flow']);
 // The settings bench use names: a request to set another one is refused by its form.
 const UseSetting = z.strictObject({
   key: z.enum([
-    'models.build.routine',
-    'models.build.elevated',
+    'models.build.low',
+    'models.build.medium',
+    'models.build.high',
     'models.build.critical',
-    'models.review.routine',
-    'models.review.elevated',
+    'models.review.low',
+    'models.review.medium',
+    'models.review.high',
     'models.review.critical',
     'flow.select',
   ]),

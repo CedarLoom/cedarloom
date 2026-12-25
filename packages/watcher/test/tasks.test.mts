@@ -208,7 +208,7 @@ test('tasks: ended subagent types: the token rows of a job with review and resea
 test('tasks: breakdown: a reviewer subagent inside a build counts as the review step, and a review-caused follow-up as rework of the step that found it', () => {
   const row = (fresh: number, over: Partial<Tokens> = {}) => tokenRow({ model: 'claude-opus-5-5', input_tokens: fresh, cache_read_input_tokens: 1000, ...over });
   const end = (job: string, kind: EndedStep['kind'], from: string, to: string, over: Partial<EndedStep>) => endedStep({ at: t(to), repo: 'o/r', issue: 5, pr: 9, job, kind, start: t(from), model: 'opus', ...over });
-  const flow = { flow: 'builtin/implement-review', risk: 'elevated' as const };
+  const flow = { flow: 'builtin/implement-review', risk: 'high' as const };
   const [task] = fold([
     end('b', 'build', '09:00', '10:00', { ...flow, step: 'build', tokens: [row(500), row(100, { subagent: true, subagent_type: 'cedarloom:review' }), row(50, { subagent: true, subagent_type: 'Explore' }), row(50, { agent: 'codex', model: 'gpt-6.2-sol', reviewer: true })],
       reviews: [{ reviewer: 'claude opus high', raised: 4, taken: 1 }, { reviewer: 'codex', raised: 2, taken: 0 }] }),
@@ -226,7 +226,7 @@ test('tasks: breakdown: a reviewer subagent inside a build counts as the review 
   assert.deepEqual(b.rework.map((r) => [r.by, r.jobs, r.fresh]), [['security', 1, 100], ['follow-up', 1, 100]]);
   // Of claude's 3 taken findings on 200 fresh tokens one verdict names no raised count, which the take rate leaves out.
   assert.deepEqual(b.reviewers.map((r) => [r.reviewer, r.use!.fresh.mean, r.raised, r.taken, r.rejected, r.takeRate, r.takenPer100k]), [['claude claude-opus-5-5', 200, 4, 3, 3, 0.25, 1500], ['codex gpt-6.2-sol', 50, 2, 0, 2, 0, 0]]);
-  assert.deepEqual(b.merged, [{ flow: 'builtin/implement-review', model: 'opus', risk: 'elevated', tasks: 1, reverted: 0, fixedAfter: 0, hours: 3, retries: 0, questions: 0 }]);
+  assert.deepEqual(b.merged, [{ flow: 'builtin/implement-review', model: 'opus', risk: 'high', tasks: 1, reverted: 0, fixedAfter: 0, hours: 3, retries: 0, questions: 0 }]);
 });
 
 test('tasks: breakdown: a run whose sessions the run that continued it read again counts once, and a task without a worker is not unread', () => {

@@ -174,8 +174,8 @@ function textsOf(c: Configuration, planHash: string | null): string | undefined 
   if (planHash === null && extra === null) return undefined;
   return createHash('sha256').update(JSON.stringify([planHash, extra === null ? null : readFileSync(extra, 'utf8')])).digest('hex').slice(0, 16);
 }
-// The risk class a flow run of task takes: an unknown one runs as elevated.
-const runRisk = (task: Task, suite: Suite): Risk => { const risk = riskOf(task, suite); return risk === 'unknown' ? 'elevated' : risk; };
+// The risk class a flow run of task takes: an unknown one runs as high.
+const runRisk = (task: Task, suite: Suite): Risk => { const risk = riskOf(task, suite); return risk === 'unknown' ? 'high' : risk; };
 // The document of the user config file, {} without one.
 export const userDoc = (config: ReturnType<typeof resolveConfig>): Doc => (config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc);
 

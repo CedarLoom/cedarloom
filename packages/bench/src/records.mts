@@ -86,8 +86,8 @@ function tryOf(r: Run, at: number, setup: string, owner: Owner) {
 }
 type Try = ReturnType<typeof tryOf>;
 
-// Whether r ran the configuration used today for its task's risk class, routine without one.
-const usesToday = (today: Today) => (r: Run) => { const own = today(r.risk ?? 'routine'); return own !== undefined && labelOf(r.configuration) === labelOf(own); };
+// Whether r ran the configuration used today for its task's risk class, medium without one.
+const usesToday = (today: Today) => (r: Run) => { const own = today(r.risk ?? 'medium'); return own !== undefined && labelOf(r.configuration) === labelOf(own); };
 
 // One task of a run at one of its configurations: its tries that count, those solved, the numbers of all of them, those the run planned, and the score.
 type Cell = { setup: string; planned: number; tries: number[]; counted: number; solved: number; score: number | null };

@@ -327,7 +327,7 @@ test('Add to bench picks a suite and scope, shows why the task is a candidate, a
   await expect(suite).toBeHidden();
 });
 
-// What the run below starts with: today's setup beside one with settings of its own, on the routine tasks.
+// What the run below starts with: today's setup beside one with settings of its own, on the medium tasks.
 const PICKED = {
   repo: 'acme/site',
   suite: 'default',
@@ -345,7 +345,12 @@ const PICKED = {
         models: { verify: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
         rules: { extra: '/home/me/rules.md' },
         flow: {
-          gates: { routine: { fixRounds: 2 }, elevated: { fixRounds: 2 }, critical: { fixRounds: 2 } },
+          gates: {
+            low: { fixRounds: 2 },
+            medium: { fixRounds: 2 },
+            high: { fixRounds: 2 },
+            critical: { fixRounds: 2 },
+          },
         },
       },
     },
@@ -387,7 +392,7 @@ test("a run starts with today's setup beside others, once its tries, tokens, cos
   const second = panel.getByRole('group', { name: 'Setup 2' });
   await second.getByLabel('Flow').selectOption('builtin/implement-review');
   await setOthers(page, second);
-  await panel.getByRole('checkbox', { name: 'Elevated (2 of 2)' }).uncheck();
+  await panel.getByRole('checkbox', { name: 'High (2 of 2)' }).uncheck();
   await panel.getByRole('checkbox', { name: 'Sign in with a passkey' }).uncheck();
   await panel.getByLabel('Tries per task').fill('3');
   const start = panel.getByRole('button', { name: 'Start', exact: true });
@@ -444,10 +449,10 @@ test('Use for builds shows each setting now and then, warns where the data is th
   );
   await page.getByRole('main').getByRole('button', { name: 'Use for builds' }).click();
   const dialog = page.getByRole('dialog', { name: 'Use for builds' });
-  await expect(dialog.getByRole('region', { name: 'Routine' })).toContainText(
+  await expect(dialog.getByRole('region', { name: 'Medium' })).toContainText(
     'claude opus (high) → claude sonnet (medium), codex gpt-6 (high) for size XS',
   );
-  await expect(dialog.getByRole('region', { name: 'Elevated' })).toContainText('Too little data to be sure');
+  await expect(dialog.getByRole('region', { name: 'High' })).toContainText('Too little data to be sure');
   await accessibleInBoth(page);
   expect(sent).toBeUndefined();
   await dialog.getByRole('button', { name: 'Set these' }).click();

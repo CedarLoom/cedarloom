@@ -135,20 +135,20 @@ const benchToday = () => JSON.stringify({ suite: args[2], today: { ...OPUS, vari
 // bench suggest --pick <n> --json: two finished tasks of two sizes and risk classes.
 const benchSuggest = () =>
   JSON.stringify([
-    { task: 'acme/site#31', title: 'feat(nav): Keep the menu open', kind: 'feat', size: 'M', risk: 'elevated', reason: 'several tries, score 62, merged 2026-12-04' },
-    { task: 'acme/site#28', title: 'fix(footer): Correct the year', kind: 'fix', size: 'S', risk: 'routine', reason: 'first try, score 96, merged 2026-12-02' },
+    { task: 'acme/site#31', title: 'feat(nav): Keep the menu open', kind: 'feat', size: 'M', risk: 'high', reason: 'several tries, score 62, merged 2026-12-04' },
+    { task: 'acme/site#28', title: 'fix(footer): Correct the year', kind: 'fix', size: 'S', risk: 'medium', reason: 'first try, score 96, merged 2026-12-02' },
   ]);
-// bench use <run> --json: Sonnet for routine work, on too few tasks to be sure.
+// bench use <run> --json: Sonnet for medium work, on too few tasks to be sure.
 const benchUse = () =>
   JSON.stringify({
     run: args[2],
     classes: [
       {
-        risk: 'routine', tasks: 3, pick: 'claude/sonnet/medium/full', configuration: { ...SONNET, variant: 'full' }, undecided: 'tasks', k: null,
+        risk: 'medium', tasks: 3, pick: 'claude/sonnet/medium/full', configuration: { ...SONNET, variant: 'full' }, undecided: 'tasks', k: null,
         changes: [{ key: 'build', current: [OPUS], value: [SONNET] }], held: [],
       },
     ],
-    set: [{ key: 'models.build.routine', value: [SONNET] }],
+    set: [{ key: 'models.build.medium', value: [SONNET] }],
   });
 // bench run <suite> ... or --again <run> without --dry-run, or bench rescore --run <run>: a started one, which prints its table when it ends.
 const benchStarted = () => '';

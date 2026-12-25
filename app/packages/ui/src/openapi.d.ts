@@ -7165,7 +7165,7 @@ export interface components {
       inEffect: {
         /** @enum {string} */
         role: 'build' | 'review' | 'verify' | 'light' | 'judge' | 'improve' | 'analyze' | 'triage';
-        risk: ('routine' | 'elevated' | 'critical') | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
         models: {
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
@@ -7804,7 +7804,7 @@ export interface components {
           labels: string[] | null;
           assignees: string[] | null;
           hold: boolean | null;
-          risk: ('routine' | 'elevated' | 'critical') | null;
+          risk: ('low' | 'medium' | 'high' | 'critical') | null;
           goal: string | null;
           done: string[] | null;
           blockers: string[] | null;
@@ -9248,7 +9248,7 @@ export interface components {
         issue: number | null;
         pr: number | null;
         template?: string | null;
-        risk: ('routine' | 'elevated' | 'critical') | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
         step: string | null;
         status?: string;
         outcome?: string | null;
@@ -9773,7 +9773,7 @@ export interface components {
       tasks: {
         task: string;
         heading: string | null;
-        risk: ('routine' | 'elevated' | 'critical') | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
         size: string | null;
         language: string | null;
         cells: {
@@ -9837,7 +9837,7 @@ export interface components {
         at: string;
         task: string;
         heading: string | null;
-        risk: ('routine' | 'elevated' | 'critical') | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
         size: string | null;
         language: string | null;
         setup: string;
@@ -9922,7 +9922,7 @@ export interface components {
         at: string;
         task: string;
         heading: string | null;
-        risk: ('routine' | 'elevated' | 'critical') | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
         size: string | null;
         language: string | null;
         setup: string;
@@ -10094,14 +10094,14 @@ export interface components {
       title: string;
       kind: string | null;
       size: string | null;
-      risk: ('routine' | 'elevated' | 'critical') | null;
+      risk: ('low' | 'medium' | 'high' | 'critical') | null;
       reason: string;
     }[];
     BenchUseInput: {
       run: string;
       classes: {
         /** @enum {string} */
-        risk: 'routine' | 'elevated' | 'critical';
+        risk: 'low' | 'medium' | 'high' | 'critical';
         tasks: number;
         pick: string | null;
         configuration: {
@@ -10165,11 +10165,13 @@ export interface components {
       set: {
         /** @enum {string} */
         key:
-          | 'models.build.routine'
-          | 'models.build.elevated'
+          | 'models.build.low'
+          | 'models.build.medium'
+          | 'models.build.high'
           | 'models.build.critical'
-          | 'models.review.routine'
-          | 'models.review.elevated'
+          | 'models.review.low'
+          | 'models.review.medium'
+          | 'models.review.high'
           | 'models.review.critical'
           | 'flow.select';
         value: (
@@ -10187,11 +10189,13 @@ export interface components {
       set: {
         /** @enum {string} */
         key:
-          | 'models.build.routine'
-          | 'models.build.elevated'
+          | 'models.build.low'
+          | 'models.build.medium'
+          | 'models.build.high'
           | 'models.build.critical'
-          | 'models.review.routine'
-          | 'models.review.elevated'
+          | 'models.review.low'
+          | 'models.review.medium'
+          | 'models.review.high'
           | 'models.review.critical'
           | 'flow.select';
         value: (
@@ -10220,7 +10224,7 @@ export interface components {
         tasks: {
           title: string;
           heading: string | null;
-          risk: ('routine' | 'elevated' | 'critical') | null;
+          risk: ('low' | 'medium' | 'high' | 'critical') | null;
           size: string | null;
         }[];
         configurations: {
@@ -10665,7 +10669,7 @@ export interface components {
     };
     ModelChoicesInput: {
       /** @enum {string} */
-      risk: 'routine' | 'elevated' | 'critical';
+      risk: 'low' | 'medium' | 'high' | 'critical';
       steps: ('build' | 'review' | 'verify')[];
       grades: {
         [key: string]: {
@@ -11095,7 +11099,7 @@ export interface components {
         choice: string;
         url: string | null;
         /** @enum {string} */
-        risk: 'routine' | 'elevated' | 'critical';
+        risk: 'low' | 'medium' | 'high' | 'critical';
       }[];
     };
     TriageReadInput: {
@@ -12163,7 +12167,7 @@ export interface components {
       inEffect: {
         /** @enum {string} */
         role: 'build' | 'review' | 'verify' | 'light' | 'judge' | 'improve' | 'analyze' | 'triage';
-        risk: ('routine' | 'elevated' | 'critical') | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
         models: {
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
@@ -12802,7 +12806,7 @@ export interface components {
           labels: string[] | null;
           assignees: string[] | null;
           hold: boolean | null;
-          risk: ('routine' | 'elevated' | 'critical') | null;
+          risk: ('low' | 'medium' | 'high' | 'critical') | null;
           goal: string | null;
           done: string[] | null;
           blockers: string[] | null;
@@ -14246,7 +14250,7 @@ export interface components {
         issue: number | null;
         pr: number | null;
         template?: string | null;
-        risk: ('routine' | 'elevated' | 'critical') | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
         step: string | null;
         status?: string;
         outcome?: string | null;
@@ -14771,7 +14775,7 @@ export interface components {
       tasks: {
         task: string;
         heading: string | null;
-        risk: ('routine' | 'elevated' | 'critical') | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
         size: string | null;
         language: string | null;
         cells: {
@@ -14835,7 +14839,7 @@ export interface components {
         at: string;
         task: string;
         heading: string | null;
-        risk: ('routine' | 'elevated' | 'critical') | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
         size: string | null;
         language: string | null;
         setup: string;
@@ -14920,7 +14924,7 @@ export interface components {
         at: string;
         task: string;
         heading: string | null;
-        risk: ('routine' | 'elevated' | 'critical') | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
         size: string | null;
         language: string | null;
         setup: string;
@@ -15092,14 +15096,14 @@ export interface components {
       title: string;
       kind: string | null;
       size: string | null;
-      risk: ('routine' | 'elevated' | 'critical') | null;
+      risk: ('low' | 'medium' | 'high' | 'critical') | null;
       reason: string;
     }[];
     BenchUse: {
       run: string;
       classes: {
         /** @enum {string} */
-        risk: 'routine' | 'elevated' | 'critical';
+        risk: 'low' | 'medium' | 'high' | 'critical';
         tasks: number;
         pick: string | null;
         configuration: {
@@ -15163,11 +15167,13 @@ export interface components {
       set: {
         /** @enum {string} */
         key:
-          | 'models.build.routine'
-          | 'models.build.elevated'
+          | 'models.build.low'
+          | 'models.build.medium'
+          | 'models.build.high'
           | 'models.build.critical'
-          | 'models.review.routine'
-          | 'models.review.elevated'
+          | 'models.review.low'
+          | 'models.review.medium'
+          | 'models.review.high'
           | 'models.review.critical'
           | 'flow.select';
         value: (
@@ -15185,11 +15191,13 @@ export interface components {
       set: {
         /** @enum {string} */
         key:
-          | 'models.build.routine'
-          | 'models.build.elevated'
+          | 'models.build.low'
+          | 'models.build.medium'
+          | 'models.build.high'
           | 'models.build.critical'
-          | 'models.review.routine'
-          | 'models.review.elevated'
+          | 'models.review.low'
+          | 'models.review.medium'
+          | 'models.review.high'
           | 'models.review.critical'
           | 'flow.select';
         value: (
@@ -15218,7 +15226,7 @@ export interface components {
         tasks: {
           title: string;
           heading: string | null;
-          risk: ('routine' | 'elevated' | 'critical') | null;
+          risk: ('low' | 'medium' | 'high' | 'critical') | null;
           size: string | null;
         }[];
         configurations: {
@@ -15671,7 +15679,7 @@ export interface components {
     };
     ModelChoices: {
       /** @enum {string} */
-      risk: 'routine' | 'elevated' | 'critical';
+      risk: 'low' | 'medium' | 'high' | 'critical';
       steps: ('build' | 'review' | 'verify')[];
       grades: {
         [key: string]: {
@@ -16101,7 +16109,7 @@ export interface components {
         choice: string;
         url: string | null;
         /** @enum {string} */
-        risk: 'routine' | 'elevated' | 'critical';
+        risk: 'low' | 'medium' | 'high' | 'critical';
       }[];
     };
     TriageRead: {

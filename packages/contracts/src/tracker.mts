@@ -69,7 +69,7 @@ export const BRANCH_RULES = {
   noDeletion: 'No branch deletion',
   noForcePush: 'No force push',
   bypass: 'A rule source the acting identity is exempt from drops out; one it may bypass is named',
-} as const satisfies Record<Exclude<keyof BranchRules, 'bound' | 'bypassed' | 'other' | 'unread'> | 'bypass', string>;
+} as const satisfies Record<Exclude<keyof BranchRules, 'bound' | 'bypassed' | 'bypassable' | 'other' | 'unread'> | 'bypass', string>;
 export type RepositoryRow = Exclude<keyof RepositoryProvider, keyof RepositoryLinks> | TriggerEvent | keyof typeof REPOSITORY_FEATURES | keyof typeof BRANCH_RULES;
 
 const GITEA_API = 'https://gitea.com/swagger.v1.json';
@@ -182,7 +182,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     pathLimits: RULES_LATER('the repository policies for file size and path length'),
     noDeletion: RULES_LATER('branch security permissions'),
     noForcePush: RULES_LATER('branch security permissions'),
-    bypass: RULES_LATER('the bypass policies permission'),
+    bypass: { level: 'emulated', note: 'the permission to bypass policies when completing pull requests, which covers every policy', source: `${AZURE_GIT.replace('/git/', '/security/')}permissions/has-permissions?view=azure-devops-rest-7.1` },
     commitVerifications: { level: 'host', note: 'no commit signature verification; each commit reads unverified (unverified)' },
     pullRequestLabelEvents: { level: 'host', note: 'a pull request label keeps no history, as far as the labels API shows (names alone; unverified), so a cap stop is not lifted by its label and a reply resumes no question', source: `${AZURE_GIT}pull-request-labels/list?view=azure-devops-rest-7.1` },
     rateLimits: { level: 'emulated', note: 'from the rate limit headers of earlier answers' },
@@ -219,7 +219,8 @@ type RulePattern = { operator: 'starts_with' | 'ends_with' | 'contains' | 'regex
 export type Etags = Map<string, { etag: string; out: string }>;
 // The rules a branch enforces on the identity that reads them, in provider-neutral form. mergeMethods: null allows every method.
 // pathLimits: the restricted file paths (globs) and extensions, the longest path and largest file in bytes. Every rule counts, as a
-// merge without a bypass meets them all, but for a rule source the identity is exempt from; bypassed names those it may always bypass; other names rule types with no field here, unread what the
+// merge without a bypass meets them all, but for a rule source the identity is exempt from; bypassed names those it may always bypass,
+// bypassable the rules that hold less without them; other names rule types with no field here, unread what the
 // identity may not read (on GitHub, classic branch protection without Administration read), so a gap never reads as no rule.
 // upToDate: a head must hold the branch's tip to merge.
 export type BranchRules = {
@@ -227,7 +228,7 @@ export type BranchRules = {
   requiredChecks: string[]; upToDate: boolean; approvals: number; codeOwners: boolean; lastPushApproval: boolean; resolvedThreads: boolean;
   requiredReviewers: RequiredReviewer[]; commitPattern: RulePattern[]; branchPattern: RulePattern[];
   pathLimits: { paths: string[]; extensions: string[]; maxPathLength: number | null; maxFileSize: number | null }; queue: MergeQueueRule | null;
-  noDeletion: boolean; noForcePush: boolean; bypassed: string[]; other: string[]; unread: string[];
+  noDeletion: boolean; noForcePush: boolean; bypassed: string[]; bypassable: (keyof BranchRules)[]; other: string[]; unread: string[];
   // The required checks that only the app of that id may report, as a check run; a commit status of that name does not count for them (empty where the provider binds no check to an app).
   bound: { check: string; app: number }[];
 };
@@ -242,7 +243,7 @@ export type QueueRemoval = { reason: string | null; at: string; commit: string |
 export const noRules = (): BranchRules => ({
   signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false,
   resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null,
-  noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [],
+  noDeletion: false, noForcePush: false, bypassed: [], bypassable: [], other: [], unread: [], bound: [],
 });
 
 // Whether treeBlobs lists path for name: its last segment is name in any case, or holds a character outside ASCII, which a checkout that

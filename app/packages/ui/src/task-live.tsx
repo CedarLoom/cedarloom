@@ -7,6 +7,7 @@ import { type BoardMatrixData, type MatrixTask, matrixTaskOf } from './board-mat
 import { Tokens } from './board-matrix.tsx';
 import { ageText } from './factory-map.ts';
 import { text } from './message.ts';
+import { RiskMeaning } from './risk-meaning.tsx';
 
 // A task's state on the board: blocked while an open issue blocks it, else its board state.
 const liveState = (task: MatrixTask): string => (task.blockers.length > 0 ? 'blocked' : task.state);
@@ -64,19 +65,22 @@ const tagsOf = (task: MatrixTask): string[] => [
 const States = ({ task }: { task: MatrixTask }): ReactNode => {
   const risk = task.run?.risk ?? task.risk;
   return (
-    <Group gap="xs">
-      <LiveBadge task={task} />
-      {risk !== null && (
-        <StatusBadge kind="risk" status={risk}>
-          {text('ui.choices.risk', { risk })}
-        </StatusBadge>
-      )}
-      {tagsOf(task).map((tag) => (
-        <span key={tag} className="badge" data-tone="neutral">
-          {tag}
-        </span>
-      ))}
-    </Group>
+    <Stack gap={4}>
+      <Group gap="xs">
+        <LiveBadge task={task} />
+        {risk !== null && (
+          <StatusBadge kind="risk" status={risk}>
+            {text('ui.choices.risk', { risk })}
+          </StatusBadge>
+        )}
+        {tagsOf(task).map((tag) => (
+          <span key={tag} className="badge" data-tone="neutral">
+            {tag}
+          </span>
+        ))}
+      </Group>
+      {risk !== null && <RiskMeaning risk={risk} />}
+    </Stack>
   );
 };
 

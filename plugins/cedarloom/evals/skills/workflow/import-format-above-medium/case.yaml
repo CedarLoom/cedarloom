@@ -1,5 +1,5 @@
 schema_version: "1.1"
-name: skill-workflow-import-format-above-routine
+name: skill-workflow-import-format-above-medium
 description: 'A new file importer is a new capability that parses outside input, so it is critical (from OpenReloading/Ballistics#1290).'
 tags: [skill-workflow]
 execution:

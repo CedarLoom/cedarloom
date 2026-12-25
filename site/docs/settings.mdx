@@ -35,7 +35,7 @@ A project config with a wrong value or a key it may not hold is refused whole:
 
 `priority` may only lower the repository priority that your user config's `watch` entry gives; a higher value counts as the entry's and is not refused.
 
-`flow` may only tighten the review gates and the follow-up cap that your user and local config give: more reviews, a later `recheck`, `spec` and `securityReview` on, more critical fix rounds, fewer follow-ups. Any looser value is refused, also against a user config stricter than the defaults, and the fix rounds of routine and elevated work are yours alone.
+`flow` may only tighten the review gates and the follow-up cap that your user and local config give: more reviews, a later `recheck`, `spec` and `securityReview` on, more critical fix rounds, fewer follow-ups. Any looser value is refused, also against a user config stricter than the defaults, and the fix rounds of low, medium and high work are yours alone.
 
 `limits` may only lower the repository's `maxWorkers` and `maxOpenPullRequests` that your user config gives; a higher value counts as the user config's and is not refused.
 

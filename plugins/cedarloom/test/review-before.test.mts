@@ -60,18 +60,18 @@ test("review before: a passing step's text joins the brief, and its output is re
   assert.deepEqual(JSON.parse(readFileSync(join(root, 'state', 'cedarloom', 'watcher', 'runs', 'b', artifacts[0]!.path), 'utf8')), { point: 'review.before', round: 0, step: 'run ctx-step pass (user)', verdict: 'pass', text: 'files README.md at round 0' });
 });
 
-test('review before: a failing step leaves the brief to the reviewers at routine and stops the review at critical', () => {
-  const routine = before([{ run: ['ctx-step', 'fail'] }], 'routine');
-  assert.equal(routine.status, 0, routine.stderr);
+test('review before: a failing step leaves the brief to the reviewers at medium and stops the review at critical', () => {
+  const medium = before([{ run: ['ctx-step', 'fail'] }], 'medium');
+  assert.equal(medium.status, 0, medium.stderr);
   // The step's text prints no line of its own: the brief line is the call's alone.
-  assert.deepEqual(routine.stdout.match(/^brief: .*$/gm), [`brief: ${routine.brief}`]);
+  assert.deepEqual(medium.stdout.match(/^brief: .*$/gm), [`brief: ${medium.brief}`]);
   const critical = before([{ run: ['ctx-step', 'fail'] }, { run: ['ctx-step', 'pass'] }], 'critical');
   assert.equal(critical.status, 2, critical.stdout);
   assert.doesNotMatch(critical.stdout, /^brief:/m);
 });
 
 test('review before: models.review whose every candidate the loader skipped stops the review before it starts', () => {
-  const { status, stdout, stderr } = before([], 'routine', { review: [[{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }]] });
+  const { status, stdout, stderr } = before([], 'medium', { review: [[{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }]] });
   assert.equal(status, 2, stdout);
-  assert.match(stderr, /models\.review names no reviewer of routine work/);
+  assert.match(stderr, /models\.review names no reviewer of medium work/);
 });

@@ -8,6 +8,8 @@ const normalizeStatus = (raw: string | undefined): { state: 'pending' | 'complet
     case 'failure': return { state: 'completed', conclusion: 'FAILURE' };
     case 'error': return { state: 'completed', conclusion: 'ERROR' };
     case 'warning': return { state: 'completed', conclusion: 'NEUTRAL' };
+    // Gitea 1.25 and later and Forgejo, for a job they skipped.
+    case 'skipped': return { state: 'completed', conclusion: 'SKIPPED' };
     default: return { state: 'pending', conclusion: null };
   }
 };

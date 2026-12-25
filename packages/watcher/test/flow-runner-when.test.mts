@@ -27,7 +27,7 @@ test('flow runner when: a step runs only for a ticket with every label it has an
   await advanceFlowRun(lacks);
   assert.deepEqual(firstStep(lacks), ['check', 'skipped', 'ok', 'the ticket lacks the label cl:refine']);
 
-  gh(labels('CL:Refine', 'cl:risk:routine'));
+  gh(labels('CL:Refine', 'cl:risk:medium'));
   const extra = startFlowRun(start('when-labels'));
   await advanceFlowRun(extra);
   assert.deepEqual(firstStep(extra), ['check', 'skipped', 'ok', 'the ticket has the label cl:risk:<class>']);

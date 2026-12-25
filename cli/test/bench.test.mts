@@ -15,16 +15,16 @@ test('bench: its arguments, and the wrong ones refused', async () => {
 
 const BASE = 'a'.repeat(40), MERGE = 'd'.repeat(40);
 const pr = (merged: boolean, baseRefOid = BASE, repo = 'acme/widget') => ({ title: 'feat(cli): widgets list', merged, mergedAt: merged ? '2026-11-02T00:00:00Z' : null, baseRefOid, mergeCommit: merged ? { oid: MERGE } : null, baseRepository: { nameWithOwner: repo }, changedFiles: 2, files: { nodes: [{ path: 'test/list.test.mjs', changeType: 'ADDED' }, { path: 'src/list.mjs', changeType: 'MODIFIED' }] } });
-const done = (items: string[], size = 'M') => `**Goal:** Widgets.\r\n\r\n**Done when:**\r\n${items.map((i: string) => `- ${i}`).join('\r\n')}\r\n\r\n**Size:** ${size}\r\n\r\n**Risk:** routine (local)\r\n`;
+const done = (items: string[], size = 'M') => `**Goal:** Widgets.\r\n\r\n**Done when:**\r\n${items.map((i: string) => `- ${i}`).join('\r\n')}\r\n\r\n**Size:** ${size}\r\n\r\n**Risk:** medium (local)\r\n`;
 // The issues of acme/widget a fake gh's GraphQL call returns: 5 merged with three checks (two in one item, before a further code span)
 // and closed by a later merge in another repository too, 6 merged without one, 7 with checks and no merged
 // pull request, 8 a merged fix of size S. Another issue is one GitHub does not return.
-const ROUTINE = { labels: { nodes: [{ name: 'cl:risk:routine' }] } };
+const MEDIUM = { labels: { nodes: [{ name: 'cl:risk:medium' }] } };
 const ISSUES = {
-  5: { ...ROUTINE, title: 'feat(cli): widgets list', body: done(['It lists. Check: `node --test test/list.test.mjs`', 'A note.', 'It writes. Check: `test -f widgets.json` and Check: `grep -q w widgets.json` in `src/`']), closedByPullRequestsReferences: { nodes: [pr(false, 'b'.repeat(40)), pr(true), { ...pr(true, 'c'.repeat(40), 'other/fork'), mergedAt: '2026-11-03T00:00:00Z' }] } },
-  6: { ...ROUTINE, title: 'feat: widgets', body: done(['It lists.']), closedByPullRequestsReferences: { nodes: [pr(true)] } },
-  7: { ...ROUTINE, title: 'feat: widgets', body: done(['It lists. Check: `true`']), closedByPullRequestsReferences: { nodes: [pr(false)] } },
-  8: { ...ROUTINE, title: 'Widget count', body: done(['It counts. Check: `true`'], 'S'), closedByPullRequestsReferences: { nodes: [{ ...pr(true), title: 'fix: widget count' }] } },
+  5: { ...MEDIUM, title: 'feat(cli): widgets list', body: done(['It lists. Check: `node --test test/list.test.mjs`', 'A note.', 'It writes. Check: `test -f widgets.json` and Check: `grep -q w widgets.json` in `src/`']), closedByPullRequestsReferences: { nodes: [pr(false, 'b'.repeat(40)), pr(true), { ...pr(true, 'c'.repeat(40), 'other/fork'), mergedAt: '2026-11-03T00:00:00Z' }] } },
+  6: { ...MEDIUM, title: 'feat: widgets', body: done(['It lists.']), closedByPullRequestsReferences: { nodes: [pr(true)] } },
+  7: { ...MEDIUM, title: 'feat: widgets', body: done(['It lists. Check: `true`']), closedByPullRequestsReferences: { nodes: [pr(false)] } },
+  8: { ...MEDIUM, title: 'Widget count', body: done(['It counts. Check: `true`'], 'S'), closedByPullRequestsReferences: { nodes: [{ ...pr(true), title: 'fix: widget count' }] } },
 };
 
 // A user config whose build role is Claude sonnet at medium effort, a git repository and a fake gh answering ISSUES; returns a run of the
@@ -65,13 +65,13 @@ if (!repository || numbers.some((n) => !issues[n])) { console.error('GraphQL: Co
 const TASK5 = {
   title: 'acme/widget#5',
   repo: 'acme/widget',
-  prompt: '**Goal:** Widgets.\n\n**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n- A note.\n- It writes. Check: `test -f widgets.json` and Check: `grep -q w widgets.json` in `src/`\n\n**Size:** M\n\n**Risk:** routine (local)',
+  prompt: '**Goal:** Widgets.\n\n**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n- A note.\n- It writes. Check: `test -f widgets.json` and Check: `grep -q w widgets.json` in `src/`\n\n**Size:** M\n\n**Risk:** medium (local)',
   successCriteria: ['node --test test/list.test.mjs', 'test -f widgets.json', 'grep -q w widgets.json'],
   startingRepoRefs: [BASE],
   mergeRef: MERGE,
   referencePaths: ['test/list.test.mjs'],
   heading: 'feat(cli): widgets list',
-  tags: ['kind:feat', 'size:M', 'language:javascript', 'risk:routine', 'split:dev'],
+  tags: ['kind:feat', 'size:M', 'language:javascript', 'risk:medium', 'split:dev'],
 };
 
 test('cli: bench add writes a merged issue\'s task to the user suite folder, or with --scope project to .cedarloom/bench', () => {
@@ -104,7 +104,7 @@ test('cli: bench list prints each suite with its tasks, and remove takes a task 
   const file = join(home, 'config', 'cedarloom', 'bench', 'default.json');
   const listed = cli('bench', 'list');
   assert.equal(listed.status, 0, listed.stderr);
-  assert.equal(listed.stdout, `user default (${file}): 2 tasks\n  acme/widget#5  acme/widget  kind:feat size:M language:javascript risk:routine split:dev\n  acme/widget#8  acme/widget  kind:fix size:S language:javascript risk:routine split:dev\n`);
+  assert.equal(listed.stdout, `user default (${file}): 2 tasks\n  acme/widget#5  acme/widget  kind:feat size:M language:javascript risk:medium split:dev\n  acme/widget#8  acme/widget  kind:fix size:S language:javascript risk:medium split:dev\n`);
   assert.equal(cli('bench', 'remove', 'Acme/Widget#8').status, 0);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).tasks, [task5]);
   const last = cli('bench', 'remove', 'acme/widget#5');

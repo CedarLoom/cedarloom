@@ -73,10 +73,10 @@ import {
 const benchRun = '20261209070000000';
 // The tasks of its suite.
 const benchTasks: BenchSuites['suites'][number]['tasks'] = [
-  { title: `${TIDE}#61`, heading: 'Export a survey as CSV', risk: 'routine', size: 'S' },
-  { title: `${TIDE}#64`, heading: 'Correct the year in the footer', risk: 'routine', size: 'XS' },
-  { title: `${TIDE}#70`, heading: 'Retry a failed upload twice', risk: 'elevated', size: 'M' },
-  { title: `${TIDE}#73`, heading: 'Keep a draft while offline', risk: 'elevated', size: 'L' },
+  { title: `${TIDE}#61`, heading: 'Export a survey as CSV', risk: 'medium', size: 'S' },
+  { title: `${TIDE}#64`, heading: 'Correct the year in the footer', risk: 'medium', size: 'XS' },
+  { title: `${TIDE}#70`, heading: 'Retry a failed upload twice', risk: 'high', size: 'M' },
+  { title: `${TIDE}#73`, heading: 'Keep a draft while offline', risk: 'high', size: 'L' },
   { title: `${TIDE}#75`, heading: 'Sign in with a passkey', risk: 'critical', size: 'M' },
 ];
 const mergeCosts: object = JSON.parse(
@@ -129,14 +129,14 @@ export const ANSWERS: Record<string, unknown> = {
   // The runs of the overview's two running jobs, each at its job's step, and the owner gate of the green pull request 89.
   'GET /api/journal': RunListResult.parse({
     runs: [
-      { runId: 'run-52', repo: FIELD, tracker: null, issue: 52, pr: null, risk: 'elevated', step: 'build', gates: {} },
+      { runId: 'run-52', repo: FIELD, tracker: null, issue: 52, pr: null, risk: 'high', step: 'build', gates: {} },
       {
         runId: 'run-106',
         repo: TIDE,
         tracker: null,
         issue: null,
         pr: 106,
-        risk: 'routine',
+        risk: 'medium',
         step: 'follow-up',
         gates: {},
       },
@@ -196,7 +196,7 @@ export const ANSWERS: Record<string, unknown> = {
       title: 'feat(map): Show the tide at a tapped spot',
       kind: 'feat',
       size: 'M',
-      risk: 'elevated',
+      risk: 'high',
       reason: 'several tries, score 62, merged 2026-12-04',
     },
     {
@@ -204,7 +204,7 @@ export const ANSWERS: Record<string, unknown> = {
       title: 'fix(table): Keep the header while the list scrolls',
       kind: 'fix',
       size: 'S',
-      risk: 'routine',
+      risk: 'medium',
       reason: 'first try, score 96, merged 2026-12-02',
     },
   ]),
@@ -212,7 +212,7 @@ export const ANSWERS: Record<string, unknown> = {
     run: benchRun,
     classes: [
       {
-        risk: 'routine',
+        risk: 'medium',
         tasks: 8,
         pick: 'claude/sonnet/medium/full',
         configuration: { agent: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' },
@@ -232,7 +232,7 @@ export const ANSWERS: Record<string, unknown> = {
         held: [],
       },
       {
-        risk: 'elevated',
+        risk: 'high',
         tasks: 2,
         pick: 'claude/opus/high/full',
         configuration: { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' },
@@ -244,13 +244,13 @@ export const ANSWERS: Record<string, unknown> = {
     ],
     set: [
       {
-        key: 'models.build.routine',
+        key: 'models.build.medium',
         value: [
           { agent: 'claude', model: 'sonnet', effort: 'medium' },
           { agent: 'codex', model: 'gpt-6', effort: 'high', size: 'XS' },
         ],
       },
-      { key: 'flow.select', value: [{ when: { risk: ['routine'] }, template: 'builtin/implement-review' }] },
+      { key: 'flow.select', value: [{ when: { risk: ['medium'] }, template: 'builtin/implement-review' }] },
     ],
   }),
   'GET /api/bench/suites': BenchSuites.parse({
@@ -513,7 +513,7 @@ export const ANSWERS: Record<string, unknown> = {
       workerPermissionMode: 'user',
       levels: 'default',
     },
-    resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
+    resolved: { actions: { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
     inEffect: { merge: true, mode: 'away' },
     repo: APP,
   }),
