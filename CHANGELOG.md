@@ -1,5 +1,117 @@
 # Changelog
 
+## [0.66.0](https://github.com/CedarLoom/cedarloom/compare/v0.65.0...v0.66.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* Kaizen works by itself only when switched on, within a weekly token limit ([#3075](https://github.com/CedarLoom/cedarloom/issues/3075))
+* **config:** autonomy takes the place of needsHuman, levels and actions ([#3162](https://github.com/CedarLoom/cedarloom/issues/3162))
+* **triggers:** the trigger analyze runs the weekly analysis, in place of monitor.analyze and scheduleHours ([#3069](https://github.com/CedarLoom/cedarloom/issues/3069))
+* **watcher:** a merge follows the merge row at the task's risk ([#3137](https://github.com/CedarLoom/cedarloom/issues/3137))
+* **skills:** one release and one marketplace for CedarLoom and its skills ([#3101](https://github.com/CedarLoom/cedarloom/issues/3101))
+* **config:** four risk levels, low, medium, high and critical ([#3087](https://github.com/CedarLoom/cedarloom/issues/3087))
+* **guard:** the owner alone changes the rule texts, and a rules file lies in the rules folder of the config folder ([#3112](https://github.com/CedarLoom/cedarloom/issues/3112))
+
+### Features
+
+* **app:** a guard rule can be switched off, on and reset ([#3164](https://github.com/CedarLoom/cedarloom/issues/3164)) ([0c2981b](https://github.com/CedarLoom/cedarloom/commit/0c2981b5c77cc3fdd0834f748df1490585b4c9ba))
+* **app:** a Guards tab lists the rules and tests a command or a path ([#3134](https://github.com/CedarLoom/cedarloom/issues/3134)) ([76c2548](https://github.com/CedarLoom/cedarloom/commit/76c25481d83ae5b005c4a4ef2407f6997dc866d5))
+* **app:** a sidebar of 12 pages in four groups, their views as tabs ([#3044](https://github.com/CedarLoom/cedarloom/issues/3044)) ([02a4485](https://github.com/CedarLoom/cedarloom/commit/02a44854b7fa040375529c6e764cd92ebf72db33))
+* **app:** an open Settings page notices a change made elsewhere ([#3166](https://github.com/CedarLoom/cedarloom/issues/3166)) ([ea9b099](https://github.com/CedarLoom/cedarloom/commit/ea9b099c187e6e8db09b01a58f5afe06cee3706a))
+* **app:** Bench lists its runs, with a page per run and per try ([#3058](https://github.com/CedarLoom/cedarloom/issues/3058)) ([0f76c23](https://github.com/CedarLoom/cedarloom/commit/0f76c23d68fc4d1d30a93a732a38764477153287))
+* **app:** each setting shows its title, with its key as a label that copies ([#3141](https://github.com/CedarLoom/cedarloom/issues/3141)) ([4d321db](https://github.com/CedarLoom/cedarloom/commit/4d321db5d162da297968d68b3e9333a9d40f3ea7))
+* **app:** Home shows the overview only, and the bell opens the Inbox page ([#3086](https://github.com/CedarLoom/cedarloom/issues/3086)) ([27e731f](https://github.com/CedarLoom/cedarloom/commit/27e731f5be128cdd4ffb7b171ebfb3f7fb1a0adb))
+* **app:** maps are rows with Add, lists are tables, flows per risk are pickers ([#3132](https://github.com/CedarLoom/cedarloom/issues/3132)) ([e8effb1](https://github.com/CedarLoom/cedarloom/commit/e8effb1a12e052ddcc59aa2a63ff5a8b88e3b79c))
+* **app:** off or a value, and tokens, are controls ([#3130](https://github.com/CedarLoom/cedarloom/issues/3130)) ([8e6ed5c](https://github.com/CedarLoom/cedarloom/commit/8e6ed5caec7d3b239427ac2e95db050224826a8e))
+* **app:** rules move by keyboard, areas are rows and a new repository asks for its path ([#3140](https://github.com/CedarLoom/cedarloom/issues/3140)) ([72f741d](https://github.com/CedarLoom/cedarloom/commit/72f741d8bdd63c95b077ff281460d93222868b86))
+* **app:** save a bench run as a file and compare files on the Bench page ([#3066](https://github.com/CedarLoom/cedarloom/issues/3066)) ([1d582a2](https://github.com/CedarLoom/cedarloom/commit/1d582a29728ad8d6bb38e0486f07f0b836a3a8ef))
+* **app:** start a bench run, fill a bench and use its result in a few clicks ([#3119](https://github.com/CedarLoom/cedarloom/issues/3119)) ([8bed600](https://github.com/CedarLoom/cedarloom/commit/8bed600d29b290ccec099cd0134e525314caebd0))
+* **app:** switches and choices save at once with Undo and show the value that applies ([#3118](https://github.com/CedarLoom/cedarloom/issues/3118)) ([1f208b5](https://github.com/CedarLoom/cedarloom/commit/1f208b5498e61f98ddc40ec0fd33909ebc02043b))
+* **app:** the autonomy level shows what it decides, and the actions are one table ([#3175](https://github.com/CedarLoom/cedarloom/issues/3175)) ([e1899a5](https://github.com/CedarLoom/cedarloom/commit/e1899a567fb41e92904bdec7c21931dd8f076e4d))
+* **app:** the Guards tab shows how often each rule refused something ([#3178](https://github.com/CedarLoom/cedarloom/issues/3178)) ([f5d17f5](https://github.com/CedarLoom/cedarloom/commit/f5d17f5322174a856df4e11f9395bacc04fccd12))
+* **app:** the limits of this computer are a section of Settings ([#3176](https://github.com/CedarLoom/cedarloom/issues/3176)) ([bd58e76](https://github.com/CedarLoom/cedarloom/commit/bd58e7623f9336bb5c8a3627b003ba79fc2a4043))
+* **app:** the top bar says in plain words how CedarLoom and this computer are doing ([#3043](https://github.com/CedarLoom/cedarloom/issues/3043)) ([6c755e2](https://github.com/CedarLoom/cedarloom/commit/6c755e294263cb7904c54567a6a07630d3cf7593))
+* **cli:** choices --as shows what another level would have done ([#3174](https://github.com/CedarLoom/cedarloom/issues/3174)) ([6ad0818](https://github.com/CedarLoom/cedarloom/commit/6ad0818331f8c71a26e157ca65557f57f16dd7e8))
+* **cli:** config show says how large each rule text is and how much room is left ([#3110](https://github.com/CedarLoom/cedarloom/issues/3110)) ([ff37875](https://github.com/CedarLoom/cedarloom/commit/ff37875ab7f3ea2ff8ce4f0de62c51cde272ebd3))
+* **cli:** guard list counts the refusals of the last seven days ([#3165](https://github.com/CedarLoom/cedarloom/issues/3165)) ([996e3aa](https://github.com/CedarLoom/cedarloom/commit/996e3aac91d4c7b3473cf532ac9060c8e94858e2))
+* **cli:** project --branch-rules prints the host's rules beside CedarLoom's own ([#3114](https://github.com/CedarLoom/cedarloom/issues/3114)) ([fc5cf33](https://github.com/CedarLoom/cedarloom/commit/fc5cf334b0c0d9d4c818231530b802123cc2e6ce))
+* **cli:** the limits of this computer are settings ([#3131](https://github.com/CedarLoom/cedarloom/issues/3131)) ([a4abd58](https://github.com/CedarLoom/cedarloom/commit/a4abd5813765d512461e32fba414a0f1b8b97480))
+* **config:** autonomy takes the place of needsHuman, levels and actions ([#3162](https://github.com/CedarLoom/cedarloom/issues/3162)) ([256d66a](https://github.com/CedarLoom/cedarloom/commit/256d66a8bf398e0f6a5d6c9c4bb28b928e841ca6))
+* **config:** every setting has a plain name ([#3128](https://github.com/CedarLoom/cedarloom/issues/3128)) ([b286f96](https://github.com/CedarLoom/cedarloom/commit/b286f9648d9a84370bccca3ae3265edb3402202a))
+* **config:** four risk levels, low, medium, high and critical ([#3087](https://github.com/CedarLoom/cedarloom/issues/3087)) ([9e97cd2](https://github.com/CedarLoom/cedarloom/commit/9e97cd22e7ecfd2838c782b14e97251e97216c87))
+* **guard:** a built-in rule can be switched off in the config ([#3151](https://github.com/CedarLoom/cedarloom/issues/3151)) ([22c815b](https://github.com/CedarLoom/cedarloom/commit/22c815b94c95520dda4a4c290016d8765f0ce150))
+* **guard:** a rule can ask or allow, and its reason can be changed ([#3172](https://github.com/CedarLoom/cedarloom/issues/3172)) ([215ddc6](https://github.com/CedarLoom/cedarloom/commit/215ddc629a36b20d55fea6419b7b0d0bf33b1e0b))
+* **guard:** every rule carries examples, and guard list shows them ([#3124](https://github.com/CedarLoom/cedarloom/issues/3124)) ([18511e7](https://github.com/CedarLoom/cedarloom/commit/18511e776ca1f9769eb15280e8a29325cc589b3b))
+* **guard:** guard list names the layer behind an action and each refused config file ([#3139](https://github.com/CedarLoom/cedarloom/issues/3139)) ([6b952bd](https://github.com/CedarLoom/cedarloom/commit/6b952bd0859f3820fd3689968a8985c5012f5a1e))
+* **guard:** the locked file can hold rules ([#3167](https://github.com/CedarLoom/cedarloom/issues/3167)) ([8dc3ba2](https://github.com/CedarLoom/cedarloom/commit/8dc3ba204a725d11db5f16f83a4ecd1729aecb7b))
+* Kaizen works by itself only when switched on, within a weekly token limit ([#3075](https://github.com/CedarLoom/cedarloom/issues/3075)) ([11c054b](https://github.com/CedarLoom/cedarloom/commit/11c054b4b2c6136f09810f932057f0ef9d8d28f2))
+* **ponytail:** the flows Ponytail review and Ponytail audit, and debt cards that say what git could not read ([#3098](https://github.com/CedarLoom/cedarloom/issues/3098)) ([a548c6c](https://github.com/CedarLoom/cedarloom/commit/a548c6cdb378db939f493b17692e5781a380c7b5))
+* **skills:** one release and one marketplace for CedarLoom and its skills ([#3101](https://github.com/CedarLoom/cedarloom/issues/3101)) ([b82e69c](https://github.com/CedarLoom/cedarloom/commit/b82e69c53d608193901639f913715773c951292d))
+* **triggers:** the trigger analyze runs the weekly analysis, in place of monitor.analyze and scheduleHours ([#3069](https://github.com/CedarLoom/cedarloom/issues/3069)) ([471a76a](https://github.com/CedarLoom/cedarloom/commit/471a76aa03146e994ed54de9f164d84b18851f92))
+* **watcher:** a merge follows the merge row at the task's risk ([#3137](https://github.com/CedarLoom/cedarloom/issues/3137)) ([b7de7f2](https://github.com/CedarLoom/cedarloom/commit/b7de7f2830d63d8b0c4ab382b03c8476569478c3))
+* **watcher:** an objection makes a pull request a draft until its fix is pushed ([#3183](https://github.com/CedarLoom/cedarloom/issues/3183)) ([9b6088e](https://github.com/CedarLoom/cedarloom/commit/9b6088ede04eef5865060063f857638557c31ad4))
+* **watcher:** each decision that depends on the level is recorded with its action, risk and answer ([#3143](https://github.com/CedarLoom/cedarloom/issues/3143)) ([8b0bc67](https://github.com/CedarLoom/cedarloom/commit/8b0bc678fce17ec4f6514d977800afd07ba24dbe))
+* **watcher:** one owner issue per package with security alerts ([#3144](https://github.com/CedarLoom/cedarloom/issues/3144)) ([f7c7ee6](https://github.com/CedarLoom/cedarloom/commit/f7c7ee69cc08d49e64b1b8671ed97c0effb60e88))
+* **watcher:** the limits of an owner and a repository follow the machine by default ([#3085](https://github.com/CedarLoom/cedarloom/issues/3085)) ([03dec12](https://github.com/CedarLoom/cedarloom/commit/03dec129c7cd4be673072411506639b65276c14d))
+* **watcher:** the watcher's comments name no level ([#3126](https://github.com/CedarLoom/cedarloom/issues/3126)) ([bd671ff](https://github.com/CedarLoom/cedarloom/commit/bd671ffdafabda618a4da4498d8941a3ea7c9f9b))
+* **workflow:** a fix round that grows a change past two limits asks before it goes on ([#3184](https://github.com/CedarLoom/cedarloom/issues/3184)) ([66202dc](https://github.com/CedarLoom/cedarloom/commit/66202dcc0e80563588b6c2c74e16f66beaa3950a))
+
+
+### Bug fixes
+
+* **antigravity:** the plugin's agents name a model tier Antigravity loads ([#3138](https://github.com/CedarLoom/cedarloom/issues/3138)) ([af8f6f7](https://github.com/CedarLoom/cedarloom/commit/af8f6f78196a0adf132dce04eb4d5783347c55c2))
+* **app:** a global Git filter no longer hides a clone's state, and project reads are shared ([#3145](https://github.com/CedarLoom/cedarloom/issues/3145)) ([a8868d4](https://github.com/CedarLoom/cedarloom/commit/a8868d49ac4b5b31522c34b2e85fe0598e2e1814))
+* **app:** a session cannot change the owner's settings through the app ([#3179](https://github.com/CedarLoom/cedarloom/issues/3179)) ([8dcd8f6](https://github.com/CedarLoom/cedarloom/commit/8dcd8f609a2403662cf909f29ac5bb8d23c3d671))
+* **app:** short lists, the trigger form's models, and settings that say what applies ([#3077](https://github.com/CedarLoom/cedarloom/issues/3077)) ([e9af2e9](https://github.com/CedarLoom/cedarloom/commit/e9af2e9857e75d495e2e29d145700fc998ff07c5))
+* **app:** the API description says what the event streams send ([#3196](https://github.com/CedarLoom/cedarloom/issues/3196)) ([552ea79](https://github.com/CedarLoom/cedarloom/commit/552ea793cc895ba8efab918858a803421cbeed35))
+* **app:** the API document names what a bench comparison refuses, and the keyboard save test waits for its button ([#3133](https://github.com/CedarLoom/cedarloom/issues/3133)) ([e71c6db](https://github.com/CedarLoom/cedarloom/commit/e71c6dbc999774ca780aa40015a208cd32182621))
+* **app:** the Inbox counts a waiting pull request once, and the Board shows one that waits for CI in review ([#3108](https://github.com/CedarLoom/cedarloom/issues/3108)) ([46fde12](https://github.com/CedarLoom/cedarloom/commit/46fde127ea0e71101b732ecaa135b39d9e903864))
+* **bench:** a file exported by CedarLoom 0.64 or 0.65 opens ([#3129](https://github.com/CedarLoom/cedarloom/issues/3129)) ([87e36ac](https://github.com/CedarLoom/cedarloom/commit/87e36acec8f661df1edab7626a1403abffa8a767))
+* **bench:** a flow run that ends escalated says so, and its end stays in the run's own state ([#3197](https://github.com/CedarLoom/cedarloom/issues/3197)) ([02bdd70](https://github.com/CedarLoom/cedarloom/commit/02bdd704763b5c05daf3579c0097fcdd0785601c))
+* **cli:** answer posts nothing in a worker, and doctor names a required check bound to no app ([#3103](https://github.com/CedarLoom/cedarloom/issues/3103)) ([60331f3](https://github.com/CedarLoom/cedarloom/commit/60331f311b7c332343ddc0126e0672dd87075c9a))
+* **extensions:** the unchanged check of an approved extension compares all of a file's stat data, whatever the folder's git config ([#3104](https://github.com/CedarLoom/cedarloom/issues/3104)) ([23eadea](https://github.com/CedarLoom/cedarloom/commit/23eadeacc2bd43636dc8b3eed9c4c61068ae5a59))
+* **flow:** a run counts by its start, the host and the watcher's own record ([#3074](https://github.com/CedarLoom/cedarloom/issues/3074)) ([0ad739a](https://github.com/CedarLoom/cedarloom/commit/0ad739a943cbae29f37415edea0bc63e0cf5e6d7))
+* **guard:** a call that names no command and no file is refused, noglob and the GNU wrapper names are read, and the watcher's caps are an owner file ([#3100](https://github.com/CedarLoom/cedarloom/issues/3100)) ([8525a92](https://github.com/CedarLoom/cedarloom/commit/8525a925e81d568f386c39f55979ce9bd7616700))
+* **guard:** a config key, scope or command that xargs, find -exec or parallel fills in counts as a guard setting ([#3160](https://github.com/CedarLoom/cedarloom/issues/3160)) ([d2590cf](https://github.com/CedarLoom/cedarloom/commit/d2590cfd31dc94ee970c547a125728eb98a9a863))
+* **guard:** a removal that names the config folder is refused, and queueing an issue follows actions.ready ([#3125](https://github.com/CedarLoom/cedarloom/issues/3125)) ([b437a03](https://github.com/CedarLoom/cedarloom/commit/b437a038ffdf13feaf82ee8346e8e6137ed25354))
+* **guard:** a session cannot remove a watch entry, which may hold what asks the owner ([#3155](https://github.com/CedarLoom/cedarloom/issues/3155)) ([09bb9c7](https://github.com/CedarLoom/cedarloom/commit/09bb9c73da397e0eed110067daa838757cb3fe56))
+* **guard:** a session plans a setup and cannot apply it; the project scope never writes the user config ([#3171](https://github.com/CedarLoom/cedarloom/issues/3171)) ([1b0631b](https://github.com/CedarLoom/cedarloom/commit/1b0631bb2fc49f4c8df011d1e968ea611628abed))
+* **guard:** only the locked settings loosen a guard with a lock ([#3173](https://github.com/CedarLoom/cedarloom/issues/3173)) ([decf0bd](https://github.com/CedarLoom/cedarloom/commit/decf0bd8c7ba210ec8d251fcc5add08ef4d6385f))
+* **guard:** reads in a watcher worktree pass beside the word extensions ([#3153](https://github.com/CedarLoom/cedarloom/issues/3153)) ([463b748](https://github.com/CedarLoom/cedarloom/commit/463b748a0a1fedfc244fccbf142352fa13e6499b))
+* **guard:** the owner alone changes the rule texts, and a rules file lies in the rules folder of the config folder ([#3112](https://github.com/CedarLoom/cedarloom/issues/3112)) ([ae732be](https://github.com/CedarLoom/cedarloom/commit/ae732be567126a8cd168e26233735fbe8d9f0750))
+* **guard:** the stored text of a proposal is checked as that of a new issue ([#3190](https://github.com/CedarLoom/cedarloom/issues/3190)) ([f651416](https://github.com/CedarLoom/cedarloom/commit/f651416f4d136cf197042f9d0a19beabaec9c1fc))
+* **guard:** the text of a new issue is checked as that of an edited one ([#3188](https://github.com/CedarLoom/cedarloom/issues/3188)) ([a70bed7](https://github.com/CedarLoom/cedarloom/commit/a70bed725066dcc61a867b2ebd9cc60f5bde2fb4))
+* improve read, GitHub branch names and held accounts each meet a case they missed ([#3148](https://github.com/CedarLoom/cedarloom/issues/3148)) ([404ac51](https://github.com/CedarLoom/cedarloom/commit/404ac513b8ced92b8f29e5b606e3a253e22ccd5c))
+* **providers:** a GitLab tier without approval rules leaves none unread ([#3123](https://github.com/CedarLoom/cedarloom/issues/3123)) ([a970eb7](https://github.com/CedarLoom/cedarloom/commit/a970eb700d6e5b7cba21a9fa8fb9ebde010b3bef))
+* **providers:** name an unread GitLab approval read, pass a skipped Gitea status, mark bypassable rules ([#3121](https://github.com/CedarLoom/cedarloom/issues/3121)) ([7d4b4be](https://github.com/CedarLoom/cedarloom/commit/7d4b4be14274798e6c491a5c9d5493e4ec13d4e1))
+* **session:** a Claude Code worker keeps the dependencies of the installed CedarLoom on ([#3149](https://github.com/CedarLoom/cedarloom/issues/3149)) ([5fc3765](https://github.com/CedarLoom/cedarloom/commit/5fc37657cb5b89d42244546faa9dc7bf5759154e))
+* **shared:** redaction keeps words and paths after token, basic and bearer ([#3146](https://github.com/CedarLoom/cedarloom/issues/3146)) ([0440252](https://github.com/CedarLoom/cedarloom/commit/0440252078d6365d7ada1091538bc022ad5516e4))
+* **watcher:** a change request is answered only by a worker that got its text ([#3105](https://github.com/CedarLoom/cedarloom/issues/3105)) ([701afde](https://github.com/CedarLoom/cedarloom/commit/701afdee6fb957979aa9b0a22b10bed8a1c0b17d))
+* **watcher:** a reply's hold goes only once its worker has started ([#3194](https://github.com/CedarLoom/cedarloom/issues/3194)) ([935e328](https://github.com/CedarLoom/cedarloom/commit/935e3284b67cca9cd3e59e6ccd973bba46c7bb22))
+* **watcher:** a run that cannot go on, or was cut off or cancelled, reaches its owner ([#3116](https://github.com/CedarLoom/cedarloom/issues/3116)) ([7cc016a](https://github.com/CedarLoom/cedarloom/commit/7cc016aa2614ba05acac40855175fea446e74e48))
+* **watcher:** a run that ends keeps its workers' last commits before its worktree goes ([#3154](https://github.com/CedarLoom/cedarloom/issues/3154)) ([cc35102](https://github.com/CedarLoom/cedarloom/commit/cc351022c3d1c9febf4574cede99596d9f0d557b))
+* **watcher:** a sleeping Mac stops no worker, and the cleanup forgets only its own worktrees ([#3106](https://github.com/CedarLoom/cedarloom/issues/3106)) ([bf44326](https://github.com/CedarLoom/cedarloom/commit/bf443268e78e6e492968768ddbfb97722afa5d2c))
+* **watcher:** an agent's post and the title of its pull request show a secret of a recognizable shape as [redacted] ([#3102](https://github.com/CedarLoom/cedarloom/issues/3102)) ([0fb4558](https://github.com/CedarLoom/cedarloom/commit/0fb4558a5dd08cab803b9f10bf51c0d7c718bc6a))
+* **watcher:** an ended run keeps unlanded hand-off commits and the tip of a rebase under way ([#3161](https://github.com/CedarLoom/cedarloom/issues/3161)) ([4278c3a](https://github.com/CedarLoom/cedarloom/commit/4278c3afff1842b1c3156e5fd4c0c9205cb9a7e0))
+* **watcher:** flow steps and chains that cannot go on end or go to you ([#3107](https://github.com/CedarLoom/cedarloom/issues/3107)) ([f000f7e](https://github.com/CedarLoom/cedarloom/commit/f000f7e534d3950a5b68cbc4f2bcb7dccf6c931b))
+* **watcher:** issue texts on GitLab are escaped as merge request texts are ([#3193](https://github.com/CedarLoom/cedarloom/issues/3193)) ([7cf5ebf](https://github.com/CedarLoom/cedarloom/commit/7cf5ebf474a069edcd9044357eb24a0bb6dfa721))
+* **watcher:** the cleanup skips a file that goes while it measures a folder ([#3189](https://github.com/CedarLoom/cedarloom/issues/3189)) ([7885f60](https://github.com/CedarLoom/cedarloom/commit/7885f6007cffb53b1ec172660695a6c3d340cfa5))
+* **watcher:** the retry of a failed run goes on from what the run committed ([#3113](https://github.com/CedarLoom/cedarloom/issues/3113)) ([9e21bb5](https://github.com/CedarLoom/cedarloom/commit/9e21bb5d1b58b407875f82f8eb8dfa5d87b6250a))
+* **workflow:** the local check runs no whole suites, and one that fails for no fault of the change loses no build ([#3109](https://github.com/CedarLoom/cedarloom/issues/3109)) ([991ef1c](https://github.com/CedarLoom/cedarloom/commit/991ef1c1b77b95cdaf8cd444f88a1e35ab43a143))
+
+
+### Performance
+
+* **app:** its slow requests leave out what their page does not show ([#3169](https://github.com/CedarLoom/cedarloom/issues/3169)) ([a874ffe](https://github.com/CedarLoom/cedarloom/commit/a874ffeacd1a640cfe2259a195d9158f1b7b3cea))
+
+
+### Documentation
+
+* refusals, hints and most pages name autonomy and its rows by their new keys ([#3177](https://github.com/CedarLoom/cedarloom/issues/3177)) ([9cff16c](https://github.com/CedarLoom/cedarloom/commit/9cff16ce32b023ea9479bfb14806c2f1e5c8dbf3))
+* the workflow, linter and disk floor texts say what holds ([#3147](https://github.com/CedarLoom/cedarloom/issues/3147)) ([2ba7dbd](https://github.com/CedarLoom/cedarloom/commit/2ba7dbd37a69aade716e8475122ef11c6c6b442e))
+* three refusals and the monitor pages name autonomy and its rows by their new keys ([#3186](https://github.com/CedarLoom/cedarloom/issues/3186)) ([bf21d9d](https://github.com/CedarLoom/cedarloom/commit/bf21d9db0d1e70615d938943d36c87295dff4aec))
+
 ## [0.65.0](https://github.com/CedarLoom/cedarloom/compare/v0.64.0...v0.65.0) (2026-12-24)
 
 
