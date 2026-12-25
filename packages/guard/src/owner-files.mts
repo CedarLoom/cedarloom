@@ -207,7 +207,7 @@ function standing(text: string, { calls, folders, starts }: Reading, env: NodeJS
   const rest = text.replace(/\\.|'[^']*'|"[^"$`]*"|\{\}|\|\|\s*(?:exit|return)\b/gs, ' ');
   const moves = calls.filter((call) => cdTarget(call, env) !== null).length, seen = rest.match(/(?:^|[;\n]|&&)\s*cd(?=\s)/g)?.length ?? 0;
   const size = calls.length * seen / moves;
-  if (!size || !Number.isInteger(size) || BACK.test(rest) || /[()`{}]|<<|(?<![&>])&(?![&>])|\b(?:then|else|do|case)\b|\bcd\b[^;\n&]*\||&&\s*cd\b[^;\n]*[;\n]/.test(rest)
+  if (!size || !Number.isInteger(size) || BACK.test(rest) || /[()`{}]|<<|(?<![&>])&(?![&>])|\b(?:then|else|do|case)\b|\bcd\b[^;\n&]*\||\|\s*\n\s*cd\b|&&\s*cd\b[^;\n]*[;\n]/.test(rest)
     || calls.some((call, i) => call.join('\n') !== calls[i % size]!.join('\n'))) return calls.map(() => folders);
   let at = starts;
   const stands = calls.slice(0, size).map((call) => {
@@ -234,7 +234,8 @@ function swept(text: string, reading: Reading, env: NodeJS.ProcessEnv, owned: st
     // With -L, -type l finds only links that lead nowhere.
     if ((words.includes('-follow') || before.some((w) => /^-[EHPXdsx]*L/.test(w))) && (joined || words.some((w) => not(w)) || !words.some((w, i) => w === '-type' && words[i + 1] === 'l'))) throw new Error('its find follows links to the files it removes');
     const starts = before.flatMap((w) => (w.startsWith('-') ? /^-[EHLPXdsx]*f([./].*)$/.exec(w)?.[1] ?? [] : w));
-    const left = runs || joined ? [] : words.slice(0, acts).flatMap((w, i) => (w === '-path' && not(words[i - 1]) && !not(words[i - 2]) && /^[^[\\?$`]*\*$/.test(words[i + 1] ?? '') ? [words[i + 1]!.split(/\*+/)] : []));
+    // The pattern as written: a ~ or $NAME still in it was quoted, and find reads it as those characters.
+    const left = runs || joined ? [] : words.slice(0, acts).flatMap((w, i) => (w === '-path' && not(words[i - 1]) && !not(words[i - 2]) && /^[^[\\?$`~]*\*$/.test(shown(args[i + 1] ?? '')) ? [shown(args[i + 1]!).split(/\*+/)] : []));
     return (starts.length ? starts : ['.']).map((start) => ({ call, start, left }));
   });
   if (!finds.length) return [];
