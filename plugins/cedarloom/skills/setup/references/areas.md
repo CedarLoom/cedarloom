@@ -40,7 +40,7 @@ Read only also runs `node <skill folder>/scripts/advice.mts` in the repository r
 
 - `user`: nothing; the CedarLoom and organization rules apply.
 - `project`: the `## Repo rules` section of `AGENTS.md` by `agents-md.md`, item 3, also without the `agents-md` area.
-- `local`: the file `rules.file` names, created with a `# Local rules of <owner/repo>` line where missing, then `rules.extra` set to its path in the local scope. The path must be absolute and in the CedarLoom config folder, where a sandboxed worker reads it too; otherwise ask again.
+- `local`: the user's step. Show the path `rules.file` names, in the folder `rules` of the CedarLoom config folder (else ask again), a new file's first line `# Local rules of <owner/repo>` and `cedarloom config set --scope local rules.extra <path>`; write neither.
 
 ## devcontainer
 

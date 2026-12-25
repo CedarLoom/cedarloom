@@ -65,6 +65,7 @@ async function branchRulesOf(repo: string, cfg: Resolved) {
     const support = provider[name]?.level ?? 'native', off = own.off.includes(name);
     // As checkPull of the watcher's branch-check.mts judges a pull request.
     const notes = [
+      ...(!off && host.bypassable.includes(name) ? ["this login can always bypass the host's rule, in whole or in part"] : []),
       ...(provider[name] ? [`${support === 'emulated' ? 'read in part: ' : ''}${provider[name].note}`] : []),
       ...((name === 'branchPattern' || name === 'pathLimits') && !off && !isNone(name, host[name]) ? [`the host's holds for a push to ${branch}, not for a pull request`] : []),
       ...(name === 'linearHistory' && holds.linearHistory ? ["a pull request's merge commits break it only where its commits land as they are"] : []),

@@ -38,8 +38,10 @@ export const FILLED = '\0';
 export const SPLIT = '\u0001';
 // A word as a refusal or the log shows it, without the reader's marks.
 export const shown = (text: string) => text.replaceAll(FILLED, '').replaceAll(SPLIT, '');
-// A program's name: the last part of its path without .exe, folded, as a disk that ignores case starts it.
-export const program = (word: string) => fold(shown(word).split(/[/\\]/).pop() ?? '').replace(/\.exe$/, '');
+// The g a package manager puts before the GNU form of a wrapper, of find and parallel, or of a program that changes files (gtimeout, gfind, grm).
+const GNU = /^g(?=(?:env|nohup|time|nice|stdbuf|timeout|xargs|find|parallel|chmod|chown|chgrp|mv|rm|rmdir|unlink|cp|ln|install|tee|touch|truncate|dd|patch|shred|sed)$)/;
+// A program's name: the last part of its path without .exe and that g, folded, as a disk that ignores case starts it.
+export const program = (word: string) => fold(shown(word).split(/[/\\]/).pop() ?? '').replace(/\.exe$/, '').replace(GNU, '');
 // The method a request header sets where a server honours it (X-HTTP-Method-Override and its kin), else null.
 export const methodOverride = (header: string) => /^\s*x-(?:http-method(?:-override)?|method-override)\s*:\s*(.*)$/is.exec(header)?.[1]?.trim().toUpperCase() ?? null;
 // Each request read with its method and with each other method an override header names: a server that ignores the header runs the

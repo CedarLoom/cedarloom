@@ -10,7 +10,7 @@ import { hosted } from '@cedarloom/providers/registry';
 import { azureLinks, azureRepository } from '../src/repository.mts';
 import { ownChecks } from '@cedarloom/config/merge';
 // A branch without rules, as branchRules reads it.
-const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], bypassable: [], other: [], unread: [], bound: [] };
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/azure/', import.meta.url));
 const THREADS_SCRIPT = fileURLToPath(new URL('../../../plugins/cedarloom/skills/workflow/scripts/threads.mts', import.meta.url));
@@ -220,7 +220,8 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.equal(call('isPublic', repo), false);
     assert.deepEqual(call('repositorySettings', repo), {});
     assert.equal(call('rulesets', repo).length, 3);
-    assert.deepEqual(call('branchRules', repo, 'main'), { ...NO_RULES, approvals: 1, lastPushApproval: true, requiredChecks: ['CI Build'], mergeMethods: ['squash', 'rebase'], linearHistory: true });
+    assert.deepEqual(call('branchRules', repo, 'main'), { ...NO_RULES, approvals: 1, lastPushApproval: true, requiredChecks: ['CI Build'], mergeMethods: ['squash', 'rebase'], linearHistory: true,
+      bypassed: ['the branch policies'], bypassable: ['linearHistory', 'mergeMethods', 'requiredChecks', 'approvals', 'lastPushApproval'] });
     assert.equal(call('latestRelease', repo), null);
     assert.equal(call('branchTip', repo, 'main'), BASE_SHA);
     assert.equal(call('branchHead', repo, 'main'), BASE_SHA);
@@ -739,6 +740,8 @@ test('azure repository: required reviewers come from the blocking reviewers poli
         reviewers(4, true, { requiredReviewerIds: ['g-none'], filenamePatterns: ['!/vendor/'] }),
       ] });
     }
+    // The login has no permission to bypass policies.
+    if (req.url.includes('/_apis/permissions/')) return ok({ value: [false] });
     if (req.url.includes('/alerts?')) return alerts;
     if (req.url.includes('/_apis/git/repositories/app')) return respond(fixture('repo-repo.json'));
     throw new Error(`no recorded answer for ${req.url}`);
