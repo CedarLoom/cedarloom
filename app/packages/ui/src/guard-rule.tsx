@@ -3,7 +3,6 @@ import { Anchor, Code, List, Stack, Text, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
-import { CopyLine } from './copy-line.tsx';
 import { GuardSwitch } from './guard-switch.tsx';
 import { Empty } from './listing.tsx';
 import { text } from './message.ts';
@@ -67,20 +66,21 @@ const Refusals = ({ refusals: { count, examples } }: { refusals: NonNullable<Rul
   </Part>
 );
 
-// The row of autonomy.actions that decides the rule while it is on, with the line that sets it to the other answer.
-const Row = ({ row, action }: { row: string; action: Rule['action'] }): ReactNode => {
-  const key = `autonomy.actions.${row}`;
-  const answer = action === 'allow' ? 'ask' : 'allow';
-  return (
-    <Part title={text('ui.guards.part', { part: 'setting' })}>
-      <Text size="sm">{text('ui.guards.row', { key, answer })}</Text>
-      <CopyLine line={`cedarloom config set ${key} ${answer}`} />
-    </Part>
-  );
-};
+// The row of autonomy.actions that decides the rule while it is on. Settings changes one answer of it, where a command would replace
+// its lists too.
+const Row = ({ row }: { row: string }): ReactNode => (
+  <Part title={text('ui.guards.part', { part: 'setting' })}>
+    <Text size="sm">
+      {text('ui.guards.row', { key: `autonomy.actions.${row}` })}{' '}
+      <Anchor size="sm" renderRoot={(props) => <Link to="/settings" search={{ key: 'autonomy.actions' }} {...props} />}>
+        {text('ui.view', { view: 'settings' })}
+      </Anchor>
+    </Text>
+  </Part>
+);
 
 const Details = ({ rule }: { rule: Rule }): ReactNode => {
-  const { reason, match, logs, row, action, state, examples, refusals } = rule;
+  const { reason, match, logs, row, state, examples, refusals } = rule;
   // The first entry says all of it in words.
   const patterns = match
     .map((fields) => Object.entries(fields).filter(([field]) => field !== 'check'))
@@ -110,7 +110,7 @@ const Details = ({ rule }: { rule: Rule }): ReactNode => {
       <Examples title={text('ui.guards.part', { part: 'passes' })} examples={examples.passes} />
       {examples.when !== null && <Text size="sm">{text('ui.guards.when', { when: examples.when })}</Text>}
       {logs !== null && <Text size="sm">{text('ui.guards.logs', { logs })}</Text>}
-      {row !== null && state !== 'off' && <Row row={row} action={action} />}
+      {row !== null && state !== 'off' && <Row row={row} />}
     </Stack>
   );
 };

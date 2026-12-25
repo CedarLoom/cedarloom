@@ -4961,7 +4961,7 @@ msgstr "{by, select, lock {Auf diesem Rechner entscheidet die Sperre eines Admin
 
 #. js-lingui-explicit-id
 msgid "ui.guards.row"
-msgstr "{key} entscheidet, was der Guard hier tut. Dieser Befehl setzt es auf {answer}:"
+msgstr "{key} entscheidet, was der Guard hier tut. Zu ändern unter:"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.test"
