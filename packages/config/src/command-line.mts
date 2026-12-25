@@ -215,7 +215,7 @@ function main() {
   const { off, add } = result.branchRules;
   console.log(`branchRules, beside the host's: off ${list(off)}; added ${Object.keys(add).length ? shown(JSON.stringify(add)) : 'none'}`);
   const layerOf = (key: string) => result.sources[`flow.${key}`];
-  console.log(`flow: followUps ${result.flow.followUps} (${layerOf('followUps')}), recheckShare ${result.flow.recheckShare} (${layerOf('recheckShare')})`);
+  console.log(`flow: followUps ${result.flow.followUps} (${layerOf('followUps')}), recheckShare ${result.flow.recheckShare} (${layerOf('recheckShare')}), growth ${result.flow.growth.percent} percent (${layerOf('growth.percent')}) and ${result.flow.growth.lines} lines (${layerOf('growth.lines')})`);
   console.log(`flow.default: ${result.flow.default} (${layerOf('default')})`);
   const batch = result.flow.batch;
   console.log(`flow.batch: ${batch.enabled ? 'on' : 'off'} (${layerOf('batch.enabled')}), flow ${BATCH_RISKS.map((r) => `${r} ${batch.flow[r]}`).join(', ')} (${layerOf('batch.flow')}), at most ${batch.issues} issues (${layerOf('batch.issues')}), soft ${batch.softFiles} (${layerOf('batch.softFiles')}) and hard ${batch.hardFiles} files (${layerOf('batch.hardFiles')})`);

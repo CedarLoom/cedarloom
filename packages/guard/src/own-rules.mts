@@ -432,12 +432,14 @@ const TARGET = 300;
 const PLAIN = /^[\w@%+=:,./~-]+(?: [\w@%+=:,./~-]+)*$/;
 // The text of a command's here-documents with what its variables are set to, which their code may read, or all of it where one opens in a way this does not read.
 function documents(command: string): string {
-  const texts = Array.from(command.matchAll(/(?<![^\s;&|(])[A-Za-z_]\w*=(\S+)/g), ([, value]) => value!), opens = /(?<!<)<<(-?)[ \t]*\\?(['"]?)([\w.-]+)\2[^\n]*\n/g;
+  const texts = Array.from(command.matchAll(/(?<![^\s;&|(])[A-Za-z_]\w*=(\S+)/g), ([, value]) => value!), lines = command.split('\n');
   let read = 0;
-  for (let open = opens.exec(command); open; open = opens.exec(command), read++) {
-    const end = new RegExp(`(?<=\\n)${open[1] ? '\\t*' : ''}${open[3]!.replaceAll('.', '\\.')}(?=\\n|$)`, 'g'), from = end.lastIndex = opens.lastIndex, found = end.exec(command);
-    texts.push(command.slice(from, found?.index));
-    opens.lastIndex = found ? end.lastIndex : command.length;
+  for (let i = 0; i < lines.length; i++) {
+    const [, tabs, , end] = /(?<!<)<<(-?)[ \t]*\\?(['"]?)([\w.-]+)\2/.exec(lines[i]!) ?? [], from = i + 1;
+    if (end === undefined) continue;
+    read++;
+    do i++; while (i < lines.length && (tabs ? lines[i]!.replace(/^\t+/, '') : lines[i]) !== end);
+    texts.push(...lines.slice(from, i));
   }
   return read === command.match(/(?<!<)<<(?!<)/g)?.length ? texts.join('\n') : command;
 }

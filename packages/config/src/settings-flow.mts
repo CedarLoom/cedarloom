@@ -21,7 +21,7 @@ export type FlowSettings = {
 };
 export const FLOW_SOURCES = [
   'gate.minutes',
-  'flow.followUps', 'flow.recheckShare', 'flow.default', 'flow.batch.enabled', 'flow.batch.flow', 'flow.batch.issues', 'flow.batch.softFiles', 'flow.batch.hardFiles', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
+  'flow.followUps', 'flow.recheckShare', 'flow.growth.percent', 'flow.growth.lines', 'flow.default', 'flow.batch.enabled', 'flow.batch.flow', 'flow.batch.issues', 'flow.batch.softFiles', 'flow.batch.hardFiles', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
 ];
 export const FLOW_EFFECTS: Record<string, Effect[]> = { flow: ['security', 'merging'] };
 
@@ -205,9 +205,11 @@ export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels,
       if (!left.length && from) emptied.push(`${from.path}: ${from.at.slice(0, -'models'.length)}flow.triggers.${name}.models: ${HOLDS}`);
     }
   }
+  const onlyLower = (value: number, before: number) => (value > before ? `is looser than ${before} from the layers before it; a project config may only lower it` : null);
   const flow: Flow = {
-    followUps: flowValue(['followUps'], FLOW.followUps, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),
-    recheckShare: flowValue(['recheckShare'], FLOW.recheckShare, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),
+    followUps: flowValue(['followUps'], FLOW.followUps, onlyLower),
+    recheckShare: flowValue(['recheckShare'], FLOW.recheckShare, onlyLower),
+    growth: { percent: flowValue(['growth', 'percent'], FLOW.growth.percent, onlyLower), lines: flowValue(['growth', 'lines'], FLOW.growth.lines, onlyLower) },
     gates: Object.fromEntries(RISKS.map((risk) => [risk, Object.fromEntries(GATE_FIELDS.map((field) => [field, flowValue(['gates', risk, field], FLOW.gates[risk][field], (value, before) => looser(risk, field, value, before))]))])) as Flow['gates'],
     points: pointsOf(found),
     default: defaultFlow,
@@ -230,6 +232,10 @@ export const flowForms = (d: FlowSettings): Record<string, Schema> => ({
     }, `The gates of a ${r} change.`))])), 'The review gates per risk class.')),
     followUps: named('Follow-ups per pull request', whole(RANGE.followUps, 'The follow-ups a pull request gets before the watcher hands it to you.', d.flow.followUps)),
     recheckShare: named('Largest change to recheck', { type: 'number', minimum: 0, maximum: 1, default: d.flow.recheckShare, description: 'The most of a pull request\'s changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review.' }),
+    growth: named('Growth per fix round', fields({
+      percent: named('Growth in percent', whole(RANGE.growthPercent, 'A fix round that makes the change larger by more than this percentage, and by more than the lines below, stops and asks whether to keep, split or cut it.', d.flow.growth.percent)),
+      lines: named('Growth in lines', whole(RANGE.growthLines, 'A fix round that adds more changed lines than this to the change, and more than the percentage above, stops and asks whether to keep, split or cut it.', d.flow.growth.lines)),
+    }, 'How much one fix round may add to a change before it stops and asks. Both limits must be passed; generated files and lockfiles do not count.')),
     points: named('Extra steps in flows', inCode('POINTS says which layer sets which kind of step at which point', fields({
       ready: named('Before work starts', fields({ before: named('Checks on ready issues', { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments, which reads the issue as JSON on stdin and prints its verdict.' }, ext: pattern(EXTENSION_PROVIDER, 'An approved extension\'s check, <extension id>/<check>.') }, 'A run or ext step.'), oneOf: [{ required: ['run'] }, { required: ['ext'] }] }, description: `Checks the watcher runs before a ready issue's worker starts, the local config's after the user's and the project config's ext steps last; each stops after ${POINTS['ready.before'].timeout} seconds, and one that does not pass holds the start.` }) }, 'The ready step\'s points.')),
       gate: named('Around the gate', fields({

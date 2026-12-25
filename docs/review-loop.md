@@ -144,6 +144,14 @@ Each review records a verdict on the tree it reviewed ([Reviewers](plugins/index
 
 A project config may only lower `flow.recheckShare` ([Keys](watcher/config.md#keys)).
 
+## Growth
+
+A fix round can make a change much larger than the one that was reviewed. After each round's commit the session, or the worker of a follow-up on review text, runs `skills/workflow/scripts/growth.mts <base> <head before the round>`, which compares the change's added and removed lines before the round and after it. A moved file counts only the lines the move changed. Generated files and lockfiles do not count ([`generated`](watcher/config.md#keys)).
+
+A round that made the change larger by more than `flow.growth.percent` (50) and by more than `flow.growth.lines` (100) stops. It asks whether to keep the new part, split it into its own pull request or cut it back, as any other question ([Questions and away](questions.md)): where the autonomy level lets the session decide, it cuts what no finding needs, else keeps.
+
+Example: a change of 300 lines may grow to 450 in one round, and one of 40 lines to 140. A project config may only lower both limits ([Keys](watcher/config.md#keys)).
+
 ## Once
 
 Each finding and each comment gets one answer, or one fix per round.
