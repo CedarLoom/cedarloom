@@ -32,7 +32,7 @@ const ignoredLine = (result: Resolved) => `CedarLoom config: ${result.files.proj
 
 // The --json object of a resolved config.
 function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
-  const instructions = instructionLayers(result.features, process.env, repo);
+  const instructions = instructionLayers(result.features, process.env, repo, result.files.user);
   // featureDetails: each feature's config key (null when only its parts switch), value, default, the layer that set it, whether it
   // calls a model, the scopes it may be set in, any project-layer direction rule, and its parts (the automatic runs under it).
   type Scope = Exclude<Layer, 'default'>;

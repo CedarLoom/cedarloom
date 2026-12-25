@@ -394,7 +394,7 @@ void test('config: rules.extra in a repos section is that repository\'s local ru
     writeFileSync(join(folder, 'cedarloom.json'), JSON.stringify({ ...section, repos: { 'Owner/Repo': { rules: { extra } } } }));
     return resolveConfig({ ...at, repo: 'owner/repo' });
   };
-  assert.doesNotThrow(named(join(folder, 'rules', 'repo-rules.md')));
+  for (const inside of ['repo-rules.md', '..repo-rules.md']) assert.doesNotThrow(named(join(folder, 'rules', inside)), inside);
   for (const outside of ['/etc/acme/repo-rules.md', join(folder, 'repo-rules.md'), join(folder, 'rules'), join(folder, 'rules', '..', 'cedarloom.json')]) assert.throws(named(outside), /repos\["Owner\/Repo"\]\.rules\.extra: must name a file in .*\/cedarloom\/rules$/m, outside);
   assert.throws(() => { writeFileSync(join(folder, 'cedarloom.json'), JSON.stringify({ rules: { extra: '/etc/acme/rules.md' } })); resolveConfig(at); }, /cedarloom\.json: rules\.extra: must name a file in .*\/cedarloom\/rules$/m);
   assert.throws(() => resolveConfig(setup({ project: { rules: { extra: '/etc/acme/repo-rules.md' } } })), /cedarloom\.json: rules: set it in the user or local config/);
@@ -1198,9 +1198,9 @@ void test('config: --json names each instruction layer the working rules hook ad
   const org = join(config, 'rules', 'org.md'), local = join(config, 'rules', 'local.md'), missing = join(config, 'rules', 'missing.md');
   mkdirSync(join(config, 'rules'));
   writeFileSync(org, 'Org rule.\n');
-  const print = (extra: string) => {
+  const print = (extra: string, ...options: string[]) => {
     writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ rules: { extra }, repos: { 'owner/repo': { rules: { extra: local } } } }));
-    const json = spawnSync(process.execPath, [script, '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+    const json = spawnSync(process.execPath, [script, ...options, '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
     assert.equal(json.status, 0, json.stderr);
     return JSON.parse(json.stdout);
   };
@@ -1217,6 +1217,10 @@ void test('config: --json names each instruction layer the working rules hook ad
   assert.ok(broken.error.includes('ENOENT'), broken.error);
   assert.deepEqual({ ...long, error: undefined }, { name: 'local', file: local, bytes: 9500, room: 0, error: undefined });
   assert.match(long.error, /has 9500 bytes, more than the/);
+  // A file checked in the user config's place names its own rules files.
+  const checked = join(at.project, 'checked.json');
+  writeFileSync(checked, JSON.stringify({ rules: { extra: org } }));
+  assert.deepEqual(print(missing, '--user', checked).instructions.slice(1), [first]);
 });
 
 void test('config: sandboxNetwork names the network of a container sandbox alone, user-only', () => {

@@ -21,7 +21,7 @@ export function rulesErrors(rules: unknown, folder?: string): string[] {
   if (typeof extra !== 'string' || !isAbsolute(extra)) return ['rules.extra: must be the absolute path of a rules file'];
   return folder === undefined || inFolder(extra, folder) ? [] : [`rules.extra: must name a file in ${shown(folder)}`];
 }
-const inFolder = (file: string, folder: string) => { const below = relative(folder, file); return below !== '' && !below.startsWith('..') && !isAbsolute(below); };
+const inFolder = (file: string, folder: string) => { const below = relative(folder, file); return below !== '' && !/^\.\.(?:[/\\]|$)/.test(below) && !isAbsolute(below); };
 
 export const rulesForms = (): Record<string, Schema> => ({
   rules: inCode('a hook reads and checks it alone (organizationRules), and the platform says what an absolute path is', fields({ extra: pattern(ABSOLUTE, 'The absolute path of a rules file in the folder rules of the CedarLoom config folder: in the user config the organization\'s, added to each session; in a repos section that repository\'s local one, added to its sessions alone.') }, 'The organization\'s or a repository\'s local rules.')),
@@ -81,8 +81,7 @@ const rulesRoom = () => workingRulesSize().room ?? CONTEXT_CAP - 1;
 // config refused for another key still loads it. None when there is no user config, or none that sets rules.extra. A user
 // config that cannot be read, or no JSON that names "rules", a malformed setting (file: the user config), a file that cannot be
 // read or one too long for the session context gives the error instead of the text, so a broken layer is never skipped unseen.
-export function organizationRules(env: Env = process.env): RulesLayer {
-  const user = userFile(env);
+export function organizationRules(env: Env = process.env, user = userFile(env)): RulesLayer {
   const read = userRulesDoc(user);
   if (!read) return undefined;
   if ('error' in read) {
@@ -104,8 +103,7 @@ export function organizationRules(env: Env = process.env): RulesLayer {
 // reads no git; a repo() that throws is this layer's error, as a section's rules may be the ones it keeps out. None without a
 // repository, a user config, a section or the key; a user config that cannot be read is the organization layer's error. Its room is
 // what the working rules and the organization file leave.
-export function localRules(repo: () => string | undefined, env: Env = process.env): RulesLayer {
-  const user = userFile(env);
+export function localRules(repo: () => string | undefined, env: Env = process.env, user = userFile(env)): RulesLayer {
   const read = userRulesDoc(user);
   if (!read || 'error' in read || !isObject(read.doc) || !isObject(read.doc['repos'])) return undefined;
   const repos = read.doc['repos'];
@@ -126,16 +124,16 @@ export function localRules(repo: () => string | undefined, env: Env = process.en
   if (errors.length) return { file: user, error: `${shown(user)}: ${errors.map((e) => `${at}.${e}`).join('; ')}` };
   const file = (rules as { extra?: string }).extra;
   if (file === undefined) return undefined;
-  const org = organizationRules(env);
+  const org = organizationRules(env, user);
   const used = org && 'text' in org ? Buffer.byteLength(ORGANIZATION_HEADING) + Buffer.byteLength(org.text) + 1 : 0;
   return rulesText(file, rulesFolder(env), rulesRoom() - used - Buffer.byteLength(LOCAL_HEADING));
 }
 
 // The instruction layers the working rules hook adds for repo, each with its file and size, and an organization or local layer's error that
-// keeps it out; none with the rules feature off.
-export function instructionLayers(features: { rules: boolean }, env: Env, repo: string | undefined): ({ name: string; file: string; error?: string } & Partial<Size>)[] {
+// keeps it out; none with the rules feature off. user: the file read as the user config, env's where none is given.
+export function instructionLayers(features: { rules: boolean }, env: Env, repo: string | undefined, user?: string): ({ name: string; file: string; error?: string } & Partial<Size>)[] {
   if (!features.rules) return [];
-  const extra = ([['organization', organizationRules(env)], ['local', localRules(() => repo, env)]] as const).flatMap(([name, layer]) => {
+  const extra = ([['organization', organizationRules(env, user)], ['local', localRules(() => repo, env, user)]] as const).flatMap(([name, layer]) => {
     if (!layer) return [];
     const { file, bytes, room } = layer;
     return [{ name, file, ...(bytes === undefined || room === undefined ? {} : { bytes, room }), ...('error' in layer ? { error: layer.error } : {}) }];
