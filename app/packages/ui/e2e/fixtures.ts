@@ -334,6 +334,8 @@ export const dashboards: Answers = {
 
 // Neither the page nor a table in it scrolls sideways.
 export const fits = async (page: Page): Promise<void> => {
+  // The page answers a new width in its next frame: the sidebar changes its markup only there.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
   // What scrolls, and with the page what reaches past its edge, by its text.
   const wide = await page.getByRole('main').evaluate((main) => {
     const { scrollWidth, clientWidth } = document.documentElement;
