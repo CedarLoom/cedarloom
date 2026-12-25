@@ -18,6 +18,7 @@ import { ownImages } from '@cedarloom/shared/images';
 import { DISMISS_TYPES, dismissalReturns, type DismissType } from '@cedarloom/flow/journal';
 import { withLock } from '@cedarloom/shared/lock';
 import { hosted, standalone } from '@cedarloom/providers/registry';
+import { checkSentText } from '@cedarloom/providers/tracker/issue';
 import { REPO_NAME, type Hosted } from '@cedarloom/contracts/names';
 import { stateFolder } from '@cedarloom/shared/state';
 import type { Run } from '@cedarloom/contracts/tracker';
@@ -567,12 +568,13 @@ export function fileProposal({
     if (!p) throw new ProposalRefused(`proposal ${id} not found`);
     if (p.status === 'filed') throw new ProposalRefused(`proposal ${id} is already filed${p.url ? `: ${p.url}` : ''}`);
     if (p.status === 'dismissed') throw new ProposalRefused(`proposal ${id} was dismissed`);
-    const body = p.removal
+    const { text: body } = ownImages(p.removal
       ? `${p.body}\n\nRemoval: each issue this closes, or whose Done when items it drops, needs the owner's \`cl:removal-ok\` first.`
-      : p.body;
+      : p.body);
     const providers = resolveConfig({ project: null, repo: p.repo }).providers;
+    checkSentText(providers.issues, p.repo, null, body, 'cedarloom proposals file');
     const { repository, issues } = hosted(providers, gh);
-    const url = issues.create(p.repo, p.title, [], ownImages(body).text).trim();
+    const url = issues.create(p.repo, p.title, [], body).trim();
     if (!url) throw new Error('issue provider returned no issue URL');
     const parsed = repository.parseWebUrl(url);
     const issue = parsed?.kind === 'issue' ? parsed.number : parseIssueNumber(providers.issues, url);
