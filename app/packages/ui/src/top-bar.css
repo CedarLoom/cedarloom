@@ -105,6 +105,20 @@
   background: var(--cl-danger-text);
 }
 
+/* The tooltips of the usage and the computer chips on the page's own raised surface in either scheme. */
+.usage-card,
+.machine-card {
+  --tooltip-bg: var(--cl-page);
+  --tooltip-color: var(--cl-ink);
+
+  max-width: calc(100vw - 2rem);
+  padding: var(--cl-space-sm) var(--cl-space-sm-md);
+  border: 1px solid var(--cl-line);
+  box-shadow: var(--cl-shadow-raised);
+  font-size: var(--cl-type-caption-font-size);
+  font-variant-numeric: tabular-nums;
+}
+
 /* The usage chip scrolls where the bar is narrow, so the bell stays in view. */
 .top-usages {
   display: flex;

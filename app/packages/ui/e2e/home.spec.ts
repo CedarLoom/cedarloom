@@ -31,8 +31,8 @@ const expectHomeTiles = async (panel: Locator): Promise<void> => {
 
 const bell = (page: Page): Locator => page.locator('.top-bell');
 
-// The overview of a watcher with process `pid`.
-const withPid = (pid: number) => ({ ...overview, health: { ...overview.health, pid } });
+// The overview of a watcher with the worker cap `maxWorkers`.
+const withCap = (maxWorkers: number) => ({ ...overview, health: { ...overview.health, maxWorkers } });
 
 test('the home view starts with its tiles, shows the watcher and keeps it while it asks again after a poll', async ({
   page,
@@ -41,7 +41,7 @@ test('the home view starts with its tiles, shows the watcher and keeps it while 
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   let asked = 0;
   const again = Promise.withResolvers<void>();
-  const stopped = { ...overview, health: { ...overview.health, running: false, pid: null } };
+  const stopped = { ...overview, health: { ...overview.health, running: false, pid: null, maxWorkers: 7 } };
   await viewWith(
     page,
     {
@@ -57,7 +57,7 @@ test('the home view starts with its tiles, shows the watcher and keeps it while 
   await expect(bell(page)).toHaveAccessibleName('4 items wait for you, 2 of them problems');
   await expect(panel.locator('.problem-card')).toHaveCount(0);
   await expect(panel.locator('a[href^="/inbox"]')).toHaveCount(0);
-  await expect(panel).toContainText('4242');
+  await expect(panel).toContainText('cap auto');
   await expect(panel).toContainText('Running since4 days ago');
   await expectHomeTiles(panel);
   await expect(panel.locator('time[datetime="2026-11-19T05:30:00.000Z"]')).toContainText('40 minutes ago');
@@ -76,10 +76,50 @@ test('the home view starts with its tiles, shows the watcher and keeps it while 
   await polled(page);
   await expect.poll(() => asked).toBe(2);
   // While the second answer is open, the first stays and no loader shows.
-  await expect(panel).toContainText('4242');
+  await expect(panel).toContainText('cap auto');
   await expect(page.getByRole('status')).toHaveCount(0);
   again.resolve();
-  await expect(panel).not.toContainText('4242');
+  await expect(panel).not.toContainText('cap auto');
+});
+
+test("a watcher in its first round after a start reads the same on its chip and on Home's card", async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  // An update ended the run before; the last poll is of that run.
+  const ended = '2026-11-19T06:06:30.000Z info ended: update';
+  await viewWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/overview': () => [200, { ...overview, health: { ...overview.health, ended } }],
+      'GET /api/setup': () => [200, { checks: [{ id: 'disk', status: 'pass', text: 'free disk 90 GiB' }] }],
+      'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'build' }], findings: [] }],
+      'GET /api/watcher/runs': () => [
+        200,
+        {
+          running: true,
+          started: '2026-11-19T06:07:00.000Z',
+          polled: '2026-11-19T05:58:00.000Z',
+          began: '2026-11-19T06:07:00.000Z',
+          beat: '2026-11-19T06:09:00.000Z',
+          waiting: 0,
+          scopes: [{ name: 'host', workers: 0 }],
+          runs: [
+            { start: '2026-11-19T05:00:00.000Z', end: '2026-11-19T06:06:30.000Z', cause: 'update', planned: true },
+            { start: '2026-11-19T06:07:00.000Z', end: null, cause: null, planned: null },
+          ],
+          findings: [],
+        },
+      ],
+    },
+    '/',
+  );
+  await expect(page.locator('.top-watcher a')).toContainText('Waiting');
+  const card = page.locator('#overview-watcher');
+  await expect(card).toContainText('WatcherWaiting');
+  await expect(card).toContainText('First look for workRunning for 3 min');
+  // The process, the session provider and the reason of a planned end stand on Health.
+  await expect(card).not.toContainText(/4242|plain|update|Last poll/);
 });
 
 // A read of the command that failed.
@@ -169,21 +209,22 @@ test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnin
   const sent = postedPaths(page);
   const panel = page.getByRole('main');
   const problems = panel.getByRole('table').first();
-  await problems
-    .getByRole('row', { name: /^plugin/ })
+  const advice = panel.getByRole('table').nth(1);
+  await advice
+    .getByRole('row', { name: /^CedarLoom plugin/ })
     .getByRole('button', { name: 'Update CedarLoom' })
     .click();
-  await expect(problems.getByText('updated cedarloom')).toBeVisible();
+  await expect(advice.getByText('updated cedarloom')).toBeVisible();
   expect(sent).toEqual(['/api/cli/update']);
-  const rulesetRow = problems.getByRole('row', { name: /^ruleset:acme\/docs/ });
+  const rulesetRow = problems.getByRole('row', { name: /^Protection of the default branch: acme\/docs/ });
   await expect(rulesetRow.getByRole('link', { name: 'Open rulesets' })).toHaveAttribute(
     'href',
     'https://github.com/acme/docs/settings/rules',
   );
-  const hooksRow = problems.getByRole('row', { name: /^hooks:codex/ });
+  const hooksRow = problems.getByRole('row', { name: /^Hooks of the agent: codex/ });
   await hooksRow.getByRole('button', { name: 'How to fix' }).click();
   await expect(hooksRow.locator('pre')).toContainText('/hooks');
-  const diskRow = problems.getByRole('row', { name: /^disk/ });
+  const diskRow = problems.getByRole('row', { name: /^Free disk space/ });
   await expect(diskRow.getByRole('button')).toHaveCount(0);
   await expect(diskRow.getByRole('link')).toHaveCount(0);
   expect(sent).toHaveLength(1);
@@ -220,7 +261,7 @@ test('the home view pauses in a hidden tab and asks again once it shows', async 
       get: () => (sessionStorage.getItem('hidden') === 'true' ? 'hidden' : 'visible'),
     });
   });
-  // After the first, the overview a request gets names another process while the page is hidden than once it shows.
+  // After the first, the overview a request gets names another worker cap while the page is hidden than once it shows.
   let hidden = false;
   let asked = false;
   const hide = (value: boolean) => {
@@ -239,15 +280,15 @@ test('the home view pauses in a hidden tab and asks again once it shows', async 
       'GET /api/overview': () => {
         const first = !asked;
         asked = true;
-        return [200, first ? overview : withPid(hidden ? 1111 : 5555)];
+        return [200, first ? overview : withCap(hidden ? 11 : 55)];
       },
     },
     '/',
   );
   const panel = page.getByRole('main');
-  await expect(panel).toContainText('4242');
+  await expect(panel).toContainText('cap auto');
   await hide(true);
   await polled(page);
   await hide(false);
-  await expect(panel).toContainText('5555');
+  await expect(panel).toContainText('1of 55');
 });

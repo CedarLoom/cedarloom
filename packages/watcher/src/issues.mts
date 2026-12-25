@@ -85,12 +85,13 @@ export function pollLabelRuns(role: LabelRun, repo: string, clone: () => string,
 // request opens: under its branch's key (live), which its step jobs run under, so it counts as a worker and toward maxOpenPullRequests
 // (starts.mts usage) between its steps too, with the files its issue names for area limits (runFiles). A step's start takes the slot
 // (flow-runner.mts queueFlowSteps). A refine or shape run opens no pull request: each of its steps waits for
-// room alone. A run whose taken step job's work closed (slotless) holds none either. A run whose triage asked its owner holds none until the answer, and a run of a repository no longer in repos, the watched ones, starts no step, so it holds none.
+// room alone. A run whose taken step job's work closed (slotless) holds none either, nor one whose only unhandled step jobs are set aside (waitedOut), until one continues. A run whose triage asked its owner holds none until the answer, and a run of a repository no longer in repos, the watched ones, starts no step, so it holds none.
 export function holdRunSlots(poll: Pick<Poll, 'jobs' | 'running' | 'runFiles'>, repos: [string, string | undefined][]) {
   const watched = new Set(repos.map(([r]) => r.toLowerCase()));
   for (const r of openFlowRuns()) {
     if (r.repo === null || !watched.has(r.repo.toLowerCase()) || r.branch === null || r.pr !== null || (r.issue !== null && labelRunOf(r.branch, r.issue) !== null) || r.questions[TRIAGE_QUESTION]?.status === 'open') continue;
-    if (poll.jobs.some((j) => j.flow?.run === r.runId && !j.handled && isTaken(j) && j.slotless)) continue;
+    const own = poll.jobs.filter((j) => j.flow?.run === r.runId && !j.handled);
+    if (own.some((j) => isTaken(j) && j.slotless) || (own.length && own.every((j) => j.waitedOut))) continue;
     const slot = branchKey(r.repo, r.branch);
     poll.running.add(slot);
     poll.runFiles.set(slot, runFilesOf(r));
