@@ -26,6 +26,8 @@ import { Refused, useRequest } from './request.ts';
 import { RowAction } from './row-action.tsx';
 import { configRowFix } from './row-actions.ts';
 import { draftOf, draftValue } from './setting-draft.ts';
+import { sameSaved } from './setting-map.ts';
+import { ChangedUnder } from './settings-form.tsx';
 
 interface PendingWrite {
   target: ConfigWriteTarget;
@@ -79,6 +81,18 @@ const ChoiceInput = ({
   );
 };
 
+// The text of a row's input: what is typed, over the saved text as the typing began, else the saved one. Typing that the
+// row holds by now is none. `under`: the row's value changed under what is typed.
+const useTypedText = (kind: 'string' | 'integer' | 'number', actual: JsonValue | undefined) => {
+  const saved = draftOf(kind, actual);
+  const [typed, setTyped] = useState<{ draft: string; over: string } | null>(null);
+  const draft = typed?.draft ?? saved;
+  const under = typed !== null && typed.over !== saved;
+  if (typed !== null && (typed.draft === saved || (under && sameSaved(draftValue(kind, draft), actual))))
+    setTyped(null);
+  return { draft, under, type: (next: string) => setTyped({ draft: next, over: typed?.over ?? saved }) };
+};
+
 // Text or numeric input with a Save button for string, integer, and number settings.
 const TextSettingInput = ({
   id,
@@ -93,8 +107,7 @@ const TextSettingInput = ({
   disabled: boolean;
   onSubmit: (value: JsonValue) => void;
 }): ReactNode => {
-  const initial = draftOf(kind, actual);
-  const [draft, setDraft] = useState(initial);
+  const { draft, under, type } = useTypedText(kind, actual);
   const parsed = draftValue(kind, draft);
   const changed = parsed !== undefined && JSON.stringify(parsed) !== JSON.stringify(actual);
   return (
@@ -112,12 +125,13 @@ const TextSettingInput = ({
           disabled={disabled}
           inputMode={kind === 'string' ? undefined : 'decimal'}
           value={draft}
-          onChange={(event) => setDraft(event.currentTarget.value)}
+          onChange={(event) => type(event.currentTarget.value)}
         />
         <Button type="submit" size="xs" variant="default" disabled={disabled || !changed}>
           {text('ui.settings.save')}
         </Button>
       </Group>
+      {under && <ChangedUnder value={actual} />}
     </form>
   );
 };
@@ -147,16 +161,7 @@ const ConfigInputControl = ({
   if (input.kind === 'choice') {
     return <ChoiceInput id={id} options={input.options} actual={actual} disabled={disabled} onSubmit={onSubmit} />;
   }
-  return (
-    <TextSettingInput
-      key={JSON.stringify(actual)}
-      id={id}
-      kind={input.draftKind}
-      actual={actual}
-      disabled={disabled}
-      onSubmit={onSubmit}
-    />
-  );
+  return <TextSettingInput id={id} kind={input.draftKind} actual={actual} disabled={disabled} onSubmit={onSubmit} />;
 };
 
 // Inline confirmation inside a row before writing a security-affecting setting.

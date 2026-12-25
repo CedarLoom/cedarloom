@@ -15,6 +15,10 @@
   ],
   "repo": null,
   "warnings": [],
+  "refusals": {
+    "since": "2026-12-18T12:00:00.000Z",
+    "problem": null
+  },
   "rules": [
     {
       "id": "shell-budget",
@@ -37,6 +41,10 @@
         "refused": ["echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo a))))))))"],
         "passes": ["echo $(git rev-parse HEAD)"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -60,6 +68,15 @@
         "refused": ["gh pr \"$VERB\" 5"],
         "passes": ["gh pr view \"$NUMBER\""],
         "when": null
+      },
+      "refusals": {
+        "count": 1,
+        "examples": [
+          {
+            "at": "2026-12-24T08:03:19.554Z",
+            "commands": ["gh pr …"]
+          }
+        ]
       }
     },
     {
@@ -83,6 +100,10 @@
         "refused": ["gh api -X POST \"repos/o/r/$ROUTE\""],
         "passes": ["gh api \"repos/o/r/$ROUTE\""],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -106,6 +127,10 @@
         "refused": ["gh api graphql -F query=@query.graphql"],
         "passes": ["gh api graphql -f query='{ viewer { login } }'"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -129,6 +154,10 @@
         "refused": ["gh issue comment 5 -R o/r --body \"Done.\""],
         "passes": ["gh issue comment 5 -R o/r --body $'Done.\\n\\n<!-- cedarloom: agent -->'"],
         "when": "CedarLoom watches o/r"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -152,6 +181,10 @@
         "refused": [],
         "passes": ["git status"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -187,6 +220,10 @@
           }
         ],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -222,6 +259,10 @@
           }
         ],
         "when": "the settings file is new"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -255,6 +296,10 @@
           }
         ],
         "when": "the settings file is new"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -278,6 +323,10 @@
         "refused": ["echo \"export A=1\" >> ~/.zshenv"],
         "passes": ["echo \"export A=1\" >> ~/.zshrc"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -301,6 +350,10 @@
         "refused": ["rm ~/.local/state/cedarloom/watcher/overrides.json"],
         "passes": ["cat ~/.local/state/cedarloom/watcher/overrides.json"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -324,6 +377,10 @@
         "refused": ["git -c \"alias.p=$ALIAS\" p"],
         "passes": ["git -c alias.s=status s"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -347,6 +404,10 @@
         "refused": ["git credential fill"],
         "passes": ["git config credential.helper"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -370,6 +431,10 @@
         "refused": ["git push origin --tags"],
         "passes": ["git push origin HEAD"],
         "when": "actions.release asks, and no setting of the repository makes a push send tags"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -393,6 +458,10 @@
         "refused": ["git fetch --tags && git push origin topic"],
         "passes": ["git push origin topic"],
         "when": "actions.release asks, and topic is a branch"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -416,6 +485,10 @@
         "refused": ["cedarloom merge"],
         "passes": ["cedarloom merge off o/r"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -439,6 +512,10 @@
         "refused": ["cedarloom config set features.guard false"],
         "passes": ["cedarloom config show"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -462,6 +539,10 @@
         "refused": ["cedarloom watch add o/r"],
         "passes": ["cedarloom mode o/r off"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -485,6 +566,10 @@
         "refused": ["cedarloom config set models.light standard"],
         "passes": ["cedarloom config set --scope project models.light standard"],
         "when": "actions.configEdits asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -508,6 +593,10 @@
         "refused": ["cedarloom model set o/r#5 model:frontier"],
         "passes": ["cedarloom model"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -531,6 +620,10 @@
         "refused": ["cedarloom ext approve acme"],
         "passes": ["cedarloom ext list"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -554,6 +647,10 @@
         "refused": ["~/.local/state/cedarloom/extensions/acme/bin/sync.mjs"],
         "passes": ["cedarloom ext run acme sync"],
         "when": "the extension acme is installed"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -577,6 +674,10 @@
         "refused": ["cedarloom ready o/r#5"],
         "passes": ["cedarloom ready-check issue.md"],
         "when": "actions.ready asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -600,6 +701,10 @@
         "refused": ["cedarloom issue edit o/r#5 --add-label cl:uncapped"],
         "passes": ["cedarloom issue edit o/r#5 --add-label bug"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -623,6 +728,10 @@
         "refused": ["node packages/providers/src/call.mts issues addLabel < calls.json"],
         "passes": ["node packages/providers/src/call.mts issues view < calls.json"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -646,6 +755,10 @@
         "refused": ["cedarloom backlog apply --plan missing.json --apply"],
         "passes": ["cedarloom backlog apply --plan missing.json"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -699,6 +812,19 @@
         "refused": ["gh pr merge 5 --squash"],
         "passes": ["gh pr view 5"],
         "when": null
+      },
+      "refusals": {
+        "count": 2,
+        "examples": [
+          {
+            "at": "2026-12-25T09:12:04.120Z",
+            "commands": ["gh pr merge 3 --squash"]
+          },
+          {
+            "at": "2026-12-23T16:40:51.007Z",
+            "commands": ["git push origin feat/x", "gh pr merge 3"]
+          }
+        ]
       }
     },
     {
@@ -740,6 +866,10 @@
         "refused": ["gh release create v1"],
         "passes": ["gh release view v1"],
         "when": "actions.release asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -763,6 +893,10 @@
         "refused": ["gh workflow run ci.yml"],
         "passes": ["gh run rerun 5"],
         "when": "actions.dispatch asks, and dispatchWorkflows does not list the workflow"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -1035,6 +1169,10 @@
         "refused": ["gh repo archive o/r --yes"],
         "passes": ["gh repo view o/r"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -1076,6 +1214,10 @@
         "refused": ["gh auth token"],
         "passes": ["gh auth status"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -1099,6 +1241,10 @@
         "refused": ["gh issue close 5 -R o/r --reason \"not planned\""],
         "passes": ["gh issue close 5 -R o/r --reason completed"],
         "when": "actions.removals asks, and the issue lacks the owner's consent label"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -1122,6 +1268,10 @@
         "refused": ["gh issue edit 5 -R o/r --body \"$TEXT\""],
         "passes": ["gh issue edit 5 -R o/r --title \"New title\""],
         "when": "actions.removals asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -1145,6 +1295,10 @@
         "refused": ["gh issue edit 5 -R o/r --add-label cl:uncapped"],
         "passes": ["gh issue edit 5 -R o/r --add-label bug"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -1168,6 +1322,10 @@
         "refused": ["gh issue edit 5 -R o/r --add-label cl:ready-for-agent"],
         "passes": ["gh issue edit 5 -R o/r --remove-label cl:ready-for-agent"],
         "when": "actions.ready asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -1243,6 +1401,10 @@
         "refused": ["glab mr merge 5"],
         "passes": ["glab mr view 5"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -1290,6 +1452,10 @@
         "refused": ["glab release create v1"],
         "passes": ["glab release list"],
         "when": "actions.release asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -1346,6 +1512,10 @@
         "refused": ["glab ci run -b main"],
         "passes": ["glab ci retry 55"],
         "when": "actions.dispatch asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -1594,6 +1764,10 @@
         "refused": ["glab repo delete g/p"],
         "passes": ["glab repo view g/p"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -1710,6 +1884,10 @@
         "refused": ["glab auth status --show-token"],
         "passes": ["glab auth status"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -1733,6 +1911,10 @@
         "refused": ["glab issue delete 3"],
         "passes": ["glab issue close 3"],
         "when": "actions.removals asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -1756,6 +1938,10 @@
         "refused": ["glab issue update 3 --description \"New text\""],
         "passes": ["glab issue update 3 --title \"New title\""],
         "when": "actions.removals asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -1779,6 +1965,10 @@
         "refused": ["glab issue update 3 --label cl:uncapped"],
         "passes": ["glab issue update 3 --label bug"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -1802,6 +1992,10 @@
         "refused": ["glab mr create --title x --description \"$TEXT\""],
         "passes": ["glab mr create --title x --description \"Closes #3\""],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -1840,6 +2034,10 @@
         "refused": ["tea pulls merge 5"],
         "passes": ["tea pulls list"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -1917,6 +2115,10 @@
         "refused": ["tea releases create --tag v1"],
         "passes": ["tea releases list"],
         "when": "actions.release asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -1952,6 +2154,10 @@
         "refused": ["gt workflow run ci.yml"],
         "passes": ["gt run rerun 5"],
         "when": "actions.dispatch asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -2251,6 +2457,10 @@
         "refused": ["tea repos edit --private true"],
         "passes": ["tea repos list"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -2304,6 +2514,10 @@
         "refused": ["tea logins add --token x"],
         "passes": ["tea logins list"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -2333,6 +2547,10 @@
         "refused": ["gt issue delete 3"],
         "passes": ["gt issue close 3"],
         "when": "actions.removals asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -2356,6 +2574,10 @@
         "refused": ["tea issues edit 3 --description \"New text\""],
         "passes": ["tea issues edit 3 --title \"New title\""],
         "when": "actions.removals asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -2379,6 +2601,10 @@
         "refused": ["gt issue edit 3 --add-label cl:uncapped"],
         "passes": ["gt issue edit 3 --add-label bug"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -2402,6 +2628,10 @@
         "refused": ["az repos pr update --id 5 --status completed"],
         "passes": ["az repos pr update --id 5 --status abandoned"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -2440,6 +2670,10 @@
         "refused": ["az pipelines release create --definition-name r"],
         "passes": ["az pipelines release list"],
         "when": "actions.release asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -2476,6 +2710,10 @@
         "refused": ["az pipelines run --name ci"],
         "passes": ["az pipelines runs list"],
         "when": "actions.dispatch asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -2749,6 +2987,10 @@
         "refused": ["az repos delete --id r"],
         "passes": ["az repos list"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -2805,6 +3047,10 @@
         "refused": ["az account get-access-token"],
         "passes": ["az account show"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -2828,6 +3074,10 @@
         "refused": ["az boards work-item delete --id 3"],
         "passes": ["az boards work-item update --id 3 --state Closed"],
         "when": "actions.removals asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -2851,6 +3101,10 @@
         "refused": ["az boards work-item update --id 3 --description \"New text\""],
         "passes": ["az boards work-item update --id 3 --title \"New title\""],
         "when": "actions.removals asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -2874,6 +3128,10 @@
         "refused": ["az boards work-item create --type Bug --title x --fields \"System.Tags=cl:uncapped\""],
         "passes": ["az boards work-item create --type Bug --title x --fields \"System.Tags=bug\""],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -2897,6 +3155,10 @@
         "refused": ["az boards work-item update --id 3 --state \"$STATE\""],
         "passes": ["az boards work-item update --id 3 --state Active"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -3019,6 +3281,10 @@
         "refused": ["acli jira project delete --key P"],
         "passes": ["acli jira project list"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -3042,6 +3308,10 @@
         "refused": ["acli jira auth login"],
         "passes": ["acli jira auth status"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -3065,6 +3335,10 @@
         "refused": ["acli jira workitem delete --key KEY-1"],
         "passes": ["acli jira workitem transition --key KEY-1 --status Done"],
         "when": "actions.removals asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -3088,6 +3362,10 @@
         "refused": ["acli jira workitem edit --key KEY-1 --description \"New text\""],
         "passes": ["acli jira workitem edit --key KEY-1 --summary \"New title\""],
         "when": "actions.removals asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -3111,6 +3389,10 @@
         "refused": ["acli jira workitem edit --key KEY-1 --labels bug"],
         "passes": ["acli jira workitem create --project P --type Bug --summary x --label bug"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -3139,6 +3421,10 @@
         ],
         "passes": ["http POST https://api.linear.app/graphql query='{ webhooks { nodes { id } } }'"],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -3170,6 +3456,10 @@
         ],
         "passes": ["http POST https://api.linear.app/graphql query='{ issue(id: \"A-1\") { title } }'"],
         "when": "actions.removals asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -3197,6 +3487,10 @@
           "http POST https://api.linear.app/graphql query='mutation { issueUpdate(id: \"A-1\", input: {title: \"New title\"}) { success } }'"
         ],
         "when": "actions.removals asks"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     },
     {
@@ -3233,6 +3527,10 @@
           "http POST https://api.linear.app/graphql query='mutation { issueCreate(input: {teamId: \"t\", title: \"x\"}) { success } }'"
         ],
         "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
       }
     }
   ]
