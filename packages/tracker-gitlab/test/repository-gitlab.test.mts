@@ -121,6 +121,10 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     'PUT projects/:id/merge_requests/:n': {},
     [`POST ${MR}/discussions/:n/notes`]: { id: 9 },
     [`POST ${MR}/notes`]: { id: 306 },
+    [`${MR}/notes`]: [
+      { id: 3, body: 'marked this merge request as **ready**', created_at: '2018-08-21T14:39:00Z', system: true },
+      { id: 2, body: 'marked this merge request as **draft**', created_at: '2018-08-21T14:38:00Z', system: true },
+    ],
     [`${MR}/resource_label_events`]: [
       { created_at: '2018-08-21T14:38:20.077Z', action: 'remove', label: { name: 'cl:needs-human' }, user: { username: 'alice' } },
       { created_at: '2018-08-20T13:38:20.077Z', action: 'add', label: { name: 'cl:needs-human' } },
@@ -232,6 +236,13 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
   callOp('addPullRequestLabel', 'o/r', 133, 'cl:needs-human');
   assert.throws(() => callOp('removePullRequestLabel', 'o/r', 133, 'cl:needs-human'), /HTTP 404/);
   assert.equal(callOp('commentPullRequest', 'o/r', 133, 'Note'), 'https://gitlab.com/marcel.amirault/test-project/-/merge_requests/133#note_306');
+
+  assert.equal(callOp('pullRequestDraftedAt', 'o/r', 133), '2018-08-21T14:38:00Z');
+  callOp('setPullRequestDraft', 'o/r', 133, true);
+  assert.ok(JSON.stringify(calls.at(-1)).includes('Draft: Manual job rules'));
+  const drafted = provider({ [MR]: { ...API[MR], draft: true, title: 'Draft: [Draft] Manual job rules' }, 'PUT projects/:id/merge_requests/:n': {} });
+  drafted.on.setPullRequestDraft('o/r', 133, false);
+  assert.ok(/[^\]] ?"?Manual job rules/.test(JSON.stringify(drafted.calls.at(-1))) && !/draft/i.test(JSON.stringify(drafted.calls.at(-1))), JSON.stringify(drafted.calls.at(-1)));
 
   callOp('reviewPullRequest', 'o/r', 133, 'a'.repeat(40), 'Two findings', [{ path: 'src/a.ts', line: 3, body: 'broken' }]);
   assert.ok(JSON.stringify(calls.at(-1)).includes('src/a.ts:3'));

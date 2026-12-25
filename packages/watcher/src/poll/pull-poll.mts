@@ -5,6 +5,7 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import type { CareHeld } from '../care.mts';
 import { type Job, key, owned, ownerLabel, ownerLift, type OwnerStep, sameLabel } from '../common.mts';
 import type { QueueState } from '../merge/merge-queue.mts';
+import type { Drafted } from '../merge/objection.mts';
 import type { Release } from '../merge/release.mts';
 import type { flowRunsOf } from '../records/flow-runs.mts';
 import { type Decision, hasLabel, type Pr, type Text } from '../records/pull-request.mts';
@@ -28,6 +29,8 @@ export type PullPoll = {
   // Whether it is the watcher's own, which its review gate holds (reviewGate).
   ours: boolean;
   reviewAfter: () => Risk | null;
+  // The watcher's record of it where it is a draft the watcher made, which holds it as no person's draft does; else null.
+  drafted: Drafted | null;
 };
 export const isJobOf = (repo: string, pr: Pr, j: Job) => sameRepo(j.repo, repo) && j.pr === pr.number;
 // Who holds the pull request, and what its newest job left for the decision.

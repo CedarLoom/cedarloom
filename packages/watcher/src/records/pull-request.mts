@@ -23,7 +23,8 @@ export type Trust = { writes: (login: string | undefined) => boolean; trustedAut
 export type FollowUp = { reasons: string[]; failed: string[]; texts: Text[]; resume?: Text; choice?: Choice & { reply: Text }; overrules?: Text; threads?: Thread[]; runs?: WorkflowRun[]; broken?: Violation[] } & ({ n: number; of: number; head: string; review?: true; pushed?: string } | { conflict: string });
 // comment: posted on the pull request before the label.
 export type Decision =
-  | { action: 'skip' | 'wait' | 'lift'; reason: string }
+  // ready: the watcher's own draft (merge/objection.mts) is ready for review again.
+  | { action: 'skip' | 'wait' | 'lift' | 'ready'; reason: string }
   // always: it goes to the owner at every answer.
   | { action: 'needs-human'; reason: string; comment?: string; always?: true }
   // A pull request left open at never: the kind of that default and why, which its comment, once per head, records (choices.mts).

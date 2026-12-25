@@ -404,9 +404,17 @@ function unanswered(c: Context) {
   const declined = (asked: Text[]) => newest !== undefined && idle && c.unpushed === 'done' && asked.length > 0 && asked.every((t) => !(Date.parse(t.at) > newest.upTo));
   return { listed, kept, counts, counted, conflicts, raised, requested, edited, told, soundThread, declined };
 }
-// Whether a trusted text after since (ms) that no follow-up has answered asks for changes: a review that requests them or an inline
-// comment, never a plain comment, which may say anything.
-export const changesAsked = (c: Context, since: number) => [unanswered(c)].flatMap((u) => [...u.requested(), ...u.edited()]).some((t) => Date.parse(t.at) > since && (t.kind === 'review comment' || t.state === 'CHANGES_REQUESTED'));
+// Whether a text asks for changes: a review that requests them or an inline comment, never a plain comment, which may say anything.
+export const asksChanges = (t: Text) => t.kind === 'review comment' || t.state === 'CHANGES_REQUESTED';
+// Whether a trusted text after since (ms) that no follow-up has answered asks for changes.
+export const changesAsked = (c: Context, since: number) => [unanswered(c)].flatMap((u) => [...u.requested(), ...u.edited()]).some((t) => Date.parse(t.at) > since && asksChanges(t));
+// The objections to a pull request (merge/objection.mts): the texts that ask for changes and no follow-up or session has answered. A bot's
+// count only where trustedAuthors names it: reviewBots names those whose findings get fixed.
+export function objections(c: Context): Text[] {
+  const { requested, edited, listed } = unanswered(c), named = c.trust.trustedAuthors.map(authorLogin);
+  const bot = (t: Text) => listed(t.author) || authorLogin(t.author).endsWith('[bot]');
+  return [...new Set([...requested(), ...edited()])].filter((t) => asksChanges(t) && (!bot(t) || named.includes(authorLogin(t.author))));
+}
 // decide's rules, before what a release pull request takes of them (decide).
 function decided(pr: Pr, c: Context): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels, c.release);

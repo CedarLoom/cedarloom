@@ -112,6 +112,12 @@ export const azurePulls = (api: AzureApi, self: () => RepositoryProvider) => {
   };
 
   // The comments of pull request n's threads, apart from system ones: those of threads on a file (onFile), else of general threads.
+  // The first comment of each system thread, with the thread's properties.
+  const systemPosts = (repo: string, n: number, cached: boolean) =>
+    (reqCachedJson<{ value?: AzureThread[] }>(`${targetOf(repo).gitApi}/pullrequests/${validateId(n, 'pull request')}/threads?api-version=${API_VERSION}`, cached).value ?? []).flatMap((th) => {
+      const first = th.comments?.[0];
+      return !th.isDeleted && first && isSystemComment(first) && first.publishedDate ? [{ text: first.content ?? '', at: first.publishedDate, by: identityLogin(first.author), properties: th.properties }] : [];
+    });
   const threadPosts = (repo: string, n: number, cached: boolean, onFile: boolean): ReviewComment[] => {
     const t = targetOf(repo);
     const id = validateId(n, 'pull request');
@@ -333,17 +339,23 @@ export const azurePulls = (api: AzureApi, self: () => RepositoryProvider) => {
     reviews: (repo, n, cached) => {
       const pr = getPr(repo, n, cached);
       const url = azureLinks.webUrl(repo, { kind: 'pullRequest', number: pr.pullRequestId });
-      const at = pr.closedDate ?? pr.creationDate ?? '';
+      const created = pr.closedDate ?? pr.creationDate ?? '';
+      // A vote has no date of its own: a change request is dated by the newest vote update of its reviewer that asks for changes.
+      const asked = (pr.reviewers ?? []).some((r) => r && !r.isContainer && (r.vote ?? 0) <= -5)
+        ? systemPosts(repo, n, cached).filter((p) => p.properties?.['CodeReviewThreadType']?.$value === 'VoteUpdate' && Number(p.properties['CodeReviewVoteResult']?.$value) < 0) : [];
       return (pr.reviewers ?? []).flatMap((r): (Post & { state: string })[] => {
         if (!r || r.isContainer || !r.vote) return [];
         const state = r.vote >= 5 ? 'APPROVED' : r.vote <= -5 ? 'CHANGES_REQUESTED' : 'COMMENTED';
-        return [{ author: identityLogin(r), association: 'NONE', body: '', at, url, state, editors: [] }];
+        const author = identityLogin(r);
+        const at = (state === 'CHANGES_REQUESTED' && asked.filter((p) => p.by === author).map((p) => p.at).sort().at(-1)) || created;
+        return [{ author, association: 'NONE', body: '', at, url, state, editors: [] }];
       });
     },
 
     reviewComments: (repo, n, cached) => threadPosts(repo, n, cached, true),
     // A general thread, on no file, holds the pull request's comments.
     pullRequestComments: (repo, n, cached) => threadPosts(repo, n, cached, false).map(({ author, association, body, at, url, editors, thread }) => ({ author, association, body, at, url, editors, thread })),
+    pullRequestDraftedAt: (repo, n) => systemPosts(repo, n, false).filter((p) => /\bpull request\b.*\bdraft\b/i.test(p.text)).map((p) => p.at).sort().at(-1) ?? null,
     // A pull request label keeps no history.
     pullRequestLabelEvents: () => [],
 

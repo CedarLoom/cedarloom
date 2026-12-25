@@ -83,13 +83,15 @@ const REMOVED = { reason: 'failed_checks', at: '2026-12-09T00:03:00Z', commit: G
 // memory after an earlier poll; verdicts: those a review of #10's head recorded, oldest first, a needs-human one by a second reviewer, which make it high work; comments: #10's;
 // asks: whether a review of #10 by a login that can write asks for changes; dequeues: whether the host takes a pull request out of the
 // queue, null where it left just before; labels: the pull requests'; says: whether a comment can be posted.
+// draft: when the pull requests, which are drafts, last became one, true where they opened as one; reviewer: who asks for changes; drafts:
+// whether the host makes drafts.
 // Its log lines, its gh calls and the briefs of the workers it started.
-type Scene = { state?: string; mergeable?: string; queue?: { required?: boolean; queued?: boolean; removed?: object | null }; testBase?: string; since?: object[]; own?: object[]; rules?: object; headRun?: string | null; group?: { run: object; jobs: object[] }; under?: string; commits?: number; review?: string; kept?: Memory; verdicts?: Verdict['verdict'][]; comments?: object[]; asks?: boolean; dequeues?: boolean | null; labels?: string[]; says?: boolean };
-function poll(numbers: number[], { state = 'CLEAN', mergeable = 'MERGEABLE', queue = {}, testBase = MAIN, since = [file('b.txt')], own = [file('a.txt')], rules = {}, headRun = '2026-12-08T00:00:00Z', group = { run: run(), jobs: [FAILED] }, under = 'ahead', commits = 1, review = '', kept, verdicts = [], comments = [], asks = false, dequeues = true, labels = [], says = true }: Scene = {}) {
+type Scene = { state?: string; mergeable?: string; queue?: { required?: boolean; queued?: boolean; removed?: object | null }; testBase?: string; since?: object[]; own?: object[]; rules?: object; headRun?: string | null; group?: { run: object; jobs: object[] }; under?: string; commits?: number; review?: string; kept?: Memory; verdicts?: Verdict['verdict'][]; comments?: object[]; asks?: boolean; dequeues?: boolean | null; labels?: string[]; says?: boolean; draft?: string | true; reviewer?: string; drafts?: boolean };
+function poll(numbers: number[], { state = 'CLEAN', mergeable = 'MERGEABLE', queue = {}, testBase = MAIN, since = [file('b.txt')], own = [file('a.txt')], rules = {}, headRun = '2026-12-08T00:00:00Z', group = { run: run(), jobs: [FAILED] }, under = 'ahead', commits = 1, review = '', kept, verdicts = [], comments = [], asks = false, dequeues = true, labels = [], says = true, draft, reviewer = 'w', drafts = true }: Scene = {}) {
   const { required = false, queued = false, removed = null } = queue;
   const head = (n: number) => tip(`feat/${n}-x`);
-  const prs = numbers.map((n: number) => ({ number: n, url: `https://github.com/o/a/pull/${n}`, title: 'x', author: { login: 'me' }, headRefName: `feat/${n}-x`, headRefOid: head(n), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: labels.map((name) => ({ name })), mergeable, mergeStateStatus: state, reviewDecision: review, statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: labels.includes('cl:session') ? new Date().toISOString() : '2026-12-09T00:00:00Z' }));
-  const view = (n: number, merged: boolean) => json({ number: n, url: '', title: 'x', state: merged ? 'MERGED' : 'OPEN', author: { login: 'me' }, body: RISK, headRefName: `feat/${n}-x`, headRefOid: head(n), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: state, autoMergeRequest: null, createdAt: '2026-12-08T00:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null });
+  const prs = numbers.map((n: number) => ({ number: n, url: `https://github.com/o/a/pull/${n}`, title: 'x', author: { login: 'me' }, headRefName: `feat/${n}-x`, headRefOid: head(n), baseRefName: 'main', isDraft: draft !== undefined, isCrossRepository: false, labels: labels.map((name) => ({ name })), mergeable, mergeStateStatus: state, reviewDecision: review, statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: labels.includes('cl:session') ? new Date().toISOString() : '2026-12-09T00:00:00Z' }));
+  const view = (n: number, merged: boolean) => json({ number: n, url: '', title: 'x', state: merged ? 'MERGED' : 'OPEN', author: { login: 'me' }, body: RISK, headRefName: `feat/${n}-x`, headRefOid: head(n), baseRefName: 'main', isDraft: draft !== undefined, isCrossRepository: false, labels: [], mergeStateStatus: state, autoMergeRequest: null, createdAt: '2026-12-08T00:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null });
   const text = (body: string) => `printf '%s\\n' '${body}'`;
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
@@ -124,9 +126,11 @@ ${numbers.map((n: number) => `  "pr view ${n} -R o/a --json closingIssuesReferen
   "api --paginate repos/o/a/actions/runs/51/jobs?"*) ${group.jobs.map((j) => text(json(j))).join('; ')} ;;
   "api --allow-escape-sequences repos/o/a/actions/jobs/61/logs") echo '2026-12-09T00:01:30Z 1 test failed: merged together' ;;
   "api repos/o/a/collaborators/w/permission") echo '{"permission":"write"}' ;;
-  "api -i repos/o/a/pulls/10/reviews?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${text(asks ? json({ url: 'https://github.com/o/a/pull/10#pullrequestreview-1', author: 'w', association: 'MEMBER', body: 'Rename a.txt.', at: '2026-12-09T00:01:00Z', state: 'CHANGES_REQUESTED' }) : '')} ;;
+  "api -i repos/o/a/pulls/10/reviews?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${text(asks ? json({ url: 'https://github.com/o/a/pull/10#pullrequestreview-1', author: reviewer, association: reviewer === 'w' ? 'MEMBER' : 'NONE', body: 'Rename a.txt.', at: '2026-12-09T00:01:00Z', state: 'CHANGES_REQUESTED' }) : '')} ;;
   "api -i repos/o/a/issues/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${text(comments.map((c) => json(c)).join("' '"))} ;;
   "api -i repos/o/a/"*"/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n0\\n' ;;
+  "pr ready "*) ${drafts ? '' : "echo 'Draft pull requests are not supported in this repository.' >&2; exit 1"} ;;
+  "api repos/o/a/issues/10/events --paginate"*) ${typeof draft === 'string' ? text(json({ at: draft })) : ''} ;;
   "pr comment "*) ${says ? '' : "echo 'HTTP 502' >&2; exit 1; "}echo 'https://github.com/o/a/pull/10#issuecomment-1' ;;
   "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;
   *) ;;
@@ -281,6 +285,7 @@ test('up-to-date branch: a pull request behind its base that lacks a review gets
 const comment = (body: string, at: string) => ({ url: 'https://github.com/o/a/pull/10#issuecomment-1', author: 'me', body: `${body}\n\n<!-- cedarloom: agent -->`, at });
 const FOUND = comment(`CedarLoom review findings at ${HEADS[10]}:\n\n- r-1 Blocking a.txt: wrong`, '2026-12-09T00:01:00Z');
 const QUEUED = { required: true, queued: true };
+const DRAFTS = join(dir, 'drafts.json'), DRAFT = 'pr ready 10 -R o/a --undo', READY = 'pr ready 10 -R o/a';
 const OUT = `o/a#10: taken out of the merge queue of main: a review has Blocking or Important findings at ${HEADS[10]}`;
 
 test('merge queue finding: a queued pull request leaves the queue before its fix starts, and is queued again at that head only once its review passes', () => {
@@ -304,8 +309,10 @@ test('merge queue finding: a failed review takes a queued pull request out also 
 test('merge queue finding: a trusted text that asks for changes takes a queued pull request out of the queue, whatever holds its follow-up', () => {
   const ran = [1, 2].map((n) => comment(`CedarLoom follow-up ${n} of 2: 1 trusted review text(s) asking for changes`, `2026-12-08T0${n}:00:00Z`));
   for (const more of [{}, { comments: ran }, { labels: ['cl:session'] }, { labels: ['cl:needs-human'], comments: ran }]) {
-    const { lines, briefs } = poll([10], { queue: QUEUED, asks: true, ...more });
-    assert.ok(lines.includes('o/a#10: taken out of the merge queue of main: a trusted text asks for changes'), lines.join('\n'));
+    rmSync(DRAFTS, { force: true });
+    const { lines, briefs, gh } = poll([10], { queue: QUEUED, asks: true, ...more });
+    assert.ok(lines.includes('o/a#10: taken out of the merge queue of main: a trusted text asks for changes; made a draft: a trusted text asks for changes'), lines.join('\n'));
+    assert.ok(gh.findIndex((c) => c.includes('dequeuePullRequest')) < gh.indexOf(DRAFT), gh.join('\n'));
     assert.deepEqual(briefs, []);
   }
 });
@@ -378,4 +385,68 @@ test('merge queue finding: a session on the branch holds the fix, not the remova
     busy.kill();
     git(clone, 'worktree', 'remove', '--force', lead);
   }
+});
+
+// The watcher's record of its draft of #10 for the change request the stand-in gives, made at the head from.
+const ASKED = 'https://github.com/o/a/pull/10#pullrequestreview-1 w 2026-12-09T00:01:00Z';
+const record = (from: string, more = {}) => writeFileSync(DRAFTS, JSON.stringify({ 'o/a#10': { at: new Date(Date.now() - 600_000).toISOString(), head: from, asked: [ASKED], ...more } }));
+const made = () => new Date(Date.now() - 600_000).toISOString();
+// The follow-up that got the change request.
+const ANSWERED = { ...comment(`CedarLoom follow-up 1 of 2 at ${OLD}: 1 trusted review text(s) asking for changes. A worker is on it. It got the trusted text up to 2026-12-09T00:01:00Z.`, '2026-12-09T00:02:00Z'), association: 'OWNER' };
+const drafting = (gh: string[]) => gh.filter((c) => c.startsWith('pr ready '));
+
+test('objection: a change request makes a ready pull request a draft once, its fix follow-up starts on the draft, and a pushed fix makes it ready again', () => {
+  rmSync(DRAFTS, { force: true });
+  const first = poll([10], { asks: true });
+  assert.ok(first.lines.includes('o/a#10: made a draft: a trusted text asks for changes'), first.lines.join('\n'));
+  assert.deepEqual([drafting(first.gh), first.briefs, merges(first.gh)], [[DRAFT], [], []]);
+  const fix = poll([10], { asks: true, state: 'DRAFT', draft: new Date().toISOString() });
+  assert.ok(fix.lines.includes('o/a#10: follow-up 1 started: 1 trusted review text(s) asking for changes'), fix.lines.join('\n'));
+  assert.deepEqual(drafting(fix.gh), []);
+  record(OLD);
+  const pushed = poll([10], { asks: true, state: 'DRAFT', draft: made(), comments: [ANSWERED] });
+  assert.ok(pushed.lines.includes('o/a#10: ready: the text that asked for changes is settled'), pushed.lines.join('\n'));
+  assert.deepEqual(drafting(pushed.gh), [READY]);
+});
+
+test('objection: an answer without a push leaves the draft, and a change request its author took back makes it ready', () => {
+  record(HEADS[10]);
+  const answered = poll([10], { asks: true, state: 'DRAFT', draft: made(), comments: [ANSWERED] });
+  assert.ok(answered.lines.includes('o/a#10: wait: a draft: the text that asked for changes was answered without a push; push, or mark it ready yourself'), answered.lines.join('\n'));
+  assert.deepEqual(drafting(answered.gh), [], answered.lines.join('\n'));
+  const back = poll([10], { state: 'DRAFT', draft: made() });
+  assert.deepEqual(drafting(back.gh), [READY], back.lines.join('\n'));
+});
+
+test('objection: a draft a person made is left alone, also where the watcher made an earlier one, and one a person made ready stays ready', () => {
+  const settledNow = { asks: true, state: 'DRAFT', comments: [ANSWERED] };
+  for (const [set, draft] of [[() => rmSync(DRAFTS, { force: true }), true], [() => record(OLD), new Date().toISOString()], [() => record(OLD, { ready: true }), made()]] as const) {
+    set();
+    const { lines, gh, briefs } = poll([10], { ...settledNow, draft });
+    assert.ok(lines.includes('o/a#10: skip: a draft'), lines.join('\n'));
+    assert.deepEqual([drafting(gh), briefs], [[], []]);
+  }
+  record(HEADS[10]);
+  const ready = poll([10], { asks: true });
+  assert.deepEqual(drafting(ready.gh), [], ready.lines.join('\n'));
+});
+
+test('objection: a review bot\'s change request makes a draft only where trustedAuthors names the bot', () => {
+  const file = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), config = readFileSync(file, 'utf8');
+  try {
+    for (const [more, calls] of [[{}, []], [{ trustedAuthors: ['coderabbitai[bot]'] }, [DRAFT]]] as const) {
+      rmSync(DRAFTS, { force: true });
+      writeFileSync(file, JSON.stringify({ ...JSON.parse(config), ...more }));
+      const { lines, gh } = poll([10], { asks: true, reviewer: 'coderabbitai[bot]' });
+      assert.deepEqual(drafting(gh), calls, lines.join('\n'));
+    }
+  } finally { writeFileSync(file, config); }
+});
+
+test('objection: where the host makes no draft, the follow-up starts at once', () => {
+  rmSync(DRAFTS, { force: true });
+  const { lines, gh } = poll([10], { asks: true, drafts: false });
+  assert.ok(lines.some((l) => l.startsWith('o/a#10 draft: not made a draft, though a trusted text asks for changes: ')), lines.join('\n'));
+  assert.ok(lines.includes('o/a#10: follow-up 1 started: 1 trusted review text(s) asking for changes'), lines.join('\n'));
+  assert.deepEqual(gh.filter((c) => c.startsWith('pr comment') && c.includes('draft')), []);
 });

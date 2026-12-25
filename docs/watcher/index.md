@@ -143,6 +143,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../packages/watcher/sr
   - `notices.json` (when it noticed each [owner step](scheduled.md#owner-steps), by its kind and pull request or issue, for 90 days, and the notice itself until it is sent);
   - `actions-<day>.jsonl` and `action-kinds.json` (the guard's [action log](../monitor.md#action-log) and the unclassified kinds it noticed);
   - `restarts.json` (the pull request head each of its conflict follow-ups named, whether green then, and when, by pull request, for 90 days: where the [follow-up counts](follow-ups.md#follow-ups) start again);
+  - `drafts.json` (each pull request it made a draft for an [objection](follow-ups.md#objections), its head then, the texts that asked for changes and whether it was ready since, by pull request, for 90 days);
   - `reruns.json` (each rerun of a pull request's jobs that never got a runner, with the head and when, by pull request: the [cap of 3](follow-ups.md#follow-ups) counts them; and each rerun of a run of a [red default branch](follow-ups.md#red-default-branch), with its commit and run, by repository; for 90 days);
   - `reviews/` (the findings of each review follow-up in full, by repository, pull request and head: [Review findings](follow-ups.md#follow-ups));
   - `run-ends.json` (each flow run the watcher ended other than `done`, `merged` or `proposals-only`: its outcome and when, kept 90 days, which a [`run.ended` trigger](#gates-without-a-sandbox) reads where a worker ran without a sandbox);
